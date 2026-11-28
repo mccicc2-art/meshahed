@@ -183,6 +183,8 @@ export type DropRow = {
   tint?: boolean;
   /** 🆕 T512 — عددٌ باهتٌ في آخر الصفّ («الآن في السينما ٢٤» · «قريباً ١٨») */
   trail?: string;
+  /** 🆕 T623 (س٦٨ «ج») — عنوانُ قسمٍ صغيرٌ باهتٌ لا يُضغط («مَن» · «الترتيب»): قائمةٌ واحدةٌ بقسمين، لا قائمتان */
+  heading?: boolean;
 };
 
 /** يقيس زرَّ ⋯ لحظةَ الضغط — المرساةُ مكانُه على الشاشة لا رقمٌ مكتوب */
@@ -254,6 +256,9 @@ export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: Drop
           return (
             <React.Fragment key={r.key}>
               {r.divider ? <View style={{ height: 1, backgroundColor: tokens.divider, marginVertical: 4 }} /> : null}
+              {r.heading ? (
+                <Text size={11} weight="600" muted accessibilityRole="header" style={{ paddingStart: 46, paddingEnd: 16, paddingTop: 8, paddingBottom: 2 }}>{r.label}</Text>
+              ) : (
               <Pressable
                 disabled={disabled}
                 onPress={r.onPress}
@@ -275,6 +280,7 @@ export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: Drop
                 <Text size={14} numberOfLines={2} color={r.state || r.tint ? color : undefined} style={{ flexShrink: 1, flexGrow: r.trail ? 1 : 0 }}>{r.label}</Text>
                 {r.trail ? <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{r.trail}</Text> : null}
               </Pressable>
+              )}
             </React.Fragment>
           );
         })}

@@ -1421,6 +1421,10 @@ const ar = {
   /* 🆕 T620 (س٦٩) — ثانيةُ «نقاش ⌄»؛ وT621 (س٦٨ «ب»): اسمُ التبويب «الأحدث · الأكثر تفاعلاً · من أتابعهم» من كلمات الترتيب */
   /** اسمُ التبويب حين «من أتابعهم» — قصيرٌ بالإنجليزيّة كي لا يُقصّ في ثلث الشريط */
   feedTabFollowing: "من أتابعهم",
+  /* 🆕 T623 (س٦٨ «ج») — اسمُ التبويب حين يُرى المجتمعُ كلُّه، وعنوانا قسمَي القائمة */
+  feedTabForYou: "لك",
+  feedWhoHeading: "مَن",
+  feedOrderHeading: "الترتيب",
   talkScopeTrending: "الرائجة",
   feedRowsCount: (n: number) => (n === 1 ? "منشورٌ واحد" : n === 2 ? "منشوران" : `${num(n, "ar")} ${n >= 3 && n <= 10 ? "منشورات" : "منشور"}`),
   talkMineEmpty: "لا نقاش في أعمال مكتبتك بعد — جرّب «الرائجة»",
@@ -3097,6 +3101,8 @@ const ar = {
   calSub: "متى تنزل حلقاتُك وأفلامُك.",
   calHorizon: "نعرف موعدَ القادم وحدَه، فالأشهرُ البعيدة تمتلئ كلّما اقتربت.",
   calEmpty: "ما فيه شيء معروفٌ في هذا الشهر بعد.",
+  /* 🆕 T623 — شهرٌ بلا شيءٍ من مكتبتك: ما يقترب كـ«أسبوعك»، والسطرُ يقول إنّه ليس لك */
+  calSuggestLine: "ما فيه شيء من مكتبتك هذا الشهر · هذا ما يقترب",
   /* 🆕 T621 (س٧٢ «أ») — الاشتراكُ من تقويم الجهاز: بطاقةٌ تحت الشبكة، و«أعد تعيين الرابط» لمن شاركه خطأً */
   calFeedTitle: "أضف تقويمك إلى تقويم جهازك",
   calFeedSub: "يتحدّث وحده، فكلُّ حلقةٍ جديدةٍ تصل إلى تقويمك",
@@ -5019,6 +5025,9 @@ const en: Dict = {
   activeQuietHint: "No activity this month — showing latest first",
   feedScopeFollowing: "People I follow",
   feedTabFollowing: "Following",
+  feedTabForYou: "For you",
+  feedWhoHeading: "Who",
+  feedOrderHeading: "Sort by",
   talkScopeTrending: "Trending",
   feedRowsCount: (n: number) => (n === 1 ? "1 post" : `${num(n, "en")} posts`),
   talkMineEmpty: "No discussions on your titles yet — try Trending",
@@ -6288,6 +6297,7 @@ const en: Dict = {
   calSub: "When your episodes and films land.",
   calHorizon: "We only know the next one, so later months fill in as they get closer.",
   calEmpty: "Nothing known for this month yet.",
+  calSuggestLine: "Nothing from your library this month · here's what's coming",
   calFeedTitle: "Add to your phone's calendar",
   calFeedSub: "It updates by itself, so every new episode reaches your calendar",
   calFeedPhoneLead: "Open the link in a calendar app that supports subscriptions, or add it to Google Calendar from a computer: calendar.google.com, then “Other calendars”, then “From URL”, and paste the link. It then reaches your phone by itself.",

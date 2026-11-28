@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { handle, limited, requireUser } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { getLocale } from "@/lib/locale";
-import { getFollows, getProfile } from "@/lib/data";
+import { getFollows, getProfile, getWatchedMovies } from "@/lib/data";
 import { hasFullStats, isPlus } from "@/core/plan";
 import { asTimeZone } from "@/core/zone";
 import { sanitizeUiState } from "@/lib/uiState";
@@ -26,11 +26,12 @@ import {
 import type { CalendarPayload } from "@/core/contracts/calendar";
 import { openingMonth } from "@/core/calendarOpen";
 import { calendarFeedReady } from "@/lib/calendarFeed";
+import { weekSuggestions } from "@/lib/weekSuggest";
 
 /**
  * 🆕 `GET /api/v1/me/calendar?m=YYYY-MM` — **تقويمُ الأعمال للتطبيق** (D-1317).
  *
- * 🔑 **حسابُ صفحة `/calendar` بحرفه لا نسخةٌ ثانية** (D-145): المنطقةُ الزمنيّةُ من الملفّ، والمدى من
+ * 🔑 **حسابُ صفحة `/calendar` بحرفه لا نسخةٌ ثانية** (D-145) — عدا «ما يقترب» (`suggest`، T623) فهو للتطبيق وحده كـ«أسبوعك»: المنطقةُ الزمنيّةُ من الملفّ، والمدى من
  * اليوم إلى آخر الشهر، والمدخلُ يُحسب مرّةً ثمّ يُقصّ بشهره — وقاعدةُ البلس قاعدتُها: غيرُ المشترك يرى
  * شهرَه الحاليَّ، وما عداه يُرسل ومعه `locked` فيُرسم باهتاً تحت البوّابة (الويبُ يرسله تحت الضباب كذلك).
  */
@@ -62,6 +63,24 @@ export async function GET(req: NextRequest) {
       const locked = !hasFullStats(profile) && month !== now;
       const byDay = groupByDate(entries.filter((e) => monthOf(e.date) === month));
       const days = monthDays(month, today);
+      /* 🆕 T623 (أحمد «أ») — شهرٌ بلا شيءٍ من مكتبتك: ما يقترب فيه كـ«أسبوعك» (الوصفةُ والتفضيلاتُ وميزانيّةُ الوقت نفسُها) — من اليوم إلى آخره،
+         وما في المكتبة لا يُقترح. الشهرُ المقفولُ لا يُسأل عنه */
+      const open = days.filter((d) => d.inMonth && d.date >= today).map((d) => d.date);
+      /* ما في المكتبة وما شوهد من الأفلام لا يُقترح (المجموعةُ نفسُها في «أسبوعك») — والمشاهَدةُ تُقرأ هنا وحدَه، لا مع كلِّ فتح */
+      const suggest =
+        !locked && byDay.size === 0 && open.length
+          ? (
+              await weekSuggestions({
+                dates: open,
+                favGenres: profile?.favorite_genres ?? [],
+                prefs: (profile?.ui_state as { week?: unknown } | null | undefined)?.week,
+                known: new Set([
+                  ...follows.map((f) => `${f.media_type}-${f.tmdb_id}`),
+                  ...(await getWatchedMovies().catch(() => [])).map((m) => `movie-${m.id}`),
+                ]),
+              }).catch(() => null)
+            )?.items ?? []
+          : [];
       const prev = monthShift(month, -1);
       const next = monthShift(month, 1);
 
@@ -100,6 +119,7 @@ export async function GET(req: NextRequest) {
         expected_label: CAL_EXPECTED[locale === "en" ? "en" : "ar"],
         intro_hint: !sanitizeUiState(profile?.ui_state).hints.includes("calendar-intro"),
         ...(feed ? { feed: true } : {}),
+        ...(suggest.length ? { suggest: suggest.map((x) => ({ ...x, label: dayLabel(x.date, locale) })) } : {}),
       });
     },
     { cacheControl: "private, no-store" },

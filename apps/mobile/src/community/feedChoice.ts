@@ -32,7 +32,23 @@ function read(): FeedChoice {
   }
 }
 
-let current: FeedChoice = read();
+/*
+ * 🆕 T623 (س٦٨ «ج») — **الترتيبُ صار مستقلّاً عن «مَن»** فيُكتب مرّةً ما كان العضوُ يراه: قبلها كان «من أتابعهم» بالأحدث دائماً
+ * (T621) والمجتمعُ كلُّه بالأكثر تفاعلاً ما لم يُختر غيرُه — والخادمُ بلا كوكيز يعيد «الأكثر تفاعلاً» أصلاً، فبلا هذا يتبدّل خطُّ
+ * من لم يلمس القائمةَ قطّ (ويضيع موضعُ «جديد» المحفوظ). من اختار ترتيباً بيده يبقى اختيارُه.
+ */
+function settled(c: FeedChoice): FeedChoice {
+  if (c.sort !== undefined) return c;
+  const next: FeedChoice = { ...c, sort: c.strangers === true ? "smart" : "latest" };
+  try {
+    SecureStore.setItem(KEY, JSON.stringify(next));
+  } catch {
+    /* يبقى في الذاكرة لهذه الجلسة */
+  }
+  return next;
+}
+
+let current: FeedChoice = settled(read());
 
 /** يحفظ ما اختاره المستخدمُ من المفاتيح الأربعة وحدَها (الترجمةُ نصوصٌ من الخادم فلا تُحفظ هنا) */
 export function rememberFeedChoice(patch: Record<string, unknown>): void {

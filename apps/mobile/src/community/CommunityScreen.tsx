@@ -57,8 +57,8 @@ import { openProfile, profileHandleOf } from "../member/open";
  * الحالةُ في الكاش (`communityActs`)، والرسالةُ العابرةُ من المضيف الواحد (`ToastHost`).
  */
 type Tab = CommunityPagerTab;
-/** T621 (س٦٨ «ب») — ترتيبُ الشريحة المرسومة: «من أتابعهم» بالأحدث دائماً، والمجتمعُ كلُّه بما اختير */
-const feedSort = (p: CommunityPrefs): "latest" | "smart" => (p.strangers && p.sort === "smart" ? "smart" : "latest");
+/* 🆕 T623 (س٦٨ «ج») — الترتيبُ مستقلٌّ عن «مَن»: «من أتابعهم» بالأكثر تفاعلاً ممكنٌ كـ«لك» (الخادمُ يرسل الشرائحَ الأربع أصلاً) */
+const feedSort = (p: CommunityPrefs): "latest" | "smart" => (p.sort === "smart" ? "smart" : "latest");
 const HEADER_H = 64;
 const PAGE_PAD = 16;
 const ALL_TABS: Tab[] = ["activity", "talk", "people"];
@@ -228,7 +228,8 @@ export function CommunityScreen() {
      النشاط في الشريط هو الشريحةُ المختارة «لك ⌄ / من أتابعهم ⌄» بلا «الكل»؛ و«نقاش ⌄» يبقى اسمَه (س٦٩). الزائرُ بلا تفضيلات: «النشاط» كما كان.
      وورقةُ الأدوات تبقى تسمّي التبويبَ باسمه الثابت (`label`) — هناك يُرتَّب التبويب لا تُختار شريحتُه */
   /* 🆕 T621 (س٦٨ «ب» — أحمد غيّر رأيه في الأربع والعشرين ساعة): ثلاثةُ أسماءٍ بلا «لك»: «الأحدث» و«الأكثر تفاعلاً» للمجتمع كلِّه، و«من أتابعهم» */
-  const feedName = (p: CommunityPrefs) => (!p.strangers ? t.feedTabFollowing : p.sort === "smart" ? t.talkSortActive : t.talkSortLatest);
+  /* 🆕 T623 (س٦٨ «ج» — أحمد ٢٨ نوفمبر ٩:٤٧ م: «خلها قسمان ثم ترتيب»): الاسمُ يقول «مَن» وحده «لك ⌄ / من أتابعهم ⌄»، والترتيبُ في القائمة */
+  const feedName = (p: CommunityPrefs) => (p.strangers ? t.feedTabForYou : t.feedTabFollowing);
   const barLabel = (k: Tab) => (k === "activity" && d?.prefs ? feedName(d.prefs) : label(k));
   const [tabMenu, setTabMenu] = useState<{ k: Tab; anchor: Anchor } | null>(null);
   const tabDoors = useRef<Partial<Record<Tab, ViewInstance | null>>>({});
@@ -245,12 +246,16 @@ export function CommunityScreen() {
       },
     });
     if (k === "activity") {
-      /* T621 (س٦٨ «ب») — ثلاثةُ خياراتٍ في قائمةٍ واحدة؛ «من أتابعهم» بالأحدث */
-      const want = (strangers: boolean, sort: "latest" | "smart") => (p.strangers === strangers && (p.sort === sort || (!strangers && p.sort !== "smart")) ? null : { strangers, sort });
+      /* T623 (س٦٨ «ج») — قسمان في القائمة الواحدة: «مَن» ثمّ «الترتيب»، وكلُّ قسمٍ صحُّه على مختاره */
+      const smart = p.sort === "smart";
+      const head = (key: string, label: string, divider = false): DropRow => ({ key, label, heading: true, divider, onPress: () => undefined });
       return [
-        pick({ key: "latest", label: t.talkSortLatest }, p.strangers && p.sort !== "smart", want(true, "latest")),
-        pick({ key: "active", label: t.talkSortActive }, p.strangers && p.sort === "smart", want(true, "smart")),
-        pick({ key: "following", label: t.feedTabFollowing }, !p.strangers, want(false, "latest")),
+        head("who", t.feedWhoHeading),
+        pick({ key: "foryou", label: t.feedTabForYou }, p.strangers, p.strangers ? null : { strangers: true }),
+        pick({ key: "following", label: t.feedTabFollowing }, !p.strangers, p.strangers ? { strangers: false } : null),
+        head("order", t.feedOrderHeading, true),
+        pick({ key: "latest", label: t.talkSortLatest }, !smart, smart ? { sort: "latest" } : null),
+        pick({ key: "active", label: t.talkSortActive }, smart, smart ? null : { sort: "smart" }),
       ];
     }
     /* س٦٩ — «أعمالي ⌄ / الرائجة» والترتيبُ بالتفاعل في الاثنين (أحمد: «و الترتيب حسب التفاعل») */
@@ -570,7 +575,7 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
      ردٌّ بلا شرائح (زائرٌ أو خادمٌ أقدم) يُرسم كما كان. */
   const feedView = useMemo(() => {
     const p = d.prefs;
-    /* T621 (س٦٨ «ب») — «من أتابعهم» بالأحدث دائماً، والمجتمعُ كلُّه بترتيبه المختار */
+    /* T623 (س٦٨ «ج») — الشريحةُ «مَن» × «الترتيب» كما اختيرا (والأوّلُ مرّةً ما كان يُرى: `feedChoice.settled`) */
     const v = p ? d.feed.variants?.find((x) => x.strangers === p.strangers && x.sort === feedSort(p)) : undefined;
     /* 🆕 T457 — مفتاحُ «التقييمات بلا كتابة» يُطبَّق هنا بلا جلب: الخادمُ يرسلها دائماً لمن طلبها، والغيابُ (خادمٌ أقدم) إظهار */
     const keep = (r: CommunityFeedRow) => r.kind !== "ratings" || p?.ratings !== false;
@@ -617,7 +622,8 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
   }, [k, feedView.rows, sliceKey, mineKey, acts.meId]);
   const held = seen && seen.slice === sliceKey ? seen.keys : null;
   /* D-1623 — **الفاصلُ في الأحدث وحدَه**: «الأكثر تفاعلاً» يرتّب بالإعجابات فلا يصحّ أنّ ما فوق أوّلِ مَرئيٍّ هو الجديد */
-  const latest = !d.prefs || feedSort(d.prefs) === "latest";
+  /* T623 — و«الأكثر تفاعلاً» في شهرٍ صامتٍ مرتّبٌ بالأحدث فعلاً (`quiet`)، فالفاصلُ يصدق فيه — ودوائرُ «من أتابعهم» صغيرةٌ تصمت كثيراً */
+  const latest = !d.prefs || feedSort(d.prefs) === "latest" || !!feedView.quiet;
   const fresh = useMemo(() => {
     if (!held || !latest) return null;
     /* الفاصلُ فوق أوّل ما رآه؛ لا شيءَ ممّا رآه باقٍ ⇐ لا فاصل */
@@ -656,12 +662,13 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
       /* 🆕 D-1623 — «٣»: جديدٌ قصير (منشوران) يزيح الخطَّ أقلَّ من ٣٠٠ — ومع فاصلٍ في الشاشة يكفي أن ينزل عن رأس الخطّ */
       if (y > 300 || (fresh && y > 60)) wasDown.current = true;
       if (y < 60) {
-        markSeen();
+        /* T623 — ذاكرةُ «ما رأيت» للأحدث وحدَه (لا تُقرأ في غيره): أربعُ شرائحَ تُحفظ كلُّها تتجاوز سعةَ SecureStore */
+        if (latest) markSeen();
         if (wasDown.current && fresh) setSeen({ slice: sliceKey, keys: new Set(feedView.rows.map((r) => r.key)) });
         wasDown.current = false;
       }
     },
-    [onScroll, markSeen, fresh, sliceKey, feedView.rows],
+    [onScroll, markSeen, fresh, sliceKey, feedView.rows, latest],
   );
   /* تبديلُ الشريحة خطٌّ آخر: يبدأ من أعلاه — والتثبيتُ كان سيلحق بطاقةً مشتركةً بين الشريحتين إلى موضعها الجديد */
   /* 🆕 T608 (q52 — تسجيلُ أحمد: «إذا ضغطت على الكل ينزلني تحت» · «الكل دائماً يبدأ من الأعلى») — **التثبيتُ معطَّلٌ طوال التبديل**:
@@ -756,7 +763,7 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
           renderItem={({ item }) =>
             item.kind === "fresh" ? <FreshMark count={item.count} /> : <FeedCard row={item} doors={doors} acts={cardActs} />
           }
-          /* 🆕 T621 (س٦٨ «ب») — الشرائحُ في اسم التبويب: «الأحدث / الأكثر تفاعلاً / من أتابعهم ⌄» — بلا رأسٍ فوق القائمة */
+          /* 🆕 T623 (س٦٨ «ج») — «مَن» في اسم التبويب «لك ⌄ / من أتابعهم ⌄» والترتيبُ في قائمته — بلا رأسٍ فوق القائمة */
           onViewableItemsChanged={views.onViewableItemsChanged}
           viewabilityConfig={views.viewabilityConfig}
           ListEmptyComponent={empty(d.feed.empty_text)}

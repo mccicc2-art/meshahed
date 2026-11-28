@@ -167,6 +167,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       <View style={{ width: 36, height: 40 }} />
     );
 
+  /* 🆕 T623 (أحمد «أ») — شهرٌ بلا شيءٍ من مكتبتك: ما يقترب في أيّامه كـ«أسبوعك»، باهتاً بخطٍّ متقطّع (كالمتوقَّع) — أوّلُه في الخانة */
+  const sugByDay = new Map<string, NonNullable<CalendarPayload["suggest"]>>();
+  for (const x of d?.suggest ?? []) sugByDay.set(x.date, [...(sugByDay.get(x.date) ?? []), x]);
+
   const body = d ? (
     <>
       <View style={{ flexDirection: "row", gap: GAP, marginBottom: 4 }}>
@@ -180,12 +184,14 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
          عملٌ تأخذ كلُّ خاناته طولَ الملصق فتبقى الشبكةُ مستقيمة. والاسمُ في القائمة تحت الشبكة — العرضُ نحو ٤٠ لا يتّسع لاسم. */}
       <View style={{ gap: GAP }}>
         {Array.from({ length: Math.ceil(d.cells.length / 7) }, (_, r) => d.cells.slice(r * 7, r * 7 + 7)).map((row) => {
-          const tall = row.some((c) => c.count > 0);
+          const tall = row.some((c) => c.count > 0 || (c.in_month && sugByDay.has(c.date)));
           return (
             <View key={row[0]?.date} style={{ flexDirection: "row", gap: GAP }}>
               {row.map((c) => {
-                const has = c.count > 0;
-                const first = has ? d.groups.find((g) => g.date === c.date)?.items[0] : undefined;
+                const sug = c.in_month && c.count === 0 ? sugByDay.get(c.date) : undefined;
+                const has = c.count > 0 || !!sug;
+                const first = c.count > 0 ? d.groups.find((g) => g.date === c.date)?.items[0] : sug ? { title: sug[0].title, poster_path: sug[0].poster_path, media: sug[0].kind, expected: true } : undefined;
+                const extra = c.count > 0 ? c.count - 1 : (sug?.length ?? 1) - 1;
                 const url = first ? posterFor(first.poster_path, posterW) : null;
                 const face = (
                   <>
@@ -194,9 +200,9 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                       has ? (
                         <View style={{ marginTop: 6, width: posterW, height: posterH, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", opacity: first?.expected ? 0.5 : 1 }}>
                           {url ? <Image source={{ uri: url }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : <Icon name={first?.media === "movie" ? "film" : "tv"} size={16} color={tokens.muted} />}
-                          {c.count > 1 ? (
+                          {extra > 0 ? (
                             <View style={{ position: "absolute", bottom: 3, end: 3, minWidth: 18, paddingHorizontal: 4, height: 16, borderRadius: 8, backgroundColor: tokens.accent2, alignItems: "center", justifyContent: "center" }}>
-                              <Text size={10} weight="700" color="#fff" style={{ lineHeight: 12, fontVariant: ["tabular-nums"] }}>{`+${c.count - 1}`}</Text>
+                              <Text size={10} weight="700" color="#fff" style={{ lineHeight: 12, fontVariant: ["tabular-nums"] }}>{`+${extra}`}</Text>
                             </View>
                           ) : null}
                         </View>
@@ -210,7 +216,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                 );
                 const base = { width: cellW, borderRadius: 10, paddingHorizontal: 4, paddingVertical: 8, alignItems: "center" as const, borderWidth: 1 };
                 return has ? (
-                  <Pressable key={c.date} onPress={() => jump(c.date)} accessibilityRole="button" accessibilityLabel={`${c.day} · ${first?.title ?? ""}${c.count > 1 ? ` +${c.count - 1}` : ""}`} style={({ pressed }) => [base, c.expected ? { borderColor: tokens.accent2 + "4D", borderStyle: "dashed" as const, opacity: pressed ? 0.6 : 1 } : { borderColor: tokens.accent2 + "59", backgroundColor: tokens.accent2 + "0F", opacity: pressed ? 0.7 : 1 }]}>
+                  <Pressable key={c.date} onPress={() => jump(c.date)} accessibilityRole="button" accessibilityLabel={`${c.day} · ${first?.title ?? ""}${sug ? ` · ${t.weekSuggestTag[sug[0].tag]}` : ""}${extra > 0 ? ` +${extra}` : ""}`} style={({ pressed }) => [base, c.expected || sug ? { borderColor: tokens.accent2 + "4D", borderStyle: "dashed" as const, opacity: pressed ? 0.6 : 1 } : { borderColor: tokens.accent2 + "59", backgroundColor: tokens.accent2 + "0F", opacity: pressed ? 0.7 : 1 }]}>
                     {face}
                   </Pressable>
                 ) : (
@@ -243,7 +249,22 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       </>) : null}
 
       <View onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)} style={{ marginTop: 16 }}>
-        {d.groups.length === 0 ? (
+        {d.groups.length === 0 && d.suggest?.length ? (
+          /* 🆕 T623 — ما يقترب بأيّامه، صفوفُ القائمة نفسُها باهتةً متقطّعة، ووسمُه («في السينما · يُعرض · يبدأ») مكانَ «حلقة» */
+          <>
+            <Text size={12} muted style={{ marginBottom: 12 }}>{t.calSuggestLine}</Text>
+            {[...sugByDay.entries()].map(([date, items]) => (
+              <View key={date} onLayout={(e) => groupTop.current.set(date, e.nativeEvent.layout.y)} style={{ marginBottom: 20 }}>
+                <Text size={12} weight="600" muted style={{ marginBottom: 8 }}>{items[0].label}</Text>
+                <View style={{ gap: 8 }}>
+                  {items.map((e) => (
+                    <CalRow key={`${e.kind}-${e.id}`} media={e.kind} title={e.title} poster={e.poster_path} faded sub={t.weekSuggestTag[e.tag]} subAccent onPress={() => openTitle(e.kind, e.id)} />
+                  ))}
+                </View>
+              </View>
+            ))}
+          </>
+        ) : d.groups.length === 0 ? (
           <Text size={14} muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.calEmpty}</Text>
         ) : (
           d.groups.map((g) => (
@@ -253,27 +274,9 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                 {g.label}
               </Text>
               <View style={{ gap: 8 }}>
-                {g.items.map((e) => {
-                  const url = posterFor(e.poster_path, 36);
-                  return (
-                    <Pressable
-                      key={e.key}
-                      onPress={() => openTitle(e.media, e.tmdb_id)}
-                      accessibilityRole="link"
-                      accessibilityLabel={e.title}
-                      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, borderWidth: 1, borderColor: tokens.border, borderStyle: e.expected ? "dashed" : "solid", backgroundColor: tokens.surface, padding: 8, opacity: pressed ? 0.5 : e.expected ? 0.6 : 1 })}
-                    >
-                      <View style={{ width: 36, height: 54, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-                        {url ? <Image source={{ uri: url }} style={{ width: 36, height: 54 }} contentFit="cover" /> : <Icon name={e.media === "tv" ? "tv" : "film"} size={16} color={tokens.muted} />}
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text size={14} weight="500" numberOfLines={1} autoDir>{e.title}</Text>
-                        <Text size={12} muted style={{ marginTop: 2 }}>{e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease}</Text>
-                      </View>
-                      <Text size={16} muted>›</Text>
-                    </Pressable>
-                  );
-                })}
+                {g.items.map((e) => (
+                  <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} faded={!!e.expected} sub={e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease} onPress={() => openTitle(e.media, e.tmdb_id)} />
+                ))}
               </View>
             </View>
           ))
@@ -361,5 +364,31 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       ) : null}
       <ToastHost hostRef={toast} bottom={insets.bottom} />
     </View>
+  );
+}
+
+/**
+ * 🆕 T623 — **صفُّ القائمة تحت الشبكة الواحد**: مدخلُ المكتبة، والمتوقَّعُ (`faded`)، وما يقترب (`faded` ووسمُه بالأصفر) —
+ * كانت نسختين متطابقتين إلّا في الخفوت ولون السطر الثاني (مراجعةُ آيفون: صفٌّ ثانٍ خطأ)
+ */
+function CalRow({ media, title, poster, faded, sub, subAccent, onPress }: { media: "tv" | "movie"; title: string; poster: string | null; faded?: boolean; sub: string; subAccent?: boolean; onPress: () => void }) {
+  const { tokens } = useApp();
+  const url = posterFor(poster, 36);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="link"
+      accessibilityLabel={`${title} · ${sub}`}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, borderWidth: 1, borderColor: tokens.border, borderStyle: faded ? "dashed" : "solid", backgroundColor: tokens.surface, padding: 8, opacity: pressed ? 0.5 : faded ? 0.6 : 1 })}
+    >
+      <View style={{ width: 36, height: 54, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+        {url ? <Image source={{ uri: url }} style={{ width: 36, height: 54 }} contentFit="cover" /> : <Icon name={media === "tv" ? "tv" : "film"} size={16} color={tokens.muted} />}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text size={14} weight="500" numberOfLines={1} autoDir>{title}</Text>
+        <Text size={12} weight={subAccent ? "700" : undefined} muted={!subAccent} color={subAccent ? tokens.accent : undefined} style={{ marginTop: 2 }}>{sub}</Text>
+      </View>
+      <Text size={16} muted>›</Text>
+    </Pressable>
   );
 }
