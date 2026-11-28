@@ -1811,6 +1811,9 @@ const ar = {
   personAgeAtDeath: (n: number) => `عن ${n} سنة`,
   linkCopied: "تم نسخ الرابط",
   shareLinkLabel: "مشاركة",
+  /* 🆕 T626 (أحمد «١أ») — ⋯ صفحة العمل في التطبيق: الفعلُ يشارك الرابط، فلا يَعِد بصورةٍ كـ«شارك بطاقتك» في الويب */
+  shareLinkAction: "مشاركة الرابط",
+  shareLinkFailed: "تعذّرت المشاركة — جرّب مرّةً أخرى",
   backAria: "رجوع",
   readMore: "اقرأ المزيد",
   readLess: "أقل",
@@ -5283,6 +5286,8 @@ const en: Dict = {
   personAgeAtDeath: (n: number) => `aged ${n}`,
   linkCopied: "Link copied",
   shareLinkLabel: "Share",
+  shareLinkAction: "Share link",
+  shareLinkFailed: "Couldn't share — try again",
   backAria: "Back",
   readMore: "Read more",
   readLess: "Read less",

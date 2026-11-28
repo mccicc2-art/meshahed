@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, FlatList, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -550,7 +551,7 @@ export function NewListScreen({
         />
       </View>
       {!searching ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -PAGE_PAD }} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 8 }}>
+        <ReadingRow showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -PAGE_PAD }} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 8 }}>
           {sources.map((s) => (
             <Chip
               key={s}
@@ -564,7 +565,7 @@ export function NewListScreen({
               }}
             />
           ))}
-        </ScrollView>
+        </ReadingRow>
       ) : null}
       <AxisRow
         axes={axes}

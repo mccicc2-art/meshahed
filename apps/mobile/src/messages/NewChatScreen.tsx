@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -261,7 +262,7 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
               </Pressable>
             ) : null}
             {picking && picked.length ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {picked.map((p) => (
                   <Pressable
                     key={p.id}
@@ -275,7 +276,7 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
                     <Icon name="close" size={12} color={tokens.muted} />
                   </Pressable>
                 ))}
-              </ScrollView>
+              </ReadingRow>
             ) : null}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 42, borderRadius: radius.pill, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 14 }}>
               <Icon name="search" size={16} color={tokens.muted} />

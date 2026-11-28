@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { afterInteractions } from "../afterInteractions";
 import { Image } from "expo-image";
 import { IOS_RTL, railGrow, useRtlRailPin } from "../rtlRailPin";
@@ -909,15 +910,15 @@ const DiscoverPane = memo(function DiscoverPane({
       {lists ? <ListsRails onOpenWeb={onLeave} /> : null}
       {/* رقاقاتُ الفلاتر المحفوظة — D-992: تطبّق `q` هنا (كانت تفتح `/news?<q>` باباً) */}
       {!lists && ps && ps.filters.length > 0 && !filtering ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 8 }}>
+        <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 8 }}>
           {ps.filters.map((f) => (
             <Chip key={f.q} label={f.name} active={false} onPress={() => onBrowse(browseFromQuery(f.q))} onLongPress={() => removeSaved(f)} />
           ))}
-        </ScrollView>
+        </ReadingRow>
       ) : null}
       {/* D-992 — الفلاترُ المفعّلة كما `ActiveFilters` الويب: رقاقةٌ لكلِّ محور بعلامة ×، و«مسح الكلّ» */}
       {!lists && filtering ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 8, alignItems: "center" }}>
+        <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 8, alignItems: "center" }}>
           {(Object.keys(browse) as AxisKey[])
             .filter((k) => browse[k] !== null)
             .map((k) => {
@@ -944,7 +945,7 @@ const DiscoverPane = memo(function DiscoverPane({
           ) : (
             <Chip label={t.smartListLabel} active={false} onPress={() => setNaming("smart")} />
           )}
-        </ScrollView>
+        </ReadingRow>
       ) : null}
       {naming ? (
         <NameSheet

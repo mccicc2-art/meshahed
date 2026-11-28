@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Clipboard, View } from "react-native";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
@@ -24,7 +24,8 @@ import { ReviewShareSheet, ratingOnlyPath, shareReviewStory } from "./ReviewShar
  * الحدُّ والتكرارُ في الخادم (عشرةٌ في الدقيقة · `ignoreDuplicates`)، فالبلاغُ الثاني على الرأي نفسِه لا يضرّ.
  */
 /** `keep`: الضغطةُ لا تغلق اللوح — تفتح خطوةً ثانيةً فيه (🆕 T530: اختيارُ صورة المشاركة) */
-type Item = { icon: IconName; label: string; run: () => void; danger?: boolean; keep?: boolean };
+/** 🆕 T626 — `present`: الفعلُ يفتح ورقةَ النظام، فيُنتظر قبل إغلاق اللوح (آيفون لا يعرض ورقةً واللوحُ يختفي في اللحظة نفسها) */
+type Item = { icon: IconName; label: string; run: () => void | Promise<void>; danger?: boolean; keep?: boolean; present?: boolean };
 
 export function FeedMenu({
   row,
@@ -44,7 +45,7 @@ export function FeedMenu({
   anchor: Anchor;
   meId: string | null;
   doors: CardDoors;
-  onShare: (path: string, title: string) => void;
+  onShare: (path: string, title: string) => void | Promise<void>;
   onCopied: () => void;
   onClose: () => void;
   onDeleted: () => void;
@@ -55,6 +56,8 @@ export function FeedMenu({
   const { t } = useApp();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* 🆕 T626 — ضغطتان سريعتان على «مشاركة» لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
+  const presenting = useRef(false);
   /* 🆕 T530 — نسخُ رابط مراجعةٍ فيها نصٌّ أو مشاركتُه يسأل أوّلاً: «المراجعة كاملة» أم «التقييم فقط» */
   const [pick, setPick] = useState<null | "copy" | "share">(null);
   const it = row.item;
@@ -95,7 +98,7 @@ export function FeedMenu({
   /* 🆕 ن٧ — وكلُّ رأيٍ له درجةٌ يُشارَك صورةً للقصص أيضاً (ولو بلا نصّ): المشاركةُ تفتح الورقةَ ليُختار الرابطُ أو الصورة */
   const storyable = row.kind === "comment" && !row.item.listId && row.item.kind !== "ep_rate" && row.item.rating != null;
   items.push({ icon: "link", label: t.shareCopyLink, keep: asks, run: () => (asks ? setPick("copy") : copy(link)) });
-  items.push({ icon: "share", label: t.shareLinkLabel, keep: asks || storyable, run: () => (asks || storyable ? setPick("share") : onShare(link, shareTitle)) });
+  items.push({ icon: "share", label: t.shareLinkLabel, keep: asks || storyable, present: !(asks || storyable), run: () => (asks || storyable ? setPick("share") : onShare(link, shareTitle)) });
 
   const remove = async () => {
     if (row.kind !== "comment") return;
@@ -133,9 +136,10 @@ export function FeedMenu({
         }
         onPick={(ratingOnly) => {
           const path = ratingOnly ? ratingOnlyPath(link) : link;
-          onClose();
-          if (pick === "copy") copy(path);
-          else onShare(path, shareTitle);
+          if (pick === "copy") {
+            onClose();
+            copy(path);
+          } else void Promise.resolve(onShare(path, shareTitle)).finally(onClose);
         }}
       />
     );
@@ -162,8 +166,14 @@ export function FeedMenu({
     icon: x.icon,
     label: x.label,
     onPress: () => {
+      if (x.present) {
+        if (presenting.current) return;
+        presenting.current = true;
+        void Promise.resolve(x.run()).finally(onClose);
+        return;
+      }
       if (!x.keep) onClose();
-      x.run();
+      void x.run();
     },
   }));
   if (reportable)

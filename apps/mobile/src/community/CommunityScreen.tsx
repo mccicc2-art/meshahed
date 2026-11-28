@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, Share, View, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -122,9 +123,11 @@ export function CommunityScreen() {
   const [tools, setTools] = useState(false);
   const share = useCallback((path: string, title: string) => {
     const url = `${CONFIG.apiBase}${path}`;
-    /* إغلاقُ ورقة النظام ليس خطأً (`ShareTitleButton`) */
-    void Share.share({ message: title ? `${title} — ${url}` : url, url }).catch(() => {});
-  }, []);
+    /* 🆕 T626 — يُعاد الوعدُ: اللوحُ يُغلق بعد أن تُغلق ورقةُ النظام (آيفون). وإغلاقُ الورقة ليس خطأً؛ الرفضُ يُقال بدل أن يُبلع */
+    return Share.share(Platform.OS === "ios" ? { message: title || url, url } : { message: title ? `${title} — ${url}` : url })
+      .then(() => undefined)
+      .catch(() => say(t.shareLinkFailed, "error"));
+  }, [say, t]);
   /* 🆕 D-1448 — ورقةُ ⋯ في زاوية البطاقة */
   /* 🆕 D-1626 — ومعه مكانُ النقاط: القائمةُ تنسدل منها */
   const [menuRow, setMenuRow] = useState<{ row: CommunityPostRow; anchor: Anchor } | null>(null);
@@ -1023,13 +1026,13 @@ function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode:
 /** 🆕 T619 — صفُّ الوجوه (س٦١ «ب»): يلامس حافّتي الشاشة كصفّ القوائم، ويُرى منه خمسةٌ ونصف */
 function FaceRow({ rows, mode, doors }: { rows: CommunityLeaderRow[]; mode: "featured" | "rising" | "top"; doors: CardDoors }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -PAGE_PAD }}>
+    <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -PAGE_PAD }}>
       <View style={{ width: PAGE_PAD - 8 }} />
       {rows.map((p, i) => (
         <FaceCell key={p.id} p={p} mode={mode} rank={i + 1} doors={doors} />
       ))}
       <View style={{ width: PAGE_PAD - 8 }} />
-    </ScrollView>
+    </ReadingRow>
   );
 }
 
@@ -1037,7 +1040,7 @@ function ListsRow({ cards, doors }: { cards: CommunityListCard[]; doors: CardDoo
   const { t } = useApp();
   const listW = useListCardW();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -PAGE_PAD }}>
+    <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -PAGE_PAD }}>
       <View style={{ width: PAGE_PAD - 10 }} />
       {cards.map((item) => (
         <View key={item.id} style={{ width: listW }}>
@@ -1064,7 +1067,7 @@ function ListsRow({ cards, doors }: { cards: CommunityListCard[]; doors: CardDoo
         </View>
       ))}
       <View style={{ width: PAGE_PAD - 10 }} />
-    </ScrollView>
+    </ReadingRow>
   );
 }
 
@@ -1142,7 +1145,7 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
           {/* 🆕 D-1608b — **صفٌّ واحدٌ يُمرَّر** (أحمد ٣١ أكتوبر: «خلها صف واحد و تمرر فيه») بدل شبكة ٣+٢: نصفُ الارتفاع ولا خانةَ
               فارغة. الصفُّ الأفقيُّ نفسُه الذي تحمله القوائمُ في هذه اللوحة (`ListsRow`): يلامس حافّتي الشاشة، والبطاقةُ ١١٢ فتظهر
               ثلاثٌ ونصف — النصفُ يقول إنّ وراءها المزيد */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -PAGE_PAD }}>
+          <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -PAGE_PAD }}>
             <View style={{ width: PAGE_PAD - 10 }} />
             {personaRows.map((p, i) => (
               <View key={p.id} style={{ width: PERSONA_CARD_W, flexDirection: "row" }}>
@@ -1161,7 +1164,7 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
               </View>
             ))}
             <View style={{ width: PAGE_PAD - 10 }} />
-          </ScrollView>
+          </ReadingRow>
         </>
       ) : null}
     </View>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, TextInput, View, useWindowDimensions } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import * as SecureStore from "expo-secure-store";
@@ -180,13 +181,13 @@ export function GifPicker({ onPick, onClose }: { onPick: (id: string) => void; o
         {recentRow.length ? (
           <View style={{ gap: 6 }}>
             <Text size={12} weight="700" muted>{t.gifRecent}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {recentRow.map((id) => (
                 <Pressable key={id} onPress={() => pick(id)} style={{ width: 72, height: 72, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
                   <GifImage id={id} />
                 </Pressable>
               ))}
-            </ScrollView>
+            </ReadingRow>
           </View>
         ) : null}
         <View style={{ height: listH }}>

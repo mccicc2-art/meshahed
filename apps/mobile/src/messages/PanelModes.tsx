@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import { useApp } from "../state";
@@ -59,14 +60,14 @@ export function GifPanel({ term, compact, onPick }: { term: string; compact: boo
   };
   if (compact) {
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ height: STRIP_H, flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 16, alignItems: "center" }}>
+      <ReadingRow showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ height: STRIP_H, flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 16, alignItems: "center" }}>
         {hits.length === 0 ? <Text size={12} muted>{loading ? t.gifLoading : q ? t.gifNone : t.gifOff}</Text> : null}
         {hits.slice(0, 24).map((g) => (
           <Pressable key={g.id} onPress={() => pick(g.id)} accessibilityLabel={g.alt} style={{ height: STRIP_H - 12, width: Math.round((STRIP_H - 12) * (g.ratio || 1)), borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
             <GifImage id={g.id} />
           </Pressable>
         ))}
-      </ScrollView>
+      </ReadingRow>
     );
   }
   /* الأخيرةُ من هذا الجهاز أوّلاً حين الحقلُ فارغ — كالورقة */
@@ -85,13 +86,13 @@ export function GifPanel({ term, compact, onPick }: { term: string; compact: boo
         contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 6 }}
         ListHeaderComponent={
           recent.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingBottom: 8 }}>
+            <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingBottom: 8 }}>
               {recent.map((id) => (
                 <Pressable key={id} onPress={() => pick(id)} style={{ width: 64, height: 64, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
                   <GifImage id={id} />
                 </Pressable>
               ))}
-            </ScrollView>
+            </ReadingRow>
           ) : null
         }
         renderItem={({ item }) => (
@@ -158,14 +159,14 @@ export function LoopzPanel({ term, compact, onPick, cols: colsIn }: { term: stri
   if (compact) {
     const w = Math.round((STRIP_H - 12) * (2 / 3));
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ height: STRIP_H, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, alignItems: "center" }}>
+      <ReadingRow showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ height: STRIP_H, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, alignItems: "center" }}>
         {rows.length === 0 ? empty : null}
         {rows.slice(0, 20).map((r) => (
           <Pressable key={`${r.mediaType}-${r.id}`} onPress={() => pick(r)} accessibilityLabel={r.title}>
             {poster(r, w)}
           </Pressable>
         ))}
-      </ScrollView>
+      </ReadingRow>
     );
   }
   const cols = colsIn ?? 4;

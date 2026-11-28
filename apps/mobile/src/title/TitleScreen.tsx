@@ -321,13 +321,20 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   });
 
   const webPath = `/${kind === "tv" ? "show" : "movie"}/${id}`;
+  /* ضغطتان سريعتان لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
+  const sharing = useRef(false);
   const share = useCallback(async () => {
+    if (sharing.current) return;
+    sharing.current = true;
+    const url = `${CONFIG.apiBase}${webPath}`;
     try {
-      await Share.share({ message: `${d?.name ?? ""} — ${CONFIG.apiBase}${webPath}`, url: `${CONFIG.apiBase}${webPath}` });
+      /* آيفون يضمّ `url` إلى الرسالة فلا يتكرّر الرابط، وأندرويد يتجاهل `url` فيحمله النصّ */
+      await Share.share(Platform.OS === "ios" ? { message: d?.name ?? "", url } : { message: `${d?.name ?? ""} — ${url}` });
     } catch {
-      /* أُغلقت الورقة */
+      setToast({ text: t.shareLinkFailed, tone: "error" });
     }
-  }, [d?.name, webPath]);
+    sharing.current = false;
+  }, [d?.name, webPath, t]);
   /* «المزيد في الويب» — الصفحةُ نفسُها؛ الرجوعُ منها يعود إلى الشاشة الأصليّة التي سبقتنا (D-949) */
   const openWeb = useCallback(
     /* 🔴 M3-fix — تُنزَل الشاشاتُ كلُّها (`dismissAll`) لا هذه وحدَها: من جذرٍ نحن فوق مجموعة التبويبات، و`back()` كان يكشف
@@ -709,7 +716,10 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             /* 🆕 11-M · M5 — «أرسِله لـ…» ورقةٌ أصليّة (`SendTitleSheet`) لا بابُ `/people?send=` */
             { key: "send", icon: "send", label: t.shareSendTitle, tone: "accent", onPress: () => { setMenuOpen(null); setSendOpen(true); } },
             { key: "link", icon: "link", label: t.shareCopyLink, onPress: () => { setMenuOpen(null); Clipboard.setString(`${CONFIG.apiBase}${webPath}`); setToast({ text: t.linkCopied, tone: "success" }); } },
-            { key: "share", icon: "share", label: t.shareTitle, onPress: () => { setMenuOpen(null); void share(); } },
+            /* 🆕 T626 (أحمد ٢٩ نوفمبر: «زر المشاركة ليش ما هو شغّال؟») — **المشاركةُ قبل الإغلاق لا بعده**: اللوحُ نافذةٌ (`Modal`)، وإغلاقُه
+               ثمّ طلبُ ورقة النظام في اللحظة نفسِها يُرفض في آيفون (لا تُعرض ورقةٌ والنافذةُ تختفي) والرفضُ كان يُبلع. الورقةُ تُعرض فوق اللوح
+               ثمّ يُغلق حين تُغلق. والاسمُ «مشاركة الرابط» («١أ»): الفعلُ رابطٌ لا صورةُ بطاقة */
+            { key: "share", icon: "share", label: t.shareLinkAction, onPress: () => void share().finally(() => setMenuOpen(null)) },
             { key: "art", icon: "palette", label: t.artTitle, onPress: () => { setMenuOpen(null); setArt(true); } },
             ...(d.kind === "tv"
               ? [d.me.dropped

@@ -267,13 +267,16 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   );
   /* 🆕 T530 — مراجعةٌ فيها نصٌّ: «المراجعة كاملة» أم «التقييم فقط» قبل المشاركة (`ReviewShareSheet`) */
   const [sharePick, setSharePick] = useState(false);
+  const sharingRef = useRef(false);
   const shareNow = useCallback(
     (ratingOnly: boolean) => {
-      if (!d) return;
+      if (!d) return Promise.resolve();
       const url = `${CONFIG.apiBase}${ratingOnly ? ratingOnlyPath(d.share_path) : d.share_path}`;
-      void Share.share({ message: `${d.work.title} — ${url}`, url }).catch(() => {});
+      return Share.share(Platform.OS === "ios" ? { message: d.work.title, url } : { message: `${d.work.title} — ${url}` })
+        .then(() => undefined)
+        .catch(() => say(t.shareLinkFailed, "error"));
     },
-    [d],
+    [d, say, t],
   );
   const share = useCallback(() => {
     if (!d) return;
@@ -999,9 +1002,15 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
                     .catch(() => say(t.shareFailed, "error"))
               : undefined
           }
+          /* 🆕 T626 — تُعرض ورقةُ النظام فوق الورقة ثمّ تُغلق هي: إغلاقُها أوّلاً كان يُسقط المشاركةَ في آيفون (نافذتان في لحظة) */
           onPick={(ratingOnly) => {
-            setSharePick(false);
-            shareNow(ratingOnly);
+            /* ضغطتان سريعتان لا تطلبان ورقتين: الثانيةُ يرفضها آيفون فلا يُغلق شيء */
+            if (sharingRef.current) return;
+            sharingRef.current = true;
+            void shareNow(ratingOnly).finally(() => {
+              sharingRef.current = false;
+              setSharePick(false);
+            });
           }}
         />
       ) : null}

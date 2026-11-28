@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Platform, Pressable, ScrollView, Share, View, useWindowDimensions, type ViewInstance } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -558,7 +559,7 @@ function MatchSheet({
       {m.picks.length ? (
         <View style={{ marginTop: 24 }}>
           <Text size={14} weight="700" style={{ marginBottom: 10 }}>{ar ? "في مكتبته وليست عندك" : "In their library, not yours"}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
             {m.picks.map((p) => (
               <PosterCard
                 key={`${p.media_type}-${p.tmdb_id}`}
@@ -568,7 +569,7 @@ function MatchSheet({
                 onPress={(it) => onTitle(it.kind, it.id)}
               />
             ))}
-          </ScrollView>
+          </ReadingRow>
         </View>
       ) : null}
     </View>

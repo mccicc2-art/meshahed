@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
@@ -276,9 +277,9 @@ export function Segmented({
   if (scroll) {
     return (
       <View style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider }} accessibilityRole="radiogroup">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: inset }} keyboardShouldPersistTaps="handled">
+        <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: inset }} keyboardShouldPersistTaps="handled">
           {cells}
-        </ScrollView>
+        </ReadingRow>
       </View>
     );
   }

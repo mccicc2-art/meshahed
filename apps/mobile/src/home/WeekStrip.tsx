@@ -1,5 +1,6 @@
 import React, { useId, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useApp } from "../state";
@@ -107,7 +108,7 @@ export function WeekStrip({
           </Pressable>
         ) : null}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 6, alignItems: "stretch" }}>
+      <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 6, alignItems: "stretch" }}>
         {days.map((d, i) => {
           const list = byDay.get(d.date) ?? [];
           const numColor = i === 0 ? tokens.accent : tokens.fg;
@@ -201,7 +202,7 @@ export function WeekStrip({
             </View>
           );
         })}
-      </ScrollView>
+      </ReadingRow>
 
       {/* 🆕 T606 — ما يظهر في الأسبوع الفارغ: مفتاحان، وكلُّ لمسةٍ تُحفظ فوراً (`onSuggestPrefs`) */}
       {draft && onSuggestPrefs ? (

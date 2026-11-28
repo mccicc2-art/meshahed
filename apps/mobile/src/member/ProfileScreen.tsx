@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
 import { Animated, BackHandler, FlatList, I18nManager, Linking, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { ReadingRow } from "../ReadingRow";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
@@ -1020,7 +1021,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
               /* 🔴 N1-fix3 — **التبويباتُ تملأ العرضَ حتى الحافّة** (أحمد بلقطة ٢٩ سبتمبر: «أماكنها لاصقة في بعض.. المفترض مالية المكان لين
                  أقصى اليمين»): كانت متلاصقةً في البداية وفراغٌ بعدها. الآن كلُّ تبويبٍ يأخذ نصيبَه من العرض (`flexGrow`) والخطُّ تحت
                  نصيبه كلِّه — ويبقى الصفُّ قابلاً للتمرير إن ضاق العرضُ عن خمسةٍ بأعدادها (خطٌّ كبير · شاشةٌ صغيرة). */
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 8 }} style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider, marginTop: 14 }}>
+              <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 8 }} style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider, marginTop: 14 }}>
                 {shown.map((k) => {
                   const on = k === (aim ?? active);
                   const count = k === "activity" ? d.activity.length : k === "reviews" ? splitReviews(d.reviews).written.length : k === "lists" ? d.lists.public.length + d.lists.saved.length : null;
@@ -1042,7 +1043,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                     </Pressable>
                   );
                 })}
-              </ScrollView>
+              </ReadingRow>
             ) : null}
             </View>
             </Animated.View>
@@ -1463,7 +1464,7 @@ function Overview({
         return o.anime.length ? <Rail items={cap(o.anime)} posterW={posterW} onTitle={onTitle} /> : null;
       case "artists":
         return o.artists.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 14 }}>
+          <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 14 }}>
             {cap(o.artists).map((a) => {
               const img = profileUrl(a.profile_path, "w185");
               return (
@@ -1475,17 +1476,17 @@ function Overview({
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </ReadingRow>
         ) : null;
       case "lists":
         return o.lists.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: GAP }}>
+          <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: GAP }}>
             {cap(o.lists).map((l) => (
               <View key={l.id} style={{ width: listW }}>
                 <ListCard card={listCardOf(l, t)} onPress={() => onList(l.id)} />
               </View>
             ))}
-          </ScrollView>
+          </ReadingRow>
         ) : null;
       case "ratings":
         return o.ratings.length ? (
