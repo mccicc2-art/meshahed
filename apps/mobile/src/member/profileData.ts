@@ -28,7 +28,8 @@ export async function fetchProfile(username: string) {
  */
 export const headMemo = new Map<string, { head: number; bar: number }>();
 const HEAD_KEEP = 24;
-const headFile = () => new File(Paths.document, "profile-head.json");
+/* 🆕 T629 — v2: المفتاحُ صار «الاسم@العرض» ونزولُ الصورة تغيّر، فالأطوالُ المحفوظةُ قبله لا تصلح (كانت تُرسم الألواحُ أوّلَ زيارةٍ أخفضَ ثمّ تقفز) */
+const headFile = () => new File(Paths.document, "profile-head-v2.json");
 void (async () => {
   try {
     const f = headFile();
