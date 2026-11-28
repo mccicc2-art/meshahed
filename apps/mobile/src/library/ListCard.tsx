@@ -113,6 +113,7 @@ export function ListCard({
   busy,
   onError,
   three = false,
+  hideSave = false,
 }: {
   card: ListCardData;
   onPress: () => void;
@@ -128,6 +129,9 @@ export function ListCard({
   onError?: (e: unknown) => void;
   /** 🆕 T619 — ثلاثةُ ملصقاتٍ بعرض ٦٤ (بطاقةُ «مكتبتي» بعرض الشاشة) */
   three?: boolean;
+  /** 🆕 T620 (س٧١ — أحمد: «علامة الحفظ احذفها من هنا») — بلا إشارة الحفظ في «مكتبتي»: المحفوظةُ هناك محفوظةٌ أصلاً، والإلغاءُ من صفحة القائمة.
+   *  الأسطحُ الأخرى (اكتشف · المجتمع · الرئيسيّة) تُبقيها لأنّها بابُ الحفظ الوحيد في البطاقة */
+  hideSave?: boolean;
 }) {
   const { t, tokens, locale, themeId } = useApp();
   const { width: winW } = useWindowDimensions();
@@ -157,13 +161,17 @@ export function ListCard({
   /* T608 — القامةُ ثابتة، فالسطورُ تُحسب بحجم الخطّ: درجةُ Loopz × خطُّ الجهاز (بسقفه) — فوق ١٫٠٥ يقصر العنوانُ والوصفُ كي لا
      يُقصّ شريطُ ♥ ★ في القاع (مراجعةُ أندرويد: «كبير» أو خطُّ جهازٍ ١٫٣ كان يدفعه خارج البطاقة) */
   const big = useFontScale() * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) > 1.05;
-  const titleLines = big ? 2 : card.owner ? 3 : 2;
-  const countLines = big ? (card.stats ? 1 : 2) : 3;
+  /* 🆕 T620 (س٧١ «أ») — المفتاحُ صار سطراً في عمود الكلام تحت العدد، والقامةُ ثابتةٌ ١٥٤: معه يقصر العنوانُ (سطرٌ حين يكون صاحبٌ،
+     وسطران لقوائمي) والوصفُ سطراً واحداً — ١٤ + ٤٠ + ٢٠ + ٣٤ + ٣٠ + ١٤ تبلغ القامةَ بلا قصٍّ لشريط ♥ ★ */
+  const hasPlay = card.playlist !== null;
+  const titleLines = big ? (hasPlay ? 1 : 2) : hasPlay ? (card.owner ? 1 : 2) : card.owner ? 3 : 2;
+  const countLines = big ? (card.stats || hasPlay ? 1 : 2) : hasPlay ? (card.stats ? 1 : 2) : 3;
   /* زرّا الزاويتين يجلسان على الشريط؛ وبلا شريطٍ يبقى مكانُه محجوزاً كي لا يقع الكلامُ تحتهما */
-  const reserveEnd = strip || !!onShare || !!onEdit || card.playlist !== null || !!card.canSave;
+  const reserveEnd = strip || !!onShare || !!onEdit || (!!card.canSave && !hideSave);
   const play =
     card.playlist === null ? null : (
-      <PlayPill palette={c} on={!!card.playlist} label={t.listPlaylist} disabled={busy || !onPlaylist} onToggle={(on) => onPlaylist?.(on)} />
+      /* 🆕 T620 (س٧١ — أحمد: «كلمة تعمل غير واضحة») — الكلمةُ تقول ما يفعله المفتاح: القائمةُ في صفّ الرئيسيّة؛ صفراءُ مضاءةً ورماديّةٌ مطفأة */
+      <PlayPill palette={c} on={!!card.playlist} label={t.listPlaylist} word={t.listOnHome} disabled={busy || !onPlaylist} onToggle={(on) => onPlaylist?.(on)} />
     );
 
   const stats = card.stats;
@@ -224,7 +232,7 @@ export function ListCard({
         saveBusy.current = false;
       });
   };
-  const saveMark = card.canSave ? (
+  const saveMark = card.canSave && !hideSave ? (
     <Pressable
       onPress={toggleSave}
       disabled={busy}
@@ -333,7 +341,9 @@ export function ListCard({
           </Text>
         )}
 
-        {stats || play || saveMark ? (
+        {/* 🆕 T620 (س٧١ «أ» — أحمد: «حطّه في المساحة الفاضية يمين») — المفتاحُ أوّلَ المساحة الفارغة تحت العدد، لا على الملصقات */}
+        {play ? <View style={{ marginTop: 6, flexDirection: "row" }}>{play}</View> : null}
+        {stats ? (
           <View style={{ marginTop: "auto", paddingTop: 6, flexDirection: "row", alignItems: "center" }}>
             {stats ? (
               <View
@@ -391,10 +401,9 @@ export function ListCard({
           </View>
         ) : null}
       </View>
-      {/* رقاقةُ التشغيل ثمّ إشارةُ الحفظ في الزاوية السفلى (صورةُ card-B) — T608: خارج عمود الكلام، في زاوية الشريط على دوائرها الداكنة */}
-      {play || saveMark ? (
+      {/* إشارةُ الحفظ في الزاوية السفلى (صورةُ card-B) — T608: خارج عمود الكلام، على دائرتها الداكنة. T620: المفتاحُ خرج منها إلى عمود الكلام */}
+      {saveMark ? (
         <View style={{ position: "absolute", bottom: 10, end: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          {play}
           {saveMark}
         </View>
       ) : null}
@@ -436,7 +445,7 @@ export function ListCard({
  * 🆕 N3 — **رقاقةُ On/Off واحدةٌ للتطبيق** (`PlayPill` الويب، D-677): كانت مكتوبةً داخل هذه البطاقة وحدَها، ورايةُ «القوائم
  * المحفوظة» في ملفّي (D-594) تلبسها في الويب أيضاً — فخرجت مكوّناً يُستورد لا نسخةً ثانية (القاعدة ٣). المقاساتُ كما كانت حرفاً.
  */
-export function PlayPill({ on, label, disabled, onToggle, palette }: { on: boolean; label: string; disabled?: boolean; onToggle: (on: boolean) => void; /** D-1257 — لوحةُ البطاقة التي تجلس عليها (داكنةٌ في «النهاري»)؛ غيابُها = ثيمُ الصفحة */ palette?: Tokens }) {
+export function PlayPill({ on, label, word, disabled, onToggle, palette }: { on: boolean; label: string; /** 🆕 T620 — كلمةٌ واحدةٌ في الحالين بدل «تعمل/متوقّفة» (اللونُ يقول الحال) */ word?: string; disabled?: boolean; onToggle: (on: boolean) => void; /** D-1257 — لوحةُ البطاقة التي تجلس عليها (داكنةٌ في «النهاري»)؛ غيابُها = ثيمُ الصفحة */ palette?: Tokens }) {
   const app = useApp();
   const t = app.t;
   const tokens = palette ?? app.tokens;
@@ -462,7 +471,7 @@ export function PlayPill({ on, label, disabled, onToggle, palette }: { on: boole
       }}
     >
       <Text size={12} weight="700" color={on ? tokens.accent : tokens.muted}>
-        {on ? t.toWatchOn : t.toWatchOff}
+        {word ?? (on ? t.toWatchOn : t.toWatchOff)}
       </Text>
       <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: on ? tokens.accent : tokens.divider }} />
     </Pressable>

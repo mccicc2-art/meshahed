@@ -13,6 +13,8 @@ import { browseGenreForId, browseGenreName } from "@/core/browse";
 import { runtimeMinutes } from "@/core/watchTime";
 import { getDict, type Locale } from "@/core/i18n";
 import { UTC, zoneShiftMs } from "@/core/zone";
+import { resultsByIds } from "@/lib/tmdb";
+import { titleOf } from "@/core/media";
 
 /**
  * ================= مصدرُ الإحصائيات الواحد (D-799) =================
@@ -359,6 +361,29 @@ export async function buildPeriodStats(
         episodes: row.kind === "movie" ? 0 : 1,
         kind,
       });
+    }
+  }
+
+  /* 🆕 T620 — **عملٌ شوهد وليس في المكتبة يُسمّى ولا يُرقَّم** (لقطةُ أحمد: «#79240» بلا ملصقٍ ثالثاً في «الأكثر مشاهدة»): الاسمُ والملصقُ
+     يأتيان من `follows`، وعملٌ أُزيل من المكتبة بقيت مشاهداتُه بلا صفٍّ هناك. فالعشرةُ الأولى بلا صفٍّ تُقرأ من TMDB (نداءٌ مخزَّنٌ لكلّ عمل)،
+     والاسمُ بوضع أسماء العضو كما يطبّقه `tmdb()`. وتعثُّرُ الشبكة يُبقي الرقم كما كان */
+  {
+    const orphans = [...byTitle.values()].sort((a, b) => b.minutes - a.minutes).slice(0, 10).filter((x) => !meta.has(x.key));
+    if (orphans.length) {
+      await Promise.all(
+        (["tv", "movie"] as const).map(async (mt) => {
+          const want = orphans.filter((x) => x.mediaType === mt);
+          if (!want.length) return;
+          const found = await resultsByIds(mt, want.map((x) => x.tmdbId)).catch(() => []);
+          for (const r of found) {
+            const x = want.find((w) => w.tmdbId === r.id);
+            if (!x) continue;
+            /* `tmdb()` يطبّق وضعَ الأسماء نفسَه (لوبز: الإنجليزيُّ إلّا العربيَّ الأصل) — فالاسمُ كما وصل */
+            x.title = titleOf(r);
+            x.poster = r.poster_path ?? x.poster;
+          }
+        }),
+      );
     }
   }
 

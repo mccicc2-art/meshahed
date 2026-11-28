@@ -67,7 +67,7 @@ test("the Riyadh month turns at Riyadh midnight", () => {
 test("the poster badge counts days in short words", () => {
   const ar = getDict("ar");
   const en = getDict("en");
-  assert.equal(eventBadge({ active: true, phase: "before", days: 27 }, ar), "27 يوماً");
+  assert.equal(eventBadge({ active: true, phase: "before", days: 27 }, ar), "27 يوم"); // T620 — بلا تنوين
   assert.equal(eventBadge({ active: true, phase: "before", days: 3 }, ar), "3 أيام");
   assert.equal(eventBadge({ active: true, phase: "before", days: 2 }, ar), "يومان");
   assert.equal(eventBadge({ active: true, phase: "before", days: 1 }, ar), "غداً");

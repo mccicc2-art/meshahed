@@ -37,6 +37,8 @@ export type CardItem = {
   count?: number;
   /** 🆕 T492 — «S2 E6»: الحلقةُ التالية — قرصٌ داكنٌ مكانَ شارة العدد (المكتبة). حين يحضر لا تُرسم شارةُ العدد */
   next?: string;
+  /** 🆕 T620 (س٦٧) — سطرٌ ثانٍ تحت تاريخ «قريباً» في القرص نفسِه: «إعادة عرض» لفيلمٍ عُرض من قبل */
+  nextSub?: string;
   completed: boolean;
   dropped: boolean;
   /** 🆕 D-1280 — لم يبدأ: لا حلقةَ شوهدت ولا «ابدأ» ضُغط. القائمةُ تعرض «ابدأ» و«إزالة» بدل البطاقة الحمراء */
@@ -134,7 +136,7 @@ export const PosterCard = memo(function PosterCard({
             خطٍّ واحد)، وزجاجُها الداكنُ بحدّها الأبيض الخافت، فلا شكلَ جديدٌ فوق الملصق. النصُّ لاتينيٌّ في الحلقات فـ`ltr`؛
             🆕 T512 — **والقرصُ نفسُه يحمل تاريخَ نزول الفيلم في «قريباً»** («٢٦ نوفمبر»): اتّجاهُه من أوّل حرفٍ قويٍّ فيه */}
         {item.next ? (
-          <PosterPill text={item.next} />
+          <PosterPill text={item.next} sub={item.nextSub} />
         ) : item.rating && (typeof item.rating.imdb === "number" || item.rating.tmdb > 0) ? (
           /* شارةُ تقييم «اكتشف» نفسُها (`RailCard`): زجاجٌ داكنٌ وشعارُ المصدر بلونه — في مكان القرص لأنّ الاسمَ أسفلَ الملصق */
           <View style={{ position: "absolute", top: 8, end: 8, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
@@ -209,12 +211,18 @@ const styles = StyleSheet.create({
  * 🆕 T512 — **القرصُ الزجاجيُّ أعلى طرف الملصق** خرج إلى مكوّنٍ واحد: الحلقةُ التالية هنا («S2 E6»)، وتاريخُ نزول الفيلم في
  * «قريباً» السينما (`RailCard` في «اكتشف») — وصفةٌ واحدةٌ لا اثنتان (القاعدة ٣). اتّجاهُ النصّ من أوّل حرفٍ قويٍّ فيه.
  */
-export function PosterPill({ text }: { text: string }) {
+export function PosterPill({ text, sub }: { text: string; /** 🆕 T620 (س٦٧ «أ» — أحمد: «إعادة عرض تحت التاريخ و ليس فوقه») — سطرٌ ثانٍ أصفرُ تحت التاريخ؛ القرصُ يطول ولا يتّسع */ sub?: string }) {
   return (
-    <View style={{ position: "absolute", top: 8, end: 8, height: 24, paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" }}>
+    <View style={{ position: "absolute", top: 8, end: 8, minHeight: 24, paddingHorizontal: 8, paddingVertical: sub ? 3 : 0, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" }}>
       <Text size={11} weight="700" color="#fff" style={{ writingDirection: firstStrongRtl(text) ? "rtl" : "ltr", fontVariant: ["tabular-nums"] }}>
         {text}
       </Text>
+      {/* الأصفرُ الثابتُ لا لونُ الثيم: القرصُ زجاجٌ داكنٌ في الثيمين كما الملصق تحته */}
+      {sub ? (
+        <Text size={10} weight="700" color="#FFD400" style={{ writingDirection: firstStrongRtl(sub) ? "rtl" : "ltr", marginTop: 1 }}>
+          {sub}
+        </Text>
+      ) : null}
     </View>
   );
 }

@@ -980,7 +980,7 @@ const DiscoverPane = memo(function DiscoverPane({
             place="discover"
             hintReady={cinemaHint}
             hintsRead={hintsRead}
-            renderCard={(c, badge) => <RailCard card={c} rank={null} lib={null} onPress={onOpen} onHold={onHold} badge={badge} />}
+            renderCard={(c, badge, sub) => <RailCard card={c} rank={null} lib={null} onPress={onOpen} onHold={onHold} badge={badge} badgeSub={sub} />}
           />
         ) : (
           <Rail key={`${tab}-${key}`} tab={tab} railKey={key} bq={bq} {...railProps} onSeeAll={seeAll} ar={ar} />

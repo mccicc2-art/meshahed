@@ -43,6 +43,8 @@ export type CinemaCard = CuratedCard & {
   origin: CinemaOrigin;
   /** تاريخُ نزوله في السعودية (YYYY-MM-DD) — شارةُ «قريباً»؛ `null` في المعروض */
   sa_date: string | null;
+  /** 🆕 T620 (س٦٧) — في «قريباً»: الفيلمُ عُرض من قبل وهذا عودتُه إلى الصالات (نسخةٌ ممتدّة أو ذكرى). غائبٌ في خادمٍ أقدم = لا */
+  rerelease?: boolean;
 };
 
 /**

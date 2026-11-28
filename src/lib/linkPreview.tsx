@@ -182,7 +182,7 @@ export async function listPreview(c: { lang: Lang; owner: string | null; count: 
   const TW = 560;
   const head = c.owner
     ? ar
-      ? `قائمة ${c.owner} · ${c.count === 1 ? "عمل واحد" : c.count === 2 ? "عملان" : c.count <= 10 ? `${c.count} أعمال` : `${c.count} عملاً`}`
+      ? `قائمة ${c.owner} · ${c.count === 1 ? "عمل واحد" : c.count === 2 ? "عملان" : c.count <= 10 ? `${c.count} أعمال` : `${c.count} عمل`}`
       : `${c.owner}'s list · ${c.count} ${c.count === 1 ? "title" : "titles"}`
     : null;
   const [h, name, sub] = await Promise.all([

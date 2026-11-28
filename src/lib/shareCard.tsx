@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text -- صورةٌ يرسمها satori على الخادم: لا `next/image` ولا قارئَ شاشة */
 import type React from "react";
 import { OG_FAMILY } from "@/lib/og";
 
@@ -660,6 +661,13 @@ export function ShareCard(d: ShareCardData) {
  * satori** — **وقوسٌ في `<svg>` يحتاج حسابَ زاويةٍ بيدنا** — **والنصُّ
  * «٢٠ / ٣١ يوماً» يقول ما تقوله الحلقةُ بلا كذبٍ بصريّ.**
  */
+/** صورةُ نصٍّ مشكَّل على قدره (`shapedText`) — `data:` SVG */
+export interface ShapedImg {
+  src: string;
+  width: number;
+  height: number;
+}
+
 export interface ReportShareTitle {
   title: string;
   /** «12h 48m» — مصوغاً */
@@ -695,6 +703,11 @@ export interface ReportShareData {
    * عند `plain`** — **واسمُ العمل مرسومٌ تحته باسمه ووقته.**
    */
   lead: { avg: string; plain: string } | null;
+  /**
+   * 🆕 T620 (س٧٠) — **العربيُّ مشكَّلاً صوراً** (`shapedText`) حين يكون: سطرُ «وقت المشاهدة»، وعناوينُ الشريط بترتيب `strip`، وجملةُ
+   * المعدّل أجزاءً (`dailyLineAr`) — `glue` لا فراغَ بعد الجزء (الواو قبل الرقم، ويُطوى هامشا الصورتين بينهما). غائبٌ ⇒ `TextLine` كما كان (الإنجليزيّة)
+   */
+  shaped?: { watch: ShapedImg; strip: ShapedImg[]; lead: { img: ShapedImg; glue: boolean }[] | null };
   /** حلقةُ الأيّام — «٢٠ من ٣١» */
   daysActive: number;
   daysTotal: number;
@@ -798,6 +811,8 @@ export function ReportShareCard(d: ReportShareData) {
   /* **والأعمالُ تُعكس كما يُعكس الشريط** (D-716): **satori لا تعرف
      الاتّجاه فتُرسم يساراً دائماً.** */
   const topView = rtl ? [...d.top].reverse() : d.top;
+  /* T620 — صورةُ عنوان الخانة بترتيب `strip` لا بترتيب الرسم المعكوس */
+  const labelImg = (c: ShareStripCell): ShapedImg | null => d.shaped?.strip[d.strip.indexOf(c)] ?? null;
 
   return (
     <div
@@ -906,7 +921,11 @@ export function ReportShareCard(d: ReportShareData) {
                 marginTop: 10,
               }}
             >
-              <TextLine rtl={rtl} text={d.watchLine} size={28} color={MUTED} />
+              {d.shaped ? (
+                <img src={d.shaped.watch.src} width={d.shaped.watch.width} height={d.shaped.watch.height} />
+              ) : (
+                <TextLine rtl={rtl} text={d.watchLine} size={28} color={MUTED} />
+              )}
               {d.delta ? (
                 <div style={{ display: "flex", flexDirection: row, alignItems: "center", gap: 16 }}>
                   <div style={{ width: 7, height: 7, borderRadius: 4, background: "rgba(247,247,247,0.4)" }} />
@@ -925,7 +944,21 @@ export function ReportShareCard(d: ReportShareData) {
             إلى وسط البطاقة لا إلى حافّتها** — **وجملةٌ تبدأ يميناً
             وتُكمل وسطاً تُقرأ جملتين.** **والشطرُ الواحدُ لا يلتفّ**،
             فسقط الالتفافُ بسقوط سببه. */}
-        {d.lead ? (
+        {/* 🆕 T620 (س٧٠) — بالعربيّة جملةٌ من أجزاءٍ مشكَّلة «في اليوم ساعة و48 دقيقة»: خطُّ أساسٍ واحدٌ للأجزاء كلِّها (الرقمُ
+            مشكَّلٌ ببوبنز كأخواته)، والفراغُ بينها فراغُ كلمة إلّا بعد الواو */}
+        {d.shaped?.lead ? (
+          <div style={{ display: "flex", flexDirection: row, alignItems: "flex-start", marginTop: 18 }}>
+            {d.shaped.lead.map((p, i, all) => (
+              <img
+                key={i}
+                src={p.img.src}
+                width={p.img.width}
+                height={p.img.height}
+                style={i > 0 ? { [rtl ? "marginRight" : "marginLeft"]: all[i - 1].glue ? -4 : 10 } : {}}
+              />
+            ))}
+          </div>
+        ) : d.lead ? (
           <div
             style={{
               display: "flex",
@@ -967,22 +1000,28 @@ export function ReportShareCard(d: ReportShareData) {
               ...(i > 0 ? { borderLeft: `1px solid ${DIVIDER}` } : {}),
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            {/* 🆕 T620 (س٧٠ «ب») — **الرقمُ وحدَه على محور عنوانه**: الرمزُ معلَّقٌ بجانبه (`position: absolute`) فلا يزيحه عن المنتصف */}
+            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+              <div style={{ fontSize: 48 }}>{c.value}</div>
               <svg
-                width="34"
-                height="34"
+                width="30"
+                height="30"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke={ACCENT}
                 strokeWidth="1.7"
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                style={{ position: "absolute", top: 18, [rtl ? "right" : "left"]: -42 }}
               >
                 {ICON_PATHS[c.icon]}
               </svg>
-              <div style={{ fontSize: 48 }}>{c.value}</div>
             </div>
-            <TextLine rtl={rtl} text={c.label} size={26} color={MUTED} shadow={false} />
+            {labelImg(c) ? (
+              <img src={labelImg(c)!.src} width={labelImg(c)!.width} height={labelImg(c)!.height} />
+            ) : (
+              <TextLine rtl={rtl} text={c.label} size={26} color={MUTED} shadow={false} />
+            )}
           </div>
         ))}
       </div>

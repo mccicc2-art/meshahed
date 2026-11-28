@@ -227,7 +227,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
               </View>
             ))}
             {/* 🆕 T619 (س٦٠ — أحمد: «احذف كلمة قوائم محفوظة… خلّها ورا بعض عادي بدون مسافة كبيرة») — المحفوظةُ تلي قوائمك في الشبكة نفسِها
-                بلا عنوانٍ ولا فاصلٍ كبير: إشارةُ الحفظ الصفراء والصاحبُ في كلِّ بطاقةٍ يقولان إنّها لغيرك */}
+                بلا عنوانٍ ولا فاصلٍ كبير: الصاحبُ في سطر العدد يقول إنّها لغيرك. T620 (س٧١): وبلا إشارة الحفظ — الإلغاءُ من صفحة القائمة */}
             {savedShown.map((l) => (
               <View key={l.id} style={{ width: cardW }}>
                 <ListCard
@@ -239,6 +239,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
                   onPlaylist={(on) => void setPlaylist(l, on)}
                   onSave={(save) => setSaved(l, save)}
                   onRate={() => setRating(l)}
+                  hideSave
                 />
               </View>
             ))}

@@ -578,7 +578,7 @@ const ar = {
   autoTranslate: "ترجمة تلقائية",
   /* 🆕 **بطاقةُ «التقييمات بلا كتابة»** (T457) — ثلاثةٌ فأكثر، فلا مفردَ ولا مثنّى:
      «أعمال» للثلاثة إلى العشرة و«عملاً» لما فوقها (D-733) */
-  feedRatedN: (n: number) => (n <= 10 ? `قيّم ${n} أعمال` : `قيّم ${n} عملاً`),
+  feedRatedN: (n: number) => (n <= 10 ? `قيّم ${n} أعمال` : `قيّم ${n} عمل`),
   feedRatingsOnly: "تقييمات بلا كتابة",
   feedRatingsToggle: "التقييمات بلا كتابة",
   feedRatingsMore: (n: number) => `+${n}`,
@@ -1191,7 +1191,7 @@ const ar = {
      والمحتوى نشاطُ من تتابعهم — سمِّه بما هو. */
   communityTabMine: "النشاط",
   /** 🆕 D-1461 — حبّةُ أعلى الخطّ: ما وصل في تحديثٍ خلفيٍّ ينتظرها بدل أن يُحشر فوق القارئ */
-  feedNewPosts: (n: number) => (n === 1 ? "منشور جديد" : n === 2 ? "منشوران جديدان" : n <= 10 ? `${n} منشورات جديدة` : `${n} منشوراً جديداً`),
+  feedNewPosts: (n: number) => (n === 1 ? "منشور جديد" : n === 2 ? "منشوران جديدان" : n <= 10 ? `${n} منشورات جديدة` : `${n} منشور جديد`),
   /* تبويبُ المراجعات — الرأيُ المكتوب وحده (طلب أحمد ١٢ أغسطس) */
   communityTabReviews: "المراجعات",
   /* **تبويبُ «نقاش»** (D-187 اسمُه «الأعمال»، وسمّاه أحمد في D-219) —
@@ -1409,13 +1409,19 @@ const ar = {
   talkSortLatest: "الأحدث",
   talkSortActive: "الأكثر تفاعلاً",
   talkSortAria: "ترتيب النقاشات",
-  talkRoomsCount: (n: number) => (n === 1 ? "نقاشٌ واحد" : n === 2 ? "نقاشان" : `${num(n, "ar")} ${n >= 3 && n <= 10 ? "نقاشات" : "نقاشاً"}`),
+  talkRoomsCount: (n: number) => (n === 1 ? "نقاشٌ واحد" : n === 2 ? "نقاشان" : `${num(n, "ar")} ${n >= 3 && n <= 10 ? "نقاشات" : "نقاش"}`),
   talkRoomActivityMonth: (n: number) => (n === 0 ? "لا تفاعل هذا الشهر" : n === 1 ? "تفاعلٌ واحد هذا الشهر" : `${num(n, "ar")} تفاعلاً هذا الشهر`),
   /* 🆕 D-1207 — «الأكثر تفاعلاً» في شهرٍ صامت (النشاط والنقاشات) · وشريحةُ النشاط */
   activeQuietHint: "لا تفاعل هذا الشهر — مرتّبة بالأحدث",
   feedScopeFollowing: "من أتابعهم",
-  feedRowsCount: (n: number) => (n === 1 ? "منشورٌ واحد" : n === 2 ? "منشوران" : `${num(n, "ar")} ${n >= 3 && n <= 10 ? "منشورات" : "منشوراً"}`),
-  talkMineEmpty: "لا نقاش في أعمال مكتبتك بعد — جرّب «الكل»",
+  /* 🆕 T620 (س٦٨ · س٦٩) — اسمُ الشريحة في تبويب النشاط، وثانيةُ «نقاش ⌄»، وسطرُ الأبرز فوق «لك» */
+  feedScopeForYou: "لك",
+  /** اسمُ التبويب حين «من أتابعهم» — قصيرٌ بالإنجليزيّة كي لا يُقصّ في ثلث الشريط */
+  feedTabFollowing: "من أتابعهم",
+  talkScopeTrending: "الرائجة",
+  feedTopToday: "الأبرز اليوم",
+  feedRowsCount: (n: number) => (n === 1 ? "منشورٌ واحد" : n === 2 ? "منشوران" : `${num(n, "ar")} ${n >= 3 && n <= 10 ? "منشورات" : "منشور"}`),
+  talkMineEmpty: "لا نقاش في أعمال مكتبتك بعد — جرّب «الرائجة»",
   /* **نشرةُ Loopz في الغرفة** (D-261، طلبُ أحمد: «نزول حلقة كذا بعنوان
      كذا وأخذت تقييم كذا، ويذكر أبرز ما فيها»).
      **والجملةُ تُركَّب هنا ولا تُخزَّن** (D-211/`newsLine`): الصفُّ يحمل
@@ -1718,7 +1724,7 @@ const ar = {
   grpCreateBtn: "إنشاء",
   grpSave: "حفظ",
   grpTag: "قروب",
-  grpMembersCount: (n: number) => (n === 1 ? "عضو واحد" : n === 2 ? "عضوان" : n <= 10 ? `${n} أعضاء` : `${n} عضواً`),
+  grpMembersCount: (n: number) => (n === 1 ? "عضو واحد" : n === 2 ? "عضوان" : n <= 10 ? `${n} أعضاء` : `${n} عضو`),
   grpYou: "أنت",
   grpSysCreated: (a: string) => `${a} أنشأ القروب`,
   grpSysAdded: (a: string, b: string) => `${a} أضاف ${b}`,
@@ -2602,6 +2608,8 @@ const ar = {
   /* 🆕 T512 — قسمُ السينما: عنوانٌ واحدٌ بحالتين تبدّلهما قائمةُ العنوان، ورقاقاتُ المنشأ */
   cinemaNow: "الآن في السينما",
   cinemaSoon: "قريباً",
+  /** 🆕 T620 (س٦٧) — تحت تاريخ «قريباً» لفيلمٍ يعود إلى الصالات */
+  cinemaRerelease: "إعادة عرض",
   cinemaInSaudi: "في السعودية",
   cinemaArabic: "عربي",
   cinemaForeign: "أجنبي",
@@ -2944,6 +2952,8 @@ const ar = {
   /* 🆕 D-1507 — اسمُ طابور «أفلامك بلا قائمة» وحدَه (أحمد ٢١ أكتوبر «ب»): «للمشاهدة» بقي للزرّ ولصفِّ الرئيسيّة */
   movieQueue: "طابور الأفلام",
   toWatchOn: "تعمل",
+  /** 🆕 T620 (س٧١) — كلمةُ مفتاح القائمة في بطاقتها: تقول أين تظهر بدل «تعمل» */
+  listOnHome: "في الرئيسية",
   toWatchOff: "متوقّفة",
   listPlaylistOffToast: "أُزيلت من «تابِع المشاهدة»",
   // غلاف القائمة (D-208) — نصوصُ الاختيار والحفظ مشتركةٌ مع D-131
@@ -2981,7 +2991,7 @@ const ar = {
      بين الرقمين تفصلهما مقطعين مستقلّين فيستقيم الترتيبُ بنفسه** —
      وصفةُ `watchedOf` و`listPositionOf` أنفسِهما، لا حيلةَ `dir`
      جديدة (القاعدة ٦). */
-  worksShownOf: (a: string, b: string) => `${a} من ${b} عملاً`,
+  worksShownOf: (a: string, b: string) => `${a} من ${b} عمل`,
   /* 🆕 **وعدُّ التصنيفات بلا اسمِ معدودٍ** (D-723) — **ستُّ خاناتٍ
      معدوداتُها ستّ** (نوعٌ · عقدٌ · لغةٌ · بلدٌ · مخرجٌ · ممثّل)،
      **وستّةُ مفاتيحَ لسطرِ عدٍّ واحدٍ سلّمٌ يُبنى ليُنسى نصفُه** —
@@ -3342,7 +3352,8 @@ const ar = {
   releaseLockedToast: "يُفتح التأشيرُ يومَ عرضه",
   rateOpensOnRelease: "التقييم يُفتح يوم العرض",
   /* 🆕 T474 — شارةُ العدّ التنازليّ على ملصق قائمة الحدث (مطابقةُ العدد للمعدود) */
-  listEventBadge: (n: number) => (n === 1 ? "غداً" : n === 2 ? "يومان" : n <= 10 ? `${n} أيام` : `${n} يوماً`),
+  /* T620 — بلا تنوين في الشارة («18 يوم») — أحمد: «لا تكتب… يوماً خاصةً إذا هي عناوين» */
+  listEventBadge: (n: number) => (n === 1 ? "غداً" : n === 2 ? "يومان" : n <= 10 ? `${n} أيام` : `${n} يوم`),
   listEventBadgeToday: "اليوم",
   listEventBadgeNow: "الآن",
   apiImageInvalid: "الرجاء اختيار ملف صورة.",
@@ -4990,8 +5001,12 @@ const en: Dict = {
   talkRoomActivityMonth: (n: number) => (n === 0 ? "No activity this month" : n === 1 ? "1 interaction this month" : `${num(n, "en")} interactions this month`),
   activeQuietHint: "No activity this month — showing latest first",
   feedScopeFollowing: "People I follow",
+  feedScopeForYou: "For you",
+  feedTabFollowing: "Following",
+  talkScopeTrending: "Trending",
+  feedTopToday: "Top today",
   feedRowsCount: (n: number) => (n === 1 ? "1 post" : `${num(n, "en")} posts`),
-  talkMineEmpty: "No discussions on your titles yet — try All",
+  talkMineEmpty: "No discussions on your titles yet — try Trending",
   bulletinEpisode: (season: number, episode: number, name?: string | null) =>
     name
       ? `Episode ${num(episode, "en")} of season ${num(season, "en")} is out — “⁨${name}⁩”`
@@ -5913,6 +5928,7 @@ const en: Dict = {
   inCinemasRegion: (c: string) => `in ${c}`,
   cinemaNow: "Now in cinemas",
   cinemaSoon: "Coming soon",
+  cinemaRerelease: "Re-release",
   cinemaInSaudi: "in Saudi Arabia",
   cinemaArabic: "Arabic",
   cinemaForeign: "Foreign",
@@ -6168,6 +6184,7 @@ const en: Dict = {
   movieQueue: "Movie queue",
   toWatchOn: "On",
   toWatchOff: "Off",
+  listOnHome: "On Home",
   listPlaylistOffToast: "Removed from Continue Watching",
   listCover: "List cover",
   listCoverHint:
@@ -7077,7 +7094,10 @@ function arCount(n: number, one: string, two: string, few: string, tan: string, 
   if (n === 1) return one;
   if (n === 2) return two;
   if (n <= 10) return `${num(n, "ar")} ${few}`;
-  return `${num(n, "ar")} ${n <= 99 ? tan : sing}`;
+  /* 🆕 T620 (أحمد ٢٨ نوفمبر: «لا تكتب مسلسلاً و يوماً خاصةً إذا هي عناوين») — من ١١ فصاعداً مفردٌ بلا تنوين («23 حلقة» · «18 يوم»)؛
+     صيغةُ التنوين باقيةٌ في المعاملات لمن يعود إليها */
+  void tan;
+  return `${num(n, "ar")} ${sing}`;
 }
 
 function enCount(n: number, one: string, many: string): string {
@@ -7113,9 +7133,9 @@ export function arCounted(n: number, w: [one: string, two: string, few: string, 
   if (n === 1) return w[0];
   if (n === 2) return w[1];
   if (n >= 3 && n <= 10) return `${n} ${w[2]}`;
-  if (n < 100) return `${n} ${w[3]}`;
+  /* 🆕 T620 (أحمد: «لا تكتب مسلسلاً و يوماً خاصةً إذا هي عناوين») — بلا تنوين: المفردُ («16 عمل») من ١١ إلى ٩٩ ومن المئة فصاعداً */
+  if (n < 100) return `${n} ${w[4]}`;
   const r = n % 100;
   if (r >= 3 && r <= 10) return `${n} ${w[2]}`;
-  if (r >= 11) return `${n} ${w[3]}`;
   return `${n} ${w[4]}`;
 }

@@ -1,4 +1,4 @@
-import { num, type Locale } from "@/core/i18n";
+import { arCounted, num, type Locale } from "./i18n.ts";
 
 /**
  * ============ صياغةُ أرقام الإحصائيات — مصدرٌ واحد (D-799) ============
@@ -132,4 +132,37 @@ export function reportLead(
 
   const t = ar ? "في اليوم." : "a day.";
   return { avg, tail: t, plain: t };
+}
+
+/**
+ * 🆕 T620 (س٧٠ — أحمد على صورة «تقريرك»: «في اليوم ساعة و48 دقيقة») — **المعدّلُ اليوميُّ جملةً عربيّة** لصورة التقرير وحدَها: الساعاتُ
+ * والدقائقُ بمعدودها (`arCounted`: «ساعة» · «ساعتان» · «3 ساعات» · «48 دقيقة» — بلا تنوين، T620)، و«في اليوم» أوّلَها. الصفحةُ تبقى «1h 48m في اليوم».
+ *
+ * 🔑 **أجزاءٌ لا نصٌّ واحد**: satori بلا bidi، والرقمُ اللاتينيُّ داخل الجملة يُرسم وحدَه بين قطعتين عربيّتين مشكَّلتين (`shapedText`).
+ * و**الواو تلتصق بما بعدها** — `glue` على القطعة التي تنتهي بها: لا فراغَ بينها وبين الرقم («و48» لا «و 48»).
+ */
+export type DailyPart = { kind: "ar" | "num"; text: string; glue?: boolean };
+export function dailyLineAr(minutes: number): DailyPart[] {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const words: string[] = ["في", "اليوم"];
+  if (h > 0) words.push(...arCounted(h, ["ساعة", "ساعتان", "ساعات", "ساعة", "ساعة"]).split(" "));
+  if (m > 0) {
+    const mw = arCounted(m, ["دقيقة", "دقيقتان", "دقائق", "دقيقة", "دقيقة"]).split(" ");
+    if (h > 0) {
+      if (/^\d/.test(mw[0])) words.push("و");
+      else mw[0] = `و${mw[0]}`;
+    }
+    words.push(...mw);
+  }
+  const parts: DailyPart[] = [];
+  for (const w of words) {
+    const last = parts[parts.length - 1];
+    if (/^\d/.test(w)) parts.push({ kind: "num", text: w });
+    else if (last && last.kind === "ar" && !last.glue) {
+      last.text += ` ${w}`;
+      if (w === "و") last.glue = true;
+    } else parts.push(w === "و" ? { kind: "ar", text: w, glue: true } : { kind: "ar", text: w });
+  }
+  return parts;
 }

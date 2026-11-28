@@ -36,7 +36,8 @@ import { num, worksParts, type Dict, type Locale } from "@/core/i18n";
 /* 🆕 **بطاقةُ «شارك تقريرك»** (D-810) — **الرقمُ والجملةُ من المحرّك
    نفسِه الذي ترسمه الصفحة** (D-797: لا سطحان يقولان عن المدّة رقمين). */
 import { asStatsPeriod, buildPeriodStats, statsRange } from "@/lib/periodStats";
-import { hm, reportLead } from "@/core/statsFormat";
+import { dailyLineAr, hm, reportLead } from "@/core/statsFormat";
+import { shapedText } from "@/lib/reviewCard";
 import { asTimeZone } from "@/core/zone";
 import { yearCardElement, YEAR_CARD } from "@/lib/yearCard";
 import { yearPageElement, type YearPage } from "@/lib/yearPages";
@@ -379,12 +380,42 @@ async function reportImage(rawPeriod: string | null, locale: Locale, rtl: boolea
   const strip: ShareStripCell[] = [
     /* **الخاناتُ الثلاثُ هي خاناتُ الصفحة حرفاً** (`ReportView`) —
        **ورابعةٌ تُخترع للصورة تجعلها سطحاً آخر** (درسُ D-720). */
-    { icon: "play", value: num(stats.episodes, locale), label: rtl ? "حلقة" : "Episodes" },
-    { icon: "film", value: num(stats.movies, locale), label: rtl ? "فيلم" : "Movies" },
-    { icon: "check", value: num(stats.streak, locale), label: rtl ? "أيام متتالية" : "Day streak" },
+    /* 🆕 T620 (س٧٠ «ب») — الرقمُ فوق عنوانٍ معرَّفٍ ثابت: «الحلقات · الأفلام · الأيام المتتالية» يصحّ مع كلِّ عدد («1 أيام» و«2 فيلم» لا) */
+    { icon: "play", value: num(stats.episodes, locale), label: rtl ? "الحلقات" : "Episodes" },
+    { icon: "film", value: num(stats.movies, locale), label: rtl ? "الأفلام" : "Movies" },
+    { icon: "check", value: num(stats.streak, locale), label: rtl ? "الأيام المتتالية" : "Day streak" },
   ];
 
   const lead = reportLead(stats, locale);
+  /* 🆕 T620 (س٧٠ — لقطةُ أحمد: «‎.اليوم» مقلوبة وفراغٌ واسعٌ بين الكلمات) — **العربيُّ في الصورة مشكَّلٌ مساراتٍ** (`shapedText`، علاجُ
+     T530 نفسُه): satori يقيس الكلمةَ العربيّةَ حروفاً منفصلةً فيوسّع الفراغ، ويرسم النقطةَ في غير جهتها. سطرُ «وقت المشاهدة» وعناوينُ
+     الشريط وجملةُ المعدّل («في اليوم ساعة و48 دقيقة») صورٌ ضيّقةٌ على قدر ما فيها؛ والإنجليزيّةُ على حالها */
+  const leadTail = lead?.plain.includes("—") ? `— ${lead.plain.split("—")[1].replace(/\.$/, "").trim()}` : null;
+  const shaped = rtl
+    ? await (async () => {
+        const tight = async (text: string, size: number, color: string, dir: "rtl" | "ltr" = "rtl") => {
+          const o = { size, lineHeight: 1.2, maxLines: 1, color, dir, face: "app" as const };
+          const wide = await shapedText(text, { ...o, width: 1000 });
+          const width = Math.max(1, wide.used + 2);
+          const fit = await shapedText(text, { ...o, width });
+          return { src: fit.src, width, height: fit.height };
+        };
+        const [watch, labels, lead] = await Promise.all([
+          tight(t.statWatchTime, 28, "#C9C9C9"),
+          Promise.all(strip.map((c) => tight(c.label, 26, "#C9C9C9"))),
+          stats.dailyAvgMin > 0
+            ? Promise.all(
+                /* وذيلُ «— ومعظمُها مسلسلات» إن قاله سطرُ الصفحة (`reportLead`): الصورةُ تقول ما تقوله الصفحة (D-810)، بلا النقطة */
+                [...dailyLineAr(stats.dailyAvgMin), ...(leadTail ? [{ kind: "ar" as const, text: leadTail }] : [])].map(async (p) => ({
+                  img: await tight(p.text, 34, "#F7F7F7", p.kind === "num" ? "ltr" : "rtl"),
+                  glue: "glue" in p && !!p.glue,
+                })),
+              )
+            : Promise.resolve(null),
+        ]);
+        return { watch, strip: labels, lead };
+      })()
+    : undefined;
 
   /* 🆕 الذيلُ الواحد: «تقريري» مكانَ «Join now!» */
   const reportFooter = await shareFooter({ width: 1080 - 96, height: 96, cta: rtl ? "تقريري" : "My report", icon: "chart", rtl });
@@ -411,6 +442,7 @@ async function reportImage(rawPeriod: string | null, locale: Locale, rtl: boolea
         }
         deltaUp={(stats.deltaPct ?? 0) >= 0}
         lead={lead ? { avg: lead.avg, plain: lead.plain } : null}
+        shaped={shaped}
         daysActive={stats.activeDays}
         daysTotal={stats.range.days}
         daysLabel={rtl ? "أيّام" : "days"}

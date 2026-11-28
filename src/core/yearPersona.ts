@@ -59,10 +59,11 @@ export function countedUnit(
   if (n === 1) return { value: null, unit: w.one };
   if (n === 2) return { value: null, unit: w.two };
   if (n >= 3 && n <= 10) return { value: String(n), unit: w.few };
-  if (n < 100) return { value: String(n), unit: w.many };
+  /* 🆕 T620 (أحمد ٢٨ نوفمبر: «لا تكتب مسلسلاً و يوماً خاصةً إذا هي عناوين») — بلا تنوين: من ١١ فصاعداً المفردُ (`hundred`) — «18 يوم».
+     `many` (المنوَّن) باقٍ في الكلمات ولا يُقرأ */
+  if (n < 100) return { value: String(n), unit: w.hundred };
   if (opts.flatHundreds) return { value: String(n), unit: w.hundred };
   const r = n % 100;
   if (r >= 3 && r <= 10) return { value: String(n), unit: w.few };
-  if (r >= 11) return { value: String(n), unit: w.many };
   return { value: String(n), unit: w.hundred };
 }

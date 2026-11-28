@@ -816,9 +816,9 @@ export function HomeScreen() {
           place="home"
           hintReady={!tourBusy && d.hints.includes("home-customize") && d.hints.includes(PRIVACY_HINT)}
           hintsRead={d.hints}
-          renderCard={(c, badge) => (
+          renderCard={(c, badge, sub) => (
             <PosterCard
-              item={{ ...asItem({ key: `cn-${c.id}`, kind: "movie", id: c.id, title: c.title, poster_path: c.poster_path }), next: badge ?? undefined, release: c.sa_date, rating: badge || c.sa_date ? undefined : { imdb: c.imdb_rating, tmdb: c.vote_average } }}
+              item={{ ...asItem({ key: `cn-${c.id}`, kind: "movie", id: c.id, title: c.title, poster_path: c.poster_path }), next: badge ?? undefined, nextSub: sub ?? undefined, release: c.sa_date, rating: badge || c.sa_date ? undefined : { imdb: c.imdb_rating, tmdb: c.vote_average } }}
               width={posterW}
               onPress={pressItem}
               onHold={holdDiscOpen}

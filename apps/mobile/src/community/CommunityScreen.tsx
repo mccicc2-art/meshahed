@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, Share, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, Share, View, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,15 +28,13 @@ import { FaceCell, FeedCard, LeaderCard, RoomCard, TopReviewCard, type CardActs,
 import { PERSONA_BOARD, personaLang, personaOf, personaReviewsLabel } from "@/core/personas";
 import { TalkSearch } from "./TalkSearch";
 import { num } from "@/core/i18n";
-import { errorText, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
+import { errorText, likeOf, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
 import { CommunityTools, toolsOnFor } from "./CommunityTools";
 import { FeedMenu } from "./FeedMenu";
-import type { Anchor } from "../library/HoldMenu";
+import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
 import { rememberFeedChoice, withFeedChoice } from "./feedChoice";
 import { lastSeen, rememberSeen } from "./feedSeen";
 import { FloatButton } from "../FloatButton";
-import { Segmented } from "../library/ToolsSheet";
-import { SortCycle } from "../library/SortCycle";
 import { sortTalkRooms, talkQuiet, type TalkSort } from "@/core/talkSort";
 import { COMMUNITY_PAGER_TABS, type BoardSection, type CommunityPagerTab, type CommunityPrefsBody } from "@/core/communityParams";
 import { guardLastVisible, type TabPref } from "@/core/tabPrefs";
@@ -225,6 +223,50 @@ export function CommunityScreen() {
   }, [tab, all, reveal]);
 
   const label = (k: Tab) => (k === "activity" ? t.communityTabMine : k === "talk" ? t.communityTabWorks : t.communityTabPeople);
+  /* 🆕 T620 (س٦٨ «أ» — أحمد: «الاسم يكون حسب ما أنا اخترت مثل فور يو و فولينج في تويتر… و بعد ما اضغط السهم يتغير الاسم») — اسمُ تبويب
+     النشاط في الشريط هو الشريحةُ المختارة «لك ⌄ / من أتابعهم ⌄» بلا «الكل»؛ و«نقاش ⌄» يبقى اسمَه (س٦٩). الزائرُ بلا تفضيلات: «النشاط» كما كان.
+     وورقةُ الأدوات تبقى تسمّي التبويبَ باسمه الثابت (`label`) — هناك يُرتَّب التبويب لا تُختار شريحتُه */
+  const barLabel = (k: Tab) => (k === "activity" && d?.prefs ? (d.prefs.strangers ? t.feedScopeForYou : t.feedTabFollowing) : label(k));
+  const [tabMenu, setTabMenu] = useState<{ k: Tab; anchor: Anchor } | null>(null);
+  const tabDoors = useRef<Partial<Record<Tab, ViewInstance | null>>>({});
+  /* 🆕 T620 (س٦٩) — 🔍 صار أوّلَ صفٍّ في قائمة «نقاش ⌄» فالبحثُ يُفتح من الشريط، واللوحُ يرسمه */
+  const [talkSearch, setTalkSearch] = useState(false);
+  /* صفوفُ اختيارٍ بوصفة قائمة «السينما» (T512): الصحُّ على المختار وحدَه وخانتُه فارغةٌ في غيره. والكتابةُ حين يتغيّر شيءٌ فقط */
+  const tabMenuRows = (k: Tab, p: CommunityPrefs): DropRow[] => {
+    const pick = (row: Omit<DropRow, "onPress" | "tone">, on: boolean, patch: CommunityPrefsBody | null): DropRow => ({
+      ...row,
+      icon: on ? "check" : undefined,
+      tone: "accent",
+      selected: on,
+      onPress: () => {
+        setTabMenu(null);
+        if (patch) onPrefs(patch);
+      },
+    });
+    if (k === "activity") {
+      /* «لك» المجتمعُ كلُّه و«من أتابعهم» دائرتُك — وكلاهما بالأحدث: الأكثرُ تفاعلاً صار «الأبرز اليوم» فوق «لك» لا ترتيباً ثانياً */
+      const want = (strangers: boolean) => (p.strangers === strangers && p.sort === "latest" ? null : { strangers, sort: "latest" as const });
+      return [
+        pick({ key: "foryou", label: t.feedScopeForYou }, p.strangers, want(true)),
+        pick({ key: "following", label: t.feedScopeFollowing }, !p.strangers, want(false)),
+      ];
+    }
+    /* س٦٩ — «أعمالي ⌄ / الرائجة» والترتيبُ بالتفاعل في الاثنين (أحمد: «و الترتيب حسب التفاعل») */
+    const want = (followed: boolean) => (p.talk_followed === followed && p.talk_sort === "active" ? null : { talk_followed: followed, talk_sort: "active" as const });
+    return [
+      {
+        key: "search",
+        icon: "search",
+        label: t.talkSearchTitle,
+        onPress: () => {
+          setTabMenu(null);
+          setTalkSearch(true);
+        },
+      },
+      { ...pick({ key: "mine", label: t.talkScopeMine }, p.talk_followed, want(true)), divider: true },
+      pick({ key: "trending", label: t.talkScopeTrending }, !p.talk_followed, want(false)),
+    ];
+  };
 
   /* ——— M2: ورقةُ الأدوات — تفاؤليّةٌ في الكاش ثمّ `me/prefs/*` (كوكيزُ الويب نفسُها)، ثمّ يُعاد الخطّ كـ`router.refresh()` ——— */
   const patchPrefs = useCallback(
@@ -320,9 +362,21 @@ export function CommunityScreen() {
         <View style={{ flexDirection: "row", alignItems: "stretch", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingHorizontal: PAGE_PAD }}>
           {order.map((k) => {
             const on = k === lit;
+            /* T620 — التبويبُ المفتوحُ (النشاط · نقاش) يفتح قائمتَه بضغطةٍ ثانية؛ غيرُ المفتوح ينتقل إليه كما كان */
+            const menu = on && !!d?.prefs && (k === "activity" || k === "talk");
             return (
-              <Pressable key={k} onPress={() => goTab(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: "center", paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}>
-                <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{label(k)}</Text>
+              <Pressable
+                key={k}
+                ref={(n) => {
+                  tabDoors.current[k] = n;
+                }}
+                onPress={() => (menu ? measureAnchor(tabDoors.current[k] ?? null, (anchor) => setTabMenu({ k, anchor })) : goTab(k))}
+                accessibilityRole="tab"
+                accessibilityState={menu ? { selected: on, expanded: tabMenu?.k === k } : { selected: on }}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}
+              >
+                <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{barLabel(k)}</Text>
+                {menu ? <Icon name="chevron-down-bold" size={12} color={tokens.accent} /> : null}
               </Pressable>
             );
           })}
@@ -369,7 +423,7 @@ export function CommunityScreen() {
              واحدة، فإبقاؤها لا يجلب شيئاً — ثمنُه ذاكرةُ الخطّ وأنت في «الأعضاء» وحدَه (`keepVisited` نفسُه في «اكتشف»، D-1540) */
           keepVisited
           render={(k) => (
-            <Pane k={k} d={d} doors={doors} acts={acts} cardActs={cardActs} live={tab === k} topPad={topH} bottomPad={bottomPad} onScroll={chrome.onScroll} all={all} onAll={setAll} onPrefs={onPrefs} />
+            <Pane k={k} d={d} doors={doors} acts={acts} cardActs={cardActs} live={tab === k} topPad={topH} bottomPad={bottomPad} onScroll={chrome.onScroll} all={all} onAll={setAll} onPrefs={onPrefs} talkSearch={talkSearch} onTalkSearch={setTalkSearch} />
           )}
         />
       )}
@@ -429,6 +483,9 @@ export function CommunityScreen() {
           }}
         />
       ) : null}
+      {tabMenu && d?.prefs ? (
+        <DropMenu anchor={tabMenu.anchor} onClose={() => setTabMenu(null)} rows={tabMenuRows(tabMenu.k, d.prefs)} />
+      ) : null}
       {tools && d?.prefs ? (
         <CommunityTools
           tab={lit}
@@ -451,76 +508,62 @@ export function CommunityScreen() {
   );
 }
 
-/**
- * 🆕 D-1201 — **رأسُ «النقاشات»** (أحمد ٣٠ سبتمبر: التصميمُ B): «الكل · أعمالي» بشرائح ملفّ الشخص نفسِها (`Chip`)، وفي طرف
- * الصفِّ نفسِه «الأحدث · الأكثر تفاعلاً» خياران ظاهران (الخطُّ تحت المختار) — D-1234؛ كانا سطراً ثانياً مع العدد.
- * «أعمالي» تكتب الكوكيَ نفسَه الذي كان مفتاحَ الأدوات (D-306) — فمن كان مفعّلاً يجدها مختارة.
- */
-
-function TalkHead({
-  kind = "talk",
-  mine,
-  sort,
-  quiet = false,
-  onPrefs,
-  onSearch,
-}: {
-  /** 🆕 D-1207 — `feed`: «الكل · من أتابعهم» ومفتاحا النشاط (الغرباء · `smart`) */
-  kind?: "talk" | "feed";
-  mine: boolean;
-  sort: TalkSort;
-  quiet?: boolean;
-  onPrefs: (patch: CommunityPrefsBody) => void;
-  /** 🆕 R56 — 🔍 بجانب الترتيب (أحمد: «الافضل ب ايقونة بحث») */
-  onSearch?: () => void;
-}) {
+/** 🆕 T620 — سطرُ «لا تفاعل هذا الشهر» (D-1207) بقي وحدَه من رأس النقاشات: الشرائحُ والترتيبُ صارت قائمةَ «نقاش ⌄» في الشريط */
+function QuietHint() {
   const { t, tokens } = useApp();
-  const scope = (next: boolean) => (kind === "feed" ? onPrefs({ strangers: !next }) : onPrefs({ talk_followed: next }));
-  const order = (k: TalkSort) => (kind === "feed" ? onPrefs({ sort: k === "active" ? "smart" : "latest" }) : onPrefs({ talk_sort: k }));
   return (
-    <View style={{ marginBottom: 12 }}>
-      {/* 🆕 D-1234 — **صفٌّ واحد** (أحمد بلقطة، ٣ أكتوبر: «ارفع موست اكتيف وريسنت على نفس خط الكل وناس اتابعهم، واحذف
-          عدد البوست وارفع الكتابات»): الشرائحُ في البداية والترتيبُ في الطرف، والخطُّ تحتهما. العددُ خرج — كان يحجز
-          صفّاً كاملاً لرقمٍ لا يُفعل به شيء. ⚖️ ينقض «السطرَ الثاني الهادئ» من التصميم B (D-1201) بيد صاحبه.
-          `flexWrap`: إن ضاق الصفُّ (خطٌّ مكبَّر · شاشةٌ ضيّقة) ينزل الترتيبُ سطراً بدل أن يُقصّ. */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 12, rowGap: 8, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
-        {/* 🆕 D-1493 — «أعمالي» (و«من أتابعهم») أوّلاً ثمّ «الكل» (أحمد ٢٠ أكتوبر)، والترتيبُ زرٌّ واحدٌ يدور «الأحدث ⌄».
-            «ت٥أ» (أحمد ٢٦ نوفمبر): الشريحتان عائلةُ المقسّم بلا خطِّها (`bare`) — خطُّ الصفِّ نفسُه تحتهما فيجلس الأصفرُ عليه */}
-        <Segmented
-          bare
-          items={[
-            { id: "mine", label: kind === "feed" ? t.feedScopeFollowing : t.talkScopeMine },
-            { id: "all", label: t.allWord },
-          ]}
-          value={mine ? "mine" : "all"}
-          onChange={(v) => (v === "mine" ? (mine ? undefined : scope(true)) : mine ? scope(false) : undefined)}
-        />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 6 }}>
-        <SortCycle
-          label={t.talkSortAria}
-          value={sort}
-          onChange={order}
-          options={[
-            { key: "latest", label: t.talkSortLatest },
-            { key: "active", label: t.talkSortActive },
-          ]}
-        />
-        {onSearch ? (
-          <Pressable onPress={onSearch} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.talkSearchTitle} style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-            <Icon name="search" size={16} color={tokens.fg} />
-          </Pressable>
-        ) : null}
-        </View>
-      </View>
-      {/* 🆕 D-1207 — شهرٌ بلا تفاعل: «الأكثر تفاعلاً» صار «الأحدث» ويُقال ذلك (يختفي بأوّل تفاعل) */}
-      {quiet ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 8 }}>
-          <Icon name="info" size={14} color={tokens.muted} />
-          <Text size={12} muted style={{ flex: 1 }}>{t.activeQuietHint}</Text>
-        </View>
-      ) : null}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 12 }}>
+      <Icon name="info" size={14} color={tokens.muted} />
+      <Text size={12} muted style={{ flex: 1 }}>{t.activeQuietHint}</Text>
     </View>
   );
+}
+
+/**
+ * 🆕 T620 (س٦٨ «أ» — «لك ⌄» يجمع الأحدثَ والأكثرَ تفاعلاً) — **الأبرزُ اليوم فوق «لك»**: أعلى منشورٍ تفاعلاً (إعجاباتٌ + ردود) في
+ * يوم الخطّ الأخير، بثلاثةٍ فأكثر، أوّلَ الخطّ بسطرٍ أصفر؛ ومكانُه في الأحدث يُترك فارغاً فلا يُرى مرّتين. اليومُ يُقاس من أحدث
+ * صفٍّ في الخطّ لا من ساعة الجهاز (الرسمُ لا يقرأ الوقت — قاعدةُ النقاء)
+ */
+type TopToday = { row: Exclude<CommunityFeedRow, { kind: "ratings" }>; likes: number; replies: number };
+function TopTodayHead({ top, doors, acts, onSeen }: { top: TopToday; doors: CardDoors; acts: CardActs; /** تُعدّ مشاهدتُه — الرأسُ خارجَ عدّاد القائمة */ onSeen: (row: TopToday["row"]) => void }) {
+  const { t, tokens, locale } = useApp();
+  const row = top.row;
+  useEffect(() => {
+    onSeen(row);
+  }, [row, onSeen]);
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 8 }}>
+        <Text size={13} weight="700" color={tokens.accent}>{t.feedTopToday}</Text>
+        <Text size={12} muted>·</Text>
+        <Icon name="heart-filled" size={13} color={tokens.accent} />
+        <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(top.likes, locale)}</Text>
+        <Icon name="comment" size={13} color={tokens.muted} />
+        <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(top.replies, locale)}</Text>
+      </View>
+      <FeedCard row={top.row} doors={doors} acts={acts} />
+    </View>
+  );
+}
+const TOP_TODAY_MIN = 3;
+function rowAt(r: Exclude<CommunityFeedRow, { kind: "ratings" }>): number {
+  return Date.parse(r.kind === "comment" ? r.item.updated_at : r.kind === "news" ? r.item.published_at : r.item.created_at) || 0;
+}
+/** العدّان كما يرسمهما ذيلُ البطاقة نفسُها (`likeOf`): رأيُ القائمة من `list_social`، وغيرُه من الصفّ — فلا يختلف الرأسُ عن البطاقة */
+function heatOf(r: Exclude<CommunityFeedRow, { kind: "ratings" }>): { likes: number; replies: number } {
+  return { likes: likeOf(r).likes, replies: r.kind === "comment" && r.item.listId ? (r.list_social?.replies ?? 0) : r.replies };
+}
+function topTodayOf(rows: readonly CommunityFeedRow[]): TopToday | null {
+  const real = rows.filter((r): r is Exclude<CommunityFeedRow, { kind: "ratings" }> => r.kind !== "ratings");
+  if (!real.length) return null;
+  const since = Math.max(...real.map(rowAt)) - 86_400_000;
+  let best: TopToday | null = null;
+  for (const r of real) {
+    if (rowAt(r) < since) continue;
+    const { likes, replies } = heatOf(r);
+    if (likes + replies >= TOP_TODAY_MIN && (!best || likes + replies > best.likes + best.replies)) best = { row: r, likes, replies };
+  }
+  return best;
 }
 
 type PaneProps = {
@@ -538,13 +581,16 @@ type PaneProps = {
   onAll: (s: BoardSection | null) => void;
   /** 🆕 D-1201 — شريحتا «النقاشات» وترتيبُها تفضيلاتٌ تُكتب كأخواتها (`/me/prefs/community`) */
   onPrefs: (patch: CommunityPrefsBody) => void;
+  /** 🆕 T620 — بحثُ النقاشات يُفتح من قائمة «نقاش ⌄» في الشريط */
+  talkSearch: boolean;
+  onTalkSearch: (on: boolean) => void;
 };
 
 /** لوحُ تبويب — كلُّ ما يخصّ تبويباً واحداً هنا ليرسم `TabSlide` لوحين جنباً إلى جنب في أثناء السحب.
  *  🆕 D-1598 — **`memo`**: الشاشةُ تُعاد رسمتُها مع كلِّ سحبة (إضاءةُ الوجهة `aim` لحظةَ رفع الإصبع، ثمّ مسحُها) — وبلا `memo` كانت
  *  الألواحُ المركَّبةُ كلُّها (الخطُّ بقائمته معها) تُعاد معها والطيرانُ جارٍ. خصائصُه ثابتةٌ (`useMemo`/`useCallback`)، فلا يُعاد إلّا
  *  اللوحُ الذي تبدّل `live` له أو بياناتُه */
-const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPad, bottomPad, onScroll, all, onAll, onPrefs }: PaneProps) {
+const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPad, bottomPad, onScroll, all, onAll, talkSearch, onTalkSearch }: PaneProps) {
   const { t, tokens, locale } = useApp();
   const refresh = usePullRefresh([COMMUNITY_KEY], topPad);
   const views = useViewCounter(live && k === "activity" && acts.signedIn);
@@ -553,48 +599,46 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
      نفسُها التي يرتّب بها الويب — فالضغطةُ تُرى في الإطار نفسِه، والكتابةُ تلحقها. الزائرُ بلا تفضيلات: الغرفُ كما أرسلها الخادم. */
   const talkPrefs = d.prefs;
   /* 🆕 R56 — **«أعمالي» بقسمين** (أحمد ٢١ أكتوبر «١ أ»: لا شريحةَ ثالثة): «يعرض الآن» — غرفُ مكتبتي التي عليها الشارة —
-     ثمّ «مكتبتي»: بقيّةُ غرفها وأعمالُها التي لا غرفةَ لها بعد (الأحدثُ إضافةً). كلُّ قسمٍ بترتيب «الأحدث ⌄» نفسِه. و🔍 يفتح البحث */
-  const [searching, setSearching] = useState(false);
+     ثمّ «مكتبتي»: بقيّةُ غرفها وأعمالُها التي لا غرفةَ لها بعد (الأحدثُ إضافةً). كلُّ قسمٍ بالتفاعل (T620)، و🔍 أوّلُ قائمة «نقاش ⌄» */
   /* 🆕 D-1596 — **«٠ مشاركة» لا يُرسم في القائمة** (أحمد ٣٠ أكتوبر «٣ أ»): غرفةٌ بلا مشاركةٍ ولا نشرةٍ ولا تثبيتٍ تُفتح من 🔍
      وصفحة العمل، لا تزحم القائمة. الخادمُ لم يعد يرسل غرفَ المكتبة الفارغة؛ وهذا يُسقط ما بقي منها في حمولةٍ محفوظةٍ أقدم */
   const liveRooms = useMemo(() => d.rooms.filter((r) => r.posts > 0 || !!r.bulletin_line || r.pin > 0), [d.rooms]);
   const talkRooms = useMemo(() => {
     const allWorthy = (r: CommunityPayload["rooms"][number]) => r.posts > 0 || (!!r.airing && !r.airing.pause);
     if (!talkPrefs) return liveRooms.filter(allWorthy);
-    const sort = talkPrefs.talk_sort ?? "latest";
+    /* 🆕 T620 (س٦٩ — أحمد: «و الترتيب حسب التفاعل») — الترتيبُ بالتفاعل دائماً: «الأحدث ⌄» خرج من الرأس، والتفضيلُ القديمُ لا يُقرأ */
+    const sort: TalkSort = "active";
     /* 🆕 D-1603 — **«الكل»: ما يُعرض الآن أو ما عليه كلام** (أحمد ٣٠ أكتوبر: «خلي فقط الايرينغ ناو و اللي عليها تفاعل، لا تخلي
        شيء بوستاته 0 موجود الا اذا كان ايرينغ ناو»): النشرةُ وحدَها والتثبيتُ وحدَه لا يُبقيان غرفةً صامتة، و«On break» ليست «يعرض الآن».
-       «النقاش العام» خارج هذا كلِّه — أوّلُ بطاقةٍ دائماً ومثبّتة (`talkItems`). «أعمالي» على حالها */
+       «أعمالي» على حالها */
     if (!talkPrefs.talk_followed) return sortTalkRooms(liveRooms.filter(allWorthy), sort, (r) => r.pin);
     return sortTalkRooms(liveRooms.filter((r) => r.mine), sort, (r) => r.pin);
   }, [liveRooms, talkPrefs]);
   type TalkItem =
     | { kind: "head"; key: string; label: string; count: number }
-    | { kind: "room"; key: string; room: CommunityPayload["rooms"][number]; general?: boolean };
+    | { kind: "room"; key: string; room: CommunityPayload["rooms"][number] };
   const talkItems = useMemo((): TalkItem[] => {
     const asRoom = (r: CommunityPayload["rooms"][number]): TalkItem => ({ kind: "room", key: `${r.mediaType}-${r.tmdbId}`, room: r });
-    /* 🆕 R58 — «النقاش العام» أوّلُ بطاقةٍ في الشريحتين (أحمد «٢ أ»)، بشكل الغرفة نفسِه وأرقامِه من الخادم */
-    const g = d.general_room;
-    const general: TalkItem[] = g
-      ? [{ kind: "room", key: "general-0", general: true, room: { tmdbId: 0, mediaType: "movie", title: null, posterPath: null, backdropPath: null, posts: g.posts, postsWeek: 0, postsMonth: 0, likesMonth: 0, lastPostAt: g.last_at, lastAt: g.last_at ?? "", faces: g.faces, bulletin: null, bulletin_line: null, episode_line: null, pin: 2, mine: false, airing: null } }]
-      : [];
-    if (!talkPrefs?.talk_followed) return [...general, ...talkRooms.map(asRoom)];
+    /* 🆕 T620 (س٦٥ «أ» — أحمد: «حذف النقاش العام و الاكتفاء بالنشاط») — سقطت بطاقةُ «النقاش العام» من القائمة: الكلامُ العامّ
+       (منشورُ القلم بلا عمل) يُقرأ في «لك ⌄» حيث كان يصل أصلاً (R58)، وغرفتُه تبقى مفتوحةً لمن يصلها برابط */
+    if (!talkPrefs?.talk_followed) return talkRooms.map(asRoom);
     const airing = talkRooms.filter((r) => r.airing);
     const rest = talkRooms.filter((r) => !r.airing);
-    const out: TalkItem[] = [...general];
+    const out: TalkItem[] = [];
     if (airing.length) out.push({ kind: "head", key: "h-airing", label: t.talkAiringNow, count: airing.length }, ...airing.map(asRoom));
     if (rest.length) out.push({ kind: "head", key: "h-library", label: t.talkScopeLibrary, count: rest.length }, ...rest.map(asRoom));
     return out;
-  }, [talkRooms, talkPrefs, d.general_room, t.talkAiringNow, t.talkScopeLibrary]);
+  }, [talkRooms, talkPrefs, t.talkAiringNow, t.talkScopeLibrary]);
   /* 🆕 D-1207 — شهرٌ بلا تفاعلٍ في كلِّ ما يُعرض: البطاقاتُ بسطرها العادي والسطرُ الخافتُ يقول لماذا */
-  const talkActive = talkPrefs?.talk_sort === "active";
+  const talkActive = !!talkPrefs;
   const talkIsQuiet = talkActive && talkQuiet(talkRooms);
   /* 🆕 D-1228 — **شريحةُ الخطّ في اليد**: الخادمُ يرسل الشرائحَ الأربع مرتّبةً بمفاتيح الصفوف (`feed.variants`) والصفوفَ كلَّها مرّةً
      (`rows` + `extra`)، فـ«الكل · من أتابعهم» و«الأحدث · الأكثر تفاعلاً» تُرى في الإطار نفسِه — كانت تكتب ثمّ تعيد جلبَ المجتمع (~٢ث).
      ردٌّ بلا شرائح (زائرٌ أو خادمٌ أقدم) يُرسم كما كان. */
   const feedView = useMemo(() => {
     const p = d.prefs;
-    const v = p ? d.feed.variants?.find((x) => x.strangers === p.strangers && x.sort === p.sort) : undefined;
+    /* 🆕 T620 (س٦٨) — الشريحةُ «لك» أو «من أتابعهم» بالأحدث دائماً: «الأكثر تفاعلاً» صار «الأبرز اليوم» فوق «لك» (`topTodayOf`) */
+    const v = p ? d.feed.variants?.find((x) => x.strangers === p.strangers && x.sort === "latest") : undefined;
     /* 🆕 T457 — مفتاحُ «التقييمات بلا كتابة» يُطبَّق هنا بلا جلب: الخادمُ يرسلها دائماً لمن طلبها، والغيابُ (خادمٌ أقدم) إظهار */
     const keep = (r: CommunityFeedRow) => r.kind !== "ratings" || p?.ratings !== false;
     if (!v) return { rows: d.feed.rows.filter(keep), quiet: !!d.feed.quiet };
@@ -615,7 +659,7 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
      تثبت على البطاقة التي أمامه** (`maintainVisibleContentPosition`) فيقع الجديدُ فوقها خارجَ الشاشة، وسطرُ «↑ ٨ منشورات جديدة»
      فاصلٌ بينه وبين ما رآه — يسحب للأعلى فيقرؤه بالترتيب. `seen` لقطةُ ما رآه: أوّلُ رسمة · تبديلُ الشريحة · سحبُ التحديث باليد
      (وفيها يسقط الفاصل — «٣ أ»)، وجديدٌ يصل بعد جديدٍ يقع فوق الفاصل ويزيد عددَه. ومنشوري لا يُعدّ في الفاصل (هو من كتبه). */
-  const sliceKey = d.prefs ? `${d.prefs.strangers}|${d.prefs.sort}` : "";
+  const sliceKey = d.prefs ? `${d.prefs.strangers}|latest` : "";
   const pulling = !!(refresh.props as { refreshing?: boolean }).refreshing;
   const mineKey = acts.meId ? `c-${acts.meId}-` : null;
   const [seen, setSeen] = useState<{ slice: string; keys: ReadonlySet<string> } | null>(null);
@@ -639,25 +683,23 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
     });
   }, [k, feedView.rows, sliceKey, mineKey, acts.meId]);
   const held = seen && seen.slice === sliceKey ? seen.keys : null;
-  /* 🆕 D-1623 — **الفاصلُ في «الأحدث» وحدَه** (أحمد ٢ نوفمبر — «١ب»): «الأكثر تفاعلاً» يرتّب بالإعجابات، فالجديدُ قليلُ الإعجاب
-     يقع تحت ما رآه — لا يصحّ أنّ ما فوق أوّلِ مَرئيٍّ هو الجديد، فلا فاصلَ هناك (ولا يُحسب أنّه رأى ما لم يصعد إليه) */
-  const latest = d.prefs?.sort !== "smart";
+  /* D-1623 — الفاصلُ كان في «الأحدث» وحدَه؛ T620: الخطُّ صار بالأحدث دائماً فالفاصلُ في الشريحتين */
   const fresh = useMemo(() => {
-    if (!held || !latest) return null;
+    if (!held) return null;
     /* الفاصلُ فوق أوّل ما رآه؛ لا شيءَ ممّا رآه باقٍ ⇐ لا فاصل */
     const at = feedView.rows.findIndex((r) => held.has(r.key));
     if (at <= 0) return null;
     const count = feedView.rows.slice(0, at).filter((r) => !(mineKey && r.key.startsWith(mineKey)) && !(r.kind === "talk" && r.item.person.id === acts.meId)).length;
     return count ? { at, count } : null;
-  }, [held, latest, feedView.rows, mineKey, acts.meId]);
+  }, [held, feedView.rows, mineKey, acts.meId]);
   /* D-1613b — **ما رآه يُحفظ حين يراه**: لا فاصلَ (رأى كلَّ ما في الخطّ)، أو بلغ أعلى الخطّ بنفسه فقرأ الجديد. والفاصلُ في الشاشة
      يبقى كما هو إلى السحب أو التبديل («٣ أ») — الحفظُ للزيارة التالية وحدَها */
   const markSeen = useCallback(() => {
     if (k === "activity" && sliceKey) rememberSeen(sliceKey, feedView.rows.map((r) => r.key));
   }, [k, sliceKey, feedView.rows]);
   useEffect(() => {
-    if (held && latest && !fresh) markSeen();
-  }, [held, latest, fresh, markSeen]);
+    if (held && !fresh) markSeen();
+  }, [held, fresh, markSeen]);
   /* الفتحةُ تقف عند الفاصل — مرّةً لكلِّ تركيب، وما لم يلمس الخطَّ بإصبعه (من سحب لا يُنقل) */
   const touched = useRef(false);
   const jumped = useRef(false);
@@ -763,7 +805,22 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
   }, [fresh, feedView.rows, olderNow.rows]);
   /* D-1613 — التثبيتُ على أوّل بطاقةٍ ظاهرة (١ = بعد رأس الشرائح، فالرأسُ لا يكون المرساة) — ويُرفع في سحب التحديث باليد:
      هناك يُراد الجديدُ في أعلى الشاشة لا فوقها (يُرفع لحظةَ يبدأ السحب، قبل أن يصل الردّ) */
-  const keepPlace = useMemo(() => (pulling || switching ? undefined : { minIndexForVisible: d.prefs ? 1 : 0 }), [pulling, switching, d.prefs]);
+  /* T620 — «الأبرز اليوم» فوق «لك» وحدَها (رأسُ الخطّ الوحيد الآن). **يُختار مع لقطة ما رآه** (`seen`: أوّلُ رسمة · تبديلُ الشريحة · السحب)
+     ثمّ يثبت مفتاحُه إلى اللقطة التالية: إعجابٌ يرفع منشوراً إلى ثلاثةٍ كان يُخرجه من تحت الإصبع إلى الرأس (مراجعةُ الآيفون). والعدّان حيّان */
+  const liveTop = useMemo(() => (d.prefs?.strangers ? topTodayOf(feedView.rows) : null), [d.prefs?.strangers, feedView.rows]);
+  const [topSnap, setTopSnap] = useState<{ seen: typeof seen; key: string | null }>({ seen: null, key: null });
+  if (topSnap.seen !== seen) setTopSnap({ seen, key: liveTop?.row.key ?? null });
+  const topToday = useMemo((): TopToday | null => {
+    if (!d.prefs?.strangers || !topSnap.key) return null;
+    const row = feedView.rows.find((r) => r.key === topSnap.key);
+    return row && row.kind !== "ratings" ? { row, ...heatOf(row) } : null;
+  }, [d.prefs?.strangers, topSnap.key, feedView.rows]);
+  const keepPlace = useMemo(() => (pulling || switching ? undefined : { minIndexForVisible: topToday ? 1 : 0 }), [pulling, switching, topToday]);
+  /* T620 — 🔍 من قائمة «نقاش ⌄» يفتح خانةً في رأس القائمة: إن كان نازلاً يصعد إليها، وإلّا فُتحت لوحةُ المفاتيح بلا خانةٍ تُرى */
+  const talkRef = useRef<FlatList<TalkItem>>(null);
+  useEffect(() => {
+    if (talkSearch) talkRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [talkSearch]);
   const empty = (text: string) => (
     <View style={{ marginTop: 8, paddingVertical: 36, paddingHorizontal: 20, borderRadius: radius.card, borderWidth: 1, borderStyle: "dashed", borderColor: tokens.border, backgroundColor: tokens.surface }}>
       <Text size={14} muted style={{ textAlign: "center", lineHeight: 21 }}>{text}</Text>
@@ -777,13 +834,12 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
           ref={feedRef}
           data={feedData}
           keyExtractor={(r) => r.key}
-          renderItem={({ item }) => (item.kind === "fresh" ? <FreshMark count={item.count} /> : <FeedCard row={item} doors={doors} acts={cardActs} />)}
-          /* 🆕 D-1207 — «الكل · من أتابعهم» و«الأحدث · الأكثر تفاعلاً» فوق الخطّ (خرجا من الأدوات) — الخادمُ يرتّب الشرائحَ الأربع والتبديلُ في اليد (D-1228) */
-          ListHeaderComponent={(
-            d.prefs ? (
-              <TalkHead kind="feed" mine={!d.prefs.strangers} sort={d.prefs.sort === "smart" ? "active" : "latest"} quiet={d.prefs.sort === "smart" && feedView.quiet} onPrefs={onPrefs} />
-            ) : null
-          ) ?? undefined}
+          /* T620 — الأبرزُ اليوم في الرأس، ومكانُه في الأحدث فارغٌ (المؤشّراتُ لا تتزحزح فيبقى القفزُ إلى فاصل الجديد صحيحاً) */
+          renderItem={({ item }) =>
+            item.kind === "fresh" ? <FreshMark count={item.count} /> : topToday && item.key === topToday.row.key ? null : <FeedCard row={item} doors={doors} acts={cardActs} />
+          }
+          /* 🆕 T620 (س٦٨) — الشرائحُ خرجت من فوق الخطّ إلى اسم التبويب «لك ⌄ / من أتابعهم ⌄»؛ والرأسُ «الأبرز اليوم» في «لك» */
+          ListHeaderComponent={topToday ? <TopTodayHead top={topToday} doors={doors} acts={cardActs} onSeen={views.mark} /> : undefined}
           onViewableItemsChanged={views.onViewableItemsChanged}
           viewabilityConfig={views.viewabilityConfig}
           ListEmptyComponent={empty(d.feed.empty_text)}
@@ -820,6 +876,7 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
   if (k === "talk") {
     return (
       <FlatList
+        ref={talkRef}
         data={talkItems}
         keyExtractor={(x) => x.key}
         renderItem={({ item }) =>
@@ -829,15 +886,16 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
               <Text size={12} muted>{num(item.count, locale)}</Text>
             </View>
           ) : (
-            <RoomCard room={item.room} doors={doors} pin={item.general ? null : roomPin} activity={!item.general && talkActive && !talkIsQuiet} general={item.general} />
+            <RoomCard room={item.room} doors={doors} pin={roomPin} activity={talkActive && !talkIsQuiet} />
           )
         }
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+        /* 🆕 T620 (س٦٩) — الشريحتان والترتيبُ و🔍 صارت قائمةَ «نقاش ⌄» في الشريط؛ يبقى هنا البحثُ حين يُفتح وسطرُ الشهر الهادئ */
         ListHeaderComponent={(
-          talkPrefs && (d.rooms.length || d.library_rooms?.length) ? (
+          talkPrefs && (talkSearch || talkIsQuiet) ? (
             <>
-              <TalkHead mine={talkPrefs.talk_followed} sort={talkPrefs.talk_sort} quiet={talkIsQuiet} onPrefs={onPrefs} onSearch={() => setSearching(true)} />
-              {searching ? <TalkSearch rooms={d.rooms} onOpen={(kind, id) => doors.onWeb(`/talk/${kind}/${id}`)} onClose={() => setSearching(false)} /> : null}
+              {talkSearch ? <TalkSearch rooms={d.rooms} onOpen={(kind, id) => doors.onWeb(`/talk/${kind}/${id}`)} onClose={() => onTalkSearch(false)} /> : null}
+              {talkIsQuiet ? <QuietHint /> : null}
             </>
           ) : null
         ) ?? undefined}

@@ -34,7 +34,7 @@ test("Arabic counts follow the number rule", () => {
   assert.equal(ar.actNEpisodes(1), "حلقة واحدة");
   assert.equal(ar.actNEpisodes(2), "حلقتان");
   assert.equal(ar.actNEpisodes(3), "3 حلقات");
-  assert.equal(ar.actNMovies(11), "11 فيلمًا");
+  assert.equal(ar.actNMovies(11), "11 فيلم"); // T620 — بلا تنوين
   assert.equal(ar.actNShows(150), "150 مسلسل");
   assert.equal(totalsLine(weekTotals([]), t), "");
 });

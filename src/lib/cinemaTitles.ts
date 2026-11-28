@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { after } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { nowPlayingMovies, resultsByIds, searchMovieTitles, type SearchResult } from "@/lib/tmdb";
+import { movieTheatricalDate, nowPlayingMovies, resultsByIds, searchMovieTitles, type SearchResult } from "@/lib/tmdb";
 import { cinemaFresh, cinemaOrigin, cinemaStatus, pickCinemaMatch, riyadhToday } from "@/core/cinema";
 import { titleOf } from "@/core/media";
 import { railGuard } from "@/lib/topChart";
@@ -78,6 +78,17 @@ async function matchPending(rows: Row[], today: string): Promise<void> {
       /* شبكةٌ تعثّرت — يُعاد في طلبٍ لاحق */
     }
   }
+}
+
+/**
+ * 🆕 T620 (س٦٧ — أحمد: «سبايدر مان نزل من قبل صح؟») — **«قريباً» لفيلمٍ عُرض من قبل إعادةُ عرض**: تاريخُ TMDB الأوّلُ مضى، وموعدُ الصالة
+ * بعده بتسعين يوماً فأكثر. والتسعون كي لا يُحسب تأخّرُ الصالات المحلّيّ المعتاد (أسابيعُ بعد أمريكا) إعادةً — Spider-Man: Brand New Day
+ * نزل ٣١ يوليو ويعود ٣ ديسمبر بنسخةٍ ممتدّة (١٢٥ يوماً). بلا تاريخٍ أحدُهما ⇐ ليس إعادة
+ */
+const RERELEASE_GAP_DAYS = 90;
+function isRerelease(first: string | null, saDate: string | null, today: string): boolean {
+  if (!first || !saDate || first >= today) return false;
+  return (Date.parse(saDate) - Date.parse(first)) / 86_400_000 >= RERELEASE_GAP_DAYS;
 }
 
 function card(r: SearchResult, extra: Pick<CinemaCard, "origin" | "sa_date">): CinemaCard {
@@ -221,8 +232,19 @@ export const getCinema = cache(async function getCinema(): Promise<CinemaPayload
     if (!a) continue;
     const origin = cinemaOrigin(r, [...a.langs]);
     if (a.now) now.push({ ...card(r, { origin, sa_date: null }), p: r.popularity ?? 0 });
-    else if (a.soon) soon.push({ ...card(r, { origin, sa_date: a.soonDate }), p: r.popularity ?? 0 });
+    else if (a.soon) soon.push({ ...card(r, { origin, sa_date: a.soonDate }), rerelease: isRerelease(r.release_date ?? null, a.soonDate, today), p: r.popularity ?? 0 });
   }
+  /* T620 — **والتأكيدُ بتاريخ الصالات لا بالعرض الأوّل** (مراجعةُ الآيفون): `release_date` قد يكون عرضَ مهرجان (البحر الأحمر · البندقيّة)
+     والنزولُ في الصالات بعده بأشهر — ليس إعادة. فالمرشَّحُ وحدَه (قليلٌ) يُسأل عن أبكر تاريخٍ في الصالات (السعوديّة ثمّ أمريكا)، ويبقى
+     إعادةً إن كان قبل موعده هنا بتسعين يوماً. وتعثُّرُ النداء يُسقط الشارة لا القسم */
+  await Promise.all(
+    soon
+      .filter((c) => c.rerelease)
+      .map(async (c) => {
+        const theatrical = await movieTheatricalDate(c.id).catch(() => null);
+        c.rerelease = isRerelease(theatrical, c.sa_date, today);
+      }),
+  );
   now.sort((x, y) => y.p - x.p);
   /* بالتاريخ ثمّ الشعبيّة، وما لا تاريخَ له آخراً */
   soon.sort((x, y) => (x.sa_date ?? "9999").localeCompare(y.sa_date ?? "9999") || y.p - x.p);

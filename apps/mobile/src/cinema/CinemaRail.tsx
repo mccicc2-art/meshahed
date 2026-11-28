@@ -55,8 +55,8 @@ export function CinemaRail({
    * ونسيانُ هذا الفحص أظهره في كلِّ دخولٍ مهما أُغلق. غائبٌ ⇒ لا تلميح (D-1259)
    */
   hintsRead: readonly string[] | undefined;
-  /** البطاقةُ ومعها تاريخُ نزولها إن كانت في «قريباً» */
-  renderCard: (c: CinemaCard, badge: string | null) => React.ReactNode;
+  /** البطاقةُ ومعها تاريخُ نزولها إن كانت في «قريباً» — و`sub` «إعادة عرض» تحته لفيلمٍ عُرض من قبل (T620 · س٦٧) */
+  renderCard: (c: CinemaCard, badge: string | null, sub: string | null) => React.ReactNode;
 }) {
   const { t, tokens } = useApp();
   const q = useQuery(cinemaQuery);
@@ -150,7 +150,7 @@ export function CinemaRail({
         /* المفتاحُ يركّب الصفَّ من جديد عند كلِّ تبديل — قائمةٌ جديدةٌ تبدأ من أوّلها (والتثبيتُ على أوّل بطاقة في `Rail`) */
         <Rail key={`${mode}-${origin}`}>
           {shown.map((c) => (
-            <React.Fragment key={c.id}>{renderCard(c, mode === "soon" && c.sa_date ? formatDateShort(c.sa_date, t) : null)}</React.Fragment>
+            <React.Fragment key={c.id}>{renderCard(c, mode === "soon" && c.sa_date ? formatDateShort(c.sa_date, t) : null, mode === "soon" && c.sa_date && c.rerelease ? t.cinemaRerelease : null)}</React.Fragment>
           ))}
         </Rail>
       )}
