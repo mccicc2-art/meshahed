@@ -323,7 +323,8 @@ export type ShareFriendBody = { listId: string; recipientId: string; note?: stri
 /** `POST /api/v1/communities/post` — رسالةٌ في مجتمع (رابطُ القائمة في المشاركة) */
 export type CommunityPostBody = { communityId: string; body: string };
 /** `GET /api/v1/me/friends` — من أتابعه ويتابعني، بشكل `PersonLite` (قاعدةُ الإخفاء عند القارئ: `displayNameOf`) */
-export type FriendsPayload = { people: { id: string; nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean; plan?: string | null; founder?: boolean | null; verified_at?: string | null }[] };
+/** 🆕 T625 — `gold` (رايةُ GOLD من `withIdentities`) و`i_follow`/`follows_me` (علاقةُ القارئ بكلِّ شخص) — اختياريّةٌ: ورقةُ «يتابعونني» وحدها تملؤها */
+export type FriendsPayload = { people: { id: string; nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean; plan?: string | null; founder?: boolean | null; verified_at?: string | null; gold?: boolean | null; i_follow?: boolean; follows_me?: boolean }[] };
 /** `GET /api/v1/me/follows?dir=followers|following` — قائمةُ ورقة العدّادين في الرئيسيّة الأصليّة (Phase 11-H، يقفل «ما بقي ويباً» في D-1066): الشكلُ شكلُ `FriendsPayload` نفسُه لأنّ الصفَّ نفسُه يُرسم (D-145) */
 export type FollowsPayload = FriendsPayload & { dir: "followers" | "following" };
 /** `GET /api/v1/me/communities` — مجتمعاتي (`my_communities`) */

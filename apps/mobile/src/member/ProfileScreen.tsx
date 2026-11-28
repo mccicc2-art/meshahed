@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { Animated, BackHandler, FlatList, I18nManager, Linking, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
@@ -34,7 +34,7 @@ import { Segmented } from "../library/ToolsSheet";
 import { reviewsView, splitReviews, type ReviewsView } from "@/core/profileReviews";
 import { displayNameOf } from "@/core/people";
 import { COVER_RATIO } from "@/core/coverRatio";
-import { num } from "@/core/i18n";
+import { compactNum, num } from "@/core/i18n";
 import { countNoun } from "@/core/countNoun";
 import { StatusPill } from "../settings/ui";
 import { PROFILE_SECTIONS, profileSectionMeta, profileTabMeta, sectionKeyOf } from "@/core/profilePrefs";
@@ -103,12 +103,12 @@ const AV_SHIFT = (AV_MAX - AV_MIN) / 2;
  *  فتزاحم الرقاقةُ الدائرتين وتتداخل معهما. الآن يبدأ من حافّة الصورة وتنتهي الرقاقةُ على حافّة الدائرتين؛ ومع الطيّ يتلاشى
  *  ويطوي الرأسُ مكانَه (`COUNTS_BLOCK` في `shrink`) فتلتصق النبذةُ بالصورة الصغيرة كما كانت */
 const COUNTS_H = 22;
-const COUNTS_GAP = 10;
-const COUNTS_BLOCK = COUNTS_GAP + COUNTS_H;
+/* 🆕 T625 — السطرُ رجع إلى عمود الاسم تحت المعرّف (أحمد: «مثل المتصفّح»): فجوةٌ ٤ لا ١٠، والعمودُ كلُّه (٢٨ + ٢ + ٢٢ + ٤ + ٢٢ = ٧٨)
+   أقصرُ من الصورة (٨٤) فلا يطول الصفّ. ولا يطوي الرأسُ مكانَه بعد اليوم: يتلاشى في عموده، والاسمُ ينزل نصفَه في الطيّ */
+const COUNTS_GAP = 4;
+const COUNTS_LINE = COUNTS_GAP + COUNTS_H;
 /** نسبةُ الطيّ التي يغيب عندها سطرُ الأعداد */
 const COUNTS_FADE = 0.3;
-/** 🆕 T502 — رقاقةُ «يتابعك» (كلمةٌ لسطحٍ واحد) */
-const FOLLOWS_YOU = { ar: "يتابعك", en: "Follows you" } as const;
 /**
  * 🆕 D-1607 — **الاسمُ يتوسّط ارتفاعَ الصورة** (أحمد ٣٠ أكتوبر بلقطتين ومربّعاتٍ زرقاء: «الاسم و الي معه خلها يتوسط ارتفاع الصوره»)
  * — كان على نصفها السفليّ (D-1427). فصار نصفُه الأعلى على الغلاف، والغلافُ يمتدّ تحته `COVER_BELOW` من مركز الصورة ويذوب على
@@ -486,6 +486,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
 
   const posterW = usePosterSizes(d?.viewer.density ?? "comfortable").posterW; /* D-1379 — مصدرُ الرئيسيّة نفسُه */
   const name = d ? displayNameOf(d.person, t.anonymousUser) : "";
+  /* 🆕 T625 — سطرُ الهويّة تحت النبذة حين يكون فيه شيء (`FactsLine`) */
+  const facts = !!d && !d.locked && ((d.weekly_ranks?.length ?? 0) > 0 || !!d.person.x || !!d.person.joined_at);
 
   const stats: StatCell[] = useMemo(() => {
     if (!d || !d.display.stats || d.locked) return [];
@@ -572,7 +574,9 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   const coverArtH = Math.max(HEADER_H + 1, coverBox - insets.top);
   const coverFadeFrom = Math.max(HEADER_H, coverArtH - COVER_FADE);
   /** ما يطويه الرأسُ العلويُّ من طوله: الفراغُ فوق الصورة + فرقُ قطرها */
-  const shrink = drop + (AV_MAX - AV_MIN) + COUNTS_BLOCK;
+  /* 🆕 T625 — وسطرُ الهويّة تحت النبذة يطويه الرأسُ ويتلاشى كسطر الأعداد: الرأسُ المطويُّ صورةٌ واسمٌ ونبذة لا أطول (مراجعةُ أندرويد) */
+  const [factsH, setFactsH] = useState(0);
+  const shrink = drop + (AV_MAX - AV_MIN) + (facts ? factsH : 0);
   const topMin = topH > 0 ? Math.max(0, topH - shrink) : 0;
   const maxC = Math.max(0, headH - barH - topMin);
   /* الطيُّ = موضعُ اللوح النشط مقصوصاً — بلا سالبٍ (السحبُ للتحديث) ولا أبعدَ من الالتصاق */
@@ -593,12 +597,11 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       avY: at(-AV_SHIFT),
       avScale: at(AV_MIN / AV_MAX, 1),
       nameX: at((AV_MAX - AV_MIN) * side),
-      /* D-1607 — مركزُ الاسم على مركز الصورة: يصعد بقدر ما يصعد مركزُها وهي تصغر من ركنها
-         (🆕 T510 — بلا نصف سطر الأعداد: السطرُ خرج من عمود الاسم) */
-      nameY: at(-AV_SHIFT),
-      /* 🆕 T510 — سطرُ الأعداد يلحق أسفلَ الصورة وهي تصغر، والنبذةُ تصعد فوق مكانه أيضاً */
-      countsY: at(-(AV_MAX - AV_MIN)),
-      bioY: at(-(AV_MAX - AV_MIN) - COUNTS_BLOCK),
+      /* D-1607 — مركزُ الاسم على مركز الصورة: يصعد بقدر ما يصعد مركزُها وهي تصغر من ركنها.
+         🆕 T625 — ويعود نصفَ سطر الأعداد: السطرُ في العمود يتلاشى ويبقى مكانُه، فالاسمُ والمعرّفُ وحدهما يتوسّطان الصورةَ الصغيرة */
+      nameY: at(-AV_SHIFT + COUNTS_LINE / 2),
+      /* النبذةُ وسطرُ الهويّة تحتها يصعدان بقدر ما نقص من الصورة */
+      bioY: at(-(AV_MAX - AV_MIN)),
     };
   }, [collapse, shrink, drop]);
   /* 🆕 T502 — سطرُ الأعداد يتلاشى مع أوّل الطيّ، ولا يلتقط لمساً بعده.
@@ -871,12 +874,10 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                   style={{
                     flex: 1,
                     minWidth: 0,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 10,
                     transform: [{ translateX: fold.nameX }, { translateY: fold.nameY }],
                   }}
                 >
+                <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0 }}>
                     {/* 🆕 T510 — الصفُّ يمرّر اللمسَ إلى شارة GOLD وحدها (تفتح لوحةَ الداعمين)؛ والاسمُ لا يحبسه فيصل التمريرُ من فوقه */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -895,7 +896,18 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                       )}
                     </View>
                     {/* 🆕 T510 — المعرّفُ ١٣ لا ١٢ (أحمد ٢٢ نوفمبر: «كبّر اسم اليوزر درجة»، ثمّ «ب» من ١٢ · ١٣ · ١٤) */}
-                    {d.person.username && !d.person.hide_name ? <Text size={13} muted numberOfLines={1} style={{ marginTop: 2 }}>@{d.person.username}</Text> : null}
+                    {/* 🆕 T625 — «يتابعك» بجانب المعرّف (كمنصّة X): سطرُ الأعداد تحته لا يتّسع لها بالإنجليزيّة وخطٍّ مكبَّر (مراجعةُ أندرويد) */}
+                    {(d.person.username && !d.person.hide_name) || (!d.viewer.is_me && d.relation.follows_me) ? (
+                      <View pointerEvents="none" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2, height: 22 }}>
+                        {/* المعرّفُ لا يقلّ عن ٧٢ قبل أن تُقصّ الرقاقة: عمودُ ملفِّ غيرك ١٤٨ على ٣٦٠ (مراجعة) */}
+                        {d.person.username && !d.person.hide_name ? <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1, minWidth: 72 }}>@{d.person.username}</Text> : null}
+                        {!d.viewer.is_me && d.relation.follows_me ? (
+                          <View style={{ flexShrink: 1, minWidth: 0 }}>
+                            <StatusPill size="sm" label={t.followsYouTag} color={tokens.muted} />
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
                   </View>
                   {/* 🆕 D-1427 — «تعديل الملفّ» في ملفّي (أحمد: «ضيف عدل البروفايل بس صغّرها شوي»): زرُّ المصنع الواحد بمقاسه الصغير */}
                   {d.viewer.is_me ? <Button size="sm" variant="ghost" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} style={{ minHeight: 30 }} /> : null}
@@ -922,29 +934,34 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                   />
                 </View>
               )}
+                </View>
+                {/* 🆕 T502 — **الأعدادُ بالكلمات لا بالرموز** (أحمد ٢٢ نوفمبر): الرقمُ عريضٌ والكلمةُ باهتة، والمعدودُ بقاعدة العدد (`countNoun`).
+                    🆕 T625 (أحمد ٢٨ نوفمبر بلقطتي الويب والتطبيق: «رتّب التطبيق مثل المتصفّح، وحطّ المتابعين والمتابَعين ويتابعك تحت الاسم») —
+                    ينقض «ترتيب ب» من T510: السطرُ رجع إلى عمود الاسم تحت المعرّف، **بعرض العمود والدائرتين معاً** (لا يزاحمهما كما كان قبل
+                    T510: الدائرتان في صفِّ الاسم وحده فوقه)، و«يتابعك» بعد الأعداد كالويب. يتلاشى مع الطيّ (`countsFade`) ولا يلتقط لمساً
+                    مطويّاً (`countsLive`)، ويبقى مكانُه فينزل الاسمُ نصفَ سطرٍ في الطيّ ليتوسّط الصورةَ الصغيرة (`nameY`) */}
+                <Animated.View
+                  pointerEvents={countsLive ? "box-none" : "none"}
+                  style={{ height: COUNTS_H, marginTop: COUNTS_GAP, flexDirection: "row", alignItems: "center", gap: 12, opacity: countsFade }}
+                >
+                  {/* القفلُ كالويب (`FollowCountButton.locked`): العددُ يُرى والورقةُ لا تُفتح */}
+                  <CountBtn value={d.counts.followers} label={countNoun(locale, "followers", d.counts.followers, t.followersLabel)} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("followers"); }} />
+                  <CountBtn value={d.counts.following} label={t.followingLabel} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("following"); }} />
+                </Animated.View>
                 </Animated.View>
               </View>
-              {/* 🆕 T502 — **الأعدادُ بالكلمات لا بالرموز** (أحمد ٢٢ نوفمبر: «الحجم صغير والقلب مو مفهوم»): «20 متابِعًا   22 يتابع»
-                  بمقاس ١٤ — الرقمُ عريضٌ والكلمةُ باهتة، والمعدودُ بقاعدة العدد (`countNoun`). وفي ملفِّ من يتابعك رقاقةُ «يتابعك».
-                  🆕 T510 — **سطرٌ تحت الصورة بعرض الصفحة** («ترتيب ب»): يبدأ من حافّة الصورة، والرقاقةُ في آخره على حافّة الدائرتين،
-                  أصغرُ من الأعداد بدرجة (١١ بوزن ٦٠٠) وبارتفاع السطر نفسِه ومنتصفُها على منتصفه («فولوز يو ما فيها تناسق»).
-                  يتلاشى مع الطيّ (`countsFade`) ولا يلتقط لمساً مطويّاً (`countsLive`) */}
-              <Animated.View
-                pointerEvents={countsLive ? "box-none" : "none"}
-                style={{ height: COUNTS_H, marginTop: COUNTS_GAP, paddingHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center", gap: 14, opacity: countsFade, transform: [{ translateY: fold.countsY }] }}
-              >
-                {/* القفلُ كالويب (`FollowCountButton.locked`): العددُ يُرى والورقةُ لا تُفتح */}
-                <CountBtn value={d.counts.followers} label={countNoun(locale, "followers", d.counts.followers, t.followersLabel)} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("followers"); }} />
-                <CountBtn value={d.counts.following} label={t.followingLabel} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("following"); }} />
-                {!d.viewer.is_me && d.relation.follows_me ? (
-                  <View pointerEvents="none" style={{ marginStart: "auto" }}>
-                    <StatusPill size="sm" label={FOLLOWS_YOU[locale === "en" ? "en" : "ar"]} color={tokens.muted} />
-                  </View>
-                ) : null}
-              </Animated.View>
-              {d.person.bio ? (
-                <Animated.View pointerEvents="none" style={{ transform: [{ translateY: fold.bioY }] }}>
-                  <Text autoDir size={13} style={{ paddingHorizontal: PAGE_PAD, marginTop: 10, lineHeight: 19 }}>{d.person.bio}</Text>
+              {d.person.bio || facts ? (
+                <Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: fold.bioY }] }}>
+                  {d.person.bio ? <Text autoDir size={13} pointerEvents="none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 10, lineHeight: 19 }}>{d.person.bio}</Text> : null}
+                  {facts ? (
+                    <Animated.View
+                      pointerEvents={countsLive ? "box-none" : "none"}
+                      onLayout={(e) => setFactsH(Math.round(e.nativeEvent.layout.height))}
+                      style={{ opacity: countsFade }}
+                    >
+                      <FactsLine d={d} />
+                    </Animated.View>
+                  ) : null}
                 </Animated.View>
               ) : null}
               {/* 🆕 T510 — **سطرُ «♡ داعم لوبز منذ …» حُذف** (أحمد ٢٢ نوفمبر: «سطر الداعمين الذهبي احذفه .. إذا أحد ضغط على قولد يوديه
@@ -1038,11 +1055,13 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
           dir={follows}
           userId={d.viewer.is_me ? undefined : d.person.id}
           count={follows === "followers" ? d.counts.followers : d.counts.following}
+          counts={{ followers: d.counts.followers, following: d.counts.following }}
           startY={followsY}
           onClose={() => setFollows(null)}
-          onOpen={(u, y) => {
+          onOpen={(u, y, at) => {
             if (u.toLowerCase() === username.toLowerCase()) return;
-            followsBack.current = { dir: follows, y };
+            /* 🆕 T625 — الرجوعُ إلى القائمة التي فُتح منها (الشريطُ قد بدّلها داخل الورقة) */
+            followsBack.current = { dir: at, y };
             openMember(u);
           }}
         />
@@ -1214,10 +1233,48 @@ function CircleBtn({ icon, label, onPress, filled = false, dim = false, locked =
 function CountBtn({ value, label, locked, onPress }: { value: number; label: string; locked: boolean; onPress: () => void }) {
   const { tokens, locale } = useApp();
   return (
-    <Pressable onPress={onPress} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${num(value, locale)} ${label}`} style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-      <Text size={14} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{num(value, locale)}</Text>
-      <Text size={14} color={tokens.muted}>{label}</Text>
+    /* 🆕 T625 — في عمود الاسم: يتقلّص (الكلمةُ تُقصّ قبل الرقم) والرقمُ من الألف مختصر — السطرُ ٢٣٢ على ٣٦٠ (مراجعةُ أندرويد) */
+    <Pressable onPress={onPress} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${num(value, locale)} ${label}`} style={{ flexDirection: "row", alignItems: "baseline", gap: 4, flexShrink: 1, minWidth: 0 }}>
+      <Text size={14} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
+      <Text size={14} color={tokens.muted} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ flexShrink: 1 }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/**
+ * 🆕 T625 — **سطرُ الهويّة رجع، بوجه الويب** (أحمد ٢٨ نوفمبر بلقطة الويب: «الشريط الأخير في المتصفّح ضيفه في التطبيق بدون إطار
+ * الكأس، فقط الأيقونة والرقم») — ينقض حذفَ D-1607 أدناه بكلمة صاحبه. ثلاثُ خاناتٍ كالويب وبشروطه: 🏆 عددُ مرّات أوائل الأسبوع
+ * (رمزٌ ورقمٌ بلا رقاقة) · X والمعرّفُ (يفتح حسابَه؛ ورمزُ الصحّة قبله حُذف من الويب أيضاً) · 📅 «انضمّ …» لمشترك Plus (الخادمُ
+ * يرسله له وحدَه). وما ليس له شيءٌ من الثلاث لا سطرَ له (١ب ليس مطلوباً: «انضمّ» وحدَه يبقى إن وُجد — ١أ)
+ */
+function FactsLine({ d }: { d: ProfilePayload }) {
+  const { t, tokens, locale } = useApp();
+  const ranks = d.weekly_ranks?.length ?? 0;
+  const x = d.person.x;
+  const joined = d.person.joined_at
+    ? t.joinedOn(new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(d.person.joined_at)))
+    : null;
+  return (
+    <View pointerEvents="box-none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 10, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 6 }}>
+      {ranks > 0 ? (
+        <View pointerEvents="none" accessible accessibilityLabel={t.weeklyRanksTimes(ranks)} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="trophy" size={14} color={tokens.accent} />
+          <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(ranks, locale)}</Text>
+        </View>
+      ) : null}
+      {x ? (
+        <Pressable onPress={() => void Linking.openURL(x.url).catch(() => {})} hitSlop={8} accessibilityRole="link" accessibilityLabel={`X @${x.handle}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 5, opacity: pressed ? 0.6 : 1 })}>
+          <Text size={12} weight="700">X</Text>
+          <Text size={12} muted numberOfLines={1}>{`@${x.handle}`}</Text>
+        </Pressable>
+      ) : null}
+      {joined ? (
+        <View pointerEvents="none" style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <Icon name="calendar" size={13} color={tokens.muted} />
+          <Text size={12} muted>{joined}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 

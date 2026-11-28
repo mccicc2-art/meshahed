@@ -1239,7 +1239,7 @@ export default async function PublicProfilePage({
                 title={`X — ${t.xVerifiedTip}`}
                 className="hero-halo text-12 text-muted leading-none flex items-center gap-1.5 hover:text-foreground active:opacity-70 transition"
               >
-                <Icon name="person-check" size={12} className="shrink-0 text-accent" />
+                {/* 🗑️ T625 — رمزُ الصحّة قبل X حُذف (أحمد ٢٨ نوفمبر: «الوجه مع الصحّ الي جنب X احذفه ما يحتاج»): كلمةُ X والمعرّفُ يكفيان */}
                 <bdi className="font-semibold" dir="ltr">
                   X
                 </bdi>

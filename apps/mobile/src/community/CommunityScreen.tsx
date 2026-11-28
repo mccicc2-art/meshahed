@@ -1020,33 +1020,8 @@ function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode:
   );
 }
 
-/**
- * 🆕 T603 — **صفٌّ يُمرَّر بعشرة** (أحمد ٢٧ نوفمبر: «قائمات الأعضاء بدال يظهر فقط ٣ يكون يظهر عدد اكبر و فيه امكانية تمرير»، ثمّ
- * «اعتمد هذا تصميمك الاول»): البطاقةُ ١١٢ كصفّ الشخصيّات فتظهر ثلاثٌ ونصف — النصفُ يقول إنّ وراءها المزيد — وزرُّ المتابعة تحت كلٍّ.
- */
-function LeaderRow({ rows, mode, doors, acts, ids }: { rows: CommunityLeaderRow[]; mode: "featured" | "top"; doors: CardDoors; acts: CommunityActs; ids: ReadonlySet<string> }) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -PAGE_PAD }}>
-      <View style={{ width: PAGE_PAD - 10 }} />
-      {rows.map((p, i) => (
-        <View key={p.id} style={{ width: PERSONA_CARD_W, flexDirection: "row" }}>
-          <LeaderCard
-            p={p}
-            mode={mode}
-            rank={i + 1}
-            doors={doors}
-            pill
-            follow={acts.signedIn && acts.meId && p.id !== acts.meId ? { state: acts.followState(p.id, ids.has(p.id)), onPress: () => acts.follow(p.id, ids.has(p.id)) } : null}
-          />
-        </View>
-      ))}
-      <View style={{ width: PAGE_PAD - 10 }} />
-    </ScrollView>
-  );
-}
-
 /** 🆕 T619 — صفُّ الوجوه (س٦١ «ب»): يلامس حافّتي الشاشة كصفّ القوائم، ويُرى منه خمسةٌ ونصف */
-function FaceRow({ rows, mode, doors }: { rows: CommunityLeaderRow[]; mode: "featured" | "rising"; doors: CardDoors }) {
+function FaceRow({ rows, mode, doors }: { rows: CommunityLeaderRow[]; mode: "featured" | "rising" | "top"; doors: CardDoors }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -PAGE_PAD }}>
       <View style={{ width: PAGE_PAD - 8 }} />
@@ -1093,7 +1068,7 @@ function ListsRow({ cards, doors }: { cards: CommunityListCard[]; doors: CardDoo
   );
 }
 
-/** اللوحةُ بترتيب أحمد (T603 ثمّ D-289/D-291، و T619): الأكثر · مميّزون · الصاعدون · أعلى التعليقات · العملُ الذي يدور حوله الكلام · القوائم */
+/** اللوحةُ بترتيب أحمد (T603 ثمّ D-289/D-291، و T619، و🆕 T625): مميّزون · الصاعدون · الأكثر · أعلى التعليقات · العملُ الذي يدور حوله الكلام · القوائم */
 function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoors; acts: CommunityActs; onAll: (s: BoardSection) => void }) {
   const { t, tokens, locale } = useApp();
   const b = d.board;
@@ -1107,19 +1082,12 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
   const lang = personaLang(locale);
   return (
     <View>
-      {/* 🆕 T603 — **الأسبوعيُّ أوّلاً ثمّ المميّزون** (التصميمُ الأوّل الذي اعتمده أحمد ٢٧ نوفمبر) — ينقض ترتيبَ D-270 بكلمته:
-          الأسبوعيُّ يتغيّر كلَّ سبت فهو أحقُّ بالصدارة. وكلاهما صفٌّ يُمرَّر بعشرة */}
-      {b.top?.length ? (
-        <>
-          <SectionHead icon="chart" color={tokens.accent} title={t.peopleBoardTop} onAll={() => onAll("top")} />
-          <LeaderRow rows={b.top} mode="top" doors={doors} acts={acts} ids={personaIds} />
-          {gap}
-        </>
-      ) : null}
+      {/* 🆕 T625 (أحمد ٢٨ نوفمبر بلقطة: «شكل الأكثر مشاركة والصاعدين نفس شكل أعضاء مميّزون، والترتيب: مميّزون · صاعدون · أكثر
+          مشاركة») — ينقض «الأسبوعيُّ أوّلاً» من T603 بكلمته: الأقسامُ الثلاثةُ صفوفُ وجوهٍ واحدةُ الشكل (`FaceRow`)، و«الأكثر» لم يعد
+          بطاقةً كبيرةً بزرّ متابعة تترك نصفَ الصفّ فارغاً حين يكون فيه شخصٌ واحد. المتابعةُ من ملفّه أو من «الكل» */}
       {b.featured?.length ? (
         <>
           <SectionHead icon="sparkle-star" color={TONE.featured} title={t.peopleBoardFeatured} onAll={() => onAll("featured")} />
-          {/* 🆕 T619 (س٦١ «ب») — **الوجوهُ أوّلاً**: دوائرُ تُمرَّر بدل بطاقاتٍ بزرّ، والصاعدون تحتها مباشرةً (كانوا بعد القوائم) */}
           <FaceRow rows={b.featured} mode="featured" doors={doors} />
           {gap}
         </>
@@ -1128,6 +1096,13 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
         <>
           <SectionHead icon="trending" color={TONE.rising} title={t.peopleBoardRising} onAll={() => onAll("rising")} />
           <FaceRow rows={b.rising} mode="rising" doors={doors} />
+          {gap}
+        </>
+      ) : null}
+      {b.top?.length ? (
+        <>
+          <SectionHead icon="chart" color={tokens.accent} title={t.peopleBoardTop} onAll={() => onAll("top")} />
+          <FaceRow rows={b.top} mode="top" doors={doors} />
           {gap}
         </>
       ) : null}

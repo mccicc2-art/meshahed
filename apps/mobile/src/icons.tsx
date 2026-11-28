@@ -18,6 +18,8 @@ const ICONS = {
   bell: require("../assets/icons/bell.png"),
   settings: require("../assets/icons/settings.png"),
   calendar: require("../assets/icons/calendar.png"),
+  /* 🆕 T625 — كأسُ أوائل الأسبوع في سطر الهويّة بالملفّ (من `Icon.tsx` · ٧٢px · خطّ ١٫٧ · أبيض) */
+  trophy: require("../assets/icons/trophy.png"),
   hourglass: require("../assets/icons/hourglass.png"),
   book: require("../assets/icons/book.png"),
   trending: require("../assets/icons/trending.png"),

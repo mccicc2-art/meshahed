@@ -28,7 +28,8 @@ function genresFor(ids: number[], kind: "movie" | "tv"): number[] {
  * - **ميزانيّةُ وقت** (`BUDGET_MS`) **ويبدأ مع بناء الرئيسيّة لا بعده** (المستدعي): الرئيسيّةُ لا تنتظر TMDB؛ ما لم يصل في وقته
  *   لا يُرسم، والأسبوعُ يقول «فارغ» كما كان.
  */
-const MAX = 6;
+export const WEEK_SUGGEST_MAX = 6;
+const MAX = WEEK_SUGGEST_MAX;
 const PER_SOURCE = 4;
 const BUDGET_MS = 900;
 
@@ -38,8 +39,12 @@ export async function weekSuggestions(o: {
   prefs: unknown;
   /** معرّفاتُ ما في المكتبة (`tv-1` · `movie-2`) — لا يُقترح ما عندك */
   known: ReadonlySet<string>;
+  /** 🆕 T625 — سقفٌ أعلى حين يُصفّى الناتجُ بعدها (أيّامُ الحلقات في الرئيسيّة تُسقط، ثمّ يُقصّ إلى `MAX`) */
+  cap?: number;
 }): Promise<{ items: HomeWeekSuggest[]; prefs: WeekSuggestPrefs }> {
   const prefs = sanitizeWeekSuggest(o.prefs);
+  /* T625 — المصدرُ يُقصّ بنسبة السقف: سقفٌ أعلى (أيّامُ الحلقات تُسقط بعده) لا ينفع إن قُصّ كلُّ مصدرٍ إلى أربعة قبله (مراجعة) */
+  const per = Math.ceil((PER_SOURCE * (o.cap ?? MAX)) / MAX);
   if (!o.dates.length || (!prefs.cinema && !prefs.taste)) return { items: [], prefs };
   const inside = new Set(o.dates);
   const first = o.dates[0];
@@ -50,7 +55,7 @@ export async function weekSuggestions(o: {
     const c = await getCinema();
     return c.soon
       .filter((x) => x.sa_date && inside.has(x.sa_date) && !o.known.has(`movie-${x.id}`))
-      .slice(0, PER_SOURCE)
+      .slice(0, per)
       .map((x) => ({ date: x.sa_date as string, kind: "movie" as const, id: x.id, title: x.title, poster_path: x.poster_path, tag: "cinema" as const }));
   };
   const taste = async (): Promise<HomeWeekSuggest[]> => {
@@ -66,7 +71,7 @@ export async function weekSuggestions(o: {
     ]
       .filter((x) => inside.has(x.date) && !o.known.has(`${x.kind}-${x.r.id}`))
       .sort((a, b) => (b.r.popularity ?? 0) - (a.r.popularity ?? 0));
-    return all.slice(0, PER_SOURCE).map((x) => ({
+    return all.slice(0, per).map((x) => ({
       date: x.date,
       kind: x.kind,
       id: x.r.id,
@@ -89,6 +94,6 @@ export async function weekSuggestions(o: {
       return true;
     })
     .sort((x, y) => x.date.localeCompare(y.date))
-    .slice(0, MAX);
+    .slice(0, o.cap ?? MAX);
   return { items, prefs };
 }

@@ -74,7 +74,7 @@ export function DrawerHost() {
   }, [me, ready]);
   /* 🆕 D-1508 — ورقةُ المتابعين تعيش هنا لا في اللوح: اللوحُ يُغلق أوّلاً ثمّ تظهر فوق الشاشة التي كان فوقها */
   const router = useRouter();
-  const [follows, setFollows] = useState<{ dir: "followers" | "following"; count: number; root: NativeRoot } | null>(null);
+  const [follows, setFollows] = useState<{ dir: "followers" | "following"; count: number; counts?: { followers: number; following: number }; root: NativeRoot } | null>(null);
   /* 🆕 T320 — **«أرسل مشكلة أو اقتراح» من القائمة** (خالد ٥ نوفمبر بلقطة: «ضيفها تحت هيلب سنتر»): الورقةُ نفسُها التي في
      الإعدادات (`FeedbackSheet`) لا نسخةٌ ثانية، وتعيش هنا كورقة المتابعين — اللوحُ يُغلق أوّلاً ثمّ تظهر. وإشعارُ «وصلت»
      بمضيف الإشعار الواحد (`ToastHost`) هنا: الورقةُ تُغلق عند النجاح، فلا شاشةَ تحتها تقوله */
@@ -89,6 +89,7 @@ export function DrawerHost() {
         <FollowsSheet
           dir={follows.dir}
           count={follows.count}
+          counts={follows.counts}
           onClose={() => setFollows(null)}
           onOpen={(u) => openProfile(router, u, follows.root)}
         />
@@ -105,7 +106,7 @@ function SideDrawer({
   onFeedback,
 }: {
   from: ReturnType<typeof drawerStore.get>;
-  onFollows: (f: { dir: "followers" | "following"; count: number; root: NativeRoot }) => void;
+  onFollows: (f: { dir: "followers" | "following"; count: number; counts?: { followers: number; following: number }; root: NativeRoot }) => void;
   onFeedback: () => void;
 }) {
   const { t, tokens, locale, me, themeId } = useApp();
@@ -332,7 +333,7 @@ function SideDrawer({
                   <React.Fragment key={c.dir}>
                     {i > 0 ? <View style={{ width: 1, height: 14, backgroundColor: tokens.divider }} /> : null}
                     <Pressable
-                      onPress={() => close(() => onFollows({ dir: c.dir, count: c.n, root: from ?? "home" }))}
+                      onPress={() => close(() => onFollows({ dir: c.dir, count: c.n, counts: { followers: h.followers, following: h.following }, root: from ?? "home" }))}
                       accessibilityRole="button"
                       accessibilityLabel={`${num(c.n, locale)} ${c.label}`}
                       hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}

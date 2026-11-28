@@ -47,7 +47,9 @@ import { avatarSource } from "../avatarSource";
  * `onTextLayout` على النصّ المقصوص لا يقول كم كان سيبلغ. **وجهتُها جهةُ النصّ** لا جهةُ الواجهة: مراجعةٌ عربيّةٌ في
  * واجهةٍ إنجليزيّةٍ كلمتُها تحت بداية سطورها (اليمين)، كما في الصورة المعتمدة.
  */
-const CLAMP_LINES = 4;
+/* 🆕 T625 (أحمد ٢٨ نوفمبر: «المزيد وأقلّ لا تصير إلّا إذا تجاوز ١٢ سطر وتكون الكلمة بالأصفر») — كان ٤: النصُّ يظهر كاملاً إلى ١٢
+   سطراً، وما زاد يُقصّ عند ١٢ وتحته «المزيد» (١أ) */
+const CLAMP_LINES = 12;
 
 /** 🆕 D-1448 — جهةُ الكلام من أوّل حرفٍ قويّ: عربيٌّ/عبريٌّ ⇒ يمين، لاتينيٌّ ⇒ يسار، ولا حرف ⇒ جهةُ الواجهة («بوست جديد» يقرؤها) */
 export function textIsRtl(text: string): boolean {
@@ -55,11 +57,12 @@ export function textIsRtl(text: string): boolean {
   return strong ? !/[A-Za-z]/.test(strong) : I18nManager.isRTL;
 }
 
-/** 🆕 T602 (q22 «أ») — `big`: نصُّ الرأي ١٧ بتباعدٍ أوسع (الكلامُ هو البطل)؛ منشوراتُ النقاش تبقى ١٤ */
+/** 🆕 T602 (q22 «أ») — `big`: نصُّ الرأي أكبرُ بتباعدٍ أوسع (الكلامُ هو البطل)؛ منشوراتُ النقاش تبقى ١٤.
+ *  🆕 T625 (أحمد: «خطّ المراجعات في النشاط صغّره درجة») — ١٧/٢٧ ⇐ ١٦/٢٥ */
 function ClampedText({ text, onPress, big = false }: { text: string; onPress: () => void; big?: boolean }) {
-  const size = big ? 17 : 14;
-  const lh = big ? 27 : 21;
-  const { t } = useApp();
+  const size = big ? 16 : 14;
+  const lh = big ? 25 : 21;
+  const { t, tokens } = useApp();
   const [long, setLong] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const rtl = textIsRtl(text);
@@ -73,7 +76,7 @@ function ClampedText({ text, onPress, big = false }: { text: string; onPress: ()
       ) : null}
       {long ? (
         <Pressable onPress={() => setOpen((v) => !v)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: rtl === I18nManager.isRTL ? "flex-start" : "flex-end", marginTop: 4 }}>
-          <Text size={13} weight="700" muted>{open ? t.showLess : t.showMore}</Text>
+          <Text size={13} weight="700" color={tokens.accent}>{open ? t.showLess : t.showMore}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -789,7 +792,8 @@ export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, 
  * المميّزون بحلقة الميداليّة للثلاثة الأوائل وعددِ آرائهم كلِّه، والصاعدون بحلقةٍ خضراء وزيادتِهم في سبعة أيّام. الضغطةُ تفتح الملف
  * (فيه زرُّ المتابعة) — أخفُّ من بطاقة الصفّ بزرّها، ويُرى نحو خمسة بدل ثلاثٍ ونصف.
  */
-export function FaceCell({ p, mode, rank, doors }: { p: CommunityLeaderRow; mode: "featured" | "rising"; rank: number; doors: CardDoors }) {
+/** 🆕 T625 — و`top` (الأكثر مشاركةً هذا الأسبوع) بوجه المميّزين نفسِه: حلقةُ الثلاثة الأوائل ذهبٌ ففضّةٌ فبرونز، والرقمُ قاعدتُه هي */
+export function FaceCell({ p, mode, rank, doors }: { p: CommunityLeaderRow; mode: "featured" | "rising" | "top"; rank: number; doors: CardDoors }) {
   const { t, tokens } = useApp();
   const who = displayNameOf(p, t.anonymousUser);
   const path = profileHref(p);

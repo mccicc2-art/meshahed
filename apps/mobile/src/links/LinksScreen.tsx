@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, View, useWindowDimensions } from "react-native";
+import { I18nManager, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { Gesture, GestureDetector, ScrollView as GHScrollView } from "react-native-gesture-handler";
 import Reanimated, { measure, useAnimatedRef, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
@@ -216,6 +216,22 @@ export function LinksScreen() {
     }
   };
 
+  /* صفُّ «من تطبيقاتك» يبدأ من جهة القراءة في الآيفون بالعربيّ (T625) — الخطّافاتُ قبل الرجوع المبكّر */
+  const devRow = useRef<React.ElementRef<typeof GHScrollView>>(null);
+  const devPinned = useRef(false);
+  const rtlIos = Platform.OS === "ios" && I18nManager.isRTL;
+  /* مرجعٌ ثابت: مرجعٌ مكتوبٌ في الرسم يتبدّل كلَّ رسمٍ فيُنادى بـnull ثمّ بالصفّ فيُرفع التثبيتُ ويقفز الصفُّ (مراجعةُ آيفون) —
+     وnull هنا تعني أنّ الصفَّ نُزع فعلاً، فتركيبُه التالي يُثبَّت من جديد */
+  const devRef = useCallback((r: React.ElementRef<typeof GHScrollView> | null) => {
+    devRow.current = r;
+    if (!r) devPinned.current = false;
+  }, []);
+  const pinDevStart = useCallback((w: number) => {
+    if (devPinned.current || w <= 0) return;
+    devPinned.current = true;
+    devRow.current?.scrollToEnd({ animated: false });
+  }, []);
+
   if (!d && !q.isError) {
     return (
       <SettingsScreen title={t.linksTitle} toast={toast}>
@@ -337,7 +353,17 @@ export function LinksScreen() {
           {unlinked.length ? <Text size={12} muted>{free && full ? t.linksSlotFull : t.linksDragHint}</Text> : null}
         </View>
         {unlinked.length ? (
-          <GHScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: peek ? 0 : 14, paddingHorizontal: 20, paddingVertical: 4 }}>
+          /* 🆕 T625 (تسجيلُ أحمد ٢٨ نوفمبر: «المفروض تبدأ من اليمين») — في الآيفون بالعربيّ كان الصفُّ يفتح من آخره (Kodi يساراً
+             وStremio مقصوصٌ يميناً): Fabric يقلب الصفَّ فتصير بدايتُه المرئيّةُ «نهايتَه» في إحداثيّات JS — فيُثبَّت عليها مرّةً
+             لكلِّ تركيب كصفوف الرئيسيّة (D-1459). و`flexGrow` يبدأ الصفَّ القصيرَ من جهة القراءة (T543) */
+          <GHScrollView
+            ref={devRef}
+            onContentSizeChange={rtlIos ? pinDevStart : undefined}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -16 }}
+            contentContainerStyle={{ flexGrow: 1, gap: peek ? 0 : 14, paddingHorizontal: 20, paddingVertical: 4 }}
+          >
             {unlinked.map((k) => {
               const info = d.devices.find((x) => x.kind === k);
               const paused = !!info?.stopped;

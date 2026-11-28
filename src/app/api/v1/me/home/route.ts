@@ -26,7 +26,7 @@ import { liveTour } from "@/core/tour";
 import { toLibraryListCard } from "@/lib/listCard";
 import { cacheShowStats, cacheMovieStats, cacheFollowMeta } from "@/lib/actions";
 import { buildHomeHeader, buildHomeBody, freshenFollows } from "@/lib/homeCore";
-import { weekSuggestions } from "@/lib/weekSuggest";
+import { WEEK_SUGGEST_MAX, weekSuggestions } from "@/lib/weekSuggest";
 import { handle, requireUser, limited } from "@/lib/v1";
 import { routeName } from "@/lib/reqTrace";
 import { ok } from "@/core/contracts/result";
@@ -91,6 +91,8 @@ export async function GET(req: NextRequest) {
       favGenres: profile?.favorite_genres ?? [],
       prefs: (profile?.ui_state as { week?: unknown } | null | undefined)?.week,
       known: new Set([...followRows.map((f) => `${f.media_type}-${f.tmdb_id}`), ...[...watchedMovieIds].map((id) => `movie-${id}`)]),
+      /* T625 — يُقصّ بعد إسقاط أيّام الحلقات لا قبله: أسبوعٌ مزدحمٌ كان يفقد مقترحَ أيّامه الفارغة (مراجعةُ آيفون) */
+      cap: 14,
     }).catch(() => null);
     const [unreadSignals, unreadShares, followStats, body, goldUntil] = await Promise.all([
       getUnreadSignals(),
@@ -116,7 +118,11 @@ export async function GET(req: NextRequest) {
       createClient().then((db) => goldUntilOf(db, user.id)),
     ]);
 
-    const week = body.weekEntries.length ? null : await weekP;
+    /* 🆕 T625 (أحمد ٢٨ نوفمبر: «حتى لو عندها حلقات ضيف الخيار الجديد ويعرض القادم حسب ذوقه، وتقدر توقفه أو تخلّيه») — المقترحُ
+       لا يُرمى حين يكون في الأسبوع حلقات: يبقى للأيّام الفارغة وحدَها (١أ) — يومٌ فيه حلقتُك لا يزاحمه شيء. ويُطفأ من ورقة ⚙ */
+    const weekRaw = await weekP;
+    const busyDays = new Set(body.weekEntries.map((e) => e.date));
+    const week = weekRaw ? { ...weekRaw, items: weekRaw.items.filter((x) => !busyDays.has(x.date)).slice(0, WEEK_SUGGEST_MAX) } : null;
 
     /* ——— آثارٌ جانبيّةٌ بعد الردّ — ما كان العميلُ الويبيُّ يكتبه ——— */
     after(async () => {

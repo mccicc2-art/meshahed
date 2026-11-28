@@ -51,7 +51,7 @@ export function WeekStrip({
   expectedLabel?: string;
   onDay: (showId: number) => void;
   onCalendar: () => void;
-  /** 🆕 T606 — مقترحاتُ الأسبوع الفارغ (الخادمُ يرسلها حين لا حلقاتَ وحدَه) */
+  /** 🆕 T606 — مقترحاتُ الأسبوع؛ و🆕 T625 للأيّام الفارغة ولو كان فيه حلقات (الخادمُ يُسقط أيّامَ حلقاتك) */
   suggest?: HomeWeekSuggest[];
   suggestPrefs?: WeekSuggestPrefs;
   onTitle?: (kind: "tv" | "movie", id: number) => void;
@@ -68,11 +68,15 @@ export function WeekStrip({
   /* 🆕 T606 (س٤٢ «ب» — أحمد ٢٨ نوفمبر: «عشان ما يكون الأسبوع فاضي… مع إمكانية تحديد ما يظهر») — **المقترحُ للأسبوع الفارغ وحدَه**،
      كلٌّ في يومه بإطارٍ أصفرَ متقطّعٍ وسطرٍ صغير («في السينما» · «يُعرض» · «يبدأ») فلا يُخلط بأعمالك. والورقةُ تختار المصدرين */
   const sugByDay = new Map<string, HomeWeekSuggest[]>();
-  if (!entries.length) for (const x of suggest ?? []) {
+  /* 🆕 T625 (أحمد ٢٨ نوفمبر: «حتى لو عندها حلقات ضيف الخيار الجديد… وتقدر توقفه أو تخلّيه») — المقترحُ في **الأيّام الفارغة**
+     ولو كان في الأسبوع حلقات (١أ): يومُ حلقتك لا يزاحمه شيء، و⚙ ظاهرٌ دائماً فيُطفأ المصدران منها */
+  const busy = new Set(entries.map((e) => e.date));
+  for (const x of suggest ?? []) {
+    if (busy.has(x.date)) continue;
     if (!sugByDay.has(x.date)) sugByDay.set(x.date, []);
     sugByDay.get(x.date)!.push(x);
   }
-  const suggesting = !entries.length && !!suggestPrefs;
+  const suggesting = !!suggestPrefs;
   const gradId = `wk${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const byDay = new Map<string, HomeWeekEntry[]>();
   for (const e of entries) {

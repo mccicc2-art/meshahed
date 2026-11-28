@@ -938,6 +938,12 @@ const ar = {
      **حيّان لا يتيمان**). */
   followsTabFollowing: "أتابعهم",
   followsTabFollowers: "يتابعونني",
+  /* 🆕 T625 — ورقةُ المتابعة لملفِّ شخصٍ آخر (ليست «يتابعونني» إلّا لصاحبها)، وبحثُها، ورقاقةُ «يتابعك» */
+  followsTabTheirFollowers: "المتابِعون",
+  followsTabTheirFollowing: "يتابعهم",
+  followsSearch: "ابحث بالاسم",
+  followsNoMatch: "لا أحد بهذا الاسم",
+  followsYouTag: "يتابعك",
   followListsSection: "قوائم المتابعة",
   followListsHint:
     "من يفتح ملفك يستطيع رؤية من يتابعك ومن تتابعهم. أقفلها فتبقى الأعداد وحدها.",
@@ -3035,7 +3041,7 @@ const ar = {
   weekSuggestLine: "ما فيه حلقات لك · هذا ما يقترب",
   weekSuggestTag: { cinema: "في السينما", release: "يُعرض", starts: "يبدأ" } as Record<"cinema" | "release" | "starts", string>,
   weekSuggestPrefs: "ما يظهر في أسبوعك",
-  weekSuggestPrefsHint: "حين لا تكون لك حلقاتٌ في الأسبوعين",
+  weekSuggestPrefsHint: "في الأيّام التي ليس فيها حلقاتٌ لك — أطفئ الاثنين لإيقافه",
   weekSuggestCinema: "ما ينزل في السينما",
   weekSuggestCinemaHint: "أفلامٌ تنزل صالاتِ السعوديّة في يومها",
   weekSuggestTaste: "القادمُ لذوقك",
@@ -4749,6 +4755,11 @@ const en: Dict = {
   followListEmpty: "Nobody here yet",
   followsTabFollowing: "Following",
   followsTabFollowers: "Followers",
+  followsTabTheirFollowers: "Followers",
+  followsTabTheirFollowing: "Following",
+  followsSearch: "Search by name",
+  followsNoMatch: "No one by that name",
+  followsYouTag: "Follows you",
   followListsSection: "Follow lists",
   followListsHint:
     "Visitors to your profile can see who follows you and who you follow. Lock it and only the counts remain.",
@@ -6271,7 +6282,7 @@ const en: Dict = {
   weekSuggestLine: "No episodes for you · coming up",
   weekSuggestTag: { cinema: "In cinemas", release: "Out", starts: "Starts" } as Record<"cinema" | "release" | "starts", string>,
   weekSuggestPrefs: "What shows in your week",
-  weekSuggestPrefsHint: "When you have no episodes in the next two weeks",
+  weekSuggestPrefsHint: "On days with no episodes of yours — turn both off to stop it",
   weekSuggestCinema: "New in cinemas",
   weekSuggestCinemaHint: "Films opening in Saudi cinemas, on their day",
   weekSuggestTaste: "Coming up for your taste",
