@@ -31,7 +31,7 @@ import { forYouWithEvents } from "@/lib/listEvents";
 import { ListsFilters } from "@/components/ListsFilters";
 import { NewListBar } from "@/components/NewList/NewListBar";
 import { ListLikeHeart } from "@/components/ListLikeHeart";
-import { ListSaveMark } from "@/components/ListSaveChip";
+import { ListAddChip, ListShareMark } from "@/components/ListSaveChip";
 import { ListRateStar } from "@/components/ListRateStar";
 import { PosterRail, RailItem } from "@/components/PosterRail";
 import { TrailerRail } from "@/components/TrailerRail";
@@ -73,7 +73,7 @@ import { bestOfYear, matchesBrowse, drawMyRow, MY_ROW_POOL } from "@/lib/discove
 import { getT, getWatchRegion, getTabPrefs, getHiddenRails } from "@/lib/locale";
 import { defaultTab } from "@/core/tabPrefs";
 import { regionName } from "@/core/region";
-import { num, type Locale } from "@/core/i18n";
+import { compactNum, num, type Locale } from "@/core/i18n";
 import {
   parseBrowse,
   parseDiscoverTab,
@@ -965,7 +965,8 @@ async function CuratedCard({
               dir="ltr"
             >
               <Icon name="star" size={15} />
-              {num(stats?.rating ?? 0, locale)}
+              {/* T624 — الصفرُ لا يُطبع */}
+              {stats?.rating ? num(stats.rating, locale) : null}
             </span>
           )
         }
@@ -974,8 +975,8 @@ async function CuratedCard({
             className="shrink-0 flex items-center gap-1 text-12 text-muted tabular-nums"
             dir="ltr"
           >
-            <Icon name="comment" size={15} className="text-accent" />
-            {num(stats?.reviews ?? 0, locale)}
+            <Icon name="comment" size={15} className={(stats?.reviews ?? 0) > 0 ? "text-accent" : ""} />
+            {(stats?.reviews ?? 0) > 0 ? compactNum(stats?.reviews ?? 0, locale) : null}
           </span>
         }
         /* ⚖️ 🆕 249 — **القلبُ إعجابٌ والحفظُ إشارةٌ في الزاوية السفلى** (أحمد ١٩ نوفمبر ٢٠٢٦، صورةُ card-B) —
@@ -995,11 +996,13 @@ async function CuratedCard({
             >
               <Icon name="heart-filled" size={15} className="fill-current text-accent" />
               {/* **والصفرُ لا يُطبع** (D-219) */}
-              {(stats?.likes ?? 0) > 0 && num(stats?.likes ?? 0, locale)}
+              {(stats?.likes ?? 0) > 0 && compactNum(stats?.likes ?? 0, locale)}
             </span>
           )
         }
-        save={listId ? <ListSaveMark listId={listId} saved={saved} locale={locale} /> : null}
+        /* 🆕 T624 — «إضافة للمكتبة» رقاقةٌ تحت سطر العدد بدلَ إشارة الزاوية، و↗ آخرُ العلامات */
+        add={listId ? <ListAddChip listId={listId} saved={saved} locale={locale} /> : null}
+        share={listId ? <ListShareMark listId={listId} title={universeName(u, loc)} locale={locale} /> : null}
         ownerAvatar={
           <Avatar
             src={LOOPZ_PERSON.avatar_url}

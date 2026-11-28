@@ -70,3 +70,40 @@ export function withFeedChoice<T extends { prefs: CommunityPrefs | null }>(d: T)
   if (!d.prefs || Object.keys(current).length === 0) return d;
   return { ...d, prefs: { ...d.prefs, ...current } };
 }
+
+/*
+ * ====== 🆕 T624 — شكلُ المجتمع على الجهاز (أحمد ٢٨ نوفمبر ١١ م: «ضيف في التولز إخفاء النقاش العام · إخفاء شريط الفلتر») ======
+ * مفتاحان في الأدوات، على الجهاز كبقيّة اختيارات المجتمع (D-1461 — التطبيقُ بلا كوكيز):
+ * - `bar_hidden`: شريطُ «من أتابعهم · الكل» و«الأحدث ⌄» فوق النشاط يُخفى، فيصير اسمُ التبويب قائمتَه «لك ⌄ / من أتابعهم ⌄» (خيارُ
+ *   «أ» في لوحة م٢٤: الخطُّ بالأحدث، و«الأبرز اليوم» فوق «لك»).
+ * - `general_hidden`: بطاقةُ «النقاش العام» أوّلَ النقاشات تُخفى.
+ * الافتراضُ ظاهران — الشكلُ القديمُ نفسُه («رجّع النشاط مثل السابق»).
+ */
+export type CommunityLayout = { bar_hidden: boolean; general_hidden: boolean };
+const LAYOUT_KEY = "loopz.communityLayout";
+function readLayout(): CommunityLayout {
+  try {
+    const p = JSON.parse(SecureStore.getItem(LAYOUT_KEY) ?? "null") as Record<string, unknown> | null;
+    return { bar_hidden: p?.bar_hidden === true, general_hidden: p?.general_hidden === true };
+  } catch {
+    return { bar_hidden: false, general_hidden: false };
+  }
+}
+let layout: CommunityLayout = readLayout();
+const layoutSubs = new Set<() => void>();
+export function communityLayout(): CommunityLayout {
+  return layout;
+}
+export function subscribeLayout(fn: () => void): () => void {
+  layoutSubs.add(fn);
+  return () => layoutSubs.delete(fn);
+}
+export function rememberLayout(patch: Partial<CommunityLayout>): void {
+  layout = { ...layout, ...patch };
+  try {
+    SecureStore.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    /* يبقى في الذاكرة لهذه الجلسة */
+  }
+  for (const fn of layoutSubs) fn();
+}

@@ -1421,6 +1421,10 @@ const ar = {
   /* 🆕 T620 (س٦٩) — ثانيةُ «نقاش ⌄»؛ وT621 (س٦٨ «ب»): اسمُ التبويب «الأحدث · الأكثر تفاعلاً · من أتابعهم» من كلمات الترتيب */
   /** اسمُ التبويب حين «من أتابعهم» — قصيرٌ بالإنجليزيّة كي لا يُقصّ في ثلث الشريط */
   feedTabFollowing: "من أتابعهم",
+  /* 🆕 T624 — رأسُ «لك» حين يُخفى الشريط، ومفتاحا الأدوات (أحمد ٢٨ نوفمبر): الشريطُ فوق النشاط، وبطاقةُ «النقاش العام» */
+  feedTopToday: "الأبرز اليوم",
+  feedBarHide: "إخفاء شريط الفلتر",
+  talkGeneralHide: "إخفاء النقاش العام",
   /* 🆕 T623 (س٦٨ «ج») — اسمُ التبويب حين يُرى المجتمعُ كلُّه، وعنوانا قسمَي القائمة */
   feedTabForYou: "لك",
   feedWhoHeading: "مَن",
@@ -2882,13 +2886,14 @@ const ar = {
      يومَها فالشارةُ لا تخبر بشيء). */
   railNew: "جديد",
   railNewAria: "تغيّرت محتوياتُ هذا الصفّ منذ زيارتك الأخيرة",
-  listUnsaveLabel: "إزالة من قوائمي",
-  listSaveBtn: "أضِفها إلى قوائمي",
-  listSavedBtn: "محفوظة",
-  listSavedToast: "أُضيفت إلى قوائمك — تبقى متصلةً بقائمة صاحبها ✓",
-  listUnsavedToast: "أُزيلت من قوائمك",
-  /* 🆕 249 — **الإعجابُ منفصلٌ عن الحفظ** (أحمد ١٩ نوفمبر ٢٠٢٦): ♥ إعجاب، و«احفظ» يضيفها إلى قوائمك — والنسخُ أُزيل */
-  listSaveChip: "احفظ",
+  listUnsaveLabel: "إزالة من مكتبتك",
+  listSaveBtn: "إضافة للمكتبة",
+  listSavedBtn: "في مكتبتك",
+  listSavedToast: "أُضيفت إلى مكتبتك — تبقى متصلةً بقائمة صاحبها ✓",
+  listUnsavedToast: "أُزيلت من مكتبتك",
+  /* 🆕 249 — **الإعجابُ منفصلٌ عن الحفظ** (أحمد ١٩ نوفمبر ٢٠٢٦): ♥ إعجاب، و«احفظ» يضيفها إلى قوائمك — والنسخُ أُزيل.
+     و🆕 T624 (م٣١ «٢أ») — الاسمُ «إضافة للمكتبة / في مكتبتك» في كلّ مكان: القائمةُ المحفوظةُ تسكن «مكتبتي» لا «قوائمي» */
+  listSaveChip: "إضافة للمكتبة",
   listLikeLabel: "أعجبتني",
   listUnlikeLabel: "إلغاء الإعجاب",
   /* 🆕 234 — **القوائمُ المشتركة** (أحمد ٤ نوفمبر، البند ٢): صاحبُها يدعو من يتابعهم، والأعضاءُ يضيفون ويحذفون */
@@ -5025,6 +5030,9 @@ const en: Dict = {
   activeQuietHint: "No activity this month — showing latest first",
   feedScopeFollowing: "People I follow",
   feedTabFollowing: "Following",
+  feedTopToday: "Top today",
+  feedBarHide: "Hide the filter bar",
+  talkGeneralHide: "Hide the general discussion",
   feedTabForYou: "For you",
   feedWhoHeading: "Who",
   feedOrderHeading: "Sort by",
@@ -6140,12 +6148,12 @@ const en: Dict = {
   listsTrending: "Trending lists",
   railNew: "New",
   railNewAria: "This row changed since your last visit",
-  listUnsaveLabel: "Remove from my lists",
-  listSaveBtn: "Add to my lists",
-  listSavedBtn: "Saved",
-  listSavedToast: "Added to your lists — stays linked to its owner's list ✓",
-  listUnsavedToast: "Removed from your lists",
-  listSaveChip: "Save",
+  listUnsaveLabel: "Remove from your library",
+  listSaveBtn: "Add to library",
+  listSavedBtn: "In your library",
+  listSavedToast: "Added to your library — stays linked to its owner's list ✓",
+  listUnsavedToast: "Removed from your library",
+  listSaveChip: "Add to library",
   listLikeLabel: "Like",
   listUnlikeLabel: "Unlike",
   listMemberYou: "You",
@@ -7118,6 +7126,16 @@ export function worksParts(
 export function num(n: number, _locale: Locale) {
   void _locale;
   return n.toLocaleString("en-US");
+}
+
+/** 🆕 T624 (م٣١ «١أ») — العددُ مختصراً من الألف («1.2K» · «12K») لعلامات بطاقة القائمة: البطاقةُ نافذةٌ ضيّقة والعددُ التامُّ في صفحتها */
+export function compactNum(n: number, locale: Locale) {
+  if (n < 1000) return num(n, locale);
+  /* يُدوَّر قبل اختيار الوحدة: ٩٩٩٬٩٥٠ «1M» لا «1000K» (مراجعةُ أندرويد) */
+  const unit = (v: number) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+  const k = unit(n / 1000);
+  if (k < 1000) return `${k}K`;
+  return `${unit(n / 1e6)}M`;
 }
 
 /**

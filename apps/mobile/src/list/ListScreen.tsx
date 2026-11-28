@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { takeReviewsFocus } from "./focusReviews";
 import { BackHandler, FlatList, Platform, Pressable, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Image } from "expo-image";
 import { avatarSource } from "../avatarSource";
@@ -408,6 +409,19 @@ export function ListScreen({ id, from, invite = false }: { id: string; from: Nat
   /* الشريطُ فوق الغلاف شفّافٌ وأزرارُه بيضاء؛ إذا صعد الغلافُ صار شريطَ الصفحة بلونها واسمِ القائمة (الرجوعُ في مكانه دائماً — D-1624) */
   const [solid, setSolid] = useState(false);
   const listRef = useRef<FlatList<ListDetailItem>>(null);
+  /* 🆕 T624 — 💬 في بطاقة القائمة فتحها: تنزل الصفحةُ إلى الآراء مرّةً حين تُرسم (`focusReviews`) */
+  /* العلامةُ تُقرأ مرّةً عند الفتح وتُستهلك داخل المؤقّت لا في التنظيف: جلبٌ يغيّر `d` خلال الـ٣٥٠ كان يلغيها بلا نزول (مراجعةُ آيفون) */
+  const wantReviews = useRef<boolean | null>(null);
+  if (wantReviews.current === null) wantReviews.current = takeReviewsFocus(id);
+  const hasData = !!d;
+  useEffect(() => {
+    if (!hasData || !wantReviews.current) return;
+    const h = setTimeout(() => {
+      wantReviews.current = false;
+      listRef.current?.scrollToEnd({ animated: true });
+    }, 350);
+    return () => clearTimeout(h);
+  }, [hasData]);
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const next = e.nativeEvent.contentOffset.y > coverH - insets.top - TOP_BAR_H - 8;

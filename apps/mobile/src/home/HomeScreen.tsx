@@ -771,7 +771,8 @@ export function HomeScreen() {
                         countText: c.count_label ?? t.listCount(c.item_count),
                         posters: c.posters,
                         cover: c.cover,
-                        stats: c.saves || c.likes || c.reviews || c.rating ? { saves: c.saves, likes: c.likes ?? 0, reviews: c.reviews, rating: c.rating } : null,
+                        /* T624 (م٣١ «١أ») — العلاماتُ الأربع دائماً، والصفرُ لا يُطبع: فلا تُسقَط الإحصاءاتُ حين تكون أصفاراً */
+                        stats: { saves: c.saves, likes: c.likes ?? 0, reviews: c.reviews, rating: c.rating },
                         playlist: c.playlist,
                         canSave: c.can_save,
                         savedByMe: c.saved_by_me,

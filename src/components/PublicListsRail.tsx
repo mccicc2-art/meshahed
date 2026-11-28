@@ -5,10 +5,10 @@ import { MarqueeText } from "./MarqueeText";
 import { Icon } from "./Icon";
 import { PosterRail, RailItem } from "./PosterRail";
 import { posterUrl, POSTER_INTRINSIC } from "@/core/media";
-import { getDict, num, type Locale } from "@/core/i18n";
+import { compactNum, getDict, num, type Locale } from "@/core/i18n";
 import { curatedName } from "@/core/universes";
 import { ListLikeHeart } from "./ListLikeHeart";
-import { ListSaveMark } from "./ListSaveChip";
+import { ListAddChip, ListShareMark } from "./ListSaveChip";
 import { ListPlayToggle } from "./ListPlayToggle";
 import { ListRateStar } from "./ListRateStar";
 import type { PublicListCard } from "@/lib/data";
@@ -294,7 +294,8 @@ export function CommunityListCard({
             dir="ltr"
           >
             <Icon name="star" size={15} />
-            {num(l.rating ?? 0, locale)}
+            {/* T624 — الصفرُ لا يُطبع (م٣١ «١أ») */}
+            {l.rating ? num(l.rating, locale) : null}
           </span>
         )
       }
@@ -315,18 +316,21 @@ export function CommunityListCard({
           >
             <Icon name="heart-filled" size={15} className="fill-current text-accent" />
             {/* **والصفرُ لا يُطبع** (D-219) — كالقلب التفاعليّ جارِه */}
-            {(l.likes ?? 0) > 0 && num(l.likes ?? 0, locale)}
+            {(l.likes ?? 0) > 0 && compactNum(l.likes ?? 0, locale)}
           </span>
         )
       }
-      save={l.can_save ? <ListSaveMark listId={l.id} saved={l.saved_by_me} locale={locale} /> : null}
+      /* 🆕 T624 (م٣١ «١أ») — **سقطت إشارةُ الحفظ من الزاوية**: «إضافة للمكتبة» رقاقةٌ تحت سطر العدد، مكانَ رقاقة التشغيل التي
+         لا تظهر إلّا لقائمةٍ في مكتبتك — فلا يجتمعان */
+      add={l.can_save && !play ? <ListAddChip listId={l.id} saved={l.saved_by_me} locale={locale} /> : null}
+      share={<ListShareMark listId={l.id} title={name} locale={locale} />}
       comments={
         <span
           className="shrink-0 flex items-center gap-1 text-12 text-muted tabular-nums"
           dir="ltr"
         >
-          <Icon name="comment" size={15} className="text-accent" />
-          {num(l.reviews ?? 0, locale)}
+          <Icon name="comment" size={15} className={(l.reviews ?? 0) > 0 ? "text-accent" : ""} />
+          {(l.reviews ?? 0) > 0 ? compactNum(l.reviews ?? 0, locale) : null}
         </span>
       }
       action={action}
@@ -378,12 +382,10 @@ export function CommunityListCard({
  *  ٢) الاسمُ عريضاً **بسطرين يلتفّان** — ⚖️ **نقضٌ محصورٌ لمشي D-486
  *     في هذه البطاقة بتصميمه**: لقطتُه تُظهر الاسمَ ملتفّاً لا ماشياً.
  *  ٣) وجهُ الصاحب واسمُه، ثمّ عددُ الأعمال.
- *  ٤) **شريطُ الحال في القاع**: ♥ عددُ الحفظ · 💬 عددُ الآراء · ★
- *     التقييم · **ومفتاحُ التشغيل في طرفه** (D-674).
- *     ⚖️ **والصفرُ يُطبع هنا** — **نقضٌ محصورٌ لتطبيق D-219 في هذا
- *     الشريط بتصميمه** (لقطتُه: «♥ 0 · 💬 0 · ★ 0»): الشريطُ تشريحُ
- *     البطاقة الثابت، **وغيابُ خانةٍ منه يُقرأ اختلافَ بطاقةٍ لا غيابَ
- *     رقم** — وتوحيدُ الشكل هو نصُّ طلبه.
+ *  ٤) **شريطُ الحال في القاع**: ♥ · 💬 · ★ · ↗ **ومفتاحُ التشغيل في طرفه** (D-674).
+ *     ⚖️ 🆕 T624 (م٣١ «١أ» — أحمد ٢٨ نوفمبر: «لازم كلّ وحدة فيها الأربع علامات») — **العلاماتُ الأربع دائماً والصفرُ لا يُطبع**
+ *     (يعود D-219): الخانةُ الثابتةُ تحفظ التشريح، والرقمُ الغائبُ صفرٌ بلا ضجيج. والأرقامُ من الألف مختصرة (`compactNum`)،
+ *     و↗ مثبّتةٌ آخرَ العنقود لا تُقصّ أبداً. و«إضافة للمكتبة» رقاقةٌ تحت سطر العدد (`add`) بدلَ إشارة الحفظ في الزاوية.
  *
  * **والبطاقةُ واحدةٌ في كلِّ سطح** (D-375/D-383): اكتشف والرئيسية
  * والمكتبة والملفّ والمجتمع و`/news` — **فسطحٌ واحدٌ يُعدَّل يغيّرها
@@ -394,7 +396,8 @@ export function ListCardShell({
   icon,
   star,
   play,
-  save,
+  add,
+  share,
   heart,
   comments,
   action,
@@ -412,8 +415,10 @@ export function ListCardShell({
   star?: React.ReactNode;
   /** رقاقةُ التشغيل/الإيقاف (D-674) — طرفُ شريط الحال */
   play?: React.ReactNode;
-  /** 🆕 249 — إشارةُ الحفظ في الزاوية السفلى (صورةُ card-B) — آخرُ شريط الحال بعد رقاقة التشغيل */
-  save?: React.ReactNode;
+  /** 🆕 T624 — رقاقةُ «إضافة للمكتبة» تحت سطر العدد (تحلّ محلَّ إشارة الحفظ في الزاوية منذ 249) */
+  add?: React.ReactNode;
+  /** 🆕 T624 — ↗ مثبّتةٌ آخرَ علامات الحال فلا تُقصّ */
+  share?: React.ReactNode;
   heart?: React.ReactNode;
   /** 🆕 عدُّ الآراء (D-677) — خانةُ 💬 في شريط الحال */
   comments?: React.ReactNode;
@@ -539,28 +544,37 @@ export function ListCardShell({
           {/* الشارةُ في طبقة الملصقات المخفيّة عن قارئ الشاشة — فيُقال العدُّ هنا */}
           {event ? <span className="sr-only"> · {event.badge}</span> : null}
         </span>
+        {add ? <span className="mt-2 flex">{add}</span> : null}
 
-        {(stats.length > 0 || play || save) && (
+        {(stats.length > 0 || play || share) && (
           <span className="mt-auto pt-3 flex items-center min-w-0">
-            {stats.length > 0 && (
+            {(stats.length > 0 || share) && (
               /* **هالةُ العنقود المحلّيّة** (D-686): أرضيّةٌ بعرض محتواه
                  لا حزامٌ بعرض البطاقة (نقضُ الحزامِ في D-678 باقٍ) —
-                 فالملصقاتُ بين العنقود والمفتاح صافية. */
-              <span className="flex items-center rounded-full bg-[color:var(--background)]/70 -ms-1.5 px-2 py-1">
-                {stats.map((node, i) => (
-                  <span key={i} className="flex items-center shrink-0">
-                    {i > 0 && (
-                      <span aria-hidden className="w-px h-4 bg-[color:var(--divider)] mx-2.5" />
-                    )}
-                    {node}
+                 فالملصقاتُ بين العنقود والمفتاح صافية.
+                 🆕 T624 — الفواصلُ ٢ لا ٢٫٥ كي تتّسع الأربع، والعنقودُ يتقلّص (الرقمُ قبل الرمز) و↗ خارجَه لا يتقلّص */
+              <span className="flex items-center min-w-0 rounded-full bg-[color:var(--background)]/70 -ms-1.5 px-2 py-1">
+                <span className="flex items-center min-w-0 overflow-hidden">
+                  {stats.map((node, i) => (
+                    <span key={i} className="flex items-center shrink-0">
+                      {i > 0 && (
+                        <span aria-hidden className="w-px h-4 bg-[color:var(--divider)] mx-2" />
+                      )}
+                      {node}
+                    </span>
+                  ))}
+                </span>
+                {share ? (
+                  <span className="flex items-center shrink-0">
+                    {stats.length > 0 && <span aria-hidden className="w-px h-4 bg-[color:var(--divider)] mx-2" />}
+                    {share}
                   </span>
-                ))}
+                ) : null}
               </span>
             )}
-            {(play || save) && (
+            {play && (
               <span className="ms-auto ps-2 shrink-0 flex items-center gap-2">
                 {play}
-                {save}
               </span>
             )}
           </span>

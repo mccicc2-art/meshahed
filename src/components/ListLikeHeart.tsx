@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Icon } from "./Icon";
 import { likeList } from "@/lib/actions";
-import { getDict, num, type Locale } from "@/core/i18n";
+import { compactNum, getDict, type Locale } from "@/core/i18n";
 import { flashError } from "@/lib/toast";
 import { tap } from "@/lib/haptics";
 
@@ -66,7 +66,7 @@ export function ListLikeHeart({
     >
       <Icon name={on ? "heart-filled" : "heart"} size={size} strokeWidth={2} className={on ? "fill-current" : ""} />
       {/* **والصفرُ لا يُطبع** (D-219) — كأخيه القديم: قلبٌ فارغٌ يقول «لا أحد» بلا رقم */}
-      {shown > 0 && <span>{num(shown, locale)}</span>}
+      {shown > 0 && <span>{compactNum(shown, locale)}</span>}
     </button>
   );
 }

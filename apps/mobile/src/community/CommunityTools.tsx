@@ -10,6 +10,7 @@ import type { CommunityPagerTab } from "@/core/communityParams";
 import type { CommunityPrefsBody } from "@/core/communityParams";
 import type { TabPref } from "@/core/tabPrefs";
 import type { CommunityPrefs } from "../contracts";
+import type { CommunityLayout } from "./feedChoice";
 
 /**
  * ====== أدواتُ «المجتمع» — نسخةُ `CommunityTools.tsx` (الويب) · Phase 11-M · M2 ======
@@ -61,6 +62,8 @@ export function CommunityTools({
   onRails,
   onMessage,
   onClose,
+  layout,
+  onLayout,
 }: {
   tab: CommunityPagerTab;
   tabTitle: string;
@@ -71,6 +74,9 @@ export function CommunityTools({
   onRails: (next: string[]) => void;
   onMessage: () => void;
   onClose: () => void;
+  /** 🆕 T624 — شكلُ المجتمع على الجهاز: إخفاءُ شريط الفلتر فوق النشاط، وإخفاءُ «النقاش العام» */
+  layout: CommunityLayout;
+  onLayout: (patch: Partial<CommunityLayout>) => void;
 }) {
   const { t, tokens, locale } = useApp();
   /* «أدوات» أوّلاً في كلِّ فتحة — تبويبُ الورقة حالةُ فتحتها لا تفضيلٌ يُحفظ (D-152/D-278) */
@@ -112,12 +118,16 @@ export function CommunityTools({
                 <SwitchRow icon="sparkles" label={t.autoTranslate} on={prefs.translate} onToggle={() => onPrefs({ translate: !prefs.translate })} />
                 {/* 🆕 T457 — بطاقةٌ لكلّ متابَعٍ قيّم ثلاثةً فأكثر في يومه (أحمد: «خله مفعّل تلقائي ويقدر الشخص يشيله») — تُخفى في اليد بلا جلب */}
                 <SwitchRow icon="star" label={t.feedRatingsToggle} on={prefs.ratings !== false} onToggle={() => onPrefs({ ratings: prefs.ratings === false })} />
+                {/* 🆕 T624 — الشريطُ مخفيّاً: اسمُ التبويب قائمتُه «لك ⌄ / من أتابعهم ⌄» (خيارُ «أ» في م٢٤) */}
+                <SwitchRow icon="eye-off" label={t.feedBarHide} on={layout.bar_hidden} onToggle={() => onLayout({ bar_hidden: !layout.bar_hidden })} />
               </View>
             ) : tab === "talk" ? (
               <View>
                 {head(tabTitle)}
                 {/* 🗑️ D-1201 — «أعمالي المتابَعة فقط» صار شريحةَ «أعمالي» فوق الغرف (أحمد: «احذفها ما نحتاجها») — بابان لفعلٍ واحدٍ خلل */}
                 <SwitchRow icon="sparkles" label={t.autoTranslate} on={prefs.translate} onToggle={() => onPrefs({ translate: !prefs.translate })} />
+                {/* 🆕 T624 — بطاقةُ «النقاش العام» أوّلَ النقاشات (عادت بكلمة أحمد ٢٨ نوفمبر)، ولمن لا يريدها مفتاحٌ يخفيها */}
+                <SwitchRow icon="eye-off" label={t.talkGeneralHide} on={layout.general_hidden} onToggle={() => onLayout({ general_hidden: !layout.general_hidden })} />
               </View>
             ) : null}
             {tab !== "people" ? <View style={{ height: 1, backgroundColor: tokens.divider, marginVertical: 10 }} /> : null}

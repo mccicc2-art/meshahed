@@ -5,7 +5,8 @@ import { Icon } from "./Icon";
 import { chipClass } from "./ui/controls";
 import { saveList } from "@/lib/actions";
 import { getDict, type Locale } from "@/core/i18n";
-import { toast, flashError } from "@/lib/toast";
+import { toast, flashError, copiedToast } from "@/lib/toast";
+import { siteUrl } from "@/lib/site";
 import { tap } from "@/lib/haptics";
 
 /**
@@ -74,6 +75,66 @@ export function ListSaveMark({ listId, saved = false, locale, bare = false }: { 
       }`}
     >
       <Icon name="bookmark" size={15} strokeWidth={2} className={on ? "fill-current" : ""} />
+    </button>
+  );
+}
+
+/**
+ * 🆕 T624 (م٣١ «١أ» — أحمد ٢٨ نوفمبر: «زر الحفظ احذفه ويكون في مربعٍ فوق العلامات اسمه إضافة للمكتبة») — رقاقةُ البطاقة:
+ * «إضافة للمكتبة ＋» ساكنةً، و«في مكتبتك ✓» بتعبئة اللون حين تُضاف، وضغطُها يزيلها. عائلةُ التحكّم الواحدة (`chipClass`) لا صنفٌ
+ * يُرسم بيد، ومكانُها مكانُ رقاقة التشغيل تحت سطر العدد — فلا يجتمعان (رقاقةُ التشغيل لقائمةٍ في مكتبتك أصلاً).
+ */
+export function ListAddChip({ listId, saved = false, locale }: { listId: string; saved?: boolean; locale: Locale }) {
+  const { t, on, pending, toggle } = useSave(listId, saved, locale);
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      aria-pressed={on}
+      aria-label={on ? t.listUnsaveLabel : t.listSaveBtn}
+      onClick={toggle}
+      className={chipClass(on, "sm", "shrink-0 inline-flex items-center gap-1 disabled:opacity-50 active:scale-95")}
+    >
+      {on ? t.listSavedBtn : t.listSaveChip}
+      <Icon name={on ? "check" : "plus"} size={14} strokeWidth={2.4} />
+    </button>
+  );
+}
+
+/**
+ * 🆕 T624 — ↗ آخرُ علامات البطاقة الأربع: ورقةُ النظام إن وُجدت وإلّا نسخُ الرابط. داخلَ رابط البطاقة فيوقف الانتقالَ قبل أن يعمل.
+ */
+export function ListShareMark({ listId, title, locale }: { listId: string; title: string; locale: Locale }) {
+  const t = getDict(locale);
+  const run = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    tap(6);
+    const url = siteUrl(`/lists/${listId}`);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, url });
+        return;
+      }
+    } catch {
+      return; // أغلق ورقةَ المشاركة — ليس خطأً
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      copiedToast(t.linkCopied);
+    } catch {
+      /* متصفّحٌ بلا حافظة */
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={(e) => void run(e)}
+      aria-label={t.listShare}
+      title={t.listShare}
+      className="shrink-0 grid place-items-center text-muted hover:text-accent active:scale-90 transition"
+    >
+      <Icon name="share" size={15} />
     </button>
   );
 }

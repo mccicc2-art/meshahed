@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { I18nManager, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { I18nManager, PixelRatio, Platform, Pressable, Share, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SYSTEM_FONT_CAP, useFontScale } from "../fontScale";
 import { MarqueeText } from "./MarqueeText";
 import { Image } from "expo-image";
@@ -12,8 +12,11 @@ import { avatarSource } from "../avatarSource";
 import { qk, queryClient, write } from "../api";
 import { haptic } from "../haptics";
 import type { LikeListBody, SaveListBody } from "@/core/contracts/library";
-import { num } from "@/core/i18n";
+import { compactNum, num } from "@/core/i18n";
 import { themeById, themeScheme } from "@/core/themes";
+import { CONFIG } from "../config";
+import { Chip } from "./Chip";
+import { focusReviewsNext } from "../list/focusReviews";
 
 /**
  * ====== بطاقةُ القائمة — نسخةُ `ListCardShell` (الويب، D-677) بالبكسل ======
@@ -75,6 +78,12 @@ const POSTER_W3 = 64;
 const POSTER_W3_NARROW = 56;
 /* الحجابُ ٢٠٠ عرضاً: صلبٌ في نصفه ويذوب في ١٠ — يوضع فيذوب على أوّل ١٠ من الشريط (حافّةٌ ناعمةٌ بين الكلام والملصق) */
 const VEIL_W = 200;
+/* 🆕 T624 — مساحةُ لمس العلامة: ١٥ رمزاً وحولها ما يقارب ٤٠ طولاً، وعرضاً نصفُ الفراغ بين علامتين فلا تتداخل اللمساتُ */
+const MARK_SLOP = { top: 10, bottom: 12, left: 5, right: 5 };
+/* وأرقامُ العلامات تكبر مع خطّ النظام إلى ١٫١٥ فقط: صفٌّ ثابتُ العرض كصناديق D-1378 — والأرقامُ التامّةُ في صفحة القائمة */
+const MARK_FONT_CAP = 1.15;
+/* ↗ آخرُ الصفّ ولا شيءَ بعدها إلّا الملصقات: لمسُها يتّسع ١٢ من جهة النهاية (الجهةُ الفيزيائيّةُ حسب اتّجاه الواجهة) — قرابةُ ٤٤ نقطة */
+const SHARE_SLOP = I18nManager.isRTL ? { top: 10, bottom: 12, left: 12, right: 5 } : { top: 10, bottom: 12, left: 5, right: 12 };
 
 export type ListCardData = {
   id: string;
@@ -164,10 +173,13 @@ export function ListCard({
   /* 🆕 T620 (س٧١ «أ») — المفتاحُ صار سطراً في عمود الكلام تحت العدد، والقامةُ ثابتةٌ ١٥٤: معه يقصر العنوانُ (سطرٌ حين يكون صاحبٌ،
      وسطران لقوائمي) والوصفُ سطراً واحداً — ١٤ + ٤٠ + ٢٠ + ٣٤ + ٣٠ + ١٤ تبلغ القامةَ بلا قصٍّ لشريط ♥ ★ */
   const hasPlay = card.playlist !== null;
-  const titleLines = big ? (hasPlay ? 1 : 2) : hasPlay ? (card.owner ? 1 : 2) : card.owner ? 3 : 2;
-  const countLines = big ? (card.stats || hasPlay ? 1 : 2) : hasPlay ? (card.stats ? 1 : 2) : 3;
-  /* زرّا الزاويتين يجلسان على الشريط؛ وبلا شريطٍ يبقى مكانُه محجوزاً كي لا يقع الكلامُ تحتهما */
-  const reserveEnd = strip || !!onShare || !!onEdit || (!!card.canSave && !hideSave);
+  /* 🆕 T624 (م٣١ «٢أ») — مربّعُ «إضافة للمكتبة» مكانَ إشارة الحفظ، في سطر المفتاح نفسِه: لا يجتمعان (المكتبةُ تُخفيه — `hideSave`) */
+  const showAdd = !!card.canSave && !hideSave && !hasPlay;
+  const hasBox = hasPlay || showAdd;
+  const titleLines = big ? (hasBox ? 1 : 2) : hasBox ? (card.owner ? 1 : 2) : card.owner ? 3 : 2;
+  const countLines = big ? (card.stats || hasBox ? 1 : 2) : hasBox ? (card.stats ? 1 : 2) : 3;
+  /* زرُّ الشرط (الذكيّة) يجلس على الشريط؛ وبلا شريطٍ يبقى مكانُه محجوزاً كي لا يقع الكلامُ تحته */
+  const reserveEnd = strip || !!onEdit;
   const play =
     card.playlist === null ? null : (
       /* 🆕 T620 (س٧١ — أحمد: «كلمة تعمل غير واضحة») — الكلمةُ تقول ما يفعله المفتاح: القائمةُ في صفّ الرئيسيّة؛ صفراءُ مضاءةً ورماديّةٌ مطفأة */
@@ -232,19 +244,35 @@ export function ListCard({
         saveBusy.current = false;
       });
   };
-  const saveMark = card.canSave && !hideSave ? (
-    <Pressable
-      onPress={toggleSave}
-      disabled={busy}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityState={{ selected: saved }}
-      accessibilityLabel={saved ? t.listUnsaveLabel : t.listSaveBtn}
-      style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: c.bg + "CC" }}
-    >
-      <Icon name={saved ? "bookmark-filled" : "bookmark"} size={15} color={saved ? c.accent : c.fg} />
-    </Pressable>
+  /* 🆕 T624 (م٣١ — أحمد ٢٨ نوفمبر: «زر الحفظ احذفه و يكون في مربّع فوق العلامات اسمه إضافة للمكتبة») — رقاقةُ التطبيق نفسُها
+     (`Chip`): «إضافة للمكتبة +» ثمّ صفراءُ «في مكتبتك ✓»، وضغطُها يزيلها (والرقاقةُ نفسُها بابُ التراجع). الكاتبُ هو هو (`toggleSave`) */
+  const addBox = showAdd ? (
+    <Chip
+      palette={c}
+      active={saved}
+      label={saved ? t.listSavedBtn : t.listSaveChip}
+      onPress={() => {
+        if (!busy) toggleSave();
+      }}
+      hitSlop={{ top: 8, bottom: 4 }}
+      shrink
+      trailing={<Icon name={saved ? "check-line" : "plus"} size={13} color={saved ? c.onAccent : c.muted} />}
+    />
   ) : null;
+  /* 🆕 T624 (م٣١ «١أ») — **العلاماتُ الأربع في كلِّ بطاقة** ♥ 💬 ★ ↗ والصفرُ لا يُطبع (D-219). 💬 يفتح آراءَ القائمة بباب
+     المستدعي نفسِه (`focusReviews`)، و★ ورقةُ الرأي حيث تُمرَّر وإلّا الآراء، و↗ ورقةُ المشاركة في «مكتبتي» (`onShare`) وإلّا ورقةُ النظام */
+  const openReviews = () => {
+    haptic.pick();
+    focusReviewsNext(card.id);
+    onPress();
+  };
+  const share = () => {
+    haptic.pick();
+    if (onShare) return onShare();
+    const url = `${CONFIG.apiBase}/lists/${card.id}`;
+    /* آيفون يضمّ `url` إلى الرسالة فيتكرّر الرابطُ في واتساب، وأندرويد يتجاهل `url` فيحمله النصّ (مراجعةُ أندرويد) */
+    void Share.share(Platform.OS === "ios" ? { message: card.name, url } : { message: `${card.name} — ${url}` }).catch(() => {});
+  };
   return (
     <Pressable
       onPress={onPress}
@@ -343,98 +371,64 @@ export function ListCard({
 
         {/* 🆕 T620 (س٧١ «أ» — أحمد: «حطّه في المساحة الفاضية يمين») — المفتاحُ أوّلَ المساحة الفارغة تحت العدد، لا على الملصقات */}
         {play ? <View style={{ marginTop: 6, flexDirection: "row" }}>{play}</View> : null}
+        {addBox ? <View style={{ marginTop: 6, flexDirection: "row", maxWidth: "100%" }}>{addBox}</View> : null}
         {stats ? (
+          /* T624 — العلاماتُ الأربع: ♥ 💬 ★ في عنقودٍ يتقلّص (والرقمُ يُقصّ قبل الرمز)، و↗ مثبّتةٌ آخرَه لا تُقصّ أبداً. بلا هالةٍ: الحجابُ
+             تحت عمود الكلام صلبٌ منذ T602 — والفواصلُ ٥ لا ٧ كي تتّسع الأربعُ عمودَ ١٣٦ على أندرويد ٣٦٠ (مراجعتا م٣١) */
           <View style={{ marginTop: "auto", paddingTop: 6, flexDirection: "row", alignItems: "center" }}>
-            {stats ? (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  borderRadius: radius.pill,
-                  backgroundColor: c.bg + "B3",
-                  marginStart: -6,
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  /* 🆕 249 — يتقلّص قبل إشارة الحفظ في البطاقات الضيّقة فلا تتراكب الأرقامُ عليها */
-                  flexShrink: 1,
-                  minWidth: 0,
-                  overflow: "hidden",
-                }}
+            {/* بلا `overflow: hidden`: أندرويد لا يوصل لمسةَ `hitSlop` خارج أبٍ يقصّ (مراجعةُ أندرويد) — فالقصُّ في الأرقام نفسِها */}
+            <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 }}>
+              {/* ♥ — 🆕 249 إعجابٌ لقائمة غيري، رقمٌ ساكنٌ لقائمتي (ومفرَّغٌ بلا معجبين: الممتلئُ بلا رقمٍ يُقرأ «أعجبتني») */}
+              <Pressable
+                disabled={!card.canSave || busy}
+                onPress={toggleLike}
+                hitSlop={MARK_SLOP}
+                accessibilityRole="button"
+                accessibilityState={{ selected: liked }}
+                accessibilityLabel={liked ? t.listUnlikeLabel : t.listLikeLabel}
+                style={styles.mark}
               >
-                {/* ♥ — 🆕 249 إعجابٌ لقائمة غيري (لا حفظ)، رقمٌ ساكنٌ لقائمتي — والعددُ عددُ المعجبين */}
-                <Pressable
-                  disabled={!card.canSave || busy}
-                  onPress={toggleLike}
-                  hitSlop={6}
-                  accessibilityLabel={liked ? t.listUnlikeLabel : t.listLikeLabel}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-                >
-                  <Icon name={card.canSave && !liked ? "heart" : "heart-filled"} size={15} color={c.accent} />
-                  {/* **والصفرُ لا يُطبع** (D-219) — كقلب بطاقة الويب */}
-                  {likes > 0 ? <Text size={12} color={c.muted} style={styles.nums}>{num(likes, locale)}</Text> : null}
-                </Pressable>
-                {/* 🆕 T602 (q27 · q32) — **الصفرُ لا يُطبع** (D-219 يعود؛ ينقض استثناءَه المحصور في هذه البطاقة بكلمة أحمد في الاستوديو):
-                    💬 بلا آراء لا يُرسم، و★ تبقى فعلاً بلا «0» */}
-                {stats.reviews > 0 ? (
-                  <>
-                    <Sep palette={c} />
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                      <Icon name="comment" size={15} color={c.accent} />
-                      <Text size={12} color={c.muted} style={styles.nums}>{num(stats.reviews, locale)}</Text>
-                    </View>
-                  </>
-                ) : null}
-                <Sep palette={c} />
-                {/* ★ — فعلٌ يفتح ورقةَ الرأي لقائمة غيري (D-948)، رقمٌ ساكنٌ لقائمتي */}
-                <Pressable
-                  disabled={!card.canReview || !onRate}
-                  onPress={onRate}
-                  hitSlop={6}
-                  accessibilityLabel={t.listReviewsTitle}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-                >
-                  <Icon name={card.hasMyReview ? "star-filled" : "star"} size={15} color={card.canReview && !card.hasMyReview ? c.muted : c.accent} />
-                  {stats.rating ? <Text size={12} weight="700" color={card.canReview && !card.hasMyReview ? c.muted : c.accent} style={styles.nums}>{num(stats.rating, locale)}</Text> : null}
-                </Pressable>
-              </View>
-            ) : null}
+                <Icon name={card.canSave ? (liked ? "heart-filled" : "heart") : likes > 0 ? "heart-filled" : "heart"} size={15} color={card.canSave || likes > 0 ? c.accent : c.muted} />
+                {likes > 0 ? <Text size={12} color={c.muted} numberOfLines={1} maxFontSizeMultiplier={MARK_FONT_CAP} style={styles.nums}>{compactNum(likes, locale)}</Text> : null}
+              </Pressable>
+              <Sep palette={c} />
+              {/* 💬 — دائماً (T624 ينقض «بلا آراء لا يُرسم» من T602)، وضغطُه آراءُ القائمة */}
+              <Pressable onPress={openReviews} hitSlop={MARK_SLOP} accessibilityRole="button" accessibilityLabel={t.listReviewsTitle} style={styles.mark}>
+                <Icon name="comment" size={15} color={stats.reviews > 0 ? c.accent : c.muted} />
+                {stats.reviews > 0 ? <Text size={12} color={c.muted} numberOfLines={1} maxFontSizeMultiplier={MARK_FONT_CAP} style={styles.nums}>{compactNum(stats.reviews, locale)}</Text> : null}
+              </Pressable>
+              <Sep palette={c} />
+              {/* ★ — ورقةُ الرأي لقائمة غيري حيث تُمرَّر (D-948)، وإلّا آراءُ القائمة؛ ورقمٌ ساكنٌ لقائمتي */}
+              <Pressable
+                disabled={!card.canReview}
+                onPress={onRate ?? openReviews}
+                hitSlop={MARK_SLOP}
+                accessibilityLabel={t.listReviewsTitle}
+                style={styles.mark}
+              >
+                <Icon name={card.hasMyReview ? "star-filled" : "star"} size={15} color={card.canReview && !card.hasMyReview ? c.muted : stats.rating ? c.accent : c.muted} />
+                {stats.rating ? <Text size={12} weight="700" numberOfLines={1} maxFontSizeMultiplier={MARK_FONT_CAP} color={card.canReview && !card.hasMyReview ? c.muted : c.accent} style={styles.nums}>{num(stats.rating, locale)}</Text> : null}
+              </Pressable>
+            </View>
+            <Sep palette={c} />
+            <Pressable onPress={share} hitSlop={SHARE_SLOP} accessibilityRole="button" accessibilityLabel={t.listShare} style={{ flexShrink: 0 }}>
+              <Icon name="share" size={15} color={c.muted} />
+            </Pressable>
           </View>
         ) : null}
       </View>
-      {/* إشارةُ الحفظ في الزاوية السفلى (صورةُ card-B) — T608: خارج عمود الكلام، على دائرتها الداكنة. T620: المفتاحُ خرج منها إلى عمود الكلام */}
-      {saveMark ? (
-        <View style={{ position: "absolute", bottom: 10, end: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          {saveMark}
-        </View>
-      ) : null}
-      {/* 🆕 T606 (q44 «أ» — لقطةُ أحمد ٢٧ نوفمبر: «تعديل مكان المشاركة بحيث يكون متناسقاً مع أماكنها في التطبيق») — **المشاركةُ في زاوية
-          النهاية العليا على دائرةٍ داكنة**، كإشارة الحفظ في الزاوية السفلى: كانت تلي الاسمَ فتقع وسط البطاقة فوق الملصقات بلا أرضيّة.
-          وفي بطاقة الحدث تنزل تحت شارته الصفراء (الشارةُ أعلى خانة النهاية) فلا تغطّيها */}
-      {/* T608 — وزرُّ الشرط (D-952) جارُ المشاركة في الزاوية العليا: خرج من سطر الاسم لأنّ عمودَ الكلام صار لا يدخل الشريط */}
-      {onShare || onEdit ? (
-        <View style={{ position: "absolute", top: ev ? 38 : 10, end: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          {onEdit ? (
-            <Pressable
-              onPress={onEdit.onPress}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={onEdit.label}
-              style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: c.bg + "CC" }}
-            >
-              <Icon name="sliders" size={16} color={c.fg} />
-            </Pressable>
-          ) : null}
-          {onShare ? (
-            <Pressable
-              onPress={onShare}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={t.listShare}
-              style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: c.bg + "CC" }}
-            >
-              <Icon name="share" size={15} color={c.fg} />
-            </Pressable>
-          ) : null}
+      {/* T608 — زرُّ الشرط (D-952) في الزاوية العليا، وحدَه منذ T624 (المشاركةُ صارت آخرَ العلامات الأربع). وفي بطاقة الحدث تحت شارته */}
+      {onEdit ? (
+        <View style={{ position: "absolute", top: ev ? 38 : 10, end: 10 }}>
+          <Pressable
+            onPress={onEdit.onPress}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={onEdit.label}
+            style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: c.bg + "CC" }}
+          >
+            <Icon name="sliders" size={16} color={c.fg} />
+          </Pressable>
         </View>
       ) : null}
     </Pressable>
@@ -481,12 +475,14 @@ export function PlayPill({ on, label, word, disabled, onToggle, palette }: { on:
 function Sep({ palette }: { palette?: Tokens }) {
   const app = useApp();
   const tokens = palette ?? app.tokens;
-  /* T608 — ٧ لا ١٠: عمودُ الكلام صار ~١٥٧ على آيفون ٣٧٥، والعنقودُ بأرقامه الثلاثة كان يقصّ التقييم */
-  return <View style={{ width: 1, height: 16, backgroundColor: tokens.divider, marginHorizontal: 7 }} />;
+  /* T608 — ٧ لا ١٠؛ و🆕 T624 — ٥ لا ٧: العلاماتُ صارت أربعاً في عمودٍ ١٣٦ على أندرويد ٣٦٠ */
+  return <View style={{ width: 1, height: 16, backgroundColor: tokens.divider, marginHorizontal: 5 }} />;
 }
 
 const styles = StyleSheet.create({
-  nums: { fontVariant: ["tabular-nums"] },
+  nums: { fontVariant: ["tabular-nums"], flexShrink: 1 },
+  /* T624 — العلامةُ تتقلّص (رقمُها يُقصّ) والرمزُ ثابت: فلا يختفي ★ عند تكبير الخطّ ١٫٣ في ٣٦٠ (مراجعةُ أندرويد) */
+  mark: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 },
 });
 
 /**

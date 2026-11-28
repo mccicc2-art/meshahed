@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, View } from "react-native";
 import { useApp } from "../state";
 import { Text } from "../ui";
-import { radius } from "../theme";
+import { radius, type Tokens } from "../theme";
 import { Icon } from "../icons";
 import { haptic } from "../haptics";
 
@@ -30,6 +30,8 @@ export function Chip({
   block,
   ink,
   hitSlop,
+  palette,
+  shrink,
 }: {
   label: string;
   active: boolean;
@@ -45,9 +47,14 @@ export function Chip({
   /** 🆕 D-1535 — حبرُ غير المختارة: `accent` بدل الخافت */
   ink?: "accent";
   /** 🆕 D-1549 — مساحةُ لمسٍ حول رقاقةٍ صغيرة (رقاقةُ التقييمات ٢٤ وإصبعُ القارئ ٤٤) — الشكلُ لا يتغيّر */
-  hitSlop?: number;
+  hitSlop?: number | { top?: number; bottom?: number; left?: number; right?: number };
+  /** 🆕 T624 — لوحةُ السطح الذي تجلس عليه (بطاقةُ القائمة داكنةٌ في «النهاري» — D-1257)؛ غيابُها = ثيمُ الصفحة (كـ`PlayPill`) */
+  palette?: Tokens;
+  /** 🆕 T624 — رقاقةٌ في عمودٍ ضيّق (بطاقةُ القائمة): تتقلّص ويُقصّ نصُّها بدل أن تخرج فوق الملصقات بالإنجليزيّة وخطٍّ مكبَّر */
+  shrink?: boolean;
 }) {
-  const { tokens } = useApp();
+  const app = useApp();
+  const tokens = palette ?? app.tokens;
   const pad = size === "lg" ? { h: 18, v: 12 } : size === "md" ? { h: 14, v: 8 } : { h: 10, v: 4 };
   const fs = size === "lg" ? 16 : size === "md" ? 14 : 12;
   const color = active ? tokens.onAccent : ink === "accent" ? tokens.accent : tokens.muted;
@@ -69,6 +76,7 @@ export function Chip({
         paddingVertical: pad.v,
         ...(size === "lg" ? { minHeight: 46 } : null),
         ...(block ? { alignSelf: "stretch" as const, justifyContent: "center" as const } : null),
+        ...(shrink ? { flexShrink: 1, minWidth: 0 } : null),
         borderRadius: radius.pill,
         borderWidth: 1,
         borderColor: active ? tokens.accent : tokens.border,
@@ -79,7 +87,7 @@ export function Chip({
       }}
     >
       {leading ? <View>{leading}</View> : null}
-      <Text size={fs} weight="600" color={color} numberOfLines={1}>
+      <Text size={fs} weight="600" color={color} numberOfLines={1} style={shrink ? { flexShrink: 1 } : undefined}>
         {label}
       </Text>
       {trailing ? <View>{trailing}</View> : null}
