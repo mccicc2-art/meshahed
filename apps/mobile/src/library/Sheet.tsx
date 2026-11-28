@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
+import { ToastHost, type ToastHostRef } from "../HoldHost";
 
 /**
  * ====== الورقةُ السفليّة الواحدة — نسخةُ `ui/Sheet.tsx` (الويب، `anchor="bottom"`) ======
@@ -42,6 +43,7 @@ export function Sheet({
   children,
   placement = "bottom",
   header,
+  toast,
 }: {
   title: string;
   onClose: () => void;
@@ -49,6 +51,9 @@ export function Sheet({
   placement?: "bottom" | "center";
   /** بديلُ سطر العنوان — يُرسم مكانَه وبجواره زرُّ الإغلاق نفسُه؛ و`title` يبقى اسمَها للقارئ الآليّ */
   header?: React.ReactNode;
+  /** 🆕 T621 — مضيفُ إشعارٍ داخل الورقة نفسها: الورقةُ نافذةٌ فوق الشاشة (`Modal`) فإشعارُ الشاشة يُرسم تحتها ولا يُرى. يُرسم في جذر
+   *  النافذة لا داخل المحتوى، فيقع حيث يقع إشعارُ الشاشة (أسفلُها فوق منطقة الأمان) ولا يغطّي أزرارَ الورقة بإزاحة المحتوى */
+  toast?: React.Ref<ToastHostRef>;
 }) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
@@ -176,6 +181,7 @@ export function Sheet({
           )}
         </Reanimated.View>
       </KeyboardAvoidingView>
+      {toast ? <ToastHost hostRef={toast} bottom={insets.bottom} /> : null}
       </GestureHandlerRootView>
     </Modal>
   );

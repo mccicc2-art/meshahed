@@ -56,4 +56,12 @@ export interface CalendarPayload {
   horizon?: string;
   /** 🆕 D-1614 — «حلقة متوقّعة» تحت اسم المدخل المتوقَّع */
   expected_label?: string;
+  /** 🆕 T621 — الخادمُ يملك رابطَ الاشتراك (`/api/v1/me/calendar/feed`) — غائبٌ من خادمٍ أقدم فلا تُرسم بطاقةُ «أضف تقويمك» */
+  feed?: boolean;
+}
+
+/** 🆕 T621 (س٧٢ «أ») — `GET|POST /api/v1/me/calendar/feed`: رابطُ الاشتراك من تقويم الجهاز (`https` لـGoogle و`webcal` لآيفون) */
+export interface CalendarFeedPayload {
+  url: string;
+  webcal: string;
 }

@@ -1,5 +1,6 @@
 import "server-only";
-import { searchPeople as searchMembers, searchPublicLists, getPeopleFeatured, getTopSavedListCards, getPublicListsFeed } from "@/lib/data";
+import { searchPeople as searchMembers, searchPublicLists, getPeopleFeatured, getTopSavedListCards, getPublicListsFeed, getTalkRooms, type TalkRoom } from "@/lib/data";
+import { localizeTalkRooms } from "@/lib/localize";
 import { searchMulti, searchPeople, yearOf, getTv, getMovie, trendingToday, trendingPeopleToday } from "@/lib/tmdb";
 import { looksAnime } from "@/lib/topChart";
 import { resolveTmdbTitle } from "@/core/media";
@@ -9,7 +10,7 @@ import { roleName } from "@/core/i18n";
 import { curatedName } from "@/core/universes";
 import { getTranslits, searchTranslits } from "@/lib/titleAliases";
 import { needsTranslit } from "@/core/titleMode";
-import type { SearchPayload, SearchScope, SearchTrendingItem, SearchTrendingPayload } from "@/core/searchTypes";
+import type { SearchPayload, SearchScope, SearchTalk, SearchTrendingItem, SearchTrendingPayload } from "@/core/searchTypes";
 
 /**
  * ====== نواةُ البحث — منطقٌ واحدٌ لبابين (Phase 11-G · G0) ======
@@ -31,7 +32,7 @@ export const FULL = 24;
 export const MIN_QUERY = 2;
 
 export function asScope(raw: string | null | undefined): SearchScope {
-  return raw === "titles" || raw === "artists" || raw === "members" || raw === "lists" ? raw : "all";
+  return raw === "titles" || raw === "artists" || raw === "members" || raw === "lists" || raw === "talk" ? raw : "all";
 }
 
 export function emptySearch(): SearchPayload {
@@ -40,7 +41,8 @@ export function emptySearch(): SearchPayload {
     artists: [],
     members: [],
     lists: [],
-    more: { titles: false, artists: false, members: false, lists: false },
+    talk: [],
+    more: { titles: false, artists: false, members: false, lists: false, talk: false },
   };
 }
 
@@ -59,24 +61,39 @@ export async function runSearch(rawQ: string, scope: SearchScope): Promise<Searc
   const mode = await getTitleMode();
 
   try {
-    const [titles, artists, members, lists] = await Promise.all([
-      want("titles") ? searchMulti(q).catch(() => []) : [],
+    /* 🆕 T621 — النقاشاتُ أعمالُ البحث نفسُها مقرونةً بغرفها (`title_talk_rooms` — خمسون غرفةً اليوم، نداءٌ واحد): الاسمُ يُطابَق
+       بلغتيه وبالكتابة الصوتيّة كأيّ عمل، والغرفةُ تُعرف بمفتاح العمل لا باسمها المخزَّن (اسمُ آخر مشاركة) */
+    const wantTalk = want("talk");
+    const [titles, artists, members, lists, rooms] = await Promise.all([
+      want("titles") || wantTalk ? searchMulti(q).catch(() => []) : [],
       want("artists") ? searchPeople(q, want("artists")).catch(() => []) : [],
       want("members") ? searchMembers(q).catch(() => []) : [],
       want("lists") ? searchPublicLists(q, want("lists")).catch(() => []) : [],
+      wantTalk ? getTalkRooms(200).catch(() => [] as TalkRoom[]) : ([] as TalkRoom[]),
     ]);
 
     /* البحثُ يعرف الأسماءَ الثلاثةَ مهما كان وضعُ العرض (D-544): TMDB يطابق الأصليَّ
        والمترجَم، **والكتابةُ الصوتيّةُ عندنا** — وما وجدَته يُثبَّت بـTMDB ويُقدَّم. */
     const wantTitles = want("titles");
-    const extra = wantTitles ? await byTranslit(q, wantTitles) : [];
+    const extra = wantTitles || wantTalk ? await byTranslit(q, Math.max(wantTitles, wantTalk)) : [];
     const known = new Set(titles.map((r) => `${r.media_type}-${r.id}`));
     const merged = [...extra.filter((r) => !known.has(`${r.media_type}-${r.id}`)), ...titles];
 
     const shown = merged.slice(0, wantTitles);
+    /* «الكل»: ما عليه كلامٌ وحدَه (فلا يتكرّر قسمُ الأعمال)؛ «نقاشات»: كلُّ عملٍ مطابق — ما عليه كلامٌ أوّلاً، والباقي يُفتح نقاشُه الأوّل */
+    const roomOf = new Map(rooms.map((r) => [`${r.mediaType}-${r.tmdbId}`, r]));
+    const keyOf = (r: (typeof merged)[number]) => `${r.media_type === "tv" ? "tv" : "movie"}-${r.id}`;
+    const talkPool = wantTalk
+      ? merged
+          .filter((r) => r.media_type === "tv" || r.media_type === "movie")
+          .filter((r) => scope === "talk" || (roomOf.get(keyOf(r))?.posts ?? 0) > 0)
+          .map((r, i) => ({ r, i, posts: roomOf.get(keyOf(r))?.posts ?? 0 }))
+          .sort((a, b) => (b.posts > 0 ? 1 : 0) - (a.posts > 0 ? 1 : 0) || a.i - b.i)
+      : [];
+    const talkShown = talkPool.slice(0, wantTalk);
     const translits = needsTranslit(mode)
       ? await getTranslits(
-          shown.map((r) => ({ tmdb_id: r.id, media_type: r.media_type === "tv" ? "tv" : "movie" })),
+          [...shown, ...talkShown.map((x) => x.r)].map((r) => ({ tmdb_id: r.id, media_type: r.media_type === "tv" ? "tv" : "movie" })),
         )
       : new Map<string, string>();
 
@@ -108,7 +125,19 @@ export async function runSearch(rawQ: string, scope: SearchScope): Promise<Searc
         count: l.item_count,
         poster: posterUrl(l.posters?.[0] ?? null, "w185"),
       })),
+      talk: talkShown.map(({ r, posts }): SearchTalk => {
+        const mediaType = r.media_type === "tv" ? "tv" : "movie";
+        return {
+          id: r.id,
+          mediaType,
+          title: resolveTmdbTitle(r, mode, translits.get(`${mediaType}-${r.id}`) ?? null).primary,
+          poster: posterUrl(r.poster_path ?? null, "w185"),
+          posts,
+          postsWeek: roomOf.get(`${mediaType}-${r.id}`)?.postsWeek ?? 0,
+        };
+      }),
       more: {
+        talk: talkPool.length > wantTalk,
         titles: merged.length > want("titles"),
         artists: artists.length > want("artists"),
         members: members.length > want("members"),
@@ -209,6 +238,25 @@ export async function trendingFor(scope: SearchScope): Promise<SearchTrendingPay
       return {
         items: [],
         members: rows.map((r) => ({ id: r.id, nickname: r.nickname, username: r.username, avatar_url: r.avatar_url, hide_name: r.hide_name, plan: r.plan ?? null, founder: r.founder ?? null, verified_at: r.verified_at ?? null, /* T336 — `getPeopleFeatured` يُلحق الرايةَ (`withIdentities`) */ gold: r.gold ?? null })),
+      };
+    }
+    if (scope === "talk") {
+      /* 🆕 T621 — ما كان تحت بحث «نقاش ⌄» قبل الكتابة: الأنشطُ هذا الأسبوع (ثمّ الأكثرُ كلاماً)؛ «زرتها مؤخراً» من الجهاز في التطبيق */
+      const rooms = (await getTalkRooms(40).catch(() => [] as TalkRoom[]))
+        .filter((r) => r.posts > 0 && !!r.title?.trim())
+        .sort((x, y) => y.postsWeek - x.postsWeek || y.posts - x.posts)
+        .slice(0, 12);
+      const named = await localizeTalkRooms(rooms, locale).catch(() => rooms);
+      return {
+        items: [],
+        talk: named.map((r) => ({
+          id: r.tmdbId,
+          mediaType: r.mediaType,
+          title: r.title ?? "",
+          poster: posterUrl(r.posterPath ?? null, "w185"),
+          posts: r.posts,
+          postsWeek: r.postsWeek,
+        })),
       };
     }
     let lists = await getTopSavedListCards(30, 12).catch(() => []);

@@ -29,7 +29,7 @@ export default async function SearchPage({
   const { q = "", type } = await searchParams;
 
   const scope: SearchScope =
-    type === "titles" || type === "artists" || type === "members" || type === "lists"
+    type === "titles" || type === "artists" || type === "members" || type === "lists" || type === "talk"
       ? type
       : "all";
 

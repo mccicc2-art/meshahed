@@ -19,6 +19,7 @@ import {
   todayIn,
 } from "@/core/calendar";
 import { CalendarMonth } from "@/components/CalendarMonth";
+import { openingMonth } from "@/core/calendarOpen";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { airPlans } from "@/lib/airSchedule";
 import { OneTimeHint } from "@/components/OneTimeHint";
@@ -71,17 +72,21 @@ export default async function CalendarPage({
   const tz = asTimeZone(profile?.timezone);
   const today = todayIn(tz);
   const now = monthOf(today);
-  const month = asMonth(params.m, today);
-  const locked = !full && month !== now;
+  /* 🆕 T621 (س٧٣ «أ») — بلا `?m=`: الجاري ما بقي فيه موعد وإلّا التالي (`openingMonth`، المسارُ نفسُه في `/api/v1/me/calendar`) */
+  const nextOk = !params.m && full && monthShift(now, 1) <= monthShift(now, MONTHS_AHEAD) ? monthShift(now, 1) : null;
+  const first = asMonth(params.m, today);
 
-  const days = monthDays(month, today);
   /* 🆕 D-1614 — مواعيدُ الموسم المعلنة والإيقاعُ الأسبوعيّ لما يُعرض (`airPlans`) — والشهرُ المقفول للزائر بلا بلس يبقى بلا نداء */
-  const until = monthEnd(month);
-  const plans = locked ? undefined : await airPlans(follows, { today, until });
+  const until = monthEnd(nextOk ?? first);
+  const plans = !full && first !== now ? undefined : await airPlans(follows, { today, until });
   const entries = calendarEntries(follows, { today, until, plans });
+  const month = nextOk ? openingMonth(entries.map((e) => e.date), now, nextOk) : first;
+  const locked = !full && month !== now;
+  const days = monthDays(month, today);
   const byDay = groupByDate(entries.filter((e) => monthOf(e.date) === month));
 
-  const href = (m: string) => (m === now ? "/calendar" : `/calendar?m=${m}`);
+  /* 🆕 T621 — الشهرُ في الرابط دائماً: «/calendar» العارية قد تفتح التالي (`openingMonth`)، فسهمُ الرجوع إلى الجاري يسمّيه */
+  const href = (m: string) => `/calendar?m=${m}`;
   const prev = monthShift(month, -1);
   const next = monthShift(month, 1);
   const canPrev = prev >= now;

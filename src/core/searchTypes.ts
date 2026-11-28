@@ -11,7 +11,8 @@ import type { PersonLite } from "./people";
  */
 
 /** النطاق — رقاقةٌ واحدةٌ من الخمس */
-export type SearchScope = "all" | "titles" | "artists" | "members" | "lists";
+/* 🆕 T621 (س٧٤ «أ») — «نقاشات» سادسةُ الرقاقات: بحثُ النقاشات خرج من قائمة «نقاش ⌄» إلى صفحة البحث */
+export type SearchScope = "all" | "titles" | "artists" | "members" | "lists" | "talk";
 
 export interface SearchTitle {
   id: number;
@@ -53,12 +54,24 @@ export interface SearchList {
   poster: string | null;
 }
 
+/** 🆕 T621 — **نقاشُ عمل**: العملُ كما في نتيجة الأعمال، وعددُ مشاركات غرفته (صفرٌ = لم يبدأ أحدٌ بعد) */
+export interface SearchTalk {
+  id: number;
+  mediaType: "tv" | "movie";
+  title: string;
+  poster: string | null;
+  posts: number;
+  postsWeek: number;
+}
+
 export interface SearchPayload {
   titles: SearchTitle[];
   artists: SearchArtist[];
   /** **عضوُ لوبز كما يرسمه `PersonName`** — بقاعدة الإخفاء نفسِها */
   members: PersonLite[];
   lists: SearchList[];
+  /** 🆕 T621 — اختياريٌّ لترتيب الكوميتات (D-028): خادمٌ أقدم لا يرسله */
+  talk?: SearchTalk[];
   /** هل خلف كلِّ قسمٍ مزيد؟ — بها وحدها يُرسم «عرض الكل» */
   more: Record<Exclude<SearchScope, "all">, boolean>;
 }
@@ -80,4 +93,6 @@ export interface SearchTrendingPayload {
   artists?: SearchArtist[];
   members?: PersonLite[];
   lists?: SearchList[];
+  /** 🆕 T621 — `?scope=talk`: الأنشطُ هذا الأسبوع قبل الكتابة */
+  talk?: SearchTalk[];
 }

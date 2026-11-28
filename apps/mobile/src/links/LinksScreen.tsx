@@ -13,7 +13,6 @@ import type { ToastHostRef } from "../HoldHost";
 import { Sheet } from "../library/Sheet";
 import { SettingsScreen, Group, Row, RowsSkeleton, StatusPill, Toggle, OptionRow, OptionList } from "../settings/ui";
 import { messageOf } from "../settings/api";
-import { PlexImportSheet } from "../settings/PlexImport";
 import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
 import { UnlinkSheet } from "./UnlinkSheet";
 import { Orbit, OrbitCounter, physLeft, slotPoints, slotsOf, type Slot } from "./Orbit";
@@ -22,7 +21,7 @@ import { requestNetflixSync } from "./netflix/NetflixSyncHost";
 import { requestOsnSync } from "./osn/OsnSyncHost";
 import { requestShahidSync } from "./shahid/ShahidSyncHost";
 import { requestPrimeSync } from "./prime/PrimeSyncHost";
-import { PLATFORM_KINDS } from "@/core/deviceLinks";
+import { PLATFORM_KINDS, isPlatformKind } from "@/core/deviceLinks";
 import { DEVICE_KINDS } from "@/core/deviceLinks";
 import type { DeviceKind, DeviceLinksState, PlatformKind } from "@/core/contracts/deviceLinks";
 
@@ -32,13 +31,19 @@ import type { DeviceKind, DeviceLinksState, PlatformKind } from "@/core/contract
  * 🔑 **مدارٌ واحدٌ يُعدّ**: المجانيُّ جهازٌ واحدٌ من «من أجهزتك»، وبلس خمسة. المربوطُ في المدار بخطٍّ إلى القلب، وما لم يُربط
  * في الصفّ تحته — **يُسحب إلى المدار** (أو يُضغط) فتُفتح صفحتُه وخطواتُه. والضغطُ المطوَّل على مربوط: «افتح صفحته · فك الربط».
  * - المجانيُّ وخانتُه ممتلئة: الصفُّ يخفت بـ«خانتك ممتلئة»، والسحبُ أو الخانةُ المقفلةُ يفتحان «اربط أجهزتك».
- * - **لا منصّاتِ بثٍّ هنا** (أحمد ١٥ نوفمبر: «ما راح نسوي ربط مع يونفاي»): الصفحةُ تعِد بما يُربط فعلاً فقط — وعدٌ بميزةٍ لن تأتي
- *   يضلّل العضوَ وتردّه مراجعةُ Apple.
- * - «مع Loopz+»: «سجّل بلا سؤال» (مفعّلٌ للمشترك من البداية) واستيرادُ Plex.
+ * - منصّاتُ البثّ (هجرة ٢٦٥) بربطها الأصليّ داخل التطبيق — لا Younify (أُلغي ١٥ نوفمبر): الصفحةُ تعِد بما يُربط فعلاً فقط.
+ * - «مع Loopz+»: «سجّل بلا سؤال» (مفعّلٌ للمشترك من البداية). 🆕 T621 (أحمد ٢٨ نوفمبر «٤أ»): «استورد تاريخك من Plex» خرج من
+ *   هنا إلى صفحة Plex وحدها (`DeviceScreens` → `PlusGroup`) — هنا كان يراه من لا Plex عنده ولا يدري لِمَ هو منفصل.
+ * - 🆕 T621 («٢أ»): **منصّاتُ البثّ تُسحب إلى المدار كالتطبيقات**، وورقةُ الخانة الفارغة «أضف إلى المدار» قسمان.
  * - **النزولُ لا يحذف**: ما زاد موقوف، وبطاقةُ «اختر ما يبقى» تفتح ورقتَها.
  * ⚠️ قبل الهجرة (`ready: false`) تُعرض الشاشتان القديمتان كما كانتا — لا مدارَ بلا عدّ.
  */
 const LIST_TILE = 56;
+/** 🆕 T621 («١أ») — أدنى عرضٍ لخانة الصفّ (الشارةُ وهامشُها): الصفُّ يُقسَم على عددٍ يترك نصفَ خانةٍ ظاهراً على الحافّة */
+const SLOT_MIN = LIST_TILE + 16;
+/** ما يُسحب إلى المدار: التطبيقاتُ ثمّ المنصّات — رقمُه في هذه القائمة رقمُ شبحه على خيط الواجهة */
+type DragKind = DeviceKind | PlatformKind;
+const DRAG_KINDS: readonly DragKind[] = [...DEVICE_KINDS, ...PLATFORM_KINDS];
 /** 🆕 الشبحُ أكبرُ من شارته بربع، ويطفو فوق الإصبع بمقدار ما يُرى (أحمد ٦ نوفمبر «خل التطبيق يطلع معي بشكل واضح») */
 const GHOST = 70;
 const LIFT = 46;
@@ -57,7 +62,6 @@ export function LinksScreen() {
   const [holdP, setHoldP] = useState<PlatformKind | null>(null);
   const [confirm, setConfirm] = useState<DeviceKind | null>(null);
   const [keepOpen, setKeepOpen] = useState(false);
-  const [plexOpen, setPlexOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const say = (e: unknown) => toast.current?.say(messageOf(e, t as unknown as Record<string, unknown>, t.apiInternal));
 
@@ -86,7 +90,7 @@ export function LinksScreen() {
   /* مراكزُ الخانات الفارغة (فيزيائيّةً داخل المدار) — أقربُها إلى الإصبع يضيء «أفلت هنا» */
   const empties = useSharedValue<{ i: number; x: number; y: number }[]>([]);
   const hotS = useSharedValue(-1);
-  const [ghost, setGhost] = useState<DeviceKind | null>(null);
+  const [ghost, setGhost] = useState<DragKind | null>(null);
   const [hot, setHot] = useState(false);
   const [hotSlot, setHotSlot] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -98,20 +102,28 @@ export function LinksScreen() {
     empties.value = slots.flatMap((s, i) => (s.type === "empty" ? [{ i, x: pts[i].x, y: pts[i].y }] : []));
   }, [d, orbitW, empties]);
   /* الإيماءاتُ تُبنى مرّةً لكلِّ جهاز، والإفلاتُ يقرأ أحدثَ حالٍ من المرجع — لا الحالَ يومَ بُنيت */
-  const linkRef = useRef(link);
-  linkRef.current = link;
-  const drop = useCallback((kind: DeviceKind, inside: boolean) => {
+  /* الإفلاتُ يسلك بابَ الضغطة نفسَه: موقوفٌ ⇐ «اختر ما يبقى»، وإلّا بابُ الربط (مراجعةُ آيفون: كان الإفلاتُ يفتح صفحةَ الموقوف) */
+  const linkRef = useRef<(k: DeviceKind) => void>(link);
+  linkRef.current = (k: DeviceKind) => {
+    if (d?.devices.find((x) => x.kind === k)?.stopped) setKeepOpen(true);
+    else link(k);
+  };
+  /* بابُ المنصّة يُعرَّف بعد قراءة الحال (تحت) — والإفلاتُ يقرؤه من هنا */
+  const platformRef = useRef<(k: PlatformKind) => void>(() => undefined);
+  const drop = useCallback((kind: DragKind, inside: boolean) => {
     setGhost(null);
     setHot(false);
     setHotSlot(null);
-    if (inside) linkRef.current(kind);
+    if (!inside) return;
+    if (isPlatformKind(kind)) platformRef.current(kind);
+    else linkRef.current(kind);
   }, []);
-  const lifted = useCallback((kind: DeviceKind) => {
+  const lifted = useCallback((kind: DragKind) => {
     haptic.pick();
     setGhost(kind);
   }, []);
-  const pans = useRef(new Map<DeviceKind, ReturnType<typeof Gesture.Pan>>()).current;
-  const panFor = (kind: DeviceKind) => {
+  const pans = useRef(new Map<DragKind, ReturnType<typeof Gesture.Pan>>()).current;
+  const panFor = (kind: DragKind) => {
     const hit = pans.get(kind);
     if (hit) return hit;
     /*
@@ -119,7 +131,7 @@ export function LinksScreen() {
      * حركةُ تمرير الصفحة نفسُها، فأيُّهما التقطها أوّلاً فاز. الآن لا يبدأ إلا بعد ربع ثانيةٍ ثابتة (اهتزازٌ يؤكّد الالتقاط)، وأيُّ
      * حركةٍ قبلها تُفشله فيأخذها التمرير — كترتيب تطبيقات الشاشة الرئيسيّة. والضغطةُ القصيرة تبقى تفتح صفحةَ الجهاز.
      */
-    const idx = DEVICE_KINDS.indexOf(kind);
+    const idx = DRAG_KINDS.indexOf(kind);
     const inOrbit = (x: number, y: number) => {
       "worklet";
       const r = orbitRect.value;
@@ -232,7 +244,20 @@ export function LinksScreen() {
     return !p || p.stopped;
   });
   const platformStopped = (k: PlatformKind) => !!d.platforms?.find((x) => x.platform === k)?.stopped;
+  /* بابُ المنصّة الواحد — ضغطُها وإفلاتُها في المدار واختيارُها من الورقة: موقوفةٌ ⇐ «اختر ما يبقى» · مسموحةٌ ⇐ صفحتُها · وإلّا «اربط أجهزتك» */
+  const linkPlatform = (k: PlatformKind) => {
+    haptic.pick();
+    if (platformStopped(k)) setKeepOpen(true);
+    else if (canLinkNetflix(d, k)) open(k);
+    else intro();
+  };
+  platformRef.current = linkPlatform;
   const unlinked = DEVICE_KINDS.filter((k) => !d.devices.find((x) => x.kind === k)?.linked || d.devices.find((x) => x.kind === k)?.stopped);
+  /* «١أ» — الصفُّ يمتدّ إلى حافّة الشاشة (كصفوف الرقاقات المتمرّرة) ويبدأ محاذياً للصفحة. إن فاض بعرضه الطبيعيّ (الشارةُ وهامشُها
+     وفراغُ ١٤): كم خانةً تُرى كاملةً، ثمّ تُقسم المسافةُ على عددها ونصف فتظهر التاليةُ نصفاً عند حافّة الشاشة ويُفهم أنّ الصفَّ يتمرّر */
+  const rowW = width - 20;
+  const peek = 8 + unlinked.length * (LIST_TILE + 8) + (unlinked.length - 1) * 14 > width - 32;
+  const fit = Math.max(1, Math.floor((width - 36) / SLOT_MIN));
   /* الرابطُ القديمُ قبل أوّل إرسالٍ لا يُختار في الورقة (لا جهازَ معروفاً له) — صفُّه تحت «من أجهزتك» يفكّه */
   const stopped = d.devices.filter((x) => x.stopped).length;
   /* 🆕 الخانةُ الفارغةُ تفتح «أضف جهازاً» فيختار العضو (أحمد ٦ نوفمبر: «لا تقترح بلكس») — كانت تفتح أوّلَ ما لم يُربط */
@@ -256,10 +281,22 @@ export function LinksScreen() {
       gestures={{ locked: !!ghost }}
       overlay={
         <>
-          {unlinked.map((k) => (
-            <Ghost key={k} kind={k} idx={DEVICE_KINDS.indexOf(k)} dragK={dragK} gx={gx} gy={gy} lift={lift} />
+          {[...unlinked, ...platformsOff].map((k) => (
+            <Ghost key={k} kind={k} idx={DRAG_KINDS.indexOf(k)} dragK={dragK} gx={gx} gy={gy} lift={lift} />
           ))}
-          {addOpen ? <AddSheet kinds={unlinked} d={d} onClose={() => setAddOpen(false)} onPick={pickDevice} /> : null}
+          {addOpen ? (
+            <AddSheet
+              kinds={unlinked}
+              platforms={platformsOff}
+              d={d}
+              onClose={() => setAddOpen(false)}
+              onPick={pickDevice}
+              onPickPlatform={(k) => {
+                setAddOpen(false);
+                linkPlatform(k);
+              }}
+            />
+          ) : null}
           {holdP ? (
             <PlatformHoldSheet
               platform={holdP}
@@ -277,7 +314,6 @@ export function LinksScreen() {
           {hold ? <HoldSheet kind={hold} onClose={() => setHold(null)} onOpen={() => { setHold(null); open(hold); }} onUnlink={() => { setHold(null); setConfirm(hold); }} /> : null}
           {confirm ? <UnlinkSheet kind={confirm} works={d.devices.find((x) => x.kind === confirm)?.works ?? 0} onClose={() => setConfirm(null)} onConfirm={() => revoke(confirm)} /> : null}
           {keepOpen ? <KeepSheet d={d} onClose={() => setKeepOpen(false)} onError={say} /> : null}
-          {plexOpen ? <PlexImportSheet onClose={() => setPlexOpen(false)} /> : null}
         </>
       }
     >
@@ -301,7 +337,7 @@ export function LinksScreen() {
           {unlinked.length ? <Text size={12} muted>{free && full ? t.linksSlotFull : t.linksDragHint}</Text> : null}
         </View>
         {unlinked.length ? (
-          <GHScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 4, paddingVertical: 4 }}>
+          <GHScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: peek ? 0 : 14, paddingHorizontal: 20, paddingVertical: 4 }}>
             {unlinked.map((k) => {
               const info = d.devices.find((x) => x.kind === k);
               const paused = !!info?.stopped;
@@ -314,7 +350,7 @@ export function LinksScreen() {
                     onPress={() => (paused ? setKeepOpen(true) : link(k))}
                     accessibilityRole="button"
                     accessibilityLabel={paused ? `${deviceName(k)}، ${t.linksStopped}` : t.linksLinkAction(deviceName(k))}
-                    style={{ width: LIST_TILE + 8, alignItems: "center", opacity: away ? 0.3 : dim ? 0.45 : 1 }}
+                    style={{ width: peek ? rowW / (fit + 0.5) : LIST_TILE + 8, alignItems: "center", opacity: away ? 0.3 : dim ? 0.45 : 1 }}
                   >
                     <View>
                       <DeviceMark kind={k} size={LIST_TILE} state={paused ? "paused" : "idle"} />
@@ -352,27 +388,25 @@ export function LinksScreen() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4 }}>
             <Text size={16} weight="800">{t.nfxSection}</Text>
             <View style={{ flex: 1 }} />
+            <Text size={12} muted>{t.linksDragHint}</Text>
           </View>
           <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: 4 }}>
             {platformsOff.map((k) => (
-              <Pressable
-                key={k}
-                onPress={() => {
-                  haptic.pick();
-                  if (platformStopped(k)) setKeepOpen(true);
-                  else if (canLinkNetflix(d, k)) open(k);
-                  else intro();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={t.linksLinkAction(platformName(k, t))}
-                style={{ width: LIST_TILE + 8, alignItems: "center" }}
-              >
-                <View>
-                  <PlatformMark platform={k} size={LIST_TILE} state={platformStopped(k) ? "paused" : "idle"} />
-                </View>
-                <DeviceLabel name={platformName(k, t)} />
-                {platformStopped(k) ? <Text size={10} muted>{t.linksStopped}</Text> : null}
-              </Pressable>
+              /* «٢أ» — الإيماءةُ نفسُها: ضغطٌ مطوَّلٌ ثمّ سحبٌ إلى المدار، والضغطةُ القصيرةُ تفتح صفحتَها كما كانت */
+              <GestureDetector key={k} gesture={panFor(k)}>
+                <Pressable
+                  onPress={() => linkPlatform(k)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.linksLinkAction(platformName(k, t))}
+                  style={{ width: LIST_TILE + 8, alignItems: "center", opacity: ghost === k ? 0.3 : 1 }}
+                >
+                  <View>
+                    <PlatformMark platform={k} size={LIST_TILE} state={platformStopped(k) ? "paused" : "idle"} />
+                  </View>
+                  <DeviceLabel name={platformName(k, t)} />
+                  {platformStopped(k) ? <Text size={10} muted>{t.linksStopped}</Text> : null}
+                </Pressable>
+              </GestureDetector>
             ))}
           </View>
         </View>
@@ -385,14 +419,13 @@ export function LinksScreen() {
         ) : (
           <Toggle icon="repeat" label={t.autoMarkTitle} hint={t.autoMarkSub} checked={d.auto_mark} onChange={() => void setAuto(!d.auto_mark)} />
         )}
-        <Row icon="history" title={t.plexImportRow} subtitle={t.plexImportRowSub} onPress={free ? intro : () => setPlexOpen(true)} trailing={free ? <PlusLock /> : undefined} />
       </Group>
     </SettingsScreen>
   );
 }
 
 /** 🆕 شبحُ الشارة المسحوبة: أكبرُ بربعٍ بحدٍّ ذهبيٍّ وظلّ، فوق الإصبع لا تحته، ومائلٌ قليلاً — يُرى أنّه في يدك */
-function Ghost({ kind, idx, dragK, gx, gy, lift }: { kind: DeviceKind; idx: number; dragK: SharedValue<number>; gx: SharedValue<number>; gy: SharedValue<number>; lift: SharedValue<number> }) {
+function Ghost({ kind, idx, dragK, gx, gy, lift }: { kind: DragKind; idx: number; dragK: SharedValue<number>; gx: SharedValue<number>; gy: SharedValue<number>; lift: SharedValue<number> }) {
   const { tokens } = useApp();
   const st = useAnimatedStyle(() => {
     const on = dragK.value === idx;
@@ -409,7 +442,7 @@ function Ghost({ kind, idx, dragK, gx, gy, lift }: { kind: DeviceKind; idx: numb
         st,
       ]}
     >
-      <DeviceMark kind={kind} size={GHOST} state="idle" />
+      {isPlatformKind(kind) ? <PlatformMark platform={kind} size={GHOST} state="idle" /> : <DeviceMark kind={kind} size={GHOST} state="idle" />}
     </Reanimated.View>
   );
 }
@@ -417,32 +450,72 @@ function Ghost({ kind, idx, dragK, gx, gy, lift }: { kind: DeviceKind; idx: numb
 /**
  * 🆕 **«أضف جهازاً»** — ورقةٌ من الخانة الفارغة (أحمد ٦ نوفمبر: «اظهر التطبيقات والشخص يختار منها»، ثمّ «شعارات بدون كلام
  * جنبها · الخلفية سوداء»): شعاراتُ ما لم يُربط بأسمائها تحتها (Jellyfin وKodi بلا شعارٍ رسميٍّ بعد، فالاسمُ يعرّفهما)،
- * بلا منصّاتِ بثّ (أُلغي Younify، ١٥ نوفمبر). الضغطُ يسلك باب الربط الواحد (`link`): لا خانة ⇐ «اربط أجهزتك»، وموقوفٌ ⇐ «اختر ما يبقى».
+ * و🆕 T621 (أحمد ٢٨ نوفمبر «٢أ»: «منصات البث لا يمكن سحبها ولا يمكن إضافتها من المدار») منصّاتُ البثّ غيرُ المربوطة في قسمٍ ثانٍ.
+ * الضغطُ يسلك باب الربط الواحد (`link` · `linkPlatform`): لا خانة ⇐ «اربط أجهزتك»، وموقوفٌ ⇐ «اختر ما يبقى».
  */
-function AddSheet({ kinds, d, onClose, onPick }: { kinds: DeviceKind[]; d: DeviceLinksState; onClose: () => void; onPick: (k: DeviceKind) => void }) {
+function AddSheet({
+  kinds,
+  platforms,
+  d,
+  onClose,
+  onPick,
+  onPickPlatform,
+}: {
+  kinds: DeviceKind[];
+  platforms: PlatformKind[];
+  d: DeviceLinksState;
+  onClose: () => void;
+  onPick: (k: DeviceKind) => void;
+  onPickPlatform: (k: PlatformKind) => void;
+}) {
   const { t, tokens } = useApp();
   const full = d.tier === "free" && d.limit != null && d.used >= d.limit;
+  const grid = { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 16, justifyContent: "center" as const };
+  /* 🆕 T621 («٢أ») — قسمان بعنوانَي الصفحة نفسيهما: «من تطبيقاتك» ثمّ «منصّات البثّ»؛ والعنوانُ «أضف إلى المدار» لأنّ ما فيها ليس تطبيقاتٍ وحدها */
+  /* عنوانُ القسم بخطِّ عنوان `Group` نفسِه — لا عنوانٌ ثانٍ */
+  const head = (label: string) => (
+    <Text size={12} weight="600" muted style={{ paddingHorizontal: 4, marginBottom: 6 }}>{label}</Text>
+  );
   return (
-    <Sheet title={t.linksAddTitle} onClose={onClose}>
+    <Sheet title={t.linksAddOrbit} onClose={onClose}>
       {kinds.length ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, justifyContent: "center" }}>
-          {kinds.map((k) => {
-            const paused = !!d.devices.find((x) => x.kind === k)?.stopped;
-            const dim = full && !paused;
-            return (
-              <Pressable key={k} onPress={() => onPick(k)} accessibilityRole="button" accessibilityLabel={t.linksLinkAction(deviceName(k))} style={{ width: 64, alignItems: "center", opacity: dim ? 0.45 : 1 }}>
-                <View>
-                  <DeviceMark kind={k} size={64} state={paused ? "paused" : "idle"} />
-                  {dim ? (
-                    <View style={{ position: "absolute", top: -4, end: -4, width: 20, height: 20, borderRadius: 10, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-                      <Icon name="lock" size={11} color={tokens.muted} />
-                    </View>
-                  ) : null}
-                </View>
-                <DeviceLabel name={deviceName(k)} muted={dim} />
-              </Pressable>
-            );
-          })}
+        <>
+          {platforms.length ? head(t.linksDevices) : null}
+          <View style={grid}>
+            {kinds.map((k) => {
+              const paused = !!d.devices.find((x) => x.kind === k)?.stopped;
+              const dim = full && !paused;
+              return (
+                <Pressable key={k} onPress={() => onPick(k)} accessibilityRole="button" accessibilityLabel={t.linksLinkAction(deviceName(k))} style={{ width: 64, alignItems: "center", opacity: dim ? 0.45 : 1 }}>
+                  <View>
+                    <DeviceMark kind={k} size={64} state={paused ? "paused" : "idle"} />
+                    {dim ? (
+                      <View style={{ position: "absolute", top: -4, end: -4, width: 20, height: 20, borderRadius: 10, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+                        <Icon name="lock" size={11} color={tokens.muted} />
+                      </View>
+                    ) : null}
+                  </View>
+                  <DeviceLabel name={deviceName(k)} muted={dim} />
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+      {platforms.length ? (
+        <View style={{ marginTop: kinds.length ? 20 : 0 }}>
+          {head(t.nfxSection)}
+          <View style={grid}>
+            {platforms.map((k) => {
+              const paused = !!d.platforms?.find((x) => x.platform === k)?.stopped;
+              return (
+                <Pressable key={k} onPress={() => onPickPlatform(k)} accessibilityRole="button" accessibilityLabel={t.linksLinkAction(platformName(k, t))} style={{ width: 64, alignItems: "center" }}>
+                  <PlatformMark platform={k} size={64} state={paused ? "paused" : "idle"} />
+                  <DeviceLabel name={platformName(k, t)} />
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       ) : null}
     </Sheet>

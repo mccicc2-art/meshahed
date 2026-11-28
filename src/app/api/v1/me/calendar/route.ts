@@ -24,6 +24,8 @@ import {
   weekdayLabels,
 } from "@/core/calendar";
 import type { CalendarPayload } from "@/core/contracts/calendar";
+import { openingMonth } from "@/core/calendarOpen";
+import { calendarFeedReady } from "@/lib/calendarFeed";
 
 /**
  * 🆕 `GET /api/v1/me/calendar?m=YYYY-MM` — **تقويمُ الأعمال للتطبيق** (D-1317).
@@ -40,18 +42,24 @@ export async function GET(req: NextRequest) {
       const lim = limited(`v1:calendar:${auth.user.id}`, 60, 60_000);
       if (lim) return lim;
 
-      const [locale, profile, follows] = await Promise.all([getLocale(), getProfile(), getFollows()]);
+      const [locale, profile, follows, feed] = await Promise.all([getLocale(), getProfile(), getFollows(), calendarFeedReady().catch(() => false)]);
       /* 🆕 T540 — كلُّ الشهور للجميع (`hasFullStats`)؛ و`plus` في الجواب يبقى خطّتَه الحقيقيّة لمن يقرؤه */
       const plus = isPlus(profile);
       const today = todayIn(asTimeZone(profile?.timezone));
       const now = monthOf(today);
-      const month = asMonth(req.nextUrl.searchParams.get("m"), today);
+      const asked = req.nextUrl.searchParams.get("m");
+      /* 🆕 T621 (س٧٣ «أ») — بلا شهرٍ مطلوب: الجاري ما بقي فيه موعد، وإلّا التالي إن كان فيه (`openingMonth`). يُحسب المدى
+         إلى آخر التالي مرّةً واحدة (نداءُ `airPlans` واحد)، والشهرُ المطلوبُ صراحةً — سهمُ الرجوع إلى الجاري — لا يقفز */
+      const nextOk = !asked && hasFullStats(profile) && monthShift(now, 1) <= monthShift(now, MONTHS_AHEAD) ? monthShift(now, 1) : null;
+      const first = asMonth(asked, today);
 
       /* 🆕 D-1614 — مواعيدُ الموسم المعلنة والإيقاعُ الأسبوعيّ (`airPlans`) — والشهرُ المقفولُ لغير المشترك بلا نداء */
-      const until = monthEnd(month);
-      const locked = !hasFullStats(profile) && month !== now;
-      const plans = locked ? undefined : await airPlans(follows, { today, until });
+      const until = monthEnd(nextOk ?? first);
+      const lockedFirst = !hasFullStats(profile) && first !== now;
+      const plans = lockedFirst ? undefined : await airPlans(follows, { today, until });
       const entries = calendarEntries(follows, { today, until, plans });
+      const month = nextOk ? openingMonth(entries.map((e) => e.date), now, nextOk) : first;
+      const locked = !hasFullStats(profile) && month !== now;
       const byDay = groupByDate(entries.filter((e) => monthOf(e.date) === month));
       const days = monthDays(month, today);
       const prev = monthShift(month, -1);
@@ -91,6 +99,7 @@ export async function GET(req: NextRequest) {
         horizon: CAL_HORIZON[locale === "en" ? "en" : "ar"],
         expected_label: CAL_EXPECTED[locale === "en" ? "en" : "ar"],
         intro_hint: !sanitizeUiState(profile?.ui_state).hints.includes("calendar-intro"),
+        ...(feed ? { feed: true } : {}),
       });
     },
     { cacheControl: "private, no-store" },

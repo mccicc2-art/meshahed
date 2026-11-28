@@ -192,14 +192,8 @@ export function LinksView({ locale }: { locale: Locale }) {
                 </span>
               </button>
             )}
-            <div className="flex items-center gap-3 border-t border-[color:var(--divider)] px-4 py-3 opacity-80">
-              <Icon name="clock" size={20} className="shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">{t.plexImportRow}</span>
-                <span className="block text-12 text-muted">{w.plexInApp}</span>
-              </span>
-              <span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-12 font-bold text-muted">{w.inApp}</span>
-            </div>
+            {/* 🆕 T621 (أحمد ٢٨ نوفمبر «٤أ»): «استورد تاريخك من Plex» خرج من هذه الصفحة — هو في صفحة Plex في التطبيق وحدها (الاستيرادُ
+                يقرأ سيرفرك من جوّالك على شبكة البيت، فلا بابَ له في الويب) */}
           </div>
         </div>
 

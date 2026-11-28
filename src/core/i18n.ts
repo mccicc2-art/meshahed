@@ -381,6 +381,7 @@ const ar = {
   searchPhArtists: "ابحث عن فنان…",
   searchPhMembers: "ابحث عن عضو…",
   searchPhLists: "ابحث عن قائمة…",
+  searchPhTalk: "ابحث عن عمل وادخل نقاشه…",
   /* 🆕 ١٩ نوفمبر — زرُّ تبويب الأعضاء في المجتمع */
   findMembers: "ابحث عن عضو",
   /* أوضاع ورقة البحث الثلاثة — كلمةٌ واحدة لكلٍّ: ثلاث خاناتٍ في ترويسة
@@ -417,6 +418,9 @@ const ar = {
   searchTabArtists: "فنانون",
   searchTabMembers: "أعضاء",
   searchTabLists: "قوائم",
+  /* 🆕 T621 (س٧٤ «أ») — بحثُ النقاشات انتقل من قائمة «نقاش ⌄» إلى هنا: رقاقةٌ سادسة، وسطرُ غرفةٍ لم يكتب فيها أحد */
+  searchTabTalk: "نقاشات",
+  searchTalkNone: "لا مشاركات بعد",
   /* **والبحثُ بالوصف بابٌ لا رقاقة** — يقلب الشاشةَ إلى وضعٍ آخر
      (حقلُ وصفٍ وزرُّ تشغيل)، **ورقاقةٌ بجانب أنواعٍ تعِد بترشيحٍ لا
      بوضعٍ ثانٍ** (تصميمُ أحمد ٢٢ أغسطس). */
@@ -1344,12 +1348,12 @@ const ar = {
   /* **«مشاركة» تجمع الجذرَ والردّ**: الغرفةُ فيها الاثنان، **وعدٌّ يسمّي
      أحدَهما وحده يكذب على الآخر** */
   talkRoomPosts: (n: number) =>
-    n === 1 ? "مشاركةٌ واحدة" : `${num(n, "ar")} مشاركة`,
+    n === 1 ? "مشاركة واحدة" : `${num(n, "ar")} مشاركة`,
   /* 🆕 **عدُّ الأسبوع لبطاقة D-291** (D-311) — النافذةُ في الجملة لأن
      الرقمَ صار يملكها فعلاً (الهجرة ٩٦) */
   talkRoomPostsWeek: (n: number) =>
     n === 1
-      ? "مشاركةٌ واحدة هذا الأسبوع"
+      ? "مشاركة واحدة هذا الأسبوع"
       : `${num(n, "ar")} مشاركة هذا الأسبوع`,
   /**
    * **آخرُ حلقةٍ نشرها Loopz في الغرفة** (D-273، طلبُ أحمد: «رقم الموسم
@@ -1414,12 +1418,10 @@ const ar = {
   /* 🆕 D-1207 — «الأكثر تفاعلاً» في شهرٍ صامت (النشاط والنقاشات) · وشريحةُ النشاط */
   activeQuietHint: "لا تفاعل هذا الشهر — مرتّبة بالأحدث",
   feedScopeFollowing: "من أتابعهم",
-  /* 🆕 T620 (س٦٨ · س٦٩) — اسمُ الشريحة في تبويب النشاط، وثانيةُ «نقاش ⌄»، وسطرُ الأبرز فوق «لك» */
-  feedScopeForYou: "لك",
+  /* 🆕 T620 (س٦٩) — ثانيةُ «نقاش ⌄»؛ وT621 (س٦٨ «ب»): اسمُ التبويب «الأحدث · الأكثر تفاعلاً · من أتابعهم» من كلمات الترتيب */
   /** اسمُ التبويب حين «من أتابعهم» — قصيرٌ بالإنجليزيّة كي لا يُقصّ في ثلث الشريط */
   feedTabFollowing: "من أتابعهم",
   talkScopeTrending: "الرائجة",
-  feedTopToday: "الأبرز اليوم",
   feedRowsCount: (n: number) => (n === 1 ? "منشورٌ واحد" : n === 2 ? "منشوران" : `${num(n, "ar")} ${n >= 3 && n <= 10 ? "منشورات" : "منشور"}`),
   talkMineEmpty: "لا نقاش في أعمال مكتبتك بعد — جرّب «الرائجة»",
   /* **نشرةُ Loopz في الغرفة** (D-261، طلبُ أحمد: «نزول حلقة كذا بعنوان
@@ -3095,6 +3097,16 @@ const ar = {
   calSub: "متى تنزل حلقاتُك وأفلامُك.",
   calHorizon: "نعرف موعدَ القادم وحدَه، فالأشهرُ البعيدة تمتلئ كلّما اقتربت.",
   calEmpty: "ما فيه شيء معروفٌ في هذا الشهر بعد.",
+  /* 🆕 T621 (س٧٢ «أ») — الاشتراكُ من تقويم الجهاز: بطاقةٌ تحت الشبكة، و«أعد تعيين الرابط» لمن شاركه خطأً */
+  calFeedTitle: "أضف تقويمك إلى تقويم جهازك",
+  calFeedSub: "يتحدّث وحده، فكلُّ حلقةٍ جديدةٍ تصل إلى تقويمك",
+  /* ⚠️ تقويمُ Google لا يشترك من الجوّال (مساعدتُه: «من متصفّح حاسوب») — فالخطوةُ مكتوبةٌ كما هي، لا وعدٌ بضغطة */
+  calFeedPhoneLead: "افتح الرابط في تطبيق تقويمٍ يقبل الاشتراك، أو أضفه إلى تقويم Google من حاسوب: calendar.google.com ثمّ «تقويمات أخرى» ثمّ «من عنوان URL» والصق الرابط. بعدها يصل إلى جوّالك وحده.",
+  calFeedOpenApp: "افتح في تطبيق تقويم",
+  calFeedNoApp: "لا يوجد في جوّالك تطبيق تقويم يفتحه. انسخ الرابط واتبع خطوة الحاسوب",
+  calFeedReset: "أعد تعيين الرابط",
+  calFeedResetSub: "الرابطُ القديم يتوقّف ويفرغ في كلِّ تقويمٍ اشترك به، فاحذف تقويم «Loopz» القديم منه ثمّ أضف الجديدَ بضغطة.",
+  calFeedResetDone: "أُعيد تعيين الرابط — أضف تقويمك من جديد",
   calEpisode: "حلقة جديدة",
   calRelease: "يصدر",
   userNotFound: "لا يوجد مستخدم بهذا الاسم.",
@@ -3762,6 +3774,8 @@ const ar = {
   linksDragHint: "اضغط مطوّلاً واسحب",
   linksDropHere: "أفلت هنا",
   linksAddTitle: "أضف تطبيقاً",
+  /* 🆕 T621 (أحمد ٢٨ نوفمبر «٢أ») — ورقةُ الخانة الفارغة في التطبيق صارت قسمين: التطبيقاتُ ومنصّاتُ البثّ */
+  linksAddOrbit: "أضف إلى المدار",
   linksSlotFull: "خانتك ممتلئة",
   linksFreeCard: "الحساب المجاني يربط تطبيقاً واحداً. مع Plus خمسة",
   linksLearnMore: "اعرف أكثر",
@@ -4277,6 +4291,7 @@ const en: Dict = {
   searchPhArtists: "Search artists…",
   searchPhMembers: "Search members…",
   searchPhLists: "Search lists…",
+  searchPhTalk: "Find a title and open its discussion…",
   findMembers: "Find members",
   agoNow: "just now",
   agoMinutes: (n: number) => (n === 1 ? "1 min ago" : `${n} min ago`),
@@ -4291,6 +4306,8 @@ const en: Dict = {
   searchTabArtists: "Artists",
   searchTabMembers: "Members",
   searchTabLists: "Lists",
+  searchTabTalk: "Discussions",
+  searchTalkNone: "No posts yet",
   searchByDesc: "Search by description",
   searchByDescSub: "Describe a story, mood, or scene",
   searchMemberRole: "Member",
@@ -5001,10 +5018,8 @@ const en: Dict = {
   talkRoomActivityMonth: (n: number) => (n === 0 ? "No activity this month" : n === 1 ? "1 interaction this month" : `${num(n, "en")} interactions this month`),
   activeQuietHint: "No activity this month — showing latest first",
   feedScopeFollowing: "People I follow",
-  feedScopeForYou: "For you",
   feedTabFollowing: "Following",
   talkScopeTrending: "Trending",
-  feedTopToday: "Top today",
   feedRowsCount: (n: number) => (n === 1 ? "1 post" : `${num(n, "en")} posts`),
   talkMineEmpty: "No discussions on your titles yet — try Trending",
   bulletinEpisode: (season: number, episode: number, name?: string | null) =>
@@ -6273,6 +6288,14 @@ const en: Dict = {
   calSub: "When your episodes and films land.",
   calHorizon: "We only know the next one, so later months fill in as they get closer.",
   calEmpty: "Nothing known for this month yet.",
+  calFeedTitle: "Add to your phone's calendar",
+  calFeedSub: "It updates by itself, so every new episode reaches your calendar",
+  calFeedPhoneLead: "Open the link in a calendar app that supports subscriptions, or add it to Google Calendar from a computer: calendar.google.com, then “Other calendars”, then “From URL”, and paste the link. It then reaches your phone by itself.",
+  calFeedOpenApp: "Open in a calendar app",
+  calFeedNoApp: "No calendar app on your phone can open it. Copy the link and use the computer step",
+  calFeedReset: "Reset the link",
+  calFeedResetSub: "The old link stops and empties in every calendar that used it, so delete the old “Loopz” calendar there, then add the new one with a tap.",
+  calFeedResetDone: "Link reset — add your calendar again",
   calEpisode: "New episode",
   calRelease: "Out",
   userNotFound: "No user with that name.",
@@ -6814,6 +6837,7 @@ const en: Dict = {
   linksDragHint: "Hold, then drag",
   linksDropHere: "Drop here",
   linksAddTitle: "Add an app",
+  linksAddOrbit: "Add to the orbit",
   linksSlotFull: "Your slot is full",
   linksFreeCard: "A free account links one app. Plus links five.",
   linksLearnMore: "Learn more",

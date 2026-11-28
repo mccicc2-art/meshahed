@@ -19,6 +19,7 @@ import { STORY_DAILY_FREE } from "@/core/storyQuota";
 import type {
   SearchArtist,
   SearchList,
+  SearchTalk,
   SearchPayload,
   SearchScope,
   SearchTitle,
@@ -61,7 +62,8 @@ import type {
 /** حرفان — حدُّ `/api/search` نفسُه، فلا يُطلب ما يُردّ فارغاً */
 const MIN = 2;
 
-const SCOPES: SearchScope[] = ["all", "titles", "artists", "members", "lists"];
+/* 🆕 T621 (س٧٤ «أ») — «نقاشات» سادسةً، كالتطبيق */
+const SCOPES: SearchScope[] = ["all", "titles", "artists", "members", "lists", "talk"];
 
 export function SearchScreen({
   locale,
@@ -212,7 +214,7 @@ export function SearchScreen({
 
   const term = q.trim();
   const short = term.length < MIN;
-  const pre = scope === "artists" || scope === "members" || scope === "lists" ? scope : null;
+  const pre = scope === "artists" || scope === "members" || scope === "lists" || scope === "talk" ? scope : null;
   const preData = pre ? scoped[pre] : undefined;
   const want = short && pre && !preData ? pre : null;
   useEffect(() => {
@@ -232,7 +234,8 @@ export function SearchScreen({
     !data.titles.length &&
     !data.artists.length &&
     !data.members.length &&
-    !data.lists.length;
+    !data.lists.length &&
+    !data.talk?.length;
   /* 🆕 D-1309 (طلبُ خالد بلقطة، ٦ أكتوبر: «اذا ما جات نتائج يجيه جرب البحث بالوصف مع ضغط يودي عليه»): الفراغُ كان
      طريقاً مسدوداً والبابُ الآخر نجمةٌ بلا كلمة. عند «لا نتائج»: النجمةُ تُحاط وتحتها تلميحٌ يسمّيها، وتحت الفراغ سطرٌ
      ينتهي برابط — والثلاثةُ تفتح وضعَ الوصف **حاملةً ما كُتب** (لا يُعاد كتابتُه) ولا تشغّل البحثَ: كلمتان اسمٌ لا
@@ -431,6 +434,13 @@ export function SearchScreen({
                   <ListRow key={l.id} l={l} t={t} />
                 ))}
               </Section>
+            ) : pre === "talk" && preData.talk?.length ? (
+              /* 🆕 T621 — الأنشطُ هذا الأسبوع (و«زرتها مؤخراً» في التطبيق وحده: ذاكرةُ جهاز) */
+              <Section title={t.talkSearchActive} show seeAll={null} t={t}>
+                {preData.talk.map((r) => (
+                  <TalkRow key={`${r.mediaType}-${r.id}`} r={r} t={t} />
+                ))}
+              </Section>
             ) : (
               <p className="text-center text-muted py-16">{t.searchStart}</p>
             )
@@ -466,12 +476,15 @@ export function SearchScreen({
           ) : nothing ? (
             <div className="py-16 text-center">
               <p className="text-muted">{t.searchNoResults}</p>
+              {/* 🆕 T621 — البحثُ بالوصف يجد أعمالاً لا نقاشات، فلا يُعرض تحت «نقاشات» */}
+              {scope === "talk" ? null : (
               <p className="mt-2 text-14 text-muted">
                 {t.searchNoName}{" "}
                 <button type="button" onClick={openDesc} className="font-semibold text-accent underline underline-offset-4">
                   {t.searchByDesc}
                 </button>
               </p>
+              )}
             </div>
           ) : data ? (
             <>
@@ -523,6 +536,15 @@ export function SearchScreen({
                   ) : null}
                 </div>
               ) : null}
+              {data.talk?.length ? (
+                <DeskSection title={t.searchTabTalk} seeAll={scope === "all" && data.more.talk ? () => setScope("talk") : null} t={t}>
+                  <div className="rounded-2xl border border-border bg-surface px-4 py-1.5 divide-y divide-[color:var(--divider)]">
+                    {data.talk.map((r) => (
+                      <TalkRow key={`${r.mediaType}-${r.id}`} r={r} t={t} />
+                    ))}
+                  </div>
+                </DeskSection>
+              ) : null}
             </div>
             <div className="space-y-6 desk:hidden">
               <Section
@@ -570,6 +592,17 @@ export function SearchScreen({
                   <ListRow key={l.id} l={l} t={t} />
                 ))}
               </Section>
+
+              <Section
+                title={t.searchTabTalk}
+                show={!!data.talk?.length}
+                seeAll={scope === "all" && data.more.talk ? () => setScope("talk") : null}
+                t={t}
+              >
+                {(data.talk ?? []).map((r) => (
+                  <TalkRow key={`${r.mediaType}-${r.id}`} r={r} t={t} />
+                ))}
+              </Section>
             </div>
             </>
           ) : null}
@@ -591,7 +624,9 @@ function scopeLabel(s: SearchScope, t: Dict): string {
         ? t.searchTabArtists
         : s === "members"
           ? t.searchTabMembers
-          : t.searchTabLists;
+          : s === "talk"
+            ? t.searchTabTalk
+            : t.searchTabLists;
 }
 
 /**
@@ -834,6 +869,20 @@ function ListRow({ l, t }: { l: SearchList; t: Dict }) {
   );
 }
 
+/** 🆕 T621 — صفُّ النقاش: ملصقُ العمل وتحته هل في الغرفة كلام — والبابُ غرفةُ النقاش لا صفحةُ العمل */
+function TalkRow({ r, t }: { r: SearchTalk; t: Dict }) {
+  const line = r.postsWeek > 0 ? t.talkRoomPostsWeek(r.postsWeek) : r.posts > 0 ? t.talkRoomPosts(r.posts) : t.searchTalkNone;
+  return (
+    <Row href={`/talk/${r.mediaType}/${r.id}`}>
+      <Thumb src={r.poster} shape="poster" icon={r.mediaType === "tv" ? "tv" : "film"} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold truncate" dir="auto">{r.title}</span>
+        <span className={`block text-12 truncate ${r.posts > 0 ? "text-accent" : "text-muted"}`}>{line}</span>
+      </span>
+    </Row>
+  );
+}
+
 /** هيكلُ الانتظار — بإيقاع الصفّ نفسِه فلا تقفز الشاشةُ عند الوصول (D-046) */
 function Skeleton() {
   return (
@@ -852,6 +901,6 @@ function Skeleton() {
 }
 
 /** 🆕 ١٩ نوفمبر — نصُّ حقل البحث لكلِّ رقاقة — الكلماتُ نفسُها في التطبيق (`searchPh*`) */
-function phOf(scope: SearchScope, t: { searchPhAll: string; searchPhTitles: string; searchPhArtists: string; searchPhMembers: string; searchPhLists: string }): string {
-  return scope === "all" ? t.searchPhAll : scope === "titles" ? t.searchPhTitles : scope === "artists" ? t.searchPhArtists : scope === "members" ? t.searchPhMembers : t.searchPhLists;
+function phOf(scope: SearchScope, t: { searchPhAll: string; searchPhTitles: string; searchPhArtists: string; searchPhMembers: string; searchPhLists: string; searchPhTalk: string }): string {
+  return scope === "all" ? t.searchPhAll : scope === "titles" ? t.searchPhTitles : scope === "artists" ? t.searchPhArtists : scope === "members" ? t.searchPhMembers : scope === "talk" ? t.searchPhTalk : t.searchPhLists;
 }

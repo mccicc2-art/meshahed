@@ -6,7 +6,7 @@ import { Text } from "../ui";
 import { Icon, type IconName } from "../icons";
 import { displayNameOf } from "@/core/people";
 import type { PersonLite } from "@/core/people";
-import type { SearchArtist, SearchList, SearchTitle } from "../contracts";
+import type { SearchArtist, SearchList, SearchTalk, SearchTitle } from "../contracts";
 
 /**
  * ====== صفوفُ نتائج البحث — `SearchScreen.tsx` (الويب) بالبكسل (Phase 11-G) ======
@@ -132,6 +132,24 @@ export function ListRow({ l, onPress }: { l: SearchList; onPress: () => void }) 
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={14} weight="600" numberOfLines={1}>{l.name}</Text>
         <Text size={12} muted numberOfLines={1}>{t.listCount(l.count)}</Text>
+      </View>
+    </Row>
+  );
+}
+
+/**
+ * 🆕 T621 (س٧٤ «أ») — **صفُّ النقاش**: ملصقُ العمل نفسُه وتحته ما يقول هل في الغرفة كلام — فالشكلُ شكلُ صفِّ العمل
+ * والسطرُ الثاني وحده يفرّقه (لا صفٌّ ثالث). `sub` يُمرَّر حين لا عدَّ (زرتها مؤخراً: نوعُ العمل)
+ */
+export function TalkRow({ r, sub, onPress }: { r: Pick<SearchTalk, "mediaType" | "title" | "poster" | "posts" | "postsWeek">; sub?: string; onPress: () => void }) {
+  const { t, tokens } = useApp();
+  const line = sub ?? (r.postsWeek > 0 ? t.talkRoomPostsWeek(r.postsWeek) : r.posts > 0 ? t.talkRoomPosts(r.posts) : t.searchTalkNone);
+  return (
+    <Row onPress={onPress}>
+      <Thumb src={r.poster} shape="poster" icon={r.mediaType === "tv" ? "tv" : "film"} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text size={14} weight="600" numberOfLines={1}>{r.title}</Text>
+        <Text size={12} muted={sub !== undefined || r.posts === 0} color={sub === undefined && r.posts > 0 ? tokens.accent : undefined} numberOfLines={1}>{line}</Text>
       </View>
     </Row>
   );

@@ -18,7 +18,9 @@ import { DockLink } from "../navDock";
 import { haptic } from "../haptics";
 import { nativeListId } from "../list/route";
 import { profileHref } from "@/core/people";
-import { ArtistRow, Divided, ListRow, MemberRow, RowsSkeleton, TitleRow } from "./SearchRows";
+import { ArtistRow, Divided, ListRow, MemberRow, RowsSkeleton, TalkRow, TitleRow } from "./SearchRows";
+import { recentRooms, type RecentRoom } from "../thread/recentRooms";
+import { posterFor } from "../poster";
 import { HeaderEdges } from "../HeaderEnd";
 import { MIN_QUERY, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending } from "./useSearch";
 import { afterPaint, coldStartVoid, mark, span, tabLanded } from "../perfMarks";
@@ -54,7 +56,8 @@ import { sectionOrder, type SearchSection } from "@/core/searchOrder";
  */
 const PAGE_PAD = 16;
 const HEADER_H = 64;
-const SCOPES: SearchScope[] = ["all", "titles", "artists", "members", "lists"];
+/* 🆕 T621 (س٧٤ «أ») — «نقاشات» سادسةً: بحثُ النقاش خرج من قائمة «نقاش ⌄» في المجتمع إلى هنا */
+const SCOPES: SearchScope[] = ["all", "titles", "artists", "members", "lists", "talk"];
 const DESC_MIN = 8;
 const DESC_MAX = 600;
 const STORY_TRIALS_KEY = ["search:story-trials"] as const;
@@ -189,7 +192,7 @@ export function SearchScreen() {
   useEffect(() => {
     if (!focus || desc) return;
     /* 🆕 ١٩ نوفمبر — «ابحث عن عضو» من تبويب الأعضاء في المجتمع (أحمد «ب»): البحثُ يُفتح على رقاقة «أعضاء» واللوحةُ ظاهرة */
-    if (scopeParam === "members" || scopeParam === "artists" || scopeParam === "titles" || scopeParam === "lists") setScope(scopeParam);
+    if (scopeParam === "members" || scopeParam === "artists" || scopeParam === "titles" || scopeParam === "lists" || scopeParam === "talk") setScope(scopeParam);
     /* 🆕 D-1500 — من Spotlight («ابحث في Loopz»): النصُّ مكتوبٌ والنتائجُ ظاهرة — لا لوحةَ تغطّيها */
     if (fromSpotlight) {
       setQ(fromSpotlight);
@@ -261,10 +264,21 @@ export function SearchScreen() {
   );
   const openTitle = useCallback((kind: "tv" | "movie", id: number) => router.push({ pathname: "/title/[kind]/[id]", params: { kind, id: String(id), from: "search" } }), [router]);
   const openPerson = useCallback((id: number) => router.push({ pathname: "/person/[id]", params: { id: String(id), from: "search" } }), [router]);
+  /* 🆕 T621 — الغرفةُ أصليّة (11-M)، والرجوعُ يعود إلى البحث */
+  const openRoom = useCallback((kind: "tv" | "movie", id: number) => router.push({ pathname: "/talk/[kind]/[id]", params: { kind, id: String(id), from: "search" } }), [router]);
+  /* «زرتها مؤخراً» من الجهاز وحده (`recentRooms`، ما كان في بحث «نقاش ⌄»): تُقرأ كلَّما اختيرت الرقاقة — الغرفةُ تُدفع فوق البحث فالعودةُ تجد الجديد */
+  const [recent, setRecent] = useState<RecentRoom[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      if (scope === "talk") void recentRooms().then(setRecent);
+    }, [scope]),
+  );
 
   const data = search.data;
   const short = term.trim().length < MIN_QUERY;
-  const nothing = !!data && !data.titles.length && !data.artists.length && !data.members.length && !data.lists.length;
+  /* 🆕 T621 — خادمٌ أقدم لا يعرف «نقاشات» (يقرؤها «الكل» ولا يرسل `talk`): أعمالُه تُرسم صفوفَ نقاشٍ تفتح الغرف، لا «لا نتائج» */
+  const talkRows = data?.talk ?? (scope === "talk" ? data?.titles.map((r) => ({ id: r.id, mediaType: r.mediaType, title: r.title, poster: r.poster, posts: 0, postsWeek: 0 })) : undefined);
+  const nothing = !!data && (scope === "talk" ? !talkRows?.length : !data.titles.length && !data.artists.length && !data.members.length && !data.lists.length && !data.talk?.length);
   const seeAll = (s: Exclude<SearchScope, "all">) =>
     scope === "all" && data?.more[s]
       ? () => {
@@ -427,7 +441,7 @@ export function SearchScreen() {
                 ref={inputRef}
                 value={q}
                 onChangeText={setQ}
-                placeholder={scope === "all" ? t.searchPhAll : scope === "titles" ? t.searchPhTitles : scope === "artists" ? t.searchPhArtists : scope === "members" ? t.searchPhMembers : t.searchPhLists}
+                placeholder={scope === "all" ? t.searchPhAll : scope === "titles" ? t.searchPhTitles : scope === "artists" ? t.searchPhArtists : scope === "members" ? t.searchPhMembers : scope === "talk" ? t.searchPhTalk : t.searchPhLists}
                 placeholderTextColor={tokens.muted}
                 returnKeyType="search"
                 autoCorrect={false}
@@ -477,7 +491,7 @@ export function SearchScreen() {
             {/* 🆕 D-1259 — يُعلن قراءتَه عند الإغلاق أو عند دخول وضع الوصف (هذا الفرعُ يُنزع حينها) */}
             {hintDue && !empty ? <OneTimeHint id="search-desc" text={t.hintSearchDesc} hidden={tourBusy} /> : null}
 
-            {/* الرقاقاتُ الخمس — `chipRow`: تتمرّر أفقيّاً حتى حافّة الشاشة (`-mx-4 px-4`) */}
+            {/* الرقاقاتُ الستّ (T621: «نقاشات» سادستها) — `chipRow`: تتمرّر أفقيّاً حتى حافّة الشاشة (`-mx-4 px-4`) */}
             {/* «ت٥أ» (أحمد ٢٦ نوفمبر): النطاقاتُ الخمسة عائلةُ المقسّم بخطٍّ أصفر تتمرّر حتى حافّة الشاشة — لا كبسولات */}
             <View style={{ marginHorizontal: -PAGE_PAD }}>
               <Segmented
@@ -494,7 +508,27 @@ export function SearchScreen() {
               />
             </View>
 
-            {short && (scope === "artists" || scope === "members" || scope === "lists") ? (
+            {short && scope === "talk" ? (
+              /* 🆕 T621 — قبل الكتابة: «زرتها مؤخراً» (الجهاز) ثمّ «الأنشط هذا الأسبوع» (الخادم) — ما كان تحت بحث «نقاش ⌄» حرفاً */
+              recent.length || scoped.data?.talk?.length ? (
+                <View style={{ gap: 12 }}>
+                  <Section title={t.talkSearchRecent} show={recent.length > 0} seeAll={null} seeAllLabel={t.searchSeeAll}>
+                    {recent.map((r) => (
+                      <TalkRow key={`r-${r.kind}-${r.id}`} r={{ mediaType: r.kind, title: r.title, poster: posterFor(r.poster, 44), posts: 0, postsWeek: 0 }} sub={r.kind === "tv" ? t.typeSeries : t.typeMovie} onPress={() => openRoom(r.kind, r.id)} />
+                    ))}
+                  </Section>
+                  <Section title={t.talkSearchActive} show={!!scoped.data?.talk?.length} seeAll={null} seeAllLabel={t.searchSeeAll}>
+                    {(scoped.data?.talk ?? []).map((r) => (
+                      <TalkRow key={`a-${r.mediaType}-${r.id}`} r={r} onPress={() => openRoom(r.mediaType, r.id)} />
+                    ))}
+                  </Section>
+                </View>
+              ) : scoped.isPending ? (
+                <RowsSkeleton />
+              ) : (
+                <Text muted style={{ textAlign: "center", paddingVertical: 64 }}>{t.searchStart}</Text>
+              )
+            ) : short && (scope === "artists" || scope === "members" || scope === "lists") ? (
               /* 🆕 D-1442 — الرقاقةُ تقرّر ما تحتها قبل الكتابة */
               scoped.data && scope === "artists" && scoped.data.artists?.length ? (
                 <Section title={t.searchTrendingArtists} show seeAll={null} seeAllLabel={t.searchSeeAll}>
@@ -540,17 +574,19 @@ export function SearchScreen() {
             ) : nothing ? (
               <View style={{ alignItems: "center", paddingVertical: 64, gap: 10 }}>
                 <Text muted>{t.searchNoResults}</Text>
-                <Pressable onPress={openDesc} accessibilityRole="button" accessibilityLabel={t.searchByDesc} hitSlop={10}>
+                {/* البحثُ بالوصف يجد أعمالاً لا نقاشات — فلا يُعرض تحت «نقاشات» */}
+                {scope === "talk" ? null : <Pressable onPress={openDesc} accessibilityRole="button" accessibilityLabel={t.searchByDesc} hitSlop={10}>
                   <Text size={13} muted style={{ textAlign: "center" }}>
                     {t.searchNoName} <Text size={13} weight="600" color={tokens.accent} style={{ textDecorationLine: "underline" }}>{t.searchByDesc}</Text>
                   </Text>
-                </Pressable>
+                </Pressable>}
               </View>
             ) : (
               /* 🆕 ١٩ نوفمبر — المسافةُ بين الأقسام ١٢ لا ٢٤ (أحمد: «قلل المساحة السوداء بين عنوان وفنان»)، والقسمُ الذي فيه اسمٌ
                  يساوي الكلمةَ كاملةً أوّلاً (`sectionOrder`، أحمد «ب») — بلا تطابقٍ تامٍّ يبقى الترتيبُ المعتاد */
               <View style={{ gap: 12, opacity: search.isPlaceholderData ? 0.6 : 1 }}>
-                {sectionOrder(data, term).map((k: SearchSection) =>
+                {/* 🆕 T621 — تحت «نقاشات» قسمُها وحده: خادمٌ أقدم يقرأ `talk` «الكلَّ» فيعيد أعمالاً وفنانين لا مكانَ لهم هنا */}
+                {sectionOrder(data, term).filter((k) => scope !== "talk" || k === "talk").map((k: SearchSection) =>
                   k === "titles" ? (
                     <Section key={k} title={t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll}>
                       {data.titles.map((r) => (
@@ -570,10 +606,17 @@ export function SearchScreen() {
                         return <MemberRow key={m.id} m={m} onPress={href ? () => leaveTo(href) : null} />;
                       })}
                     </Section>
-                  ) : (
+                  ) : k === "lists" ? (
                     <Section key={k} title={t.searchTabLists} show={data.lists.length > 0} seeAll={seeAll("lists")} seeAllLabel={t.searchSeeAll}>
                       {data.lists.map((l) => (
                         <ListRow key={l.id} l={l} onPress={() => leaveTo(`/lists/${l.id}`)} />
+                      ))}
+                    </Section>
+                  ) : (
+                    /* 🆕 T621 — خادمٌ أقدم لا يرسل `talk` فلا يُرسم القسم */
+                    <Section key={k} title={t.searchTabTalk} show={!!talkRows?.length} seeAll={seeAll("talk")} seeAllLabel={t.searchSeeAll}>
+                      {(talkRows ?? []).map((r) => (
+                        <TalkRow key={`${r.mediaType}-${r.id}`} r={r} sub={data.talk ? undefined : r.mediaType === "tv" ? t.typeSeries : t.typeMovie} onPress={() => openRoom(r.mediaType, r.id)} />
                       ))}
                     </Section>
                   ),
@@ -616,7 +659,7 @@ export function SearchScreen() {
 }
 
 function scopeLabel(s: SearchScope, t: ReturnType<typeof useApp>["t"]): string {
-  return s === "all" ? t.searchTabAll : s === "titles" ? t.searchModeTitles : s === "artists" ? t.searchTabArtists : s === "members" ? t.searchTabMembers : t.searchTabLists;
+  return s === "all" ? t.searchTabAll : s === "titles" ? t.searchModeTitles : s === "artists" ? t.searchTabArtists : s === "members" ? t.searchTabMembers : s === "talk" ? t.searchTabTalk : t.searchTabLists;
 }
 
 /**

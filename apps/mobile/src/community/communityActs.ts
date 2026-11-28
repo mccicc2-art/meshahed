@@ -356,15 +356,7 @@ export function useViewCounter(enabled: boolean) {
     last.current = viewableItems;
     if (enabledRef.current) takeRef.current();
   });
-  /* 🆕 T620 — بطاقةٌ في رأس القائمة («الأبرز اليوم») خارجَ ما تعدّه `FlatList`: تُعدّ حين تُرسم، بالحارس نفسِه (`counted`) */
-  const mark = useCallback(
-    (row: FeedItem) => {
-      last.current = [...last.current, { item: row }];
-      if (enabledRef.current) take();
-    },
-    [take],
-  );
-  return { onViewableItemsChanged, viewabilityConfig: VIEWABILITY, mark };
+  return { onViewableItemsChanged, viewabilityConfig: VIEWABILITY };
 }
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 50 } as const;
