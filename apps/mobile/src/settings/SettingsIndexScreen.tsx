@@ -3,7 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { IdentityBadges, identityFlags, type IdentityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags, type IdentityFlags } from "../IdentityBadges";
 import { HOME_KEY } from "../home/useHome";
 import type { HomePayload } from "../contracts";
 import { useApp } from "../state";
@@ -84,9 +84,11 @@ export function SettingsIndexScreen() {
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <NameRow name={card.name}>
                 <Text size={17} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{card.name}</Text>
                 {/* 🔴 D-1142 — شاراتُ الرئيسيّة نفسُها (`IdentityBadges`): قرصُ الخطّة ثمّ الختمُ الذهبيّ — لا ✓ رفيعٌ ولا «+» */}
                 <IdentityBadges flags={card.flags} nameSize={17} />
+                </NameRow>
               </View>
               {card.username ? <Text size={13} weight="500" muted numberOfLines={1} style={{ marginTop: 2 }}>@{card.username}</Text> : null}
               <Text size={12} muted numberOfLines={1} style={{ marginTop: 4 }}>{card.username ? t.appViewProfile : t.appEditProfile}</Text>

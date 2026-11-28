@@ -17,7 +17,7 @@ import { CONFIG } from "../config";
 import { haptic } from "../haptics";
 import { span, afterPaint } from "../perfMarks";
 import { usePullRefresh } from "../pullRefresh";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Sheet } from "../library/Sheet";
 import { PosterCard } from "../library/PosterCard";
 import { displayNameOf } from "@/core/people";
@@ -301,8 +301,10 @@ function HeroCard({ d, rangeLabel }: { d: MemberStatsPayload; rangeLabel: string
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <NameRow name={name}>
               <Text size={17} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
               {d.person.hide_name ? null : <IdentityBadges flags={identityFlags(d.person)} nameSize={17} />}
+              </NameRow>
             </View>
             {d.person.followers != null ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>

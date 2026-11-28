@@ -16,7 +16,7 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Sheet } from "../library/Sheet";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { afterPaint, span } from "../perfMarks";
@@ -1251,8 +1251,10 @@ function Head({
             </Pressable>
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <NameRow name={displayNameOf(h.author, t.anonymousUser)}>
                 <Text size={15} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{displayNameOf(h.author, t.anonymousUser)}</Text>
                 {h.author.hide_name ? null : <IdentityBadges flags={identityFlags(h.author)} nameSize={15} />}
+                </NameRow>
                 <Text size={12} muted style={{ marginStart: "auto", paddingStart: 8 }}>{timeAgoShort(h.updated_at, t)}</Text>
                 {signedIn && !h.mine ? (
                   <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, onHeadMenu)} hitSlop={8} accessibilityLabel={t.moreMenuTitle} style={{ width: 32, height: 24, alignItems: "center", justifyContent: "center" }}>

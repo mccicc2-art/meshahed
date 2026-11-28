@@ -24,6 +24,7 @@ import { HeaderEdges } from "../HeaderEnd";
 import { ArtistsTab } from "./ArtistsTab";
 import { ListsTab } from "./ListsTab";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
+import { useTabTrack } from "../TabUnderline";
 import { ChromeTop, useChromeHide } from "../ChromeHide";
 import { afterPaint, coldStartOnce, span, tabLanded } from "../perfMarks";
 import { usePullRefresh } from "../pullRefresh";
@@ -443,6 +444,8 @@ export function LibraryScreen() {
      صار للانتقال حركة**: `setTab` تبقى بابَ التبديل الوحيد، تُنادى من الضغطة
      ومن السحب معاً. */
   const tabsOrder = useMemo(() => tabs.map((x) => x.key), [tabs]);
+  /* 🆕 T628 — خطُّ التبويب يمشي مع اللوح كمنصّة X (`useTabTrack`) */
+  const tabTrack = useTabTrack(tabsOrder.length, tabsOrder.indexOf(activeTab));
 
   /* D-966 — الكسوةُ الذكيّة: الرأسُ (بتبويباته وأدواته) والشريطُ يختبئان مع النزول
      ويعودان مع الرجوع — حدودُ `ChromeAutoHide` الويب حرفاً. **الورقةُ كلُّها** (رأسٌ +
@@ -545,25 +548,27 @@ export function LibraryScreen() {
       {/* التبويباتُ الثلاثة — عائلةُ segmented الواحدة، وزرُّ الأدوات في طرفها (`FilterIconButton`: `h-9 w-9 rounded-full border`) */}
       <View style={{ flexDirection: "row", alignItems: "stretch", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingHorizontal: PAGE_PAD }}>
         <ReadingRow showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: "stretch" }}>
-        {tabs.map((tb) => {
+        {tabs.map((tb, i) => {
           const on = tb.key === lit;
           return (
             <Pressable
               key={tb.key}
               onPress={() => setTab(tb.key)}
+              onLayout={tabTrack.onTabLayout(i)}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               /* D-1076 — هندسةُ شريط «اكتشف» حرفاً (طلبُ أحمد بلقطتين: «الخطّ الأحمر خلّ حجمه وأبعاده مثل
                  اكتشف»): أعمدةٌ متساوية (`flexBasis 0`)، `paddingVertical 12`، النشطُ وزن 700، وخطٌّ سفليّ
                  2 من `borderBottom` لا حبّةٌ مطلقة 3. العدّادُ يبقى صغيراً بجوار الاسم — وهو الفرقُ الوحيد.
                  ⚖️ شريطان لعائلةٍ واحدة بمقاسين عيبٌ (القاعدة ٣) — دُوّن للتوحيد في مكوّنٍ واحد. */
-              style={{ flexGrow: 1, flexBasis: 0, flexShrink: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 12, paddingHorizontal: 8, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}
+              style={{ flexGrow: 1, flexBasis: 0, flexShrink: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 12, paddingHorizontal: 8, borderBottomWidth: 2, borderBottomColor: on && !tabTrack.ready ? tokens.accent : "transparent" }}
             >
               <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{tb.label}</Text>
               {tb.n !== null ? <Text size={12} color={on ? tokens.accent : tokens.muted + "B3"} style={{ fontVariant: ["tabular-nums"] }}>{String(tb.n)}</Text> : null}
             </Pressable>
           );
         })}
+        {tabTrack.underline(tokens.accent)}
         </ReadingRow>
         <Pressable
           onPress={() => setTools(true)}
@@ -590,6 +595,7 @@ export function LibraryScreen() {
         tab={activeTab}
         onTab={setTab}
         onAim={setAim}
+        progress={tabTrack.progress}
         perfScreen="library"
         render={(k, on) =>
           k === "artists" ? (

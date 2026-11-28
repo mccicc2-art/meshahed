@@ -45,6 +45,7 @@ import { sectionToRuleType } from "@/core/smartListKeys";
 import { axisValueLabel, browseActive, browseFromQuery, browseQuery, EMPTY_BROWSE, type AxisKey, type BrowseState } from "./browseState";
 import { takeDiscoverEdit, type SmartEdit } from "./aim";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
+import { useTabTrack } from "../TabUnderline";
 import { ChromeTop, useChromeHide } from "../ChromeHide";
 import { useTourAnchor } from "../tour/anchors";
 import { tourStore } from "../tour/store";
@@ -481,6 +482,8 @@ export function DiscoverScreen() {
   /* D-1541 — وجهةٌ أحدثُ لا يمسحها سحبٌ أقدمُ استقرّ بعدها (`useTabAim`) */
   const [aim, setAim] = useTabAim<Tab>(tab);
   const lit = aim ?? tab;
+  /* 🆕 T628 — خطُّ التبويب يمشي مع اللوح كمنصّة X (`useTabTrack`) */
+  const tabTrack = useTabTrack(tabsOrder.length, tabsOrder.indexOf(tab));
 
   /* D-966 — الكسوةُ الذكيّة كما في المكتبة: الورقةُ (رأسٌ + ألواح) تصعد بارتفاع الرأس
      وتمتدّ تحته، والشريطُ يهبط؛ وقلبُ التبويب يُعيدها (`reveal`). */
@@ -534,10 +537,10 @@ export function DiscoverScreen() {
       {/* شريطُ التبويبات — عائلةُ segmented نفسُها كما في المكتبة؛ D-1009 — زرُّ الأدوات في طرفه
           كما في المكتبة لا في الرأس (طلبُ أحمد بلقطتين: «مكان الفلتر خلّه جنب كلمة ليست») */}
       <View style={{ flexDirection: "row", alignItems: "stretch", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingHorizontal: PAGE_PAD }}>
-        {tabsOrder.map((k) => {
+        {tabsOrder.map((k, i) => {
           const on = k === lit;
           return (
-            <Pressable key={k} onPress={() => goTab(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: "center", paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}>
+            <Pressable key={k} onPress={() => goTab(k)} onLayout={tabTrack.onTabLayout(i)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: "center", paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: on && !tabTrack.ready ? tokens.accent : "transparent" }}>
               <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{tabLabel(k)}</Text>
             </Pressable>
           );
@@ -551,6 +554,7 @@ export function DiscoverScreen() {
         >
           <Icon name="sliders" size={controlSize.filterIcon} color={browseActive(browse) ? tokens.onAccent : tokens.fg} />
         </Pressable>
+        {tabTrack.underline(tokens.accent)}
       </View>
       {/* تحت شريط التبويبات وفوق أوّل صفّ (موضعُ تلميح المكتبة) — داخل الرأس، فارتفاعُه يُقاس والألواحُ تُحشى به */}
       {hintTurn ? (
@@ -571,6 +575,7 @@ export function DiscoverScreen() {
         tab={tab}
         onTab={goTab}
         onAim={setAim}
+        progress={tabTrack.progress}
         perfScreen="discover"
         /* 🆕 D-1540 — التبويبُ الذي زرتَه يبقى مركّباً: التنقّلُ السريع لا يعيد بناءَه (انظر `keepVisited`) */
         keepVisited

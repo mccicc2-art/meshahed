@@ -11,7 +11,7 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { Sheet } from "../library/Sheet";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Avatar } from "../community/CommunityCards";
 import { errorText } from "../community/communityActs";
 import { SYSTEM_FONT_CAP } from "../fontScale";
@@ -189,8 +189,10 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
               >
                 <Avatar uri={p?.hide_name ? null : p?.avatar_url ?? null} size={40} />
                 <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <NameRow name={mine ? t.grpYou : displayNameOf(p, t.anonymousUser)}>
                   <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{mine ? t.grpYou : displayNameOf(p, t.anonymousUser)}</Text>
                   {p && !p.hide_name ? <IdentityBadges flags={identityFlags(p)} nameSize={14} /> : null}
+                  </NameRow>
                 </View>
                 {/* 🆕 D-1453 — «المؤسس» · «مؤسس شريك» · «مشرف» */}
                 {rankIn(m.id) !== "member" ? (

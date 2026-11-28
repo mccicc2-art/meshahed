@@ -5,7 +5,7 @@ import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { GifImage } from "./GifPicker";
 import { num } from "@/core/i18n";
 import { timeAgoShort } from "@/core/when";
@@ -164,8 +164,10 @@ export const ReplyItem = memo(function ReplyItem({
           </View>
         </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}>
+          <NameRow name={name}>
           <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
           {p.hide_name ? null : <IdentityBadges flags={identityFlags(p)} nameSize={14} />}
+          </NameRow>
         </View>
         <Text size={12} muted>· {timeAgoShort(row.created_at, t)}</Text>
         {!pending && signedIn && !review ? (

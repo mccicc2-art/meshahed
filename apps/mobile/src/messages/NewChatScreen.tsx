@@ -12,7 +12,7 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Avatar } from "../community/CommunityCards";
 import { errorText } from "../community/communityActs";
 import { SYSTEM_FONT_CAP } from "../fontScale";
@@ -308,8 +308,10 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
               <Avatar uri={p.hide_name ? null : p.avatar_url} size={44} />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <NameRow name={nameOf(p)}>
                   <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{nameOf(p)}</Text>
                   {p.hide_name ? null : <IdentityBadges flags={identityFlags(p)} nameSize={14} />}
+                  </NameRow>
                 </View>
                 {picking ? null : <Text size={12} muted numberOfLines={1}>{withChat.has(p.id) ? t.grpHasChat : t.grpStartChat}</Text>}
               </View>

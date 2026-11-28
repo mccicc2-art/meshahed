@@ -16,7 +16,7 @@ import { num } from "@/core/i18n";
 import { posterFor } from "../poster";
 import type { TitleCommunityPayload } from "../contracts";
 import { SYSTEM_FONT_CAP } from "../fontScale";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { PERSONA_READ_IN, personaLang, personaOf } from "@/core/personas";
 import { avatarSource } from "../avatarSource";
 import { formatDateShort } from "@/core/when";
@@ -266,8 +266,10 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <NameRow name={r.name}>
             <Text size={13} weight="700" style={{ flexShrink: 1 }} numberOfLines={1}>{r.name}</Text>
             {badged ? <IdentityBadges flags={flags} nameSize={13} /> : null}
+            </NameRow>
           </View>
           {persona && r.persona?.scope ? (
             <Text size={11} muted numberOfLines={1}>{r.persona.scope}</Text>

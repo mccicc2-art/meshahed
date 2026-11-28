@@ -8,7 +8,7 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Avatar } from "../community/CommunityCards";
 import { TitlePicker } from "../search/TitlePickerSheet";
 import { FriendPicker, NoteField } from "./FriendPicker";
@@ -88,8 +88,10 @@ export function StartConversationSheet({
         {/* الطرفُ ثابتٌ فوق البحث — يُذكّر بمن نبدأ معه، بشارته (D-773ب) */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Avatar uri={person.hide_name ? null : person.avatar_url} size={30} />
+          <NameRow name={name} gap={10}>
           <Text size={14} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
           {person.hide_name ? null : <IdentityBadges flags={identityFlags(person)} nameSize={14} />}
+          </NameRow>
         </View>
 
         {picked ? (

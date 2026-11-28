@@ -17,6 +17,7 @@ import { Icon, type IconName } from "../icons";
 import { controlSize, radius } from "../theme";
 import { HeaderEdges } from "../HeaderEnd";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
+import { useTabTrack } from "../TabUnderline";
 import { ChromeTop, useChromeHide } from "../ChromeHide";
 import { navHeight } from "../BottomNav";
 import { DockLink } from "../navDock";
@@ -161,6 +162,8 @@ export function CommunityScreen() {
   /* D-1541 — وجهةٌ أحدثُ لا يمسحها سحبٌ أقدمُ استقرّ بعدها (`useTabAim`) */
   const [aim, setAim] = useTabAim<Tab>(tab);
   const lit = aim ?? tab;
+  /* 🆕 T628 — خطُّ التبويب يمشي مع اللوح كمنصّة X (`useTabTrack`) */
+  const tabTrack = useTabTrack(order.length, order.indexOf(tab));
   const [all, setAllState] = useState<BoardSection | null>(memory.all);
   const setAll = useCallback((s: BoardSection | null) => {
     memory.all = s;
@@ -358,7 +361,7 @@ export function CommunityScreen() {
         {/* 🆕 D-1237 — زرُّ الأدوات في طرف شريط التبويبات كما في «المكتبة» و«اكتشف» (D-1009) لا في الرأس (طلبُ أحمد
             بلقطتين، ٣ أكتوبر): ثلاثةُ جذورٍ بمكانين للزرّ نفسِه عيبٌ (القاعدة ٣). الهندسةُ هندسةُ المكتبة حرفاً. */}
         <View style={{ flexDirection: "row", alignItems: "stretch", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingHorizontal: PAGE_PAD }}>
-          {order.map((k) => {
+          {order.map((k, i) => {
             const on = k === lit;
             /* T620 — التبويبُ المفتوحُ (النشاط · نقاش) يفتح قائمتَه بضغطةٍ ثانية؛ غيرُ المفتوح ينتقل إليه كما كان */
             const menu = on && !!d?.prefs && ((k === "activity" && layout.bar_hidden) || k === "talk");
@@ -369,9 +372,10 @@ export function CommunityScreen() {
                   tabDoors.current[k] = n;
                 }}
                 onPress={() => (menu ? measureAnchor(tabDoors.current[k] ?? null, (anchor) => setTabMenu({ k, anchor })) : goTab(k))}
+                onLayout={tabTrack.onTabLayout(i)}
                 accessibilityRole="tab"
                 accessibilityState={menu ? { selected: on, expanded: tabMenu?.k === k } : { selected: on }}
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: on && !tabTrack.ready ? tokens.accent : "transparent" }}
               >
                 <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{barLabel(k)}</Text>
                 {menu ? <Icon name="chevron-down-bold" size={12} color={tokens.accent} /> : null}
@@ -394,6 +398,7 @@ export function CommunityScreen() {
             /* مكانُ الزرّ محجوزٌ قبل وصول التفضيلات: التبويباتُ لا تقفز حين يظهر */
             <View style={{ width: controlSize.filterBtn, marginStart: 8 }} />
           )}
+          {tabTrack.underline(tokens.accent)}
         </View>
       </ChromeTop>
 
@@ -414,6 +419,7 @@ export function CommunityScreen() {
           tab={tab}
           onTab={goTab}
           onAim={setAim}
+          progress={tabTrack.progress}
           perfScreen="community"
           /* 🆕 D-1598 — **ما زرتَه يبقى مركَّباً** (تسجيلُ أحمد ٣٠ أكتوبر: «ثقلٌ من النقاش إلى النشاط … ما يجي إلّا إذا مرّيت الأعضاء»).
              حدُّ الألواح الثلاثة (K2) كان ينزع «النشاط» حين تقف على «الأعضاء» (بعيدٌ بلوحين) — فالعودةُ إليه تبنيه من الصفر تحت الإصبع:

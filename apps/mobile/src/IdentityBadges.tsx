@@ -1,10 +1,11 @@
 import React from "react";
-import { Platform, Pressable, View } from "react-native";
+import { I18nManager, Platform, Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useApp } from "./state";
 import { haptic } from "./haptics";
 import { Text } from "./ui";
+import { nameIsRtl } from "./nameDir";
 import { hasGoldBadge, isAiPersona, isFounder, isPartner, isPlus, isVerified, type PlanBearer } from "@/core/plan";
 
 /**
@@ -199,4 +200,15 @@ export function GoldButton({ label, onPress, width, a11yRole = "button" }: { lab
       <Text size={10} weight="800" color={ink} numberOfLines={1} style={{ lineHeight: 13 }}>{label}</Text>
     </Pressable>
   );
+}
+
+/**
+ * 🆕 T627 — **الاسمُ وشارتُه بجهة الاسم** (أحمد ٢٩ نوفمبر «أ»: في كلّ مكان): الشارةُ بعد الاسم في جهة كتابته — يمينَ الاسم الإنجليزيّ
+ * ويسارَ العربيّ، أيّاً كانت لغةُ الجهاز. يلفّ الاسمَ والشارةَ وحدهما (لا الوقتَ ولا النقاط في الصفّ نفسِه): صفٌّ بعرض محتواه يُقلب
+ * (`row-reverse`) حين تخالف جهةُ الاسم جهةَ الواجهة، فلا يتحرّك مكانُه في صفّه — يتبدّل ترتيبُ الاثنين فقط.
+ */
+export function NameRow({ name, gap = 4, children }: { name: string | null | undefined; gap?: number; children: React.ReactNode }) {
+  const flip = nameIsRtl(name) !== I18nManager.isRTL;
+  /* `box-none`: سحبةٌ تبدأ على الاسم تصل إلى ما تحته، والشارةُ وحدَها تلتقط ضغطتَها (مراجعةُ أندرويد) */
+  return <View pointerEvents="box-none" style={{ flexDirection: flip ? "row-reverse" : "row", alignItems: "center", gap, flexShrink: 1, minWidth: 0 }}>{children}</View>;
 }

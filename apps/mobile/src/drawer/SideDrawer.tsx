@@ -13,7 +13,7 @@ import { Icon, type IconName } from "../icons";
 import { haptic } from "../haptics";
 import { touchState, touchTarget } from "../touchTargets";
 import { Chevron } from "../settings/ui";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { useAppearanceActs } from "../settings/appearanceActs";
 import { HOME_KEY, fetchHome } from "../home/useHome";
 import { openProfile } from "../member/open";
@@ -309,8 +309,10 @@ function SideDrawer({
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   {/* T335 — شارةُ الرئيسيّة نفسُها بجانب الاسم (`IdentityBadges` · ٢٠ كرأس الرئيسيّة): GOLD يغلب PARTNER وPLUS، والتوثيقُ لا يُرسم هنا كالرئيسيّة */}
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <NameRow name={name} gap={8}>
                     <Text size={20} weight="800" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
                     <IdentityBadges flags={{ ...identityFlags(h ?? me), gold, verified: false }} nameSize={20} />
+                    </NameRow>
                   </View>
                   {/* 🔴 D-1572 — **المعرّفُ تحت الاسم في جهته** (لقطةُ أحمد ٢٩ أكتوبر، آيفون: «@ahmed» في أقصى اليسار بعيداً عن الاسم): كان
                       `textAlign: "right"` في العربيّة، وiOS يقلب يمين/يسار مع اتّجاه التطبيق فيرميه للطرف الآخر. الآن يأخذ عرضَ نصّه

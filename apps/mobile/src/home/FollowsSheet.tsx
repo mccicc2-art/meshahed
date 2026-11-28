@@ -9,7 +9,7 @@ import { radius } from "../theme";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { Segmented } from "../library/ToolsSheet";
 import { StatusPill } from "../settings/ui";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Icon } from "../icons";
 import { Sheet } from "../library/Sheet";
 import { haptic } from "../haptics";
@@ -136,8 +136,10 @@ export function FollowsSheet({
           <View style={{ flex: 1, minWidth: 0 }}>
             {/* 🆕 T625 — شارةُ الحساب بجانب الاسم (GOLD · PLUS · الموثَّق…) — المكوّنُ الواحد نفسُه في كلِّ سطح */}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <NameRow name={label}>
               <Text size={14} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{label}</Text>
               {p.hide_name ? null : <IdentityBadges flags={identityFlags(p)} nameSize={14} />}
+              </NameRow>
             </View>
             {p.username && !p.hide_name ? <Text size={12} muted numberOfLines={1}>@{p.username}</Text> : null}
           </View>

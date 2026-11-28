@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { Animated, BackHandler, FlatList, I18nManager, Linking, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
+import { useTabTrack } from "../TabUnderline";
+import { nameIsRtl } from "../nameDir";
 import { Image } from "expo-image";
 import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from "expo-router";
 import { openStats } from "../statsDoor";
@@ -14,13 +16,13 @@ import { afterPaint, mark } from "../perfMarks";
 import { useApp } from "../state";
 import { BackChevron, Button, Text, Toast, toastReducer } from "../ui";
 import { Icon, iconOr } from "../icons";
-import { controlSize, radius } from "../theme";
+import { radius } from "../theme";
 import { CONFIG } from "../config";
 import { haptic } from "../haptics";
 import { shell, type NativeRoot } from "../shell";
 import { stackAboveRoots } from "../nativeStack";
 import { usePullRefresh } from "../pullRefresh";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { CoverArt, HomeCover, StatsCard, VEIL, type StatCell } from "../home/HomeHeader";
 import { FollowsSheet } from "../home/FollowsSheet";
 import { PosterCard, type CardItem } from "../library/PosterCard";
@@ -37,7 +39,6 @@ import { displayNameOf } from "@/core/people";
 import { COVER_RATIO } from "@/core/coverRatio";
 import { compactNum, num } from "@/core/i18n";
 import { countNoun } from "@/core/countNoun";
-import { StatusPill } from "../settings/ui";
 import { PROFILE_SECTIONS, profileSectionMeta, profileTabMeta, sectionKeyOf } from "@/core/profilePrefs";
 import { profileUrl } from "@/core/media";
 import { browseGenreName, groupByGenre } from "@/core/browse";
@@ -99,15 +100,9 @@ const AV_DROP_BARE = 8;
 const VEIL_FADE = 48;
 /** انزياحُ مركز الصورة لتصغر من ركنها: نصفُ ما نقص من قطرها */
 const AV_SHIFT = (AV_MAX - AV_MIN) / 2;
-/** 🆕 T502 — سطرُ الأعداد: ارتفاعٌ ثابتٌ (نصٌّ ١٤ ورقاقة «يتابعك» بارتفاعه — `StatusPill size="sm"`).
- *  🆕 T510 — **نزل تحت الصورة بعرض الصفحة** (أحمد ٢٢ نوفمبر بالمسطرة على لقطتين، «ترتيب ب»): كان سطراً ثالثاً في عمود الاسم
- *  فتزاحم الرقاقةُ الدائرتين وتتداخل معهما. الآن يبدأ من حافّة الصورة وتنتهي الرقاقةُ على حافّة الدائرتين؛ ومع الطيّ يتلاشى
- *  ويطوي الرأسُ مكانَه (`COUNTS_BLOCK` في `shrink`) فتلتصق النبذةُ بالصورة الصغيرة كما كانت */
-const COUNTS_H = 22;
-/* 🆕 T625 — السطرُ رجع إلى عمود الاسم تحت المعرّف (أحمد: «مثل المتصفّح»): فجوةٌ ٤ لا ١٠، والعمودُ كلُّه (٢٨ + ٢ + ٢٢ + ٤ + ٢٢ = ٧٨)
-   أقصرُ من الصورة (٨٤) فلا يطول الصفّ. ولا يطوي الرأسُ مكانَه بعد اليوم: يتلاشى في عموده، والاسمُ ينزل نصفَه في الطيّ */
-const COUNTS_GAP = 4;
-const COUNTS_LINE = COUNTS_GAP + COUNTS_H;
+/** 🆕 T627 — بُعدُ الأيقونتين و«يتابعك» عن حافّة الصورة، مقيساً إلى الرسم لا إلى خانة اللمس (أحمد ٢٩ نوفمبر: «بعّدها شوي عن الصورة،
+ *  قريبة مرّة») — ٢٠ كما في التصميم المعتمد */
+const SIDE_GAP = 20;
 /** نسبةُ الطيّ التي يغيب عندها سطرُ الأعداد */
 const COUNTS_FADE = 0.3;
 /**
@@ -487,8 +482,6 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
 
   const posterW = usePosterSizes(d?.viewer.density ?? "comfortable").posterW; /* D-1379 — مصدرُ الرئيسيّة نفسُه */
   const name = d ? displayNameOf(d.person, t.anonymousUser) : "";
-  /* 🆕 T625 — سطرُ الهويّة تحت النبذة حين يكون فيه شيء (`FactsLine`) */
-  const facts = !!d && !d.locked && ((d.weekly_ranks?.length ?? 0) > 0 || !!d.person.x || !!d.person.joined_at);
 
   const stats: StatCell[] = useMemo(() => {
     if (!d || !d.display.stats || d.locked) return [];
@@ -575,9 +568,9 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   const coverArtH = Math.max(HEADER_H + 1, coverBox - insets.top);
   const coverFadeFrom = Math.max(HEADER_H, coverArtH - COVER_FADE);
   /** ما يطويه الرأسُ العلويُّ من طوله: الفراغُ فوق الصورة + فرقُ قطرها */
-  /* 🆕 T625 — وسطرُ الهويّة تحت النبذة يطويه الرأسُ ويتلاشى كسطر الأعداد: الرأسُ المطويُّ صورةٌ واسمٌ ونبذة لا أطول (مراجعةُ أندرويد) */
-  const [factsH, setFactsH] = useState(0);
-  const shrink = drop + (AV_MAX - AV_MIN) + (facts ? factsH : 0);
+  /* 🆕 T627 — وما تحت الاسم (الأعدادُ والنبذة) يطويه الرأسُ ويتلاشى: الرأسُ المطويُّ صورةٌ صغيرةٌ واسمٌ تحتها (التصميمُ المعتمد في q78) */
+  const [belowH, setBelowH] = useState(0);
+  const shrink = drop + (AV_MAX - AV_MIN) + belowH;
   const topMin = topH > 0 ? Math.max(0, topH - shrink) : 0;
   const maxC = Math.max(0, headH - barH - topMin);
   /* الطيُّ = موضعُ اللوح النشط مقصوصاً — بلا سالبٍ (السحبُ للتحديث) ولا أبعدَ من الالتصاق */
@@ -594,29 +587,31 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       veil: at(1),
       /* نسخةُ الغلاف داخل الحجاب تبقى في موضع الغلاف الحقيقيّ من الشاشة مهما تحرّك الحجاب — فلا ظلَّ مزدوج */
       coverY: at(drop),
-      avX: at(AV_SHIFT * side),
       avY: at(-AV_SHIFT),
       avScale: at(AV_MIN / AV_MAX, 1),
-      nameX: at((AV_MAX - AV_MIN) * side),
-      /* D-1607 — مركزُ الاسم على مركز الصورة: يصعد بقدر ما يصعد مركزُها وهي تصغر من ركنها.
-         🆕 T625 — ويعود نصفَ سطر الأعداد: السطرُ في العمود يتلاشى ويبقى مكانُه، فالاسمُ والمعرّفُ وحدهما يتوسّطان الصورةَ الصغيرة */
-      nameY: at(-AV_SHIFT + COUNTS_LINE / 2),
-      /* النبذةُ وسطرُ الهويّة تحتها يصعدان بقدر ما نقص من الصورة */
-      bioY: at(-(AV_MAX - AV_MIN)),
+      /* 🆕 T627 — الطرفان يقتربان من الصورة بقدر ما نقص من نصف قطرها، فيبقى البُعدُ بينهما وبينها كما هو */
+      startX: at(-AV_SHIFT * side),
+      endX: at(AV_SHIFT * side),
+      /* الاسمُ وما تحته يصعدون بقدر ما نقص من الصورة (حافّتُها العليا ثابتة) */
+      nameY: at(-(AV_MAX - AV_MIN)),
     };
   }, [collapse, shrink, drop]);
   /* 🆕 T502 — سطرُ الأعداد يتلاشى مع أوّل الطيّ، ولا يلتقط لمساً بعده.
      🆕 T510 — في ٠٫٣ من الطيّ لا نصفه: النبذةُ تصعد إلى مكانه أسرعَ منه، فيغيب قبل أن تبلغه */
+  /* 🆕 T627 — **ويغيب قبل أن يبلغه شريطُ التبويبات** (مراجعةُ الآيفون): بلا بطاقة أرقامٍ يبدأ الشريطُ تحت النبذة مباشرةً ويقترب منها
+     بنسبة `belowH ÷ shrink` من الطيّ — فالتلاشي ينتهي حين يصلها لا في ٠٫٣ من الطيّ (والنبذةُ لا تُرسم فوق أسماء التبويبات) */
+  const gapAbove = Math.max(0, headH - topH - barH);
+  const countsEnd = Math.max(1, Math.min(shrink * COUNTS_FADE, belowH > 0 ? (gapAbove * shrink) / belowH : shrink * COUNTS_FADE));
   const countsFade = useMemo(
-    () => collapse.interpolate({ inputRange: [0, Math.max(1, shrink * COUNTS_FADE)], outputRange: [1, 0], extrapolate: "clamp" }),
-    [collapse, shrink],
+    () => collapse.interpolate({ inputRange: [0, countsEnd], outputRange: [1, 0], extrapolate: "clamp" }),
+    [collapse, countsEnd],
   );
-  const shrinkRef = useRef(shrink);
-  shrinkRef.current = shrink;
+  const countsEndRef = useRef(countsEnd);
+  countsEndRef.current = countsEnd;
   const [countsLive, setCountsLive] = useState(true);
   const countsLiveRef = useRef(true);
   const syncCountsLive = useCallback((c: number) => {
-    const live = c < shrinkRef.current * COUNTS_FADE;
+    const live = c < countsEndRef.current;
     if (live === countsLiveRef.current) return;
     countsLiveRef.current = live;
     setCountsLive(live);
@@ -639,6 +634,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   maxCRef.current = maxC;
   /* D-1541 — وجهةٌ أحدثُ لا يمسحها سحبٌ أقدمُ استقرّ بعدها (`useTabAim`) — كانت `pick` تمسحها مع كلِّ قلب */
   const [aim, setAim] = useTabAim<ProfileTabKey>(active);
+  /* 🆕 T628 — خطُّ التبويب يمشي مع اللوح (كمنصّة X — انظر `useTabTrack`) */
+  const tabTrack = useTabTrack(shown.length, active ? shown.indexOf(active) : -1);
   const activeRef = useRef<ProfileTabKey | null>(active);
   activeRef.current = active;
   const panes = useRef(new Map<ProfileTabKey, { ref: ScrollViewInstance | null; y: number }>()).current;
@@ -786,23 +783,19 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
           </View>
         ) : (
           <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: AV_DROP_BARE, gap: 12 }}>
-            {/* D-1427 — الهيكلُ بمقاس الرأس الجديد: الصورةُ ٨٤ نازلةً والاسمُ على نصفها السفليّ */}
-            <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-end" }}>
+            {/* 🆕 T627 — الهيكلُ بشكل الرأس المعتمد: الصورةُ ٨٤ في المنتصف، والاسمُ والأعدادُ تحتها في المنتصف */}
+            <View style={{ alignItems: "center", gap: 8 }}>
               <View style={{ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, backgroundColor: tokens.surface2 }} />
-              <View style={{ flex: 1, gap: 8 }}>
-                <View style={{ height: 20, width: "55%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
-                <View style={{ height: 12, width: "35%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
-              </View>
+              <View style={{ height: 20, width: "45%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
+              <View style={{ height: 14, width: "40%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
             </View>
-            {/* 🆕 T510 — سطرُ الأعداد صار تحت الصورة، فله مكانُه في الهيكل أيضاً */}
-            <View style={{ height: 14, width: "45%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
             <View style={{ height: 60, borderRadius: 16, backgroundColor: tokens.surface2 }} />
           </View>
         )
       ) : (
         <View style={{ flex: 1, overflow: "hidden" }}>
           {headH > 0 && !d.locked && shown.length > 0 && active ? (
-            <TabSlide order={shown} tab={active} onTab={pick} onAim={aimTo} onArm={syncPane} perfScreen="profile" warmAll render={(k) => renderPane(k)} />
+            <TabSlide order={shown} tab={active} onTab={pick} onAim={aimTo} onArm={syncPane} perfScreen="profile" warmAll progress={tabTrack.progress} render={(k) => renderPane(k)} />
           ) : headH > 0 ? (
             <ScrollView refreshControl={refresh} contentContainerStyle={{ paddingTop: headH, paddingBottom: insets.bottom + 40 }}>
               {!d.locked && shown.length === 0 ? (
@@ -842,16 +835,45 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                   </>
                 ) : null}
               </Animated.View>
-              {/* 🆕 D-1607 — الاسمُ وما معه وزرُّ التعديل يتوسّطون ارتفاعَ الصورة (كانوا على نصفها السفليّ — `flex-end`) */}
-              <View pointerEvents="box-none" style={{ paddingHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center", gap: 12 }}>
-                {/* 🆕 N3 — صورةُ ملفّي بابُ تعديله (D-571) — «تعديل الملفّ» أصليّة (D-1106)؛ ولزائري لا رابط.
-                    D-1427 — تصغر من ركنها الأعلى عند البداية: المركزُ يُزاح بنصف ما نقص ثمّ تُصغَّر حوله */}
+              {/* 🆕 T627 — **رأسُ «ج»: الصورةُ في الوسط** (أحمد ٢٨–٢٩ نوفمبر، الاستوديو q78 بستّ جولات ثمّ «اعتمد — والقاعدةُ في كلّ مكان»).
+                  ثلاثُ خاناتٍ في صفٍّ واحد: [البداية] [الصورة] [النهاية] — الطرفان متساويان (`flex: 1`) فتبقى الصورةُ في المنتصف مهما طال
+                  ما فيهما. في البداية (يمينُ العربيّة) أيقونتا الرسالة والمتابعة بلا دوائر، مقابلَ منتصف الصورة وبعيدتين عنها قليلاً (`SIDE_GAP`)؛
+                  وفي ملفّي «تعديل الملفّ» على حافّة الصفحة بعيداً عن الصورة. وفي النهاية «يتابعك» كلمةً باهتةً بلا إطار. ذهب المعرّفُ (@)
+                  وسطرُ الحقائق (الكأس · X · الانضمام) وإطاراتُ الأزرار — بيد صاحبها. كلُّه بالبداية والنهاية، فينعكس في الإنجليزيّة */}
+              <View pointerEvents="box-none" style={{ paddingHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center" }}>
                 <Animated.View
                   pointerEvents="box-none"
                   style={{
-                    transform: [{ translateX: fold.avX }, { translateY: fold.avY }, { scale: fold.avScale }],
+                    flex: 1,
+                    minWidth: 0,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: d.viewer.is_me ? "flex-start" : "flex-end",
+                    /* خانةُ الأيقونة أعرضُ من رسمها (`BARE_W`): يُطرح نصفُ الفرق كي يبقى البُعدُ المرئيُّ ٢٠ */
+                    paddingEnd: d.viewer.is_me ? 0 : Math.max(0, SIDE_GAP - (BARE_W - 20) / 2),
+                    /* الطيُّ: يبقى مقابلَ منتصف الصورة وهي تصغر من أعلاها، ويقترب منها بقدر ما نقص من نصف قطرها (زرُّ التعديل على الحافّة لا يقترب) */
+                    transform: [{ translateX: d.viewer.is_me ? 0 : fold.startX }, { translateY: fold.avY }],
                   }}
                 >
+                  {d.viewer.is_me ? (
+                    <EditLink label={t.setEditProfile} onPress={() => router.push("/settings/profile")} />
+                  ) : !d.viewer.signed_in || d.person.system || d.relation.blocked_by_me || d.relation.blocked_me ? null : (
+                    /* 🆕 D-1380 → T627 — الرسالةُ ثمّ المتابعة، بلا دوائر: المتابعةُ صفراءُ قبلها وبيضاءُ بصحٍّ بعدها، وإلغاؤها يُسأل عنه */
+                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                      <BareBtn icon="chat" label={t.msgOpenAria(name)} dim={d.viewer.can_message === false} locked={d.viewer.can_message === false} onPress={message} />
+                      <BareBtn
+                        icon={d.relation.following ? "person-check" : d.relation.requested ? "clock" : "person-plus"}
+                        label={d.relation.following ? t.unfollowAria(name) : d.relation.requested ? t.followRequested : t.followAria(name)}
+                        accent={!d.relation.following && !d.relation.requested}
+                        busy={follow.isPending}
+                        onPress={() => (d.relation.following ? setMenu("unfollow") : follow.mutate(!d.relation.requested))}
+                      />
+                    </View>
+                  )}
+                </Animated.View>
+                {/* 🆕 N3 — صورةُ ملفّي بابُ تعديله (D-571)؛ ولزائري لا رابط.
+                    T627 — تصغر من حافّتها العليا وهي في المنتصف: المركزُ يصعد بنصف ما نقص ثمّ تُصغَّر حوله (لا انزياحَ جانبيّ بعد اليوم) */}
+                <Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: fold.avY }, { scale: fold.avScale }] }}>
                   <Pressable
                     /* لزائري الصورةُ صورة: لا تحبس اللمس فيصل التمريرُ من فوقها إلى اللوح (كما كانت) */
                     pointerEvents={d.viewer.is_me ? "auto" : "none"}
@@ -868,103 +890,53 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                     )}
                   </Pressable>
                 </Animated.View>
-                {/* D-1427 — الاسمُ وما بجانبه على النصف السفليّ من الصورة، أي على خلفيّة الصفحة تحت ذوبان الغلاف: لونُ الصفحة لا أبيضُ
-                    الغلاف (الأبيضُ كان يضيع في «النهاري»). ومع الطيّ يقترب من الصورة الصغيرة ويتوسّطها */}
                 <Animated.View
-                  pointerEvents="box-none"
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    transform: [{ translateX: fold.nameX }, { translateY: fold.nameY }],
-                  }}
+                  pointerEvents="none"
+                  style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", paddingStart: SIDE_GAP, transform: [{ translateX: fold.endX }, { translateY: fold.avY }] }}
                 >
-                <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0 }}>
-                    {/* 🆕 T510 — الصفُّ يمرّر اللمسَ إلى شارة GOLD وحدها (تفتح لوحةَ الداعمين)؛ والاسمُ لا يحبسه فيصل التمريرُ من فوقه */}
-                    <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                      {/* 🆕 D-1381 — **الاسمُ الطويلُ يصغر ليظهر كاملاً** (أحمد ١٢ أكتوبر، «ج» من ثلاث صورٍ على ملفّ «Abdulrhman Aldossari»):
-                          كان يُقصّ «Abdulrhman Ald…» قبل الشارة. يصغر حتى ٠٫٦٥ من ٢٠ (≈١٣) في سطرٍ واحدٍ مع الشارة، والاسمُ القصيرُ باقٍ ٢٠؛
-                          وما زاد بعد ذلك يُقصّ في آخره.
-                          🆕 T510 — **والسطرُ ٢٨ لا ٢٤** (أحمد ٢٢ نوفمبر: «في اسم مقصوص منه»): ٢٤ أقصرُ من قامة Poppins الطبيعيّة
-                          (١٫٤ من الخطّ)، فالحروفُ ذواتُ العلامات فوقها وتحتها وخطوطُ الأسماء الزخرفيّة تُقصّ من أعلاها وأسفلها */}
-                      <View pointerEvents="none" style={{ flexShrink: 1, minWidth: 0 }}>
-                        <Text size={20} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={{ lineHeight: 28 }}>{name}</Text>
-                      </View>
-                      {d.person.hide_name ? null : (
-                        <View pointerEvents={identityFlags(d.person).gold ? "box-none" : "none"} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                          <IdentityBadges flags={identityFlags(d.person)} nameSize={20} onGold={openSupporters} />
-                        </View>
-                      )}
-                    </View>
-                    {/* 🆕 T510 — المعرّفُ ١٣ لا ١٢ (أحمد ٢٢ نوفمبر: «كبّر اسم اليوزر درجة»، ثمّ «ب» من ١٢ · ١٣ · ١٤) */}
-                    {/* 🆕 T625 — «يتابعك» بجانب المعرّف (كمنصّة X): سطرُ الأعداد تحته لا يتّسع لها بالإنجليزيّة وخطٍّ مكبَّر (مراجعةُ أندرويد) */}
-                    {(d.person.username && !d.person.hide_name) || (!d.viewer.is_me && d.relation.follows_me) ? (
-                      <View pointerEvents="none" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2, height: 22 }}>
-                        {/* المعرّفُ لا يقلّ عن ٧٢ قبل أن تُقصّ الرقاقة: عمودُ ملفِّ غيرك ١٤٨ على ٣٦٠ (مراجعة) */}
-                        {d.person.username && !d.person.hide_name ? <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1, minWidth: 72 }}>@{d.person.username}</Text> : null}
-                        {!d.viewer.is_me && d.relation.follows_me ? (
-                          <View style={{ flexShrink: 1, minWidth: 0 }}>
-                            <StatusPill size="sm" label={t.followsYouTag} color={tokens.muted} />
-                          </View>
-                        ) : null}
-                      </View>
-                    ) : null}
-                  </View>
-                  {/* 🆕 D-1427 — «تعديل الملفّ» في ملفّي (أحمد: «ضيف عدل البروفايل بس صغّرها شوي»): زرُّ المصنع الواحد بمقاسه الصغير */}
-                  {d.viewer.is_me ? <Button size="sm" variant="ghost" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} style={{ minHeight: 30 }} /> : null}
-              {/* 🆕 D-1380 — **دائرتان على خطّ الصورة والاسم** (أحمد ١٢ أكتوبر، من صورٍ على لقطة سعود، واختار ٣٢): الرسائلُ ثمّ المتابعة،
-                  بمقاس زرّ الفلتر (`controlSize.filterBtn`) فلا مقاسَ جديد. قبل المتابعة دائرةٌ صفراءُ بـ+ هي الدعوةُ الوحيدة في الصفّ،
-                  وبعدها إطارٌ بصحّ — وإلغاؤها يُسأل عنه (رمزٌ بلا كلمةٍ قد يُضغط ولا يُعرف أنّه يلغي). والخاصُّ المقفل دائرةٌ باهتةٌ بقفل */}
-              {d.viewer.is_me || !d.viewer.signed_in || d.person.system || d.relation.blocked_by_me || d.relation.blocked_me ? null : (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <CircleBtn
-                    icon="chat"
-                    label={t.msgOpenAria(name)}
-                    dim={d.viewer.can_message === false}
-                    locked={d.viewer.can_message === false}
-                    onArt={false}
-                    onPress={message}
-                  />
-                  <CircleBtn
-                    icon={d.relation.following ? "person-check" : d.relation.requested ? "clock" : "person-plus"}
-                    label={d.relation.following ? t.unfollowAria(name) : d.relation.requested ? t.followRequested : t.followAria(name)}
-                    filled={!d.relation.following && !d.relation.requested}
-                    onArt={false}
-                    busy={follow.isPending}
-                    onPress={() => (d.relation.following ? setMenu("unfollow") : follow.mutate(!d.relation.requested))}
-                  />
-                </View>
-              )}
-                </View>
-                {/* 🆕 T502 — **الأعدادُ بالكلمات لا بالرموز** (أحمد ٢٢ نوفمبر): الرقمُ عريضٌ والكلمةُ باهتة، والمعدودُ بقاعدة العدد (`countNoun`).
-                    🆕 T625 (أحمد ٢٨ نوفمبر بلقطتي الويب والتطبيق: «رتّب التطبيق مثل المتصفّح، وحطّ المتابعين والمتابَعين ويتابعك تحت الاسم») —
-                    ينقض «ترتيب ب» من T510: السطرُ رجع إلى عمود الاسم تحت المعرّف، **بعرض العمود والدائرتين معاً** (لا يزاحمهما كما كان قبل
-                    T510: الدائرتان في صفِّ الاسم وحده فوقه)، و«يتابعك» بعد الأعداد كالويب. يتلاشى مع الطيّ (`countsFade`) ولا يلتقط لمساً
-                    مطويّاً (`countsLive`)، ويبقى مكانُه فينزل الاسمُ نصفَ سطرٍ في الطيّ ليتوسّط الصورةَ الصغيرة (`nameY`) */}
-                <Animated.View
-                  pointerEvents={countsLive ? "box-none" : "none"}
-                  style={{ height: COUNTS_H, marginTop: COUNTS_GAP, flexDirection: "row", alignItems: "center", gap: 12, opacity: countsFade }}
-                >
-                  {/* القفلُ كالويب (`FollowCountButton.locked`): العددُ يُرى والورقةُ لا تُفتح */}
-                  <CountBtn value={d.counts.followers} label={countNoun(locale, "followers", d.counts.followers, t.followersLabel)} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("followers"); }} />
-                  <CountBtn value={d.counts.following} label={t.followingLabel} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("following"); }} />
-                </Animated.View>
-                </Animated.View>
-              </View>
-              {d.person.bio || facts ? (
-                <Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: fold.bioY }] }}>
-                  {d.person.bio ? <Text autoDir size={13} pointerEvents="none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 10, lineHeight: 19 }}>{d.person.bio}</Text> : null}
-                  {facts ? (
-                    <Animated.View
-                      pointerEvents={countsLive ? "box-none" : "none"}
-                      onLayout={(e) => setFactsH(Math.round(e.nativeEvent.layout.height))}
-                      style={{ opacity: countsFade }}
-                    >
-                      <FactsLine d={d} />
-                    </Animated.View>
+                  {/* 🆕 T627 — «يتابعك» مقابلَ الأيقونتين في الجهة الأخرى (أحمد: «خلها يسار الصورة نفس مكان المتابعة في الجهة الثانية»، ثمّ «شيل الإطار») */}
+                  {!d.viewer.is_me && d.relation.follows_me ? (
+                    <Text size={13} weight="600" color={tokens.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>{t.followsYouTag}</Text>
                   ) : null}
                 </Animated.View>
-              ) : null}
+              </View>
+              {/* الاسمُ في المنتصف تحت الصورة، ويصعد معها بقدر ما نقص منها. الشارةُ تتبع خطَّ الاسم لا لغةَ الجهاز (`NameRow`):
+                  يمينَه للاسم الإنجليزيّ ويسارَه للعربيّ (أحمد: «مو مهم لغة الجهاز، الأهم لغة الاسم») */}
+              <Animated.View pointerEvents="box-none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 8, alignItems: "center", transform: [{ translateY: fold.nameY }] }}>
+                <View pointerEvents="box-none" style={{ maxWidth: "100%" }}>
+                  <NameRow name={name} gap={4}>
+                    {/* 🆕 D-1381 — الاسمُ الطويلُ يصغر حتى ٠٫٦٥ ليظهر كاملاً مع الشارة؛ T510 — والسطرُ ٢٨ كي لا تُقصّ العلامات */}
+                    <View pointerEvents="none" style={{ flexShrink: 1, minWidth: 0 }}>
+                      <Text size={20} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={{ lineHeight: 28, textAlign: "center" }}>{name}</Text>
+                    </View>
+                    {d.person.hide_name ? null : (
+                      /* T510 — الصفُّ يمرّر اللمسَ إلى شارة GOLD وحدها (تفتح لوحةَ الداعمين) */
+                      /* ترتيبُ الشارات بينها يتبع خطَّ الاسم أيضاً كبقيّة المواضع (مراجعةُ أندرويد) */
+                      <View pointerEvents={identityFlags(d.person).gold ? "box-none" : "none"} style={{ flexDirection: nameIsRtl(name) !== I18nManager.isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
+                        <IdentityBadges flags={identityFlags(d.person)} nameSize={20} onGold={openSupporters} />
+                      </View>
+                    )}
+                  </NameRow>
+                </View>
+              </Animated.View>
+              {/* 🆕 T627 — الأعدادُ ثمّ النبذةُ في المنتصف. يصعدان مع الاسم ويتلاشيان أوّلَ الطيّ (`countsFade`) ولا يلتقطان لمساً مطويّاً،
+                  ويطوي الرأسُ ارتفاعَهما (`belowH` في `shrink`) — فالرأسُ المطويُّ صورةٌ صغيرةٌ واسمٌ تحتها كما في التصميم المعتمد */}
+              <Animated.View
+                pointerEvents={countsLive ? "box-none" : "none"}
+                /* مطويّاً لا يُقرأ ما لا يُرى (مراجعةُ الآيفون) */
+                accessibilityElementsHidden={!countsLive}
+                importantForAccessibility={countsLive ? "auto" : "no-hide-descendants"}
+                onLayout={(e) => setBelowH(Math.round(e.nativeEvent.layout.height))}
+                style={{ opacity: countsFade, transform: [{ translateY: fold.nameY }] }}
+              >
+                {/* T502 — الأعدادُ بالكلمات؛ والقفلُ كالويب (`FollowCountButton.locked`): العددُ يُرى والورقةُ لا تُفتح */}
+                <View pointerEvents="box-none" style={{ marginTop: 4, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: PAGE_PAD }}>
+                  <CountBtn value={d.counts.followers} label={countNoun(locale, "followers", d.counts.followers, t.followersLabel)} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("followers"); }} />
+                  <Text size={14} color={tokens.muted} pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no" maxFontSizeMultiplier={1.15}>·</Text>
+                  <CountBtn value={d.counts.following} label={t.followingLabel} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("following"); }} />
+                </View>
+                {d.person.bio ? <Text autoDir size={13} pointerEvents="none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 8, lineHeight: 19, textAlign: "center" }}>{d.person.bio}</Text> : null}
+              </Animated.View>
               {/* 🆕 T510 — **سطرُ «♡ داعم لوبز منذ …» حُذف** (أحمد ٢٢ نوفمبر: «سطر الداعمين الذهبي احذفه .. إذا أحد ضغط على قولد يوديه
                   لصفحة الداعمين»): نقضٌ لـD-gold-perks «٣ ب» بيد صاحبه — والبابُ إلى اللوحة صار شارةَ GOLD نفسَها (`onGold`) */}
               {/* ما تحت النبذة يبدأ بعدها بقليل: فراغٌ ثابتٌ يطويه انزياحُ النبذة نفسُه */}
@@ -1022,7 +994,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                  أقصى اليمين»): كانت متلاصقةً في البداية وفراغٌ بعدها. الآن كلُّ تبويبٍ يأخذ نصيبَه من العرض (`flexGrow`) والخطُّ تحت
                  نصيبه كلِّه — ويبقى الصفُّ قابلاً للتمرير إن ضاق العرضُ عن خمسةٍ بأعدادها (خطٌّ كبير · شاشةٌ صغيرة). */
               <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 8 }} style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider, marginTop: 14 }}>
-                {shown.map((k) => {
+                {shown.map((k, i) => {
                   const on = k === (aim ?? active);
                   const count = k === "activity" ? d.activity.length : k === "reviews" ? splitReviews(d.reviews).written.length : k === "lists" ? d.lists.public.length + d.lists.saved.length : null;
                   return (
@@ -1034,15 +1006,17 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                            والمجتمع لا يهتزّ عند الضغط — كان هذا الشريطُ وحدَه يهتزّ، فتُحسّ الضغطةُ أثقلَ من أخواتها */
                         pick(k);
                       }}
+                      onLayout={tabTrack.onTabLayout(i)}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: on }}
-                      style={{ flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 11, paddingHorizontal: 8, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}
+                      style={{ flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 11, paddingHorizontal: 8, borderBottomWidth: 2, borderBottomColor: on && !tabTrack.ready ? tokens.accent : "transparent" }}
                     >
                       <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{tabMeta[k].label}</Text>
                       {count ? <Text size={11} color={tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{num(count, locale)}</Text> : null}
                     </Pressable>
                   );
                 })}
+                {tabTrack.underline(tokens.accent)}
               </ReadingRow>
             ) : null}
             </View>
@@ -1207,26 +1181,47 @@ const ProfilePane = React.memo(function ProfilePane({
   );
 });
 
-/** 🆕 D-1380 — دائرةُ فعلٍ في صفِّ الهويّة: ٣٢ (`controlSize.filterBtn`) برمزٍ ١٤، ولمسُها ٤٤ بالهامش */
-function CircleBtn({ icon, label, onPress, filled = false, dim = false, locked = false, busy = false, onArt }: { icon: "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; filled?: boolean; dim?: boolean; locked?: boolean; busy?: boolean; onArt: boolean }) {
+/** 🆕 D-1380 → T627 — **فعلٌ في صفِّ الصورة بلا دائرة** (أحمد ٢٩ نوفمبر: «شيل الإطار من الأيقونات»): رمزٌ ٢٠ ولمسُه ٤٤ بالهامش.
+ *  المتابعةُ قبلها بلون التمييز وحدها (الدعوةُ الوحيدة في الصفّ)، والخاصُّ المقفل باهتٌ بقفلٍ صغير */
+/** خانةُ الأيقونة ٤٤×٤٤ بنفسها لا بالهامش: الآيفون لا يمدّ `hitSlop` خارجَ حدود الأب (صفٌّ ارتفاعُه ٣٠) — مراجعةُ الآيفون.
+ *  والاثنتان متلاصقتان فلا يتداخل لمسُهما، ومركزاهما على ٤٤ */
+const BARE_W = 44;
+function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false }: { icon: "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean }) {
   const { tokens } = useApp();
-  const D = controlSize.filterBtn;
-  const fg = filled ? tokens.onAccent : dim ? tokens.muted : onArt ? "#fff" : tokens.fg;
   return (
     <Pressable
       onPress={onPress}
       disabled={busy}
-      hitSlop={(44 - D) / 2}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({ width: D, height: D, borderRadius: D / 2, alignItems: "center", justifyContent: "center", backgroundColor: filled ? tokens.accent : "transparent", borderWidth: filled ? 0 : 1, borderColor: onArt ? "rgba(255,255,255,0.45)" : tokens.border, opacity: busy ? 0.6 : pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] })}
+      accessibilityState={{ busy, disabled: busy }}
+      style={({ pressed }) => ({ width: BARE_W, height: BARE_W, alignItems: "center", justifyContent: "center", opacity: busy ? 0.6 : pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}
     >
-      <Icon name={icon} size={controlSize.filterIcon} color={fg} />
+      <Icon name={icon} size={20} color={accent ? tokens.accent : dim ? tokens.muted : tokens.fg} />
       {locked ? (
-        <View style={{ position: "absolute", bottom: 4, end: 4, width: 11, height: 11, borderRadius: 6, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ position: "absolute", bottom: 8, end: 7, width: 11, height: 11, borderRadius: 6, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
           <Icon name="lock" size={8} color={tokens.muted} />
         </View>
       ) : null}
+    </Pressable>
+  );
+}
+
+/** 🆕 T627 — «تعديل الملفّ» في ملفّي: قلمٌ وكلمةٌ بلا إطار على حافّة الصفحة (أحمد: «شكلها سيء، خلّها يمين زيادة بعيد عن الصورة»).
+ *  الكلمةُ تُقصّ قبل القلم إن ضاق الطرفُ بخطٍّ مكبَّر، واسمُ الزرّ للقارئ كاملٌ دائماً */
+function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const { tokens } = useApp();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, flexShrink: 1, minWidth: 0, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name="edit" size={16} color={tokens.fg} />
+      {/* الخطُّ المكبَّرُ بالإنجليزيّة يصغّرها قليلاً قبل أن تُقصّ (مراجعةُ أندرويد: «Edit prof…» على ٣٦٠ بـ١٫٣) */}
+      <Text size={13} weight="600" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -1242,43 +1237,8 @@ function CountBtn({ value, label, locked, onPress }: { value: number; label: str
   );
 }
 
-/**
- * 🆕 T625 — **سطرُ الهويّة رجع، بوجه الويب** (أحمد ٢٨ نوفمبر بلقطة الويب: «الشريط الأخير في المتصفّح ضيفه في التطبيق بدون إطار
- * الكأس، فقط الأيقونة والرقم») — ينقض حذفَ D-1607 أدناه بكلمة صاحبه. ثلاثُ خاناتٍ كالويب وبشروطه: 🏆 عددُ مرّات أوائل الأسبوع
- * (رمزٌ ورقمٌ بلا رقاقة) · X والمعرّفُ (يفتح حسابَه؛ ورمزُ الصحّة قبله حُذف من الويب أيضاً) · 📅 «انضمّ …» لمشترك Plus (الخادمُ
- * يرسله له وحدَه). وما ليس له شيءٌ من الثلاث لا سطرَ له (١ب ليس مطلوباً: «انضمّ» وحدَه يبقى إن وُجد — ١أ)
- */
-function FactsLine({ d }: { d: ProfilePayload }) {
-  const { t, tokens, locale } = useApp();
-  const ranks = d.weekly_ranks?.length ?? 0;
-  const x = d.person.x;
-  const joined = d.person.joined_at
-    ? t.joinedOn(new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(d.person.joined_at)))
-    : null;
-  return (
-    <View pointerEvents="box-none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 10, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 6 }}>
-      {ranks > 0 ? (
-        <View pointerEvents="none" accessible accessibilityLabel={t.weeklyRanksTimes(ranks)} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Icon name="trophy" size={14} color={tokens.accent} />
-          <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(ranks, locale)}</Text>
-        </View>
-      ) : null}
-      {x ? (
-        <Pressable onPress={() => void Linking.openURL(x.url).catch(() => {})} hitSlop={8} accessibilityRole="link" accessibilityLabel={`X @${x.handle}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 5, opacity: pressed ? 0.6 : 1 })}>
-          <Text size={12} weight="700">X</Text>
-          <Text size={12} muted numberOfLines={1}>{`@${x.handle}`}</Text>
-        </Pressable>
-      ) : null}
-      {joined ? (
-        <View pointerEvents="none" style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-          <Icon name="calendar" size={13} color={tokens.muted} />
-          <Text size={12} muted>{joined}</Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
+/* 🗑️ T627 — **سطرُ الهويّة حُذف ثانيةً** (الكأسُ · X · الانضمام — أحمد ٢٩ نوفمبر في الاستوديو q78: «احذف علامة الكاس و احذف علامة اكس»،
+   ثمّ «اعتمد»). نقضٌ لـT625 بيد صاحبه؛ البياناتُ باقيةٌ في الحمولة والويبُ كما هو. */
 /* 🗑️ D-1607 — **سطرُ الحقائق حُذف** (أحمد ٣٠ أكتوبر: «الصف الي فيه الانضمام و تويتر و ٣ أسابيع في التوب احذفه بالكامل»، ثمّ «١ أ»):
    «عضو منذ» وعلامةُ X الموثَّقة والمراتبُ الأسبوعيّة وورقتُها خرجت من الملفّ في التطبيق — لا تنتقل إلى مكانٍ آخر. البياناتُ باقيةٌ في
    الحمولة (`weekly_ranks` · `person.x` · `joined_at`) والويبُ كما هو. */

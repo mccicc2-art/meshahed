@@ -9,7 +9,7 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
 import { Avatar } from "../community/CommunityCards";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { displayNameOf } from "@/core/people";
 import { LIST_MEMBERS_MAX } from "@/core/contracts/library";
@@ -110,8 +110,10 @@ export function ListInviteSheet({
                   <Avatar uri={p.hide_name ? null : p.avatar_url} size={36} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <NameRow name={displayNameOf(p, t.anonymousUser)}>
                       <Text size={14} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{displayNameOf(p, t.anonymousUser)}</Text>
                       {p.hide_name ? null : <IdentityBadges flags={identityFlags(p)} nameSize={14} />}
+                      </NameRow>
                     </View>
                     {p.username && !p.hide_name ? <Text size={12} muted numberOfLines={1}>@{p.username}</Text> : null}
                   </View>

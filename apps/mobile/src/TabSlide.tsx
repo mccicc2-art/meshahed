@@ -3,7 +3,7 @@ import { jankStart, mark, span } from "./perfMarks";
 import { Animated, Easing, I18nManager, PanResponder, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { afterInteractions } from "./afterInteractions";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import Reanimated, { cancelAnimation, Easing as REasing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Reanimated, { cancelAnimation, Easing as REasing, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { flag } from "./flags";
 import { gestureProbe, useAppAway } from "./appActive";
@@ -103,6 +103,11 @@ type Props<K extends string> = {
    * لا يُبنى، فلا جلبَ للبيانات كلِّها دفعةً. لشاشةٍ تبويباتُها قليلة (اكتشف أربعة). مسارُ K2 وحدَه.
    */
   keepVisited?: boolean;
+  /**
+   * 🆕 T628 — **موضعُ اللوح لشريط التبويبات** (`useTabTrack`): رقمُ التبويب الظاهر كسراً، يُكتب مع كلِّ إطارٍ على خيط الواجهة
+   * فيمشي الخطُّ تحت الإصبع كمنصّة X. في المسار القديم (`TabSlideJS`) يطير إلى التبويب الجديد بطيران اللوح نفسِه.
+   */
+  progress?: SharedValue<number>;
 };
 
 /**
@@ -142,13 +147,18 @@ export function TabSlide<K extends string>(props: Props<K>) {
 }
 
 /** المسارُ القائمُ منذ D-970/D-972: `PanResponder` على خيط JS — يبقى كما هو حتى تثبت K2 */
-function TabSlideJS<K extends string>({ order, tab, onTab, onAim, render, style, perfScreen }: Props<K>) {
+function TabSlideJS<K extends string>({ order, tab, onTab, onAim, render, style, perfScreen, progress }: Props<K>) {
   const { width } = useWindowDimensions();
   /* الاتّجاهُ فيزيائيٌّ لا لغويّ: «التالي» في جهة النهاية — يساراً في LTR ويميناً في RTL */
   const phys = I18nManager.isRTL ? -1 : 1;
   /** موضعُ المسار الذي يُظهر لوحَ `k` — ثابتٌ لكلِّ لوح (D-970) */
   const at = useCallback((k: K, w = width) => -Math.max(0, order.indexOf(k)) * w * phys, [order, width, phys]);
   const pos = useRef(new Animated.Value(at(tab))).current;
+  /* 🆕 T628 — المسارُ القديمُ يحرّك اللوحَ بالمحرّك الأصليّ فلا يُقرأ موضعُه إطاراً إطاراً: الخطُّ يطير إلى الجديد بمدّة اللوح */
+  const ti = order.indexOf(tab);
+  useEffect(() => {
+    if (progress && ti >= 0) progress.value = progress.value < 0 ? ti : withTiming(ti, { duration: 260 });
+  }, [progress, ti]);
   /** اللوحُ الثاني المركّب بجانب النشط (جارٌ مسلَّح أو قديمٌ يخرج) — واحدٌ لا أكثر */
   const [side, setSide] = useState<K | null>(null);
   const sideRef = useRef<K | null>(null);
@@ -382,7 +392,7 @@ function PaneBox({ veil, onLaid, style, children }: { veil: boolean; onLaid?: ()
   );
 }
 
-function TabSlideUI<K extends string>({ order, tab, onTab, onAim, onArm, render, style, perfScreen, warmAll = false, keepVisited = false }: Props<K>) {
+function TabSlideUI<K extends string>({ order, tab, onTab, onAim, onArm, render, style, perfScreen, warmAll = false, keepVisited = false, progress }: Props<K>) {
   const { width } = useWindowDimensions();
   const phys = I18nManager.isRTL ? -1 : 1;
   const at = useCallback((k: K, w = width) => -Math.max(0, order.indexOf(k)) * w * phys, [order, width, phys]);
@@ -771,6 +781,15 @@ function TabSlideUI<K extends string>({ order, tab, onTab, onAim, onArm, render,
   }, [tab, near, warmAll, order, ti]);
 
   const track = useAnimatedStyle(() => ({ transform: [{ translateX: pos.value }] }));
+  /* 🆕 T628 — موضعُ المسار رقماً لشريط التبويبات (`useTabTrack`): ‎-pos ÷ (العرض × الجهة) — ١ تحت الثاني، ١٫٥ بينه وبين الثالث */
+  useAnimatedReaction(
+    () => (w.value > 0 ? -pos.value / (w.value * ph.value) : -9),
+    (v) => {
+      /* عرضٌ لم يُعرف بعدُ (‎-9) لا يمسح موضعاً معروفاً */
+      if (progress && v > -9) progress.value = v;
+    },
+    [progress],
+  );
   /* النشطُ · الخارجُ أو المسلَّح · الجاران المجهَّزان — بترتيب المسار، وكلٌّ بمفتاحه فلا يُعاد تركيبُ لوحٍ حاضر */
   const leaving = lastTab.current !== tab ? lastTab.current : null;
   const panes: K[] = order.filter((k) => k === tab || k === side || (near.includes(k) && (warm.includes(k) || k === leaving)));

@@ -8,7 +8,7 @@ import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { StatusThread } from "../library/PosterCard";
 import { measureAnchor, type Anchor } from "../library/HoldMenu";
 import { backdropUrl } from "@/core/media";
@@ -242,10 +242,12 @@ function TalkRow({ row, doors, acts }: { row: Extract<CommunityFeedRow, { kind: 
           </Pressable>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <NameRow name={who}>
               <Pressable onPress={() => whoPath && doors.onWeb(whoPath)} disabled={!whoPath} style={{ flexShrink: 1 }}>
                 <Text size={14} weight="700" numberOfLines={1}>{who}</Text>
               </Pressable>
               {p.person.hide_name ? null : <IdentityBadges flags={identityFlags(p.person)} nameSize={14} />}
+              </NameRow>
               <Pressable onPress={open} hitSlop={6} style={{ marginStart: "auto" }}>
                 <Text size={12} muted>{timeAgoShort(p.created_at, t)}</Text>
               </Pressable>
@@ -307,10 +309,12 @@ function RatingsGroupCard({ row, doors }: { row: CommunityRatingsRow; doors: Car
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <NameRow name={who}>
             <Pressable onPress={() => whoPath && doors.onWeb(whoPath)} disabled={!whoPath} style={{ flexShrink: 1 }}>
               <Text size={14} weight="700" numberOfLines={1}>{who}</Text>
             </Pressable>
             {g.person.hide_name ? null : <IdentityBadges flags={identityFlags(g.person)} nameSize={14} />}
+            </NameRow>
             <Text size={14} numberOfLines={1} style={{ flexShrink: 0, marginStart: 2 }}>{t.feedRatedN(n)}</Text>
             <Text size={12} muted style={{ marginStart: "auto" }}>{timeAgoShort(g.updated_at, t)}</Text>
           </View>
@@ -497,10 +501,12 @@ function ReviewOrNewsCard({ row, doors, acts }: { row: Exclude<CommunityPostRow,
           </Pressable>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <NameRow name={who}>
               <Pressable onPress={() => whoPath && doors.onWeb(whoPath)} disabled={!whoPath} style={{ flexShrink: 1 }}>
                 <Text size={14} weight="700" numberOfLines={1}>{who}</Text>
               </Pressable>
               {a.person.hide_name ? null : <IdentityBadges flags={identityFlags(a.person)} nameSize={14} />}
+              </NameRow>
               <Pressable onPress={openText} hitSlop={6} style={{ marginStart: "auto" }}>
                 <Text size={12} muted>{timeAgoShort(a.updated_at, t)}</Text>
               </Pressable>
@@ -759,8 +765,10 @@ export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, 
         ) : null}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" }}>
+        <NameRow name={who} gap={3}>
         <Text size={13} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{who}</Text>
         {p.hide_name ? null : <IdentityBadges flags={identityFlags(p)} nameSize={12} />}
+        </NameRow>
       </View>
       <Text size={12} weight="700" color={mode === "rising" && !stats ? tokens.success : tokens.accent}>
         {stats ? stats.main : mode === "rising" ? t.peopleBoardDelta(p.total - p.prevTotal) : pill && p.posts <= 0 ? t.peopleBoardReviews(p.reviews) : t.peopleBoardActions(p.total)}
@@ -836,8 +844,10 @@ export function TopReviewCard({ r, doors }: { r: CommunityTopReview; doors: Card
           </Pressable>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <NameRow name={who}>
               <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{who}</Text>
               {r.hide_name ? null : <IdentityBadges flags={identityFlags(r)} nameSize={14} />}
+              </NameRow>
               <Text size={12} muted style={{ marginStart: "auto" }}>{timeAgoShort(r.createdAt, t)}</Text>
             </View>
             <Pressable onPress={() => doors.onTitle(r.mediaType, r.tmdbId)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

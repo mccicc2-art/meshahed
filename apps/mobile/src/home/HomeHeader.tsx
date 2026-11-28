@@ -8,7 +8,7 @@ import { Text } from "../ui";
 import { Icon } from "../icons";
 import { PAGE_PAD } from "./Section";
 import type { HomeHeaderPayload } from "../contracts";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { HEADER_END_INSET, HeaderIconButton } from "../HeaderEnd";
 import { controlSize } from "../theme";
 import { nextHomeView, type HomeView } from "@/core/homePrefs";
@@ -142,8 +142,10 @@ export function HomeTopBar({
           </Pressable>
           {/* `flex: 1` للحاوية لا للاسم (D-634): الشارةُ تبقى ملتصقةً بالاسم والأزرارُ تُدفع إلى الطرف */}
           <View ref={nameRef} collapsable={false} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <NameRow name={h.display_name} gap={8}>
             <Text size={22} weight="700" numberOfLines={1} style={{ flexShrink: 1, lineHeight: 28 }}>{h.display_name}</Text>
             <IdentityBadges flags={{ ...identityFlags(h), verified: false }} nameSize={PILL_NAME_SIZE} />
+            </NameRow>
           </View>
         </>
       ) : (

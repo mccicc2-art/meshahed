@@ -12,7 +12,7 @@ import { haptic } from "../haptics";
 import { TabSlide } from "../TabSlide";
 import { usePullRefresh } from "../pullRefresh";
 import { afterPaint, span } from "../perfMarks";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Avatar } from "../community/CommunityCards";
 import { FloatButton } from "../FloatButton";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
@@ -351,8 +351,10 @@ function ConvRow({ c, onPress, onLongPress }: { c: MsgConversation; onPress: () 
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <NameRow name={name}>
             <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
             {c.person && !c.person.hide_name ? <IdentityBadges flags={identityFlags(c.person)} nameSize={14} /> : null}
+            </NameRow>
           </View>
           <Text size={12} muted>{c.last_at ? listStampOf(c.last_at, t) : ""}</Text>
         </View>

@@ -25,7 +25,7 @@ import { rootsBorn } from "../bootRoot";
 import { Avatar } from "../community/CommunityCards";
 import { haptic } from "../haptics";
 import { Icon } from "../icons";
-import { IdentityBadges } from "../IdentityBadges";
+import { IdentityBadges, NameRow } from "../IdentityBadges";
 import { useImageCrop } from "../imageCrop";
 import { Chip } from "../library/Chip";
 import { mark } from "../perfMarks";
@@ -621,8 +621,10 @@ export function WelcomeScreen() {
                     <View style={{ flex: 1, minWidth: 0 }}>
                       {/* السببُ تحت الاسم يقول «لماذا هو»، والشارةُ تقول «من هو» (D-773ب) */}
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <NameRow name={who}>
                         <Text size={14} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{who}</Text>
                         <IdentityBadges flags={p} nameSize={14} />
+                        </NameRow>
                       </View>
                       {reason ? <Text size={12} muted numberOfLines={1}>{reason}</Text> : null}
                     </View>
