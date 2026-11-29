@@ -43,6 +43,12 @@ export function widgetActionOf(url: string | null): Action | null {
     const id = Number(link[2]);
     return Number.isInteger(id) && id > 0 ? { do: "title", kind: link[1].toLowerCase() === "movie" ? "movie" : "tv", id } : null;
   }
+  /* 🆕 T647 — رابطُ المشاركة القصير للعمل (`/s/t4607` · `/s/m550`) طريقُ الرابط الطويل نفسُه — انظر `+native-intent` */
+  const short = APP_SHORT_TITLE.exec(url);
+  if (short) {
+    const id = Number(short[2]);
+    return Number.isInteger(id) && id > 0 ? { do: "title", kind: short[1].toLowerCase() === "m" ? "movie" : "tv", id } : null;
+  }
   const m =/^com\.loopztv\.app:\/\/w\/([a-z]+)(?:\?(.*))?$/i.exec(url);
   if (!m) return null;
   const q = new URLSearchParams(m[2] ?? "");
@@ -89,6 +95,7 @@ export function widgetActionOf(url: string | null): Action | null {
 
 /** مسارا العمل اللذان يعلنهما `app.json` (`intentFilters`) و`src/lib/appLinks.ts` في الويب — انظر `+native-intent` */
 const APP_TITLE_LINK = /^https?:\/\/(?:www\.)?loopztv\.com\/(show|movie)\/(\d+)\/?(?:[?#].*)?$/i;
+const APP_SHORT_TITLE = /^https?:\/\/(?:www\.)?loopztv\.com\/s\/([tm])(\d{1,9})\/?(?:[?#].*)?$/i;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

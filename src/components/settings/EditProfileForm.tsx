@@ -10,6 +10,7 @@ import { fitForUpload, UPLOAD_MAX_BYTES } from "@/lib/imageFile";
 import { updateProfile } from "@/lib/actions";
 import { getDict, type Locale } from "@/core/i18n";
 import { SITE_URL } from "@/lib/site";
+import { shortPath } from "@/core/shareLink";
 import { avatarStoragePath } from "@/core/avatarPath";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
@@ -281,7 +282,8 @@ export function EditProfileForm({
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(`${SITE_URL}/u/${cleaned}`);
+      /* 🆕 T647 — رابطُ الملفّ الذي يُنسخ ويُرى هو رابطُ المشاركة القصير (`/s/ahmed`): يفتح الملفَّ نفسَه، وبطاقتُه تصل إلى واتساب الآيفون */
+      await navigator.clipboard.writeText(`${SITE_URL}${shortPath(`/u/${cleaned}`, { lang: locale })}`);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -584,7 +586,7 @@ export function EditProfileForm({
             <SettingsRow
               icon="share"
               title={t.setProfileLink}
-              subtitle={`${SITE_URL.replace(/^https?:\/\//, "")}/u/${cleaned}`}
+              subtitle={`${SITE_URL.replace(/^https?:\/\//, "")}${shortPath(`/u/${cleaned}`)}`}
               trailing={
                 <button
                   type="button"

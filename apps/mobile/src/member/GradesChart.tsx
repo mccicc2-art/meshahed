@@ -1,5 +1,8 @@
-import React from "react";
-import { Pressable, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { I18nManager, Pressable, View } from "react-native";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import { useSharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../state";
@@ -77,9 +80,12 @@ const BAR_H = 92;
 export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onRetry }: { bins: ProfileGradesPayload["bins"] | undefined; grade: number | null; onGrade: (g: number | null) => void; pending?: boolean; onPeek?: (g: number) => void; onRetry?: () => void }) {
   const { t, tokens, locale } = useApp();
   const h = gradeHistogram(bins);
-  if (!h.show && !pending) return null;
   const skeleton = !h.show;
-  const picked = grade != null ? h.bins[grade - 1] : null;
+  const scrub = useScrub(h.bins, skeleton, onGrade, onPeek);
+  if (!h.show && !pending) return null;
+  /* ما يُرسم مضاءً: العمودُ تحت الإصبع ما دام يمرّ، وإلّا المختار */
+  const shown = scrub.grade ?? grade;
+  const picked = shown != null ? h.bins[shown - 1] : null;
   const works = (n: number) => t.gradesWorks(n, num(n, locale));
   return (
     <View style={{ paddingTop: 10, paddingBottom: 6 }}>
@@ -99,18 +105,30 @@ export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onR
       </View>
       {/* الأعدادُ والمحورُ لا تكبر مع الخطّ (`maxFontSizeMultiplier` ١): قامةُ الصفّ محسوبةٌ لها، وخطٌّ مكبَّرٌ كان يدفع رقمَ أعلى
           عمودٍ إلى الرأس. والمعنى لا يضيع: كلُّ عمودٍ يُقرأ بقارئ الشاشة اسماً وعدداً */}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: BAR_H + 20 }} accessibilityElementsHidden={skeleton} importantForAccessibility={skeleton ? "no-hide-descendants" : "auto"}>
+      {/* جذرُ الإيماءات للرسم نفسِه (D-R338-11): الملفُّ لا يكون داخل جذرٍ إلّا على طريق `TabSlideUI`، وأندرويد بلا جذرٍ لا يوصل لمسة */}
+      {/* `style` صريحٌ: بلاه يأخذ الجذرُ `flex: 1` فيتمدّد في عمود الصفحة */}
+      <GestureHandlerRootView style={{ alignSelf: "stretch" }}>
+      <GestureDetector gesture={scrub.gesture}>
+      <View
+        collapsable={false}
+        onLayout={scrub.onRowLayout}
+        style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: BAR_H + 20 }}
+        accessibilityElementsHidden={skeleton}
+        importantForAccessibility={skeleton ? "no-hide-descendants" : "auto"}
+      >
         {h.bins.map((n, i) => {
           const g = i + 1;
-          const on = grade === g;
-          const dim = grade != null && !on;
+          const on = shown === g;
+          const dim = shown != null && !on;
           const tall = n > 0 ? Math.max(4, Math.round((n / Math.max(1, h.max)) * BAR_H)) : 2;
           return (
             <Pressable
               key={g}
               onPressIn={n > 0 && onPeek ? () => onPeek(g) : undefined}
+              onLayout={g === 1 ? scrub.onFirstLayout : undefined}
               onPress={() => {
                 if (tabSwipeBlocksPress()) return; // D-1497 — سحبةٌ بين التبويبات لا تختار عموداً
+                if (scrub.blocksPress()) return; // 🆕 T648 — رفعُ الإصبع بعد التمرير اختار عمودَه؛ الضغطةُ التي تلحقه على آيفون لا تُلغيه
                 haptic.pick();
                 onGrade(toggleGrade(grade, g));
               }}
@@ -128,21 +146,139 @@ export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onR
           );
         })}
       </View>
+      </GestureDetector>
+      </GestureHandlerRootView>
       {/* تحت الرسم: ١ و١٠ والمحدَّدةُ وحدَها — كلُّ خانةٍ بعرض عمودها فيقع الرقمُ تحته تماماً */}
       <View style={{ flexDirection: "row", gap: 6, marginTop: 6, borderTopWidth: 1, borderTopColor: tokens.divider, paddingTop: 4 }}>
         {h.bins.map((_, i) => {
           const g = i + 1;
-          const show = g === 1 || g === 10 || g === grade;
+          const show = g === 1 || g === 10 || g === shown;
           return (
-            <Text key={g} size={11} maxFontSizeMultiplier={1} weight={g === grade ? "700" : "400"} color={g === grade ? tokens.fg : tokens.muted} style={{ flex: 1, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+            <Text key={g} size={11} maxFontSizeMultiplier={1} weight={g === shown ? "700" : "400"} color={g === shown ? tokens.fg : tokens.muted} style={{ flex: 1, textAlign: "center", fontVariant: ["tabular-nums"] }}>
               {show ? num(g, locale) : ""}
             </Text>
           );
         })}
       </View>
+      {/* السطرُ يتبع الاختيارَ الحقيقيّ لا الإصبع: يبقى مكانُه أثناء التمرير (شفّافاً) فلا تقفز الشبكةُ تحته (مراجعةُ الوكيل ١) */}
       {grade == null ? (
-        <Text size={12} muted style={{ marginTop: 8, textAlign: "center", opacity: skeleton ? 0.4 : 1 }}>{t.gradesHint}</Text>
+        <Text size={12} muted style={{ marginTop: 8, textAlign: "center", opacity: scrub.grade != null ? 0 : skeleton ? 0.4 : 1 }}>{t.gradesHint}</Text>
       ) : null}
     </View>
   );
+}
+
+/**
+ * 🆕 T648 — **الإصبعُ يمرّ على الرسم فيتفاعل** (أحمد ٢٩ نوفمبر بتسجيلٍ لرسمٍ مشابه: «الشارت ابغا اقدر امرر عليه بالإصبع و يتفاعل
+ * معي» ثمّ «١أ ٢أ نفذ»): سحبةٌ أفقيّةٌ على الأعمدة تضيء العمودَ تحت الإصبع، ورأسُ الرسم يقول عددَه، ورقمُه تحته، ونقرةُ اختيارٍ خفيفة
+ * عند كلِّ عمودٍ جديد. **ورفعُ الإصبع يختار العمودَ الذي وقف عليه** («١أ») — كأنّه ضُغط، فتتبدّل الملصقاتُ تحته (اختيارٌ لا تبديل:
+ * الوقوفُ على المختار يُبقيه). عمودٌ بلا أعمالٍ يضيء ولا يُختار.
+ *
+ * ⚖️ **السحبةُ الأفقيّةُ هنا للرسم لا لتبويبات الملف**: تنشط بعد ٨ نقاط وقفلُ `TabSlide` بعد ٢٠، فتسبقه فيُلغى — وخارجَ الرسم
+ * يبقى السحبُ بين التبويبات كما هو. والسحبةُ العموديّةُ (١٤ نقطة) تُفشلها فيمرّر الملفُّ كعادته.
+ * والموضعُ من عرض الصفّ وجهةِ العمود الأوّل (مقيسٌ من تخطيطه — لا من لغة الجهاز، فلا يقلب إن اختلفت لغةُ الواجهة عن اتّجاه النظام).
+ */
+function useScrub(bins: number[], off: boolean, onGrade: (g: number | null) => void, onPeek?: (g: number) => void) {
+  const [grade, setGrade] = useState<number | null>(null);
+  const live = useRef<number | null>(null);
+  const endedAt = useRef(0);
+  const width = useSharedValue(0);
+  /* مركزُ العمود الأوّل (درجة ١) في الصفّ — `-1` قبل أن يُقاس فيُفترض اتّجاهُ النظام */
+  const firstMid = useSharedValue(-1);
+  const rtl = I18nManager.isRTL;
+  const last = useSharedValue(0);
+  const x0 = useSharedValue(0);
+  const y0 = useSharedValue(0);
+  const binsRef = useRef(bins);
+  useEffect(() => {
+    binsRef.current = bins;
+  }, [bins]);
+  /* التجهيزُ لا يُطلب لكلِّ عمودٍ يمرّ به الإصبع (عشرةُ طلباتٍ في سحبة) — بل لعمودٍ وقف عليه ~١٨٠ms (مراجعةُ الوكيل ٦) */
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (peekTimer.current) clearTimeout(peekTimer.current);
+  }, []);
+
+  const hover = useCallback(
+    (g: number) => {
+      live.current = g;
+      setGrade(g);
+      haptic.pick();
+      if (peekTimer.current) clearTimeout(peekTimer.current);
+      peekTimer.current = (binsRef.current[g - 1] ?? 0) > 0 && onPeek ? setTimeout(() => onPeek(g), 180) : null;
+    },
+    [onPeek],
+  );
+  const end = useCallback(
+    (commit: boolean) => {
+      const g = live.current;
+      live.current = null;
+      if (peekTimer.current) clearTimeout(peekTimer.current);
+      peekTimer.current = null;
+      endedAt.current = Date.now();
+      setGrade(null);
+      if (commit && g != null && (binsRef.current[g - 1] ?? 0) > 0) onGrade(g);
+    },
+    [onGrade],
+  );
+
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(!off)
+        /* التفعيلُ باليد وبالزاوية (مراجعةُ الوكيل ٥): التمريرُ العموديُّ بقوسٍ خفيفٍ لا يصير اختياراً عند الرفع — أفقٌ فوق ٨ نقاطٍ
+           يغلب العمودَ بـ١٫٦ (نسبةُ D-953 نفسُها)، وعمودٌ فوق ١٠ نقاطٍ قبله يُفشل الرسمَ فيمرّ التمرير */
+        .manualActivation(true)
+        .onTouchesDown((e) => {
+          const t0 = e.changedTouches[0];
+          if (!t0) return;
+          x0.value = t0.absoluteX;
+          y0.value = t0.absoluteY;
+        })
+        .onTouchesMove((e, m) => {
+          const t1 = e.allTouches[0];
+          if (!t1) return;
+          const dx = Math.abs(t1.absoluteX - x0.value);
+          const dy = Math.abs(t1.absoluteY - y0.value);
+          if (dx > 8 && dx > 1.6 * dy) m.activate();
+          else if (dy > 10) m.fail();
+        })
+        .onStart((e) => {
+          const W = width.value;
+          const vi = W > 0 ? Math.min(9, Math.max(0, Math.floor((e.x / W) * 10))) : 0;
+          const oneRight = firstMid.value >= 0 ? firstMid.value > W / 2 : rtl;
+          const g = oneRight ? 10 - vi : vi + 1;
+          last.value = g;
+          scheduleOnRN(hover, g);
+        })
+        .onUpdate((e) => {
+          const W = width.value;
+          const vi = W > 0 ? Math.min(9, Math.max(0, Math.floor((e.x / W) * 10))) : 0;
+          const oneRight = firstMid.value >= 0 ? firstMid.value > W / 2 : rtl;
+          const g = oneRight ? 10 - vi : vi + 1;
+          if (g !== last.value) {
+            last.value = g;
+            scheduleOnRN(hover, g);
+          }
+        })
+        .onFinalize((_e, success) => {
+          if (last.value === 0) return;
+          last.value = 0;
+          scheduleOnRN(end, success);
+        }),
+    [off, hover, end, width, firstMid, last, rtl, x0, y0],
+  );
+
+  return {
+    grade,
+    gesture,
+    onRowLayout: (e: { nativeEvent: { layout: { width: number } } }) => {
+      width.value = e.nativeEvent.layout.width;
+    },
+    /* العمودُ الأوّل (درجة ١) في أيِّ نصفٍ رُسم — هو ما يقول اتّجاهَ الصفّ فعلاً */
+    onFirstLayout: (e: { nativeEvent: { layout: { x: number; width: number } } }) => {
+      firstMid.value = e.nativeEvent.layout.x + e.nativeEvent.layout.width / 2;
+    },
+    blocksPress: () => live.current != null || Date.now() - endedAt.current < 350,
+  };
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { siteUrl } from "@/lib/site";
+import { shortPath } from "@/core/shareLink";
 import { copiedToast } from "@/lib/toast";
 import { tap } from "@/lib/haptics";
 import { getDict, type Locale } from "@/core/i18n";
@@ -16,14 +17,27 @@ import { Dropdown, DropdownRow } from "./ui/Dropdown";
  * صورتَها في X منه). رأيٌ بلا نصٍّ يُشارك مباشرةً: صورتُه التقييمُ أصلاً. وجهُ الزرّ وجهُ `ShareTitleButton` نفسُه، والقائمةُ
  * المنسدلةُ الواحدة (`Dropdown`).
  */
-export function ShareReviewButton({ path, title, hasText, locale }: { path: string; title: string; hasText: boolean; locale: Locale }) {
+export function ShareReviewButton({
+  path,
+  title,
+  hasText,
+  locale,
+  author,
+}: {
+  path: string;
+  title: string;
+  hasText: boolean;
+  locale: Locale;
+  /** 🆕 T647 — اسمُ صاحب المراجعة: يصير الرابطُ `/s/ahmed/t4607` بدل معرّفه الطويل */
+  author?: string | null;
+}) {
   const t = getDict(locale);
   const [open, setOpen] = useState(false);
 
   async function run(ratingOnly: boolean) {
     setOpen(false);
     tap(6);
-    const url = siteUrl(ratingOnly ? `${path}?card=rating` : path);
+    const url = siteUrl(shortPath(ratingOnly ? `${path}?card=rating` : path, { author, lang: locale }));
     try {
       if (navigator.share) {
         await navigator.share({ title, url });

@@ -7,6 +7,7 @@ import { useNavigationContainerRef, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, isGuest, softGet, useGuestUpgrade, write } from "../api";
 import { CONFIG } from "../config";
+import { shortPath } from "@/core/shareLink";
 import { ReviewShareSheet, ratingOnlyPath, shareReviewStory } from "../community/ReviewShareSheet";
 import { useApp } from "../state";
 import { shell, type NativeRoot } from "../shell";
@@ -111,7 +112,7 @@ const threadView = new Map<string, { y: number; toggled: string[]; expanded: str
 const VIEW_TTL_MS = 10 * 60_000;
 
 export function ThreadScreen({ route, from, compose = false, focus = null }: { route: ThreadRoute; from: NativeRoot | "web"; compose?: boolean; focus?: string | null }) {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   const router = useRouter();
   const nav = useNavigationContainerRef();
   const qc = useQueryClient();
@@ -271,12 +272,15 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   const shareNow = useCallback(
     (ratingOnly: boolean) => {
       if (!d) return Promise.resolve();
-      const url = `${CONFIG.apiBase}${ratingOnly ? ratingOnlyPath(d.share_path) : d.share_path}`;
+      /* 🆕 T647 — الرابطُ القصير (`/s/ahmed/t4607`): `share_path` يبقى الأصليَّ لأنّ صورةَ القصّة تُجلب منه (`…/card`) */
+      const author = d.head.kind === "review" ? d.head.author.username : null;
+      const path = shortPath(ratingOnly ? ratingOnlyPath(d.share_path) : d.share_path, { author, lang: locale });
+      const url = `${CONFIG.apiBase}${path}`;
       return Share.share(Platform.OS === "ios" ? { message: d.work.title, url } : { message: `${d.work.title} — ${url}` })
         .then(() => undefined)
         .catch(() => say(t.shareLinkFailed, "error"));
     },
-    [d, say, t],
+    [d, say, t, locale],
   );
   const share = useCallback(() => {
     if (!d) return;

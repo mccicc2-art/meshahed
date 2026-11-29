@@ -48,6 +48,7 @@ import {
 import { SectionReorderButton } from "@/components/SectionReorderButton";
 import { SavedListsToggle } from "@/components/SavedListsToggle";
 import { ProfileUnblockButton } from "@/components/ProfileUnblockButton";
+import { GradesBars } from "@/components/GradesBars";
 import { capCards } from "@/core/cardCount";
 import { chipRow, coverBareControl, HEADER_ICON, segmentedItem, segmentedTrack } from "@/components/ui/controls";
 import { gradeHistogram, parseGrade, reviewsView, splitReviews, toggleGrade } from "@/core/profileReviews";
@@ -1657,65 +1658,24 @@ export default async function PublicProfilePage({
       {/* 🆕 T636 — الرسم: عشرةُ أعمدةٍ (١ في البداية كمنتقي التقييم)، العددُ فوقها، وتحتها ١ و١٠ والمحدَّدةُ؛ الرأسُ رماديٌّ بلا رقاقة.
           كلُّ عمودٍ رابطٌ يبدّل `grade` — ونفسُه ثانيةً يُلغيه */}
       {onReviews && reviewView === "ratings" && hist.show && (
-        <section className="mb-5" aria-label={t.reviewsRatingsOnly}>
-          <div className="mb-2 flex h-6 items-center justify-between">
-            <h3 className="text-15 font-bold">{t.reviewsRatingsOnly}</h3>
-            <span className="text-14 text-muted tabular-nums">
-              {pickedGrade ? gradeWorks(hist.bins[pickedGrade - 1]) : hist.avg != null ? t.gradesAvg(num(hist.avg, locale)) : ""}
-            </span>
-          </div>
-          <div className="flex h-28 items-end gap-1.5">
-            {hist.bins.map((n, i) => {
-              const g = i + 1;
-              const on = pickedGrade === g;
-              const dim = pickedGrade != null && !on;
-              const tall = n > 0 ? Math.max(4, Math.round((n / Math.max(1, hist.max)) * 92)) : 2;
-              /* درجةٌ بلا أعمالٍ لا تُختار — ضغطتُها كانت تفتح «لا مراجعات» */
-              if (n === 0)
-                return (
-                  <span key={g} aria-label={t.gradeBar(num(g, locale), gradeWorks(0))} className="flex h-full flex-1 flex-col items-center justify-end">
-                    <span className="block h-[2px] w-full rounded-t-[4px] bg-surface-2" />
-                  </span>
-                );
-              return (
-                <Link
-                  key={g}
-                  href={gradeHref(toggleGrade(pickedGrade, g))}
-                  replace
-                  scroll={false}
-                  prefetch={false}
-                  aria-current={on ? "true" : undefined}
-                  aria-label={t.gradeBar(num(g, locale), gradeWorks(n))}
-                  className="group flex h-full flex-1 flex-col items-center justify-end"
-                >
-                  <span className={`mb-1 text-12 tabular-nums ${on ? "font-bold text-foreground" : "text-muted"} ${dim ? "opacity-60" : ""}`}>
-                    {n > 0 ? num(n, locale) : ""}
-                  </span>
-                  <span
-                    className={`block w-full rounded-t-[4px] transition ${dim ? "bg-muted opacity-45 group-hover:opacity-70" : "bg-accent"}`}
-                    style={{ height: tall }}
-                  />
-                </Link>
-              );
-            })}
-          </div>
-          <div className="mt-1.5 flex gap-1.5 border-t border-border/60 pt-1">
-            {hist.bins.map((_, i) => {
-              const g = i + 1;
-              const show = g === 1 || g === 10 || g === pickedGrade;
-              return (
-                <span key={g} className={`flex-1 text-center text-12 tabular-nums ${g === pickedGrade ? "font-bold text-foreground" : "text-muted"}`}>
-                  {show ? num(g, locale) : ""}
-                </span>
-              );
-            })}
-          </div>
-          {pickedGrade == null && <p className="mt-2 text-center text-12 text-muted">{t.gradesHint}</p>}
-          {/* الويبُ يعرض أحدثَ مئتين من الدرجة (بلا صفحات) — ويقول ذلك إن كان خلفها أكثر */}
-          {pickedGrade != null && hist.bins[pickedGrade - 1] > 200 && (
-            <p className="mt-2 text-center text-12 text-muted">{t.gradesLatest(num(200, locale))}</p>
-          )}
-        </section>
+        /* 🆕 T648 — الرسمُ نفسُه في مكوّنٍ للعميل: مرورُ الفأرة والإصبع يضيئان العمودَ ويقولان عددَه، ورفعُ الإصبع يختار (أحمد «١أ ٢أ»).
+           النصوصُ تُصاغ هنا (القاموسُ في الخادم) وتُمرَّر جاهزة */
+        <GradesBars
+          bins={hist.bins}
+          max={hist.max}
+          picked={pickedGrade ?? null}
+          toggleHrefs={hist.bins.map((_, i) => gradeHref(toggleGrade(pickedGrade, i + 1)))}
+          pickHrefs={hist.bins.map((_, i) => gradeHref(i + 1))}
+          counts={hist.bins.map((n) => (n > 0 ? num(n, locale) : ""))}
+          barLabels={hist.bins.map((n, i) => t.gradeBar(num(i + 1, locale), gradeWorks(n)))}
+          works={hist.bins.map((n) => gradeWorks(n))}
+          avg={hist.avg != null ? t.gradesAvg(num(hist.avg, locale)) : ""}
+          title={t.reviewsRatingsOnly}
+          hint={t.gradesHint}
+          /* الويبُ يعرض أحدثَ مئتين من الدرجة (بلا صفحات) — ويقول ذلك إن كان خلفها أكثر */
+          latest={pickedGrade != null && hist.bins[pickedGrade - 1] > 200 ? t.gradesLatest(num(200, locale)) : null}
+          axis={hist.bins.map((_, i) => num(i + 1, locale))}
+        />
       )}
       {/* 🆕 T637 («١أ ٢أ ٣أ» — توأمُ التطبيق): «التقييمات» شبكةُ ملصقاتٍ لا صفوف — النجمةُ بلا نصٍّ لا تحتاج صفّاً؛ «★ ٩» بشارة
           التقييم الصفراء نفسِها إلّا حين تُحدَّد درجة */}

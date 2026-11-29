@@ -6,6 +6,7 @@ import type { IconName } from "../icons";
 import { Sheet } from "../library/Sheet";
 import { DropMenu, type Anchor, type DropRow } from "../library/HoldMenu";
 import { CONFIG } from "../config";
+import { shortPath } from "@/core/shareLink";
 import { write } from "../api";
 import { displayNameOf, profileHref } from "@/core/people";
 import type { CommunityPostRow, TrackResult, UnrateBody } from "../contracts";
@@ -53,7 +54,7 @@ export function FeedMenu({
   onReported: () => void;
   onError: (e: unknown) => void;
 }) {
-  const { t } = useApp();
+  const { t, locale } = useApp();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   /* 🆕 T626 — ضغطتان سريعتان على «مشاركة» لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
@@ -67,6 +68,8 @@ export function FeedMenu({
   let shareTitle = it.title ?? "";
   let mine = false;
   let reportable = false;
+  /* 🆕 T647 — اسمُ صاحب الرأي يجعل رابطَ مراجعته `/s/ahmed/t4607` بدل معرّفه الطويل */
+  let author: string | null = null;
 
   if (row.kind === "news") {
     link = `/post/${encodeURIComponent(row.item.key)}`;
@@ -80,6 +83,7 @@ export function FeedMenu({
       items.push({ icon: "list", label: t.postMenuOpenTitle(a.title ?? ""), run: () => doors.onList(a.listId as string) });
     } else {
       link = `/review/${a.media_type}/${a.tmdb_id}/${a.person.id}`;
+      author = a.person.username ?? null;
       items.push({ icon: a.media_type === "tv" ? "tv" : "film", label: t.postMenuOpenTitle(a.title ?? ""), run: () => doors.onTitle(a.media_type, a.tmdb_id) });
       mine = !!meId && a.person.id === meId;
       reportable = !!meId && !mine && a.kind !== "ep_rate";
@@ -87,8 +91,10 @@ export function FeedMenu({
     if (who && !mine) items.push({ icon: "people", label: t.viewProfileOf(name), run: () => doors.onWeb(who) });
     shareTitle = a.title ?? "";
   }
+  /* 🆕 T647 — ما يخرج من التطبيق قصيرٌ (`core/shareLink`) فتمرّ بطاقتُه من جدار البوتات؛ و`link` الأصليُّ باقٍ لصورة القصّة (`…/card`) */
+  const out = (path: string) => shortPath(path, { author, lang: locale });
   const copy = (path: string) => {
-    Clipboard.setString(`${CONFIG.apiBase}${path}`);
+    Clipboard.setString(`${CONFIG.apiBase}${out(path)}`);
     onCopied();
   };
   /* رأيٌ مكتوبٌ (لا قائمةٌ ولا حلقة) ⇒ يُسأل؛ وما سواه يُنسخ كما كان */
@@ -98,7 +104,7 @@ export function FeedMenu({
   /* 🆕 ن٧ — وكلُّ رأيٍ له درجةٌ يُشارَك صورةً للقصص أيضاً (ولو بلا نصّ): المشاركةُ تفتح الورقةَ ليُختار الرابطُ أو الصورة */
   const storyable = row.kind === "comment" && !row.item.listId && row.item.kind !== "ep_rate" && row.item.rating != null;
   items.push({ icon: "link", label: t.shareCopyLink, keep: asks, run: () => (asks ? setPick("copy") : copy(link)) });
-  items.push({ icon: "share", label: t.shareLinkLabel, keep: asks || storyable, present: !(asks || storyable), run: () => (asks || storyable ? setPick("share") : onShare(link, shareTitle)) });
+  items.push({ icon: "share", label: t.shareLinkLabel, keep: asks || storyable, present: !(asks || storyable), run: () => (asks || storyable ? setPick("share") : onShare(out(link), shareTitle)) });
 
   const remove = async () => {
     if (row.kind !== "comment") return;
@@ -139,7 +145,7 @@ export function FeedMenu({
           if (pick === "copy") {
             onClose();
             copy(path);
-          } else void Promise.resolve(onShare(path, shareTitle)).finally(onClose);
+          } else void Promise.resolve(onShare(out(path), shareTitle)).finally(onClose);
         }}
       />
     );

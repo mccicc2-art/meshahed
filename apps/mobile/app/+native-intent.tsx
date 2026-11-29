@@ -33,6 +33,7 @@
  * حيث هو، ومن الصفر يبدأ من البداية كما يبدأ دائماً (الدخولُ ثمّ الترحيب).
  */
 import { inviteCodeOf, pendingInvite } from "../src/invite/pending";
+import { parseShortKey } from "@/core/shareLink";
 
 const APP_LINK = /^(?:https?:\/\/(?:www\.)?loopztv\.com)?\/(show|movie)\/(\d+)\/?(?:[?#].*)?$/i;
 const WIDGET_LINK = /^(?:com\.loopztv\.app:\/\/|\/)?w\/[a-z]+(?:[?#].*)?$/i;
@@ -49,11 +50,37 @@ export function appLinkTarget(path: string): string | null {
   return r ? `/review/${r[1].toLowerCase()}/${r[2]}/${r[3].toLowerCase()}` : null;
 }
 
+/* 🆕 T647 — **رابطُ المشاركة القصير** (`loopztv.com/s/…`، `core/shareLink`) يصل هنا حين يعلنه `/.well-known/` للآيفون (خطوةٌ
+   تالية بعد أن يأخذ الأعضاءُ هذا التحديث — لا قبلَه، وإلّا وصل رابطٌ لا يعرفه تطبيقٌ قديم فرأى «Unmatched Route»). العملُ طريقُ
+   الودجت نفسُه (`WidgetGate` يدفع الشاشةَ الأصليّة)، والملفُّ وإحصائيّاتُه شاشتاهما الأصليّتان؛ والقائمةُ والمراجعةُ تحتاجان سؤالَ
+   الخادم عن المعرّف (أوّلُ عشرة أحرف · اسمُ الصاحب) فتُفتحان في طبقة الويب على الرابط نفسِه، وهو يحوّل إلى صفحتهما */
+const SHORT_LINK = /^(?:https?:\/\/(?:www\.)?loopztv\.com)?\/s\/([^?#]+?)\/?(?:[?#].*)?$/i;
+
+export function shortLinkTarget(path: string): "title" | string | null {
+  const m = SHORT_LINK.exec(path);
+  if (!m) return null;
+  const k = parseShortKey(m[1].split("/"));
+  if (!k) return "/";
+  switch (k.kind) {
+    case "work":
+      return "title";
+    case "profile":
+      return `/u/${encodeURIComponent(k.name)}`;
+    case "stats":
+      return `/member-stats/${encodeURIComponent(k.who)}`;
+    default:
+      return `/web?u=${encodeURIComponent(`/s/${m[1]}`)}`;
+  }
+}
+
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string | null {
   try {
     if (!initial && path.includes("auth/callback")) return null;
     if (TRAKT_RETURN.test(path)) return initial ? "/" : null;
     if (WIDGET_LINK.test(path)) return initial ? "/" : null;
+    const short = shortLinkTarget(path);
+    if (short === "title") return initial ? "/" : null;
+    if (short) return short;
     /* 🆕 T538 — رابطُ العمل مثلُ رابط الودجت: `WidgetGate` يقرؤه من `Linking` ويدفع صفحةَ العمل الأصليّة بعد الجذر */
     if (APP_LINK.test(path)) return initial ? "/" : null;
     const invite = inviteCodeOf(path);

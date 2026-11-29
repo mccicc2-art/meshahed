@@ -8,6 +8,7 @@ import { Sheet } from "./ui/Sheet";
 import { buttonClass } from "./ui/Button";
 import { getDict, num, type Locale } from "@/core/i18n";
 import { siteUrl } from "@/lib/site";
+import { shortPath } from "@/core/shareLink";
 import { tap } from "@/lib/haptics";
 import { toast, copiedToast, flashError } from "@/lib/toast";
 import {
@@ -66,7 +67,7 @@ export function ShareListSheet({
   const [pending, start] = useTransition();
   /* الرابط من الثابت الرسمي لا من النافذة: المثبِّت القديم على
      meshahed.vercel.app كان يوزّع نطاق النشرة لا نطاق العلامة */
-  const url = () => siteUrl(`/lists/${listId}`);
+  const url = () => siteUrl(shortPath(`/lists/${listId}`, { lang: locale }));
 
   async function copy() {
     try {

@@ -325,6 +325,18 @@ export async function proxy(request: NextRequest) {
   if (crawlerVerdict(request.headers.get("user-agent") ?? "", request.nextUrl.pathname) === "block") {
     return new NextResponse(null, { status: 403, headers: { "cache-control": "no-store" } });
   }
+  /* 🆕 T647 — بابُ المشاركة القصير (`app/s/[...key]/route.ts`): بلا جلسةٍ ولا ترحيبٍ ولا كوكي — ردٌّ واحدٌ يُخزَّن عند الحافّة
+     للجميع، وكوكي جلسةٍ مجدَّدٌ على ردِّه كان سيمنع تخزينَه. واللغةُ من `?l=` وحدَها (لا من كوكي الزائر) فلا يختلف المخزَّن */
+  if (request.nextUrl.pathname.startsWith("/s/")) {
+    const headers = new Headers(request.headers);
+    headers.set("x-loopz-locale", request.nextUrl.searchParams.get("l") === "en" ? "en" : "ar");
+    /* 🔴 **كلُّ قراءةٍ هنا قراءةُ زائرٍ مجهول** (مراجعةُ الوكيل ١): الردُّ يُخزَّن للجميع، وجلسةُ من فتح الرابط كانت تُقرأ معه — صاحبُ
+       الاسم المخفيّ يرى اسمَه، ومتابعُ الحساب الخاصّ يرى مراجعتَه — فيُخزَّن ما يراه هو لكلِّ من يأتي بعده. بلا كوكي ولا رمزٍ يرى
+       الجميعُ ما يراه برنامجُ المعاينة نفسُه، ولا تجديدَ جلسةٍ يكتب `Set-Cookie` على ردٍّ عامّ */
+    headers.delete("cookie");
+    headers.delete("authorization");
+    return NextResponse.next({ request: { headers } });
+  }
   const guest = guestGate(request);
   if (guest) return guest;
   return welcomeGate(request, await sessionProxy(request));

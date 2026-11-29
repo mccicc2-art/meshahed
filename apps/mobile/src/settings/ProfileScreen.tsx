@@ -21,6 +21,7 @@ import type { ProfileEditPayload, ProfileImagePayload, ProfileSaveBody } from ".
 import { SettingsScreen, Row, Field, FieldCard, LinkedRow, Chevron, RowsSkeleton } from "./ui";
 import { radius } from "../theme";
 import { COVER_RATIO } from "@/core/coverRatio";
+import { shortPath } from "@/core/shareLink";
 import { SETTINGS_KEY, messageOf, useOpenWeb } from "./api";
 
 /**
@@ -53,7 +54,7 @@ const snapOf = (d: ProfileEditPayload): Snap => ({
 });
 
 export function ProfileScreen() {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   const router = useRouter();
   const openWeb = useOpenWeb();
   const toast = useRef<ToastHostRef>(null);
@@ -317,10 +318,11 @@ export function ProfileScreen() {
         {cleaned.length >= 3 ? (
           <FieldCard icon="link" label={t.appProfileLink}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.md, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg, paddingStart: 12, paddingEnd: 4, minHeight: 46, direction: "ltr" }}>
-              <Text size={15} numberOfLines={1} style={{ flex: 1, writingDirection: "ltr", textAlign: "left" }}>{`${host}/u/${cleaned}`}</Text>
+              {/* 🆕 T647 — الرابطُ الذي يُرى ويُنسخ ويُشارك هو رابطُ المشاركة القصير (`/s/ahmed`): يفتح الملفَّ نفسَه، وبطاقتُه تصل إلى واتساب الآيفون */}
+              <Text size={15} numberOfLines={1} style={{ flex: 1, writingDirection: "ltr", textAlign: "left" }}>{`${host}${shortPath(`/u/${cleaned}`)}`}</Text>
               <Pressable
                 onPress={() => {
-                  void Clipboard.setStringAsync(`${d.site_url}/u/${cleaned}`);
+                  void Clipboard.setStringAsync(`${d.site_url}${shortPath(`/u/${cleaned}`, { lang: locale })}`);
                   haptic.pick();
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1600);
@@ -332,7 +334,7 @@ export function ProfileScreen() {
               >
                 <Icon name={copied ? "check" : "copy"} size={18} color={copied ? tokens.success : tokens.muted} />
               </Pressable>
-              <Pressable onPress={() => void Share.share({ message: `${d.site_url}/u/${cleaned}` }).catch(() => {})} accessibilityRole="button" accessibilityLabel={t.appShareLink} hitSlop={6} style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}>
+              <Pressable onPress={() => void Share.share({ message: `${d.site_url}${shortPath(`/u/${cleaned}`, { lang: locale })}` }).catch(() => {})} accessibilityRole="button" accessibilityLabel={t.appShareLink} hitSlop={6} style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}>
                 <Icon name="share" size={18} color={tokens.muted} />
               </Pressable>
             </View>

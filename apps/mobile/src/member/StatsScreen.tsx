@@ -14,6 +14,7 @@ import { radius } from "../theme";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { shell, type NativeRoot } from "../shell";
 import { CONFIG } from "../config";
+import { shortPath } from "@/core/shareLink";
 import { haptic } from "../haptics";
 import { span, afterPaint } from "../perfMarks";
 import { usePullRefresh } from "../pullRefresh";
@@ -60,7 +61,7 @@ export const myStatsKey = (range: MyStatsRange) => ["me:stats", range] as const;
 
 /** بلا `username` ⇐ إحصائياتي أنا (`/stats`)؛ ومعه ⇐ إحصاءاتُ العضو (`/u/{username}/stats`) */
 export function StatsScreen({ username, from }: { username?: string; from: NativeRoot | "web" }) {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const mine = username == null;
@@ -113,9 +114,10 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
   const shareMine = useCallback(() => {
     const u = q.data?.person.username;
     if (!u) return;
-    const url = `${CONFIG.apiBase}/u/${u}/stats`;
+    /* 🆕 T647 — `loopztv.com/s/ahmed/stats`: بطاقةُ الملفّ تصل إلى واتساب الآيفون من مسار المشاركة القصير */
+    const url = `${CONFIG.apiBase}${shortPath(`/u/${u}/stats`, { lang: locale })}`;
     void Share.share({ message: url, url }).catch(() => {});
-  }, [q.data]);
+  }, [q.data, locale]);
 
   const [sheet, setSheet] = useState<null | { kind: "works"; title: string; works: MemberTasteWork[]; total: number; head?: { face?: string | null; sub?: string } } | { kind: "all"; key: keyof MemberTaste["all"] } | { kind: "match" }>(null);
 

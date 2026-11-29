@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { getDict, type Locale } from "@/core/i18n";
 import { siteUrl } from "@/lib/site";
+import { shortPath } from "@/core/shareLink";
 import type { MediaType } from "@/core/media";
 import { Icon } from "./Icon";
 import { HEADER_ICON, coverBareControl } from "./ui/controls";
@@ -83,7 +84,7 @@ export function DetailTopBar({
   async function shareLink() {
     setMenu(false);
     // المسار من النافذة والنطاق من الثابت الرسمي (src/lib/site.ts)
-    const url = siteUrl(window.location.pathname);
+    const url = siteUrl(shortPath(window.location.pathname, { lang: locale }));
     try {
       if (navigator.share) {
         await navigator.share({ title, url });

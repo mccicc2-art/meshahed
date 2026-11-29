@@ -1,6 +1,7 @@
 "use client";
 
 import { siteUrl } from "@/lib/site";
+import { shortPath } from "@/core/shareLink";
 import { copiedToast } from "@/lib/toast";
 import { tap } from "@/lib/haptics";
 import { getDict, type Locale } from "@/core/i18n";
@@ -51,7 +52,8 @@ export function ShareTitleButton({
 
   async function run() {
     tap(6);
-    const url = siteUrl(path);
+    /* 🆕 T647 — الرابطُ القصير `/s/…` (`core/shareLink`): بطاقةُ المعاينة تمرّ من جدار البوتات، وما لا شكلَ قصيراً له يبقى كما هو */
+    const url = siteUrl(shortPath(path, { lang: locale }));
     try {
       if (navigator.share) {
         await navigator.share({ title, url });

@@ -314,6 +314,7 @@ export default async function ReviewPage({
           title={work}
           hasText={!!r.review?.trim() && r.rating != null}
           locale={locale}
+          author={r.username}
         />
       </ThreadActionBar>
 

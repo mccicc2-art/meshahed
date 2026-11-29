@@ -7,6 +7,7 @@ import { saveList } from "@/lib/actions";
 import { getDict, type Locale } from "@/core/i18n";
 import { toast, flashError, copiedToast } from "@/lib/toast";
 import { siteUrl } from "@/lib/site";
+import { shortPath } from "@/core/shareLink";
 import { tap } from "@/lib/haptics";
 
 /**
@@ -110,7 +111,7 @@ export function ListShareMark({ listId, title, locale }: { listId: string; title
     e.preventDefault();
     e.stopPropagation();
     tap(6);
-    const url = siteUrl(`/lists/${listId}`);
+    const url = siteUrl(shortPath(`/lists/${listId}`, { lang: locale }));
     try {
       if (navigator.share) {
         await navigator.share({ title, url });

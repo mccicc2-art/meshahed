@@ -15,6 +15,7 @@ import type { LikeListBody, SaveListBody } from "@/core/contracts/library";
 import { compactNum, num } from "@/core/i18n";
 import { themeById, themeScheme } from "@/core/themes";
 import { CONFIG } from "../config";
+import { shortPath } from "@/core/shareLink";
 import { Chip } from "./Chip";
 import { focusReviewsNext } from "../list/focusReviews";
 
@@ -285,7 +286,7 @@ export function ListCard({
   const share = () => {
     haptic.pick();
     if (onShare) return onShare();
-    const url = `${CONFIG.apiBase}/lists/${card.id}`;
+    const url = `${CONFIG.apiBase}${shortPath(`/lists/${card.id}`, { lang: locale })}`;
     /* آيفون يضمّ `url` إلى الرسالة فيتكرّر الرابطُ في واتساب، وأندرويد يتجاهل `url` فيحمله النصّ (مراجعةُ أندرويد) */
     void Share.share(Platform.OS === "ios" ? { message: card.name, url } : { message: `${card.name} — ${url}` }).catch(() => {});
   };

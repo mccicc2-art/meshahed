@@ -22,6 +22,7 @@ import { BackChevron, Button, Text, Toast, toastReducer } from "../ui";
 import { Icon, iconOr } from "../icons";
 import { radius } from "../theme";
 import { CONFIG } from "../config";
+import { shortPath } from "@/core/shareLink";
 import { haptic } from "../haptics";
 import { shell, type NativeRoot } from "../shell";
 import { stackAboveRoots } from "../nativeStack";
@@ -278,9 +279,10 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   );
   const share = useCallback(() => {
     if (!d?.person.username) return;
-    const url = `${CONFIG.apiBase}/u/${d.person.username}`;
+    /* 🆕 T647 — `loopztv.com/s/ahmed`: بطاقةُ الملفّ تصل إلى واتساب الآيفون من مسار المشاركة القصير (`core/shareLink`) */
+    const url = `${CONFIG.apiBase}${shortPath(`/u/${d.person.username}`, { lang: locale })}`;
     void Share.share({ message: url, url }).catch(() => {});
-  }, [d]);
+  }, [d, locale]);
 
   /* المتابعةُ — `POST /api/v1/community/follow` نفسُه (M2)، تفاؤليّةً في كاش الملفّ؛ الحسابُ الخاصُّ يعيد «طلبتَ» */
   const follow = useMutation({

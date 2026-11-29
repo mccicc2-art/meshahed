@@ -14,6 +14,7 @@ import { Icon } from "../icons";
 import { Chip } from "../library/Chip";
 import { radius } from "../theme";
 import { CONFIG } from "../config";
+import { shortPath } from "@/core/shareLink";
 import { backdropUrl, posterUrl } from "@/core/media";
 import { num } from "@/core/i18n";
 import { movieOut } from "@/core/release";
@@ -321,12 +322,15 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   });
 
   const webPath = `/${kind === "tv" ? "show" : "movie"}/${id}`;
+  /* 🆕 T647 — ما يخرج من التطبيق الرابطُ القصير `/s/t4607` (`core/shareLink`): بطاقتُه تمرّ من جدار البوتات إلى واتساب الآيفون.
+     والتنقّلُ داخل التطبيق يبقى على `webPath` — القصيرُ للمشاركة وحدَها */
+  const sharePath = shortPath(webPath, { lang: locale });
   /* ضغطتان سريعتان لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
   const sharing = useRef(false);
   const share = useCallback(async () => {
     if (sharing.current) return;
     sharing.current = true;
-    const url = `${CONFIG.apiBase}${webPath}`;
+    const url = `${CONFIG.apiBase}${sharePath}`;
     try {
       /* آيفون يضمّ `url` إلى الرسالة فلا يتكرّر الرابط، وأندرويد يتجاهل `url` فيحمله النصّ */
       await Share.share(Platform.OS === "ios" ? { message: d?.name ?? "", url } : { message: `${d?.name ?? ""} — ${url}` });
@@ -334,7 +338,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       setToast({ text: t.shareLinkFailed, tone: "error" });
     }
     sharing.current = false;
-  }, [d?.name, webPath, t]);
+  }, [d?.name, sharePath, t]);
   /* «المزيد في الويب» — الصفحةُ نفسُها؛ الرجوعُ منها يعود إلى الشاشة الأصليّة التي سبقتنا (D-949) */
   const openWeb = useCallback(
     /* 🔴 M3-fix — تُنزَل الشاشاتُ كلُّها (`dismissAll`) لا هذه وحدَها: من جذرٍ نحن فوق مجموعة التبويبات، و`back()` كان يكشف
@@ -715,7 +719,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           rows={[
             /* 🆕 11-M · M5 — «أرسِله لـ…» ورقةٌ أصليّة (`SendTitleSheet`) لا بابُ `/people?send=` */
             { key: "send", icon: "send", label: t.shareSendTitle, tone: "accent", onPress: () => { setMenuOpen(null); setSendOpen(true); } },
-            { key: "link", icon: "link", label: t.shareCopyLink, onPress: () => { setMenuOpen(null); Clipboard.setString(`${CONFIG.apiBase}${webPath}`); setToast({ text: t.linkCopied, tone: "success" }); } },
+            { key: "link", icon: "link", label: t.shareCopyLink, onPress: () => { setMenuOpen(null); Clipboard.setString(`${CONFIG.apiBase}${sharePath}`); setToast({ text: t.linkCopied, tone: "success" }); } },
             /* 🆕 T626 (أحمد ٢٩ نوفمبر: «زر المشاركة ليش ما هو شغّال؟») — **المشاركةُ قبل الإغلاق لا بعده**: اللوحُ نافذةٌ (`Modal`)، وإغلاقُه
                ثمّ طلبُ ورقة النظام في اللحظة نفسِها يُرفض في آيفون (لا تُعرض ورقةٌ والنافذةُ تختفي) والرفضُ كان يُبلع. الورقةُ تُعرض فوق اللوح
                ثمّ يُغلق حين تُغلق. والاسمُ «مشاركة الرابط» («١أ»): الفعلُ رابطٌ لا صورةُ بطاقة */

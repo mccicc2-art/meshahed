@@ -5,6 +5,7 @@ import * as Clipboard from "expo-clipboard";
 import { useQuery } from "@tanstack/react-query";
 import { api, qk, write } from "../api";
 import { CONFIG } from "../config";
+import { shortPath } from "@/core/shareLink";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
@@ -52,10 +53,11 @@ export function ShareListSheet({
   onToast: (text: string) => void;
   onError: (e: unknown) => void;
 }) {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   const [view, setView] = useState<View3>("main");
   const [busy, setBusy] = useState(false);
-  const url = `${CONFIG.apiBase}/lists/${listId}`;
+  /* 🆕 T647 — `loopztv.com/s/l2f1c9a7b3e` بدل المعرّف الكامل: أقصر، وبطاقتُه تمرّ من جدار البوتات (`core/shareLink`) */
+  const url = `${CONFIG.apiBase}${shortPath(`/lists/${listId}`, { lang: locale })}`;
 
   const copy = async () => {
     await Clipboard.setStringAsync(url);
