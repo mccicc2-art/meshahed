@@ -1,11 +1,12 @@
 import React from "react";
-import { Clipboard, Pressable, Share, View } from "react-native";
+import { Clipboard, Pressable, View } from "react-native";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import type { ToastHostRef } from "../HoldHost";
+import { shareLink } from "../shareSheet";
 
 /**
  * بطاقةُ الرابط بزرَّي نسخٍ ومشاركة (`InviteLinkCard` في الويب) — 🆕 D-1362: **قطعةٌ واحدةٌ لموضعيها** (رابطُ الدعوة في «الأصدقاء»
@@ -22,7 +23,8 @@ export function LinkCard({ url, toast }: { url: string; toast: React.RefObject<T
   const share = () => {
     haptic.pick();
     /* إغلاقُ ورقة النظام ليس خطأً — لا يُتبع بنسخٍ لم يُطلب (حجّةُ `InviteLinkCard`) */
-    void Share.share({ message: url, url }).catch(() => {});
+    /* 🆕 T650 — الرابطُ مرّةً واحدة (كان في النصّ وفي خانته — «2 Links» على آيفون) */
+    void shareLink("", url).catch(() => {});
   };
   return (
     <>

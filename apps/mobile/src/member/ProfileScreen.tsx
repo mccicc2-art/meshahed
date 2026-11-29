@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
@@ -63,6 +63,7 @@ import { SYSTEM_FONT_CAP } from "../fontScale";
 import { usePosterSizes } from "../posterSizes";
 import { useHomeDoor } from "../homeDoor";
 import { avatarSource } from "../avatarSource";
+import { shareLink } from "../shareSheet";
 
 /**
  * ====== ملفُّ الشخص أصليّاً — Phase 11-N · N1 (٢٩ سبتمبر ٢٠٢٦) ======
@@ -281,8 +282,12 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
     if (!d?.person.username) return;
     /* 🆕 T647 — `loopztv.com/s/ahmed`: بطاقةُ الملفّ تصل إلى واتساب الآيفون من مسار المشاركة القصير (`core/shareLink`) */
     const url = `${CONFIG.apiBase}${shortPath(`/u/${d.person.username}`, { lang: locale })}`;
-    void Share.share({ message: url, url }).catch(() => {});
-  }, [d, locale]);
+    /* 🆕 T650 (تسجيلُ أحمد ٢٩ نوفمبر: «الرابط في المشاركة ينكتب مرتين») — آيفون يضمّ `url` إلى `message` فكان الرابطُ نفسُه في الاثنين
+       يُرسل مرّتين («2 Links»). الوصفةُ وصفةُ صفحة العمل: آيفون الاسمُ نصّاً والرابطُ في خانته، وأندرويد يتجاهل `url` فيحمله النصّ */
+    /* من أخفى اسمَه يُشارَك بمعرّفه لا بـ«مستخدم» (معرّفُه في الرابط نفسِه أصلاً) */
+    const name = d.person.hide_name ? `@${d.person.username}` : displayNameOf(d.person, t.anonymousUser);
+    void shareLink(name, url).catch(() => {});
+  }, [d, locale, t]);
 
   /* المتابعةُ — `POST /api/v1/community/follow` نفسُه (M2)، تفاؤليّةً في كاش الملفّ؛ الحسابُ الخاصُّ يعيد «طلبتَ» */
   const follow = useMutation({

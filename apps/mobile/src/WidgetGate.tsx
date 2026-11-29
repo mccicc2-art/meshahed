@@ -5,6 +5,7 @@ import { useRouter, useSegments } from "expo-router";
 import { LoopzWidget } from "../modules/loopz-widget";
 import { session } from "./session";
 import { widgetBus } from "./widget/bus";
+import { siteLinkOf } from "@/core/shareLink";
 
 /**
  * ====== 🆕 لمسةُ الودجت ⇢ الشاشةُ الأصليّة (خطّةُ الودجتات §2.3) ======
@@ -27,6 +28,9 @@ type Action =
   /* 🆕 W40 — `widget`: رقمُ ودجتِ أندرويد الذي فُتحت إعداداتُه (الضغطُ المطوّل، أو بعد «أضف ودجت») */
   | { do: "settings"; widget?: number }
   | { do: "list"; id: string }
+  /* 🆕 T650 — رابطُ ملفٍّ أو إحصائيّاته من الموقع (`/u/…` · `/s/ahmed`) — انظر `siteLinkOf` */
+  | { do: "profile"; name: string }
+  | { do: "stats"; who: string }
   /* A-24 «أ» (المدقّق ٢٦ أكتوبر، قرارُ أحمد ٤ نوفمبر) — لا `title`: العنوانُ من بيانات التطبيق لا من الرابط */
   | { do: "start"; id: number; action: "start" | "unpause" }
   /* 🆕 1.12.7 — لمسةُ إشعار الرسالة الأصليّ (`DmPush.kt`): خيطُ شخصٍ أو قروب — ما يدفعه `PushGate` لإشعار Expo */
@@ -43,11 +47,22 @@ export function widgetActionOf(url: string | null): Action | null {
     const id = Number(link[2]);
     return Number.isInteger(id) && id > 0 ? { do: "title", kind: link[1].toLowerCase() === "movie" ? "movie" : "tv", id } : null;
   }
-  /* 🆕 T647 — رابطُ المشاركة القصير للعمل (`/s/t4607` · `/s/m550`) طريقُ الرابط الطويل نفسُه — انظر `+native-intent` */
-  const short = APP_SHORT_TITLE.exec(url);
-  if (short) {
-    const id = Number(short[2]);
-    return Number.isInteger(id) && id > 0 ? { do: "title", kind: short[1].toLowerCase() === "m" ? "movie" : "tv", id } : null;
+  /* 🆕 T647 · T650 — روابطُ الموقع الأخرى (القصيرةُ `/s/…`، الملفُّ `/u/…` وإحصائيّاتُه، القائمةُ `/lists/<id>`) بالقارئ الواحد
+     `siteLinkOf` — وما ليس شاشةً أصليّةً منها (`web`) فتحه `+native-intent` في طبقة الويب ولا يصل هنا فعلاً */
+  const site = siteLinkOf(url);
+  if (site) {
+    switch (site.kind) {
+      case "work":
+        return { do: "title", kind: site.type, id: site.id };
+      case "profile":
+        return { do: "profile", name: site.name };
+      case "stats":
+        return { do: "stats", who: site.who };
+      case "list":
+        return { do: "list", id: site.id };
+      default:
+        return null;
+    }
   }
   const m =/^com\.loopztv\.app:\/\/w\/([a-z]+)(?:\?(.*))?$/i.exec(url);
   if (!m) return null;
@@ -95,7 +110,6 @@ export function widgetActionOf(url: string | null): Action | null {
 
 /** مسارا العمل اللذان يعلنهما `app.json` (`intentFilters`) و`src/lib/appLinks.ts` في الويب — انظر `+native-intent` */
 const APP_TITLE_LINK = /^https?:\/\/(?:www\.)?loopztv\.com\/(show|movie)\/(\d+)\/?(?:[?#].*)?$/i;
-const APP_SHORT_TITLE = /^https?:\/\/(?:www\.)?loopztv\.com\/s\/([tm])(\d{1,9})\/?(?:[?#].*)?$/i;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -177,6 +191,12 @@ export function WidgetGate() {
           return;
         case "list":
           router.push({ pathname: "/list/[id]", params: { id: action.id, from: "home" } });
+          return;
+        case "profile":
+          router.push({ pathname: "/u/[username]", params: { username: action.name, from: "home" } });
+          return;
+        case "stats":
+          router.push({ pathname: "/member-stats/[username]", params: { username: action.who, from: "home" } });
           return;
         case "calendar":
           router.push({ pathname: "/calendar", params: { from: "home" } });

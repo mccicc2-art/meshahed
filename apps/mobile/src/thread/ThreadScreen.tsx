@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, Share, StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -47,6 +47,7 @@ import { orderThread, orderTalk, buildTree, countUnder, canReplyTo, focusView, P
 import type { ThreadPayload, ThreadRow, ThreadTarget, ThreadReplyResult, LikeBody, ToggleEpisodeBody, TrackResult } from "../contracts";
 import { openProfile as pushProfile, profileHandleOf } from "../member/open";
 import { useHomeDoor } from "../homeDoor";
+import { shareLink } from "../shareSheet";
 
 /**
  * ====== «النقاش» أصليّاً — شاشةٌ واحدةٌ لثلاثة أبواب · Phase 11-M · M3 (خطّة §٣) ======
@@ -276,7 +277,7 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
       const author = d.head.kind === "review" ? d.head.author.username : null;
       const path = shortPath(ratingOnly ? ratingOnlyPath(d.share_path) : d.share_path, { author, lang: locale });
       const url = `${CONFIG.apiBase}${path}`;
-      return Share.share(Platform.OS === "ios" ? { message: d.work.title, url } : { message: `${d.work.title} — ${url}` })
+      return shareLink(d.work.title, url)
         .then(() => undefined)
         .catch(() => say(t.shareLinkFailed, "error"));
     },

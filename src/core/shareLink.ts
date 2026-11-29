@@ -102,6 +102,50 @@ export function listIdRange(prefix: string): { lo: string; hi: string } | null {
   return { lo: `${a}-${b}00-0000-0000-000000000000`, hi: `${a}-${b}ff-ffff-ffff-ffffffffffff` };
 }
 
+/**
+ * 🆕 T650 — **رابطٌ من الموقع وصل التطبيق** (رابطٌ عامٌّ يعلنه `/.well-known/` للآيفون) ⇐ أين يُفتح. قارئٌ واحدٌ يقرؤه
+ * `+native-intent` و`WidgetGate` معاً (وهو المختبَر هنا): العملُ والملفُّ والإحصائيّاتُ والقائمةُ شاشاتٌ أصليّة تُدفع بطريق لمسة الودجت
+ * (بعد الجذر والجلسة، لا فوق الترحيب)، وما سواها على الموقع (قائمةٌ بأحرفها العشرة، مراجعةٌ باسم صاحبها، صفحةٌ لا شاشةَ لها) يُفتح
+ * في طبقة الويب على الرابط نفسِه فيحوّله الخادمُ — **لا رابطَ من الموقع ينتهي بـ«Unmatched Route»**.
+ * `null` لما ليس من الموقع أصلاً (مخطّطُ التطبيق، روابطُ الودجت) — يقرؤه غيرُه.
+ */
+export type SiteLink =
+  | { kind: "work"; type: "tv" | "movie"; id: number }
+  | { kind: "profile"; name: string }
+  | { kind: "stats"; who: string }
+  | { kind: "list"; id: string }
+  | { kind: "web"; path: string };
+
+const SITE = /^https?:\/\/(?:www\.)?loopztv\.com(\/[^#]*)?(?:#.*)?$/i;
+
+export function siteLinkOf(url: string | null | undefined): SiteLink | null {
+  const m = SITE.exec((url ?? "").trim());
+  if (!m) return null;
+  const full = m[1] || "/";
+  const [rawPath] = full.split("?");
+  const p = rawPath.replace(/\/+$/, "") || "/";
+  const web: SiteLink = { kind: "web", path: full };
+  let w: RegExpExecArray | null;
+  if ((w = /^\/(show|movie)\/(\d{1,9})$/i.exec(p))) {
+    const id = Number(w[2]);
+    return id > 0 ? { kind: "work", type: w[1].toLowerCase() === "movie" ? "movie" : "tv", id } : web;
+  }
+  if ((w = /^\/u\/([^/]+)(\/stats)?$/i.exec(p))) {
+    const who = safeDecode(w[1]).trim().toLowerCase();
+    if (!isWho(who)) return web;
+    return w[2] ? { kind: "stats", who } : { kind: "profile", name: who };
+  }
+  if ((w = /^\/lists\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(p))) return { kind: "list", id: w[1].toLowerCase() };
+  if ((w = /^\/s\/(.+)$/i.exec(p))) {
+    const k = parseShortKey(w[1].split("/"));
+    if (k?.kind === "work") return { kind: "work", type: k.type, id: k.id };
+    if (k?.kind === "profile") return { kind: "profile", name: k.name };
+    if (k?.kind === "stats") return { kind: "stats", who: k.who };
+    return web;
+  }
+  return web;
+}
+
 function workKey(letter: string, digits: string): Extract<ShortKey, { kind: "work" }> | null {
   const id = Number(digits);
   return Number.isInteger(id) && id > 0 ? { kind: "work", type: letter === "t" ? "tv" : "movie", id } : null;

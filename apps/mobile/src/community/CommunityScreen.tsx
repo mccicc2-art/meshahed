@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, Share, View, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -44,6 +44,7 @@ import { guardLastVisible, type TabPref } from "@/core/tabPrefs";
 import { displayNameOf } from "@/core/people";
 import type { CommunityFeedPagePayload, CommunityFeedRow, CommunityPostRow, CommunityLeaderRow, CommunityListCard, CommunityPayload, CommunityPeopleAllPayload, CommunityPrefs, HiddenRailsBody } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
+import { shareLink } from "../shareSheet";
 
 /**
  * ====== «المجتمع» أصليّاً — Phase 11-M · M1 (D-1168 · D-1171) ======
@@ -128,7 +129,7 @@ export function CommunityScreen() {
   const share = useCallback((path: string, title: string) => {
     const url = `${CONFIG.apiBase}${path}`;
     /* 🆕 T626 — يُعاد الوعدُ: اللوحُ يُغلق بعد أن تُغلق ورقةُ النظام (آيفون). وإغلاقُ الورقة ليس خطأً؛ الرفضُ يُقال بدل أن يُبلع */
-    return Share.share(Platform.OS === "ios" ? { message: title || url, url } : { message: title ? `${title} — ${url}` : url })
+    return shareLink(title, url)
       .then(() => undefined)
       .catch(() => say(t.shareLinkFailed, "error"));
   }, [say, t]);

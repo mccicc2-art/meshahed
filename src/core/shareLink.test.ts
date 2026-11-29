@@ -50,3 +50,24 @@ test("a list prefix is an index range of uuids", () => {
   assert.equal(listIdRange("2F1C9A7B3E"), null);
   assert.equal(listIdRange("2f1c"), null);
 });
+
+test("a site link that reaches the app opens a native screen or the web layer, never nothing", async () => {
+  const { siteLinkOf } = await import("./shareLink.ts");
+  const L = "2f1c9a7b-3e4d-4a5b-8c6d-7e8f9a0b1c2d";
+  assert.deepEqual(siteLinkOf("https://loopztv.com/show/4607"), { kind: "work", type: "tv", id: 4607 });
+  assert.deepEqual(siteLinkOf("https://www.loopztv.com/s/m550?l=en"), { kind: "work", type: "movie", id: 550 });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/u/Ahmed?tab=reviews"), { kind: "profile", name: "ahmed" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/s/ahmed"), { kind: "profile", name: "ahmed" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/s/u/t4607"), { kind: "profile", name: "t4607" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/u/ahmed/stats/"), { kind: "stats", who: "ahmed" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/s/ahmed/stats"), { kind: "stats", who: "ahmed" });
+  assert.deepEqual(siteLinkOf(`https://loopztv.com/lists/${L.toUpperCase()}`), { kind: "list", id: L });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/s/l2f1c9a7b3e"), { kind: "web", path: "/s/l2f1c9a7b3e" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/s/ahmed/t4607?r=1"), { kind: "web", path: "/s/ahmed/t4607?r=1" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/lists/new"), { kind: "web", path: "/lists/new" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/u/ahmed/followers"), { kind: "web", path: "/u/ahmed/followers" });
+  assert.deepEqual(siteLinkOf("https://loopztv.com"), { kind: "web", path: "/" });
+  for (const no of ["com.loopztv.app://w/title?k=tv&id=1", "/u/ahmed", "https://evil.com/loopztv.com/u/x", "https://loopztv.com.evil.com/u/x", "", null]) {
+    assert.equal(siteLinkOf(no), null, String(no));
+  }
+});

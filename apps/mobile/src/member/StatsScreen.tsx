@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, Share, View, useWindowDimensions, type ViewInstance } from "react-native";
+import { BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -32,6 +32,7 @@ import { avatarSource } from "../avatarSource";
 import { posterFor } from "../poster";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { matchVerdict } from "@/core/matchVerdict";
+import { shareLink } from "../shareSheet";
 
 /**
  * ====== إحصاءاتُ العضو أصليّةً — Phase 11-N · N4 (٣٠ سبتمبر ٢٠٢٦) ======
@@ -112,12 +113,15 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
   /* 🆕 D-1214 — مشاركتي: **رابطُ صفحة إحصاءاتي العامّة** (`/u/{username}/stats`). صورةُ البطاقة (`/api/share`) تحتاج وحدةً
      أصليّة (`expo-sharing`) لا تصل بتحديثٍ هوائيّ — تأتي مع أوّل بناءٍ أصليٍّ قادم؛ وبلا اسم مستخدمٍ لا رابطَ يُشارك فلا زرّ */
   const shareMine = useCallback(() => {
-    const u = q.data?.person.username;
-    if (!u) return;
+    const person = q.data?.person;
+    const u = person?.username;
+    if (!person || !u) return;
     /* 🆕 T647 — `loopztv.com/s/ahmed/stats`: بطاقةُ الملفّ تصل إلى واتساب الآيفون من مسار المشاركة القصير */
     const url = `${CONFIG.apiBase}${shortPath(`/u/${u}/stats`, { lang: locale })}`;
-    void Share.share({ message: url, url }).catch(() => {});
-  }, [q.data, locale]);
+    /* 🆕 T650 — الرابطُ مرّةً واحدة (آيفون كان يرسله في النصّ وفي خانته — «2 Links»): وصفةُ صفحة العمل نفسُها */
+    const title = `${t.statsPageTitle} — ${person.hide_name ? `@${u}` : displayNameOf(person, t.anonymousUser)}`;
+    void shareLink(title, url).catch(() => {});
+  }, [q.data, locale, t]);
 
   const [sheet, setSheet] = useState<null | { kind: "works"; title: string; works: MemberTasteWork[]; total: number; head?: { face?: string | null; sub?: string } } | { kind: "all"; key: keyof MemberTaste["all"] } | { kind: "match" }>(null);
 

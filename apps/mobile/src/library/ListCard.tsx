@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { I18nManager, PixelRatio, Platform, Pressable, Share, StyleSheet, View, useWindowDimensions } from "react-native";
+import { I18nManager, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SYSTEM_FONT_CAP, useFontScale } from "../fontScale";
 import { MarqueeText } from "./MarqueeText";
 import { Image } from "expo-image";
@@ -18,6 +18,7 @@ import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
 import { Chip } from "./Chip";
 import { focusReviewsNext } from "../list/focusReviews";
+import { shareLink } from "../shareSheet";
 
 /**
  * ====== بطاقةُ القائمة — نسخةُ `ListCardShell` (الويب، D-677) بالبكسل ======
@@ -287,8 +288,8 @@ export function ListCard({
     haptic.pick();
     if (onShare) return onShare();
     const url = `${CONFIG.apiBase}${shortPath(`/lists/${card.id}`, { lang: locale })}`;
-    /* آيفون يضمّ `url` إلى الرسالة فيتكرّر الرابطُ في واتساب، وأندرويد يتجاهل `url` فيحمله النصّ (مراجعةُ أندرويد) */
-    void Share.share(Platform.OS === "ios" ? { message: card.name, url } : { message: `${card.name} — ${url}` }).catch(() => {});
+    /* آيفون يضمّ `url` إلى الرسالة فيتكرّر الرابطُ في واتساب، وأندرويد يتجاهل `url` فيحمله النصّ (مراجعةُ أندرويد) — `shareLink` */
+    void shareLink(card.name, url).catch(() => {});
   };
   return (
     <Pressable

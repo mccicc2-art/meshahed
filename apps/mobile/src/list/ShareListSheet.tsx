@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, Share, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import { useQuery } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { haptic } from "../haptics";
 import { FriendPicker } from "../messages/FriendPicker";
 import { num } from "@/core/i18n";
 import type { CommunitiesPayload, CommunityPostBody, ListUpdateBody, ShareFriendBody } from "../contracts";
+import { shareLink } from "../shareSheet";
 
 /**
  * ====== ورقةُ مشاركة القائمة — `ShareListSheet` (الويب) بالبكسل (Phase 11-G · G6) ======
@@ -65,7 +66,8 @@ export function ShareListSheet({
   };
   const systemShare = async () => {
     try {
-      await Share.share({ message: `${name} — ${url}`, url });
+      /* 🆕 T650 — كان الرابطُ في النصّ وفي خانته فيُرسله آيفون مرّتين */
+      await shareLink(name, url);
     } catch {
       /* أُغلقت ورقةُ النظام */
     }
