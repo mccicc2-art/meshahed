@@ -258,7 +258,8 @@ export type CommunityPayload = {
      * 🆕 D-1228 — **الشرائحُ الأربع مرتّبةً سلفاً** (الكل/من أتابعهم × الأحدث/الأكثر تفاعلاً) بمفاتيح الصفوف: التطبيقُ يبدّل
      * بينها في يده بلا جلب (نهجُ D-1201 للنقاشات). للعضو وحدَه؛ غيابُه = `rows` وحدَها كما كانت.
      */
-    variants?: { strangers: boolean; sort: "smart" | "latest"; keys: string[]; quiet: boolean }[];
+    /** 🆕 T636 — وشريحةٌ خامسة `foryou` للكل («لك» بالشريط مخفيّاً) — تطبيقٌ أقدمُ لا يطلبها فلا يراها */
+    variants?: { strangers: boolean; sort: "smart" | "latest" | "foryou"; keys: string[]; quiet: boolean }[];
     /** 🆕 D-1228 — صفوفُ الشرائح الأخرى التي ليست في `rows` (الشريحةُ الحاليّة) — كلُّ صفٍّ مرّةً واحدة */
     extra?: CommunityFeedRow[];
   };

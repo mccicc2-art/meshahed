@@ -15,7 +15,7 @@ import { ReorderBody } from "../library/ReorderSheet";
 import { PosterCard, type CardItem } from "../library/PosterCard";
 import { ListCard } from "../library/ListCard";
 import { MediaRow } from "./Cards";
-import { FriendsNames, FriendsWhoLine, WHO_H, whoOf } from "./Friends";
+import { FriendBadge, FriendsNames, FriendsWhoLine, WHO_H, whoOf } from "./Friends";
 import type { HomeExtrasPayload, HomeFriendCard, HomePayload, HomeQueueItem, QueueOrderBody, ToggleMovieBody, TrackResult } from "../contracts";
 
 /**
@@ -257,8 +257,9 @@ export function HomeAllSheet({
                   <View>
                     <PosterCard item={p.item} width={cell} onPress={p.onPress} marquee={false} />
                     {p.queued ? <QueueMarks rank={p.queued.rank} onCheck={() => void watchQueued(p.queued!.id, p.item.title)} /> : null}
+                    {p.friend ? <FriendBadge card={p.friend} /> : null}
                   </View>
-                  {p.friend ? <FriendsWhoLine card={p.friend} onProfile={(u) => { onClose(); onProfile(u); }} onNames={setWho} /> : null}
+                  {p.friend ? <FriendsWhoLine badge card={p.friend} onProfile={(u) => { onClose(); onProfile(u); }} onNames={setWho} /> : null}
                 </View>
               )}
             />

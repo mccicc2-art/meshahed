@@ -63,6 +63,17 @@ export type ProfileReview = {
   liked_by_me: boolean;
   mine: { added: boolean; watched: boolean; progress: number; dropped: boolean };
 };
+/**
+ * 🆕 T636 — `GET /api/v1/profile/{username}/grades[?grade=8&before=…]`: رسمُ تقييماته (النجومُ بلا نصّ، الهجرة ٢٨١) وأعمالُ
+ * الدرجة المختارة صفحةً بعد صفحة. `bins` يصل دائماً (عشرُ خاناتٍ تُبنى في `core/profileReviews.gradeHistogram`)؛
+ * `rows` فارغةٌ بلا `grade`. الحسابُ المقفل ⇒ `locked` وكلُّ شيءٍ فارغ.
+ */
+export type ProfileGradesPayload = {
+  locked: boolean;
+  bins: { grade: number; n: number }[];
+  rows: ProfileReview[];
+  next: string | null;
+};
 /** صفُّ «النشاط» بلبوس `/activity` (D-586) — الملصقُ رابطٌ جاهز */
 export type ProfileActivity = {
   id: string;

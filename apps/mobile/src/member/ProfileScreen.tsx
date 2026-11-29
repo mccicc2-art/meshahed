@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
+import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, Share, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
@@ -36,8 +36,9 @@ import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { openProfile } from "./open";
 import { fetchProfile, headMemo, profileKey, rememberHead } from "./profileData";
 import { ActivityList } from "./ActivityList";
+import { GradesChart, gradesKey, patchGradeRows, useGradeBins, useGradeRows } from "./GradesChart";
 import { Segmented } from "../library/ToolsSheet";
-import { reviewsView, splitReviews, type ReviewsView } from "@/core/profileReviews";
+import { gradeHistogram, reviewsView, splitReviews, type ReviewsView } from "@/core/profileReviews";
 import { displayNameOf } from "@/core/people";
 import { COVER_RATIO } from "@/core/coverRatio";
 import { compactNum, num } from "@/core/i18n";
@@ -127,6 +128,10 @@ const GAP = 10;
 export { profileKey };
 
 type Grid = "shows" | "movies" | "anime";
+
+/* 🆕 T636 — تبويبُ المراجعات أمامه الآن (أو يتّجه إليه)؟ سياقٌ لا خاصّيّة: الألواحُ تُبنى مرّةً (`panes`، N3-fix2) فلا يُعاد بناؤها
+   مع كلِّ تبديل، ويستمع إليه `ReviewsPane` وحدَه */
+const ReviewsLive = createContext(false);
 
 export function ProfileScreen({ username, from }: { username: string; from: NativeRoot | "web" }) {
   const { t, tokens, locale, themeId } = useApp();
@@ -364,20 +369,25 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       if (!d || !d.viewer.signed_in) return;
       haptic.pick();
       const on = !r.liked_by_me;
-      const flip = (want: boolean) =>
+      const flip = (want: boolean) => {
         qc.setQueryData<ProfilePayload>(key, (p) => {
           if (!p) return p;
           const patch = (x: ProfileReview) =>
             x.tmdb_id === r.tmdb_id && x.media_type === r.media_type && x.liked_by_me !== want ? { ...x, liked_by_me: want, likes: Math.max(0, x.likes + (want ? 1 : -1)) } : x;
           return { ...p, reviews: p.reviews.map(patch), overview: { ...p.overview, ratings: p.overview.ratings.map(patch) } };
         });
+        /* T636 — والصفُّ الظاهرُ من الرسم يتبدّل قلبُه في صفحاته هو أيضاً */
+        patchGradeRows(qc, username, (x) =>
+          x.tmdb_id === r.tmdb_id && x.media_type === r.media_type && x.liked_by_me !== want ? { ...x, liked_by_me: want, likes: Math.max(0, x.likes + (want ? 1 : -1)) } : x,
+        );
+      };
       flip(on);
       void write<unknown>("/api/v1/community/like", { target: "review", user_id: d.person.id, tmdb_id: r.tmdb_id, media_type: r.media_type, on } satisfies LikeBody).catch((e) => {
         flip(!on);
         setToast(failText(e));
       });
     },
-    [d, qc, key, failText],
+    [d, qc, key, failText, username],
   );
   /* «تعليق» ⇐ خيطُ الرأي أصليّاً (M3: `/review/[kind]/[id]/[user]`) — الردودُ تُكتب هناك كما في الويب */
   const openReview = useCallback(
@@ -717,7 +727,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   const viewportH = height - insets.top - HEADER_H;
   /* 🆕 N3-fix — **اسحب للتحديث** (أحمد ٣٠ سبتمبر: «خليه فيه ريفريش اذا سحبته على تحت») — `usePullRefresh` نفسُه الذي في المكتبة
      واكتشف والمجتمع؛ كلُّ الألواح من حمولةٍ واحدة فمفتاحٌ واحد. الدوّارُ تحت الرأس (`headH`) لا خلفه. */
-  const refresh = usePullRefresh([key], headH);
+  /* T636 — السحبُ يجدّد رسمَ التقييمات وأعمالَ درجته مع الملفّ */
+  const refresh = usePullRefresh([key, gradesKey(username)], headH);
   /**
    * 🔴 N3-fix2 — **الضغطُ على تبويبٍ كان أبطأَ من «اكتشف»** (تسجيلُ أحمد ٣٠ سبتمبر: «اكتشف اسلس واسرع»): الخطُّ ينتقل والجسمُ يتبعه
    * بعد ٠٫٥–٠٫٨ث، وفي «اكتشف» ٠٫٣ث. **العلّة**: كلُّ ضغطةٍ (`setTab`) كانت تعيد رسمَ الألواح الخمسة كلِّها — `warmAll` يُبقيها
@@ -734,10 +745,10 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       overview: <Overview d={d} posterW={posterW} onTitle={openTitle} onList={openList} onPerson={openPerson} onSort={o ? (sec) => setSorting({ sec }) : undefined} />,
       /* T619 (س٦٣ «أ») — بلا خيارات: المراجعاتُ والتقييماتُ في تبويبها */
       activity: <ActivityList rows={d.activity} onTitle={openTitle} onReview={openWrittenReview} emptyText={t.profileEmptyActivity} bare />,
-      reviews: <ReviewsPane rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
+      reviews: <ReviewsPane username={username} rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
       lists: <ListsPane d={d} onList={openList} onMember={openMember} savedFlag={o ? { on: o.saved_lists, onToggle: setSaved } : undefined} />,
     } satisfies Record<ProfileTabKey, React.ReactNode>;
-  }, [d, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity]);
+  }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity]);
   /* دوالُّ كلِّ لوحٍ تُصنع مرّةً لعمر الشاشة — `panes`/`syncPane`/`onPaneScroll` ثابتةٌ أصلاً */
   const paneFns = useRef(new Map<ProfileTabKey, { register: (ref: ScrollViewInstance | null) => void; onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void; keep: Animated.AnimatedInterpolation<number> }>()).current;
   const fnsOf = (k: ProfileTabKey) => {
@@ -819,7 +830,9 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       ) : (
         <View style={{ flex: 1, overflow: "hidden" }}>
           {headH > 0 && !d.locked && shown.length > 0 && active ? (
-            <TabSlide order={shown} tab={active} onTab={pick} onAim={aimTo} onArm={syncPane} perfScreen="profile" warmAll progress={tabTrack.progress} render={(k) => renderPane(k)} />
+            <ReviewsLive.Provider value={active === "reviews" || aim === "reviews"}>
+              <TabSlide order={shown} tab={active} onTab={pick} onAim={aimTo} onArm={syncPane} perfScreen="profile" warmAll progress={tabTrack.progress} render={(k) => renderPane(k)} />
+            </ReviewsLive.Provider>
           ) : headH > 0 ? (
             <ScrollView refreshControl={refresh} contentContainerStyle={{ paddingTop: headH, paddingBottom: insets.bottom + 40 }}>
               {!d.locked && shown.length === 0 ? (
@@ -885,7 +898,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                   ) : !d.viewer.signed_in || d.person.system || d.relation.blocked_by_me || d.relation.blocked_me ? null : (
                     /* 🆕 D-1380 → T627 — الرسالةُ ثمّ المتابعة، بلا دوائر: المتابعةُ صفراءُ قبلها وبيضاءُ بصحٍّ بعدها، وإلغاؤها يُسأل عنه */
                     <View style={{ flexDirection: "row", alignItems: "center" }}>
-                      <BareBtn icon="chat" label={t.msgOpenAria(name)} dim={d.viewer.can_message === false} locked={d.viewer.can_message === false} onPress={message} />
+                      <BareBtn icon="mail" label={t.msgOpenAria(name)} dim={d.viewer.can_message === false} locked={d.viewer.can_message === false} onPress={message} />
                       <BareBtn
                         icon={d.relation.following ? "person-check" : d.relation.requested ? "clock" : "person-plus"}
                         label={d.relation.following ? t.unfollowAria(name) : d.relation.requested ? t.followRequested : t.followAria(name)}
@@ -1210,7 +1223,7 @@ const ProfilePane = React.memo(function ProfilePane({
 /** خانةُ الأيقونة ٤٤×٤٤ بنفسها لا بالهامش: الآيفون لا يمدّ `hitSlop` خارجَ حدود الأب (صفٌّ ارتفاعُه ٣٠) — مراجعةُ الآيفون.
  *  والاثنتان متلاصقتان فلا يتداخل لمسُهما، ومركزاهما على ٤٤ */
 const BARE_W = 44;
-function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false }: { icon: "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean }) {
+function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false }: { icon: "mail" | "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean }) {
   const { tokens } = useApp();
   return (
     <Pressable
@@ -1257,6 +1270,8 @@ function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
  */
 function FollowersBtn({ value, label, locked, dot, onPress }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void }) {
   const { t, tokens, locale } = useApp();
+  /* 🆕 T636 (س٨٥ «ب» — أحمد ٢٩ نوفمبر: «بالأيقونة فقط ماهي واضحة»): سطرٌ واحد «17 متابِع» بلا أيقونة — الكلمةُ ثابتةٌ بلا تنوين كبقيّة
+     العدّادات («40 تفاعل»). القفلُ قبل الرقم لمن أخفى قوائمه، ونقطةُ الطلبات على طرفه. السطرُ يُختصر ولا يخرج عن الحافّة (٣٢٠ مع «999K») */
   return (
     <Pressable
       onPress={onPress}
@@ -1264,18 +1279,17 @@ function FollowersBtn({ value, label, locked, dot, onPress }: { value: number; l
       accessibilityRole="button"
       accessibilityLabel={dot ? `${label} · ${t.followsPendingAria}` : label}
       accessibilityState={{ disabled: locked }}
-      style={({ pressed }) => ({ minHeight: 44, minWidth: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ minHeight: 44, minWidth: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
     >
-      <View>
-        <Icon name="people" size={20} color={tokens.fg} />
-        {locked ? (
-          <View style={{ position: "absolute", bottom: -3, end: -4, width: 11, height: 11, borderRadius: 6, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="lock" size={8} color={tokens.muted} />
-          </View>
-        ) : null}
-        {dot ? <View style={{ position: "absolute", top: -2, start: -3, width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
+      {locked ? <Icon name="lock" size={12} color={tokens.muted} /> : null}
+      <View style={{ flexShrink: 1 }}>
+        <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ flexShrink: 1 }}>
+          {/* السقفُ على الابنين أيضاً: `Text` يضع سقفَه الافتراضيّ على كلِّ ابنٍ فيغلب سقفَ الأب (مراجعةُ أندرويد) */}
+          <Text size={15} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
+          <Text size={15} weight="600" muted maxFontSizeMultiplier={1.15}>{` ${t.followersWord(value)}`}</Text>
+        </Text>
+        {dot ? <View style={{ position: "absolute", top: -1, start: -6, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
       </View>
-      <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"], flexShrink: 1 }}>{compactNum(value, locale)}</Text>
     </Pressable>
   );
 }
@@ -1598,12 +1612,15 @@ const listCardOf = (l: ProfileList, t: ReturnType<typeof useApp>["t"]) => ({
 
 /** المراجعات: الأحدثُ أوّلاً، والتقييمُ بلا متنٍ صفٌّ أيضاً (D-583)؛ الحرقُ مغطّى حتى يُكشف. قلوبُها تُرى — والضغطُ في N2 */
 function ReviewsPane({
+  username,
   rows,
   onTitle,
   onLike,
   onComment,
   onRead,
 }: {
+  /** 🆕 T636 — لرسم التقييمات وأعمالِ الدرجة (`GradesChart`) */
+  username: string;
   rows: ProfileReview[];
   onTitle: (k: "tv" | "movie", id: number) => void;
   onLike?: (r: ProfileReview) => void;
@@ -1620,7 +1637,19 @@ function ReviewsPane({
   const split = useMemo(() => splitReviews(rows), [rows]);
   const [asked, setAsked] = useState<ReviewsView | null>(null);
   const view = reviewsView(asked, split.written.length);
-  const list = view === "written" ? split.written : split.ratings;
+  /* 🆕 T636 — الرسمُ من الخادم على كلّ النجوم بلا نصّ؛ ودرجةٌ ملموسةٌ تبدّل القائمةَ بأعمالها صفحةً بعد صفحة */
+  const [grade, setGrade] = useState<number | null>(null);
+  /* يُطلب الرسمُ حين يُرى التبويبُ على «التقييمات» أوّلَ مرّة، ويبقى بعدها (الكاشُ يكفي للعودة) */
+  const live = useContext(ReviewsLive);
+  const [woke, setWoke] = useState(false);
+  if (live && view === "ratings" && !woke) setWoke(true);
+  const bins = useGradeBins(username, woke);
+  const byGrade = useGradeRows(username, view === "ratings" ? grade : null);
+  const graded = grade != null && view === "ratings";
+  const gradeRows = useMemo(() => byGrade.data?.pages.flatMap((p) => p.rows) ?? [], [byGrade.data]);
+  const list = view === "written" ? split.written : graded ? gradeRows : split.ratings;
+  /* العدُّ على الرقاقة من الخادم حين يصل — صفوفُ الملفّ مسقوفةٌ بمئتين فكانت تقول أقلَّ من الحقيقة */
+  const starTotal = gradeHistogram(bins.data?.bins).total || split.ratings.length;
   if (!rows.length) return <Empty text={t.profileEmptyReviews} />;
   return (
     /* T608 (q48 «قلّل هامش المسافة بينه و بين الخيارات بالأعلى») — ٤ لا ١٤: المقسّمُ يلي شريطَ التبويبات مباشرةً */
@@ -1631,13 +1660,21 @@ function ReviewsPane({
         <Segmented
           items={(["written", "ratings"] as const).map((v) => ({
             id: v,
-            label: `${v === "written" ? t.reviewsWritten : t.reviewsRatingsOnly} ${num((v === "written" ? split.written : split.ratings).length, locale)}`,
+            label: `${v === "written" ? t.reviewsWritten : t.reviewsRatingsOnly} ${num(v === "written" ? split.written.length : starTotal, locale)}`,
           }))}
           value={view}
           onChange={(v) => (v === view ? undefined : (haptic.pick(), setAsked(v as typeof view)))}
         />
       </View>
-      {list.length === 0 ? <Empty text={t.profileEmptyReviews} /> : null}
+      {view === "ratings" ? <GradesChart bins={bins.data?.bins} grade={grade} onGrade={setGrade} /> : null}
+      {graded && byGrade.isPending ? <ActivityIndicator color={tokens.muted} style={{ paddingVertical: 24 }} /> : null}
+      {graded && byGrade.isError && !gradeRows.length ? (
+        <Pressable onPress={() => void byGrade.refetch()} accessibilityRole="button" style={{ alignSelf: "center", paddingVertical: 20 }}>
+          <Text size={13} weight="700" color={tokens.accent}>{t.errorRetry}</Text>
+        </Pressable>
+      ) : null}
+      {list.length === 0 && !(graded && (byGrade.isPending || byGrade.isError)) ? <Empty text={t.profileEmptyReviews} /> : null}
+      <View style={{ opacity: graded && byGrade.isPlaceholderData ? 0.5 : 1 }}>
       {list.map((r, i) => {
         const k = `${r.media_type}-${r.tmdb_id}`;
         const hidden = r.has_spoiler && !shown.has(k);
@@ -1701,6 +1738,17 @@ function ReviewsPane({
           </View>
         );
       })}
+      </View>
+      {/* أعمالُ الدرجة ستّون في الصفحة — «المزيد» يجلب ما بعدها (لا تمريرَ لا نهائيّ داخل لوحٍ يتشارك تمريرَه مع الرأس) */}
+      {graded && byGrade.hasNextPage ? (
+        <Pressable
+          onPress={() => { if (!tabSwipeBlocksPress() && !byGrade.isFetchingNextPage) void byGrade.fetchNextPage(); }}
+          accessibilityRole="button"
+          style={{ alignSelf: "center", paddingVertical: 12, paddingHorizontal: 18, opacity: byGrade.isFetchingNextPage ? 0.5 : 1 }}
+        >
+          <Text size={13} weight="700" color={tokens.accent}>{t.showMore}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

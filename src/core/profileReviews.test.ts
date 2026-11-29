@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXCERPT_MAX, reviewExcerpt, reviewsView, splitReviews } from "./profileReviews.ts";
+import { EXCERPT_MAX, HIST_MIN, gradeCursorOf, gradeHistogram, parseGrade, parseGradeCursor, reviewExcerpt, reviewsView, splitReviews, toggleGrade } from "./profileReviews.ts";
 
 test("written reviews and star-only ratings split in their given order", () => {
   const rows = [
@@ -31,4 +31,28 @@ test("the activity excerpt folds whitespace and cuts on whole characters", () =>
   const cut = reviewExcerpt(long) ?? "";
   assert.equal(Array.from(cut).length, EXCERPT_MAX + 1);
   assert.ok(cut.endsWith("…"));
+});
+
+test("T636 — histogram keeps ten fixed bins, total, one-decimal average and the five-rating floor", () => {
+  const h = gradeHistogram([{ grade: 10, n: 3 }, { grade: 7, n: 1 }, { grade: 0, n: 9 }, { grade: 11, n: 9 }]);
+  assert.equal(h.bins.length, 10);
+  assert.deepEqual(h.bins, [0, 0, 0, 0, 0, 0, 1, 0, 0, 3]);
+  assert.equal(h.total, 4);
+  assert.equal(h.avg, 9.3);
+  assert.equal(h.max, 3);
+  assert.equal(h.show, false);
+  assert.equal(gradeHistogram([{ grade: 8, n: HIST_MIN }]).show, true);
+  assert.deepEqual(gradeHistogram(null), { bins: Array(10).fill(0), total: 0, avg: null, max: 0, show: false });
+});
+
+test("T636 — grade from the URL, tap toggles, cursor round-trips and rejects junk", () => {
+  assert.equal(parseGrade("8"), 8);
+  assert.equal(parseGrade(["10"]), 10);
+  for (const bad of ["0", "11", "8.5", "-1", "", "x", null, undefined]) assert.equal(parseGrade(bad as string), null);
+  assert.equal(toggleGrade(null, 8), 8);
+  assert.equal(toggleGrade(8, 8), null);
+  assert.equal(toggleGrade(8, 6), 6);
+  const c = gradeCursorOf({ updated_at: "2026-11-29T10:00:00.000Z", tmdb_id: 1399, media_type: "tv" });
+  assert.deepEqual(parseGradeCursor(c), { at: "2026-11-29T10:00:00.000Z", id: 1399, type: "tv" });
+  for (const bad of ["", "x~1~tv", "2026-11-29T10:00:00Z~a~tv", "2026-11-29T10:00:00Z~1~book", null]) assert.equal(parseGradeCursor(bad), null);
 });

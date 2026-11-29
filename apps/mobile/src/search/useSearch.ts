@@ -30,9 +30,11 @@ export function useDebounced(value: string, ms = DEBOUNCE_MS): string {
   return v;
 }
 
-export function useSearch(term: string, scope: SearchScope) {
+/* ↪️ T636 — `on`: ألواحُ البحث متجاورةٌ مركّبة (`TabSlide`)، فاللوحُ الذي ليس أمامه ولا يتّجه إليه لا يجلب — كلُّ حرفٍ كان ثلاثَ
+   نداءاتٍ على سقف الأربعين في الدقيقة */
+export function useSearch(term: string, scope: SearchScope, on = true) {
   const q = term.trim();
-  const enabled = q.length >= MIN_QUERY;
+  const enabled = on && q.length >= MIN_QUERY;
   return useQuery({
     queryKey: [`search:${scope}:${q}`] as const,
     queryFn: async () => (await api<SearchPayload>(`/api/v1/search?q=${encodeURIComponent(q)}&type=${scope}`)).data,

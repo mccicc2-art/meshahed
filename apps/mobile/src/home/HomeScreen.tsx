@@ -56,7 +56,7 @@ import { reorderHomePayload, towatchQueueOf } from "./queueOrder";
 import type { WeekSuggestPrefs } from "@/core/weekSuggest";
 import type { UiStateBody } from "@/core/contracts/library";
 import { HomeAllSheet, type AllSection } from "./HomeAllSheet";
-import { FriendsNames, FriendsWhoLine, whoOf } from "./Friends";
+import { FriendBadge, FriendsNames, FriendsWhoLine, whoOf } from "./Friends";
 import { usePosterSizes } from "../posterSizes";
 import { refreshWidgets } from "../widget/feed";
 import { widgetBus } from "../widget/bus";
@@ -799,9 +799,12 @@ export function HomeScreen() {
                 const it = asItem({ key: `fw-${r.kind}-${r.id}`, kind: r.kind, id: r.id, title: r.title, poster_path: r.poster_path, watched: r.watched });
                 return (
                   <View key={it.key} style={{ width: posterW }}>
-                    {/* T608 (q53) — حالُ الصديق في سطر الأسماء تحت الملصق، لا على زاويته */}
-                    <PosterCard item={it} width={posterW} onPress={pressItem} onHold={holdDiscOpen} />
-                    <FriendsWhoLine card={r} onProfile={(u) => openProfile(router, u, "home")} onNames={setWho} />
+                    {/* T636 (q86 «أ») — الشارةُ عادت إلى زاوية الملصق بلا إطار، فالسطرُ تحته للأسماء وحدَها (`badge`) */}
+                    <View>
+                      <PosterCard item={it} width={posterW} onPress={pressItem} onHold={holdDiscOpen} />
+                      <FriendBadge card={r} />
+                    </View>
+                    <FriendsWhoLine badge card={r} onProfile={(u) => openProfile(router, u, "home")} onNames={setWho} />
                   </View>
                 );
               })}

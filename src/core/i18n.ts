@@ -1273,6 +1273,10 @@ const ar = {
   followingPill: "تتابعه",
   /* 🆕 T633 (س٨٣) — لمن يتابعك ولا تتابعه، كزرّ X («Follow back») */
   followBackPill: "ردّ المتابعة",
+  /* 🆕 T636 (س٨٥ «ب») — بجانب صورة الملفّ «17 متابِع»: كلمةٌ ثابتةٌ بلا تنوين كبقيّة العدّادات */
+  /* الكلمةُ ثابتةٌ مع كلِّ رقم في العربيّة، والإنجليزيّةُ تفرّق المفرد — فالمعاملُ للإنجليزيّة وحدها */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  followersWord: (_n: number) => "متابِع",
   /* 🆕 T633 — زرٌّ قصيرٌ في الصفّ («طلبتَ المتابعة» تنكسر سطرين بالخطّ الكبير — مراجعةُ أندرويد) */
   followRequestedPill: "طلبتَ",
   /* **والصعودُ فرقٌ لا رصيد**: نافذةُ الأسبوع ناقصَ التي قبلها —
@@ -2768,6 +2772,12 @@ const ar = {
      `tabReviews` تبويبُ صفحة العمل في الويب ويبقى «التعليقات» */
   reviewsWritten: "المراجعات",
   reviewsRatingsOnly: "التقييمات",
+  /* 🆕 T636 — رسمُ التقييمات (q87 «خليط»): المتوسّطُ والعددُ رماديّان بلا رقاقة، والعددُ بلا تنوين («٩ أعمال» · «١٢ عمل») */
+  gradesAvg: (avg: string) => `★ ${avg} متوسط`,
+  gradesWorks: (n: number, shown: string) => (n === 1 ? "عمل واحد" : n === 2 ? "عملان" : `${shown} ${n >= 3 && n <= 10 ? "أعمال" : "عمل"}`),
+  gradesHint: "المس درجةً لعرض أعمالها",
+  gradesLatest: (n: string) => `يُعرض أحدث ${n}`,
+  gradeBar: (grade: string, works: string) => `الدرجة ${grade} · ${works}`,
   activityThisWeek: "هذا الأسبوع",
   activityCount: (n: number) =>
     n === 1
@@ -4992,6 +5002,7 @@ const en: Dict = {
   followPill: "Follow",
   followingPill: "Following",
   followBackPill: "Follow back",
+  followersWord: (n: number) => (n === 1 ? "follower" : "followers"),
   followRequestedPill: "Requested",
   peopleBoardDelta: (n: number) => `+${num(n, "en")} vs last week`,
   // The two numbers being subtracted — the breakdown below a delta summed to
@@ -6075,6 +6086,11 @@ const en: Dict = {
   activityTabReviews: "Reviews",
   reviewsWritten: "Reviews",
   reviewsRatingsOnly: "Ratings",
+  gradesAvg: (avg: string) => `★ ${avg} average`,
+  gradesWorks: (n: number, shown: string) => `${shown} ${n === 1 ? "title" : "titles"}`,
+  gradesHint: "Tap a grade to see its titles",
+  gradesLatest: (n: string) => `Showing the latest ${n}`,
+  gradeBar: (grade: string, works: string) => `Grade ${grade} · ${works}`,
   activityThisWeek: "This week",
   activityCount: (n: number) =>
     `${num(n, "en")} ${n === 1 ? "activity" : "activities"}`,

@@ -1226,6 +1226,45 @@ export async function getRatingsOf(userId: string): Promise<RatingRow[]> {
   }
 }
 
+/**
+ * 🆕 T636 — **رسمُ التقييمات** (الهجرة ٢٨١): عددُ النجوم بلا نصٍّ لكلّ درجة على **كلّ** تقييماته — `user_ratings` مسقوفةٌ
+ * بمئتين من الأعلى فلا يُعدّ منها. الحارسُ `can_view_profile` في الدالّة؛ والسقوطُ صامتٌ بفراغ فيغيب الرسمُ ولا ينكسر شيء.
+ */
+export async function getRatingHistogram(userId: string): Promise<{ grade: number; n: number }[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("rating_histogram", { target: userId });
+    if (error || !data) return [];
+    return (data as { grade: number; n: number }[]).map((r) => ({ grade: Number(r.grade), n: Number(r.n) }));
+  } catch {
+    return [];
+  }
+}
+
+/** 🆕 T636 — أعمالُ درجةٍ واحدة، الأحدثُ أوّلاً، صفحةً بعد صفحة (مؤشّرُ `core/profileReviews.parseGradeCursor`) */
+export async function getRatingsByGrade(
+  userId: string,
+  grade: number,
+  before: { at: string; id: number; type: "tv" | "movie" } | null,
+  limit = 60,
+): Promise<RatingRow[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("ratings_by_grade", {
+      target: userId,
+      g: grade,
+      before: before?.at ?? null,
+      before_id: before?.id ?? null,
+      before_type: before?.type ?? null,
+      lim: limit,
+    });
+    if (error || !data) return [];
+    return data as RatingRow[];
+  } catch {
+    return [];
+  }
+}
+
 /** متوسط تقييمات كل المستخدمين لعمل معيّن — رقمان مجمّعان من دالة
  *  definer، بلا أي صفّ خام (جدول التقييمات لم يعد مفتوح القراءة).
  *  المراجعات نفسها تأتي من getTitleReviews. */

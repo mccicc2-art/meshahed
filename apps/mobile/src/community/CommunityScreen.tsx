@@ -63,7 +63,10 @@ import { openProfile, profileHandleOf } from "../member/open";
 type Tab = CommunityPagerTab;
 /* 🆕 T624 (أحمد ٢٨ نوفمبر: «رجّع النشاط مثل السابق») — الترتيبُ كما اختير في الشريط؛ والشريطُ مخفيّاً (`bar_hidden`) الخطُّ بالأحدث
    دائماً و«الأبرز اليوم» فوق «لك» (خيارُ «أ» في م٢٤) */
-const feedSort = (p: CommunityPrefs, barHidden = false): "latest" | "smart" => (!barHidden && p.sort === "smart" ? "smart" : "latest");
+/* ↪️ T636 (q90) — و«لك» (الكل بالشريط مخفيّاً) شريحةُ `foryou`: الأحدثُ مدفوعاً بالتفاعل من الخادم (`orderCommunityFeed`)؛
+   «من أتابعهم» بالأحدث كما كان */
+const feedSort = (p: CommunityPrefs, barHidden = false): "latest" | "smart" | "foryou" =>
+  barHidden ? (p.strangers ? "foryou" : "latest") : p.sort === "smart" ? "smart" : "latest";
 const HEADER_H = 64;
 const PAGE_PAD = 16;
 const ALL_TABS: Tab[] = ["activity", "talk", "people"];
@@ -254,7 +257,7 @@ export function CommunityScreen() {
       },
     });
     if (k === "activity") {
-      /* T624 — الشريطُ مخفيّاً: «لك» و«من أتابعهم» وحدهما (الترتيبُ بالأحدث في الاثنين — `feedSort`) */
+      /* T624 — الشريطُ مخفيّاً: «لك» و«من أتابعهم» وحدهما (T636: «لك» بالأحدث مدفوعاً بالتفاعل، و«من أتابعهم» بالأحدث — `feedSort`) */
       return [
         pick({ key: "foryou", label: t.feedTabForYou }, p.strangers, p.strangers ? null : { strangers: true }),
         pick({ key: "following", label: t.feedTabFollowing }, !p.strangers, p.strangers ? { strangers: false } : null),
@@ -558,46 +561,29 @@ function FeedHead({ mine, sort, quiet, onPrefs }: { mine: boolean; sort: TalkSor
 }
 
 /**
- * 🆕 T620 (س٦٨ «أ» — «لك ⌄» يجمع الأحدثَ والأكثرَ تفاعلاً) — **الأبرزُ اليوم فوق «لك»**: أعلى منشورٍ تفاعلاً (إعجاباتٌ + ردود) في
- * يوم الخطّ الأخير، بثلاثةٍ فأكثر، أوّلَ الخطّ بسطرٍ أصفر؛ ومكانُه في الأحدث يُترك فارغاً فلا يُرى مرّتين. اليومُ يُقاس من أحدث
- * صفٍّ في الخطّ لا من ساعة الجهاز (الرسمُ لا يقرأ الوقت — قاعدةُ النقاء)
+ * 🆕 T636 (q90 — أحمد ٢٩ نوفمبر: «كلمة بارز اليوم حطها يمين الوقت وما تكون دائماً فوق … وعادي تظهر عدّة مراجعات بارزة») —
+ * **ينقض رأسَ T620 المثبّت**: كلُّ منشورٍ في يوم الخطّ الأخير بثلاثة تفاعلاتٍ فأكثر (إعجاباتٌ + ردود) يحمل وسمَ «الأبرز اليوم»
+ * بجوار وقته، في موضعه من الخطّ. اليومُ يُقاس من أحدث صفٍّ في الخطّ لا من ساعة الجهاز (الرسمُ لا يقرأ الوقت — قاعدةُ النقاء).
  */
-type TopToday = { row: Exclude<CommunityFeedRow, { kind: "ratings" }>; likes: number; replies: number };
-function TopTodayHead({ top, doors, acts, onSeen }: { top: TopToday; doors: CardDoors; acts: CardActs; /** تُعدّ مشاهدتُه — الرأسُ خارجَ عدّاد القائمة */ onSeen: (row: TopToday["row"]) => void }) {
-  const { t, tokens } = useApp();
-  const row = top.row;
-  useEffect(() => {
-    onSeen(row);
-  }, [row, onSeen]);
-  return (
-    <View style={{ marginBottom: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 8 }}>
-        {/* 🆕 T630 — العنوانُ وحدَه (أحمد ٢٩ نوفمبر: «الأبرز اليوم احذف الرموز بعدها»): العدّان في ذيل البطاقة نفسِها تحته */}
-        <Text size={13} weight="700" color={tokens.accent}>{t.feedTopToday}</Text>
-      </View>
-      <FeedCard row={top.row} doors={doors} acts={acts} />
-    </View>
-  );
-}
 const TOP_TODAY_MIN = 3;
 function rowAt(r: Exclude<CommunityFeedRow, { kind: "ratings" }>): number {
   return Date.parse(r.kind === "comment" ? r.item.updated_at : r.kind === "news" ? r.item.published_at : r.item.created_at) || 0;
 }
-/** العدّان كما يرسمهما ذيلُ البطاقة نفسُها (`likeOf`): رأيُ القائمة من `list_social`، وغيرُه من الصفّ — فلا يختلف الرأسُ عن البطاقة */
+/** العدّان كما يرسمهما ذيلُ البطاقة نفسُها (`likeOf`): رأيُ القائمة من `list_social`، وغيرُه من الصفّ — فلا يختلف الوسمُ عن العدّ تحته */
 function heatOf(r: Exclude<CommunityFeedRow, { kind: "ratings" }>): { likes: number; replies: number } {
   return { likes: likeOf(r).likes, replies: r.kind === "comment" && r.item.listId ? (r.list_social?.replies ?? 0) : r.replies };
 }
-function topTodayOf(rows: readonly CommunityFeedRow[]): TopToday | null {
+function hotKeysOf(rows: readonly CommunityFeedRow[]): ReadonlySet<string> {
   const real = rows.filter((r): r is Exclude<CommunityFeedRow, { kind: "ratings" }> => r.kind !== "ratings");
-  if (!real.length) return null;
+  const out = new Set<string>();
+  if (!real.length) return out;
   const since = Math.max(...real.map(rowAt)) - 86_400_000;
-  let best: TopToday | null = null;
   for (const r of real) {
     if (rowAt(r) < since) continue;
     const { likes, replies } = heatOf(r);
-    if (likes + replies >= TOP_TODAY_MIN && (!best || likes + replies > best.likes + best.replies)) best = { row: r, likes, replies };
+    if (likes + replies >= TOP_TODAY_MIN) out.add(r.key);
   }
-  return best;
+  return out;
 }
 
 type PaneProps = {
@@ -676,7 +662,12 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
   const feedView = useMemo(() => {
     const p = d.prefs;
     /* T623 (س٦٨ «ج») — الشريحةُ «مَن» × «الترتيب» كما اختيرا (والأوّلُ مرّةً ما كان يُرى: `feedChoice.settled`) */
-    const v = p ? d.feed.variants?.find((x) => x.strangers === p.strangers && x.sort === feedSort(p, barHidden)) : undefined;
+    const want = p ? feedSort(p, barHidden) : null;
+    /* T636 — خادمٌ قبل `foryou` لا يرسلها: «لك» يُرسم بالأحدث كما كان */
+    const v = p
+      ? (d.feed.variants?.find((x) => x.strangers === p.strangers && x.sort === want) ??
+        (want === "foryou" ? d.feed.variants?.find((x) => x.strangers === p.strangers && x.sort === "latest") : undefined))
+      : undefined;
     /* 🆕 T457 — مفتاحُ «التقييمات بلا كتابة» يُطبَّق هنا بلا جلب: الخادمُ يرسلها دائماً لمن طلبها، والغيابُ (خادمٌ أقدم) إظهار */
     const keep = (r: CommunityFeedRow) => r.kind !== "ratings" || p?.ratings !== false;
     if (!v) return { rows: d.feed.rows.filter(keep), quiet: !!d.feed.quiet };
@@ -715,6 +706,13 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
       if (prev && prev.slice === sliceKey) return prev;
       if (prev) return { slice: sliceKey, keys: all() };
       const saved = lastSeen(sliceKey);
+      const mineRow = (r: CommunityFeedRow) => (mineKey && r.key.startsWith(mineKey)) || (r.kind === "talk" && r.item.person.id === acts.meId);
+      /* T636 — «لك» ليس زمنيّاً خالصاً: منشورٌ رآه قد يعلو جديداً لم يره، فـ«ما رأى» هو المحفوظُ نفسُه لا كلُّ ما تحت أوّلِه */
+      if (sliceKey.endsWith("|foryou")) {
+        const keys = new Set(feedView.rows.filter((r) => saved.includes(r.key)).map((r) => r.key));
+        const count = feedView.rows.filter((r) => !keys.has(r.key) && !mineRow(r)).length;
+        return { slice: sliceKey, keys: keys.size && count <= FRESH_OPEN_MAX ? keys : all() };
+      }
       const at = saved.length ? feedView.rows.findIndex((r) => saved.includes(r.key)) : -1;
       const count = at > 0 ? feedView.rows.slice(0, at).filter((r) => !(mineKey && r.key.startsWith(mineKey)) && !(r.kind === "talk" && r.item.person.id === acts.meId)).length : 0;
       return { slice: sliceKey, keys: at > 0 && count <= FRESH_OPEN_MAX ? new Set(feedView.rows.slice(at).map((r) => r.key)) : all() };
@@ -723,15 +721,26 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
   const held = seen && seen.slice === sliceKey ? seen.keys : null;
   /* D-1623 — **الفاصلُ في الأحدث وحدَه**: «الأكثر تفاعلاً» يرتّب بالإعجابات فلا يصحّ أنّ ما فوق أوّلِ مَرئيٍّ هو الجديد */
   /* T623 — و«الأكثر تفاعلاً» في شهرٍ صامتٍ مرتّبٌ بالأحدث فعلاً (`quiet`)، فالفاصلُ يصدق فيه — ودوائرُ «من أتابعهم» صغيرةٌ تصمت كثيراً */
-  const latest = !d.prefs || feedSort(d.prefs, barHidden) === "latest" || !!feedView.quiet;
+  /* T636 — و«لك» زمنيٌّ في جوهره (الدفعةُ ستُّ ساعاتٍ على الأكثر)، فالفاصلُ فيه أيضاً — بعد أن يُقدَّم ما لم يره (`shownRows`) */
+  const forYou = !!d.prefs && feedSort(d.prefs, barHidden) === "foryou";
+  const latest = !d.prefs || feedSort(d.prefs, barHidden) !== "smart" || !!feedView.quiet;
+  /* T636 — في «لك» منشورٌ قديمٌ يصعد بإعجاباته بين ما رآه القارئ؛ فما لم يره يُقدَّم كلُّه فوق ما رآه (بترتيبه)، فيصدق الفاصلُ
+     «↑ ن منشورات جديدة» ولا يضيع جديدٌ تحته (D-1613) */
+  const shownRows = useMemo(() => {
+    if (!forYou || !held) return feedView.rows;
+    const fresh: CommunityFeedRow[] = [];
+    const old: CommunityFeedRow[] = [];
+    for (const r of feedView.rows) (held.has(r.key) ? old : fresh).push(r);
+    return fresh.length && old.length ? [...fresh, ...old] : feedView.rows;
+  }, [forYou, held, feedView.rows]);
   const fresh = useMemo(() => {
     if (!held || !latest) return null;
     /* الفاصلُ فوق أوّل ما رآه؛ لا شيءَ ممّا رآه باقٍ ⇐ لا فاصل */
-    const at = feedView.rows.findIndex((r) => held.has(r.key));
+    const at = shownRows.findIndex((r) => held.has(r.key));
     if (at <= 0) return null;
-    const count = feedView.rows.slice(0, at).filter((r) => !(mineKey && r.key.startsWith(mineKey)) && !(r.kind === "talk" && r.item.person.id === acts.meId)).length;
+    const count = shownRows.slice(0, at).filter((r) => !(mineKey && r.key.startsWith(mineKey)) && !(r.kind === "talk" && r.item.person.id === acts.meId)).length;
     return count ? { at, count } : null;
-  }, [held, latest, feedView.rows, mineKey, acts.meId]);
+  }, [held, latest, shownRows, mineKey, acts.meId]);
   /* D-1613b — **ما رآه يُحفظ حين يراه**: لا فاصلَ (رأى كلَّ ما في الخطّ)، أو بلغ أعلى الخطّ بنفسه فقرأ الجديد. والفاصلُ في الشاشة
      يبقى كما هو إلى السحب أو التبديل («٣ أ») — الحفظُ للزيارة التالية وحدَها */
   const markSeen = useCallback(() => {
@@ -841,25 +850,15 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
     }
   }, [olderNow, firstCursor, feedView.rows, sliceKey]);
   const feedData = useMemo<FeedItem[]>(() => {
-    const top: FeedItem[] = fresh ? [...feedView.rows.slice(0, fresh.at), { kind: "fresh", key: "fresh-mark", count: fresh.count }, ...feedView.rows.slice(fresh.at)] : feedView.rows;
+    const top: FeedItem[] = fresh ? [...shownRows.slice(0, fresh.at), { kind: "fresh", key: "fresh-mark", count: fresh.count }, ...shownRows.slice(fresh.at)] : shownRows;
     return olderNow.rows.length ? [...top, ...olderNow.rows] : top;
-  }, [fresh, feedView.rows, olderNow.rows]);
+  }, [fresh, shownRows, olderNow.rows]);
   /* D-1613 — التثبيتُ على أوّل بطاقةٍ ظاهرة (١ = بعد رأس الشرائح، فالرأسُ لا يكون المرساة) — ويُرفع في سحب التحديث باليد:
      هناك يُراد الجديدُ في أعلى الشاشة لا فوقها (يُرفع لحظةَ يبدأ السحب، قبل أن يصل الردّ) */
-  /* T624 — الشريطُ مخفيّاً: «الأبرز اليوم» فوق «لك» (T620). **يُختار مع لقطة ما رآه** (`seen`) ثمّ يثبت مفتاحُه إلى اللقطة التالية:
-     إعجابٌ يرفع منشوراً إلى ثلاثةٍ كان يُخرجه من تحت الإصبع إلى الرأس. والعدّان حيّان */
-  const forYouTop = barHidden && !!d.prefs?.strangers;
-  const liveTop = useMemo(() => (forYouTop ? topTodayOf(feedView.rows) : null), [forYouTop, feedView.rows]);
-  /* وتُعاد اللقطةُ حين يُخفى الشريطُ أو يُظهر (`on`) — كان إخفاؤه على «الأحدث» لا يغيّر الشريحةَ فلا يظهر الأبرز (مراجعةُ أندرويد) */
-  const [topSnap, setTopSnap] = useState<{ seen: typeof seen; on: boolean; key: string | null }>({ seen: null, on: false, key: null });
-  if (topSnap.seen !== seen || topSnap.on !== forYouTop) setTopSnap({ seen, on: forYouTop, key: liveTop?.row.key ?? null });
-  const topToday = useMemo((): TopToday | null => {
-    if (!forYouTop || !topSnap.key) return null;
-    const row = feedView.rows.find((r) => r.key === topSnap.key);
-    return row && row.kind !== "ratings" ? { row, ...heatOf(row) } : null;
-  }, [forYouTop, topSnap.key, feedView.rows]);
-  /* D-1613 — التثبيتُ على أوّل بطاقةٍ بعد الرأس (الشريطُ أو «الأبرز اليوم») */
-  const headed = (!barHidden && !!d.prefs) || !!topToday;
+  /* T636 — وسمُ «الأبرز اليوم» على كلِّ منشورٍ يستحقّه في «لك» (لا رأسٌ مثبّت) — والصفحاتُ الأقدم خارجَ يوم الخطّ فلا تُوسم */
+  const hotKeys = useMemo(() => (forYou ? hotKeysOf(feedView.rows) : new Set<string>()), [forYou, feedView.rows]);
+  /* D-1613 — التثبيتُ على أوّل بطاقةٍ بعد الرأس (الشريط) */
+  const headed = !barHidden && !!d.prefs;
   const keepPlace = useMemo(() => (pulling || switching ? undefined : { minIndexForVisible: headed ? 1 : 0 }), [pulling, switching, headed]);
   const empty = (text: string) => (
     <View style={{ marginTop: 8, paddingVertical: 36, paddingHorizontal: 20, borderRadius: radius.card, borderWidth: 1, borderStyle: "dashed", borderColor: tokens.border, backgroundColor: tokens.surface }}>
@@ -874,16 +873,13 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
           ref={feedRef}
           data={feedData}
           keyExtractor={(r) => r.key}
-          /* T624 — «الأبرز اليوم» في الرأس، ومكانُه في الخطّ فارغٌ (المؤشّراتُ لا تتزحزح فيبقى القفزُ إلى فاصل الجديد صحيحاً) */
           renderItem={({ item }) =>
-            item.kind === "fresh" ? <FreshMark count={item.count} /> : topToday && item.key === topToday.row.key ? null : <FeedCard row={item} doors={doors} acts={cardActs} />
+            item.kind === "fresh" ? <FreshMark count={item.count} /> : <FeedCard row={item} doors={doors} acts={cardActs} hot={hotKeys.has(item.key)} />
           }
-          /* 🆕 T624 — الشريطُ فوق الخطّ كما كان (D-1207)؛ ومخفيّاً من الأدوات: «الأبرز اليوم» فوق «لك» */
+          /* 🆕 T624 — الشريطُ فوق الخطّ كما كان (D-1207)؛ ومخفيّاً من الأدوات لا رأسَ (T636: «الأبرز اليوم» وسمٌ بجوار الوقت) */
           ListHeaderComponent={
             !barHidden && d.prefs ? (
               <FeedHead mine={!d.prefs.strangers} sort={d.prefs.sort === "smart" ? "active" : "latest"} quiet={d.prefs.sort === "smart" && feedView.quiet} onPrefs={onPrefs} />
-            ) : topToday ? (
-              <TopTodayHead top={topToday} doors={doors} acts={cardActs} onSeen={views.mark} />
             ) : undefined
           }
           onViewableItemsChanged={views.onViewableItemsChanged}

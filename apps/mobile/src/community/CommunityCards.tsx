@@ -214,7 +214,26 @@ function RowPoster({ path, kind, lib, dark = false, onPress, small = false }: { 
  * «نقاش» · «م·ح» للحلقة (ومحجوبٌ حتى يُضغط) · «النقاش العام» بلا ملصق · «نشط» لما جاء من الغرفة. **وكلُّ لمسةٍ تفتح مكانَه في
  * غرفته** (`?r=`) — الردُّ هناك لا في الخطّ.
  */
-function TalkRow({ row, doors, acts }: { row: Extract<CommunityFeedRow, { kind: "talk" }>; doors: CardDoors; acts: CardActs }) {
+/**
+ * 🆕 T636 (q90 — أحمد ٢٩ نوفمبر: «كلمة بارز اليوم حطها يمين الوقت وما تكون دائماً فوق، تنخلط مع الأحدث حسب الأولوية، وعادي تظهر
+ * عدّة مراجعات بارزة») — **الوسمُ بجوار الوقت لا رأسٌ مثبّت**: بحجم الوقت ووزنه، أصفرُ التمييز، وفاصلٌ «·» خافت. يسبقه في اتّجاه
+ * السطر فيقع يمينَه بالعربيّة. بلا `hot` ⇒ الوقتُ وحدَه كما كان. قارئُ الشاشة يقرؤه من الزرّ الحاوي (اسمُه هناك) لا من الداخل —
+ * عنصرٌ داخليٌّ قابلٌ للقراءة كان يجعل الزرّ في TalkBack تركيزاً صامتاً (مراجعةُ أندرويد)
+ */
+function When({ at, hot }: { at: string; hot: boolean }) {
+  const { t, tokens } = useApp();
+  const ago = timeAgoShort(at, t);
+  if (!hot) return <Text size={12} muted>{ago}</Text>;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <Text size={12} color={tokens.accent} numberOfLines={1}>{t.feedTopToday}</Text>
+      <Text size={12} muted>·</Text>
+      <Text size={12} muted>{ago}</Text>
+    </View>
+  );
+}
+
+function TalkRow({ row, doors, acts, hot = false }: { row: Extract<CommunityFeedRow, { kind: "talk" }>; doors: CardDoors; acts: CardActs; hot?: boolean }) {
   const { t, tokens } = useApp();
   const [reveal, setReveal] = useState(false);
   const p = row.item;
@@ -248,8 +267,8 @@ function TalkRow({ row, doors, acts }: { row: Extract<CommunityFeedRow, { kind: 
               </Pressable>
               {p.person.hide_name ? null : <IdentityBadges flags={identityFlags(p.person)} nameSize={14} />}
               </NameRow>
-              <Pressable onPress={open} hitSlop={6} style={{ marginStart: "auto" }}>
-                <Text size={12} muted>{timeAgoShort(p.created_at, t)}</Text>
+              <Pressable onPress={open} hitSlop={6} accessibilityLabel={hot ? `${t.feedTopToday} · ${timeAgoShort(p.created_at, t)}` : undefined} style={{ marginStart: "auto" }}>
+                <When at={p.created_at} hot={hot} />
               </Pressable>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -366,10 +385,11 @@ function RatingsGroupCard({ row, doors }: { row: CommunityRatingsRow; doors: Car
   );
 }
 
-export const FeedCard = memo(function FeedCard({ row, doors, acts }: { row: CommunityFeedRow; doors: CardDoors; acts: CardActs }) {
-  if (row.kind === "talk") return <TalkRow row={row} doors={doors} acts={acts} />;
+/* 🆕 T636 (q90) — `hot`: «الأبرز اليوم» بجوار الوقت (يقرّره الخطُّ في `CommunityScreen.hotKeysOf`، البطاقةُ ترسمه فقط) */
+export const FeedCard = memo(function FeedCard({ row, doors, acts, hot = false }: { row: CommunityFeedRow; doors: CardDoors; acts: CardActs; hot?: boolean }) {
+  if (row.kind === "talk") return <TalkRow row={row} doors={doors} acts={acts} hot={hot} />;
   if (row.kind === "ratings") return <RatingsGroupCard row={row} doors={doors} />;
-  return <ReviewOrNewsCard row={row} doors={doors} acts={acts} />;
+  return <ReviewOrNewsCard row={row} doors={doors} acts={acts} hot={hot} />;
 });
 
 /**
@@ -428,7 +448,7 @@ function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "
   );
 }
 
-function ReviewOrNewsCard({ row, doors, acts }: { row: Exclude<CommunityPostRow, { kind: "talk" }>; doors: CardDoors; acts: CardActs }) {
+function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<CommunityPostRow, { kind: "talk" }>; doors: CardDoors; acts: CardActs; hot?: boolean }) {
   const { t, tokens, locale } = useApp();
   const [reveal, setReveal] = useState(false);
   /* «النص الأصلي» ⇄ «الترجمة» (`FeedReviewText`، D-307) — حالةُ ضغطةٍ في البطاقة لا تفضيل */
@@ -452,8 +472,8 @@ function ReviewOrNewsCard({ row, doors, acts }: { row: Exclude<CommunityPostRow,
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Text size={14} weight="700" style={{ flexShrink: 1, writingDirection: "ltr" }}>Loopz</Text>
-                <Pressable onPress={() => doors.onWeb(post)} hitSlop={6} style={{ marginStart: "auto" }}>
-                  <Text size={12} muted>{timeAgoShort(n.published_at, t)}</Text>
+                <Pressable onPress={() => doors.onWeb(post)} hitSlop={6} accessibilityLabel={hot ? `${t.feedTopToday} · ${timeAgoShort(n.published_at, t)}` : undefined} style={{ marginStart: "auto" }}>
+                  <When at={n.published_at} hot={hot} />
                 </Pressable>
                 <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, (a) => acts.menu(row, a))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ width: 24, height: 18, alignItems: "center", justifyContent: "center", marginEnd: -4, opacity: pressed ? 0.5 : 1 })}>
                   <Icon name="dots" size={16} color={tokens.muted} />
@@ -507,8 +527,8 @@ function ReviewOrNewsCard({ row, doors, acts }: { row: Exclude<CommunityPostRow,
               </Pressable>
               {a.person.hide_name ? null : <IdentityBadges flags={identityFlags(a.person)} nameSize={14} />}
               </NameRow>
-              <Pressable onPress={openText} hitSlop={6} style={{ marginStart: "auto" }}>
-                <Text size={12} muted>{timeAgoShort(a.updated_at, t)}</Text>
+              <Pressable onPress={openText} hitSlop={6} accessibilityLabel={hot ? `${t.feedTopToday} · ${timeAgoShort(a.updated_at, t)}` : undefined} style={{ marginStart: "auto" }}>
+                <When at={a.updated_at} hot={hot} />
               </Pressable>
               <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, (a) => acts.menu(row, a))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ width: 24, height: 18, alignItems: "center", justifyContent: "center", marginEnd: -4, opacity: pressed ? 0.5 : 1 })}>
                 <Icon name="dots" size={16} color={tokens.muted} />

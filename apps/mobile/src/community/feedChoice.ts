@@ -78,15 +78,20 @@ export function withFeedChoice<T extends { prefs: CommunityPrefs | null }>(d: T)
  *   «أ» في لوحة م٢٤: الخطُّ بالأحدث، و«الأبرز اليوم» فوق «لك»).
  * - `general_hidden`: بطاقةُ «النقاش العام» أوّلَ النقاشات تُخفى.
  * الافتراضُ ظاهران — الشكلُ القديمُ نفسُه («رجّع النشاط مثل السابق»).
+ * ↪️ T636 (أحمد ٢٩ نوفمبر: «إخفاء الشريط خلّه مخفي عند الكل») — **الشريطُ مخفيٌّ افتراضاً للجميع**، ومن شغّله بنفسه يبقى له.
+ * `rememberLayout` يكتب المفتاحين معاً، فـ`bar_hidden: false` المحفوظُ لا يفرّق «لم يلمس» من «أظهره عمداً» — فالعلامةُ `bar_pick`
+ * يكتبها مفتاحُ الشريط وحدَه، وبلاها يُقرأ مخفيّاً. (من أخفاه قبل اليوم كتب `bar_hidden: true` فيبقى مخفيّاً على الحالين.)
  */
 export type CommunityLayout = { bar_hidden: boolean; general_hidden: boolean };
 const LAYOUT_KEY = "loopz.communityLayout";
+let barPicked = false;
 function readLayout(): CommunityLayout {
   try {
     const p = JSON.parse(SecureStore.getItem(LAYOUT_KEY) ?? "null") as Record<string, unknown> | null;
-    return { bar_hidden: p?.bar_hidden === true, general_hidden: p?.general_hidden === true };
+    barPicked = p?.bar_pick === true;
+    return { bar_hidden: barPicked ? p?.bar_hidden === true : true, general_hidden: p?.general_hidden === true };
   } catch {
-    return { bar_hidden: false, general_hidden: false };
+    return { bar_hidden: true, general_hidden: false };
   }
 }
 let layout: CommunityLayout = readLayout();
@@ -100,8 +105,9 @@ export function subscribeLayout(fn: () => void): () => void {
 }
 export function rememberLayout(patch: Partial<CommunityLayout>): void {
   layout = { ...layout, ...patch };
+  if ("bar_hidden" in patch) barPicked = true;
   try {
-    SecureStore.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    SecureStore.setItem(LAYOUT_KEY, JSON.stringify(barPicked ? { ...layout, bar_pick: true } : layout));
   } catch {
     /* يبقى في الذاكرة لهذه الجلسة */
   }

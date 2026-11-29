@@ -4,6 +4,7 @@ import { friendBadge, type HomeFriendState } from "@/core/contracts/home";
  * 🆕 D-1445 — **شارةُ صديقك على الملصق** في «ماذا يشاهد أصدقاؤك» — توأمُ `FriendBadge` في التطبيق («٣ أ»: التطبيقُ والويب):
  * وجهُ أحدثِ صديقٍ له حال، ثمّ ★ تقييمُه (ذهبيّ) · ✓ خلّصه (أخضر) · ▶ آخرُ موسمٍ وحلقة (أبيض). الاختيارُ واحدٌ في
  * `friendBadge` فلا يفترق الطرفان. فوق الزاوية المقابلة لعلامة «عندك»، ولا تأخذ اللمسةَ من الملصق.
+ * ↪️ T636 (q86 «أ»): **بلا إطارٍ ملوّن** — اللونُ في الرمز وحده، فالشارةُ لا تبدو زرّاً فوق الملصق.
  */
 export function FriendBadge({ people }: { people: { name: string; avatar_url: string | null; state?: HomeFriendState | null }[] }) {
   const who = people.find((p) => friendBadge(p.state));
@@ -16,8 +17,8 @@ export function FriendBadge({ people }: { people: { name: string; avatar_url: st
   return (
     <span
       aria-label={`${who.name} · ${label}`}
-      className="pointer-events-none absolute top-1.5 end-1.5 z-10 inline-flex h-[22px] items-center gap-1 rounded-full border bg-black/70 ps-[2px] pe-2 text-[11px] font-bold"
-      style={{ borderColor: color, color }}
+      className="pointer-events-none absolute top-1.5 end-1.5 z-10 inline-flex h-[22px] items-center gap-1 rounded-full bg-black/70 ps-[2px] pe-2 text-[11px] font-bold"
+      style={{ color }}
       dir="ltr"
     >
       {who.avatar_url ? (

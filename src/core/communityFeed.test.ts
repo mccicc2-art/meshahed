@@ -194,3 +194,28 @@ test("groupBareRatings groups 3+ bare ratings per followed person per day", () =
   assert.equal(feed.length, 1);
   assert.equal(feed[0].kind, "ratings");
 });
+
+/* 🆕 T636 (q90) — «لك»: الأحدثُ مدفوعاً بالتفاعل ساعةً لكلِّ إعجابٍ أو ردّ، بسقف ستّ ساعات */
+test("لك: إعجابان يقدّمان المنشورَ ساعتين فوق ما نُشر بعده بساعة، لا فوق ما نُشر بعده بثلاث", () => {
+  const H = 60 * 60 * 1000;
+  const out = orderCommunityFeed({
+    comments: [c("hot", 10 * H, { likes: 2, tmdb: 1 }), c("nearer", 11 * H, { tmdb: 2 }), c("far", 13 * H, { tmdb: 3 })],
+    news: [],
+    meId: "me",
+    showStrangers: true,
+    sort: "foryou",
+  });
+  assert.deepEqual(ids(out), ["c:far", "c:hot", "c:nearer"]);
+});
+
+test("لك: الدفعةُ لا تتجاوز ستّ ساعات مهما كثر التفاعل، والتعادلُ بالأحدث", () => {
+  const H = 60 * 60 * 1000;
+  const out = orderCommunityFeed({
+    comments: [c("viral", 0, { likes: 500, tmdb: 1 }), c("later", 7 * H, { tmdb: 2 }), c("tie", 6 * H, { tmdb: 3 })],
+    news: [],
+    meId: "me",
+    showStrangers: true,
+    sort: "foryou",
+  });
+  assert.deepEqual(ids(out), ["c:later", "c:tie", "c:viral"]);
+});

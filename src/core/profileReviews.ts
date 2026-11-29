@@ -50,3 +50,63 @@ export function reviewExcerpt(text: string | null | undefined): string | null {
   const chars = Array.from(s);
   return chars.length > EXCERPT_MAX ? `${chars.slice(0, EXCERPT_MAX).join("").trimEnd()}…` : s;
 }
+
+/* ====== 🆕 T636 — رسمُ التقييمات (q87 «خليط» · q88 «أ» · q89 «ب») ======
+ * أحمد ٢٩ نوفمبر: «احتاج أضيف شارت … أقدر أضغط على أي عامود ويظهر تحت الأعمال اللي أخذت هذا التقييم».
+ * عشرةُ أعمدةٍ ١…١٠ (١ يميناً في العربيّة كمنتقي التقييم)، العددُ فوق كلّ عمود، وتحتها ١ و١٠ والمحدَّدةُ وحدَها.
+ * العدُّ من الخادم على كلّ النجوم بلا نصّ (`rating_histogram`، الهجرة ٢٨١) — لا من صفوف الملفّ المسقوفة بمئتين.
+ */
+
+/** أقلُّ من خمسِ نجماتٍ لا رسمَ لها: عمودٌ أو عمودان لا يقولان شيئاً عن الذائقة */
+export const HIST_MIN = 5;
+
+export type GradeCount = { grade: number; n: number };
+
+/** عشرُ خاناتٍ ثابتة (لا تختفي درجةٌ فارغةٌ فيتحرّك ما بعدها) + المجموعُ والمتوسّطُ لرأس الرسم */
+export function gradeHistogram(rows: readonly GradeCount[] | null | undefined): {
+  bins: number[];
+  total: number;
+  avg: number | null;
+  max: number;
+  show: boolean;
+} {
+  const bins = Array.from({ length: 10 }, () => 0);
+  for (const r of rows ?? []) {
+    const g = Math.round(Number(r.grade));
+    const n = Math.max(0, Math.floor(Number(r.n) || 0));
+    if (g >= 1 && g <= 10) bins[g - 1] += n;
+  }
+  const total = bins.reduce((a, b) => a + b, 0);
+  const sum = bins.reduce((a, n, i) => a + n * (i + 1), 0);
+  return {
+    bins,
+    total,
+    avg: total ? Math.round((sum / total) * 10) / 10 : null,
+    max: Math.max(0, ...bins),
+    show: total >= HIST_MIN,
+  };
+}
+
+/** الدرجةُ من الرابط (`?grade=8`) — ما ليس عدداً صحيحاً بين ١ و١٠ لا يُحدِّد شيئاً */
+export function parseGrade(v: string | string[] | null | undefined): number | null {
+  const s = Array.isArray(v) ? v[0] : v;
+  if (s == null || !/^\d{1,2}$/.test(s)) return null;
+  const g = Number(s);
+  return g >= 1 && g <= 10 ? g : null;
+}
+
+/** المسُّ نفسُه مرّتين يُلغي التصفية (q87) */
+export function toggleGrade(current: number | null, tapped: number): number | null {
+  return current === tapped ? null : tapped;
+}
+
+/** مؤشّرُ صفحة «أعمال الدرجة»: الصفُّ الأخير (الأقدم) يُكتب `iso~id~type` فلا يُقرأ منه إلا ما يُكتب */
+export function gradeCursorOf(r: { updated_at: string; tmdb_id: number; media_type: string }): string {
+  return `${r.updated_at}~${r.tmdb_id}~${r.media_type}`;
+}
+export function parseGradeCursor(s: string | null | undefined): { at: string; id: number; type: "tv" | "movie" } | null {
+  if (!s) return null;
+  const [at, id, type] = s.split("~");
+  if (!at || Number.isNaN(Date.parse(at)) || !/^\d{1,9}$/.test(id ?? "") || (type !== "tv" && type !== "movie")) return null;
+  return { at, id: Number(id), type };
+}

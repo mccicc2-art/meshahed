@@ -40,7 +40,8 @@ export type FeedTalkLike = {
   replies: number;
 };
 
-export type FeedSort = "smart" | "latest" | "top";
+/** 🆕 T636 — `foryou`: «لك» بالشريط مخفيّاً — الأحدثُ بدفعةٍ للتفاعل (`FORYOU_BOOST_MS`) */
+export type FeedSort = "smart" | "latest" | "top" | "foryou";
 
 /**
  * ====== 🆕 T457 — تقييماتُ بلا كتابة: بطاقةٌ مجمّعةٌ لكلِّ شخصٍ في اليوم ======
@@ -115,6 +116,14 @@ export const FEED_REPLY_MS = 60 * 60 * 1000;
  * ⚖️ النافذةُ هنا **بتاريخ المنشور** (الإعجاباتُ مجموعٌ لا تواريخ) — وفي «النقاشات» بتاريخ التفاعل نفسِه (الهجرة ١٩٢).
  */
 export const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * 🆕 T636 (q90 — أحمد ٢٩ نوفمبر: «تنخلط مع الأحدث حسب الأولوية») — **«لك» بالأحدث مدفوعاً بالتفاعل**: كلُّ إعجابٍ أو ردٍّ يقدّم
+ * المنشورَ ساعةً، **وسقفُ الدفعة ستُّ ساعات** — فالبارزُ يصعد فوق ما نُشر قبله بقليل ولا يحتلّ رأسَ الخطّ أيّاماً (عودةٌ محصورةٌ
+ * إلى روح D-283 بسقف). الرأسُ المثبّتُ «الأبرز اليوم» (T620) سقط: الوسمُ صار بجوار وقت المنشور نفسِه.
+ */
+export const FORYOU_BOOST_MS = 60 * 60 * 1000;
+export const FORYOU_BOOST_CAP = 6;
 
 export function orderCommunityFeed<
   C extends FeedCommentLike,
@@ -191,6 +200,10 @@ export function orderCommunityFeed<
       const older = shown.filter((r) => r.at < since);
       shown = [...inWin.sort((a, b) => heat(b) - heat(a) || b.at - a.at), ...older];
     }
+  }
+  if (o.sort === "foryou") {
+    const lead = (r: OrderedFeedRow<C, N, T, G>) => r.at + Math.min(FORYOU_BOOST_CAP, Math.max(0, heat(r))) * FORYOU_BOOST_MS;
+    shown = [...shown].sort((a, b) => lead(b) - lead(a) || b.at - a.at);
   }
   /* «الأفضل» للزائر (D-629): عدٌّ خالصٌ والأحدثُ يفصل التعادل */
   if (o.sort === "top") {

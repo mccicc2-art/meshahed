@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { displayNameOf, getProfileByUsername } from "@/lib/data";
+import { displayNameOf, getProfileByUsername, getRatingHistogram, getRatingsByGrade } from "@/lib/data";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
 import { getT } from "@/lib/locale";
 import { num } from "@/core/i18n";
@@ -50,7 +50,7 @@ import { SavedListsToggle } from "@/components/SavedListsToggle";
 import { ProfileUnblockButton } from "@/components/ProfileUnblockButton";
 import { capCards } from "@/core/cardCount";
 import { chipRow, coverBareControl, HEADER_ICON, segmentedItem, segmentedTrack } from "@/components/ui/controls";
-import { reviewsView, splitReviews } from "@/core/profileReviews";
+import { gradeHistogram, parseGrade, reviewsView, splitReviews, toggleGrade } from "@/core/profileReviews";
 import { browseGenreName, groupByGenre } from "@/core/browse";
 import { densityVars } from "@/core/density";
 
@@ -108,7 +108,7 @@ export default async function PublicProfilePage({
   searchParams,
 }: {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ tab?: string; view?: string }>;
+  searchParams: Promise<{ tab?: string; view?: string; grade?: string }>;
 }) {
   /* 🆕 **البروفايلُ مفتوحٌ للزائر** (D-627): البوّابةُ سقطت — `me` يبقى
      قابلاً للفراغ، وكلُّ القراءات الشخصيّة (علاقةُ المتابعة، إعجاباتي،
@@ -120,7 +120,7 @@ export default async function PublicProfilePage({
   /* **التبويبُ في الرابط لا في حالةِ عميل** (D-438، نمطُ `/news`): الصفحةُ
      خادميّةٌ كلُّها، **وتبويبٌ يُفتح برابطٍ يُشارَك ويُفهرَس ويعود إليه
      زرُّ الرجوع** — وحالةُ عميلٍ لا تفعل واحدةً منها. */
-  const { tab: rawTab, view: rawView } = await searchParams;
+  const { tab: rawTab, view: rawView, grade: rawGrade } = await searchParams;
 
   /* 🆕 Phase 11-N · N0 — القراءةُ والاشتقاقُ في `lib/profileCore.ts` (نفسُها التي يصوغ منها `/api/v1/profile` حمولةَ التطبيق) */
   const core = await loadProfile(decodeURIComponent(username), locale);
@@ -603,7 +603,17 @@ export default async function PublicProfilePage({
      («٢أ»). والرقمُ على التبويب عددُ المكتوبة («١أ») — **العدّادُ يعدّ ما يفتح عليه التبويب** (D-374) */
   const reviewSplit = splitReviews(reviewsNewest);
   const reviewView = reviewsView(rawView, reviewSplit.written.length);
-  const reviewRows = reviewView === "written" ? reviewSplit.written : reviewSplit.ratings;
+  /* 🆕 T636 — رسمُ التقييمات (q87 «خليط» · q88 «أ» · q89 «ب»): العدُّ من الخادم على كلّ النجوم بلا نصّ (الهجرة ٢٨١)،
+     والدرجةُ في الرابط (`&grade=8`) فتُشارَك وتعود بزرّ الرجوع كالتبويب نفسِه. يُقرأ في تبويب المراجعات وحدَه */
+  const onReviews = canView && tab === "reviews";
+  const pickedGrade = onReviews && reviewView === "ratings" ? parseGrade(rawGrade) : null;
+  const [gradeBins, gradeRows] = onReviews
+    ? await Promise.all([getRatingHistogram(profile.id), pickedGrade ? getRatingsByGrade(profile.id, pickedGrade, null, 200) : Promise.resolve(null)])
+    : [[], null];
+  const hist = gradeHistogram(gradeBins);
+  const reviewRows = reviewView === "written" ? reviewSplit.written : (gradeRows ?? reviewSplit.ratings);
+  const gradeHref = (g: number | null) => `${base}?tab=reviews&view=ratings${g ? `&grade=${g}` : ""}`;
+  const gradeWorks = (n: number) => t.gradesWorks(n, num(n, locale));
   const tabItemsAll: PageTab[] = [
     /* **وعنوانُه ثابتٌ لكلِّ حساب** (D-658) — ⚖️ 🆕 **ويُطفأ كغيره
        منذ D-667**، **والصفحةُ تفتح على أوّلِ ظاهرٍ لا على اسمٍ بعينه.** */
@@ -1637,12 +1647,75 @@ export default async function PublicProfilePage({
               >
                 {v === "written" ? t.reviewsWritten : t.reviewsRatingsOnly}{" "}
                 <span className="tabular-nums opacity-80">
-                  {num((v === "written" ? reviewSplit.written : reviewSplit.ratings).length, locale)}
+                  {num(v === "written" ? reviewSplit.written.length : hist.total || reviewSplit.ratings.length, locale)}
                 </span>
               </Link>
             ))}
           </div>
         </div>
+      )}
+      {/* 🆕 T636 — الرسم: عشرةُ أعمدةٍ (١ في البداية كمنتقي التقييم)، العددُ فوقها، وتحتها ١ و١٠ والمحدَّدةُ؛ الرأسُ رماديٌّ بلا رقاقة.
+          كلُّ عمودٍ رابطٌ يبدّل `grade` — ونفسُه ثانيةً يُلغيه */}
+      {onReviews && reviewView === "ratings" && hist.show && (
+        <section className="mb-5" aria-label={t.reviewsRatingsOnly}>
+          <div className="mb-2 flex h-6 items-center justify-between">
+            <h3 className="text-15 font-bold">{t.reviewsRatingsOnly}</h3>
+            <span className="text-14 text-muted tabular-nums">
+              {pickedGrade ? gradeWorks(hist.bins[pickedGrade - 1]) : hist.avg != null ? t.gradesAvg(num(hist.avg, locale)) : ""}
+            </span>
+          </div>
+          <div className="flex h-28 items-end gap-1.5">
+            {hist.bins.map((n, i) => {
+              const g = i + 1;
+              const on = pickedGrade === g;
+              const dim = pickedGrade != null && !on;
+              const tall = n > 0 ? Math.max(4, Math.round((n / Math.max(1, hist.max)) * 92)) : 2;
+              /* درجةٌ بلا أعمالٍ لا تُختار — ضغطتُها كانت تفتح «لا مراجعات» */
+              if (n === 0)
+                return (
+                  <span key={g} aria-label={t.gradeBar(num(g, locale), gradeWorks(0))} className="flex h-full flex-1 flex-col items-center justify-end">
+                    <span className="block h-[2px] w-full rounded-t-[4px] bg-surface-2" />
+                  </span>
+                );
+              return (
+                <Link
+                  key={g}
+                  href={gradeHref(toggleGrade(pickedGrade, g))}
+                  replace
+                  scroll={false}
+                  prefetch={false}
+                  aria-current={on ? "true" : undefined}
+                  aria-label={t.gradeBar(num(g, locale), gradeWorks(n))}
+                  className="group flex h-full flex-1 flex-col items-center justify-end"
+                >
+                  <span className={`mb-1 text-12 tabular-nums ${on ? "font-bold text-foreground" : "text-muted"} ${dim ? "opacity-60" : ""}`}>
+                    {n > 0 ? num(n, locale) : ""}
+                  </span>
+                  <span
+                    className={`block w-full rounded-t-[4px] transition group-hover:opacity-100 ${n > 0 ? "bg-accent" : "bg-surface-2"} ${dim ? "opacity-30" : ""}`}
+                    style={{ height: tall }}
+                  />
+                </Link>
+              );
+            })}
+          </div>
+          <div className="mt-1.5 flex gap-1.5 border-t border-border/60 pt-1">
+            {hist.bins.map((_, i) => {
+              const g = i + 1;
+              const show = g === 1 || g === 10 || g === pickedGrade;
+              return (
+                <span key={g} className={`flex-1 text-center text-12 tabular-nums ${g === pickedGrade ? "font-bold text-foreground" : "text-muted"}`}>
+                  {show ? num(g, locale) : ""}
+                </span>
+              );
+            })}
+          </div>
+          {pickedGrade == null && <p className="mt-2 text-center text-12 text-muted">{t.gradesHint}</p>}
+          {/* الويبُ يعرض أحدثَ مئتين من الدرجة (بلا صفحات) — ويقول ذلك إن كان خلفها أكثر */}
+          {pickedGrade != null && hist.bins[pickedGrade - 1] > 200 && (
+            <p className="mt-2 text-center text-12 text-muted">{t.gradesLatest(num(200, locale))}</p>
+          )}
+        </section>
       )}
       {canView && tab === "reviews" && (
         <div className="divide-y divide-border/60">

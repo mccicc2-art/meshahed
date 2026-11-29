@@ -88,8 +88,9 @@ export async function GET(req: NextRequest) {
     const extra: CommunityPayload["feed"]["rows"] = [];
     if (user) {
       const seen = new Set(feedOut.map((r) => r.key));
+      /* T636 — «لك» (الكل بالشريط مخفيّاً) شريحةٌ خامسة: الأحدثُ مدفوعاً بالتفاعل (`FORYOU_BOOST_MS`) */
       for (const strangers of [true, false])
-        for (const vs of ["smart", "latest"] as const) {
+        for (const vs of strangers ? (["smart", "latest", "foryou"] as const) : (["smart", "latest"] as const)) {
           const same = strangers === showStrangers && vs === feedSort;
           const rep = { quiet: false };
           const rows = same ? feedOut : feedRows(core, { meId, showStrangers: strangers, sort: vs, t, locale, report: rep, ratings: wantRatings });
