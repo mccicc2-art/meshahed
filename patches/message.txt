@@ -1,4 +1,4 @@
-[deploy] Release R360 - T641 calendar shows what aired from your library: the previous month and the past days of this month list each library show's aired episodes (S2 E6) with a check when watched, from a shared episode table filled by the daily sweep (migration 283; the calendar is unchanged until it runs)
+[deploy] Release R362 - T642 calendar: upcoming episodes of followed shows come back (a past stored next-episode date is re-read every 6 h until it moves, in Home and in the calendar itself; weekly plans for 40 shows); month strip replaces the small arrows (every allowed month, one tap) and a horizontal swipe on the grid changes month, app and web
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
