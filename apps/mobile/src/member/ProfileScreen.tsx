@@ -603,6 +603,13 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
      ولا يقلّ عن `AV_DROP_BARE` فلا تلتصق بشريط الأزرار تحت حافّةٍ آمنةٍ طويلة، ولا يزيد على `AV_DROP_MAX` فلا يطول الرأسُ في لوحٍ عريض
      (مراجعةُ أندرويد: ٨٠٠ نقطة كانت تُنزلها ٢١١) */
   const drop = d?.person.cover_url ? Math.min(AV_DROP_MAX, Math.max(AV_DROP_BARE, Math.round(coverArtH - HEADER_H - AV_MAX / 2))) : AV_DROP_BARE;
+  /* 🆕 T640 (أحمد ٢٩ نوفمبر بخطٍّ أزرق تحت الصورة الشخصية: «الظلام ينزل إلى الخط الأزرق»، ثمّ «أ») — **الغلافُ يمتدّ تحت إطاره إلى
+     نحو سبعة أثمان الصورة الشخصية** (خطُّ أحمد الأزرق في لقطته — المقترحُ «أ» المرسوم) ويذوب على مسافته الطويلة (`COVER_FADE`): الإطارُ (ما ضبطه صاحبُه) لا يتغيّر ولا يتكبّر، وما تحته يظهر من
+     الصورة نفسها إن كان فيها (`HomeCover.extend`). الصورةُ وموضعُها لا يتحرّكان (`drop` من الإطار كما في T629). في «النهاري» لا امتداد:
+     نصٌّ داكنٌ فوق صورةٍ تذوب إلى الأبيض لا يُقرأ (مراجعةُ التصميم) */
+  /* ما امتدّ فعلاً (من `HomeCover`): الظلُّ والغشاوةُ للعدد حين يقف على صورةٍ حقّاً — لا على غلافٍ لم تُعرف نسبتُه أو لا شيءَ تحت إطاره */
+  const [coverBelow, setCoverBelow] = useState(0);
+  const coverExt = d?.person.cover_url && !lightTheme ? Math.max(0, HEADER_H + drop + Math.round(AV_MAX * 0.875) - coverArtH) : 0;
   /** ما يطويه الرأسُ العلويُّ من طوله: الفراغُ فوق الصورة + فرقُ قطرها */
   /* 🆕 T627 — وما تحت الاسم (الأعدادُ والنبذة) يطويه الرأسُ ويتلاشى: الرأسُ المطويُّ صورةٌ صغيرةٌ واسمٌ تحتها (التصميمُ المعتمد في q78) */
   const [belowH, setBelowH] = useState(0);
@@ -802,12 +809,14 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
-      {d ? <HomeCover url={d.person.cover_url} pos={d.person.cover_pos} height={coverArtH} fadeFrom={coverFadeFrom} /> : null}
+      {d ? <HomeCover url={d.person.cover_url} pos={d.person.cover_pos} height={coverArtH} fadeFrom={coverFadeFrom} extend={coverExt} fade={COVER_FADE} onExtent={setCoverBelow} /> : null}
       <View style={{ paddingTop: insets.top, height: insets.top + HEADER_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 8 }}>
         <RoundBtn icon="back" label={t.closeLabel} onPress={back} onLongPress={home} onArt={!!d?.person.cover_url} />
         <View style={{ flex: 1 }} />
+        {/* 🆕 T640 (أحمد ٢٩ نوفمبر بلقطة: «تعديل الملف تحذف والعلامة تحطه في الزاوية مكان المشاركة، والمشاركة تكون مكان الإعدادات وتحذف
+            الإعدادات من هنا») — في ملفّي: القلمُ ثمّ المشاركةُ في الزاوية؛ الإعداداتُ في القائمة الجانبيّة وحدَها. ملفُّ غيري كما كان */}
+        {d?.viewer.is_me ? <RoundBtn icon="edit" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} onArt={!!d.person.cover_url} /> : null}
         {d?.person.username ? <RoundBtn icon="share" label={t.shareLinkLabel} onPress={share} onArt={!!d.person.cover_url} /> : null}
-        {d?.viewer.is_me ? <RoundBtn icon="settings" label={t.headerSettings} onPress={() => router.push("/settings")} onArt={!!d.person.cover_url} /> : null}
         {/* 🆕 N2 — ⋯ ملفّ غيرك (`ProfileMenu`): رسالة · بلاغ · حظر */}
         {d && !d.viewer.is_me && d.viewer.signed_in ? <RoundBtn icon="dots" label={t.profileMenuAria} btnRef={dotsRef} onPress={() => measureAnchor(dotsRef.current, (a) => { setMenuAt(a); setMenu("menu"); })} onArt={!!d.person.cover_url} /> : null}
       </View>
@@ -888,18 +897,18 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                     minWidth: 0,
                     flexDirection: "row",
                     alignItems: "center",
-                    justifyContent: d.viewer.is_me ? "flex-start" : "flex-end",
-                    /* خانةُ الأيقونة أعرضُ من رسمها (`BARE_W`): يُطرح نصفُ الفرق كي يبقى البُعدُ المرئيُّ `SIDE_GAP` */
-                    paddingEnd: d.viewer.is_me ? 0 : Math.max(0, SIDE_GAP - (BARE_W - 20) / 2),
-                    /* الطيُّ: يبقى مقابلَ منتصف الصورة وهي تصغر من أعلاها، ويقترب منها بقدر ما نقص من نصف قطرها (زرُّ التعديل على الحافّة لا يقترب) */
-                    transform: [{ translateX: d.viewer.is_me ? 0 : fold.startX }, { translateY: fold.avY }],
+                    justifyContent: "flex-end",
+                    /* الطيُّ: يبقى مقابلَ منتصف الصورة وهي تصغر من أعلاها، ويقترب منها بقدر ما نقص من نصف قطرها */
+                    transform: [{ translateX: fold.startX }, { translateY: fold.avY }],
                   }}
                 >
-                  {d.viewer.is_me ? (
-                    <EditLink label={t.setEditProfile} onPress={() => router.push("/settings/profile")} />
-                  ) : !d.viewer.signed_in || d.person.system || d.relation.blocked_by_me || d.relation.blocked_me ? null : (
-                    /* 🆕 D-1380 → T627 — الرسالةُ ثمّ المتابعة، بلا دوائر: المتابعةُ صفراءُ قبلها وبيضاءُ بصحٍّ بعدها، وإلغاؤها يُسأل عنه */
-                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  {/* T640 — «تعديل الملفّ» خرج من هنا (القلمُ في الشريط أعلاه)، فخانةُ البداية في ملفّي فارغة.
+                      ⚖️ **والهوامشُ داخل الخانة لا عليها**: هامشُ خانةٍ مرنةٍ يُحسب من عرضها، فكانت خانةُ المتابِعين أعرضَ بـ٢٤ وتُزيح الصورةَ
+                      ١٢ نقطةً عن منتصف الاسم (لقطةُ أحمد) — الآن الخانتان متساويتان حرفاً والهامشُ في غلافٍ داخليّ */}
+                  {d.viewer.is_me || !d.viewer.signed_in || d.person.system || d.relation.blocked_by_me || d.relation.blocked_me ? null : (
+                    /* 🆕 D-1380 → T627 — الرسالةُ ثمّ المتابعة، بلا دوائر: المتابعةُ صفراءُ قبلها وبيضاءُ بصحٍّ بعدها، وإلغاؤها يُسأل عنه.
+                       خانةُ الأيقونة أعرضُ من رسمها (`BARE_W`): يُطرح نصفُ الفرق كي يبقى البُعدُ المرئيُّ `SIDE_GAP` */
+                    <View style={{ flexDirection: "row", alignItems: "center", marginEnd: Math.max(0, SIDE_GAP - (BARE_W - 20) / 2) }}>
                       <BareBtn icon="mail" label={t.msgOpenAria(name)} dim={d.viewer.can_message === false} locked={d.viewer.can_message === false} onPress={message} />
                       <BareBtn
                         icon={d.relation.following ? "person-check" : d.relation.requested ? "clock" : "person-plus"}
@@ -932,12 +941,15 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                 </Animated.View>
                 <Animated.View
                   pointerEvents="box-none"
-                  style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", paddingStart: Math.max(0, SIDE_GAP - 8), transform: [{ translateX: fold.endX }, { translateY: fold.avY }] }}
+                  style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", transform: [{ translateX: fold.endX }, { translateY: fold.avY }] }}
                 >
+                  <View style={{ width: Math.max(0, SIDE_GAP - 8) }} />
                   {/* 🆕 T631 (س٨٢ — أحمد ٢٩ نوفمبر: «احذف المتابعون ومتابَع، واكتفِ بهذه العلامة، وتكون يسار الشخص: أيقونة ورقم الذين يتابعونه
                       فقط») — رمزُ الأشخاص وعددُ المتابِعين مقابلَ الأيقونتين، وضغطُه يفتح صفحةَ المتابعين الكاملة. وفي ملفّي نقطةٌ صفراء حين
                       تنتظرني طلبات؛ ومن أخفى قوائمَه: الرقمُ بقفلٍ ولا يُفتح (`hide_follow_lists` — وصاحبُ الملفّ يفتح قوائمَه دائماً) */}
                   <FollowersBtn
+                    onArt={coverExt > 0 && coverBelow > 0}
+                    artFade={fold.veil}
                     value={d.counts.followers}
                     locked={d.person.hide_follow_lists && !d.viewer.is_me}
                     dot={d.viewer.is_me && pendingRequests > 0}
@@ -1162,7 +1174,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
 
 /* ——————————————————— أجزاءُ الرأس ——————————————————— */
 
-function RoundBtn({ icon, label, onPress, onLongPress, onArt, btnRef }: { icon: "back" | "share" | "settings" | "dots"; label: string; onPress: () => void; onLongPress?: () => void; onArt: boolean; btnRef?: React.RefObject<ViewInstance | null> }) {
+function RoundBtn({ icon, label, onPress, onLongPress, onArt, btnRef }: { icon: "back" | "share" | "edit" | "dots"; label: string; onPress: () => void; onLongPress?: () => void; onArt: boolean; btnRef?: React.RefObject<ViewInstance | null> }) {
   const { tokens } = useApp();
   const fg = onArt ? "#fff" : tokens.fg;
   return (
@@ -1225,6 +1237,9 @@ const ProfilePane = React.memo(function ProfilePane({
 /** خانةُ الأيقونة ٤٤×٤٤ بنفسها لا بالهامش: الآيفون لا يمدّ `hitSlop` خارجَ حدود الأب (صفٌّ ارتفاعُه ٣٠) — مراجعةُ الآيفون.
  *  والاثنتان متلاصقتان فلا يتداخل لمسُهما، ومركزاهما على ٤٤ */
 const BARE_W = 44;
+/* 🆕 T640 — ظلُّ نصٍّ فوق الغلاف وغشاوتُه (`assets/text-scrim.png`: أسودُ ٠٫٤٠ في الوسط يذوب إلى صفر) */
+const ART_SHADOW = { textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 } as const;
+const TEXT_SCRIM = require("../../assets/text-scrim.png");
 function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false }: { icon: "mail" | "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean }) {
   const { tokens } = useApp();
   return (
@@ -1246,31 +1261,14 @@ function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = f
   );
 }
 
-/** 🆕 T627 — «تعديل الملفّ» في ملفّي: قلمٌ وكلمةٌ بلا إطار على حافّة الصفحة (أحمد: «شكلها سيء، خلّها يمين زيادة بعيد عن الصورة»).
- *  الكلمةُ تُقصّ قبل القلم إن ضاق الطرفُ بخطٍّ مكبَّر، واسمُ الزرّ للقارئ كاملٌ دائماً */
-function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
-  const { tokens } = useApp();
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={{ left: 8, right: 8 }}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, flexShrink: 1, minWidth: 0, opacity: pressed ? 0.6 : 1 })}
-    >
-      <Icon name="edit" size={16} color={tokens.fg} />
-      {/* الخطُّ المكبَّرُ بالإنجليزيّة يصغّرها قليلاً قبل أن تُقصّ (مراجعةُ أندرويد: «Edit prof…» على ٣٦٠ بـ١٫٣) */}
-      <Text size={13} weight="600" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>{label}</Text>
-    </Pressable>
-  );
-}
+/* 🗑️ T640 — `EditLink` («تعديل الملفّ» بجانب الصورة) حُذف: القلمُ في شريط الأعلى مكانَ المشاركة (أحمد ٢٩ نوفمبر) */
 
 /**
  * 🆕 T631 (س٨٢) — **رقمُ المتابِعين بجانب الصورة**: رمزُ الأشخاص والعدد (مختصرٌ من الألف)، لمسُه ٤٤×٤٤ بنفسه (الآيفون لا يمدّ
  * `hitSlop` خارج أبيه — درسُ T627). يحلّ محلّ سطر الأعداد بكلماته (`CountBtn` — T502 · T625 · T630). القفلُ رمزٌ صغيرٌ على الرمز
  * (كالرسالة المقفلة)، والنقطةُ الصفراءُ طلباتٌ تنتظر صاحبَ الملفّ.
  */
-function FollowersBtn({ value, label, locked, dot, onPress }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void }) {
+function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, artFade }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
   const { t, tokens, locale } = useApp();
   /* 🆕 T636 (س٨٥ «ب» — أحمد ٢٩ نوفمبر: «بالأيقونة فقط ماهي واضحة»): سطرٌ واحد «17 متابِع» بلا أيقونة — الكلمةُ ثابتةٌ بلا تنوين كبقيّة
      العدّادات («40 تفاعل»). القفلُ قبل الرقم لمن أخفى قوائمه، ونقطةُ الطلبات على طرفه. السطرُ يُختصر ولا يخرج عن الحافّة (٣٢٠ مع «999K») */
@@ -1283,12 +1281,19 @@ function FollowersBtn({ value, label, locked, dot, onPress }: { value: number; l
       accessibilityState={{ disabled: locked }}
       style={({ pressed }) => ({ minHeight: 44, minWidth: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
     >
+      {/* 🆕 T640 («النص تبع متابع يكون خلفه ظل» — «أ»): فوق الغلاف ظلُّ نصٍّ ناعم (0 1 3 · ٠٫٦) وغشاوةٌ بيضاويّةٌ داكنةٌ تذوب حوله —
+          الظلُّ وحده لا يكفي فوق غلافٍ فاتح (مراجعةُ التصميم). بلا غلاف: حبرٌ عاديّ */}
+      {onArt ? (
+        <Animated.View pointerEvents="none" style={{ position: "absolute", left: -18, right: -18, top: -8, bottom: -8, opacity: artFade ? artFade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1 }}>
+          <Image source={TEXT_SCRIM} style={{ width: "100%", height: "100%" }} contentFit="fill" />
+        </Animated.View>
+      ) : null}
       {locked ? <Icon name="lock" size={12} color={tokens.muted} /> : null}
       <View style={{ flexShrink: 1 }}>
-        <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ flexShrink: 1 }}>
+        <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={[{ flexShrink: 1 }, onArt ? ART_SHADOW : null]}>
           {/* السقفُ على الابنين أيضاً: `Text` يضع سقفَه الافتراضيّ على كلِّ ابنٍ فيغلب سقفَ الأب (مراجعةُ أندرويد) */}
           <Text size={15} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
-          <Text size={15} weight="600" muted maxFontSizeMultiplier={1.15}>{` ${t.followersWord(value)}`}</Text>
+          <Text size={15} weight="600" muted={!onArt} color={onArt ? "rgba(255,255,255,0.82)" : undefined} maxFontSizeMultiplier={1.15}>{` ${t.followersWord(value)}`}</Text>
         </Text>
         {dot ? <View style={{ position: "absolute", top: -1, start: -6, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
       </View>

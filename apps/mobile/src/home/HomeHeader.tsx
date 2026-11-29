@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef } from "react";
-import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from "react-native";
 import { touchTarget } from "../touchTargets";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,15 +51,75 @@ export function CoverArt({ url, pos }: { url: string; pos: number | null }) {
  * 🆕 D-1607 — `height`/`fadeFrom` (تحت الحافّة الآمنة): رأسُ الملفّ يمدّ الغلافَ حتى أسفل سطر الاسم ويبدأ الذوبانَ أبكر، فالاسمُ
  * يقف على تظليلٍ متوسّط يُقرأ عليه ويُرى الغلافُ خلفه، ويذوب بعده إلى لون الصفحة بلا حدٍّ قاطع. الغيابُ = المقاسُ القديم حرفاً.
  */
-export function HomeCover({ url, pos, height = COVER_H, fadeFrom = COVER_SOLID }: { url: string | null; pos: number | null; height?: number; fadeFrom?: number }) {
+/* 🆕 T640 — نسبةُ كلِّ غلافٍ عُرف مرّةً (بالرابط): الزيارةُ التالية تُرسم ممتدّةً من أوّل إطار، بلا وميضٍ ولا قفزة */
+const COVER_AR = new Map<string, number>();
+
+export function HomeCover({
+  url,
+  pos,
+  height = COVER_H,
+  fadeFrom = COVER_SOLID,
+  extend = 0,
+  fade = 0,
+  onExtent,
+}: {
+  url: string | null;
+  pos: number | null;
+  height?: number;
+  fadeFrom?: number;
+  /** 🆕 T640 — نقاطٌ يمتدّ بها الغلافُ تحت إطاره (رأسُ الملفّ): يُرى ما تحت الإطار من الصورة نفسها، والإطارُ لا يتغيّر */
+  extend?: number;
+  /** 🆕 T640 — طولُ الذوبان حين يمتدّ (يُقاس من آخر ما ظهر من الصورة فعلاً) */
+  fade?: number;
+  /** 🆕 T640 — كم امتدّ فعلاً (صفرٌ قبل معرفة النسبة، أو لصورةٍ لا شيءَ تحت إطارها) — ليعرف ما فوقه هل يقف على صورة */
+  onExtent?: (below: number) => void;
+}) {
   const insets = useSafeAreaInsets();
   const { tokens } = useApp();
+  const { width } = useWindowDimensions();
+  /* النسبةُ مربوطةٌ برابطها: غلافٌ جديدٌ لا يُرسم بنسبة سابقه (مراجعةُ T640) */
+  const [known, setKnown] = useState<{ url: string; ar: number } | null>(null);
+  const ar = url ? (known?.url === url ? known.ar : (COVER_AR.get(url) ?? null)) : null;
+  const frame = insets.top + height;
+  /* 🆕 T640 (أحمد ٢٩ نوفمبر بخطٍّ أزرق تحت الصورة الشخصية: «الظلام ينزل إلى الخط الأزرق»، ثمّ «أ») — **الغلافُ يمتدّ تحت إطاره
+     بما في الصورة نفسها، لا بتكبيرها**: الإطارُ ٢٫٤ إلى ١ هو ما ضبطه صاحبُه في التعديل (T492) ويبقى في مكانه حرفاً — نفسُ عرض الصورة
+     ونفسُ إزاحتها (`contentPosition` = (الإطار − الصورة) × pos٪، دلالةُ `object-position`) — وما تحته يظهر إن كان في الصورة ما تحته.
+     صورةٌ أعرضُ من الإطار لا شيءَ تحته، فتذوب عند حافّته كما كانت — لا تكبيرَ يقصّ جانبيها ولا حدَّ أسود */
+  const imgH = extend > 0 && ar ? width / ar : 0;
+  const tall = imgH > frame;
+  const top = tall ? Math.round((frame - imgH) * ((pos ?? 30) / 100)) : 0;
+  const below = tall ? Math.max(0, Math.min(extend, Math.floor(imgH + top - frame))) : 0;
+  useEffect(() => {
+    onExtent?.(below);
+  }, [below, onExtent]);
   if (!url) return null;
-  const h = insets.top + height;
-  const solid = insets.top + Math.min(fadeFrom, height - 1);
+  const h = frame + below;
+  const solid = below > 0 ? Math.max(insets.top + Math.min(fadeFrom, height - 1), h - Math.max(fade, 1)) : insets.top + Math.min(fadeFrom, height - 1);
   return (
     <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: h, overflow: "hidden" }}>
-      <CoverArt url={url} pos={pos} />
+      {extend > 0 ? (
+        /* عنصرٌ واحدٌ يتبدّل نمطُه (لا عنصران يتعاقبان) — الإطارُ قبل النسبة، ثمّ الصورةُ بطولها في موضعها نفسِه: لا وميضَ في أندرويد */
+        <>
+          <Image
+            source={{ uri: url }}
+            style={tall ? { position: "absolute", left: 0, width, top, height: imgH } : { position: "absolute", left: 0, right: 0, top: 0, height: frame }}
+            contentFit={tall ? "fill" : "cover"}
+            contentPosition={{ top: `${pos ?? 30}%`, left: "50%" }}
+            onLoad={(e) => {
+              const r = e.source.width > 0 && e.source.height > 0 ? e.source.width / e.source.height : 0;
+              if (!r) return;
+              COVER_AR.set(url, r);
+              if (known?.url !== url || known.ar !== r) setKnown({ url, ar: r });
+            }}
+            transition={0}
+            cachePolicy="memory-disk"
+            priority="high"
+          />
+          <View style={{ position: "absolute", left: 0, right: 0, top: 0, height: h, backgroundColor: COVER_SCRIM }} />
+        </>
+      ) : (
+        <CoverArt url={url} pos={pos} />
+      )}
       {/* الذوبانُ إلى خلفيّة الصفحة من الخطّ الصلب إلى القاع */}
       {/* 🆕 T630 — **حجابُ الغلاف منحنًى ناعمٌ من الصفر إلى لون الصفحة تماماً** (`cover-veil` — لقطةُ أحمد ٢٩ نوفمبر: «فيها خط أسود، خلها
           تدرج»): حجابُ الملصق يقف عند ٩٠٪ ثمّ يأتي سطرُ اللون الصلب فتُرى درجتُه خطّاً على الغلاف الساطع، وخطّيٌّ فيُرى ذوبانُه قاطعاً.
