@@ -20,6 +20,7 @@ import { num } from "@/core/i18n";
 import { movieOut } from "@/core/release";
 import { formatDateShort } from "@/core/when";
 import { SeasonAccordion, firstOpenSeason, seasonQuery } from "./SeasonAccordion";
+import { WhenSheet, type WhenTarget } from "./WhenSheet";
 import { titleSeed, prefetchFirstSeason, titleQuery, takePress, seedSrc, takeNet } from "./seed";
 import { mark } from "../perfMarks";
 import { TrailerPlayer } from "../trailers/TrailerPlayer";
@@ -41,6 +42,7 @@ import type {
   RateBody,
   SetDroppedBody,
   ShowRefBody,
+  ShowWatchedResult,
   TitleExtrasPayload,
   TitlePayload,
   ToggleMovieBody,
@@ -96,6 +98,39 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const [more, setMore] = useState(false);
   /* D-1034 — انبثاقُ التقييم بحالتين: `edit` فتحه صاحبُه · `prompt` صعد بعد «شاهدته»/آخر حلقة */
   const [reviewOpen, setReviewOpen] = useState<false | "edit" | "prompt">(false);
+  /**
+   * 🆕 T649 — «متى شاهدتها؟» بعد «الموسم كامل» و«شاهدته» للمسلسل (أحمد ٢٩ نوفمبر — «١ أ»، `WhenSheet`). وإن صادف انبثاقَ التقييم
+   * (آخرُ موسمٍ يُنهي المسلسل — والانبثاقُ يُفتح مع التفاؤل قبل ردِّ الخادم) فالتقييمُ أوّلاً والسؤالُ بعده: نافذتان معاً على آيفون
+   * لا تُعرض الثانية. **والسؤالُ لا يُرسم إلّا من مؤقِّت** (`whenReady`، المراجعة الثانية): حالةٌ تُضبط في أثرٍ بعد الرسم كانت تترك
+   * إطاراً واحداً تُركَّب فيه الورقةُ والانبثاقُ ينسحب. المهلةُ بعد إغلاق الانبثاق عرفُ D-R338-10 (آيفون ٧٠٠ · أندرويد ٢٦٠)
+   */
+  const [askWhen, setAskWhen] = useState<WhenTarget | null>(null);
+  /* والعكسُ أيضاً (المراجعة الثانية): انبثاقٌ يُطلب والورقةُ معروضة (إعادةُ جلبٍ قلبت «منتهٍ») ينتظر إغلاقَها ومهلتَها — والإمساكُ يُضبط
+     في الضغطة نفسها التي تُغلقها، فلا إطارَ تُركَّب فيه نافذةٌ والأخرى تنسحب */
+  const [whenHold, setWhenHold] = useState(false);
+  const closeWhen = useCallback(() => {
+    setAskWhen(null);
+    setWhenHold(true);
+    setTimeout(() => setWhenHold(false), Platform.OS === "ios" ? 700 : 260);
+  }, []);
+  const [whenReady, setWhenReady] = useState(false);
+  const reviewClosedAt = useRef(0);
+  const reviewWas = useRef(reviewOpen);
+  useEffect(() => {
+    if (reviewWas.current && !reviewOpen) reviewClosedAt.current = Date.now();
+    reviewWas.current = reviewOpen;
+  }, [reviewOpen]);
+  useEffect(() => {
+    if (!askWhen) {
+      setWhenReady(false);
+      return;
+    }
+    /* المعروضةُ تبقى: انبثاقٌ طُلب بعدها ينتظرها هو (شرطُ رسمه أدناه) لا العكس */
+    if (whenReady || reviewOpen) return;
+    const hold = Platform.OS === "ios" ? 700 : 260;
+    const h = setTimeout(() => setWhenReady(true), Math.max(0, reviewClosedAt.current + hold - Date.now()));
+    return () => clearTimeout(h);
+  }, [askWhen, reviewOpen, whenReady]);
   /* D-959 — التريلرُ يعمل في الصفحة: تشغيلٌ صريحٌ بضغطة، **ومغادرةُ التبويب توقفه**
      فلا يعود صوتٌ من نفسه حين يرجع القارئُ إلى «المعلومات».
      🆕 D-964 — **والرغبةُ والكتمُ هنا لا في المشغّل**: حالةٌ داخلَه تموت مع إعادة
@@ -278,7 +313,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     onError: fail,
   });
   const showWatched = useMutation({
-    mutationFn: () => write<{ added?: unknown[] }>("/api/v1/track/show-watched", { showTmdbId: id } satisfies ShowRefBody),
+    mutationFn: () => write<Partial<ShowWatchedResult>>("/api/v1/track/show-watched", { showTmdbId: id } satisfies ShowRefBody),
     /* D-986 — تفاؤلٌ هنا أيضاً: تعليمُ مسلسلٍ بمئات الحلقات يكتبها كلَّها على الخادم (ثوانٍ)،
        والزرُّ الذي يدور بلا أثرٍ يُقرأ تعليقاً (بلاغُ أحمد: «ضغطت مشاهدة يعلق»). العدّادُ يمتلئ
        فوراً، والحقيقةُ تصل مع `settle` — التي لم تعد تكذب بعد `no-store`. */
@@ -287,8 +322,12 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     onMutate: () => patchMe((me) => (d?.kind === "tv" && "watched_count" in me ? { watched_count: d.aired_total } : {}) as Partial<TitlePayload["me"]>),
     onSuccess: (r) => {
       /* D-1034 — من لم يقيّم يرى الانبثاقَ (وفيه «أُشّر كمُشاهَد»)؛ الإشعارُ لمن قيّم فلا انبثاقَ له */
-      if (d?.me.rating != null) setToast({ text: Array.isArray(r?.added) && r.added.length ? t.watchedMarkedCount(r.added.length) : t.watchedMarked, tone: "success" });
+      /* T649 — ما أضافه «شاهدته» بعينه (الناقصُ وحدَه)؛ ولا سؤالَ إن لم يُضف شيء. ومع السؤال لا إشعار: يُرسم تحت نافذة الورقة
+         فلا يُرى (المراجعة الثانية) — والعدّادُ الممتلئُ والورقةُ نفسُها يقولان إنّه عُلّم */
+      const added = Array.isArray(r?.added) ? r.added : [];
+      if (d?.me.rating != null && !added.length) setToast({ text: t.watchedMarked, tone: "success" });
       settle();
+      if (added.length) setAskWhen({ episodes: added });
     },
     onError: (e) => {
       /* التفاؤلُ رفع العدّادَ فصعد الانبثاق؛ فشلُ الكتابة يُنزله مع العدّاد — لا نسأل عن مشاهدةٍ لم تقع */
@@ -617,7 +656,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             {tab === "community" ? (
               <CommunityTab data={community.data} myRating={d.me.rating} onEditReview={editReview} locked={unreleased} onOpenPerson={(u) => openProfile(router, u, from)} onOpenTalk={(p) => { const who = profileHandleOf(p); if (who) return openProfile(router, who, from); return openThreadPath(router, p, from) || openWeb("", p); }} onOpenReview={(user) => openThreadPath(router, `/review/${kind}/${id}/${user}`, from)} onLikeReview={likeReview} />
             ) : tab === "episodes" && d.kind === "tv" ? (
-              <SeasonAccordion show={d} watched={watchedSet} onError={fail} onSettled={settle} pending={guest} />
+              <SeasonAccordion show={d} watched={watchedSet} onError={fail} onSettled={settle} onWholeMarked={setAskWhen} pending={guest} />
             ) : (
               <>
                 {/* 🆕 D-1501 — النبذةُ تبدأ من جهة لغتها (`autoDir`): عربيّةٌ يمينٌ في أيِّ واجهة — TMDB يعيدها أحياناً بلغةٍ غير لغة التطبيق */}
@@ -681,7 +720,23 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         </ScrollView>
       )}
 
-      {reviewOpen && d ? (
+      {askWhen && d && whenReady ? (
+        <WhenSheet
+          showTmdbId={d.id}
+          target={askWhen}
+          onClose={closeWhen}
+          onDone={(n) =>
+            setToast(
+              n == null
+                ? { text: t.apiInternal, tone: "error" }
+                : n > 0
+                  ? { text: `${t.seasonWhenDone} · ${num(n, locale)}`, tone: "success" }
+                  : { text: t.impossibleStuck, tone: "info" },
+            )
+          }
+        />
+      ) : null}
+      {reviewOpen && d && !(askWhen && whenReady) && !whenHold ? (
         <ReviewSheet
           initial={{ rating: d.me.rating, review: community.data?.my_review?.review ?? null, has_spoiler: community.data?.my_review?.has_spoiler ?? false }}
           head={{ name: d.name, posterPath: d.poster_path }}

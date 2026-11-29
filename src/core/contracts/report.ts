@@ -42,6 +42,8 @@ export type ReportStats = {
   activeDays: number;
   elapsedDays: number;
   impossible: { days: number; worstMinutes: number };
+  /** 🆕 T649 — حلقاتٌ عُلّمت دفعةً واحدة (`core/watchBulk`). اختياريٌّ: ردُّ خادمٍ أقدمَ من الحقل لا يكسر التطبيق */
+  bulk?: { groups: number; episodes: number; top: { title: string; episodes: number } | null };
 
   mix: { key: "shows" | "movies" | "anime"; minutes: number; pct: number }[];
   status: { started: number; completed: number; inProgress: number; rewatched: number };

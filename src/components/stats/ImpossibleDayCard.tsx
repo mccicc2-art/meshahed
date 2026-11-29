@@ -26,8 +26,19 @@ import { tap } from "@/lib/haptics";
  * يقع بلا ضغطةٍ منه يُقرأ فقداناً للبيانات لا إصلاحاً** — فالزرُّ ظاهرٌ
  * والقرارُ له.
  */
-export function ImpossibleDayCard({ locale }: { locale: Locale }) {
+export function ImpossibleDayCard({
+  locale,
+  impossible = true,
+  bulk,
+}: {
+  locale: Locale;
+  /** يومٌ تجاوز ٢٤ ساعة — نصُّ D-801 */
+  impossible?: boolean;
+  /** 🆕 T649 — حلقاتٌ عُلّمت دفعةً واحدة (`core/watchBulk`): وحدَها تقول البطاقةُ نصَّها، والزرُّ نفسُه ينقلهما معاً */
+  bulk?: { groups: number; episodes: number; top: { title: string; episodes: number } | null };
+}) {
   const t = getDict(locale);
+  const asBulk = !impossible && !!bulk?.top;
   const router = useRouter();
   const [pending, start] = useTransition();
   const [done, setDone] = useState(false);
@@ -48,7 +59,8 @@ export function ImpossibleDayCard({ locale }: { locale: Locale }) {
           setDone(remaining === 0);
           coalescedRefresh(router);
         } else {
-          toast(stuck > 0 ? t.impossibleStuck : t.artReset, { tone: "info" });
+          /* T649 — «رجع الغلاف الأصلي» كان النصَّ هنا خطأً: ما بقي يُقال، ولا شيءَ نُقل ولا شيءَ عالق لا يحتاج كلمة */
+          if (stuck > 0) toast(t.impossibleStuck, { tone: "info" });
         }
       } catch (e) {
         flashError((e as Error).message);
@@ -60,9 +72,11 @@ export function ImpossibleDayCard({ locale }: { locale: Locale }) {
     <div className="mt-3 rounded-2xl border border-border bg-surface px-3.5 py-3">
       <p className="flex items-center gap-2 text-14 font-bold leading-tight">
         <Icon name="clock" size={16} className="text-accent shrink-0" />
-        {t.impossibleTitle}
+        {asBulk ? t.bulkTitle : t.impossibleTitle}
       </p>
-      <p className="mt-1.5 text-12 text-muted leading-relaxed">{t.impossibleBody}</p>
+      <p className="mt-1.5 text-12 text-muted leading-relaxed">
+        {asBulk && bulk?.top ? t.bulkBody(bulk.top.episodes, num(bulk.top.episodes, locale), bulk.top.title, bulk.groups > 1) : t.impossibleBody}
+      </p>
       <button
         type="button"
         onClick={repair}

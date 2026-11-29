@@ -3219,6 +3219,11 @@ const ar = {
   impossibleDone: "نُقلت المشاهدات إلى مواعيد عرضها",
   impossibleMore: "بقيت أعمال — اضغط مرّة أخرى",
   impossibleStuck: "أعمال بلا تاريخ عرض معروف بقيت على يومها",
+  /* 🆕 T649 (أحمد ٢٩ نوفمبر — «٢ ب») — **الدفعةُ ولو لم يستحل اليوم**: ستُّ حلقاتٍ فأكثر من عملٍ واحدٍ بختمٍ واحد (`core/watchBulk`).
+     العددُ بلا تنوين، و١١ فأكثر بالمفرد (D-R344)؛ واسمُ العمل اللاتينيُّ معزولٌ (U+2068/U+2069) فلا يقلب ترتيبَ الجملة */
+  bulkTitle: "حلقات عُلّمت دفعة واحدة",
+  bulkBody: (n: number, shown: string, title: string, more: boolean) =>
+    `علّمتَ ${shown} ${n <= 10 ? "حلقات" : "حلقة"} من ${title ? `\u2068${title}\u2069` : "عمل واحد"} في لحظة واحدة${more ? " (وغيرها)" : ""}، فحُسبت كلّها على يوم التعليم. ننقلها — ومعها كلّ ما عُلّم دفعة واحدة في سجلّك — إلى مواعيد عرضها الأصلية فيصير تقريرك على حقيقته.`,
   plusName: "Loopz Plus",
   plusGateTitle: "هذي من مزايا Loopz Plus",
   plusGateHint:
@@ -6418,6 +6423,9 @@ const en: Dict = {
   impossibleDone: "Watches moved to their air dates",
   impossibleMore: "More titles left — tap again",
   impossibleStuck: "Titles with no known air date stayed where they were",
+  bulkTitle: "Episodes marked all at once",
+  bulkBody: (n: number, shown: string, title: string, more: boolean) =>
+    `You marked ${shown} episodes of ${title || "one title"} at the same moment${more ? " (and more)" : ""}, so they all landed on the day you marked them. We can move them — and everything else in your history marked all at once — to their original air dates so your report tells the truth.`,
   plusName: "Loopz Plus",
   plusGateTitle: "This is a Loopz Plus feature",
   plusGateHint:

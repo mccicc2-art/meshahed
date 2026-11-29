@@ -76,6 +76,18 @@ export type MoveWatchDayBody = { mediaType: "tv" | "movie"; tmdbId: number; epis
 export type ShowRefBody = { showTmdbId: number };
 
 /**
+ * 🆕 T649 — «متى شاهدتها؟» في التطبيق (أحمد ٢٩ نوفمبر: «هذي الميزة كانت موجودة في المتصفح ليه ماهي موجوده في التطبيق؟» — «١ أ»):
+ * ورقةُ الويب `SeasonDateSheet` (D-798/D-802) بفعلها نفسِه `backdateSeasonWatches` — المواسمُ التي عُلّمت للتوّ تأخذ تواريخَ عرضها.
+ */
+export type SeasonDatesBody = {
+  showTmdbId: number;
+  seasons: number[];
+  /** الحلقاتُ التي عُلّمت للتوّ وحدَها — «شاهدته» للمسلسل لا يمسّ ما شوهد قبله بتاريخه (المراجعة الثانية) */
+  episodes?: { s: number; e: number }[];
+};
+export type SeasonDatesResult = { updated: number };
+
+/**
  * 🆕 D-916 — المتابعةُ من التطبيق. بلا «تابِع» كان الطريقُ الوحيدُ إلى
  * المكتبة أن تشاهد حلقةً؛ فيلمٌ «للمشاهدة لاحقاً» لم يكن له باب.
  * الأجسامُ تطابق `follow`/`unfollow`/`setDropped` في `actions.ts` حرفاً.

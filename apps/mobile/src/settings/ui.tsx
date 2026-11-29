@@ -185,7 +185,7 @@ export function ExpandRow({ icon, title, value, open, onToggle, children }: { ic
 }
 
 /** `SettingsOptionRow` — قرصٌ حلقةٌ ونقطة لا يتبدّل مقاسُه بين الحالتين فلا يزحف النصّ */
-export function OptionRow({ selected, title, subtitle, onSelect, disabled }: { selected: boolean; title: string; subtitle?: string; onSelect: () => void; disabled?: boolean }) {
+export function OptionRow({ selected, title, subtitle, onSelect, onReselect, disabled }: { selected: boolean; title: string; subtitle?: string; onSelect: () => void; /** 🆕 T649 — لمسُ المختار نفسِه (ورقةُ «متى شاهدتها؟»: «الآن» المختارةُ تُغلق) */ onReselect?: () => void; disabled?: boolean }) {
   const { tokens } = useApp();
   return (
     <Pressable
@@ -193,7 +193,10 @@ export function OptionRow({ selected, title, subtitle, onSelect, disabled }: { s
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={() => {
-        if (selected) return;
+        if (selected) {
+          onReselect?.();
+          return;
+        }
         haptic.pick();
         onSelect();
       }}

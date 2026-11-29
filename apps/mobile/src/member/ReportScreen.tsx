@@ -14,7 +14,7 @@ import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { tabSwipeBlocksPress } from "../TabSlide";
 import { hm as hmFull, primeLabel } from "@/core/statsFormat";
-import type { Locale } from "@/core/i18n";
+import { num, type Locale } from "@/core/i18n";
 import type { ReportBucket, ReportPeriod, ReportRepairPayload, ReportStats, ReportTitle } from "@/core/contracts/report";
 
 /**
@@ -234,7 +234,9 @@ export function ReportBody({
 
       {/* 🆕 T362 — «اليومُ المستحيل» آخرَ الملخّص (أحمد ١٠ نوفمبر: «خله تحت اخر شيء»): تنبيهٌ لإصلاح السجلّ لا جزءٌ من قراءة المدّة —
           فوق المربّعات كان يدفع الأرقامَ كلَّها إلى الأسفل في كلِّ فتح. ولغير المشترك يخرج من المعاينة المقصوصة، وكان فيها زرّاً لا يُلمس */}
-      {s.impossible.days > 0 ? <ImpossibleDayCard onDone={onRepaired} /> : null}
+      {/* 🆕 T649 (أحمد ٢٩ نوفمبر — «٢ ب»: إحدى عشرة حلقةً من «آل التنين» على يوم التعليم، ٧ س ٢٠ د، فلم تبلغ ٢٤ ساعة) — والبطاقةُ
+          نفسُها لحلقاتٍ عُلّمت دفعةً واحدة (`core/watchBulk`) ولو لم يستحل اليوم: نصُّها لها، والزرُّ نفسُه ينقلهما معاً */}
+      {s.impossible.days > 0 || (s.bulk?.groups ?? 0) > 0 ? <ImpossibleDayCard onDone={onRepaired} impossible={s.impossible.days > 0} bulk={s.bulk} /> : null}
 
     </>
   );
@@ -521,8 +523,9 @@ export function Tile({ icon, label, value, small }: { icon: IconName; label: str
  * «اليوم المستحيل» (D-801) — يومٌ فيه أكثرُ من ٢٤ ساعة: مشاهداتٌ عُلّمت دفعةً فحُسبت على يومها. الزرُّ ينقلها إلى مواعيد عرضها
  * بفعل الويب نفسِه. ⚖️ **النتيجةُ سطرٌ في البطاقة** (الويبُ يقولها توستاً): هذه الشاشةُ بلا مضيف توست، وسطرٌ تحت الزرّ يكفي.
  */
-function ImpossibleDayCard({ onDone }: { onDone: () => void }) {
-  const { t, tokens } = useApp();
+function ImpossibleDayCard({ onDone, impossible, bulk }: { onDone: () => void; impossible: boolean; bulk?: ReportStats["bulk"] }) {
+  const { t, tokens, locale } = useApp();
+  const asBulk = !impossible && !!bulk?.top;
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -550,9 +553,11 @@ function ImpossibleDayCard({ onDone }: { onDone: () => void }) {
     <View style={{ marginTop: 24, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, paddingHorizontal: 14, paddingVertical: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Icon name="clock" size={16} color={tokens.accent} />
-        <Text size={14} weight="700" style={{ flex: 1 }}>{t.impossibleTitle}</Text>
+        <Text size={14} weight="700" style={{ flex: 1 }}>{asBulk ? t.bulkTitle : t.impossibleTitle}</Text>
       </View>
-      <Text size={12} muted style={{ marginTop: 6, lineHeight: 20 }}>{t.impossibleBody}</Text>
+      <Text size={12} muted style={{ marginTop: 6, lineHeight: 20 }}>
+        {asBulk && bulk?.top ? t.bulkBody(bulk.top.episodes, num(bulk.top.episodes, locale), bulk.top.title, bulk.groups > 1) : t.impossibleBody}
+      </Text>
       <Pressable onPress={() => void repair()} disabled={busy || done} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: tokens.accent + "80", backgroundColor: tokens.accent + "1A", paddingHorizontal: 14, paddingVertical: 6, opacity: busy || done ? 0.5 : pressed ? 0.7 : 1 })}>
         <Text size={12} weight="700" color={tokens.accent}>{t.impossibleCta}</Text>
       </Pressable>

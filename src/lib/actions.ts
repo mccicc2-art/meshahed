@@ -1974,21 +1974,40 @@ export async function setSeasonWatched(input: {
 export async function backdateSeasonWatches(input: {
   showTmdbId: number;
   seasons: number[];
+  /**
+   * 🆕 T649 — **الحلقاتُ التي عُلّمت للتوّ وحدَها** (المراجعة الثانية): «شاهدته» للمسلسل يضيف الناقصَ فقط (`markShowWatched`)
+   * ويترك ما شوهد أسبوعاً بأسبوع بتاريخه الحقيقيّ — فلا يُمسّ إلّا ما أضافه. غيابُها = المواسمُ كلُّها (ورقةُ الويب: «الموسم كامل»
+   * يكتب الموسمَ كلَّه بختمٍ واحدٍ أصلاً).
+   */
+  episodes?: { s: number; e: number }[];
 }): Promise<{ updated: number }> {
   const showTmdbId = intId(input.showTmdbId);
+  const only = Array.isArray(input.episodes)
+    ? new Set(input.episodes.slice(0, 5000).map((x) => `${intIn(x?.s, 0, 1000)}-${intIn(x?.e, 0, 20_000)}`))
+    : null;
   const seasons = [...new Set((input.seasons ?? []).slice(0, 60).map((n) => intIn(n, 0, 1000)))];
-  if (!seasons.length) return { updated: 0 };
+  if (!seasons.length || (only && only.size === 0)) return { updated: 0 };
 
   const { supabase, user } = await requireUser("ep", 30, 60_000);
 
-  const { data: rows, error } = await supabase
-    .from("watched_episodes")
-    .select("season_number, episode_number, runtime")
-    .eq("user_id", user.id)
-    .eq("show_tmdb_id", showTmdbId)
-    .in("season_number", seasons);
-  if (error) fail(error);
-  if (!rows?.length) return { updated: 0 };
+  /* T649 — صفحةً بعد صفحة: ستّون موسماً قد تتجاوز سقفَ الألف في الردّ الواحد، وما وراءه كان يُترك صامتاً على يومه */
+  const rows: { season_number: number; episode_number: number; runtime: number | null }[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data, error } = await supabase
+      .from("watched_episodes")
+      .select("season_number, episode_number, runtime")
+      .eq("user_id", user.id)
+      .eq("show_tmdb_id", showTmdbId)
+      .in("season_number", seasons)
+      .order("season_number")
+      .order("episode_number")
+      .range(from, from + 999);
+    if (error) fail(error);
+    if (!data?.length) break;
+    rows.push(...(data as typeof rows));
+    if (data.length < 1000) break;
+  }
+  if (!rows.length) return { updated: 0 };
 
   const { getSeason } = await import("@/lib/tmdb");
   const airOf = new Map<string, string>();
@@ -2014,7 +2033,8 @@ export async function backdateSeasonWatches(input: {
     runtime: number | null;
     watched_at: string;
   }[] = [];
-  for (const r of rows as { season_number: number; episode_number: number; runtime: number | null }[]) {
+  for (const r of rows) {
+    if (only && !only.has(`${r.season_number}-${r.episode_number}`)) continue;
     const air = airOf.get(`${r.season_number}-${r.episode_number}`);
     if (!air || air > todayIso || air < "1900-01-01") continue;
     payload.push({
@@ -2057,6 +2077,8 @@ export async function backdateSeasonWatches(input: {
  *
  * ⚖️ **ولا يُمسّ إلّا ما استحال**: الصفوفُ على أيّامٍ دون ٢٤ ساعةً تبقى
  * كما هي — **فمن علّم حلقتين مساءَ أمسِ لم يكذب، ولا حقَّ لي في تاريخه.**
+ * 🆕 T649 — **إلّا الدفعة**: ستُّ حلقاتٍ فأكثر من عملٍ واحدٍ بختمٍ واحد (`core/watchBulk`) تُنقل
+ * ولو كان يومُها دون ٢٤ ساعة — هي أثرُ «الموسم كامل»، وحلقتا المساء لا تبلغانها.
  *
  * ⚖️ **والتاريخُ من TMDB أو لا يتغيّر** (D-063): **ما لا نعرف بثَّه يبقى
  * على يومه ويُعدُّ في `stuck`** — **واختراعُ تاريخٍ ليصغر الرقمُ كذبةٌ
@@ -2109,6 +2131,8 @@ export async function repairImpossibleDays(): Promise<{
     episode_number: number;
     runtime: number | null;
     watched_at: string;
+    /** T649 — `null` = تعليمُ لوبز؛ غيرُه تاريخٌ مقصود (منصّةٌ أو استيراد) لا يُعدّ دفعة */
+    source: string | null;
   };
   type Mv = { movie_tmdb_id: number; runtime: number | null; watched_at: string };
 
@@ -2116,7 +2140,7 @@ export async function repairImpossibleDays(): Promise<{
   for (let from = 0; from < 100_000; from += 1000) {
     const { data, error } = await supabase
       .from("watched_episodes")
-      .select("show_tmdb_id, season_number, episode_number, runtime, watched_at")
+      .select("show_tmdb_id, season_number, episode_number, runtime, watched_at, source")
       .eq("user_id", user.id)
       /* **ترتيبٌ ثابتٌ للصفحات**: بلا ترتيبٍ قد تتداخل صفحتان لمن تجاوز الألفَ فيتكرّر صفٌّ،
        * فيحمل الـupsert الواحدُ المفتاحَ مرّتين ويسقط كلُّه (21000) */
@@ -2141,9 +2165,14 @@ export async function repairImpossibleDays(): Promise<{
   for (const e of eps) add(e.watched_at, runtimeMinutes("episode", e.runtime));
   for (const m of mvs) add(m.watched_at, runtimeMinutes("movie", m.runtime));
   const badDays = new Set([...byDay].filter(([, v]) => v > DAY_MINUTES).map(([d]) => d));
-  if (badDays.size === 0) return { moved: 0, remaining: 0, stuck: 0 };
+  /* 🆕 T649 (أحمد ٢٩ نوفمبر — «٢ ب») — **والدفعةُ أيضاً ولو لم يستحل يومُها**: ستُّ حلقاتٍ فأكثر من عملٍ واحدٍ بختمٍ واحد أثرُ «الموسم
+     كامل» لا مشاهدة (`core/watchBulk` — القاعدةُ التي يكتشف بها التقرير، فلا تَعِد البطاقةُ بما لا ينقله الزرّ) */
+  const { bulkGroups, isNoonStamp } = await import("@/core/watchBulk");
+  const bulkRows = new Set<Ep>();
+  for (const list of bulkGroups(eps.filter((e) => !e.source), (e) => e.show_tmdb_id, (e) => e.watched_at).values()) for (const e of list) bulkRows.add(e);
+  if (badDays.size === 0 && bulkRows.size === 0) return { moved: 0, remaining: 0, stuck: 0 };
 
-  const badEps = eps.filter((e) => badDays.has(e.watched_at.slice(0, 10)));
+  const badEps = eps.filter((e) => badDays.has(e.watched_at.slice(0, 10)) || bulkRows.has(e));
   const badMvs = mvs.filter((m) => badDays.has(m.watched_at.slice(0, 10)));
 
   /* ═══ ٣ — الأكبرُ أوّلاً: موسمٌ فيه ثمانون حلقةً قبل موسمٍ فيه اثنتان ═══ */
@@ -2162,6 +2191,8 @@ export async function repairImpossibleDays(): Promise<{
   const { getSeason, getMovie } = await import("@/lib/tmdb");
   const airOf = new Map<string, string>();
   const releaseOf = new Map<number, string>();
+  /** T649 — المواسمُ التي قُرئت فعلاً: ما لا تاريخَ له فيها لا تاريخَ له حقّاً، وما سقط نداؤه يُعاد في المرّة التالية */
+  const seasonRead = new Set<string>();
   await Promise.all([
     ...seasonsNow.map(async (k) => {
       const [show, season] = k.split(":").map(Number);
@@ -2170,6 +2201,7 @@ export async function repairImpossibleDays(): Promise<{
         for (const e of detail.episodes ?? []) {
           if (e.air_date) airOf.set(`${show}:${season}:${e.episode_number}`, e.air_date);
         }
+        seasonRead.add(k);
       } catch {
         /* **نداءٌ سقط يترك صفَّه على يومه** — ولا يُخترع له تاريخ (D-063) */
       }
@@ -2188,6 +2220,18 @@ export async function repairImpossibleDays(): Promise<{
   const today = new Date().toISOString().slice(0, 10);
   const usable = (d: string | undefined, was: string) =>
     !!d && d <= today && d >= "1900-01-01" && d !== was.slice(0, 10);
+  /**
+   * T649 — **صفُّ الدفعة يخرج من الدفعة دائماً** (المراجعة الثانية): ما له تاريخُ عرضٍ صالحٌ ينتقل إليه؛ وما يومُ عرضه يومُه، أو
+   * لا تاريخَ له في موسمٍ قُرئ (خاصّاتٌ وأنمي)، أو تاريخُه في المستقبل — يبقى في يومه ويأخذ ظهرَه (وسمَ «مؤرَّخ»)، فساعةٌ لا معنى
+   * لها تسقط ولا تعود البطاقةُ تطلبه، ولا يدور الزرُّ على المواسم نفسِها كلَّ مرّة. وما سقط نداءُ موسمه يبقى كما هو ويُعاد.
+   * وصفوفُ اليوم المستحيل خارجَ الدفعة على قاعدتها الأولى: لا تُلمس إلّا إلى يومٍ آخر (ساعةُ مشاهدةٍ حقيقيّةٍ يومَ العرض تبقى).
+   */
+  const bulkTarget = (e: Ep, air: string | undefined): string | null => {
+    if (isNoonStamp(e.watched_at)) return null;
+    const day = e.watched_at.slice(0, 10);
+    if (air && air <= today && air >= "1900-01-01") return air;
+    return seasonRead.has(`${e.show_tmdb_id}:${e.season_number}`) ? day : null;
+  };
 
   const epPayload: {
     user_id: string;
@@ -2200,7 +2244,9 @@ export async function repairImpossibleDays(): Promise<{
   let stuck = 0;
   for (const e of badEps) {
     const air = airOf.get(`${e.show_tmdb_id}:${e.season_number}:${e.episode_number}`);
-    if (!usable(air, e.watched_at)) {
+    const target = bulkRows.has(e) ? bulkTarget(e, air) : usable(air, e.watched_at) ? air! : null;
+    if (!target) {
+      /* «بقيت» لما بقي فعلاً: صفُّ دفعةٍ أخذ ظهرَ يومه لا يُعدّ عالقاً */
       if (!air) stuck += 1;
       continue;
     }
@@ -2210,7 +2256,7 @@ export async function repairImpossibleDays(): Promise<{
       season_number: e.season_number,
       episode_number: e.episode_number,
       runtime: e.runtime,
-      watched_at: `${air}T12:00:00Z`,
+      watched_at: `${target}T12:00:00Z`,
     });
   }
   const mvPayload: {

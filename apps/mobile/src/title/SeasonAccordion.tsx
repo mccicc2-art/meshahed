@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WhenTarget } from "./WhenSheet";
 import { mark } from "../perfMarks";
 import { Pressable, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,12 +64,15 @@ export function SeasonAccordion({
   watched,
   onError,
   onSettled,
+  onWholeMarked,
   pending = false,
 }: {
   show: TvTitlePayload;
   watched: Set<string>;
   onError: (e: unknown) => void;
   onSettled: () => void;
+  /** 🆕 T649 — موسمٌ عُلّم كاملاً للتوّ (لا عند الإلغاء): الصفحةُ تسأل «متى شاهدته؟» (`WhenSheet`) بحلقاته التي خُتمت */
+  onWholeMarked?: (target: WhenTarget) => void;
   /** 🆕 D-1141 — العملُ جاء زائراً (الرمزُ لم يصل): حالتي مجهولةٌ لا «صفر» — العدّاداتُ والعلاماتُ هيكلٌ معطَّل */
   pending?: boolean;
 }) {
@@ -131,15 +135,16 @@ export function SeasonAccordion({
   const total = show.aired_total - (skip ? show.seasons.reduce((n, s) => n + airedSkip(s), 0) : 0);
   const doneAll = show.me.watched_count - (skip ? show.me.watched.filter((k) => skip.has(k)).length : 0);
   const pctAll = total > 0 ? Math.round((doneAll / total) * 100) : 0;
+  /* D-1619 — الفلرُ المخفيُّ لا يُختم؛ والإلغاءُ يمسح الموسمَ كلَّه. وT649 يقرأ القائمةَ نفسَها بعد النجاح: ما خُتم بعينه */
+  const seasonEpisodes = (season: number, on: boolean) => {
+    const sm = show.seasons.find((x) => x.season_number === season);
+    const first = sm?.first_episode ?? 1;
+    const count = Math.min(sm?.aired ?? 0, sm?.episode_count ?? 0);
+    return Array.from({ length: count }, (_, i) => ({ season, episode: first + i, runtime })).filter((x) => !(on && skip?.has(episodeKey(season, x.episode))));
+  };
   const whole = useMutation({
-    mutationFn: ({ season, on }: { season: number; on: boolean }) => {
-      const sm = show.seasons.find((x) => x.season_number === season);
-      const first = sm?.first_episode ?? 1;
-      const count = Math.min(sm?.aired ?? 0, sm?.episode_count ?? 0);
-      /* D-1619 — الفلرُ المخفيُّ لا يُختم؛ والإلغاءُ يمسح الموسمَ كلَّه */
-      const episodes = Array.from({ length: count }, (_, i) => ({ season, episode: first + i, runtime })).filter((x) => !(on && skip?.has(episodeKey(season, x.episode))));
-      return write<TrackResult>("/api/v1/track/season", { showTmdbId: show.id, episodes, watched: on, title: show.name, posterPath: show.poster_path } satisfies SetSeasonBody);
-    },
+    mutationFn: ({ season, on }: { season: number; on: boolean }) =>
+      write<TrackResult>("/api/v1/track/season", { showTmdbId: show.id, episodes: seasonEpisodes(season, on), watched: on, title: show.name, posterPath: show.poster_path } satisfies SetSeasonBody),
     onMutate: ({ season, on }) => {
       const sm = show.seasons.find((x) => x.season_number === season);
       const first = sm?.first_episode ?? 1;
@@ -155,7 +160,14 @@ export function SeasonAccordion({
         return { ...prev, me: { ...prev.me, watched: [...set], watched_count: set.size } };
       });
     },
-    onSuccess: onSettled,
+    onSuccess: (_r, v) => {
+      onSettled();
+      /* T649 — السؤالُ بعد الفعل لا قبله (D-798)، وللتأشير وحدَه */
+      if (v.on) {
+        const eps = seasonEpisodes(v.season, true).map((x) => ({ s: x.season, e: x.episode }));
+        if (eps.length) onWholeMarked?.({ episodes: eps });
+      }
+    },
     onError,
   });
 

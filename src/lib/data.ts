@@ -5359,6 +5359,8 @@ export interface HistoryRow {
   episode?: number;
   watchedAt: string;
   runtime: number | null;
+  /** 🆕 T649 — مصدرُ الصفّ (`stremio`/`netflix`/`import`/…؛ `null` = تعليمُ لوبز نفسِه) — قاعدةُ «الدفعة» لا تعدّ إلّا تعليمَ لوبز */
+  source?: string | null;
 }
 
 /**
@@ -5388,10 +5390,10 @@ export async function getWatchWindow(sinceIso: string): Promise<HistoryRow[]> {
     const uid = await getUserId();
     if (!uid) return [];
     const [eps, movies] = await Promise.all([
-      pageAll<WatchedEpisodeRow>((from, to) =>
+      pageAll<WatchedEpisodeRow & { source: string | null }>((from, to) =>
         supabase
           .from("watched_episodes")
-          .select("show_tmdb_id, season_number, episode_number, watched_at, runtime")
+          .select("show_tmdb_id, season_number, episode_number, watched_at, runtime, source")
           .eq("user_id", uid)
           .gte("watched_at", sinceIso)
           .order("watched_at", { ascending: false })
@@ -5416,6 +5418,7 @@ export async function getWatchWindow(sinceIso: string): Promise<HistoryRow[]> {
         episode: e.episode_number,
         watchedAt: e.watched_at,
         runtime: e.runtime,
+        source: e.source ?? null,
       })),
       ...movies.map((m) => ({
         kind: "movie" as const,

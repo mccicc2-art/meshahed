@@ -1,5 +1,6 @@
 import "server-only";
 
+import { bulkGroups, isNoonStamp } from "@/core/watchBulk";
 import {
   getFollows,
   getMyAnimeFlags,
@@ -55,7 +56,7 @@ export function asOffset(raw: string | null | undefined): number {
 
 /** **الصفُّ المؤرَّخُ رجعيّاً** — منتصفُ النهار بالضبط، وسمُ D-798 */
 function isBackdated(iso: string): boolean {
-  return iso.slice(11, 19) === "12:00:00";
+  return isNoonStamp(iso);
 }
 
 export interface StatsRange {
@@ -183,6 +184,11 @@ export interface PeriodStats {
    * ليقرأه التقريرُ والتبويبات، **فلا يكتشف كلُّ سطحٍ الاستحالةَ وحدَه.**
    */
   impossible: { days: number; worstMinutes: number };
+  /**
+   * 🆕 T649 — **حلقاتٌ عُلّمت دفعةً واحدة** في المدّة (`core/watchBulk`): ستٌّ فأكثر من عملٍ واحدٍ بختمٍ واحد، ولو لم يستحل يومُها
+   * (أحمد ٢٩ نوفمبر — «٢ ب»). `top` أكبرُ دفعةٍ باسم عملها لسطر البطاقة.
+   */
+  bulk: { groups: number; episodes: number; top: { title: string; episodes: number } | null };
 
   mix: { key: "shows" | "movies" | "anime"; minutes: number; pct: number }[];
   status: { started: number; completed: number; inProgress: number; rewatched: number };
@@ -675,6 +681,18 @@ export async function buildPeriodStats(
     ),
   );
 
+  /* ═══ 🆕 T649 — الدفعات: القاعدةُ التي ينقل بها الترميم (`core/watchBulk`) — فلا تَعِد البطاقةُ بما لا ينقله الزرّ ═══ */
+  let bulkCount = 0;
+  let bulkEpisodes = 0;
+  let bulkTop: { title: string; episodes: number } | null = null;
+  for (const list of bulkGroups(current.filter((r) => r.kind === "episode" && !r.source), (r) => r.tmdbId, (r) => r.watchedAt).values()) {
+    bulkCount += 1;
+    bulkEpisodes += list.length;
+    /* اسمٌ لم يُعرف بعدُ يصل «#94997» — والسطرُ يقول «عمل واحد» بدل رقمٍ لا يُقرأ (المطابقةُ تامّة: «#Alive» اسمٌ حقيقيّ) */
+    const name = byTitle.get(`tv-${list[0].tmdbId}`)?.title ?? "";
+    if (!bulkTop || list.length > bulkTop.episodes) bulkTop = { title: name === `#${list[0].tmdbId}` ? "" : name, episodes: list.length };
+  }
+
   /* ═══ اليومُ المستحيل — **وحدُّه ١٤٤٠ دقيقةً، وهو حدُّ اليوم نفسِه** ═══ */
   let impossibleDays = 0;
   let worstDayMin = 0;
@@ -719,6 +737,7 @@ export async function buildPeriodStats(
     activeDays: byDay.size,
     elapsedDays,
     impossible: { days: impossibleDays, worstMinutes: worstDayMin },
+    bulk: { groups: bulkCount, episodes: bulkEpisodes, top: bulkTop },
     mix: (["shows", "movies", "anime"] as const).map((k) => ({
       key: k,
       minutes: mixMin[k],
