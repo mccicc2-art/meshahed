@@ -50,7 +50,8 @@ export function CalendarMonth({
   /* 🆕 R268 — ملخّصُ الشهر لعمود الحاسوب: حلقاتٌ وأفلامٌ وأعمالٌ مختلفة — من المداخل نفسِها، بلا نداء */
   const monthEntries = withEntries.flatMap((d) => byDay.get(d.date) ?? []);
   const sum = {
-    eps: monthEntries.filter((e) => e.media === "tv").length,
+    /* 🆕 T641 — يومٌ نزلت فيه ثمانٍ (`S1 E1–8`) ثماني حلقاتٍ لا واحدة */
+    eps: monthEntries.filter((e) => e.media === "tv").reduce((n, e) => n + (e.eps ?? 1), 0),
     movies: monthEntries.filter((e) => e.media === "movie").length,
     works: new Set(monthEntries.map((e) => `${e.media}-${e.tmdbId}`)).size,
   };
@@ -187,11 +188,15 @@ export function CalendarMonth({
                           <span className="block text-14 font-medium truncate desk:text-15 desk:font-bold" dir="auto">
                             {e.title}
                           </span>
-                          {/* ⚠️ **ولا رقمَ حلقة**: رقمُها نداءُ TMDB لكلِّ
+                          {/* ⚠️ **ولا رقمَ حلقةٍ للقادم**: رقمُها نداءُ TMDB لكلِّ
                               صفّ (D-437) — **والغائبُ يغيب ولا يُخمَّن**
-                              (D-063). */}
-                          <span className="block text-12 text-muted mt-0.5" dir="auto">
-                            {e.expected ? CAL_EXPECTED[locale === "en" ? "en" : "ar"] : e.media === "tv" ? t.calEpisode : t.calRelease}
+                              (D-063). 🆕 T641 — **وما نزل يحمل رقمَه** من الجدول المحفوظ («S2 E6»)، و✓ إن شاهدتَه */}
+                          <span className="flex items-center gap-1 text-12 text-muted mt-0.5">
+                            {e.watched ? <Icon name="check" size={13} className="text-success shrink-0" /> : null}
+                            <span dir={e.ep ? "ltr" : "auto"}>
+                              {e.ep ?? (e.expected ? CAL_EXPECTED[locale === "en" ? "en" : "ar"] : e.media === "tv" ? t.calEpisode : t.calRelease)}
+                            </span>
+                            {e.watched ? <span className="sr-only">{locale === "en" ? "Watched" : "شاهدتها"}</span> : null}
                           </span>
                         </span>
                         {/* **بلا `dir` وبلا شرطِ لغة** (D-801): الحرفُ

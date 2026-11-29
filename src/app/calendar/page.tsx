@@ -22,6 +22,8 @@ import { CalendarMonth } from "@/components/CalendarMonth";
 import { openingMonth } from "@/core/calendarOpen";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { airPlans } from "@/lib/airSchedule";
+import { readLibraryAired } from "@/lib/loopzCalendar";
+import { shiftDay } from "@/core/loopzCalendar";
 import { OneTimeHint } from "@/components/OneTimeHint";
 import { SettingsHeader } from "@/components/settings/SettingsHeader";
 import { PlusPreview } from "@/components/stats/PlusPreview";
@@ -74,22 +76,30 @@ export default async function CalendarPage({
   const now = monthOf(today);
   /* 🆕 T621 (س٧٣ «أ») — بلا `?m=`: الجاري ما بقي فيه موعد وإلّا التالي (`openingMonth`، المسارُ نفسُه في `/api/v1/me/calendar`) */
   const nextOk = !params.m && full && monthShift(now, 1) <= monthShift(now, MONTHS_AHEAD) ? monthShift(now, 1) : null;
-  const first = asMonth(params.m, today);
+  /* 🆕 T641 — الشهرُ السابقُ يُفتح كما في التطبيق (`/api/v1/me/calendar`): `asMonth` يقصّ ما قبل الجاري، فالسابقُ يُقبل هنا وحدَه */
+  const prevOk = monthShift(now, -1);
+  const first = params.m === prevOk ? prevOk : asMonth(params.m, today);
+  const past = first < now;
 
-  /* 🆕 D-1614 — مواعيدُ الموسم المعلنة والإيقاعُ الأسبوعيّ لما يُعرض (`airPlans`) — والشهرُ المقفول للزائر بلا بلس يبقى بلا نداء */
+  /* 🆕 D-1614 — مواعيدُ الموسم المعلنة والإيقاعُ الأسبوعيّ لما يُعرض (`airPlans`) — والشهرُ المقفول للزائر بلا بلس يبقى بلا نداء،
+     والشهرُ السابقُ بلا نداء (القادمُ من اليوم فصاعداً) */
   const until = monthEnd(nextOk ?? first);
-  const plans = !full && first !== now ? undefined : await airPlans(follows, { today, until });
-  const entries = calendarEntries(follows, { today, until, plans });
+  const plans = past || (!full && first !== now) ? undefined : await airPlans(follows, { today, until });
+  const entries = past ? [] : calendarEntries(follows, { today, until, plans });
   const month = nextOk ? openingMonth(entries.map((e) => e.date), now, nextOk) : first;
   const locked = !full && month !== now;
   const days = monthDays(month, today);
-  const byDay = groupByDate(entries.filter((e) => monthOf(e.date) === month));
+  /* 🆕 T641 (أحمد «١أ ٢أ ٣أ») — ما نزل من مكتبتك في الأيّام التي مضت من الشهر، برقم الحلقة وعلامة ما شاهدتَه */
+  const pastTo = monthEnd(month) < shiftDay(today, -1) ? monthEnd(month) : shiftDay(today, -1);
+  const aired = locked ? [] : await readLibraryAired(follows, `${month}-01`, pastTo);
+  const monthEntries = [...aired, ...entries.filter((e) => monthOf(e.date) === month)];
+  const byDay = groupByDate(monthEntries);
 
   /* 🆕 T621 — الشهرُ في الرابط دائماً: «/calendar» العارية قد تفتح التالي (`openingMonth`)، فسهمُ الرجوع إلى الجاري يسمّيه */
   const href = (m: string) => `/calendar?m=${m}`;
   const prev = monthShift(month, -1);
   const next = monthShift(month, 1);
-  const canPrev = prev >= now;
+  const canPrev = prev >= prevOk;
   const canNext = next <= monthShift(now, MONTHS_AHEAD);
 
   /* **مِقودُ الشهر — سهمٌ واسمٌ وسهم، في صفِّ الترويسة لا تحته**:
@@ -137,7 +147,7 @@ export default async function CalendarPage({
      عملٌ مختلفٌ مرّةً واحدة، والفشلُ يُبقي الملصق. والشهرُ المقفول لا يُرسم فلا تُطلب خلفيّاتُه. */
   const backdrops: Record<string, string | null> = {};
   if (!locked) {
-    const uniq = [...new Map(entries.filter((e) => monthOf(e.date) === month).map((e) => [`${e.media}-${e.tmdbId}`, e])).values()].slice(0, 30);
+    const uniq = [...new Map(monthEntries.map((e) => [`${e.media}-${e.tmdbId}`, e])).values()].slice(0, 30);
     await Promise.all(
       uniq.map(async (e) => {
         const d = await (e.media === "tv" ? getTv(e.tmdbId) : getMovie(e.tmdbId)).catch(() => null);

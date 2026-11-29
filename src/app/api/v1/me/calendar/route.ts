@@ -27,7 +27,8 @@ import type { CalendarPayload } from "@/core/contracts/calendar";
 import { openingMonth } from "@/core/calendarOpen";
 import { calendarFeedReady } from "@/lib/calendarFeed";
 import { weekSuggestions } from "@/lib/weekSuggest";
-import { refreshLoopzCalendar } from "@/lib/loopzCalendar";
+import { readLibraryAired, refreshLoopzCalendar } from "@/lib/loopzCalendar";
+import { shiftDay } from "@/core/loopzCalendar";
 
 /**
  * 🆕 `GET /api/v1/me/calendar?m=YYYY-MM` — **تقويمُ الأعمال للتطبيق** (D-1317).
@@ -70,7 +71,7 @@ export async function GET(req: NextRequest) {
       const first = asked === prevOk ? prevOk : asMonth(asked, today);
 
       /* 🆕 D-1614 — مواعيدُ الموسم المعلنة والإيقاعُ الأسبوعيّ (`airPlans`) — والشهرُ المقفولُ لغير المشترك بلا نداء.
-         الشهرُ السابقُ بلا نداء: مواعيدُ المكتبة تُحسب من اليوم فصاعداً */
+         الشهرُ السابقُ بلا نداء: القادمُ من اليوم فصاعداً، وما نزل فيه من الجدول المحفوظ (T641، تحت) */
       const until = monthEnd(nextOk ?? first);
       const lockedFirst = !hasFullStats(profile) && first !== now;
       const past = first < now;
@@ -105,7 +106,11 @@ export async function GET(req: NextRequest) {
       const ahead = nextOk ? await suggestOn(daysFrom(today, monthEnd(nextOk)).filter((d) => !entryDays.has(d))) : [];
       const month = nextOk ? openingMonth([...entries.map((e) => e.date), ...ahead.map((x) => x.date)], now, nextOk) : first;
       const locked = !hasFullStats(profile) && month !== now;
-      const byDay = groupByDate(entries.filter((e) => monthOf(e.date) === month));
+      /* 🆕 T641 (أحمد «١أ ٢أ ٣أ») — **ما نزل من مكتبتك** في أيّام الشهر التي مضت (السابقُ كلُّه، والجاري قبل اليوم) من الجدول المشترك
+         (`readLibraryAired`)، برقم الحلقة وعلامة ما شاهدتَه. القادمُ من اليوم فصاعداً (`entries`)، فلا يلتقيان في يوم */
+      const pastTo = monthEnd(month) < shiftDay(today, -1) ? monthEnd(month) : shiftDay(today, -1);
+      const aired = locked ? [] : await readLibraryAired(follows, `${month}-01`, pastTo);
+      const byDay = groupByDate([...aired, ...entries.filter((e) => monthOf(e.date) === month)]);
       const days = monthDays(month, today);
       const suggest = locked ? [] : await suggestOn(days.filter((d) => d.inMonth && !byDay.has(d.date)).map((d) => d.date));
       after(() => refreshLoopzCalendar());
@@ -141,6 +146,8 @@ export async function GET(req: NextRequest) {
               title: e.title,
               poster_path: e.posterPath,
               ...(e.expected ? { expected: true } : {}),
+              ...(e.ep ? { ep: e.ep } : {}),
+              ...(e.watched ? { watched: true } : {}),
             })),
           })),
         horizon: CAL_HORIZON[locale === "en" ? "en" : "ar"],

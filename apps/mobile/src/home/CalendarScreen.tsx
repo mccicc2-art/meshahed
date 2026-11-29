@@ -268,7 +268,8 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                   </Text>
                   <View style={{ gap: 8 }}>
                     {(g?.items ?? []).map((e) => (
-                      <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} faded={!!e.expected} sub={e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease} onPress={() => openTitle(e.media, e.tmdb_id)} />
+                      /* 🆕 T641 — ما نزل في يومٍ مضى يحمل رقمَ حلقته («S2 E6») مكانَ «حلقة جديدة»، و✓ بلون النجاح إن شاهدتَها */
+                      <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} faded={!!e.expected} sub={e.ep ?? (e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease)} subLatin={!!e.ep} watched={!!e.watched} onPress={() => openTitle(e.media, e.tmdb_id)} />
                     ))}
                     {sug.map((e) => (
                       <CalRow key={`${e.kind}-${e.id}`} media={e.kind} title={e.title} poster={e.poster_path} faded sub={t.weekSuggestTag[e.tag]} subAccent onPress={() => openTitle(e.kind, e.id)} />
@@ -369,14 +370,14 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
  * 🆕 T623 — **صفُّ القائمة تحت الشبكة الواحد**: مدخلُ المكتبة، والمتوقَّعُ (`faded`)، وما يقترب (`faded` ووسمُه بالأصفر) —
  * كانت نسختين متطابقتين إلّا في الخفوت ولون السطر الثاني (مراجعةُ آيفون: صفٌّ ثانٍ خطأ)
  */
-function CalRow({ media, title, poster, faded, sub, subAccent, onPress }: { media: "tv" | "movie"; title: string; poster: string | null; faded?: boolean; sub: string; subAccent?: boolean; onPress: () => void }) {
-  const { tokens } = useApp();
+function CalRow({ media, title, poster, faded, sub, subAccent, subLatin, watched, onPress }: { media: "tv" | "movie"; title: string; poster: string | null; faded?: boolean; sub: string; subAccent?: boolean; subLatin?: boolean; watched?: boolean; onPress: () => void }) {
+  const { tokens, locale } = useApp();
   const url = posterFor(poster, 36);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={`${title} · ${sub}`}
+      accessibilityLabel={`${title} · ${sub}${watched ? ` · ${locale === "en" ? "Watched" : "شاهدتها"}` : ""}`}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, borderWidth: 1, borderColor: tokens.border, borderStyle: faded ? "dashed" : "solid", backgroundColor: tokens.surface, padding: 8, opacity: pressed ? 0.5 : faded ? 0.6 : 1 })}
     >
       <View style={{ width: 36, height: 54, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
@@ -384,7 +385,11 @@ function CalRow({ media, title, poster, faded, sub, subAccent, onPress }: { medi
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={14} weight="500" numberOfLines={1} autoDir>{title}</Text>
-        <Text size={12} weight={subAccent ? "700" : undefined} muted={!subAccent} color={subAccent ? tokens.accent : undefined} style={{ marginTop: 2 }}>{sub}</Text>
+        {/* 🆕 T641 — ✓ قبل رقم الحلقة (الأيقونةُ الواحدة بلون النجاح الواحد)، والرقمُ لاتينيٌّ فيُكتب من اليسار */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
+          {watched ? <Icon name="check" size={13} color={tokens.success} /> : null}
+          <Text size={12} weight={subAccent ? "700" : undefined} muted={!subAccent} color={subAccent ? tokens.accent : undefined} style={subLatin ? { writingDirection: "ltr" } : undefined}>{sub}</Text>
+        </View>
       </View>
       <Text size={16} muted>›</Text>
     </Pressable>

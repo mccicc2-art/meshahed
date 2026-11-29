@@ -1,10 +1,13 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/service";
-import { discoverForCalendar, movieForCalendar, type SearchResult } from "@/lib/tmdb";
+import { createClient } from "@/lib/supabase/server";
+import { getUserId, type FollowRow } from "@/lib/data";
+import { discoverForCalendar, getEpisode, getSeason, getTvFor, movieForCalendar, type Episode, type SearchResult } from "@/lib/tmdb";
 import { railGuard } from "@/lib/topChart";
 import { cinemaFresh, riyadhToday } from "@/core/cinema";
 import { BROWSE_GENRES } from "@/core/browse";
-import { MONTHS_AHEAD } from "@/core/calendar";
+import { MONTHS_AHEAD, type CalendarEntry } from "@/core/calendar";
+import { airReadPlan, airedEntries, watchedKey, type AiredEpisode, type AiredShow } from "@/core/airedEntries";
 import { SLACK_DAYS, buildWindow, shiftDay, type LoopzCalendarRow, type LoopzCalendarTag } from "@/core/loopzCalendar";
 
 /**
@@ -53,13 +56,18 @@ let checkedAt = 0;
 
 type Sb = Awaited<ReturnType<typeof createServiceClient>>;
 
-/** بعد الردّ: يبني تقويمَ اليوم إن لم يُبنَ — نداءٌ واحدٌ للقاعدة كلَّ عشر دقائق في النسخة الواحدة على الأكثر */
+/** بعد الردّ: يبني تقويمَ اليوم إن لم يُبنَ — نداءٌ واحدٌ للقاعدة كلَّ عشر دقائق في النسخة الواحدة على الأكثر.
+ *  🆕 T641 — ومعه فحصُ ما نزل من حلقات المكتبات (`sweepEpisodes`): مستقلٌّ عنه، فتعثّرُ أحدهما لا يوقف الآخر */
 export async function refreshLoopzCalendar(): Promise<void> {
   const today = riyadhToday();
   if (checkedDay === today && Date.now() - checkedAt < CHECK_EVERY_MS) return;
   checkedDay = today;
   checkedAt = Date.now();
   const sb = await createServiceClient();
+  await Promise.allSettled([buildDay(sb, today), sweepEpisodes(sb, today)]);
+}
+
+async function buildDay(sb: Sb, today: string): Promise<void> {
   const cur = await sb.from("loopz_calendar_runs").select("day,started_at,finished_at").eq("day", today).maybeSingle();
   if (cur.error) {
     console.warn(`[loopz-cal] runs read failed: ${cur.error.code ?? cur.error.message}`);
@@ -319,6 +327,194 @@ export async function readLoopzCalendar(
   if (out === "timeout") {
     console.warn(`[loopz-cal] read timeout ${READ_BUDGET_MS}ms from=${from} to=${to}`);
     return null;
+  }
+  return out;
+}
+
+/* ═══════════════ 🆕 T641 — ما نزل من حلقات المكتبات (`loopz_episode_air`، ٢٨٣) ═══════════════
+ *
+ * أحمد ٢٩ نوفمبر: «الشهر السابق … لا يعرض مانزل من مكتبتي» — «١أ ٢أ ٣أ». التاريخُ الذي مضى لا يتغيّر، فيُقرأ من TMDB مرّةً
+ * للجميع ويُحفظ ولا يُحذف، ويقرؤه كلُّ عضوٍ بمسلسلات مكتبته بلا نداءٍ واحدٍ لـTMDB.
+ *
+ * - **الفحص** (`sweepEpisodes`): الدالّةُ `loopz_episode_claim` تضيف ما جدّ من مسلسلات المكتبات وتحجز ما حان فحصُه (لم يُفحص
+ *   قطّ أوّلاً — المسلسلاتُ كلُّها في أوّل يومٍ أو يومين —، ثمّ ما يُعرض الآن يومياً، والباقي كلَّ ١٤ يوماً). لكلِّ مسلسلٍ
+ *   تفاصيلُه (مخبّأةٌ ساعة) ثمّ موسمُ آخرِ حلقةٍ إن نزلت داخل النافذة (`airReadPlan`). تعثّرُ مسلسلٍ يُعيده غداً لا بعد أسبوعين.
+ * - **القراءة** (`readLibraryAired`): حلقاتُ مسلسلات المكتبة في الأيّام المطلوبة من الجدول، ومشاهداتُ العضو لها بعميله هو
+ *   (RLS)، ثمّ `airedEntries`. سقفُ وقتٍ يحمي التقويم؛ وغيابُ الجدول (قبل ٢٨٣) يرجع فارغاً — التقويمُ كما كان.
+ */
+
+const EP_BATCH = 300;
+const EP_BUDGET_MS = 60_000;
+const EP_READ_BUDGET_MS = 2500;
+/** مراجعةُ T641 — فشلٌ ⇒ يُعاد غداً لا بعد ربع ساعة: الحجزُ يُمدّ يوماً (شرطُ الحجز `claimed_at < now() - 15 min`)، و`checked_on`
+ *  لا يُمسّ — كان «اليوم − ١٣» يُبقيه مستحقّاً عبر شرط «يُعرض الآن» فيُطلب من TMDB في كلِّ دورة (مسلسلٌ حُذف من TMDB مثلاً) */
+const EP_RETRY_MS = 24 * 3600_000 - 15 * 60_000;
+/** أكثرُ من هذا من أرقام الحلقات لا يُرسل في الرابط — تُقرأ المشاهداتُ بالمواسم وحدَها */
+const EP_NUMS_MAX = 300;
+
+async function sweepEpisodes(sb: Sb, today: string): Promise<void> {
+  const t0 = Date.now();
+  const deadline = t0 + EP_BUDGET_MS;
+  const claim = await sb.rpc("loopz_episode_claim", { p_today: today, p_limit: EP_BATCH });
+  if (claim.error) {
+    console.warn(`[loopz-eps] claim failed: ${claim.error.code ?? claim.error.message}`);
+    return;
+  }
+  const ids = ((claim.data ?? []) as unknown[])
+    .map((x) => (typeof x === "number" ? x : Number(Object.values(x as Record<string, unknown>)[0])))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  if (!ids.length) return;
+  /* النافذة: من أوّل الشهر السابق (أبعدُ ما يفتحه التقويم) إلى اليوم — وما حُفظ قبلها يبقى */
+  const from = buildWindow(today, MONTHS_AHEAD).from;
+  const r = { done: 0, failed: 0, skipped: 0, rows: 0, writeFailed: 0 };
+  await pool(ids, async (id) => {
+    /* ما تخطّاه سقفُ الوقت يبقى محجوزاً ربعَ ساعةٍ ثمّ يُحجز من جديد */
+    if (Date.now() > deadline) {
+      r.skipped++;
+      return;
+    }
+    try {
+      const got = await airedOf(id, from, today);
+      if (got.eps.length) {
+        const { error } = await sb.from("loopz_episode_air").upsert(
+          got.eps.map((e) => ({ show_tmdb_id: id, season_number: e.season, episode_number: e.episode, air_date: e.date, last_seen: today })),
+          { onConflict: "show_tmdb_id,season_number,episode_number" },
+        );
+        if (error) {
+          r.writeFailed++;
+          throw error;
+        }
+        r.rows += got.eps.length;
+      }
+      await sb.from("loopz_episode_shows").update({ checked_on: today, claimed_at: null, last_air: got.last, next_air: got.next }).eq("show_tmdb_id", id);
+      r.done++;
+    } catch {
+      r.failed++;
+      await sb.from("loopz_episode_shows").update({ claimed_at: new Date(Date.now() + EP_RETRY_MS).toISOString() }).eq("show_tmdb_id", id);
+    }
+  });
+  console.warn(
+    `[loopz-eps] day=${today} shows=${r.done}/${ids.length} fail=${r.failed} skipped=${r.skipped} rows=${r.rows} writeFail=${r.writeFailed} ms=${Date.now() - t0}`,
+  );
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** حلقاتُ مسلسلٍ نزلت بين `from` واليوم، وآخرُ ما نزل منه وقادمُه */
+async function airedOf(id: number, from: string, today: string): Promise<{ eps: Omit<AiredEpisode, "show">[]; last: string | null; next: string | null }> {
+  /* اللغةُ صريحة: لا تهمّ المواعيد، وتُبقي مفتاحَ الخبيئة واحداً أيّاً كان الطلبُ الذي شغّل الفحص */
+  const tv = await getTvFor(id, "en-US");
+  const last = tv.last_episode_to_air;
+  const plan = airReadPlan(
+    {
+      last: last ? { season: last.season_number, episode: last.episode_number, date: last.air_date || null } : null,
+      seasons: (tv.seasons ?? []).map((s) => ({ season: s.season_number, count: s.episode_count ?? 0, date: s.air_date || null })),
+    },
+    from,
+  );
+  let eps: Episode[] = [];
+  if (plan.kind === "seasons") {
+    /* موسمُ آخرِ حلقةٍ أساسٌ (فشلُه فشلُ المسلسل)، والسابقُ إضافة */
+    const [main, ...rest] = plan.seasons;
+    eps = (await getSeason(id, main)).episodes ?? [];
+    for (const s of rest) eps.push(...(((await getSeason(id, s).catch(() => null))?.episodes ?? [])));
+  } else if (plan.kind === "episodes") {
+    const got = await Promise.all(plan.episodes.map((n) => (n === last?.episode_number ? Promise.resolve(last) : getEpisode(id, plan.season, n).catch(() => null))));
+    eps = got.filter((e): e is Episode => !!e);
+  }
+  const out = new Map<string, Omit<AiredEpisode, "show">>();
+  for (const e of eps) {
+    const date = e.air_date ?? "";
+    if (!DATE_RE.test(date) || date < from || date > today || e.season_number < 1 || e.episode_number < 1) continue;
+    out.set(`${e.season_number}-${e.episode_number}`, { season: e.season_number, episode: e.episode_number, date });
+  }
+  return { eps: [...out.values()], last: last?.air_date && DATE_RE.test(last.air_date) ? last.air_date : null, next: tv.next_episode_to_air?.air_date && DATE_RE.test(tv.next_episode_to_air.air_date) ? tv.next_episode_to_air.air_date : null };
+}
+
+/** ما نزل من مسلسلات مكتبتك بين `from` و`to` (يومان مضيا) مدخلاً لكلِّ مسلسلٍ في يومه، بعلامة ما شاهدتَه */
+export async function readLibraryAired(follows: readonly FollowRow[], from: string, to: string): Promise<CalendarEntry[]> {
+  if (from > to) return [];
+  const shows = new Map<number, AiredShow>();
+  for (const f of follows) {
+    if (f.media_type !== "tv" || f.dropped) continue;
+    shows.set(f.tmdb_id, { tmdbId: f.tmdb_id, title: f.title, posterPath: f.poster_path });
+  }
+  if (!shows.size) return [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const work = (async () => {
+    const sb = await createServiceClient();
+    const ids = [...shows.keys()];
+    const aired: AiredEpisode[] = [];
+    const parts = await Promise.all(
+      Array.from({ length: Math.ceil(ids.length / IDS_CHUNK) }, async (_, i) => {
+        const chunk = ids.slice(i * IDS_CHUNK, (i + 1) * IDS_CHUNK);
+        const got: AiredEpisode[] = [];
+        for (let p = 0; p < 3; p++) {
+          const page = await sb
+            .from("loopz_episode_air")
+            .select("show_tmdb_id,season_number,episode_number,air_date")
+            .in("show_tmdb_id", chunk)
+            .gte("air_date", from)
+            .lte("air_date", to)
+            .order("show_tmdb_id", { ascending: true })
+            .order("season_number", { ascending: true })
+            .order("episode_number", { ascending: true })
+            .range(p * READ_PAGE, p * READ_PAGE + READ_PAGE - 1);
+          if (page.error) {
+            console.warn(`[loopz-eps] read failed: ${page.error.code ?? page.error.message}`);
+            break;
+          }
+          const rows = (page.data ?? []) as { show_tmdb_id: number; season_number: number; episode_number: number; air_date: string }[];
+          for (const x of rows) got.push({ show: x.show_tmdb_id, season: x.season_number, episode: x.episode_number, date: x.air_date });
+          if (rows.length < READ_PAGE) break;
+        }
+        return got;
+      }),
+    );
+    for (const p of parts) aired.push(...p);
+    if (!aired.length) return [];
+    /* مشاهداتُك لهذه المسلسلات في مواسمها وحدَها — بعميلك أنت (RLS)، وفشلُها يُسقط العلامةَ لا الحلقات */
+    const watched = new Set<string>();
+    const uid = await getUserId();
+    if (uid) {
+      const user = await createClient();
+      const airedShows = [...new Set(aired.map((a) => a.show))];
+      const seasons = [...new Set(aired.map((a) => a.season))];
+      /* مراجعةُ T641 — وبأرقام حلقات النافذة أيضاً: سجلُّ مشاهِدٍ كثيرِ المسلسلات كان يتجاوز سقفَ الصفحات فتسقط العلامة */
+      const nums = [...new Set(aired.map((a) => a.episode))];
+      await Promise.all(
+        Array.from({ length: Math.ceil(airedShows.length / IDS_CHUNK) }, async (_, i) => {
+          const chunk = airedShows.slice(i * IDS_CHUNK, (i + 1) * IDS_CHUNK);
+          for (let p = 0; p < 5; p++) {
+            const base = user
+              .from("watched_episodes")
+              .select("show_tmdb_id,season_number,episode_number")
+              .eq("user_id", uid)
+              .in("show_tmdb_id", chunk)
+              .in("season_number", seasons);
+            const page = await (nums.length <= EP_NUMS_MAX ? base.in("episode_number", nums) : base)
+              .order("show_tmdb_id", { ascending: true })
+              .order("season_number", { ascending: true })
+              .order("episode_number", { ascending: true })
+              .range(p * READ_PAGE, p * READ_PAGE + READ_PAGE - 1);
+            if (page.error) break;
+            const rows = (page.data ?? []) as { show_tmdb_id: number; season_number: number; episode_number: number }[];
+            for (const w of rows) watched.add(watchedKey(w.show_tmdb_id, w.season_number, w.episode_number));
+            if (rows.length < READ_PAGE) break;
+          }
+        }),
+      );
+    }
+    return airedEntries(aired, shows, watched, { from, to });
+  })().catch(() => [] as CalendarEntry[]);
+  const timeout = new Promise<"timeout">((res) => {
+    timer = setTimeout(() => res("timeout"), EP_READ_BUDGET_MS);
+  });
+  const out = await Promise.race([work, timeout]);
+  if (timer) clearTimeout(timer);
+  if (out === "timeout") {
+    console.warn(`[loopz-eps] read timeout ${EP_READ_BUDGET_MS}ms from=${from} to=${to}`);
+    return [];
   }
   return out;
 }

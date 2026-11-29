@@ -27,6 +27,10 @@ export interface CalendarItem {
   poster_path: string | null;
   /** 🆕 D-1614 — موعدٌ متوقَّعٌ من الإيقاع الأسبوعيّ — يُرسم باهتاً ومعه `expected_label` */
   expected?: boolean;
+  /** 🆕 T641 — حلقةٌ نزلت في يومٍ مضى: رقمُها «S2 E6» (أو «S1 E1–8») مكانَ «حلقة جديدة». غائبٌ للقادم ومن خادمٍ أقدم */
+  ep?: string;
+  /** 🆕 T641 — شاهدتَ حلقاتِ هذا اليوم كلَّها — علامةُ ✓ بلون النجاح */
+  watched?: boolean;
 }
 
 export interface CalendarGroup {
