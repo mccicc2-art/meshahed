@@ -6,6 +6,7 @@ import { getProfile } from "@/lib/data";
 import { loadTasteMatch, genreLabel } from "@/lib/memberStatsCore";
 import { hasFullStats } from "@/core/plan";
 import { getDict, num, type Locale } from "@/core/i18n";
+import { matchVerdict } from "@/core/matchVerdict";
 
 /**
  * ============ «أنت وهو» — بابٌ في بطاقة الذوق (D-814 → ⚖️ D-829) ============
@@ -74,6 +75,8 @@ export async function TasteMatchDoor({
         </p>
         <p className="text-14 text-muted leading-tight">{t.tasteMatchLabel}</p>
       </div>
+      {/* 🆕 T644 — الحكمُ تحت النسبة: جدولُ صورة القصّة نفسُه (`core/matchVerdict`، سبعُ درجات) */}
+      <p className="mt-2 text-20 font-extrabold">{matchVerdict(match.pct, ar ? "ar" : "en")}</p>
       {/* 🔑 **وسطرٌ يقول ما قِيس** (D-800): **نسبةٌ بلا تعريفٍ تُقرأ
           حكماً على شخص** — **وهي حصصُ الأنواع لا الأعمالُ نفسُها.** */}
       <p className="text-12 text-muted mt-2 leading-relaxed">
@@ -197,11 +200,12 @@ export async function TasteMatchDoor({
         )
       }
     >
+      {/* 🆕 T644 «ج» — الرقاقةُ في رأس الصفحة بحلقةٍ صغيرة بالنسبة (التطبيقُ `MiniRing` نفسُه) */}
       <span className={buttonClass({ variant: "surface", size: "xs" })}>
-        <bdi className="tabular-nums font-bold text-accent">
-          {num(match.pct, locale)}%
-        </bdi>
-        <span className="font-normal text-muted">{t.tasteMatchLabel}</span>
+        <MiniRing pct={match.pct} />
+        <bdi className="tabular-nums font-bold">{num(match.pct, locale)}%</bdi>
+        <span className="font-normal text-muted">{t.tasteMatchShort}</span>
+        <span className="sr-only">{t.tasteMatchLabel}</span>
       </span>
     </ProfileStatSheet>
   );
@@ -219,5 +223,17 @@ function Bar({ pct, tone }: { pct: number; tone: "accent" | "muted" }) {
         style={{ width: `${Math.min(100, pct)}%` }}
       />
     </span>
+  );
+}
+
+/** 🆕 T644 — حلقةٌ صغيرة بنسبة التطابق، تبدأ من الأعلى */
+function MiniRing({ pct, size = 18, stroke = 3 }: { pct: number; size?: number; stroke?: number }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="shrink-0">
+      <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--surface-2)" strokeWidth={stroke} fill="none" />
+      <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--accent)" strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${(c * Math.min(100, pct)) / 100} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    </svg>
   );
 }

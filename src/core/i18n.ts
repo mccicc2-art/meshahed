@@ -1273,11 +1273,7 @@ const ar = {
   followingPill: "تتابعه",
   /* 🆕 T633 (س٨٣) — لمن يتابعك ولا تتابعه، كزرّ X («Follow back») */
   followBackPill: "ردّ المتابعة",
-  /* 🆕 T636 (س٨٥ «ب») — بجانب صورة الملفّ «17 متابِع»: كلمةٌ ثابتةٌ بلا تنوين كبقيّة العدّادات */
-  /* الكلمةُ ثابتةٌ مع كلِّ رقم في العربيّة، والإنجليزيّةُ تفرّق المفرد — فالمعاملُ للإنجليزيّة وحدها */
-  /* T640 (أحمد ٢٩ نوفمبر: «متابع بدون كسرة») — سطرُ الصورة وحدَه؛ «المتابِعون · متابَع» في غيره على قاعدة R291 */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  followersWord: (_n: number) => "متابع",
+  /* 🗑️ T644 — `followersWord` («17 متابع» بجانب صورة الملفّ، T636/T640): علامةُ الأشخاص عادت مكان الكلمة (أحمد ٢٩ نوفمبر) */
   /* 🆕 T633 — زرٌّ قصيرٌ في الصفّ («طلبتَ المتابعة» تنكسر سطرين بالخطّ الكبير — مراجعةُ أندرويد) */
   followRequestedPill: "طلبتَ",
   /* **والصعودُ فرقٌ لا رصيد**: نافذةُ الأسبوع ناقصَ التي قبلها —
@@ -1920,6 +1916,14 @@ const ar = {
   tasteDirectors: "المخرجون",
   tasteActors: "الممثلون",
   tasteDecade: (y: number) => `عقد ${y}`,
+  /* 🆕 T644 — خانات «ج»: الأشخاصُ في صفٍّ واحد بدورهم، و«أخرى» لما بعد الصفَّين، والتطابقُ في رقاقة الهويّة */
+  tastePeople: "المخرجون والممثلون",
+  tasteRoleDirecting: "إخراج",
+  tasteRoleActing: "تمثيل",
+  tasteOther: "أخرى",
+  tasteMatchShort: "تطابق",
+  tasteAllDirectors: "كل المخرجين",
+  tasteAllActors: "كل الممثلين",
   themeEmotional: "عاطفي",
   themeCharacter: "شخصيّات عميقة",
   themeDark: "مظلم",
@@ -5003,7 +5007,6 @@ const en: Dict = {
   followPill: "Follow",
   followingPill: "Following",
   followBackPill: "Follow back",
-  followersWord: (n: number) => (n === 1 ? "follower" : "followers"),
   followRequestedPill: "Requested",
   peopleBoardDelta: (n: number) => `+${num(n, "en")} vs last week`,
   // The two numbers being subtracted — the breakdown below a delta summed to
@@ -5395,6 +5398,13 @@ const en: Dict = {
   tasteDirectors: "Directors",
   tasteActors: "Actors",
   tasteDecade: (y: number) => `${y}s`,
+  tastePeople: "Directors & cast",
+  tasteRoleDirecting: "Directing",
+  tasteRoleActing: "Acting",
+  tasteOther: "Other",
+  tasteMatchShort: "match",
+  tasteAllDirectors: "All directors",
+  tasteAllActors: "All cast",
   themeEmotional: "Emotional",
   themeCharacter: "Character-driven",
   themeDark: "Dark",

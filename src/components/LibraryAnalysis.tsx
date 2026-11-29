@@ -44,20 +44,7 @@ function pct(part: number, total: number) {
  * ⚠️ **وما دون اليوم يبقى بالساعات**: «٠ يوم» لمن شاهد خمسَ ساعاتٍ
  * كذبٌ (D-217) — **والدقّةُ تُحذف حيث لا تُقرأ لا حيث تصنع المعنى.**
  */
-/**
- * 🆕 **ظلُّ كلامِ البطاقة السينمائيّة** (D-712) — **أربعُ طبقاتٍ بـ٧٠٪**:
- * ملتصقةٌ تحدُّ الحرف، وثالثةٌ ورابعةٌ تُطفئان ما خلفه. **وواحدةٌ عريضةٌ
- * وحدَها تُقرأ صندوقاً لا ظلّاً**، **وواحدةٌ ضيّقةٌ وحدَها لا تنقذ حرفاً
- * فوق ملصقٍ أبيض.**
- */
-/* 🆕 **واللونُ من الثيمِ لا من هنا** (D-737): **أسودُ تحت نصٍّ داكنٍ
-   في `daylight` وسخٌ لا وضوح** — والطبقاتُ الأربعُ كما هي، **المتبدِّلُ
-   لونُ الحبرِ لا شكلُ الوصفة.** */
-const HERO_TEXT_SHADOW =
-  "0 1px 2px var(--art-shadow-color), 0 0 4px var(--art-shadow-color), 0 0 9px var(--art-shadow-color), 0 0 9px var(--art-shadow-color)";
-
-/** **والرمزُ لا يرث ظلَّ الحرف** — `drop-shadow` بالقوّة نفسِها (D-712) */
-const HERO_ICON_SHADOW = "drop-shadow(0 0 5px var(--art-shadow-color))";
+/* 🗑️ T644 — ظلُّ كلام البطاقة السينمائيّة (D-712) سقط معها: لا نصَّ فوق ملصقٍ في الخانات */
 
 /**
  * 🆕 **عددُ ملصقاتِ خلفيّة الخانة** (D-717) — **ثلاثةٌ لا أربع**:
@@ -95,38 +82,7 @@ function fmtWatchTime(minutes: number, t: ReturnType<typeof getDict>) {
   return t.days(Math.floor(h / 24));
 }
 
-/**
- * 🆕 **خانةُ شريط الأرقام** (D-682، مواصفةُ أحمد المكتوبة): **رمزٌ أصفرُ
- * عارٍ فوق رقمٍ فوق اسمه** — القرصُ المطوَّق سقط بنصّها («لا كروت ولا
- * Pills منفصلة لكل رقم») — **وأربعُ خاناتٍ في صفٍّ واحدٍ دائماً**
- * بفواصلَ رأسيّةٍ خفيفة.
- */
-function StripCell({
-  icon,
-  value,
-  label,
-  border,
-}: {
-  icon: IconName;
-  value: string;
-  label: string;
-  border: string;
-}) {
-  return (
-    /* 🆕 D-687 (حكمُه بلقطة الشريط): **الرمزُ بجوار الرقم لا فوقه** —
-       سطرٌ واحدٌ للاثنين والاسمُ تحتهما، **والهوامشُ الداخليّةُ قُلّلت**
-       (py-2 · gap-1). والرمزُ في طرف البداية فيتبع اتّجاهَ القراءة. */
-    <div className={`flex flex-col items-center gap-1 py-2 px-1 min-w-0 ${border}`}>
-      <span className="flex items-center gap-1.5">
-        <Icon name={icon} size={15} className="text-accent shrink-0" />
-        <span className="text-[16px] font-bold leading-none tabular-nums" dir="ltr">
-          {value}
-        </span>
-      </span>
-      <span className="text-[11px] text-muted truncate max-w-full">{label}</span>
-    </div>
-  );
-}
+/* 🗑️ T644 — `StripCell` (D-682/D-687): الأرقامُ الأربعة صارت خاناتٍ في `AnalysisView` */
 
 /**
  * 🆕 **بياناتُ التحليل — عقدُ الوجهِ الواحد** (D-649).
@@ -198,7 +154,8 @@ export interface TasteData {
   /** سماتٌ مشتقّةٌ من توزيع الأنواع — نصوصٌ جاهزةٌ بلغة القارئ */
   themes: string[];
   genres: ({ name: string; pct: number } & TasteRowBase)[];
-  decades: ({ label: string; pct: number } & TasteRowBase)[];
+  /** 🆕 T644 — `year` رقمُ العقد وحدَه («2010») لأعمدة السنوات: الشاشةُ ترسم ولا تقصّ «عقد» من النصّ */
+  decades: ({ label: string; year: number; pct: number } & TasteRowBase)[];
   languages: ({ code: string; name: string; titles: number } & TasteRowBase)[];
   /** 🆕 D-703: أعلى بلدين بعدِّ أعمالهما — بدل رقمٍ مجرّد */
   countries: ({ name: string; titles: number } & TasteRowBase)[];
@@ -216,6 +173,8 @@ export interface TasteData {
    * 🔑 **والبطاقةُ تعرض صدارةً لا كلّاً**: صفّان من اثني عشرَ نوعاً
    * ومن مئاتِ الممثّلين — **ورقمُ الصدارة بلا بقيّتها يُقرأ كلَّ شيء.**
    */
+  /** 🆕 T644 — ما بقي بعد الصفَّين المعروضَين (٪) في الأنواع والسنوات: حلقةُ الأنواع وعمودُ «أخرى» يقرآنه جاهزاً (الشاشةُ لا تحسب) */
+  rest: { genres: number; decades: number };
   all: {
     genres: TasteList;
     decades: TasteList;
@@ -304,10 +263,9 @@ export function AnalysisView({
     rangeLabel,
     heroPosters,
     taste,
-    mine,
+    /* 🗑️ T644 — `mine` لم يعد يُقرأ هنا: ضميرُ «ذوقك/ذوقه» سقط مع عنوان بطاقة الذوق (الحقلُ باقٍ في العقد) */
     hero,
   } = data;
-  const divider = "border-[color:var(--divider)]";
 
   /* ⚖️ 🆕 **D-705: الكتلةُ عادت إلى ما كانت** (حكمُه بعد أن رآها في
      طرفها: «هذي رجعها مثل ماكانت») — **نقضُ D-703/١ بيد صاحبه بعد
@@ -343,474 +301,329 @@ export function AnalysisView({
      ⚠️ **والقوسُ وحدَه يبلغ حافّةَ الجانب** (`-me-4` يلغي `px-4`):
      **زخرفةٌ تلمس الحافّة تُقرأ تصميماً، وحرفٌ يلمسها يُقرأ عطلاً** —
      **فالنصُّ يبقى في حشوته.** */
-  const bigTime = (
-    <div className="mt-9 -mb-7 flex flex-col items-end text-end">
-      <div
-        className="text-[30px] font-semibold leading-none tabular-nums"
-        style={{ fontFamily: "ui-serif, Georgia, 'Times New Roman', serif" }}
-        dir="auto"
-      >
-        {fmtWatchTime(rangeMinutes, t)}
-      </div>
-      {/* 🆕 D-700: المدى المختارُ يُقال بجوار اسم الرقم */}
-      <div className="mt-1.5 text-12 text-muted">
-        {t.statWatchTime} · {rangeLabel}
-      </div>
-      <svg aria-hidden viewBox="0 0 220 24" fill="none" className="mt-2 -me-4 h-4 w-36 text-accent/70" style={{ filter: HERO_ICON_SHADOW }}>
-        <path d="M2 20 C 58 4, 140 24, 218 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    </div>
-  );
-
-  /* ===== شريطُ الأرقام (D-698) — 🆕 **ووصفةٌ واحدةٌ لفرعين** (D-727):
-     **الشريطُ صار داخل البطاقة حين توجد وخارجَها حين لا توجد** —
-     **ونسخةٌ لكلِّ فرعٍ تفترق عند أوّل تعديلٍ في خانةٍ منها**
-     (القاعدة ٣/D-002). ===== */
-  const strip = (
-    <div className="grid grid-cols-4">
-      <StripCell icon="tv" value={num(shows, locale)} label={t.statsCellShows} border="" />
-      <StripCell icon="film" value={num(rangeMovies, locale)} label={t.statsCellMoviesWatched} border={`border-s ${divider}`} />
-      <StripCell icon="play" value={num(rangeEpisodes, locale)} label={t.statsCellEpisodesWatched} border={`border-s ${divider}`} />
-      <StripCell icon="comment" value={num(reviews, locale)} label={t.statsCellComments} border={`border-s ${divider}`} />
-    </div>
-  );
+  /* ═══════ 🆕 T644 — «ج» خانات (أحمد ٢٩ نوفمبر: «ماهي حيه ولا عصريه» ← «١ ج» ← «نفذ») ═══════
+     الوجهُ نفسُه في التطبيق (`StatsScreen` — القاعدة ٣): رأسٌ بالوجه والاسم ورقاقةِ التطابق، ثمّ كتلةُ الوقت بلون الهويّة تخرج
+     منها ملصقاتُ ذوقه، ثمّ الأرقامُ الأربعةُ خاناتٍ، ثمّ الأنواعُ حلقةً والسنواتُ أعمدةً واللغاتُ والتنوّعُ والأسماءُ بأعمالها.
+     🗑️ **البطاقةُ السينمائيّة (ملصقاتٌ تحت حجاب D-712) وشريطُ الأرقام (D-682/D-687) وشبكةُ الخانات الستّ (D-700)**: الجدولُ صار
+     خانات — والأبوابُ باقية: العنوانُ يفتح «الكل» حين يزيد، والصفُّ يفتح أعمالَه، والرقاقةُ تفتح «أنت وهو» (D-829). */
+  const time = fmtWatchTime(rangeMinutes, t);
+  const tm = /^([\d,]+)\s*(\D.*)$/.exec(time);
+  const fan = heroPosters.slice(0, 3);
+  const cells: { icon: IconName; value: number; label: string }[] = [
+    { icon: "tv", value: shows, label: t.statsCellShows },
+    { icon: "film", value: rangeMovies, label: t.statsCellMoviesWatched },
+    { icon: "play", value: rangeEpisodes, label: t.statsCellEpisodesWatched },
+    { icon: "comment", value: reviews, label: t.statsCellComments },
+  ];
+  const worksText = (n: number) => {
+    const p = worksParts(n, t, locale);
+    return p.unit ? `${p.value} ${p.unit}` : p.value;
+  };
+  const tile = "min-w-0 rounded-[var(--radius-card)] border border-border bg-surface p-3.5";
+  const gRest = taste ? (taste.rest?.genres ?? 0) : 0;
+  const dRest = taste ? (taste.rest?.decades ?? 0) : 0;
+  const people = taste
+    ? [
+        ...taste.directors.map((p) => ({ ...p, role: t.tasteRoleDirecting })),
+        ...taste.actors.map((p) => ({ ...p, role: t.tasteRoleActing })),
+      ].slice(0, 4)
+    : [];
+  const maxDec = taste ? Math.max(1, dRest, ...taste.decades.map((x) => x.pct)) : 1;
 
   return (
-    <div className="space-y-5">
-      {/* ===== البطاقةُ السينمائيّة (D-682 → D-700) ===== */}
-      {hero ? (
-        /* 🆕 **وارتفاعُها +١٠٪** (D-713، حكمُه: «الكارد الأول زيد ارتفاعه
-           ١٠٪»). **والزيادةُ حشوٌ رأسيٌّ لا كتلةٌ أكبر**: الاسمُ والنبذةُ
-           والرقمُ بمقاساتٍ ضُبطت بالقياس (D-682 → D-707) — **وتكبيرُها
-           يغيّر الإيقاع، وتوسيعُ الحشو يغيّر المساحةَ وحدَها**
-           (وصفةُ D-489 على الشريط السفليّ حرفاً). **والملصقاتُ ترث
-           الزيادةَ كلَّها** لأنها `inset-0` — **وهي المستفيدُ المقصود:
-           كارد الفنِّ يكبر فنُّه.**
-           📏 **مقيسٌ عند ٣٩٠px**: ٢١٩٫٨ → ٢٤٣٫٨ (+١٠٫٩٪) — **و`py-7`
-           رقمٌ من السلّم، و`27px` كان سيصيب العشرةَ بالضبط ويخرج عنه**
-           (القاعدة ١٧). */
-        <section className="relative isolate rounded-2xl border border-border bg-surface overflow-hidden">
-          {/* 🆕 **والكتلةُ الفنّيّةُ تحبس ملصقاتِها** (D-727، حكمُه
-              بلقطةٍ محوَّطة: «الكارد صمّمه كذا، ضمّه مع الكارد الأول»):
-              **البطاقةُ صارت غلافاً لجسمين** — فنٌّ ثمّ أرقام —
-              **والحشوةُ نزلت من الغلاف إلى الجسم الأوّل** كي لا ترث
-              الأرقامُ حشوةً رأسيّةً ليست لها. 🔑 **والملصقاتُ `inset-0`
-              فتقيس أقربَ سلفٍ موضَّع**: **لو بقيت على الغلاف لجرت خلف
-              الأرقام** — **و`overflow-hidden` هنا هي التي تقصّها عند
-              الفاصل.** */}
-          <div className="relative overflow-hidden px-4 py-7">
-          {/* ⚖️ D-700: الخلفيّةُ أوّلُ المفضّلة في كلِّ قائمة (مسلسل ·
-              أنمي · فيلم) — «نكتفي بوجودهم في الكارد الأوّل» فقسمُ
-              الثلاثية حُذف والملصقاتُ ورثت مكانَها هنا. الدرزُ ذائبٌ
-              (D-695) والحجابُ يشفّ (٨٥٪). */}
-          {heroPosters.length > 0 && (
-            <>
-              <span aria-hidden className="absolute inset-0 flex">
-                {heroPosters.map((path, i) => (
-                  <span
-                    key={path}
-                    className={`relative flex-1 min-w-0 ${
-                      i > 0
-                        ? "-ms-8 [mask-image:linear-gradient(to_right,transparent,black_36px)] rtl:[mask-image:linear-gradient(to_left,transparent,black_36px)]"
-                        : ""
-                    }`}
-                  >
-                    <Image src={posterUrl(path, "w342")!} alt="" fill sizes="40vw" className="object-cover" />
-                  </span>
-                ))}
-              </span>
-              {/* ⚖️ 🆕 **D-712: حجابٌ واحدٌ مستوٍ ٣٠٪، والعتمةُ نزلت من
-                  الطبقة إلى الحرف** (اختيارُ أحمد من ثلاثة ألواحٍ عُرضت
-                  عليه: «نعم ظلّ ناعم ١»).
-
-                  ⚖️ **نقضٌ لـD-707 ولطبقتَي التدرّج قبلها** — **وسببُ
-                  النقض أن الحجابَ كان يدفع ثمنَ الكلام بالفنّ كلِّه**:
-                  عمودُ البداية يعتم ٦٠٪ **ليُقرأ سطران**، فيغرق ثلثُ
-                  الملصق الأوّل ولا يُرى.
-                  🔑 **والقاعدةُ المستخلَصة**: **ما يحتاج العتمةَ هو
-                  الحرفُ لا المساحةُ التي حولَه** — **وظلٌّ على قدِّ
-                  الكلمة يشتري القراءةَ بثمنِ الكلمة، والحجابُ يشتريها
-                  بثمنِ الصورة.** وهي D-686 نفسُها («العتمةُ تتبع
-                  الكلام») **مأخوذةً إلى منتهاها**: لا تتبعه بعمودٍ، بل
-                  تلتصق به.
-                  ⚠️ **والحجابُ لم يُلغَ**: ٣٠٪ مستوٍ يخفض صخبَ
-                  الملصقات كلَّها **ويمنع أن يصير الكارد لوحةَ إعلان** —
-                  **وهو أخفُّ ممّا كان في كلِّ نقطةٍ من البطاقة.** */}
-              {/* 🆕 **وقوّتُه من الثيم لا من هنا** (D-738): **٤٠٪ في
-                  الليل و٦٥٪ في النهار** — **الحرفُ الداكنُ فوق ملصقٍ
-                  متوسّطٍ يحتاج بياضاً أكثرَ ممّا يحتاجه الأبيضُ من
-                  سواد.** **والحجابُ لم يُلغَ ولم يُبتلع الفنُّ** (شرطُ
-                  D-712). */}
-              <span
-                aria-hidden
-                className="absolute inset-0"
-                style={{
-                  backgroundColor:
-                    "color-mix(in srgb, var(--surface) var(--art-veil), transparent)",
-                }}
-              />
-            </>
-          )}
-          {/* 🆕 **الظلُّ يسكن الحاوية فيرثه كلُّ حرفٍ تحتها** (D-712):
-              `text-shadow` وراثيّةٌ، **فقاعدةٌ واحدةٌ تكفي الاسمَ
-              والنبذةَ والرقمَ واسمَه** — **ونسخُها على كلِّ سطرٍ هو كيف
-              تفترق الأسطرُ يوماً** (القاعدة ٦). **وأربعُ طبقاتٍ بـ٧٠٪
-              لا طبقةٌ واحدةٌ صمّاء**: الملتصقةُ تحدّ الحرف، والواسعتان
-              تُطفئان ما خلفه — **وطبقةٌ واحدةٌ عريضةٌ تُقرأ صندوقاً لا
-              ظلّاً.** */}
-          <div className="relative" style={{ textShadow: HERO_TEXT_SHADOW }}>
-            <div className="flex items-center gap-3">
-              <span className="shrink-0 relative w-12 h-12 rounded-full overflow-hidden bg-surface-2 border border-accent/70">
-                {hero.avatarUrl ? (
-                  <Image src={hero.avatarUrl} alt="" fill sizes="48px" className="object-cover" />
-                ) : (
-                  <span className="absolute inset-0 grid place-items-center text-muted">
-                    <Icon name="people" size={20} />
-                  </span>
-                )}
-              </span>
-              <span className="min-w-0">
-                <span className="flex items-center gap-1 text-[17px] font-bold min-w-0">
-                  <span className="truncate" dir="auto">{hero.name}</span>
-                  {/* ⚖️ 🆕 **علامةُ الهويّة لا نجمةُ زينة** (D-780).
-                      **كانت `sparkle-star` ثابتةً فوق كلِّ اسم** —
-                      **رمزٌ لامعٌ بجوار الاسم يُقرأ رتبةً، ورتبةٌ
-                      تُمنح للجميع ليست رتبة** — **وهو علامةُ هويّةٍ
-                      ثانيةٌ إلى جانب `AccountIdentity`**، والثانيةُ
-                      من أيِّ عائلةٍ عيبٌ بنصِّ القاعدة ٣.
-                      **والظلُّ يسكن الغلافَ لا الشارةَ**: `filter`
-                      على الحاوية يبلغ الحبّةَ والختمَ معاً (D-712). */}
-                  {/* 🔴 **والغلافُ `flex` لا `inline`** — **مقيسٌ لا
-                      مستنتَج**: غلافٌ سطريٌّ يصنع صندوقَ سطرٍ بذيلٍ
-                      تحته، **فيهبط القرصُ ٢٫١٦px تحت مركز الاسم** —
-                      **وهي بعينها الشكوى التي أطلقت D-776.** */}
-                  <span className="shrink-0 flex items-center" style={{ filter: HERO_ICON_SHADOW }}>
-                    <AccountBadges profile={hero.identity} t={badgeLabelsOf(t)} />
-                  </span>
+    <div className="space-y-3">
+      {/* بلا رأس هويّة (صفُّ الملفّ غائب) يبقى بابُ «أنت وهو» وحدَه في سطره */}
+      {!hero && tasteAction ? <div className="flex">{tasteAction}</div> : null}
+      {hero && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-3">
+            <span className="shrink-0 relative w-12 h-12 rounded-full overflow-hidden bg-surface-2 border-[1.5px] border-accent">
+              {hero.avatarUrl ? (
+                <Image src={hero.avatarUrl} alt="" fill sizes="48px" className="object-cover" />
+              ) : (
+                <span className="absolute inset-0 grid place-items-center text-muted">
+                  <Icon name="people" size={20} />
                 </span>
-                {hero.followers !== null && (
-                  <span className="mt-0.5 flex items-center gap-1.5 text-12 text-muted">
-                    <Icon name="people" size={13} style={{ filter: HERO_ICON_SHADOW }} />
-                    {t.suggestFollowers(hero.followers)}
-                  </span>
-                )}
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1 text-[17px] font-bold min-w-0">
+                <span className="truncate" dir="auto">{hero.name}</span>
+                <span className="shrink-0 flex items-center">
+                  <AccountBadges profile={hero.identity} t={badgeLabelsOf(t)} />
+                </span>
               </span>
-            </div>
-            {hero.bio && (
-              /* **النبذةُ تلزم عمودَ حجابها** (D-693) — والحجابُ يحمي
-                 جهةَ البداية، فما جاوزها يغرق فوق الملصقات.
-                 ⚖️ 🆕 **ورماديُّها سقط** (D-714، حكمُه: «أرفعها»):
-                 **`text-muted` رتبةٌ تُقرأ على خلفيّةٍ صمّاء** — **وفوق
-                 ملصقٍ أبيضَ ساطعٍ هي أضعفُ حرفٍ في البطاقة**، وظلُّ
-                 D-712 ينقذ الأبيضَ ولا ينقذ الرماديّ. **والرتبةُ لم
-                 تُفقد**: ١٣px عاديّةٌ تحت اسمٍ ١٧ عريضٍ ما زالت ثانيةً
-                 — **والرتبةُ تُقال بالمقاس والوزن، واللونُ يُترك
-                 للقراءة حيث تصعب.** */
-              <p className="mt-2 text-[13px] leading-snug line-clamp-2 max-w-[55%]" dir="auto">
-                {hero.bio}
-              </p>
-            )}
-            {bigTime}
-            </div>
+              {hero.followers !== null && (
+                <span className="mt-0.5 flex items-center gap-1.5 text-12 text-muted">
+                  <Icon name="people" size={13} />
+                  {t.suggestFollowers(hero.followers)}
+                </span>
+              )}
+            </span>
+            {tasteAction}
           </div>
-
-          {/* 🆕 **والفاصلُ بلون الهويّة لا بلون الحدود** (D-727، بتصميمه):
-              **خطٌّ رماديٌّ يقول «قسمان»، وخطُّ الهويّة يقول «جسمٌ واحدٌ
-              بمفصل»** — **وهو الفرقُ بين بطاقتين متلاصقتين وبطاقةٍ
-              واحدة.** ⚠️ **وقوسُ الوقت يلامسه**: `-mb-7` تُلغي حشوةَ
-              الكتلة الفنّيّة (D-724)، **فالزاويةُ التي بلغها بالأمس هي
-              هذا المفصلُ اليوم** — **والهدفُ لم يتغيّر وإن تغيّر ما
-              تحته.** */}
-          <span aria-hidden className="block h-px bg-accent" />
-          {strip}
-        </section>
-      ) : (
-        /* **ومن لا بطاقةَ له يرى الاثنين عاريين** — لا غلافَ يُصطنع
-           لجسمٍ واحد (D-222). */
-        <div className="space-y-5">
-          {bigTime}
-          {strip}
+          {hero.bio && (
+            <p className="text-[13px] leading-snug line-clamp-2" dir="auto">
+              {hero.bio}
+            </p>
+          )}
         </div>
       )}
 
-      {/* ===== بطاقةُ «ذوقك» الكاملة (D-700 — الصورةُ بالضبط) ===== */}
-      {taste && (
-        /* 🆕 **وارتفاعُها −٥٪** (D-717، حكمُه: «نقّص ارتفاع كارد ذوقك
-           ٥٪»). **والنقصُ حشوٌ ينزل درجةً في السلّم، في البطاقة وفي
-           خاناتها معاً** — **لا خطٌّ يصغر**: مقاساتُ الحروف ضُبطت
-           بالقياس (D-703) **وتصغيرُها يغيّر المعنى، والحشوُ يغيّر
-           المساحةَ وحدَها** (وصفةُ D-713 مقلوبة).
-           📏 **مقيسٌ عند ٣٩٠px**: ٤١٤٫٥ → ٣٩٤٫٥ (−٤٫٨٪) — **والخمسةُ
-           بالضبط كانت تحتاج رقماً خارج السلّم** (القاعدة ١٧). */
-        <section className="rounded-2xl border border-border bg-surface px-4 py-3">
-          {/* 🆕 **والعنوانُ صار صفّاً** (D-829): **العنوانُ مجموعةٌ
-              والفعلُ في الطرف** — **والفراغُ ملكُ المجموعة لا ملكُ
-              الكلمة** (D-634)، **فالزرُّ يبقى في الحافّة مهما طال
-              الاسمُ أو قصر.** */}
-          <div className="flex items-center gap-2">
-            <h3 className="flex min-w-0 items-center gap-2.5 text-[17px] font-bold">
-              <Icon name="trio" size={22} className="text-accent shrink-0" />
-              <span className="truncate">
-                {mine ? t.analysisTaste : t.analysisTasteOther}
-              </span>
-            </h3>
-            {tasteAction}
-          </div>
-
-          {/* 🗑️ ⚖️ **وصفُّ «السمات» حُذف بحكمه** (D-803: «احذف سطر
-              themes»). ⚖️ **ونقضٌ صريحٌ لـD-708** (التي أعادت الكلمةَ)
-              **ولشطرِ D-788** (التي بيّضت الثلاث) — **وكلاهما حكمُه
-              هو**، **والثالثُ يغلب.**
-              🔑 **والحجّةُ تسنده**: **البطاقةُ تقول ستَّ حقائقَ مقيسةٍ**
-              (نوعٌ ولغةٌ وعقدٌ وبلدٌ ومخرجٌ وممثّل) **وسطراً واحداً
-              مشتقّاً بأوزانٍ كتبتُها بيدي** — **وصفٌ مشتقٌّ يجلس فوق
-              حقائقَ معدودةٍ يُقرأ بمرتبتها وليس منها.**
-              ⚠️ **والحقلُ `themes` باقٍ في `TasteData` ولم يُحذف**:
-              **بطاقةُ المشاركة تقرؤه** (`/api/share` عبر `buildTaste`)
-              — **وحقلٌ يُحذف قبل آخرِ قارئٍ له يكسر سطحاً لم يُطلب
-              مسُّه** (D-028/D-214). **وهي مسألةٌ معروضةٌ على أحمد:
-              أيسقط السطرُ من الصورة أيضاً؟** */}
-          {/* 🆕 **وظلُّ الحرف نزل إلى «ذوقك»** (D-724، بعد أوّل قياسٍ
-              حيٍّ للّون): **رفعُ الخلفيّة من ١٥٪ رماديّةً إلى ٢٥٪ ملوّنةً
-              اشترى الحياةَ بثمنِ القراءة** — «عقد ٢٠٢٠» أبيضُ فوق ملصقٍ
-              فاتح، و«٢٠٪» ذهبيٌّ فوق أحمر.
-              🔑 **والعلاجُ وصفةُ D-712 بعينها ولا وصفةَ ثانية**: **ما
-              يحتاج العتمةَ هو الحرفُ لا المساحةُ التي حولَه** — **وحجابٌ
-              أثقل كان سيعيد الرماديَّ من بابٍ آخر ويُبطل حكمَه.**
-              ⚠️ **وقاعدةٌ واحدةٌ على الشبكة تكفي الستَّ** (`text-shadow`
-              وراثيّة) — **ونسخُها على كلِّ خانةٍ هو كيف تفترق الخاناتُ
-              يوماً** (القاعدة ٦). */}
-          {/* **والفجوةُ ورثت مكانَ الصفِّ المحذوف** (D-803): كانت `mt-1`
-              لأنّ فوقها سطرَ السمات، **وشبكةٌ تلتصق بالعنوان بعد حذفه
-              تُقرأ خطأَ تنضيد.** */}
-          {/* 🆕 **ثلاثُ خاناتٍ في الصفّ على الحاسوب** (أحمد ١٩ نوفمبر، الخيار «أ» لصفحة الإحصائيات): الذوقُ كلُّه في شاشةٍ بلا
-              نزول. **والفاصلُ بين الصفوف صار من الشبكة لا من الخانة** — كان كلُّ خانةٍ تحمل `divider` بمكانها في عمودين، فلمّا
-              صارت ثلاثةً جلس خطٌّ فوق خانةٍ من الصفّ الأوّل. الآن: كلُّ ما بعد الصفِّ الأوّل يحمل خطَّه، أيّاً كان عددُ الأعمدة */}
-          <div
-            className="mt-2.5 grid grid-cols-2 gap-x-4 desk:grid-cols-3 [&>*]:border-[color:var(--divider)] [&>*:nth-child(n+3)]:border-t desk:[&>*:nth-child(3)]:border-t-0"
-            style={{ textShadow: HERO_TEXT_SHADOW }}
-          >
-            {taste.genres.length > 0 && (
-              <TasteCell title={t.tasteGenres} posters={taste.posters.genres} all={taste.all.genres} shown={taste.genres.length} locale={locale}>
-                {taste.genres.map((g) => (
-                  <TasteRow key={g.name} name={g.name} value={`${g.pct}%`} works={g.works} total={g.total} locale={locale} />
-                ))}
-              </TasteCell>
-            )}
-            {taste.decades.length > 0 && (
-              <TasteCell title={t.tasteYears} posters={taste.posters.decades} all={taste.all.decades} shown={taste.decades.length} locale={locale}>
-                {taste.decades.map((d) => (
-                  <TasteRow key={d.label} name={d.label} value={`${d.pct}%`} ltr works={d.works} total={d.total} locale={locale} />
-                ))}
-              </TasteCell>
-            )}
-            {taste.languages.length > 0 && (
-              <TasteCell title={t.tasteLanguages} posters={taste.posters.languages} all={taste.all.languages} shown={taste.languages.length} locale={locale}>
-                {taste.languages.map((l) => (
-                  <TasteRow
-                    key={l.code}
-                    name={l.name}
-                    {...worksParts(l.titles, t, locale)}
-                    works={l.works}
-                    total={l.total}
-                    locale={locale}
-                  />
-                ))}
-              </TasteCell>
-            )}
-            {taste.countries.length > 0 && (
-              /* ⚖️ 🆕 D-703 (حكمُه: «حسّن diversity»): الخانةُ كانت تقول
-                 كلمةً مجرّدةً ورقماً — **صارت تسمّي البلدانَ نفسَها**
-                 (أعلى اثنين بعدِّ أعمالهما) **والمستوى وصفٌ في عنوانها**،
-                 فوافقت أخواتِها الخمسَ في الشكل وزادت معنًى. */
-              /* 🗑️ ⚖️ **وكلمةُ المستوى غادرت** (D-725، حكمُه: «كلمة
-                 medium احذفها») — **نقضٌ لشطرِ D-703** الذي أضافها.
-                 🔑 **وحجّتُها ماتت بيدها**: أُضيفت يومَ كانت الخانةُ
-                 «كلمةً مجرّدةً ورقماً»، **ثمّ صارت تسمّي بلدانَها
-                 بأعدادها** — **فمن قرأ «الولايات المتّحدة ٢٧ · مصر ١٩»
-                 عرف تنوّعَه، و«متوسّط» فوقها حكمٌ على ما يراه.**
-                 🗑️ **وماتت معها**: `diversityLevel` و`countryCount`
-                 وخاصّيّةُ `note` ومفاتيحُ `tasteDiv*` الستّة —
-                 **والعقدُ يُنظَّف بعد قارئه لا قبله** (D-702). */
-              <TasteCell title={t.tasteDiversity} posters={taste.posters.countries} all={taste.all.countries} shown={taste.countries.length} locale={locale}>
-                {taste.countries.map((c) => (
-                  <TasteRow
-                    key={c.name}
-                    name={c.name}
-                    {...worksParts(c.titles, t, locale)}
-                    works={c.works}
-                    total={c.total}
-                    locale={locale}
-                  />
-                ))}
-              </TasteCell>
-            )}
-            {taste.directors.length > 0 && (
-              <TasteCell title={t.tasteDirectors} posters={taste.posters.directors} all={taste.all.directors} shown={taste.directors.length} locale={locale}>
-                {taste.directors.map((d) => (
-                  <TasteRow
-                    key={d.name}
-                    name={d.name}
-                    {...worksParts(d.titles, t, locale)}
-                    works={d.works}
-                    total={d.total}
-                    locale={locale}
-                  />
-                ))}
-              </TasteCell>
-            )}
-            {taste.actors.length > 0 && (
-              <TasteCell title={t.tasteActors} posters={taste.posters.actors} all={taste.all.actors} shown={taste.actors.length} locale={locale}>
-                {taste.actors.map((a) => (
-                  <TasteRow
-                    key={a.name}
-                    name={a.name}
-                    {...worksParts(a.titles, t, locale)}
-                    works={a.works}
-                    total={a.total}
-                    locale={locale}
-                  />
-                ))}
-              </TasteCell>
-            )}
-          </div>
-        </section>
-      )}
-
-    </div>
-  );
-}
-
-/** خانةُ بطاقة الذوق: عنوانٌ (ووصفٌ اختياريٌّ) وصفوفُه — ⚖️ D-702:
-    أقراصُ الأيقونات حُذفت، و⚖️ D-703: أقراصُ الحروف كذلك. */
-function TasteCell({
-  title,
-  posters,
-  all,
-  shown,
-  locale,
-  children,
-}: {
-  title: string;
-  /**
-   * 🆕 **بقيّةُ تصنيفات هذه الخانة** (D-723) — **العنوانُ بابُها.**
-   * **والفرقُ بينه وبين بابِ الصفّ فرقُ سؤالٍ لا فرقُ عمق**: الصفُّ
-   * يسأل «ما أعمالُ *هذا* النوع؟» والعنوانُ يسأل «وما بقيّةُ الأنواع؟»
-   * — **وسؤالان لا يُجابان ببابٍ واحد.**
-   */
-  all?: TasteList;
-  /** كم صفّاً تعرضه البطاقةُ أصلاً — **والبابُ لا يُرسم لما لا بقيّةَ له** */
-  shown?: number;
-  locale?: Locale;
-  /**
-   * 🆕 **صورُ خلفيّة الخانة، روابطَ جاهزة** (D-717/D-718) — ملصقاتُ
-   * الأعمال التي صنعت الرقم، **أو وجوهُ الأشخاص في خانتَيهما** — انظر
-   * الحجّةَ في `TasteData.posters`.
-   */
-  posters?: string[];
-  children: React.ReactNode;
-}) {
-  /* 🆕 **والعنوانُ يصير باباً حين تكون خلفَه بقيّة** (D-723، لقطتُه
-     المخطَّطة: الخطوطُ الزرقاءُ كانت تحت **العناوين** لا تحت الصفوف —
-     **وقد قرأتُها أوّلَ مرّةٍ صفوفاً، فبنيتُ البابَ الصحيحَ في المكان
-     الخطأ**).
-     ⚠️ **ولا يُرسم لخانةٍ لا بقيّةَ لها** (D-030/D-217): من له لغتان
-     يرى العنوانَ نصّاً كما كان، **وبابٌ يفتح على ما تراه أصلاً وعدٌ
-     فارغ.**
-     ⚠️ **والخطُّ المنقَّطُ وصفةُ D-722 حرفاً** — **علامةٌ واحدةٌ لمعنى
-     «هذا يُفتح» في البطاقة كلِّها**، صفّاً كان أو عنواناً (القاعدة ٣). */
-  const opens = Boolean(all && locale && all.total > (shown ?? 0));
-  /* 🗑️ ⚖️ **والخطُّ المنقَّطُ سقط بحكمه** (D-788: «شيل الخط الي تحت
-     الكلام») — **نقضٌ صريحٌ لـD-722 بيد صاحبها**، وهي التي بُنيت على
-     نصِّه: «الأشياء الي عليها خط احتاج أقدر أضغط عليها».
-     ⚠️ **والثمنُ مكتوبٌ لا مُخفى**: البطاقةُ فيها ثمانيةَ عشرَ سطراً،
-     **بعضُها يُفتح وبعضُها لا** — **وبلا علامةٍ لا يُعرف أيُّها باب**
-     (D-030: لا بابَ بلا مِقبض). **والضغطُ يبقى يعمل، والدعوةُ إليه هي
-     التي غابت.** */
-  const label = title;
-  const head =
-    opens && all && locale ? (
-      <span className="relative block mb-1.5">
-        <ProfileStatSheet
-          title={title}
-          closeLabel={getDict(locale).closeLabel}
-          className="block w-full text-start text-14 text-foreground active:opacity-70 transition"
-          content={
-            <div className="space-y-3">
-              <p className="text-12 text-muted">
-                {all.total > all.items.length
-                  ? getDict(locale).entriesShownOf(num(all.items.length, locale), num(all.total, locale))
-                  : num(all.total, locale)}
+      {/* كتلةُ الوقت: تدرّجُ الهويّة من الثيم (`accent` ← `accent-2`) ونصُّها `on-accent` — فتصدق في كلِّ ثيم */}
+      <section className="relative overflow-hidden rounded-[var(--radius-card)] h-[148px] bg-gradient-to-tr from-accent-2 to-accent text-on-accent">
+        <div className="relative h-full flex items-center px-[18px] gap-3">
+          <div className="flex-1 min-w-0">
+            {tm ? (
+              <p className="flex items-baseline gap-2 font-extrabold leading-none">
+                <span className={`${tm[1].length > 3 ? "text-[44px]" : tm[1].length > 2 ? "text-[52px]" : "text-[64px]"} tabular-nums`} dir="ltr">{tm[1]}</span>
+                <span className="text-[30px]">{tm[2]}</span>
               </p>
-              {/* **والصفُّ وصفةُ `TasteRow` بلا أعمال** — **الوجهُ واحدٌ
-                  داخلَ الورقة وخارجَها** (القاعدة ٣)، **والأعمالُ بابُها
-                  صفُّ البطاقة لا هذه القائمة** (D-510: لا يُحمَّل ما لا
-                  يُعرض). */}
-              <ul className="space-y-2.5">
-                {all.items.map((e) => (
-                  <li key={e.name}>
-                    <TasteRow name={e.name} value={e.value} unit={e.unit} ltr={e.ltr} />
+            ) : (
+              <p className="text-[44px] font-extrabold leading-none truncate">{time}</p>
+            )}
+            <p className="mt-2 text-13 font-bold opacity-75 line-clamp-2">
+              {t.statWatchTime} · {rangeLabel}
+            </p>
+          </div>
+          {fan.length > 0 && (
+            <span aria-hidden className="relative shrink-0 w-[132px] h-full">
+              {(fan.length >= 3
+                ? [
+                    { p: fan[1], x: 0, r: -10, w: 54, y: 6 },
+                    { p: fan[2], x: 76, r: 10, w: 54, y: 6 },
+                    { p: fan[0], x: 36, r: 0, w: 62, y: -4 },
+                  ]
+                : fan.map((p, i) => ({ p, x: i * 44, r: i ? 8 : -4, w: 54, y: 0 }))
+              ).map((f) => (
+                <span
+                  key={f.p}
+                  className="absolute rounded-lg overflow-hidden border border-black/25"
+                  style={{ left: f.x, top: (148 - f.w * 1.5) / 2 + f.y, width: f.w, height: f.w * 1.5, transform: `rotate(${f.r}deg)` }}
+                >
+                  <Image src={posterUrl(f.p, "w185")!} alt="" fill sizes="64px" className="object-cover" />
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* الأرقامُ الأربعة: ٢×٢ على الهاتف وصفٌّ من أربع على الحاسوب */}
+      <div className="grid grid-cols-2 desk:grid-cols-4 gap-3">
+        {cells.map((c) => (
+          <div key={c.label} className={`${tile} space-y-0.5`}>
+            <div className="flex items-start gap-2">
+              <span className={`flex-1 min-w-0 truncate leading-9 font-bold tabular-nums ${num(c.value, locale).length > 5 ? "text-[22px]" : num(c.value, locale).length > 3 ? "text-[26px]" : "text-[30px]"}`}>
+                <bdi>{num(c.value, locale)}</bdi>
+              </span>
+              <span className="shrink-0 w-8 h-8 rounded-[10px] bg-accent/[0.12] grid place-items-center text-accent">
+                <Icon name={c.icon} size={17} />
+              </span>
+            </div>
+            <p className="text-13 text-muted truncate">{c.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {taste && (
+        <>
+          {(taste.genres.length > 0 || taste.decades.length > 0) && (
+            <div className="flex gap-3">
+              {taste.genres.length > 0 && (
+                <div className={`${tile} flex-1`}>
+                  <TileHead title={t.tasteGenres} all={taste.all.genres} shown={taste.genres.length} locale={locale} />
+                  <div className="relative grid place-items-center my-2.5">
+                    <Donut
+                      parts={[
+                        ...taste.genres.map((g, i) => ({ pct: g.pct, color: i ? "var(--accent-2)" : "var(--accent)" })),
+                        { pct: gRest, color: REST_TONE },
+                      ]}
+                    />
+                    <span className="absolute inset-0 grid place-content-center text-center">
+                      <span className="text-20 font-bold tabular-nums leading-tight">{taste.genres[0].pct}%</span>
+                      <span className="text-[11px] text-muted truncate max-w-[70px]">{taste.genres[0].name}</span>
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {taste.genres.map((g, i) => (
+                      <li key={g.name}>
+                        <WorksDoor title={g.name} works={g.works} total={g.total} locale={locale}>
+                          <span className="flex items-center gap-1.5 text-13">
+                            <span aria-hidden className={`w-2 h-2 rounded-full shrink-0 ${i ? "bg-accent-2" : "bg-accent"}`} />
+                            <span className="flex-1 min-w-0 truncate">{g.name}</span>
+                            <span className="font-bold text-accent tabular-nums">{g.pct}%</span>
+                          </span>
+                        </WorksDoor>
+                      </li>
+                    ))}
+                    {gRest > 0 && (
+                      <li className="flex items-center gap-1.5 text-13 text-muted">
+                        <span aria-hidden className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: REST_TONE }} />
+                        <span className="flex-1 min-w-0 truncate">{t.tasteOther}</span>
+                        <span className="font-bold tabular-nums">{gRest}%</span>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
+              {taste.decades.length > 0 && (
+                <div className={`${tile} flex-1 flex flex-col`}>
+                  <TileHead title={t.tasteYears} all={taste.all.decades} shown={taste.decades.length} locale={locale} />
+                  <div className="flex-1 flex items-end justify-around mt-3 min-h-[162px]">
+                    {[
+                      ...taste.decades.map((x) => ({ key: x.label, label: x.year != null ? String(x.year) : x.label, ltr: x.year != null, pct: x.pct, on: true, works: x.works, total: x.total, name: x.label })),
+                      ...(dRest > 0 ? [{ key: "rest", label: t.tasteOther, ltr: false, pct: dRest, on: false, works: [] as TasteWork[], total: 0, name: t.tasteOther }] : []),
+                    ].map((c) => (
+                      <WorksDoor key={c.key} title={c.name} works={c.works} total={c.total} locale={locale} width="w-12">
+                        <span className="flex flex-col items-center gap-1">
+                          <span className="text-12 font-bold tabular-nums">{c.pct}%</span>
+                          <span
+                            aria-hidden
+                            className={`block w-[34px] rounded-[10px] ${c.on ? "bg-accent" : ""}`}
+                            style={{ height: Math.max(8, (118 * c.pct) / maxDec), backgroundColor: c.on ? undefined : REST_TONE }}
+                          />
+                          <span className="text-[11px] text-muted tabular-nums" dir={c.ltr ? "ltr" : undefined}>{c.label}</span>
+                        </span>
+                      </WorksDoor>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(taste.languages.length > 0 || taste.countries.length > 0) && (
+            <div className="flex gap-3">
+              {(
+                [
+                  ["languages", t.tasteLanguages, taste.languages],
+                  ["countries", t.tasteDiversity, taste.countries],
+                ] as const
+              ).map(([key, title, rows]) =>
+                rows.length ? (
+                  <div key={key} className={`${tile} flex-1`}>
+                    <TileHead title={title} all={taste.all[key]} shown={rows.length} locale={locale} />
+                    <WorksDoor title={rows[0].name} works={rows[0].works} total={rows[0].total} locale={locale} className="mt-2">
+                      <span className="block text-20 leading-tight font-extrabold line-clamp-2">{rows[0].name}</span>
+                      <span className="block mt-0.5 text-14 font-bold text-accent">{worksText(rows[0].titles)}</span>
+                    </WorksDoor>
+                    {rows[1] && (
+                      <WorksDoor title={rows[1].name} works={rows[1].works} total={rows[1].total} locale={locale} className="mt-1.5">
+                        <span className="block text-12 text-muted truncate">
+                          {rows[1].name} · {worksText(rows[1].titles)}
+                        </span>
+                      </WorksDoor>
+                    )}
+                  </div>
+                ) : null,
+              )}
+            </div>
+          )}
+
+          {people.length > 0 && (
+            <div className={tile}>
+              <p className="truncate text-13 font-bold text-muted">{t.tastePeople}</p>
+              <ul className="mt-3 grid grid-cols-4 gap-2.5">
+                {people.map((p) => (
+                  <li key={`${p.role}-${p.name}`} className="min-w-0">
+                    <WorksDoor title={p.name} works={p.works} total={p.total} locale={locale}>
+                      <span className="relative block w-full aspect-[2/3] rounded-[10px] overflow-hidden bg-surface-2">
+                        {p.works[0]?.poster ? (
+                          <Image src={posterUrl(p.works[0].poster, "w185")!} alt="" fill sizes="120px" className="object-cover" />
+                        ) : (
+                          <span className="absolute inset-0 grid place-items-center text-muted" aria-hidden>
+                            <Icon name="film" size={20} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-1.5 block text-12 font-bold truncate" dir="auto">{p.name}</span>
+                      <span className="block text-[11px] text-muted truncate">
+                        {p.role} · {worksText(p.titles)}
+                      </span>
+                    </WorksDoor>
                   </li>
                 ))}
               </ul>
+              {/* البابان في الذيل لا في الرأس: ثلاثةُ نصوصٍ في سطرٍ واحد كانت تقصّ العنوان */}
+              {(taste.all.directors.total > taste.directors.length || taste.all.actors.total > taste.actors.length) && (
+                <div className="mt-3 flex items-center gap-4">
+                  {taste.all.directors.total > taste.directors.length && (
+                    <AllDoor title={t.tasteDirectors} all={taste.all.directors} locale={locale} label={t.tasteAllDirectors} />
+                  )}
+                  {taste.all.actors.total > taste.actors.length && (
+                    <AllDoor title={t.tasteActors} all={taste.all.actors} locale={locale} label={t.tasteAllActors} />
+                  )}
+                </div>
+              )}
             </div>
-          }
-        >
-          {label}
-        </ProfileStatSheet>
-      </span>
-    ) : (
-      <span className="relative block text-14 text-foreground mb-1.5">{label}</span>
-    );
-
-  return (
-    <div
-      className="relative overflow-hidden py-3 min-w-0"
-    >
-      {/* 🆕 **الخلفيّة** (D-717، اختيارُه «مكتبتك خلفك»): **ملصقاتٌ لا
-          رسمٌ** — واللوحان عُرضا عليه فاختار الصورةَ على الشارت.
-          ⚠️ **ثلاثةُ قيودٍ تحوّلها من صورةٍ إلى ملمس**: **١٥٪** (رقمُه)
-          فلا تنازع الرقمَ الذي جاءت تخدمه · **ورماديّةٌ** لأن ستَّ
-          خاناتٍ بألوانِ ستِّ ملصقاتٍ تصير لوحةَ إعلان · **و`aria-hidden`
-          لأنها لا تقول شيئاً لمن لا يراها.**
-          🔑 **وهي دليلٌ لا زخرفة**: خلف «أكشن ومغامرة» أعمالُ أكشنك
-          أنت — **وزخرفةٌ لا تتبدّل ببيانات صاحبها زينةٌ في ثوب معنى.** */}
-      {/* ⚖️ 🆕 **والرماديُّ سقط، واللونُ عاد** (D-724، حكمُه: «الكارت
-          الي تحت مافيه حياة أبيض وأسود — ضيف فيه ألوان»).
-          **نقضٌ صريحٌ لشرطِ `grayscale` في D-717 بيد صاحبه** —
-          **وحجّتي يومَها أن ستَّ خاناتٍ بألوانِ ستِّ ملصقاتٍ تصير لوحةَ
-          إعلان**، **وقد رأى النتيجةَ على جهازه فحكم أنها ماتت.**
-          🔑 **والرؤيةُ تغلب الحجّةَ حين يكون موضوعُ الحجّة هو المنظر**
-          (D-662: قرارُ شكلٍ يُعاين على الصفحة الحيّة).
-          ⚠️ **والشفافيّةُ رفعت معه ١٥٪→٢٠٪ لا لأنها زينةٌ بل لأنها
-          شرطُه** (٢٥٪ كانت رقمَ أوّلِ محاولةٍ فخفّضها بعينه — D-725): **لونٌ عند ١٥٪ فوق سطحٍ أسودَ رمادٌ آخر** — **ورفعُ
-          اللون بلا رفع الشفافيّة يشحن العينَ ولا يعطيها شيئاً.**
-          ⚠️ **و`saturate-150` تعوّض ما تبتلعه الشفافيّة** — **اللونُ
-          الباهتُ عند الربع أضعفُ ممّا يبدو في المحرِّر.** */}
-      {posters && posters.length > 0 && (
-        <>
-          <span aria-hidden className="absolute inset-0 flex opacity-20 saturate-150">
-            {posters.map((p) => (
-              <span key={p} className="relative flex-1 min-w-0">
-                <Image src={p} alt="" fill sizes="120px" className="object-cover" />
-              </span>
-            ))}
-          </span>
-          {/* 🆕 **حجابٌ أسودُ فوق الملصقات** (D-788: «الخلفية زيد الظلام
-              فيها»).
-              🔑 **ولمَ حجابٌ لا خفضُ شفافيّة**: خفضُ العشرين يسحب
-              **اللونَ** معه، **وعودةُ اللون كانت حكمَه هو** (D-724:
-              «الكارت الي تحت ما فيه حياة أبيض وأسود») — **فطريقٌ يطفئ
-              الضوءَ يطفئ معه ما أشعله بالأمس.** **والحجابُ ينزل
-              بالإضاءة ويترك الصبغة**، وهو معنى «زيد الظلام» بعينه. */}
-          <span aria-hidden className="absolute inset-0 bg-black/35" />
+          )}
         </>
       )}
-      {head}
-      <span className="relative block space-y-1.5">{children}</span>
     </div>
   );
 }
+
+/** 🆕 T644 — لونُ «أخرى» في الحلقة والأعمدة: الرماديُّ الخافت بنسبة ٣٥٪ — `surface-2` فوق `surface` كان لا يُرى */
+const REST_TONE = "color-mix(in srgb, var(--muted) 35%, transparent)";
+
+/** 🆕 T644 — عنوانُ خانة: يفتح قائمتَها كاملةً حين تزيد على المعروض (وصفةُ `TasteCell` القديمة — D-723) */
+function TileHead({ title, all, shown, locale }: { title: string; all: TasteList; shown: number; locale: Locale }) {
+  if (all.total <= shown) return <p className="text-13 font-bold text-muted">{title}</p>;
+  return <AllDoor title={title} all={all} locale={locale} label={title} />;
+}
+
+/** 🆕 T644 — بابُ «الكل»: ورقةُ القائمة الكاملة بعددها الحقيقيّ (D-723/D-217) */
+function AllDoor({ title, all, locale, label }: { title: string; all: TasteList; locale: Locale; label: string }) {
+  const t = getDict(locale);
+  return (
+    <ProfileStatSheet
+      title={title}
+      closeLabel={t.closeLabel}
+      className="inline-flex items-center gap-1 text-13 font-bold text-muted active:opacity-70 transition"
+      content={
+        <div className="space-y-3">
+          <p className="text-12 text-muted">
+            {all.total > all.items.length ? t.entriesShownOf(num(all.items.length, locale), num(all.total, locale)) : num(all.total, locale)}
+          </p>
+          <ul className="space-y-2.5">
+            {all.items.map((e) => (
+              <li key={e.name}>
+                <TasteRow name={e.name} value={e.value} unit={e.unit} ltr={e.ltr} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      }
+    >
+      <span>{label}</span>
+      <Icon name="list" size={12} />
+    </ProfileStatSheet>
+  );
+}
+
+/** 🆕 T644 — حلقةُ الأنواع (SVG): أقواسٌ بفواصلَ صغيرة، تبدأ من الأعلى */
+function Donut({ parts, size = 112, stroke = 16 }: { parts: { pct: number; color: string }[]; size?: number; stroke?: number }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const gap = parts.filter((p) => p.pct > 0).length > 1 ? 2.5 : 0;
+  /* البداياتُ محسوبةٌ قبل الرسم — لا متغيّرَ يُعاد إسنادُه أثناءه */
+  const starts = parts.map((_, i) => parts.slice(0, i).reduce((a, q) => a + (c * q.pct) / 100, 0));
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+      {parts.map((p, i) => {
+        const len = Math.max(0, (c * p.pct) / 100 - gap);
+        const off = starts[i];
+        return len > 0 ? (
+          <circle key={i} cx={size / 2} cy={size / 2} r={r} stroke={p.color} strokeWidth={stroke} fill="none" strokeDasharray={`${len} ${c}`} strokeDashoffset={-off} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        ) : null;
+      })}
+    </svg>
+  );
+}
+
+
+/* 🗑️ T644 — `TasteCell` (خانةٌ بملصقاتٍ باهتة خلفها — D-717/D-725): الخاناتُ صارت `TileHead` + `AllDoor` */
 
 /**
  * ⚖️ 🆕 **صفُّ بطاقة الذوق — وصفةٌ واحدةٌ لخاناتها الستّ** (D-703، حكمُه:
@@ -862,15 +675,44 @@ function TasteRow({
     </div>
   );
   if (!works || works.length === 0 || !locale) return face;
+  return (
+    <WorksDoor title={name} works={works} total={total} locale={locale}>
+      {face}
+    </WorksDoor>
+  );
+}
+
+
+/**
+ * 🆕 T644 — **بابُ الأعمال خلف أيِّ وجه**: الورقةُ التي كانت داخل `TasteRow` (D-721) خرجت لتلبس كلَّ وجهٍ في الخانات —
+ * صفُّ الأسطورة وعمودُ العقد وأعلى لغةٍ وبطاقةُ الشخص — **فالشبكةُ واحدةٌ والوجوهُ كثيرة** (القاعدة ٣).
+ * بلا أعمال ⇒ الوجهُ وحدَه بلا باب (D-030).
+ */
+function WorksDoor({
+  title,
+  works,
+  total,
+  locale,
+  className = "",
+  width = "w-full",
+  children,
+}: {
+  title: string;
+  works: TasteWork[];
+  total: number;
+  locale: Locale;
+  className?: string;
+  /** عرضُ الوجه: الصفُّ يملأ سطره، وعمودُ العقد عرضُه ثابت فتتساوى المسافات */
+  width?: string;
+  children: React.ReactNode;
+}) {
+  if (!works.length) return <span className={`block ${width} ${className}`}>{children}</span>;
   const t = getDict(locale);
   return (
-    /* ⚠️ **ولا ورقةَ جديدةٌ ولا زرَّ جديد** (القاعدة ٦/D-018):
-       `ProfileStatSheet` بعينها — **الوجهُ يُمرَّر إليها والشبكةُ
-       مرسومةٌ من الخادم فلا تعبر ملصقاتُها الحدَّ** (درسُ D-238). */
     <ProfileStatSheet
-      title={name}
+      title={title}
       closeLabel={t.closeLabel}
-      className="block w-full text-start active:opacity-70 transition"
+      className={`block ${width} text-start active:opacity-70 transition ${className}`}
       content={
         <div className="space-y-3">
           {/* **والسقفُ يُقال حين يقصّ** (D-217): «٣٠ من ٣٤٠» —
@@ -920,7 +762,7 @@ function TasteRow({
         </div>
       }
     >
-      {face}
+      {children}
     </ProfileStatSheet>
   );
 }
@@ -1117,7 +959,7 @@ export function buildTaste(args: {
   const decades = [...decadeTally.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 2)
-    .map(([d, n]) => ({ label: t.tasteDecade(d), pct: pct(n, yearTotal), ...rowOf(decadeW.get(d)) }));
+    .map(([d, n]) => ({ label: t.tasteDecade(d), year: d, pct: pct(n, yearTotal), ...rowOf(decadeW.get(d)) }));
 
   /* اسمُ اللغة بلغة القارئ — Intl لا سجلٌّ يدويّ، والسقوطُ رمزُها */
   let dn: Intl.DisplayNames | null = null;
@@ -1256,7 +1098,10 @@ export function buildTaste(args: {
     actors: listOf(ranked(actorTally), ([name, n]) => entry(name, n)),
   };
 
-  return { themes, genres, decades, languages, countries, directors, actors, all, posters };
+  /* 🆕 T644 — الباقي يُحسب حيث تُحسب النسب: صفرٌ حين لا صفوف (الحلقةُ لا تُرسم أصلاً) */
+  const restOf = (rows: { pct: number }[]) => (rows.length ? Math.max(0, 100 - rows.reduce((a, r) => a + r.pct, 0)) : 0);
+  const rest = { genres: restOf(genres), decades: restOf(decades) };
+  return { themes, genres, decades, languages, countries, directors, actors, rest, all, posters };
 }
 
 export function pickTasteTrioSlots(

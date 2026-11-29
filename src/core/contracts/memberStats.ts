@@ -18,11 +18,14 @@ export type MemberTasteList = { items: MemberTasteEntry[]; total: number };
 export type MemberTaste = {
   themes: string[];
   genres: ({ name: string; pct: number } & Row)[];
-  decades: ({ label: string; pct: number } & Row)[];
+  /** 🆕 T644 — `year` رقمُ العقد وحدَه لأعمدة السنوات (اختياريٌّ: خادمٌ أقدمُ لا يرسله فيُكتب `label`) */
+  decades: ({ label: string; year?: number; pct: number } & Row)[];
   languages: ({ code: string; name: string; titles: number } & Row)[];
   countries: ({ name: string; titles: number } & Row)[];
   directors: ({ name: string; titles: number } & Row)[];
   actors: ({ name: string; titles: number } & Row)[];
+  /** 🆕 T644 — ما بقي بعد الصفَّين المعروضَين (٪) — اختياريٌّ لخادمٍ أقدم */
+  rest?: { genres: number; decades: number };
   all: Record<"genres" | "decades" | "languages" | "countries" | "directors" | "actors", MemberTasteList>;
   posters: Record<"genres" | "decades" | "languages" | "countries" | "directors" | "actors", string[]>;
 };

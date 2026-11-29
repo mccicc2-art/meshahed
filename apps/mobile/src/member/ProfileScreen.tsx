@@ -1270,8 +1270,8 @@ function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = f
  */
 function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, artFade }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
   const { t, tokens, locale } = useApp();
-  /* 🆕 T636 (س٨٥ «ب» — أحمد ٢٩ نوفمبر: «بالأيقونة فقط ماهي واضحة»): سطرٌ واحد «17 متابِع» بلا أيقونة — الكلمةُ ثابتةٌ بلا تنوين كبقيّة
-     العدّادات («40 تفاعل»). القفلُ قبل الرقم لمن أخفى قوائمه، ونقطةُ الطلبات على طرفه. السطرُ يُختصر ولا يخرج عن الحافّة (٣٢٠ مع «999K») */
+  /* ⚖️ T644 (أحمد ٢٩ نوفمبر: «هذي العلامة رجعها بدال كلمة متابع») — نقضُ T636 «بلا أيقونة»: علامةُ الأشخاص ثمّ الرقم، بلا كلمة.
+     القفلُ قبلهما لمن أخفى قوائمه، ونقطةُ الطلبات على طرف الرقم. السطرُ يُختصر ولا يخرج عن الحافّة (٣٢٠ مع «999K») */
   return (
     <Pressable
       onPress={onPress}
@@ -1289,13 +1289,16 @@ function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, artFa
         </Animated.View>
       ) : null}
       {locked ? <Icon name="lock" size={12} color={tokens.muted} /> : null}
+      {/* 🆕 T644 (أحمد ٢٩ نوفمبر بلقطة «👥 17»: «هذي العلامة رجعها بدال كلمة متابع» ← «نفذ»): علامةُ الأشخاص في البداية بدل الكلمة —
+          بلون الرقم نفسِه، والكلمةُ تبقى لقارئ الشاشة في `accessibilityLabel` */}
+      <Icon name="people" size={18} color={onArt ? "rgba(255,255,255,0.92)" : tokens.fg} />
       <View style={{ flexShrink: 1 }}>
         <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={[{ flexShrink: 1 }, onArt ? ART_SHADOW : null]}>
           {/* السقفُ على الابنين أيضاً: `Text` يضع سقفَه الافتراضيّ على كلِّ ابنٍ فيغلب سقفَ الأب (مراجعةُ أندرويد) */}
           <Text size={15} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
-          <Text size={15} weight="600" muted={!onArt} color={onArt ? "rgba(255,255,255,0.82)" : undefined} maxFontSizeMultiplier={1.15}>{` ${t.followersWord(value)}`}</Text>
+          {/* 🗑️ T644 — كلمةُ «متابع» بعد الرقم (T636/T640): العلامةُ قبله تقولها */}
         </Text>
-        {dot ? <View style={{ position: "absolute", top: -1, start: -6, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
+        {dot ? <View style={{ position: "absolute", top: -1, end: -8, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
       </View>
     </Pressable>
   );

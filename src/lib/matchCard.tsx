@@ -14,7 +14,7 @@ import type { Locale } from "@/core/i18n";
  * - **اسمُ الصديق وصورتُه بإذنه فقط** (`profiles.allow_match_card`، الهجرة ٢٧٣): بلا إذنٍ يُكتب «صديق» وتُرسم دائرةٌ فارغة — والبطاقةُ
  *   تُشارَك على حالها.
  * - **الصورتان بترتيب المعرّفين** تحتهما: الصديقُ يساراً وصاحبُ البطاقة يميناً بحلقةٍ صفراء — والسطرُ «@khld × @ahmed» يُقرأ كما تُرى.
- * - **الحكمُ من النسبة** (`matchVerdict`): الجدولُ نفسُه الذي اعتُمد في الاستوديو.
+ * - **الحكمُ من النسبة** (`matchVerdict` في `core` — سبعُ درجات، T644).
  */
 export const MATCH_CARD = { width: 1080, height: 1920 };
 const W = 1080;
@@ -24,15 +24,8 @@ const Y = "#FFD400";
 const FG = "#F7F7F7";
 const MUTED = "#A3A3A3";
 
-/** الحكمُ من النسبة — ٩٠ فأكثر توأم، ٧٠–٨٩ ذوقٌ واحدٌ تقريباً، ٥٠–٦٩ نلتقي في الأهمّ، وما دونها «نختلف… إلّا» أكثرَ عملٍ مشترك */
-export function matchVerdict(pct: number, locale: Locale, except: string | null): string {
-  const en = locale === "en";
-  if (pct >= 90) return en ? "Taste twins" : "توأم ذوق";
-  if (pct >= 70) return en ? "Almost one taste" : "ذوقٌ واحدٌ تقريباً";
-  if (pct >= 50) return en ? "We meet on what matters" : "نلتقي في الأهمّ";
-  if (except) return en ? `Different on everything… except ${except}` : `نختلف في كلّ شيء… إلّا ${except}`;
-  return en ? "Different on almost everything" : "نختلف في كلّ شيءٍ تقريباً";
-}
+/* 🔁 T644 — الحكمُ انتقل إلى `core/matchVerdict` (سبعُ درجاتٍ بلهجةٍ خفيفة، أحمد «ب»): التطبيقُ يقرؤه أيضاً */
+export { matchVerdict } from "@/core/matchVerdict";
 
 export type MatchCardInput = {
   locale: Locale;
