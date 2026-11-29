@@ -1,4 +1,4 @@
-[deploy] Release R359 - T639 Loopz calendar: upcoming and cinema releases built once a day for everyone and kept (migration 282, live); week strip and calendar read it; previous month opens; month-end opens the next month
+[deploy] Release R360 - T641 calendar shows what aired from your library: the previous month and the past days of this month list each library show's aired episodes (S2 E6) with a check when watched, from a shared episode table filled by the daily sweep (migration 283; the calendar is unchanged until it runs)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
