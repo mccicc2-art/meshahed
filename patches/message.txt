@@ -1,4 +1,4 @@
-[deploy] Release R363 - T643 calendar: faster open and month switch (server reads in parallel, one Loopz read ranked after the free days are known, device cache, neighbouring months prefetched, calendar.open mark); one dot per work instead of +N; suggestions in full colour with a gray frame and a small tag; cinema and coming-up-for-you switches under the grid (shared with Your week); the list shows only the tapped day
+[deploy] Release R365 - T645 profile ratings tab: the chart comes with the posters (counted from the profile rows when they hold every rating, the server confirms in the background, reserved space with retry otherwise); picking a bar keeps the same posters with their stars; grades filter instantly from the rows when that grade is whole (checked grade by grade), else local works show at once and a press-in prefetches; one card object per row; one-tap server show-more; grade pages no longer recompute the histogram
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
