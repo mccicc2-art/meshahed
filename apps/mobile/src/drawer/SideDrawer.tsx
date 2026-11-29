@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BackHandler, I18nManager, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -22,6 +22,7 @@ import { ToastHost, type ToastHostRef } from "../HoldHost";
 import type { NativeRoot } from "../shell";
 import { num } from "@/core/i18n";
 import { drawerP, drawerStore, drawerWidth } from "./store";
+import { drawerHostState } from "./probe";
 import { openStats } from "../statsDoor";
 import { useTourAnchor } from "../tour/anchors";
 
@@ -87,6 +88,11 @@ export function DrawerHost() {
   const [feedback, setFeedback] = useState(false);
   const toast = useRef<ToastHostRef>(null);
   const insets = useSafeAreaInsets();
+  /* 🩺 T634 — ما يقرؤه فحصُ `drawer.miss`: «من أنا» حاضرة؟ واللوحُ مركَّب؟ */
+  const panel = !!me && (ready || !!from);
+  useLayoutEffect(() => {
+    drawerHostState(!!me, panel);
+  }, [me, panel]);
   if (!me) return null;
   return (
     <>

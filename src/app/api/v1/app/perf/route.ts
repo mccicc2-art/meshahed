@@ -126,6 +126,9 @@ const NAMES = new Set([
   /* 🆕 T552 — كلُّ مزامنة نتفليكس: نتيجتُها (`result` ok · signed-out · profile · unreadable · server · stopped) و`kind` auto · manual ·
      import، وأعدادُها: `items` ما قُرئ · `rec` ما بُني صفوفاً · `ep` `mv` ما دخل · `part` بدأه ولم يكمله · `skip` ما لم يُفهم · `unm` لم يُطابَق */
   "nfx.sync",
+  /* 🩺 T634 — ضغطةٌ على صورة الحساب لم تُظهر القائمةَ الجانبيّة (تسجيلُ أحمد ٢٩ نوفمبر): ms = من الضغطة إلى ظهورها، ٠ = لم تظهر.
+     مفاتيحُها الجديدة: `me` «من أنا» حاضرة · `mnt` اللوحُ مركَّب · `tok` رمزُ الوصول في الذاكرة (أرقام ١/٠) */
+  "drawer.miss",
 ]);
 /* 🆕 D-1140 — `k2` (0/1: أيُّ مسارٍ للسحب رسم هذه العلامة) و`thread` (js/ui: على أيِّ خيطٍ عُدَّت الإطارات) */
 /* 🆕 D-1208 — مراحلُ `tab.switch`: `from` (التبويبُ المتروك) · `go` · `focus` (ms من الضغطة) · `drop` (إطاراتٌ ضائعة على JS)
@@ -145,7 +148,8 @@ const EXTRA_KEYS = new Set(["count", "screen", "tab", "cached", "dur", "k2", "th
      🆕 A-69: ٣ رُفض لقِدَمه أو نسخته · ٤ لصاحبٍ آخر · ٥ تعذّرت قراءتُه · ٦ لغتُه غيرُ لغة التطبيق) — رقمٌ كأخواته، لا تحقّقَ جديد */
   "file",
   /* 🆕 T552 — أعدادُ `nfx.sync` ونوعُها */
-  "kind", "items", "rec", "ep", "mv", "part", "skip", "unm"]);
+  "kind", "items", "rec", "ep", "mv", "part", "skip", "unm",
+  "me", "mnt", "tok"]);
 const MAX_MARKS = 40;
 const WORD = /^[\w.-]{1,16}$/;
 const ROW_CHARS = 380;

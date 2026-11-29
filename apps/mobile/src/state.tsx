@@ -8,6 +8,9 @@ import { themePref, tokensOf, type Tokens } from "./theme";
 import { fontPrefs } from "./fontScale";
 import type { Dict, Locale } from "@/core/i18n";
 
+/** 🆕 T634 — بدءُ هذه التشغيلة: ما جُلب بعده من «من أنا» حيٌّ، وما قبله من ملفّ الكاش */
+const BOOT_AT = Date.now();
+
 /** ما يعيده `GET /api/v1/me` — الملفُّ بما يكفي للترويسة والإعدادات */
 export type Me = {
   id: string;
@@ -56,10 +59,20 @@ export function AppStateProvider({ children, fontsReady }: { children: React.Rea
     queryKey: qk.tag("user:me:profile"),
     queryFn: async () => (await api<Me>("/api/v1/me")).data,
     enabled: on,
+    /* 🆕 T634 — «من أنا» تعود الآن من ملفّ الكاش؛ و`staleTime` العامّ (دقيقة) كان سيجعل إعادةَ تحميلٍ قريبةً (تحديثٌ وصل) تكتفي
+       بالمحفوظ طوالَ التشغيلة: لا نبضَ حضور (`touch_presence`) ولا `requalify` ولا تصحيحَ خطّةٍ أو ثيم. صفرٌ = تُجلب مرّةً في
+       كلِّ تشغيلةٍ حين يصل الرمز، كما كانت قبل الحفظ */
+    staleTime: 0,
   });
+  /* 🆕 T634 — **التصحيحان الآتيان من «من أنا» الحيّة وحدَها لا من الملفّ** (مراجعةُ T634): المحفوظُ قد يكون أقدمَ من اختيارٍ على
+     الجهاز (غيّر الخطَّ ثمّ أغلق التطبيقَ قبل أن يُكتب الملفّ)، فيعيده قديماً حتّى يصل الجديد — أو يبقيه بلا شبكة. الجهازُ مصدرُهما
+     الأوّل أصلاً (D-1105 · D-1125)، و«من أنا» تصحّحهما حين تُجلب. ⚖️ **بالطابع لا بـ`isFetchedAfterMount`**: الملفُّ يعيد عدّادَ
+     التحديث معه، فإن أُعيد بعد أن رُكّب المراقبُ صار «جُلب بعد التركيب» وهو قديم؛ وجلبٌ فشل يرفعه أيضاً. والطابعُ يبقى طابعَ
+     الملفّ القديم حتّى ينجح جلبٌ في هذه التشغيلة */
+  const live = me.dataUpdatedAt > BOOT_AT;
   /* D-1105 — «من أنا» يصحّح حجمَ الخطّ المحفوظ على الجهاز إن غيّره صاحبُه من الويب أو من جهازٍ آخر */
-  const fu = me.data?.font_ui;
-  const fc = me.data?.font_content;
+  const fu = live ? me.data?.font_ui : undefined;
+  const fc = live ? me.data?.font_content : undefined;
   useEffect(() => {
     if (fu && fc) fontPrefs.set(fu, fc);
   }, [fu, fc]);
@@ -67,9 +80,10 @@ export function AppStateProvider({ children, fontsReady }: { children: React.Rea
      بعد الحفظ). الاعتمادُ على القيمة لا على الكائن: لمسةٌ جديدةٌ لا يعيدها «من أنا» القديمُ إلى ما كان */
   const localTheme = useSyncExternalStore(themePref.subscribe, themePref.get, themePref.get);
   const meTheme = me.data?.theme;
+  const liveTheme = live ? meTheme : undefined;
   useEffect(() => {
-    if (meTheme) themePref.set(meTheme);
-  }, [meTheme]);
+    if (liveTheme) themePref.set(liveTheme);
+  }, [liveTheme]);
   const themeId = localTheme ?? meTheme ?? null;
   const value = useMemo<AppState>(
     () => ({

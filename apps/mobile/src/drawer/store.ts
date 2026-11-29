@@ -1,6 +1,7 @@
 import { makeMutable, withTiming, Easing } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { NativeRoot } from "../shell";
+import { drawerHostHasMe, probeOpen, probeRefused } from "./probe";
 
 /**
  * ====== 🆕 D-1505 · D-1506 — حالةُ القائمة الجانبيّة: مخزنٌ خارج React وقيمةُ حركةٍ واحدة ======
@@ -46,9 +47,18 @@ export const drawerStore = {
   get: () => from,
   /** الزرُّ: تُضبط الحالةُ ثمّ تنزلق — اللوحُ مركَّبٌ مسبقاً فلا ينتظر شيئاً (D-1506) */
   open(root: NativeRoot) {
+    /* 🆕 T634 — **بلا «من أنا» لا تتحرّك** (مراجعةُ T634): `DrawerHost` لا يرسم شيئاً بدونها، فكانت الضغطةُ تجعل القائمةَ «مفتوحة»
+       بلا لوح — السحبةُ ميتةٌ (`drawerP` > 0) والجولةُ تحسبها مفتوحة، ثمّ تنفتح وحدَها بعد ثوانٍ حين تصل «من أنا». الآن تبقى الحالُ
+       كما هي وتُكتب الضغطةُ (`drawer.miss` بـ`me=0`). و«من أنا» تُحفظ مع الكاش منذ T634، فلا يبلغ هذا إلّا إقلاعٌ بلا ملفّ */
+    if (!drawerHostHasMe()) {
+      probeRefused(root, drawerP.value);
+      return;
+    }
     from = root;
     notify();
     drawerP.value = withTiming(1, { duration: DRAWER_MS, easing: Easing.out(Easing.cubic) });
+    /* 🩺 T634 — ضغطةٌ لا تُظهر القائمةَ تُكتب بحالها (`drawer.miss`) — لا شيءَ حين تنجح */
+    probeOpen(root, () => from !== null, () => drawerP.value);
   },
   /** الإصبعُ بدأ يسحب في الرئيسيّة: اللوحُ يأخذ اللمسَ ويُعلن نفسَه، والإصبعُ يحرّك `drawerP` */
   beginDrag(root: NativeRoot) {
