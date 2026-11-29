@@ -1,4 +1,4 @@
-[deploy] Release R365 - T645 profile ratings tab: the chart comes with the posters (counted from the profile rows when they hold every rating, the server confirms in the background, reserved space with retry otherwise); picking a bar keeps the same posters with their stars; grades filter instantly from the rows when that grade is whole (checked grade by grade), else local works show at once and a press-in prefetches; one card object per row; one-tap server show-more; grade pages no longer recompute the histogram
+[deploy] Release R368 - T649 watch dates: the app asks «متى شاهدتها؟» (now / as they aired) after marking a whole season or the whole show, and moves only the episodes just marked (POST /api/v1/track/season-dates, the web's backdateSeasonWatches with exact episodes, paged); the stats card also appears for bulk marks (6+ episodes of one show stamped in the same minute, Loopz's own marks only, no noon/midnight stamps) and its button moves them to air dates or to noon of their own day; web card speaks for bulk marks too
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
