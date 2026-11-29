@@ -207,12 +207,14 @@ export const getIdentities = cache(
     if (want.length === 0) return new Map();
     try {
       const supabase = await createClient();
-      const { data } = await supabase
-        .from("public_profiles")
-        .select("id, plan, founder, verified_at, gold")
-        .in("id", want);
+      /* 🆕 T633 — على دفعاتٍ من ١٥٠: قائمةُ متابِعين بلا حدِّ ٢٠٠ قد تبلغ ألفين، وعنوانُ `in` بها يتجاوز طولَ الطلب فيفشل بصمت
+         وتسقط الشاراتُ كلُّها (مراجعةُ أندرويد) */
+      const chunks: string[][] = [];
+      for (let i = 0; i < want.length; i += 150) chunks.push(want.slice(i, i + 150));
+      const res = await Promise.all(chunks.map((c) => supabase.from("public_profiles").select("id, plan, founder, verified_at, gold").in("id", c)));
+      const data = res.flatMap((r) => r.data ?? []);
       return new Map(
-        (data ?? []).map((r) => [
+        data.map((r) => [
           String(r.id),
           {
             plan: r.plan ?? null,
@@ -3071,11 +3073,13 @@ export async function getIncomingFollowRequests(): Promise<PersonLite[]> {
       .select("requester_id, created_at")
       .eq("target_id", user.id)
       .order("created_at", { ascending: false })
-      .limit(50);
+      /* 🆕 T633 — كان ٥٠ ويسقط ما بعده بصمت: ٢٠٠ (حدُّ طول عنوان `in` بالمعرّفات — ٥٠٠ تتجاوزه) */
+      .limit(200);
     if (!rows?.length) return [];
+    /* 🆕 T633 — والنبذةُ مع الشخص (س٨٣ «أ»: صفحةُ المتابعين مثل X) — العرضُ نفسُه يُخفيها لمن أخفى اسمه */
     const { data: people } = await supabase
       .from("public_profiles")
-      .select(PERSON_COLS)
+      .select(`${PERSON_COLS}, bio`)
       .in(
         "id",
         rows.map((r) => r.requester_id),

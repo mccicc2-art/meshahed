@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/site";
+import { namedRobotsGroups } from "@/core/crawlers";
 
 /**
  * robots.txt ديناميكي بحسب المضيف.
@@ -9,23 +10,7 @@ import { SITE_URL } from "@/lib/site";
  * كسر القديم: الفهرسة تُسمح على loopztv.com وحده، وأي مضيفٍ آخر
  * (نطاق النشرة، معاينات Vercel) يُحجب كاملاً.
  */
-/** أسماءُ الزواحف كما تُعلن عن نفسها — القائمةُ نفسُها في `proxy.ts` (D-914). */
-const AI_BOTS = [
-  "GPTBot", "ChatGPT-User", "OAI-SearchBot", "ClaudeBot", "Claude-Web", "anthropic-ai",
-  "CCBot", "Bytespider", "Amazonbot", "PerplexityBot", "Perplexity-User", "meta-externalagent",
-  "FacebookBot", "Applebot-Extended", "cohere-ai", "Diffbot", "ImagesiftBot", "omgili",
-  "Timpibot", "YouBot", "AhrefsBot", "SemrushBot", "MJ12bot", "DotBot", "DataForSeoBot",
-  "PetalBot", "Scrapy",
-  // 🔴 🆕 D-931 (لوحة Vercel ٧ سبتمبر): **`meta-webindexer` ١٥١ ألفَ طلبٍ في يوم**
-  // بوسم Chrome كامل — لم يكن في القائمة فمرّ من الأبواب الثلاثة. **والاسمُ
-  // يُقرأ من لوحة Traffic لا من ذاكرة أحد.**
-  "meta-webindexer", "meta-externalfetcher",
-  // 🔴 🆕 A-58 (لوحة Vercel ١٦ نوفمبر): **`SERankingBacklinksBot` ستّةُ آلافِ طلبٍ في
-  // يوم** من عنوانٍ واحدٍ في Hetzner — كلُّها رسمٌ خادميٌّ لصفحاتِ أعمالٍ بلا زائر،
-  // وشكلُه الزمنيُّ هو حِملُ title_pulse نفسُه. زاحفُ روابطَ لعملاء SE Ranking لا
-  // يُدخل Loopz في بحثٍ — **فلحق بأخواته (AhrefsBot وSemrushBot) في القائمة.**
-  "SERankingBacklinksBot",
-];
+/** 🆕 T632 — أسماءُ الزواحف وأحكامُها في `core/crawlers.ts`: القائمةُ نفسُها يقرؤها الوسيط، فلا نسختان تُحفظان باليد. */
 
 export function GET(request: Request) {
   const host = (request.headers.get("host") ?? "").toLowerCase();
@@ -59,10 +44,11 @@ export function GET(request: Request) {
         "Disallow: /_next/image",
         `Sitemap: ${SITE_URL}/sitemap.xml`,
         "",
-        // 🔴 🆕 D-914: زواحفُ الذكاء الاصطناعيّ والكشّاطات — ممنوعةٌ كلّيّاً.
+        // 🔴 🆕 D-914: زواحفُ التدريب والكشّاطات — ممنوعةٌ كلّيّاً.
         // **المهذَّبُ منها يقرأ هذا ويرحل، والباقي يوقفه الوسيط (`proxy.ts`)
         // وجدارُ Vercel** — ثلاثةُ أبوابٍ لسؤالٍ واحد لأنّ أحدَها لا يكفي.
-        ...AI_BOTS.flatMap((ua) => [`User-agent: ${ua}`, "Disallow: /", ""]),
+        // 🆕 T632: وزواحفُ البحث والإجابة تقرأ صفحاتِ التعريف الثلاث وحدَها (قرارُ أحمد ٢٩ نوفمبر).
+        ...namedRobotsGroups(),
       ].join("\n")
     : ["User-agent: *", "Disallow: /", ""].join("\n");
 

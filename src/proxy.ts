@@ -6,6 +6,7 @@ import {
   ownerHash,
   sessionCookieParts,
 } from "@/lib/sessionCookie";
+import { crawlerVerdict } from "@/core/crawlers";
 
 /**
  * ترويسةُ «مالك الردّ» — تسميةُ تقسيمٍ لكاش الصفحات في الـsw (D-514).
@@ -97,8 +98,8 @@ function needsRefresh(cookieValue: string | undefined): boolean {
    نفسها (نسخةُ `robots.txt`)؛ **والمقنَّعُ يوقفه جدارُ Vercel** (حدُّ المعدّل — من اللوحة).
    🆕 A-58: `SERankingBacklinksBot` — ستّةُ آلافِ رسمٍ لصفحاتِ الأعمال في يوم؛ قاعدةُ الجدار
    «Deny SERankingBacklinksBot (A-58)» تردّه أوّلاً، وهذا السطرُ يبقى إن أُزيلت. */
-const BLOCKED_UA =
-  /GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|CCBot|Bytespider|Amazonbot|PerplexityBot|Perplexity-User|meta-externalagent|FacebookBot|Applebot-Extended|cohere-ai|Diffbot|ImagesiftBot|omgili|Timpibot|YouBot|AhrefsBot|SemrushBot|MJ12bot|DotBot|DataForSeoBot|PetalBot|Scrapy|meta-webindexer|meta-externalfetcher|SERankingBacklinksBot/i;
+/* 🆕 T632 — القائمةُ وحكمُها في `core/crawlers.ts` (يقرؤها `robots.txt` أيضاً): زواحفُ التدريب ممنوعةٌ من كلّ شيء،
+   وزواحفُ البحث والإجابة تمرّ إلى صفحات التعريف الثلاث وحدَها وتُردّ عن غيرها — قرارُ أحمد ٢٩ نوفمبر. */
 
 /**
  * ====== 🆕 D-1341 — بوّابةُ الترحيب على الويب (Phase 11-U · U0) ======
@@ -291,7 +292,7 @@ function guestOpen(pathname: string): boolean {
  * بلا بطاقة. القاعدةُ أدناه تبقى: لا ضررَ منها، وتنفع من يجتاز الجدارَ من برامج المعاينة الموثّقة. **المتصفّحاتُ الحديثةُ ترسل `Sec-Fetch-Mode` مع كلِّ طلب** (تنقّلٌ، أو جلبُ Next لصفحةٍ
  * داخل الموقع)، وبرامجُ المعاينة لا ترسلها — فيُحوَّل الطلبُ الذي يحملها، ويمرّ ما لا يحملها. **إلّا محرّكاتُ البحث**
  * (`SEARCH_UA`) فتُحوَّل كما قُبل في الخطّة. ⚠️ الثمنُ يُقال: متصفّحٌ قديمٌ جدّاً بلا هذه العلامة (Safari قبل 16.4) يرى
- * الصفحاتِ بلا حساب — ثغرةٌ صغيرةٌ قُبلت مقابل معاينةٍ تعمل. و`BLOCKED_UA` (كاشطاتُ الذكاء الاصطناعيّ) يسبق هذا كلَّه.
+ * الصفحاتِ بلا حساب — ثغرةٌ صغيرةٌ قُبلت مقابل معاينةٍ تعمل. و`crawlerVerdict` (كاشطاتُ الذكاء الاصطناعيّ) يسبق هذا كلَّه.
  */
 const SEARCH_UA =
   /Googlebot|Google-InspectionTool|AdsBot-Google|Mediapartners-Google|Storebot-Google|bingbot|BingPreview|DuckDuckBot|YandexBot|Baiduspider|Applebot|Slurp|Sogou|SeznamBot|Exabot|Qwantify|Yeti/i;
@@ -321,7 +322,7 @@ function guestGate(request: NextRequest): NextResponse | null {
 }
 
 export async function proxy(request: NextRequest) {
-  if (BLOCKED_UA.test(request.headers.get("user-agent") ?? "")) {
+  if (crawlerVerdict(request.headers.get("user-agent") ?? "", request.nextUrl.pathname) === "block") {
     return new NextResponse(null, { status: 403, headers: { "cache-control": "no-store" } });
   }
   const guest = guestGate(request);

@@ -4911,13 +4911,67 @@ export async function peopleFollowsOf(
     (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
   if (!allow(`${user?.id ?? ip}:follows`, 30, 10_000)) return [];
 
-  const { data, error } = await supabase.rpc("follow_people", {
+  /* 🆕 T633 — الصفحاتُ (هجرة ٢٨٠) لا الدالّةُ القديمة التي تقف عند ٢٠٠ بصمت: ورقةُ الويب والإشاراتُ وأعضاءُ القائمة يرون الكلَّ
+     (خمسُ صفحاتٍ من ٥٠٠ حدٌّ أعلى يحمي الطلب). والقديمةُ احتياطٌ إن غابت الجديدة */
+  const all: PersonLite[] = [];
+  let before: string | null = null;
+  let beforeId: string | null = null;
+  for (let page = 0; page < 5; page++) {
+    const r = await supabase.rpc("follow_people_page", { target: targetId, dir, before, before_id: beforeId, lim: 500 });
+    if (r.error) {
+      if (page > 0) break;
+      const { data, error } = await supabase.rpc("follow_people", { target: targetId, dir });
+      if (error) return [];
+      /* 🆕 **وحالةُ الحساب تُلحق** (D-773ب) — الدالّةُ لا تعيدها */
+      return withIdentities((data ?? []) as PersonLite[]);
+    }
+    const rows = (r.data ?? []) as (PersonLite & { followed_at: string })[];
+    for (const p of rows) all.push({ id: p.id, nickname: p.nickname, username: p.username, avatar_url: p.avatar_url, hide_name: p.hide_name });
+    if (rows.length < 500) break;
+    before = rows[rows.length - 1].followed_at;
+    beforeId = rows[rows.length - 1].id;
+  }
+  return withIdentities(all);
+}
+
+/**
+ * 🆕 T633 — **قائمةُ المتابِعين بالصفحات** (هجرة ٢٨٠ · أحمد ٢٩ نوفمبر: «اصلحها»). `follow_people` تقف عند ٢٠٠ بصمت؛
+ * `follow_people_page` تمشي بمؤشّر (وقتُ المتابعة، معرّفُ الشخص) بالقواعد الأربع نفسِها. وإن غابت الدالّةُ (قاعدةٌ قبل الهجرة)
+ * رجعنا إلى القديمة صفحةً واحدة — فلا يسبق الكودُ الهجرةَ بقائمةٍ فارغة.
+ */
+export async function peopleFollowsPage(
+  targetId: string,
+  dir: "followers" | "following",
+  cursor: { before: string; before_id: string } | null,
+  lim = 100,
+): Promise<{ people: (PersonLite & { followed_at?: string })[]; next: { before: string; before_id: string } | null }> {
+  if (!/^[0-9a-f-]{36}$/i.test(targetId)) return { people: [], next: null };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
+  /* حدُّ المعدّل خطأٌ لا صفحةٌ فارغة: صفحةٌ فارغةٌ بلا مؤشّرٍ تُقرأ «انتهت القائمة» (مراجعةُ الآيفون) — `handle` يحوّلها إلى `rate_limited` */
+  if (!allow(`${user?.id ?? ip}:follows`, 30, 10_000)) throw new Error("طلبات كثيرة");
+  /* صفٌّ زائدٌ يقول إن بقي بعد الصفحة شيء — بلا عدٍّ ثانٍ */
+  const { data, error } = await supabase.rpc("follow_people_page", {
     target: targetId,
     dir,
+    before: cursor?.before ?? null,
+    before_id: cursor?.before_id ?? null,
+    lim: lim + 1,
   });
-  if (error) return [];
-  /* 🆕 **وحالةُ الحساب تُلحق** (D-773ب) — الدالّةُ لا تعيدها */
-  return withIdentities((data ?? []) as PersonLite[]);
+  if (error) {
+    if (cursor) return { people: [], next: null };
+    return { people: await peopleFollowsOf(targetId, dir), next: null };
+  }
+  const rows = (data ?? []) as (PersonLite & { followed_at: string })[];
+  const page = rows.slice(0, lim);
+  const last = page[page.length - 1];
+  return {
+    people: await withIdentities(page),
+    next: rows.length > lim && last ? { before: last.followed_at, before_id: last.id } : null,
+  };
 }
 
 export async function myFollowersList(): Promise<PersonLite[]> {

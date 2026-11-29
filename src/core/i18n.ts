@@ -1271,6 +1271,10 @@ const ar = {
   /** T603 — زرُّ المتابعة تحت بطاقة العضو */
   followPill: "تابِع",
   followingPill: "تتابعه",
+  /* 🆕 T633 (س٨٣) — لمن يتابعك ولا تتابعه، كزرّ X («Follow back») */
+  followBackPill: "ردّ المتابعة",
+  /* 🆕 T633 — زرٌّ قصيرٌ في الصفّ («طلبتَ المتابعة» تنكسر سطرين بالخطّ الكبير — مراجعةُ أندرويد) */
+  followRequestedPill: "طلبتَ",
   /* **والصعودُ فرقٌ لا رصيد**: نافذةُ الأسبوع ناقصَ التي قبلها —
    **فمن ثبت رقمُه ليس صاعداً وإن كان الأوّل.** */
   /* ⚠️ **ولا علامةَ `+` في العربية**: الفحصُ الحيّ أظهر «+٣» تُرسم
@@ -4987,6 +4991,8 @@ const en: Dict = {
   peopleFaceReviews: (n: number) => (n === 1 ? "1 review" : `${num(n, "en")} reviews`),
   followPill: "Follow",
   followingPill: "Following",
+  followBackPill: "Follow back",
+  followRequestedPill: "Requested",
   peopleBoardDelta: (n: number) => `+${num(n, "en")} vs last week`,
   // The two numbers being subtracted — the breakdown below a delta summed to
   // the total, not to the delta (D-275)
