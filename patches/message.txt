@@ -1,4 +1,4 @@
-[deploy] Release R362 - T642 calendar: upcoming episodes of followed shows come back (a past stored next-episode date is re-read every 6 h until it moves, in Home and in the calendar itself; weekly plans for 40 shows); month strip replaces the small arrows (every allowed month, one tap) and a horizontal swipe on the grid changes month, app and web
+[deploy] Release R363 - T643 calendar: faster open and month switch (server reads in parallel, one Loopz read ranked after the free days are known, device cache, neighbouring months prefetched, calendar.open mark); one dot per work instead of +N; suggestions in full colour with a gray frame and a small tag; cinema and coming-up-for-you switches under the grid (shared with Your week); the list shows only the tapped day
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
