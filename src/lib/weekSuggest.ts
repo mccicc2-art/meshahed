@@ -1,5 +1,8 @@
-import { getCinema } from "@/lib/cinemaTitles";
-import { upcomingByFilter } from "@/lib/tmdb";
+import { readLoopzCalendar } from "@/lib/loopzCalendar";
+import { getLocale, getTitleMode } from "@/lib/locale";
+import { getContentPrefs } from "@/lib/data";
+import { EMPTY_CONTENT_PREFS } from "@/core/contentPrefs";
+import { itemsForMember } from "@/core/loopzCalendar";
 import type { HomeWeekSuggest } from "@/core/contracts/home";
 import { sanitizeWeekSuggest, type WeekSuggestPrefs } from "@/core/weekSuggest";
 import { BROWSE_GENRES } from "@/core/browse";
@@ -25,13 +28,11 @@ function genresFor(ids: number[], kind: "movie" | "tv"): number[] {
  * - **لذوقك**: أفلامٌ ومسلسلاتٌ جديدةٌ تبدأ في الأيّام نفسِها من أنواعك المفضّلة (`favorite_genres`)، بالشعبيّة — وبلا أنواعٍ مختارة
  *   فالأشهرُ القادم. ما في مكتبتك أصلاً لا يُقترح.
  * - **سقفُ ستّة** في الأسبوعين، واحدٌ لكلِّ عمل: الشريطُ نافذةٌ لا قائمة.
- * - **ميزانيّةُ وقت** (`BUDGET_MS`) **ويبدأ مع بناء الرئيسيّة لا بعده** (المستدعي): الرئيسيّةُ لا تنتظر TMDB؛ ما لم يصل في وقته
- *   لا يُرسم، والأسبوعُ يقول «فارغ» كما كان.
+ * - ~~ميزانيّةُ وقتٍ على TMDB والصالات في الطلب~~ ⇒ 🆕 T639 **تقويمُ لوبز**: يُبنى مرّةً في اليوم للجميع ويُقرأ هنا بقراءةٍ واحدة
+ *   (`lib/loopzCalendar.ts`). السينما من قائمة الصالات نفسِها (`cinema_titles`)، و«لذوقك» من أنواعك؛ والسقفُ في اليوم وفي المجموع.
  */
 export const WEEK_SUGGEST_MAX = 6;
 const MAX = WEEK_SUGGEST_MAX;
-const PER_SOURCE = 4;
-const BUDGET_MS = 900;
 
 export async function weekSuggestions(o: {
   dates: string[];
@@ -41,59 +42,37 @@ export async function weekSuggestions(o: {
   known: ReadonlySet<string>;
   /** 🆕 T625 — سقفٌ أعلى حين يُصفّى الناتجُ بعدها (أيّامُ الحلقات في الرئيسيّة تُسقط، ثمّ يُقصّ إلى `MAX`) */
   cap?: number;
+  /** 🆕 T639 — كم عملاً في اليوم الواحد على الأكثر (الرئيسيّةُ اثنان، والتقويمُ أكثر) */
+  perDay?: number;
 }): Promise<{ items: HomeWeekSuggest[]; prefs: WeekSuggestPrefs }> {
   const prefs = sanitizeWeekSuggest(o.prefs);
-  /* T625 — المصدرُ يُقصّ بنسبة السقف: سقفٌ أعلى (أيّامُ الحلقات تُسقط بعده) لا ينفع إن قُصّ كلُّ مصدرٍ إلى أربعة قبله (مراجعة) */
-  const per = Math.ceil((PER_SOURCE * (o.cap ?? MAX)) / MAX);
   if (!o.dates.length || (!prefs.cinema && !prefs.taste)) return { items: [], prefs };
-  const inside = new Set(o.dates);
-  const first = o.dates[0];
-  const last = o.dates[o.dates.length - 1];
-
-  const cinema = async (): Promise<HomeWeekSuggest[]> => {
-    if (!prefs.cinema) return [];
-    const c = await getCinema();
-    return c.soon
-      .filter((x) => x.sa_date && inside.has(x.sa_date) && !o.known.has(`movie-${x.id}`))
-      .slice(0, per)
-      .map((x) => ({ date: x.sa_date as string, kind: "movie" as const, id: x.id, title: x.title, poster_path: x.poster_path, tag: "cinema" as const }));
-  };
-  const taste = async (): Promise<HomeWeekSuggest[]> => {
-    if (!prefs.taste) return [];
-    const favs = o.favGenres.slice(0, 4);
-    const [movies, shows] = await Promise.all([
-      upcomingByFilter("movie", { genreIds: genresFor(favs, "movie"), from: first, to: last }),
-      upcomingByFilter("tv", { genreIds: genresFor(favs, "tv"), from: first, to: last }),
-    ]);
-    const all = [
-      ...movies.map((r) => ({ r, date: r.release_date ?? "", kind: "movie" as const })),
-      ...shows.map((r) => ({ r, date: r.first_air_date ?? "", kind: "tv" as const })),
-    ]
-      .filter((x) => inside.has(x.date) && !o.known.has(`${x.kind}-${x.r.id}`))
-      .sort((a, b) => (b.r.popularity ?? 0) - (a.r.popularity ?? 0));
-    return all.slice(0, per).map((x) => ({
-      date: x.date,
-      kind: x.kind,
-      id: x.r.id,
-      title: x.r.title ?? x.r.name ?? "",
-      poster_path: x.r.poster_path ?? null,
-      tag: x.kind === "tv" ? ("starts" as const) : ("release" as const),
-    }));
-  };
-
-  const timeout = new Promise<null>((res) => setTimeout(() => res(null), BUDGET_MS));
-  const settle = <T,>(p: Promise<T[]>) => Promise.race([p.catch(() => [] as T[]), timeout.then(() => [] as T[])]);
-  const [a, b] = await Promise.all([settle(cinema()), settle(taste())]);
-  /* السينما أوّلاً في اليوم نفسِه (الأوضحُ سبباً)، ثمّ بالتاريخ؛ وعملٌ في المصدرين مرّةً واحدة */
-  const seen = new Set<string>();
-  const items = [...a, ...b]
-    .filter((x) => {
-      const k = `${x.kind}-${x.id}`;
-      if (seen.has(k) || !x.title) return false;
-      seen.add(k);
-      return true;
-    })
-    .sort((x, y) => x.date.localeCompare(y.date))
-    .slice(0, o.cap ?? MAX);
+  /* 🆕 T639 — **من تقويم لوبز المحفوظ لا من TMDB في الطلب** (أحمد ٢٩ نوفمبر: «تحسب مسبقا … و كل المستخدمين يسحب منه حسب
+     اهتمامه»): قراءةٌ واحدةٌ للأيّام المطلوبة ثمّ التصفيةُ بذوقه ومكتبته (`core/loopzCalendar.ts`). كانت ميزانيّةُ ٠٫٩ ثانية
+     على TMDB والصالات تُفرغ الأسبوعَ بصمت حين يبطؤ أحدهما */
+  const sorted = [...o.dates].sort();
+  const [read, locale, mode, content] = await Promise.all([
+    readLoopzCalendar(sorted[0], sorted[sorted.length - 1]),
+    getLocale().catch(() => "ar" as const),
+    getTitleMode().catch(() => "loopz"),
+    getContentPrefs().catch(() => EMPTY_CONTENT_PREFS),
+  ]);
+  if (!read) return { items: [], prefs };
+  const favs = o.favGenres.slice(0, 4);
+  const items = itemsForMember(read.rows, {
+    latest: read.latest,
+    seen: read.seen,
+    dates: new Set(o.dates),
+    filter: {
+      prefs,
+      genres: { movie: new Set(favs.length ? genresFor(favs, "movie") : []), tv: new Set(favs.length ? genresFor(favs, "tv") : []) },
+      known: o.known,
+      excludedLangs: content.excludedLanguages,
+    },
+    perDay: o.perDay ?? 2,
+    cap: o.cap ?? MAX,
+    locale,
+    mode,
+  });
   return { items, prefs };
 }

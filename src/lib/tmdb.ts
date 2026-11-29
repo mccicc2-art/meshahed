@@ -2820,6 +2820,43 @@ export async function upcomingByFilter(
   }
 }
 
+/**
+ * 🆕 T639 — **صفحةُ `/discover` لتقويم لوبز** (`lib/loopzCalendar.ts`): أعمالٌ تبدأ بين يومين، بالشعبيّة، بلغةٍ مطلوبةٍ صراحةً.
+ * بخلاف `upcomingByFilter`: **لا يُقصّ المدى باليوم** (الشهرُ السابقُ يُبنى أيضاً — «يرى شهره السابق»)، **ولا يُمسّ الاسم**
+ * (لغةٌ صريحة ⇒ ردُّ TMDB كما هو — التقويمُ يحفظ الاسمين والأصلَ ويختار عند القراءة بوضع القارئ). يرمي إن تعثّر النداء
+ * ليعرف البنّاءُ أنّ شهراً لم يكتمل.
+ */
+export async function discoverForCalendar(
+  mediaType: MediaType,
+  o: { from: string; to: string; page: number; language: "ar-SA" | "en-US"; genreIds?: number[] },
+): Promise<SearchResult[]> {
+  const k = dateKeys(mediaType);
+  const params: Record<string, string> = {
+    include_adult: "false",
+    sort_by: "popularity.desc",
+    page: String(o.page),
+    language: o.language,
+    [k.gte]: o.from,
+    [k.lte]: o.to,
+  };
+  if (o.genreIds?.length) params.with_genres = o.genreIds.join("|");
+  if (mediaType === "tv") params.include_null_first_air_dates = "false";
+  const data = await tmdb<{ results?: SearchResult[] }>(`/discover/${mediaType}`, params);
+  return (data.results ?? []).map((r) => ({ ...r, media_type: mediaType }));
+}
+
+/** 🆕 T639 — **فيلمٌ واحدٌ بلغةٍ صريحة** لصفوف السينما في تقويم لوبز (الاسمُ والملصقُ باللغتين) — `null` إن تعثّر */
+export async function movieForCalendar(
+  id: number,
+  language: "ar-SA" | "en-US",
+): Promise<{ title?: string; original_title?: string; poster_path: string | null; genres?: { id: number }[]; original_language?: string; popularity?: number } | null> {
+  try {
+    return await tmdb(`/movie/${id}`, { language });
+  } catch {
+    return null;
+  }
+}
+
 // ============================================================
 //  المطابقة الخارجية — للاستيراد من TV Time و Trakt
 // ============================================================

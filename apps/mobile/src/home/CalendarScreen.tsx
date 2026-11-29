@@ -167,7 +167,8 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       <View style={{ width: 36, height: 40 }} />
     );
 
-  /* 🆕 T623 (أحمد «أ») — شهرٌ بلا شيءٍ من مكتبتك: ما يقترب في أيّامه كـ«أسبوعك»، باهتاً بخطٍّ متقطّع (كالمتوقَّع) — أوّلُه في الخانة */
+  /* 🆕 T623 (أحمد «أ») — ما يقترب في أيّامه كـ«أسبوعك»، باهتاً بخطٍّ متقطّع (كالمتوقَّع) — أوّلُه في الخانة. 🆕 T639 — من تقويم لوبز في
+     كلِّ يومٍ بلا شيءٍ من مكتبتك، والشهرُ السابقُ معه */
   const sugByDay = new Map<string, NonNullable<CalendarPayload["suggest"]>>();
   for (const x of d?.suggest ?? []) sugByDay.set(x.date, [...(sugByDay.get(x.date) ?? []), x]);
 
@@ -249,37 +250,34 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       </>) : null}
 
       <View onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)} style={{ marginTop: 16 }}>
-        {d.groups.length === 0 && d.suggest?.length ? (
-          /* 🆕 T623 — ما يقترب بأيّامه، صفوفُ القائمة نفسُها باهتةً متقطّعة، ووسمُه («في السينما · يُعرض · يبدأ») مكانَ «حلقة» */
-          <>
-            <Text size={12} muted style={{ marginBottom: 12 }}>{t.calSuggestLine}</Text>
-            {[...sugByDay.entries()].map(([date, items]) => (
-              <View key={date} onLayout={(e) => groupTop.current.set(date, e.nativeEvent.layout.y)} style={{ marginBottom: 20 }}>
-                <Text size={12} weight="600" muted style={{ marginBottom: 8 }}>{items[0].label}</Text>
-                <View style={{ gap: 8 }}>
-                  {items.map((e) => (
-                    <CalRow key={`${e.kind}-${e.id}`} media={e.kind} title={e.title} poster={e.poster_path} faded sub={t.weekSuggestTag[e.tag]} subAccent onPress={() => openTitle(e.kind, e.id)} />
-                  ))}
-                </View>
-              </View>
-            ))}
-          </>
-        ) : d.groups.length === 0 ? (
+        {/* 🆕 T639 — **أيّامُ المكتبة وأيّامُ تقويم لوبز في قائمةٍ واحدةٍ بترتيب الأيّام**: كان «ما يقترب» يظهر حين يخلو الشهرُ من
+            مكتبتك وحدَه (T623)، والآن في كلِّ يومٍ بلا شيءٍ منها (كـ«أسبوعك» منذ T625) — صفوفُه باهتةٌ ووسمُه مكانَ «حلقة» */}
+        {d.groups.length === 0 && !sugByDay.size ? (
           <Text size={14} muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.calEmpty}</Text>
         ) : (
-          d.groups.map((g) => (
-            <View key={g.date} onLayout={(e) => groupTop.current.set(g.date, e.nativeEvent.layout.y)} style={{ marginBottom: 20 }}>
-              <Text size={12} weight="600" muted style={{ marginBottom: 8 }}>
-                {g.is_today ? `${locale === "en" ? "Today" : "اليوم"} · ` : ""}
-                {g.label}
-              </Text>
-              <View style={{ gap: 8 }}>
-                {g.items.map((e) => (
-                  <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} faded={!!e.expected} sub={e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease} onPress={() => openTitle(e.media, e.tmdb_id)} />
-                ))}
-              </View>
-            </View>
-          ))
+          <>
+            {d.groups.length === 0 ? <Text size={12} muted style={{ marginBottom: 12 }}>{t.calSuggestLine}</Text> : null}
+            {[...new Set([...d.groups.map((g) => g.date), ...sugByDay.keys()])].sort().map((date) => {
+              const g = d.groups.find((x) => x.date === date);
+              const sug = sugByDay.get(date) ?? [];
+              return (
+                <View key={date} onLayout={(e) => groupTop.current.set(date, e.nativeEvent.layout.y)} style={{ marginBottom: 20 }}>
+                  <Text size={12} weight="600" muted style={{ marginBottom: 8 }}>
+                    {(g?.is_today ?? d.cells.find((c) => c.date === date)?.is_today) ? `${locale === "en" ? "Today" : "اليوم"} · ` : ""}
+                    {g?.label ?? sug[0]?.label}
+                  </Text>
+                  <View style={{ gap: 8 }}>
+                    {(g?.items ?? []).map((e) => (
+                      <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} faded={!!e.expected} sub={e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease} onPress={() => openTitle(e.media, e.tmdb_id)} />
+                    ))}
+                    {sug.map((e) => (
+                      <CalRow key={`${e.kind}-${e.id}`} media={e.kind} title={e.title} poster={e.poster_path} faded sub={t.weekSuggestTag[e.tag]} subAccent onPress={() => openTitle(e.kind, e.id)} />
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
+          </>
         )}
       </View>
     </>

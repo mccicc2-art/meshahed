@@ -27,6 +27,7 @@ import { toLibraryListCard } from "@/lib/listCard";
 import { cacheShowStats, cacheMovieStats, cacheFollowMeta } from "@/lib/actions";
 import { buildHomeHeader, buildHomeBody, freshenFollows } from "@/lib/homeCore";
 import { WEEK_SUGGEST_MAX, weekSuggestions } from "@/lib/weekSuggest";
+import { refreshLoopzCalendar } from "@/lib/loopzCalendar";
 import { handle, requireUser, limited } from "@/lib/v1";
 import { routeName } from "@/lib/reqTrace";
 import { ok } from "@/core/contracts/result";
@@ -138,6 +139,8 @@ export async function GET(req: NextRequest) {
         body.movieDatesToCache.length ? quiet(cacheMovieStats(body.movieDatesToCache)) : null,
         body.metaToCache.length ? quiet(cacheFollowMeta(body.metaToCache)) : null,
         quiet((async () => { if (await getNewsGenStale(10)) await refreshLoopzNews(); })()),
+        /* 🆕 T639 — تقويمُ لوبز يُبنى مرّةً في اليوم بعد ردٍّ ما (أوّلُ طلبٍ يحجزه، والباقي يمرّ) — منه «أسبوعك» */
+        quiet(refreshLoopzCalendar()),
       ]);
     });
 
