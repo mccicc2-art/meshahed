@@ -941,6 +941,9 @@ const ar = {
   /* 🆕 T625 — ورقةُ المتابعة لملفِّ شخصٍ آخر (ليست «يتابعونني» إلّا لصاحبها)، وبحثُها، ورقاقةُ «يتابعك» */
   followsTabTheirFollowers: "المتابِعون",
   followsTabTheirFollowing: "يتابعهم",
+  /* 🆕 T631 — التبويبُ الثالث في صفحة المتابعين لملفّي (حسابٌ خاصٌّ أو طلباتٌ معلّقة)، ونقطةُ الطلبات على الرقم للقارئ */
+  followsTabRequests: "الطلبات",
+  followsPendingAria: "طلبات متابعة تنتظرك",
   followsSearch: "ابحث بالاسم",
   followsNoMatch: "لا أحد بهذا الاسم",
   followsYouTag: "يتابعك",
@@ -4764,6 +4767,8 @@ const en: Dict = {
   followsTabFollowers: "Followers",
   followsTabTheirFollowers: "Followers",
   followsTabTheirFollowing: "Following",
+  followsTabRequests: "Requests",
+  followsPendingAria: "Follow requests waiting",
   followsSearch: "Search by name",
   followsNoMatch: "No one by that name",
   followsYouTag: "Follows you",

@@ -17,7 +17,6 @@ import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { useAppearanceActs } from "../settings/appearanceActs";
 import { HOME_KEY, fetchHome } from "../home/useHome";
 import { openProfile } from "../member/open";
-import { FollowsSheet } from "../home/FollowsSheet";
 import { FeedbackSheet } from "../settings/FeedbackSheet";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import type { NativeRoot } from "../shell";
@@ -72,9 +71,16 @@ export function DrawerHost() {
     const id = setTimeout(() => setReady(true), PREMOUNT_MS);
     return () => clearTimeout(id);
   }, [me, ready]);
-  /* 🆕 D-1508 — ورقةُ المتابعين تعيش هنا لا في اللوح: اللوحُ يُغلق أوّلاً ثمّ تظهر فوق الشاشة التي كان فوقها */
+  /* 🆕 D-1508 — اللوحُ يُغلق أوّلاً ثمّ تُفتح المتابعة. 🆕 T631 (س٨٢) — صارت صفحةً كاملة (`/follows`) لا ورقة: «ما يحتاج تكون فيه شاشة منبثقة» */
   const router = useRouter();
-  const [follows, setFollows] = useState<{ dir: "followers" | "following"; count: number; counts?: { followers: number; following: number }; root: NativeRoot } | null>(null);
+  const openFollows = useCallback(
+    (f: { dir: "followers" | "following"; count: number; counts?: { followers: number; following: number }; root: NativeRoot }) =>
+      router.push({
+        pathname: "/follows",
+        params: { dir: f.dir, name: me?.nickname || me?.username || "", from: f.root, ...(f.counts ? { followers: String(f.counts.followers), following: String(f.counts.following) } : {}) },
+      }),
+    [router, me],
+  );
   /* 🆕 T320 — **«أرسل مشكلة أو اقتراح» من القائمة** (خالد ٥ نوفمبر بلقطة: «ضيفها تحت هيلب سنتر»): الورقةُ نفسُها التي في
      الإعدادات (`FeedbackSheet`) لا نسخةٌ ثانية، وتعيش هنا كورقة المتابعين — اللوحُ يُغلق أوّلاً ثمّ تظهر. وإشعارُ «وصلت»
      بمضيف الإشعار الواحد (`ToastHost`) هنا: الورقةُ تُغلق عند النجاح، فلا شاشةَ تحتها تقوله */
@@ -84,16 +90,7 @@ export function DrawerHost() {
   if (!me) return null;
   return (
     <>
-      {ready || from ? <SideDrawer from={from} onFollows={setFollows} onFeedback={() => setFeedback(true)} /> : null}
-      {follows ? (
-        <FollowsSheet
-          dir={follows.dir}
-          count={follows.count}
-          counts={follows.counts}
-          onClose={() => setFollows(null)}
-          onOpen={(u) => openProfile(router, u, follows.root)}
-        />
-      ) : null}
+      {ready || from ? <SideDrawer from={from} onFollows={openFollows} onFeedback={() => setFeedback(true)} /> : null}
       {feedback ? <FeedbackSheet onClose={() => setFeedback(false)} onSent={(text) => toast.current?.say(text, undefined, undefined, "success")} /> : null}
       <ToastHost hostRef={toast} bottom={insets.bottom + 24} />
     </>
@@ -322,7 +319,7 @@ function SideDrawer({
               </View>
             </Pressable>
             {/* 🆕 D-1508 — **كلُّ رقمٍ بابُ قائمته** (أحمد ٢٧ أكتوبر: «إذا ضغطت على المتابعين يروح لهم مباشرة، سواء اللي أتابعهم أو
-                يتابعوني»). كانا داخل ضغطة الملفّ. ورقةُ `FollowsSheet` نفسُها التي يفتحها عدّادا الملفّ — لا قائمةَ ثانية؛ واللمسُ أوسعُ من
+                يتابعوني»). كانا داخل ضغطة الملفّ. صفحةُ المتابعين نفسُها (`/follows`، T631) التي يفتحها رقمُ الملفّ — لا قائمةَ ثانية؛ واللمسُ أوسعُ من
                 الرقم (`hitSlop`) فلا يُخطئه الإصبع */}
             {h ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14 }}>

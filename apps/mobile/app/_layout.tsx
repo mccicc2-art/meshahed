@@ -179,6 +179,8 @@ function Shell() {
         <Stack.Screen name="ratings" options={{ headerShown: false }} />
         {/* 🆕 «بانتظار تقييمك» بلا ترويسة النظام (لقطةُ أحمد: شريطُ «rate-queue» فوق رأسها) — رأسُها في الشاشة نفسِها */}
         <Stack.Screen name="rate-queue" options={{ headerShown: false }} />
+        {/* 🆕 T631 (س٨٢) — صفحةُ المتابعين بتبويباتها الثلاثة: رأسُها `TopBar` في الشاشة نفسِها، فلا ترويسةَ للنظام فوقه (مراجعةُ الآيفون والأندرويد: شريطان) */}
+        <Stack.Screen name="follows" options={{ headerShown: false }} />
         {/* 🆕 قصّةُ «إحصائياتك» (ت٤ «ج») — تظهر تلاشياً كالقصص لا دفعاً من الجانب، ورأسُها أشرطتُها */}
         <Stack.Screen name="stats-story" options={{ headerShown: false, animation: "fade" }} />
         {/* 🆕 D-1366 — «تقريرك» أصليّاً (V-C · C5) */}

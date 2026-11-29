@@ -69,12 +69,15 @@ export function useListCardW() {
 }
 const PAD = 14;
 /* T608 — **ملصقان بعرض ٧٢** (وثلاثةٌ في «مكتبتي»، T619) في شريطٍ ثابتٍ من جهة النهاية (لا نسبةٌ من البطاقة): الشريطُ نفسُه في بطاقة ٣٣٠ وبطاقة الشاشة الكاملة،
-   فيبقى الملصقُ بقامته ولا يتمطّط في المكتبة. والكلامُ لا يدخل الشريط (حشوةُ النهاية) فلا تقع الأرقامُ فوق الملصق */
-const POSTER_W2 = 72;
+   فيبقى الملصقُ بقامته ولا يتمطّط في المكتبة. والكلامُ لا يدخل الشريط (حشوةُ النهاية) فلا تقع الأرقامُ فوق الملصق.
+   ↪️ T631 — صار ثلاثةً بعرض ٤٨ في الشريط نفسِه (`POSTER_W3_ROW`) */
 /* 🆕 T619 (س٦٠ «ج» — أحمد ٢٨ نوفمبر: «أساسنا أفضل لكن أحتاج تكون ٣ بوسترات بدل ٢») — في «مكتبتي» البطاقةُ بعرض الشاشة، فثلاثةٌ بعرض ٦٤
    (شريطٌ ١٩٢) ويبقى للكلام نحو ١٤٠؛ وتحت ٤٠٠ (آيفون ٣٩٠ · أندرويد ٣٦٠–٣٨٤) بعرض ٥٦ كي يبقى لعنقود ♥ 💬 ★ نحو ١٥٠ فلا تُقصّ النجمة
    (مراجعةُ أندرويد). الصفوفُ (٣٣٠) تبقى بملصقين بعرض ٧٢ كما اعتمد في س٥٧ «ب» */
 const POSTER_W3 = 64;
+/** T631 — ثلاثةٌ في شريط الملصقَين القديم (٢×٧٢ = ٣×٤٨): بطاقاتُ الصفوف والشاشةُ الأضيق من ٤٠٠ */
+const POSTER_W3_ROW = 48;
+/* 🆕 T631 (١ب) — بطاقةُ عرض الشاشة على شاشةٍ أضيقَ من ٤٠٠ */
 const POSTER_W3_NARROW = 56;
 /* الحجابُ ٢٠٠ عرضاً: صلبٌ في نصفه ويذوب في ١٠ — يوضع فيذوب على أوّل ١٠ من الشريط (حافّةٌ ناعمةٌ بين الكلام والملصق) */
 const VEIL_W = 200;
@@ -149,9 +152,13 @@ export function ListCard({
 }) {
   const { t, tokens, locale, themeId } = useApp();
   const { width: winW } = useWindowDimensions();
-  const three = threeProp || (wide && winW >= 400);
-  const POSTER_W = three ? (winW >= 400 ? POSTER_W3 : POSTER_W3_NARROW) : POSTER_W2;
-  const STRIP = POSTER_W * (three ? 3 : 2);
+  /* 🆕 T631 (س٨١ — أحمد ٢٩ نوفمبر: «كل القوائم خلّها مثل بعض في المكتبة والإكسبلور والأعضاء، كلّها ٣ بوسترات») — **ثلاثةُ ملصقاتٍ في
+     كلّ بطاقة**: بعرض الشاشة (من ٤٠٠ فأعرض) بعرض ٦٤، وفي الصفوف والشاشة الضيّقة بعرض ٤٨ في شريط الملصقَين القديم نفسِه (١٤٤) — فلا
+     يضيق عمودُ الكلام والعلامات (مراجعةُ الهندسة: ٣×٥٦ على ٣٦٠ تترك ١٣٢ والعلاماتُ تحتاج ١٣٦) */
+  const three = true;
+  /* أحمد ٢٩ نوفمبر (١ب): البطاقةُ العريضة على آيفون دون ٤٠٠ نقطة تعود لعرض ٥٦ (من ٣٩٠: آيفون ١٥/١٦)، وما دونها (أندرويد ٣٦٠) يبقى ٤٨ كي لا تُقصّ العلامات (٣×٥٦ تترك ١٣٢ والعلاماتُ تحتاج ١٣٦) — والصفوفُ ٤٨ */
+  const POSTER_W = threeProp || wide ? (winW >= 400 ? POSTER_W3 : winW >= 390 ? POSTER_W3_NARROW : POSTER_W3_ROW) : POSTER_W3_ROW;
+  const STRIP = POSTER_W * 3;
   const light = themeScheme(themeById(themeId)) === "light";
   /* D-1257 — داخلُ البطاقة يلبس لوحةَ الثيم الداكن الرسميّ حين تكون الصفحةُ فاتحة */
   const c: Tokens = light ? tokensOf(null) : tokens;
@@ -182,10 +189,13 @@ export function ListCard({
   /* 🆕 T624 (م٣١ «٢أ») — مربّعُ «إضافة للمكتبة» مكانَ إشارة الحفظ، في سطر المفتاح نفسِه: لا يجتمعان (المكتبةُ تُخفيه — `hideSave`) */
   const showAdd = !!card.canSave && !hideSave && !hasPlay;
   const hasBox = hasPlay || showAdd;
-  const titleLines = big ? (hasBox ? 1 : 2) : hasBox ? (card.owner ? 1 : 2) : card.owner ? 3 : 2;
+  /* T631 — العنوانُ صار بعرض البطاقة فوق الملصقات: سطران مع صاحبٍ ومفتاح أيضاً (١٤ + ٤٠ + ٢٠ + ٣٤ + ٣٠ + ١٤ = ١٥٢ من ١٥٤) */
+  const titleLines = big ? (hasBox ? 1 : 2) : hasBox ? 2 : card.owner ? 3 : 2;
   const countLines = big ? (card.stats || hasBox ? 1 : 2) : hasBox ? (card.stats ? 1 : 2) : 3;
   /* زرُّ الشرط (الذكيّة) يجلس على الشريط؛ وبلا شريطٍ يبقى مكانُه محجوزاً كي لا يقع الكلامُ تحته */
   const reserveEnd = strip || !!onEdit;
+  /* T631 — العنوانُ يمتدّ فوق الملصقات حين لا شيءَ في زاويتها العليا */
+  const overTitle = strip && !onEdit && !ev;
   const play =
     card.playlist === null ? null : (
       /* 🆕 T620 (س٧١ — أحمد: «كلمة تعمل غير واضحة») — الكلمةُ تقول ما يفعله المفتاح: القائمةُ في صفّ الرئيسيّة؛ صفراءُ مضاءةً ورماديّةٌ مطفأة */
@@ -336,7 +346,10 @@ export function ListCard({
       ) : null}
 
       <View style={{ flex: 1, padding: PAD, paddingEnd: reserveEnd ? STRIP + 8 : PAD }}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+        {/* 🆕 T631 (س٨١ «ب» — أحمد ٢٩ نوفمبر: «خلّ العنوان يطلع كامل ويكون فوق البوستر، وأعطه ظلّ بحيث يوضح العنوان») — **العنوانُ بعرض
+            البطاقة فوق الملصقات بظلٍّ** (هامشٌ سالبٌ بقدر الشريط): ينقض «لا كلامَ فوق صورةٍ مزدحمة» من T602 بكلمة صاحبه، واختار الظلَّ
+            وحدَه بلا حزامٍ داكن. ويبقى في عمود الكلام حين يكون في الزاوية زرُّ الشرط (الذكيّة) أو شارةُ الحدث فوق الملصق */}
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, marginEnd: overTitle ? -(STRIP + 8 - PAD) : 0 }}>
           {card.icon ? (
             <View style={{ marginTop: 2 }}>
               <Icon name={card.icon} size={15} color={c.accent} />
@@ -345,7 +358,7 @@ export function ListCard({
           {/* 🆕 T454 — **الكلماتُ تملأ السطرَ الأوّلَ قبل أن تنزل** (`simple`) وسقفُ العرض ٦٤٪ (أحمد: «خل تو تطلع فوق
               وطلعها كاملة»): أندرويد يوازن السطرين افتراضاً (`highQuality`) فنزلت «to» وقُصّت «Doomsday» عند ٥٨٪ */}
           {/* T608 — بلا سقف ٤٦٪: عمودُ الكلام نفسُه محدودٌ بالشريط. وسطران حين يأخذ سطرُ الوصف ثلاثةً (قامةٌ ثابتة) */}
-          <Text size={15} weight="700" color={c.fg} numberOfLines={titleLines} textBreakStrategy="simple" style={{ flex: 1, lineHeight: 20 }}>
+          <Text size={15} weight="700" color={c.fg} numberOfLines={titleLines} textBreakStrategy="simple" style={[{ flex: 1, lineHeight: 20 }, overTitle ? styles.titleShadow : null]}>
             {card.name}
           </Text>
           {/* 🆕 D-952 — رمزُ الفلاتر (`sliders`) قبل المشاركة: الويبُ يضع «عدّل الشرط»
@@ -482,6 +495,9 @@ export function PlayPill({ on, label, word, disabled, onToggle, palette }: { on:
 
 const styles = StyleSheet.create({
   nums: { fontVariant: ["tabular-nums"], flexShrink: 1 },
+  /* T631 — ظلُّ العنوان فوق الملصقات: إزاحةٌ رأسيّةٌ فقط (الأفقيّةُ لا تنقلب في RTL) ونصفُ قطرٍ يرسمه أندرويد (صفرٌ لا يُرسم) */
+  /* الأندرويد يقصّ الظلَّ عند حدود النصّ نفسِه (`setShadowLayer`) — هامشٌ عموديٌّ يُعاد بسالبه يُبقي الهالةَ كاملةً ولا يحرّك السطر */
+  titleShadow: { textShadowColor: "rgba(0,0,0,0.95)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6, paddingVertical: 3, marginVertical: -3 },
   /* T624 — العلامةُ تتقلّص (رقمُها يُقصّ) والرمزُ ثابت: فلا يختفي ★ عند تكبير الخطّ ١٫٣ في ٣٦٠ (مراجعةُ أندرويد) */
   /* T630 — والعلامةُ نفسُها خانةٌ ثابتة (`flex: 1`): لمسُها الخانةُ كلُّها، ورمزُها ورقمُها أوّلَها */
   mark: { flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0 },

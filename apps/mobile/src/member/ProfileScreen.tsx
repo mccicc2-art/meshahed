@@ -5,6 +5,7 @@ import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
 import { useTabTrack } from "../TabUnderline";
+import { FOLLOW_REQUESTS_KEY } from "./FollowsScreen";
 import { themeById, themeScheme } from "@/core/themes";
 import { nameIsRtl } from "../nameDir";
 import { Image } from "expo-image";
@@ -12,7 +13,9 @@ import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } f
 import { openStats } from "../statsDoor";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, write } from "../api";
+import { ApiError, api, write } from "../api";
+import type { FriendsPayload } from "../contracts";
+import { StatusPill } from "../settings/ui";
 import { afterPaint, mark } from "../perfMarks";
 import { useApp } from "../state";
 import { BackChevron, Button, Text, Toast, toastReducer } from "../ui";
@@ -25,7 +28,6 @@ import { stackAboveRoots } from "../nativeStack";
 import { usePullRefresh } from "../pullRefresh";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { COVER_VEIL, CoverArt, HomeCover, StatsCard, type StatCell } from "../home/HomeHeader";
-import { FollowsSheet } from "../home/FollowsSheet";
 import { PosterCard, type CardItem } from "../library/PosterCard";
 import { ListCard, PlayPill, useListCardW } from "../library/ListCard";
 import { ReorderSheet } from "../library/ReorderSheet";
@@ -161,24 +163,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   const [tab, setTab] = useState<ProfileTabKey | null>(null);
   const shown = useMemo(() => d?.tabs ?? [], [d?.tabs]);
   const active: ProfileTabKey | null = tab && shown.includes(tab) ? tab : (shown[0] ?? null);
-  const [follows, setFollows] = useState<"followers" | "following" | null>(null);
-  /* 🆕 D-1325 — **ورقةُ المتابعين تعود حيث كانت** (تسجيلُ أحمد ٨ أكتوبر: أعاد فتحَها والتمريرَ فيها أربعَ مرّاتٍ في ٢٤ ثانية
-     وهو يتنقّل بين متابعيه). الورقةُ `Modal` فوق المكدّس فلا بدّ أن تُغلق عند الدفع؛ فيُحفظ اتّجاهُها وموضعُ تمريرها، وحين
-     يعود التركيزُ إلى هذا الملفّ تُفتح عليهما — **بعد حركة الرجوع** لا معها، فلا تزيد ثقلاً على لحظة الكشف. */
-  const followsBack = useRef<{ dir: "followers" | "following"; y: number } | null>(null);
-  const [followsY, setFollowsY] = useState(0);
+  /* 🗑️ T631 — ورقةُ المتابعين (D-1325) وإعادتُها بموضعها ذهبتا: الرقمُ يفتح صفحةً كاملة (`/follows`) يعود إليها الرجوعُ بنفسه */
   const afterBack = useAfterBack();
-  useFocusEffect(
-    useCallback(() => {
-      const keep = followsBack.current;
-      if (!keep) return;
-      followsBack.current = null;
-      return afterBack(() => {
-        setFollowsY(keep.y);
-        setFollows(keep.dir);
-      });
-    }, [afterBack]),
-  );
   const [grid, setGrid] = useState<Grid | null>(null);
   /* 🆕 T602 (تسجيلُ أحمد ٢٧ نوفمبر: «اختار فلم … ثم اطلع يطلعني للبروفايل مو صفحة الافلام») — **ورقةُ الأفلام والمسلسلات
      والأنمي تعود حيث كانت**، بوصفة ورقة المتابعين (D-1325) حرفاً: الورقةُ `Modal` تُغلق عند فتح العمل، فيُحفظ نوعُها وموضعُ
@@ -244,6 +230,30 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   }, [router, fromOut]);
   const openPerson = useCallback((id: number) => router.push({ pathname: "/person/[id]", params: { id: String(id), from: fromOut } }), [router, fromOut]);
   const openMember = useCallback((name: string) => openProfile(router, name, fromOut), [router, fromOut]);
+  /* 🆕 T631 (س٨٢) — صفحةُ المتابعين الكاملة: عددا التبويبين قبل وصول القائمة، و«الطلبات» لحسابي الخاصّ */
+  const openFollows = useCallback(() => {
+    if (!d) return;
+    router.push({
+      pathname: "/follows",
+      params: {
+        dir: "followers",
+        name: d.person.hide_name ? "" : (d.person.nickname || d.person.username || ""),
+        followers: String(d.counts.followers),
+        following: String(d.counts.following),
+        priv: d.viewer.is_me && d.person.is_private ? "1" : "0",
+        from: fromOut,
+        ...(d.viewer.is_me ? {} : { user: d.person.id }),
+      },
+    });
+  }, [d, router, fromOut]);
+  /* نقطةُ الطلبات على الرقم في ملفّي — القائمةُ نفسُها التي يقرؤها تبويبُ «الطلبات» */
+  const reqQ = useQuery({
+    queryKey: FOLLOW_REQUESTS_KEY,
+    queryFn: async () => (await api<FriendsPayload>("/api/v1/me/follow-requests")).data.people,
+    enabled: !!d?.viewer.is_me,
+    staleTime: 30_000,
+  });
+  const pendingRequests = reqQ.data?.length ?? 0;
   const openWeb = useCallback(
     (path: string) => {
       if (leaving) return;
@@ -906,18 +916,38 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                   </Pressable>
                 </Animated.View>
                 <Animated.View
-                  pointerEvents="none"
-                  style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", paddingStart: SIDE_GAP, transform: [{ translateX: fold.endX }, { translateY: fold.avY }] }}
+                  pointerEvents="box-none"
+                  style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", paddingStart: Math.max(0, SIDE_GAP - 8), transform: [{ translateX: fold.endX }, { translateY: fold.avY }] }}
                 >
-                  {/* 🆕 T627 — «يتابعك» مقابلَ الأيقونتين في الجهة الأخرى (أحمد: «خلها يسار الصورة نفس مكان المتابعة في الجهة الثانية»، ثمّ «شيل الإطار») */}
-                  {!d.viewer.is_me && d.relation.follows_me ? (
-                    <Text size={13} weight="600" color={tokens.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>{t.followsYouTag}</Text>
-                  ) : null}
+                  {/* 🆕 T631 (س٨٢ — أحمد ٢٩ نوفمبر: «احذف المتابعون ومتابَع، واكتفِ بهذه العلامة، وتكون يسار الشخص: أيقونة ورقم الذين يتابعونه
+                      فقط») — رمزُ الأشخاص وعددُ المتابِعين مقابلَ الأيقونتين، وضغطُه يفتح صفحةَ المتابعين الكاملة. وفي ملفّي نقطةٌ صفراء حين
+                      تنتظرني طلبات؛ ومن أخفى قوائمَه: الرقمُ بقفلٍ ولا يُفتح (`hide_follow_lists` — وصاحبُ الملفّ يفتح قوائمَه دائماً) */}
+                  <FollowersBtn
+                    value={d.counts.followers}
+                    locked={d.person.hide_follow_lists && !d.viewer.is_me}
+                    dot={d.viewer.is_me && pendingRequests > 0}
+                    label={`${num(d.counts.followers, locale)} ${countNoun(locale, "followers", d.counts.followers, t.followersLabel)}`}
+                    onPress={openFollows}
+                  />
                 </Animated.View>
+                {/* 🆕 T631 (س٨٢ «و» — أحمد اختار من ستّة أماكن) — **«يتابعك» شارةٌ على أسفل الصورة**، وسطَها. خارجَ الصورة المصغَّرة (لا
+                    تصغر معها إلى ٨ عند الطيّ — مراجعةُ الهندسة)، تصعد مع مركزها وتتلاشى أوّلَ الطيّ كالأعداد والنبذة. أرضيّتُها لونُ الصفحة
+                    تحت الرقاقة الشفّافة فلا يُرى الوجهُ من خلالها */}
+                {!d.viewer.is_me && d.relation.follows_me ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={{ position: "absolute", left: 0, right: 0, top: AV_MAX - 12, alignItems: "center", opacity: countsFade, transform: [{ translateY: fold.nameY }] }}
+                  >
+                    <View style={{ borderRadius: radius.pill, backgroundColor: tokens.bg }}>
+                      <StatusPill size="sm" label={t.followsYouTag} color={tokens.muted} />
+                    </View>
+                  </Animated.View>
+                ) : null}
               </View>
               {/* الاسمُ في المنتصف تحت الصورة، ويصعد معها بقدر ما نقص منها. الشارةُ تتبع خطَّ الاسم لا لغةَ الجهاز (`NameRow`):
                   يمينَه للاسم الإنجليزيّ ويسارَه للعربيّ (أحمد: «مو مهم لغة الجهاز، الأهم لغة الاسم») */}
-              <Animated.View pointerEvents="box-none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 8, alignItems: "center", transform: [{ translateY: fold.nameY }] }}>
+              {/* T631 — شارةُ «يتابعك» تنزل ١٠ تحت الصورة: الاسمُ ينزل معها كي لا تلامسه */}
+              <Animated.View pointerEvents="box-none" style={{ paddingHorizontal: PAGE_PAD, marginTop: !d.viewer.is_me && d.relation.follows_me ? 16 : 8, alignItems: "center", transform: [{ translateY: fold.nameY }] }}>
                 <View pointerEvents="box-none" style={{ maxWidth: "100%" }}>
                   <NameRow name={name} gap={4}>
                     {/* 🆕 D-1381 — الاسمُ الطويلُ يصغر حتى ٠٫٦٥ ليظهر كاملاً مع الشارة؛ T510 — والسطرُ ٢٨ كي لا تُقصّ العلامات */}
@@ -944,13 +974,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                 onLayout={(e) => setBelowH(Math.round(e.nativeEvent.layout.height))}
                 style={{ opacity: countsFade, transform: [{ translateY: fold.nameY }] }}
               >
-                {/* T502 — الأعدادُ بالكلمات؛ والقفلُ كالويب (`FollowCountButton.locked`): العددُ يُرى والورقةُ لا تُفتح */}
-                <View pointerEvents="box-none" style={{ marginTop: 4, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: PAGE_PAD }}>
-                  <CountBtn value={d.counts.followers} label={countNoun(locale, "followers", d.counts.followers, t.followersLabel)} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("followers"); }} />
-                  <Text size={14} color={tokens.muted} pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no" maxFontSizeMultiplier={1.15}>·</Text>
-                  <CountBtn value={d.counts.following} label={t.followingLabel} locked={d.person.hide_follow_lists} onPress={() => { setFollowsY(0); setFollows("following"); }} />
-                </View>
-                {d.person.bio ? <Text autoDir size={13} pointerEvents="none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 8, lineHeight: 19, textAlign: "center" }}>{d.person.bio}</Text> : null}
+                {/* 🗑️ T631 — سطرُ «N المتابِعون · N متابَع» حُذف (س٨٢): الرقمُ صار بجانب الصورة، وعددُ من يتابعهم في صفحة المتابعين */}
+                {d.person.bio ? <Text autoDir size={13} pointerEvents="none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 6, lineHeight: 19, textAlign: "center" }}>{d.person.bio}</Text> : null}
               </Animated.View>
               {/* 🆕 T510 — **سطرُ «♡ داعم لوبز منذ …» حُذف** (أحمد ٢٢ نوفمبر: «سطر الداعمين الذهبي احذفه .. إذا أحد ضغط على قولد يوديه
                   لصفحة الداعمين»): نقضٌ لـD-gold-perks «٣ ب» بيد صاحبه — والبابُ إلى اللوحة صار شارةَ GOLD نفسَها (`onGold`) */}
@@ -1040,22 +1065,6 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
         </View>
       )}
 
-      {follows && d ? (
-        <FollowsSheet
-          dir={follows}
-          userId={d.viewer.is_me ? undefined : d.person.id}
-          count={follows === "followers" ? d.counts.followers : d.counts.following}
-          counts={{ followers: d.counts.followers, following: d.counts.following }}
-          startY={followsY}
-          onClose={() => setFollows(null)}
-          onOpen={(u, y, at) => {
-            if (u.toLowerCase() === username.toLowerCase()) return;
-            /* 🆕 T625 — الرجوعُ إلى القائمة التي فُتح منها (الشريطُ قد بدّلها داخل الورقة) */
-            followsBack.current = { dir: at, y };
-            openMember(u);
-          }}
-        />
-      ) : null}
       {grid && d ? (
         <GridSheet
           d={d}
@@ -1241,19 +1250,32 @@ function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function CountBtn({ value, label, locked, onPress }: { value: number; label: string; locked: boolean; onPress: () => void }) {
-  const { tokens, locale } = useApp();
+/**
+ * 🆕 T631 (س٨٢) — **رقمُ المتابِعين بجانب الصورة**: رمزُ الأشخاص والعدد (مختصرٌ من الألف)، لمسُه ٤٤×٤٤ بنفسه (الآيفون لا يمدّ
+ * `hitSlop` خارج أبيه — درسُ T627). يحلّ محلّ سطر الأعداد بكلماته (`CountBtn` — T502 · T625 · T630). القفلُ رمزٌ صغيرٌ على الرمز
+ * (كالرسالة المقفلة)، والنقطةُ الصفراءُ طلباتٌ تنتظر صاحبَ الملفّ.
+ */
+function FollowersBtn({ value, label, locked, dot, onPress }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void }) {
+  const { t, tokens, locale } = useApp();
   return (
-    /* 🆕 T625 — في عمود الاسم: يتقلّص (الكلمةُ تُقصّ قبل الرقم) والرقمُ من الألف مختصر — السطرُ ٢٣٢ على ٣٦٠ (مراجعةُ أندرويد) */
-    /* 🆕 T630 — **الرقمُ والكلمةُ سطرٌ واحد** (أحمد ٢٩ نوفمبر بلقطة: «خلها في سطر واحد مع الأرقام، كذا تشوفها كأن الأرقام مرتفعة فوق»):
-       كانا نصّين أخوين يُصفّان على خطّ القاعدة، والآيفون ينزل بالحرف العربيّ عن صندوقه (`arabicNudge`) فيبدو الرقمُ أعلى. الآن نصٌّ
-       واحدٌ بمقطعين (عريضٌ وباهت) — سطرٌ واحدٌ بقاعدةٍ واحدة */
-    <Pressable onPress={onPress} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${num(value, locale)} ${label}`} style={{ flexShrink: 1, minWidth: 0 }}>
-      <Text size={14} numberOfLines={1} maxFontSizeMultiplier={1.15}>
-        {/* «1.2K» لاتينيّةُ الحرف الأوّل تقلب الفقرةَ يساراً في أندرويد: علامةُ اليمين أوّلَها في العربيّة تُبقي الرقمَ في البداية (مراجعةُ أندرويد) */}
-        <Text size={14} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{`${locale === "ar" ? "\u200F" : ""}${compactNum(value, locale)}`}</Text>
-        <Text size={14} color={tokens.muted} maxFontSizeMultiplier={1.15}>{` ${label}`}</Text>
-      </Text>
+    <Pressable
+      onPress={onPress}
+      disabled={locked}
+      accessibilityRole="button"
+      accessibilityLabel={dot ? `${label} · ${t.followsPendingAria}` : label}
+      accessibilityState={{ disabled: locked }}
+      style={({ pressed }) => ({ minHeight: 44, minWidth: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
+    >
+      <View>
+        <Icon name="people" size={20} color={tokens.fg} />
+        {locked ? (
+          <View style={{ position: "absolute", bottom: -3, end: -4, width: 11, height: 11, borderRadius: 6, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="lock" size={8} color={tokens.muted} />
+          </View>
+        ) : null}
+        {dot ? <View style={{ position: "absolute", top: -2, start: -3, width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
+      </View>
+      <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"], flexShrink: 1 }}>{compactNum(value, locale)}</Text>
     </Pressable>
   );
 }
