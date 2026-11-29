@@ -233,7 +233,9 @@ export function Segmented({
   bare,
   dense,
 }: {
-  items: { id: string; label: string }[];
+  /** 🆕 T630 — `count`: رقمٌ قبل الكلمة **نصّاً أخاً لا داخلَ النصّ** (أحمد ٢٩ نوفمبر بلقطة «12 يتابعونني»: «الخط فيها ماهو واضح») —
+      رقمٌ لاتينيٌّ أوّلَ نصٍّ واحدٍ بخطّين كان يقصّ الآيفونُ أسفلَ حروفه العربيّة، كتبويبات الملفّ («النشاط 295») يُرسمان أخوين */
+  items: { id: string; label: string; count?: string }[];
   value: string;
   onChange: (v: string) => void;
   /** بعرض الكلمات ويتمرّر أفقيّاً — لصفٍّ تكثر خاناته أو تطول */
@@ -260,7 +262,14 @@ export function Segmented({
         hitSlop={dense ? { top: 10, bottom: 10 } : undefined}
         style={scroll || bare ? { alignItems: "center", paddingHorizontal: 12, ...pad } : { flex: 1, alignItems: "center", paddingHorizontal: 8, ...pad }}
       >
-        <Text size={dense ? 13 : 14} weight="600" color={on ? tokens.fg : tokens.muted} numberOfLines={1}>{s.label}</Text>
+        {s.count ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "100%" }}>
+            <Text size={dense ? 13 : 14} weight="600" color={on ? tokens.fg : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{s.count}</Text>
+            <Text size={dense ? 13 : 14} weight="600" color={on ? tokens.fg : tokens.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{s.label}</Text>
+          </View>
+        ) : (
+          <Text size={dense ? 13 : 14} weight="600" color={on ? tokens.fg : tokens.muted} numberOfLines={1}>{s.label}</Text>
+        )}
         {on ? (
           <View style={{ position: "absolute", bottom: -1, left: scroll || bare ? 6 : 0, right: scroll || bare ? 6 : 0, height: 3, borderTopLeftRadius: 999, borderTopRightRadius: 999, backgroundColor: tokens.accent }} />
         ) : null}

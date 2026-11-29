@@ -3584,7 +3584,7 @@ export async function getPeopleFeatured(
 
 /**
  * 🆕 T608 (س٥٩ «أ» — أحمد ٢٨ نوفمبر: «الأعضاء المميزين يظهر جميع عدد مراجعاتهم بالكامل») — **الترتيبُ بتسعين يوماً، والرقمُ
- * المعروض كلُّ ما كتب** (`people_all_totals`، الهجرة ٢٧٨). الصفوفُ تبقى بترتيب الدالّة (`boardRows` لا يعيد فرز «المميّزين»).
+ * المعروض كلُّ ما كتب** (`people_all_totals`، الهجرة ٢٧٨). 🆕 T630 — والعرضُ يفرزهم بهذا الرقم (`boardRows`).
  * وقبل الهجرة يفشل النداء فتبقى أرقامُ التسعين كما كانت — لا خطأ.
  */
 async function withAllTotals(rows: PeopleLeaderRow[]): Promise<PeopleLeaderRow[]> {

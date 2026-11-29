@@ -800,16 +800,19 @@ export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, 
  * المميّزون بحلقة الميداليّة للثلاثة الأوائل وعددِ آرائهم كلِّه، والصاعدون بحلقةٍ خضراء وزيادتِهم في سبعة أيّام. الضغطةُ تفتح الملف
  * (فيه زرُّ المتابعة) — أخفُّ من بطاقة الصفّ بزرّها، ويُرى نحو خمسة بدل ثلاثٍ ونصف.
  */
-/** 🆕 T625 — و`top` (الأكثر مشاركةً هذا الأسبوع) بوجه المميّزين نفسِه: حلقةُ الثلاثة الأوائل ذهبٌ ففضّةٌ فبرونز، والرقمُ قاعدتُه هي */
-export function FaceCell({ p, mode, rank, doors }: { p: CommunityLeaderRow; mode: "featured" | "rising" | "top"; rank: number; doors: CardDoors }) {
+/** 🆕 T625 — و`top` (الأكثر مشاركةً هذا الأسبوع) بوجه المميّزين نفسِه، والرقمُ قاعدتُه هي. (حلقاتُ الذهب والفضّة والبرونز أُزيلت في T630) */
+export function FaceCell({ p, mode, doors }: { p: CommunityLeaderRow; mode: "featured" | "rising" | "top"; doors: CardDoors }) {
   const { t, tokens } = useApp();
   const who = displayNameOf(p, t.anonymousUser);
   const path = profileHref(p);
   const rising = mode === "rising";
-  const ring = rising ? tokens.success : rank === 1 ? tokens.accent : rank === 2 ? "#C8CCD4" : rank === 3 ? "#B77B45" : "transparent";
+  /* 🆕 T630 — **بلا حلقة ذهبٍ وفضّةٍ وبرونز** (أحمد ٢٩ نوفمبر: «أعضاء مميّزون بدون إطار ذهبي فضي برونزي») — في «المميّزين» و«الأكثر»
+     معاً (الوجهُ واحد)؛ والصاعدون بحلقتهم الخضراء كما هي. المكانُ محجوزٌ بحدٍّ شفّاف فلا تتغيّر قامةُ الصفّ */
+  const ring = rising ? tokens.success : "transparent";
   const delta = p.total - p.prevTotal;
   /* الرقمُ قاعدةُ بطاقة الصفّ نفسُها (`LeaderCard` · `pill`): آراؤه حين لا مشاركاتٍ له وإلّا تفاعلاته */
-  const stat = rising ? `↑ ${t.peopleBoardActions(delta)}` : p.posts <= 0 ? t.peopleBoardReviews(p.reviews) : t.peopleBoardActions(p.total);
+  /* T630 — بكلمةٍ ثابتةٍ بلا تنوين («٤٠ تفاعل» لا «٤٠ تفاعلاً») */
+  const stat = rising ? `↑ ${t.peopleFaceActions(delta)}` : p.posts <= 0 ? t.peopleFaceReviews(p.reviews) : t.peopleFaceActions(p.total);
   return (
     <Pressable onPress={() => path && doors.onWeb(path)} disabled={!path} accessibilityRole="link" accessibilityLabel={`${who} · ${stat}`} style={{ width: FACE_W, alignItems: "center", gap: 4 }}>
       <View style={{ padding: 2, borderRadius: 999, borderWidth: 2, borderColor: ring }}>

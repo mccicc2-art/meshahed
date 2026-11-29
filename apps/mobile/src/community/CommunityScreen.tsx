@@ -564,7 +564,7 @@ function FeedHead({ mine, sort, quiet, onPrefs }: { mine: boolean; sort: TalkSor
  */
 type TopToday = { row: Exclude<CommunityFeedRow, { kind: "ratings" }>; likes: number; replies: number };
 function TopTodayHead({ top, doors, acts, onSeen }: { top: TopToday; doors: CardDoors; acts: CardActs; /** تُعدّ مشاهدتُه — الرأسُ خارجَ عدّاد القائمة */ onSeen: (row: TopToday["row"]) => void }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens } = useApp();
   const row = top.row;
   useEffect(() => {
     onSeen(row);
@@ -572,12 +572,8 @@ function TopTodayHead({ top, doors, acts, onSeen }: { top: TopToday; doors: Card
   return (
     <View style={{ marginBottom: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 8 }}>
+        {/* 🆕 T630 — العنوانُ وحدَه (أحمد ٢٩ نوفمبر: «الأبرز اليوم احذف الرموز بعدها»): العدّان في ذيل البطاقة نفسِها تحته */}
         <Text size={13} weight="700" color={tokens.accent}>{t.feedTopToday}</Text>
-        <Text size={12} muted>·</Text>
-        <Icon name="heart-filled" size={13} color={tokens.accent} />
-        <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(top.likes, locale)}</Text>
-        <Icon name="comment" size={13} color={tokens.muted} />
-        <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(top.replies, locale)}</Text>
       </View>
       <FeedCard row={top.row} doors={doors} acts={acts} />
     </View>
@@ -1034,8 +1030,8 @@ function FaceRow({ rows, mode, doors }: { rows: CommunityLeaderRow[]; mode: "fea
   return (
     <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -PAGE_PAD }}>
       <View style={{ width: PAGE_PAD - 8 }} />
-      {rows.map((p, i) => (
-        <FaceCell key={p.id} p={p} mode={mode} rank={i + 1} doors={doors} />
+      {rows.map((p) => (
+        <FaceCell key={p.id} p={p} mode={mode} doors={doors} />
       ))}
       <View style={{ width: PAGE_PAD - 8 }} />
     </ReadingRow>
@@ -1210,6 +1206,8 @@ function BoardAll({ section, doors, acts, onBack }: { section: BoardSection; doo
           {x.lists.map((l) => (
             <ListCard
               key={l.id}
+              /* T630 (س٨٠ «أ») — «الكل» بعرض الشاشة: ملصقٌ ثالث من ٤٠٠ فأعرض */
+              wide
               card={{
                 id: l.id,
                 name: l.name,

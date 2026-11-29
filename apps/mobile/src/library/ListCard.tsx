@@ -121,7 +121,8 @@ export function ListCard({
   onRate,
   busy,
   onError,
-  three = false,
+  three: threeProp = false,
+  wide = false,
   hideSave = false,
 }: {
   card: ListCardData;
@@ -138,12 +139,17 @@ export function ListCard({
   onError?: (e: unknown) => void;
   /** 🆕 T619 — ثلاثةُ ملصقاتٍ بعرض ٦٤ (بطاقةُ «مكتبتي» بعرض الشاشة) */
   three?: boolean;
+  /** 🆕 T630 (س٨٠ «أ» — أحمد ٢٩ نوفمبر: «قدّم مقترح للمساحة السوداء الكبيرة… نضيف بوستر ثالث») — بطاقةٌ بعرض الشاشة خارج «مكتبتي»
+      (تبويبُ القوائم في الملفّ · «الكل» في المجتمع · ورقةُ القوائم): ملصقٌ ثالثٌ بعرض ٦٤ في الشاشة من ٤٠٠ فأعرض، وملصقان تحتها كي يبقى
+      لكلِّ علامةٍ من الأربع مكانُ لمسها (مراجعةُ الهندسة: ٣×٥٦ على ٣٦٠ تترك للكلام ١٣٢ والعلاماتُ تحتاج ١٥٠) */
+  wide?: boolean;
   /** 🆕 T620 (س٧١ — أحمد: «علامة الحفظ احذفها من هنا») — بلا إشارة الحفظ في «مكتبتي»: المحفوظةُ هناك محفوظةٌ أصلاً، والإلغاءُ من صفحة القائمة.
    *  الأسطحُ الأخرى (اكتشف · المجتمع · الرئيسيّة) تُبقيها لأنّها بابُ الحفظ الوحيد في البطاقة */
   hideSave?: boolean;
 }) {
   const { t, tokens, locale, themeId } = useApp();
   const { width: winW } = useWindowDimensions();
+  const three = threeProp || (wide && winW >= 400);
   const POSTER_W = three ? (winW >= 400 ? POSTER_W3 : POSTER_W3_NARROW) : POSTER_W2;
   const STRIP = POSTER_W * (three ? 3 : 2);
   const light = themeScheme(themeById(themeId)) === "light";
@@ -377,7 +383,10 @@ export function ListCard({
              تحت عمود الكلام صلبٌ منذ T602 — والفواصلُ ٥ لا ٧ كي تتّسع الأربعُ عمودَ ١٣٦ على أندرويد ٣٦٠ (مراجعتا م٣١) */
           <View style={{ marginTop: "auto", paddingTop: 6, flexDirection: "row", alignItems: "center" }}>
             {/* بلا `overflow: hidden`: أندرويد لا يوصل لمسةَ `hitSlop` خارج أبٍ يقصّ (مراجعةُ أندرويد) — فالقصُّ في الأرقام نفسِها */}
-            <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 }}>
+            {/* 🆕 T630 — **خاناتٌ ثابتة** (أحمد ٢٩ نوفمبر: «خلي لها مكان ثابت ووسّعهم شوي عن بعض، لأنها الآن تتمدّد وتتقلّص حسب الأعداد»):
+                ♥ 💬 ★ ثلاثُ خاناتٍ ثابتةٍ تقتسم عمودَ الكلام (★ أوسعُ بربع)، والعلامةُ أوّلَ خانتها؛ و↗ آخرَها بعرضها. **بلا فواصل**: الخانةُ الثابتةُ تفصل
+                بنفسها، والفواصلُ الثلاثة كانت تأكل ٣٩ من عمود ١٣٦ فلا يبقى لرقمٍ مثل «8.5» مكان (مراجعةُ أندرويد) */}
+            <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 }}>
               {/* ♥ — 🆕 249 إعجابٌ لقائمة غيري، رقمٌ ساكنٌ لقائمتي (ومفرَّغٌ بلا معجبين: الممتلئُ بلا رقمٍ يُقرأ «أعجبتني») */}
               <Pressable
                 disabled={!card.canSave || busy}
@@ -391,29 +400,26 @@ export function ListCard({
                 <Icon name={card.canSave ? (liked ? "heart-filled" : "heart") : likes > 0 ? "heart-filled" : "heart"} size={15} color={card.canSave || likes > 0 ? c.accent : c.muted} />
                 {likes > 0 ? <Text size={12} color={c.muted} numberOfLines={1} maxFontSizeMultiplier={MARK_FONT_CAP} style={styles.nums}>{compactNum(likes, locale)}</Text> : null}
               </Pressable>
-              <Sep palette={c} />
               {/* 💬 — دائماً (T624 ينقض «بلا آراء لا يُرسم» من T602)، وضغطُه آراءُ القائمة */}
               <Pressable onPress={openReviews} hitSlop={MARK_SLOP} accessibilityRole="button" accessibilityLabel={t.listReviewsTitle} style={styles.mark}>
                 <Icon name="comment" size={15} color={stats.reviews > 0 ? c.accent : c.muted} />
                 {stats.reviews > 0 ? <Text size={12} color={c.muted} numberOfLines={1} maxFontSizeMultiplier={MARK_FONT_CAP} style={styles.nums}>{compactNum(stats.reviews, locale)}</Text> : null}
               </Pressable>
-              <Sep palette={c} />
               {/* ★ — ورقةُ الرأي لقائمة غيري حيث تُمرَّر (D-948)، وإلّا آراءُ القائمة؛ ورقمٌ ساكنٌ لقائمتي */}
               <Pressable
                 disabled={!card.canReview}
                 onPress={onRate ?? openReviews}
                 hitSlop={MARK_SLOP}
                 accessibilityLabel={t.listReviewsTitle}
-                style={styles.mark}
+                style={[styles.mark, styles.rateSlot]}
               >
                 <Icon name={card.hasMyReview ? "star-filled" : "star"} size={15} color={card.canReview && !card.hasMyReview ? c.muted : stats.rating ? c.accent : c.muted} />
                 {stats.rating ? <Text size={12} weight="700" numberOfLines={1} maxFontSizeMultiplier={MARK_FONT_CAP} color={card.canReview && !card.hasMyReview ? c.muted : c.accent} style={styles.nums}>{num(stats.rating, locale)}</Text> : null}
               </Pressable>
+              <Pressable onPress={share} hitSlop={SHARE_SLOP} accessibilityRole="button" accessibilityLabel={t.listShare} style={{ flexShrink: 0 }}>
+                <Icon name="share" size={15} color={c.muted} />
+              </Pressable>
             </View>
-            <Sep palette={c} />
-            <Pressable onPress={share} hitSlop={SHARE_SLOP} accessibilityRole="button" accessibilityLabel={t.listShare} style={{ flexShrink: 0 }}>
-              <Icon name="share" size={15} color={c.muted} />
-            </Pressable>
           </View>
         ) : null}
       </View>
@@ -472,17 +478,15 @@ export function PlayPill({ on, label, word, disabled, onToggle, palette }: { on:
   );
 }
 
-function Sep({ palette }: { palette?: Tokens }) {
-  const app = useApp();
-  const tokens = palette ?? app.tokens;
-  /* T608 — ٧ لا ١٠؛ و🆕 T624 — ٥ لا ٧: العلاماتُ صارت أربعاً في عمودٍ ١٣٦ على أندرويد ٣٦٠ */
-  return <View style={{ width: 1, height: 16, backgroundColor: tokens.divider, marginHorizontal: 5 }} />;
-}
+/* 🗑️ T630 — `Sep` (فاصلُ العلامات) حُذف: الخاناتُ الثابتةُ تفصل بنفسها (انظر شريطَ العلامات) */
 
 const styles = StyleSheet.create({
   nums: { fontVariant: ["tabular-nums"], flexShrink: 1 },
   /* T624 — العلامةُ تتقلّص (رقمُها يُقصّ) والرمزُ ثابت: فلا يختفي ★ عند تكبير الخطّ ١٫٣ في ٣٦٠ (مراجعةُ أندرويد) */
-  mark: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 },
+  /* T630 — والعلامةُ نفسُها خانةٌ ثابتة (`flex: 1`): لمسُها الخانةُ كلُّها، ورمزُها ورقمُها أوّلَها */
+  mark: { flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0 },
+  /* T630 — خانةُ ★ أوسعُ بربع: رقمُها «8.5» أعرضُ من «12» (المراجعتان: ٣٨ نقطةً مقابل ٣٠) — فتتّسع في عمود ١٣٦ على أندرويد ٣٦٠ */
+  rateSlot: { flex: 1.25 },
 });
 
 /**

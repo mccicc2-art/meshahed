@@ -236,8 +236,7 @@ export function boardRows<R extends { total: number; prevTotal: number }>(
         .sort((a, b) => b.delta - a.delta)
         .slice(0, limit)
         .map((x) => x.r)
-    : mode === "featured"
-      ? /* T608 — «المميّزون» بترتيب الدالّة (نشاطُ ٩٠ يوماً) لا بالرقم المعروض: صار الرقمُ كلَّ ما كتب العضو (س٥٩) */
-        rows.slice(0, limit)
-      : [...rows].sort((a, b) => b.total - a.total).slice(0, limit);
+    : /* 🆕 T630 (أحمد ٢٩ نوفمبر: «ترتيبهم بالأعلى»، ثمّ «١ أ») — «المميّزون» بالرقم المعروض تحت الوجه، الأكبرُ أوّلاً: ينقض ترتيبَ
+         الدالّة في T608 (كان Mesh بـ٤٠ بعد Ameerh بـ٢٧). مَن يدخل القسمَ ما زال نشاطَ تسعين يوماً؛ الفرزُ مستقرٌّ فالتعادلُ بترتيبها */
+      [...rows].sort((a, b) => b.total - a.total).slice(0, limit);
 }

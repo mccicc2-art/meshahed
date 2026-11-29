@@ -162,8 +162,9 @@ export function FollowsSheet({
   const mine = !userId;
   const tabs = [
     /* العددُ أوّلاً ومختصراً: الخليّةُ تقصّ آخرَها، والكلمةُ المقصوصةُ تُفهم والرقمُ المقصوصُ يكذب (مراجعة) */
-    { id: "followers", label: `${counts ? `${compactNum(counts.followers, locale)} ` : ""}${mine ? t.followsTabFollowers : t.followsTabTheirFollowers}` },
-    { id: "following", label: `${counts ? `${compactNum(counts.following, locale)} ` : ""}${mine ? t.followsTabFollowing : t.followsTabTheirFollowing}` },
+    /* T630 — العددُ نصٌّ أخٌ للكلمة لا داخلَها (`Segmented.count`): الآيفون كان يقصّ أسفلَ «يتابعونني» */
+    { id: "followers", count: counts ? compactNum(counts.followers, locale) : undefined, label: mine ? t.followsTabFollowers : t.followsTabTheirFollowers },
+    { id: "following", count: counts ? compactNum(counts.following, locale) : undefined, label: mine ? t.followsTabFollowing : t.followsTabTheirFollowing },
   ];
   return (
     <Sheet

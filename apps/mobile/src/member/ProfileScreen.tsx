@@ -5,6 +5,7 @@ import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
 import { useTabTrack } from "../TabUnderline";
+import { themeById, themeScheme } from "@/core/themes";
 import { nameIsRtl } from "../nameDir";
 import { Image } from "expo-image";
 import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from "expo-router";
@@ -23,7 +24,7 @@ import { shell, type NativeRoot } from "../shell";
 import { stackAboveRoots } from "../nativeStack";
 import { usePullRefresh } from "../pullRefresh";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
-import { CoverArt, HomeCover, StatsCard, VEIL, type StatCell } from "../home/HomeHeader";
+import { COVER_VEIL, CoverArt, HomeCover, StatsCard, type StatCell } from "../home/HomeHeader";
 import { FollowsSheet } from "../home/FollowsSheet";
 import { PosterCard, type CardItem } from "../library/PosterCard";
 import { ListCard, PlayPill, useListCardW } from "../library/ListCard";
@@ -102,8 +103,8 @@ const VEIL_FADE = 48;
 /** انزياحُ مركز الصورة لتصغر من ركنها: نصفُ ما نقص من قطرها */
 const AV_SHIFT = (AV_MAX - AV_MIN) / 2;
 /** 🆕 T627 — بُعدُ الأيقونتين و«يتابعك» عن حافّة الصورة، مقيساً إلى الرسم لا إلى خانة اللمس (أحمد ٢٩ نوفمبر: «بعّدها شوي عن الصورة،
- *  قريبة مرّة») — ٢٠ كما في التصميم المعتمد */
-const SIDE_GAP = 20;
+ *  قريبة مرّة») — ٢٠ كما في التصميم المعتمد. 🆕 T630 — ٣٢ (أحمد ٢٩ نوفمبر بعد رؤيتها: «ابعد شوي عن مكانها الحالي»، لا على الحافّة) */
+const SIDE_GAP = 32;
 /** نسبةُ الطيّ التي يغيب عندها سطرُ الأعداد */
 const COUNTS_FADE = 0.3;
 /**
@@ -126,7 +127,7 @@ export { profileKey };
 type Grid = "shows" | "movies" | "anime";
 
 export function ProfileScreen({ username, from }: { username: string; from: NativeRoot | "web" }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, themeId } = useApp();
   const router = useRouter();
   const nav = useNavigationContainerRef();
   const qc = useQueryClient();
@@ -568,7 +569,12 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
      إن طال الصندوق. والأرقامُ تحت الحافّة الآمنة كما يقرؤها `HomeCover` */
   const coverBox = Math.round(width / COVER_RATIO);
   const coverArtH = Math.max(HEADER_H + 1, coverBox - insets.top);
-  const coverFadeFrom = Math.max(HEADER_H, coverArtH - COVER_FADE);
+  /* 🆕 T630 — **الذوبانُ أطول** (أحمد ٢٩ نوفمبر بلقطة: «الصورة ما تنرد للاختفاء… اختفاء سريع وفيها خط أسود، خلها تدرج»): بعد T629 صار
+     الغلافُ يذوب في ٤٩ نقطة فقط على آيفونات الجزيرة. في الداكن يبدأ من منتصف شريط الأزرار (الأزرارُ البيضُ على تظليلٍ أغمق — لا ضرر)،
+     وفي «النهاري» من أسفله كما كان (درسُ D-1427: حجابٌ أبيضُ تحت الأزرار البيض يخفيها — مراجعةُ أندرويد)؛ و`HomeCover` يذوب بمنحنًى
+     ناعمٍ يبلغ لونَ الصفحة تماماً بلا خطّ */
+  const lightTheme = themeScheme(themeById(themeId)) === "light";
+  const coverFadeFrom = Math.max(lightTheme ? HEADER_H : Math.round(HEADER_H * 0.6), coverArtH - COVER_FADE);
   /* 🆕 T629 — **الغلافُ يصل إلى منتصف الصورة** (أحمد ٢٩ نوفمبر بلقطة التطبيق بجانب التصميم المعتمد: «الهيدر أبغاه نفس التصميم إلى
      منتصف الصورة»، ثمّ «١ أ»): كان نزولُ الصورة ثابتاً ٦٤ تحت شريط الأزرار، فيبدأ أعلاها بعد آخر الغلاف (صندوقُه بنسبة التعديل — T492).
      الآن يُحسب من الغلاف نفسِه: مركزُ الصورة على آخر ذوبانه في كلِّ جهاز، والقصُّ كما يراه صاحبُه في التعديل لا يتغيّر.
@@ -838,7 +844,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                     <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + drop), height: insets.top + coverArtH, transform: [{ translateY: fold.coverY }] }}>
                       <CoverArt url={d.person.cover_url} pos={d.person.cover_pos} />
                     </Animated.View>
-                    <Image source={VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: 0, height: VEIL_FADE }} contentFit="fill" />
+                    {/* T630 — حجابُ الغلاف الناعم (`COVER_VEIL`) لا حجابُ الملصق: لا خطَّ في منتصف الطيّ (مراجعةُ الآيفون) */}
+                    <Image source={COVER_VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: 0, height: VEIL_FADE }} contentFit="fill" />
                     <View style={{ position: "absolute", left: 0, right: 0, top: VEIL_FADE, bottom: 0, backgroundColor: tokens.bg }} />
                   </>
                 ) : null}
@@ -857,7 +864,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                     flexDirection: "row",
                     alignItems: "center",
                     justifyContent: d.viewer.is_me ? "flex-start" : "flex-end",
-                    /* خانةُ الأيقونة أعرضُ من رسمها (`BARE_W`): يُطرح نصفُ الفرق كي يبقى البُعدُ المرئيُّ ٢٠ */
+                    /* خانةُ الأيقونة أعرضُ من رسمها (`BARE_W`): يُطرح نصفُ الفرق كي يبقى البُعدُ المرئيُّ `SIDE_GAP` */
                     paddingEnd: d.viewer.is_me ? 0 : Math.max(0, SIDE_GAP - (BARE_W - 20) / 2),
                     /* الطيُّ: يبقى مقابلَ منتصف الصورة وهي تصغر من أعلاها، ويقترب منها بقدر ما نقص من نصف قطرها (زرُّ التعديل على الحافّة لا يقترب) */
                     transform: [{ translateX: d.viewer.is_me ? 0 : fold.startX }, { translateY: fold.avY }],
@@ -961,7 +968,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
                 خطّ. الآن يسبقها `UNDER_FADE` من حجاب الملصق نفسِه (`VEIL`) يذوب من الشفّاف إلى لون الصفحة: الغلافُ يعتم خلف النبذة شيئاً
                 فشيئاً ولا حدّ */}
             <Animated.View pointerEvents="none" style={{ position: "absolute", top: -UNDER_FADE, bottom: 0, left: 0, right: 0, opacity: underVeil }}>
-              <Image source={VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: 0, height: UNDER_FADE }} contentFit="fill" />
+              <Image source={COVER_VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: 0, height: UNDER_FADE }} contentFit="fill" />
               <View style={{ position: "absolute", left: 0, right: 0, top: UNDER_FADE - 1, bottom: 0, backgroundColor: tokens.bg }} />
             </Animated.View>
             <View pointerEvents="box-none">
@@ -1238,9 +1245,15 @@ function CountBtn({ value, label, locked, onPress }: { value: number; label: str
   const { tokens, locale } = useApp();
   return (
     /* 🆕 T625 — في عمود الاسم: يتقلّص (الكلمةُ تُقصّ قبل الرقم) والرقمُ من الألف مختصر — السطرُ ٢٣٢ على ٣٦٠ (مراجعةُ أندرويد) */
-    <Pressable onPress={onPress} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${num(value, locale)} ${label}`} style={{ flexDirection: "row", alignItems: "baseline", gap: 4, flexShrink: 1, minWidth: 0 }}>
-      <Text size={14} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
-      <Text size={14} color={tokens.muted} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ flexShrink: 1 }}>{label}</Text>
+    /* 🆕 T630 — **الرقمُ والكلمةُ سطرٌ واحد** (أحمد ٢٩ نوفمبر بلقطة: «خلها في سطر واحد مع الأرقام، كذا تشوفها كأن الأرقام مرتفعة فوق»):
+       كانا نصّين أخوين يُصفّان على خطّ القاعدة، والآيفون ينزل بالحرف العربيّ عن صندوقه (`arabicNudge`) فيبدو الرقمُ أعلى. الآن نصٌّ
+       واحدٌ بمقطعين (عريضٌ وباهت) — سطرٌ واحدٌ بقاعدةٍ واحدة */
+    <Pressable onPress={onPress} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${num(value, locale)} ${label}`} style={{ flexShrink: 1, minWidth: 0 }}>
+      <Text size={14} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+        {/* «1.2K» لاتينيّةُ الحرف الأوّل تقلب الفقرةَ يساراً في أندرويد: علامةُ اليمين أوّلَها في العربيّة تُبقي الرقمَ في البداية (مراجعةُ أندرويد) */}
+        <Text size={14} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{`${locale === "ar" ? "\u200F" : ""}${compactNum(value, locale)}`}</Text>
+        <Text size={14} color={tokens.muted} maxFontSizeMultiplier={1.15}>{` ${label}`}</Text>
+      </Text>
     </Pressable>
   );
 }
@@ -1693,7 +1706,8 @@ function ListsPane({
         <SectionHead icon={icon} label={label} action={action} />
         <View style={{ paddingHorizontal: PAGE_PAD, gap: GAP }}>
           {ls.map((l) => (
-            <ListCard key={l.id} card={listCardOf(l, t)} onPress={() => onList(l.id)} />
+            /* T630 (س٨٠ «أ») — بعرض الشاشة: ملصقٌ ثالث من ٤٠٠ فأعرض (`wide`) */
+            <ListCard key={l.id} wide card={listCardOf(l, t)} onPress={() => onList(l.id)} />
           ))}
         </View>
       </View>

@@ -1261,6 +1261,10 @@ const ar = {
   peopleBoardRising: "نجومٌ صاعدون",
   /* 🆕 T603 — بطاقةُ العضو برقمٍ واحد (الجولة الأولى «أ»): آراؤه حين لا مشاركاتٍ له — وإلّا تفاعلاته (`peopleBoardActions`) */
   peopleBoardReviews: (n: number) => arCounted(n, ["رأيٌ واحد", "رأيان", "آراء", "رأياً", "رأي"]),
+  /* 🆕 T630 — رقمُ وجه العضو (`FaceCell` في التطبيق) **بكلمةٍ ثابتة بلا تنوين** كخانات الأرقام (T529، أحمد: «تكون مسلسل فيلم تقييم»):
+     «٤٠ تفاعلاً» في صفّ الوجوه كسرت القاعدة. الويبُ ببطاقته (`peopleBoardActions`) كما هو */
+  peopleFaceActions: (n: number) => `${num(n, "ar")} تفاعل`,
+  peopleFaceReviews: (n: number) => `${num(n, "ar")} رأي`,
   /** T603 — زرُّ المتابعة تحت بطاقة العضو */
   followPill: "تابِع",
   followingPill: "تتابعه",
@@ -4974,6 +4978,8 @@ const en: Dict = {
   },
   peopleBoardRising: "Rising stars",
   peopleBoardReviews: (n: number) => (n === 1 ? "1 review" : `${num(n, "en")} reviews`),
+  peopleFaceActions: (n: number) => (n === 1 ? "1 action" : `${num(n, "en")} actions`),
+  peopleFaceReviews: (n: number) => (n === 1 ? "1 review" : `${num(n, "en")} reviews`),
   followPill: "Follow",
   followingPill: "Following",
   peopleBoardDelta: (n: number) => `+${num(n, "en")} vs last week`,

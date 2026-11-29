@@ -34,6 +34,8 @@ export const COVER_H = 164;
 export const COVER_SOLID = 135;
 const COVER_SCRIM = "rgba(0,0,0,0.30)";
 export const VEIL = require("../../assets/poster-veil.png");
+/** 🆕 T630 — حجابُ الغلاف: منحنًى ناعمٌ من الصفر إلى ١٠٠٪ (حجابُ الملصق يقف عند ٩٠٪ فيُرى حدُّه) — يقرؤه رأسُ الملفّ المطويّ أيضاً */
+export const COVER_VEIL = require("../../assets/cover-veil.png");
 
 /** صورةُ الغلاف وحجابُها المسطّح — مادّةُ `HomeCover`، ويقرؤها رأسُ الملفّ المطويّ ليكمل الغلافَ تحت شريط الأزرار (D-1431) */
 export function CoverArt({ url, pos }: { url: string; pos: number | null }) {
@@ -59,7 +61,10 @@ export function HomeCover({ url, pos, height = COVER_H, fadeFrom = COVER_SOLID }
     <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: h, overflow: "hidden" }}>
       <CoverArt url={url} pos={pos} />
       {/* الذوبانُ إلى خلفيّة الصفحة من الخطّ الصلب إلى القاع */}
-      <Image source={VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: solid, height: h - solid }} contentFit="fill" />
+      {/* 🆕 T630 — **حجابُ الغلاف منحنًى ناعمٌ من الصفر إلى لون الصفحة تماماً** (`cover-veil` — لقطةُ أحمد ٢٩ نوفمبر: «فيها خط أسود، خلها
+          تدرج»): حجابُ الملصق يقف عند ٩٠٪ ثمّ يأتي سطرُ اللون الصلب فتُرى درجتُه خطّاً على الغلاف الساطع، وخطّيٌّ فيُرى ذوبانُه قاطعاً.
+          هذا يبدأ ببطءٍ وينتهي ببطء (`smoothstep`) — بلا حافّةٍ في أوّله ولا في آخره */}
+      <Image source={COVER_VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: solid, height: h - solid }} contentFit="fill" />
       <View style={{ position: "absolute", left: 0, right: 0, top: h - 1, height: 1, backgroundColor: tokens.bg }} />
     </View>
   );

@@ -285,6 +285,8 @@ export function HomeAllSheet({
                   <React.Fragment key={c.id}>
                     {s.lists.towatch_card && s.lists.towatch_at === i ? <ToWatchCard card={s.lists.towatch_card} busy={toWatchBusy} onToggle={onToWatchToggle} onPress={onToWatchList} /> : null}
                     <ListCard
+                      /* T630 (س٨٠ «أ») — الورقةُ بعرض الشاشة: ملصقٌ ثالث من ٤٠٠ فأعرض */
+                      wide
                       card={{
                         id: c.id,
                         name: c.name,
@@ -354,6 +356,7 @@ function ToWatchCard({ card, busy, onToggle, onPress }: { card: NonNullable<Home
   const { t } = useApp();
   return (
     <ListCard
+      wide
       card={{
         id: "towatch",
         name: t.movieQueue,
