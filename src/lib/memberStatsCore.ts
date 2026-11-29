@@ -126,6 +126,8 @@ export async function loadMemberAnalysis(userId: string, locale: Locale): Promis
     allGenres,
     t,
     locale,
+    /* 🆕 T646 — النجمةُ على ملصقات ورقة الأعمال */
+    ratings: ratingByKey,
   });
 
   return {

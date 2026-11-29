@@ -497,10 +497,10 @@ async function yearImage(locale: Locale, scope: "year" | "all" = "year") {
   const shows = stats.titles - stats.movies;
   const raw: { n: number; w: Parameters<typeof countedUnit>[1] }[] = [
     days > 0
-      ? { n: days, w: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", hundred: "يوم", en1: "day", enN: "days" } }
-      : { n: hours, w: { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعةً", hundred: "ساعة", en1: "hour", enN: "hours" } },
-    { n: shows, w: { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسلاً", hundred: "مسلسل", en1: "show", enN: "shows" } },
-    { n: stats.movies, w: { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلماً", hundred: "فيلم", en1: "movie", enN: "movies" } },
+      ? { n: days, w: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوم", hundred: "يوم", en1: "day", enN: "days" } }
+      : { n: hours, w: { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة", hundred: "ساعة", en1: "hour", enN: "hours" } },
+    { n: shows, w: { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسل", hundred: "مسلسل", en1: "show", enN: "shows" } },
+    { n: stats.movies, w: { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلم", hundred: "فيلم", en1: "movie", enN: "movies" } },
   ];
   const persona = yearPersona(
     { genres: stats.taste.genres, animePct: stats.mix.find((m) => m.key === "anime")?.pct ?? 0, thin: stats.taste.thin },
@@ -569,10 +569,10 @@ async function yearPageImage(locale: Locale, kind: "time" | "top" | "taste" | "l
 }
 
 const UNITS = {
-  ep: { one: "حلقة واحدة", two: "حلقتان", few: "حلقات", many: "حلقةً", hundred: "حلقة", en1: "episode", enN: "episodes" },
-  tv: { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسلاً", hundred: "مسلسل", en1: "show", enN: "shows" },
-  mv: { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلماً", hundred: "فيلم", en1: "movie", enN: "movies" },
-  work: { one: "عملٌ آخر", two: "عملان آخران", few: "أعمالٍ أخرى", many: "عملاً آخر", hundred: "عملٍ آخر", en1: "more title", enN: "more titles" },
+  ep: { one: "حلقة واحدة", two: "حلقتان", few: "حلقات", many: "حلقة", hundred: "حلقة", en1: "episode", enN: "episodes" },
+  tv: { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسل", hundred: "مسلسل", en1: "show", enN: "shows" },
+  mv: { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلم", hundred: "فيلم", en1: "movie", enN: "movies" },
+  work: { one: "عملٌ آخر", two: "عملان آخران", few: "أعمالٍ أخرى", many: "عملٍ آخر", hundred: "عملٍ آخر", en1: "more title", enN: "more titles" },
 };
 
 /**

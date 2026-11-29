@@ -24,6 +24,8 @@ import { runtimeMinutes } from "@/core/watchTime";
 import { isComplete } from "@/core/progress";
 import { favoriteTrio, trioPosterPaths } from "@/core/heroPosters";
 import { ProfileStatSheet } from "./ProfileStatSheet";
+import { chipClass } from "./ui/controls";
+import { PeopleAll } from "./stats/TasteSheets";
 import { Icon, type IconName } from "./Icon";
 import { AccountBadges, badgeLabelsOf } from "./AccountIdentity";
 import type { PlanBearer } from "@/core/plan";
@@ -113,6 +115,9 @@ export interface TasteWork {
   tmdbId: number;
   title: string;
   poster: string | null;
+  /** 🆕 T646 — سنةُ العمل وتقييمُ صاحب المكتبة له (ورقةُ الأعمال: السنةُ تحت العنوان والنجمةُ على الملصق) */
+  year?: number | null;
+  rating?: number | null;
 }
 
 /** صفٌّ في خانةٍ — اسمُه ورقمُه **وما خلفه** (D-721) */
@@ -136,6 +141,12 @@ export interface TasteEntry {
   name: string;
   value: string;
   unit?: string;
+  /** 🆕 T646 — الوزنُ رقماً (النسبةُ أو عددُ الأعمال) لطول الشريط في ورقة «الكل»: `value` نصٌّ وقد يكون «عملان» بلا رقم */
+  n?: number;
+  /** 🆕 T646 — صورةُ الشخص (مسار TMDB) لقائمتَي المخرجين والممثّلين */
+  face?: string | null;
+  /** 🆕 T646 — ملصقان من أعمال الصفّ (مسارات TMDB) للأنواع والعقود واللغات والبلدان */
+  imgs?: string[];
   /** رقمٌ لاتينيٌّ لا يُقلب مع الفقرة — العقودُ وحدَها */
   ltr?: boolean;
 }
@@ -159,8 +170,9 @@ export interface TasteData {
   languages: ({ code: string; name: string; titles: number } & TasteRowBase)[];
   /** 🆕 D-703: أعلى بلدين بعدِّ أعمالهما — بدل رقمٍ مجرّد */
   countries: ({ name: string; titles: number } & TasteRowBase)[];
-  directors: ({ name: string; titles: number } & TasteRowBase)[];
-  actors: ({ name: string; titles: number } & TasteRowBase)[];
+  /** 🆕 T646 — `face` صورةُ الشخص نفسه (مسار TMDB) بجوار اسمه في الصفحة — لا فهرسَ في `posters.directors` يطابق الاسم */
+  directors: ({ name: string; titles: number; face?: string | null } & TasteRowBase)[];
+  actors: ({ name: string; titles: number; face?: string | null } & TasteRowBase)[];
   /**
    * 🆕 **ملصقاتُ خلفيّةِ كلِّ خانة** (D-717، اختيارُ أحمد «مقترح ٢ —
    * مكتبتك خلفك» من لوحين عُرضا عليه): **الأعمالُ التي صنعت رقمَ
@@ -263,7 +275,7 @@ export function AnalysisView({
     rangeLabel,
     heroPosters,
     taste,
-    /* 🗑️ T644 — `mine` لم يعد يُقرأ هنا: ضميرُ «ذوقك/ذوقه» سقط مع عنوان بطاقة الذوق (الحقلُ باقٍ في العقد) */
+    mine,
     hero,
   } = data;
 
@@ -322,13 +334,8 @@ export function AnalysisView({
   const tile = "min-w-0 rounded-[var(--radius-card)] border border-border bg-surface p-3.5";
   const gRest = taste ? (taste.rest?.genres ?? 0) : 0;
   const dRest = taste ? (taste.rest?.decades ?? 0) : 0;
-  const people = taste
-    ? [
-        ...taste.directors.map((p) => ({ ...p, role: t.tasteRoleDirecting })),
-        ...taste.actors.map((p) => ({ ...p, role: t.tasteRoleActing })),
-      ].slice(0, 4)
-    : [];
-  const maxDec = taste ? Math.max(1, dRest, ...taste.decades.map((x) => x.pct)) : 1;
+  /* 🆕 T646 — «في مكتبته/مكتبتك» في رأس ورقة الأعمال: الضميرُ لصاحب الأرقام (D-649) */
+  const where = mine ? t.statsInMyLibrary : t.statsInHisLibrary;
 
   return (
     <div className="space-y-3">
@@ -362,11 +369,7 @@ export function AnalysisView({
             </span>
             {tasteAction}
           </div>
-          {hero.bio && (
-            <p className="text-[13px] leading-snug line-clamp-2" dir="auto">
-              {hero.bio}
-            </p>
-          )}
+          {/* 🗑️ T646 — النبذةُ («عبارة البايو احذفها»): مكانُها الملفّ لا الإحصاءات */}
         </div>
       )}
 
@@ -375,7 +378,8 @@ export function AnalysisView({
         <div className="relative h-full flex items-center px-[18px] gap-3">
           <div className="flex-1 min-w-0">
             {tm ? (
-              <p className="flex items-baseline gap-2 font-extrabold leading-none">
+              /* «يوم» على منتصف ارتفاع الرقم («كلمة يوم تحتاج ترتفع») */
+              <p className="flex items-center gap-2.5 font-extrabold leading-none">
                 <span className={`${tm[1].length > 3 ? "text-[44px]" : tm[1].length > 2 ? "text-[52px]" : "text-[64px]"} tabular-nums`} dir="ltr">{tm[1]}</span>
                 <span className="text-[30px]">{tm[2]}</span>
               </p>
@@ -383,7 +387,7 @@ export function AnalysisView({
               <p className="text-[44px] font-extrabold leading-none truncate">{time}</p>
             )}
             <p className="mt-2 text-13 font-bold opacity-75 line-clamp-2">
-              {t.statWatchTime} · {rangeLabel}
+              {rangeLabel === t.statsAllTime ? t.statsTotalWatch : `${t.statsTotalWatch} · ${rangeLabel}` /* T646 «٢ب» */}
             </p>
           </div>
           {fan.length > 0 && (
@@ -428,133 +432,88 @@ export function AnalysisView({
 
       {taste && (
         <>
+          {/* 🆕 T646 «١ب» — الأنواعُ والسنواتُ شريطان مكدّسان في بطاقةٍ واحدة (كانت خانتين طويلتين متجاورتين) */}
           {(taste.genres.length > 0 || taste.decades.length > 0) && (
-            <div className="flex gap-3">
+            <div className={tile}>
               {taste.genres.length > 0 && (
-                <div className={`${tile} flex-1`}>
-                  <TileHead title={t.tasteGenres} all={taste.all.genres} shown={taste.genres.length} locale={locale} />
-                  <div className="relative grid place-items-center my-2.5">
-                    <Donut
-                      parts={[
-                        ...taste.genres.map((g, i) => ({ pct: g.pct, color: i ? "var(--accent-2)" : "var(--accent)" })),
-                        { pct: gRest, color: REST_TONE },
-                      ]}
-                    />
-                    <span className="absolute inset-0 grid place-content-center text-center">
-                      <span className="text-20 font-bold tabular-nums leading-tight">{taste.genres[0].pct}%</span>
-                      <span className="text-[11px] text-muted truncate max-w-[70px]">{taste.genres[0].name}</span>
-                    </span>
-                  </div>
-                  <ul className="space-y-1.5">
-                    {taste.genres.map((g, i) => (
-                      <li key={g.name}>
-                        <WorksDoor title={g.name} works={g.works} total={g.total} locale={locale}>
-                          <span className="flex items-center gap-1.5 text-13">
-                            <span aria-hidden className={`w-2 h-2 rounded-full shrink-0 ${i ? "bg-accent-2" : "bg-accent"}`} />
-                            <span className="flex-1 min-w-0 truncate">{g.name}</span>
-                            <span className="font-bold text-accent tabular-nums">{g.pct}%</span>
-                          </span>
-                        </WorksDoor>
-                      </li>
-                    ))}
-                    {gRest > 0 && (
-                      <li className="flex items-center gap-1.5 text-13 text-muted">
-                        <span aria-hidden className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: REST_TONE }} />
-                        <span className="flex-1 min-w-0 truncate">{t.tasteOther}</span>
-                        <span className="font-bold tabular-nums">{gRest}%</span>
-                      </li>
-                    )}
-                  </ul>
-                </div>
+                <StackSection
+                  head={<TileHead allKey="genres" title={t.tasteGenres} taste={taste} shown={taste.genres.length} locale={locale} />}
+                  rows={taste.genres.map((g, i) => ({ key: g.name, label: g.name, pct: g.pct, color: i ? "var(--accent-2)" : "var(--accent)", works: g.works, total: g.total, sub: `${g.pct}% · ${worksText(g.total)} ${where}` }))}
+                  rest={gRest}
+                  restLabel={t.tasteOther}
+                  locale={locale}
+                />
               )}
+              {taste.genres.length > 0 && taste.decades.length > 0 && <div className="my-3.5 h-px bg-[color:var(--divider)]" />}
               {taste.decades.length > 0 && (
-                <div className={`${tile} flex-1 flex flex-col`}>
-                  <TileHead title={t.tasteYears} all={taste.all.decades} shown={taste.decades.length} locale={locale} />
-                  <div className="flex-1 flex items-end justify-around mt-3 min-h-[162px]">
-                    {[
-                      ...taste.decades.map((x) => ({ key: x.label, label: x.year != null ? String(x.year) : x.label, ltr: x.year != null, pct: x.pct, on: true, works: x.works, total: x.total, name: x.label })),
-                      ...(dRest > 0 ? [{ key: "rest", label: t.tasteOther, ltr: false, pct: dRest, on: false, works: [] as TasteWork[], total: 0, name: t.tasteOther }] : []),
-                    ].map((c) => (
-                      <WorksDoor key={c.key} title={c.name} works={c.works} total={c.total} locale={locale} width="w-12">
-                        <span className="flex flex-col items-center gap-1">
-                          <span className="text-12 font-bold tabular-nums">{c.pct}%</span>
-                          <span
-                            aria-hidden
-                            className={`block w-[34px] rounded-[10px] ${c.on ? "bg-accent" : ""}`}
-                            style={{ height: Math.max(8, (118 * c.pct) / maxDec), backgroundColor: c.on ? undefined : REST_TONE }}
-                          />
-                          <span className="text-[11px] text-muted tabular-nums" dir={c.ltr ? "ltr" : undefined}>{c.label}</span>
-                        </span>
-                      </WorksDoor>
-                    ))}
-                  </div>
-                </div>
+                <StackSection
+                  head={<TileHead allKey="decades" title={t.tasteYears} taste={taste} shown={taste.decades.length} locale={locale} />}
+                  rows={taste.decades.map((x, i) => ({ key: x.label, label: x.year != null ? String(x.year) : x.label, ltr: x.year != null, pct: x.pct, color: i ? "var(--accent-2)" : "var(--accent)", works: x.works, total: x.total, sub: `${x.pct}% · ${worksText(x.total)} ${where}`, title: x.label }))}
+                  rest={dRest}
+                  restLabel={t.tasteOther}
+                  locale={locale}
+                />
               )}
             </div>
           )}
 
+          {/* اللغاتُ والتنوّعُ رقائقُ في بطاقةٍ واحدة — الرقاقةُ تفتح أعمالَها */}
           {(taste.languages.length > 0 || taste.countries.length > 0) && (
-            <div className="flex gap-3">
+            <div className={tile}>
               {(
                 [
                   ["languages", t.tasteLanguages, taste.languages],
                   ["countries", t.tasteDiversity, taste.countries],
                 ] as const
-              ).map(([key, title, rows]) =>
+              ).map(([key, title, rows], idx) =>
                 rows.length ? (
-                  <div key={key} className={`${tile} flex-1`}>
-                    <TileHead title={title} all={taste.all[key]} shown={rows.length} locale={locale} />
-                    <WorksDoor title={rows[0].name} works={rows[0].works} total={rows[0].total} locale={locale} className="mt-2">
-                      <span className="block text-20 leading-tight font-extrabold line-clamp-2">{rows[0].name}</span>
-                      <span className="block mt-0.5 text-14 font-bold text-accent">{worksText(rows[0].titles)}</span>
-                    </WorksDoor>
-                    {rows[1] && (
-                      <WorksDoor title={rows[1].name} works={rows[1].works} total={rows[1].total} locale={locale} className="mt-1.5">
-                        <span className="block text-12 text-muted truncate">
-                          {rows[1].name} · {worksText(rows[1].titles)}
-                        </span>
-                      </WorksDoor>
-                    )}
+                  <div key={key}>
+                    {idx === 1 && taste.languages.length > 0 && <div className="my-3.5 h-px bg-[color:var(--divider)]" />}
+                    <TileHead allKey={key} title={title} taste={taste} shown={rows.length} locale={locale} />
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {rows.map((r) => (
+                        <WorksDoor key={r.name} title={r.name} works={r.works} total={r.total} locale={locale} width="w-auto" sub={`${worksText(r.titles)} ${where}`}>
+                          <span className={chipClass(false, "md", "inline-flex items-center gap-2")}>
+                            <span dir="auto">{r.name}</span>
+                            <span className="font-bold text-accent tabular-nums">{num(r.titles, locale)}</span>
+                          </span>
+                        </WorksDoor>
+                      ))}
+                    </div>
                   </div>
                 ) : null,
               )}
             </div>
           )}
 
-          {people.length > 0 && (
-            <div className={tile}>
-              <p className="truncate text-13 font-bold text-muted">{t.tastePeople}</p>
-              <ul className="mt-3 grid grid-cols-4 gap-2.5">
-                {people.map((p) => (
-                  <li key={`${p.role}-${p.name}`} className="min-w-0">
-                    <WorksDoor title={p.name} works={p.works} total={p.total} locale={locale}>
-                      <span className="relative block w-full aspect-[2/3] rounded-[10px] overflow-hidden bg-surface-2">
-                        {p.works[0]?.poster ? (
-                          <Image src={posterUrl(p.works[0].poster, "w185")!} alt="" fill sizes="120px" className="object-cover" />
-                        ) : (
-                          <span className="absolute inset-0 grid place-items-center text-muted" aria-hidden>
-                            <Icon name="film" size={20} />
+          {/* المخرجون والممثّلون عمودان بوجوههم، و«الكل» تحت عنوان كلٍّ */}
+          {(taste.directors.length > 0 || taste.actors.length > 0) && (
+            <div className={`${tile} flex gap-3.5`}>
+              {(
+                [
+                  ["directors", t.tasteDirectors, t.tasteRoleDirecting, taste.directors],
+                  ["actors", t.tasteActors, t.tasteRoleActing, taste.actors],
+                ] as const
+              ).map(([key, title, role, rows], idx) =>
+                rows.length ? (
+                  <div key={key} className={`flex-1 min-w-0 space-y-2.5 ${idx === 1 && taste.directors.length > 0 ? "border-s border-[color:var(--divider)] ps-3.5" : ""}`}>
+                    <div className="flex items-center gap-2">
+                      <p className="flex-1 min-w-0 truncate text-13 font-bold text-muted">{title}</p>
+                      {taste.all[key].total > rows.length && <AllDoor allKey={key} taste={taste} locale={locale} label={t.allWord} />}
+                    </div>
+                    {rows.map((p) => (
+                      <WorksDoor key={p.name} title={p.name} works={p.works} total={p.total} locale={locale} face={p.face ?? null} sub={`${role} · ${worksText(p.titles)} ${where}`}>
+                        <span className="flex items-center gap-2.5">
+                          <FaceImg path={p.face ?? null} name={p.name} size={40} />
+                          <span className="min-w-0">
+                            <span className="block text-13 font-bold truncate" dir="auto">{p.name}</span>
+                            <span className="block text-[11px] text-muted truncate">{role} · {worksText(p.titles)}</span>
                           </span>
-                        )}
-                      </span>
-                      <span className="mt-1.5 block text-12 font-bold truncate" dir="auto">{p.name}</span>
-                      <span className="block text-[11px] text-muted truncate">
-                        {p.role} · {worksText(p.titles)}
-                      </span>
-                    </WorksDoor>
-                  </li>
-                ))}
-              </ul>
-              {/* البابان في الذيل لا في الرأس: ثلاثةُ نصوصٍ في سطرٍ واحد كانت تقصّ العنوان */}
-              {(taste.all.directors.total > taste.directors.length || taste.all.actors.total > taste.actors.length) && (
-                <div className="mt-3 flex items-center gap-4">
-                  {taste.all.directors.total > taste.directors.length && (
-                    <AllDoor title={t.tasteDirectors} all={taste.all.directors} locale={locale} label={t.tasteAllDirectors} />
-                  )}
-                  {taste.all.actors.total > taste.actors.length && (
-                    <AllDoor title={t.tasteActors} all={taste.all.actors} locale={locale} label={t.tasteAllActors} />
-                  )}
-                </div>
+                        </span>
+                      </WorksDoor>
+                    ))}
+                  </div>
+                ) : null,
               )}
             </div>
           )}
@@ -564,36 +523,125 @@ export function AnalysisView({
   );
 }
 
-/** 🆕 T644 — لونُ «أخرى» في الحلقة والأعمدة: الرماديُّ الخافت بنسبة ٣٥٪ — `surface-2` فوق `surface` كان لا يُرى */
+/** 🆕 T644 — لونُ «أخرى»: الرماديُّ الخافت بنسبة ٣٥٪ — `surface-2` فوق `surface` كان لا يُرى */
 const REST_TONE = "color-mix(in srgb, var(--muted) 35%, transparent)";
 
-/** 🆕 T644 — عنوانُ خانة: يفتح قائمتَها كاملةً حين تزيد على المعروض (وصفةُ `TasteCell` القديمة — D-723) */
-function TileHead({ title, all, shown, locale }: { title: string; all: TasteList; shown: number; locale: Locale }) {
-  if (all.total <= shown) return <p className="text-13 font-bold text-muted">{title}</p>;
-  return <AllDoor title={title} all={all} locale={locale} label={title} />;
+/** 🆕 T646 — قسمٌ بشريطٍ مكدّس من البداية وأسطورةٍ تحته (كلُّ بندٍ يفتح أعمالَه، و«أخرى» لا تُفتح) */
+function StackSection({
+  head,
+  rows,
+  rest,
+  restLabel,
+  locale,
+}: {
+  head: React.ReactNode;
+  rows: { key: string; label: string; ltr?: boolean; pct: number; color: string; works: TasteWork[]; total: number; sub: string; title?: string }[];
+  rest: number;
+  restLabel: string;
+  locale: Locale;
+}) {
+  return (
+    <div>
+      {head}
+      <div className="mt-2.5 flex gap-[3px] h-3.5" aria-hidden>
+        {[...rows.map((r) => ({ pct: r.pct, color: r.color })), { pct: rest, color: REST_TONE }]
+          .filter((p) => p.pct > 0)
+          .map((p, i) => (
+            <span key={i} className="rounded-full" style={{ flex: p.pct, backgroundColor: p.color }} />
+          ))}
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-13">
+        {rows.map((r) => (
+          <WorksDoor key={r.key} title={r.title ?? r.label} works={r.works} total={r.total} locale={locale} width="w-auto" sub={r.sub}>
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="w-2 h-2 rounded-full" style={{ backgroundColor: r.color }} />
+              <span dir={r.ltr ? "ltr" : undefined}>{r.label}</span>
+              <span className="font-bold text-accent tabular-nums">{r.pct}%</span>
+            </span>
+          </WorksDoor>
+        ))}
+        {rest > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            <span aria-hidden className="w-2 h-2 rounded-full" style={{ backgroundColor: REST_TONE }} />
+            {restLabel}
+            <span className="font-bold tabular-nums">{rest}%</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
-/** 🆕 T644 — بابُ «الكل»: ورقةُ القائمة الكاملة بعددها الحقيقيّ (D-723/D-217) */
-function AllDoor({ title, all, locale, label }: { title: string; all: TasteList; locale: Locale; label: string }) {
+/** 🆕 T646 — وجهُ شخصٍ مستدير: صورتُه من TMDB، وبلاها حرفاه الأوّلان */
+function FaceImg({ path, name, size }: { path: string | null; name: string; size: number }) {
+  const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  return (
+    <span className="relative shrink-0 rounded-full overflow-hidden grid place-items-center text-muted font-bold" style={{ width: size, height: size, fontSize: Math.round(size * 0.3), backgroundColor: "color-mix(in srgb, var(--muted) 18%, transparent)" /* surface-2 يذوب في الورقة */ }}>
+      {path ? <Image src={profileUrl(path, size > 90 ? "h632" : "w185")!} alt="" fill sizes={`${size}px`} className="object-cover" /> : ini}
+    </span>
+  );
+}
+
+/** 🆕 T644/T646 — عنوانُ قسم: يفتح قائمتَه كاملةً حين تزيد على المعروض (D-723) */
+function TileHead({ allKey, title, taste, shown, locale }: { allKey: keyof TasteData["all"]; title: string; taste: TasteData; shown: number; locale: Locale }) {
+  if (taste.all[allKey].total <= shown) return <p className="text-13 font-bold text-muted">{title}</p>;
+  return <AllDoor allKey={allKey} taste={taste} locale={locale} label={title} />;
+}
+
+/** 🆕 T646 — بابُ «الكل»: للناس شبكةُ وجوهٍ بترتيبها وتبويبا المخرجين والممثّلين («٣ب»)، ولغيرهم صفوفٌ بملصقين وشريط («٤أ») */
+function AllDoor({ allKey, taste, locale, label }: { allKey: keyof TasteData["all"]; taste: TasteData; locale: Locale; label: string }) {
   const t = getDict(locale);
+  const people = allKey === "directors" || allKey === "actors";
+  const titles: Record<keyof TasteData["all"], string> = { genres: t.tasteGenres, decades: t.tasteYears, languages: t.tasteLanguages, countries: t.tasteDiversity, directors: t.tasteDirectors, actors: t.tasteActors };
+  const list = taste.all[allKey];
+  const max = Math.max(1, ...list.items.map((e) => e.n ?? 0));
+  const shownOf = (l: TasteList) => (l.total > l.items.length ? t.entriesShownOf(num(l.items.length, locale), num(l.total, locale)) : num(l.total, locale));
+  const faceUrl = (p?: string | null) => (p ? profileUrl(p, "w185") : null);
   return (
     <ProfileStatSheet
-      title={title}
+      title={people ? t.tastePeople : titles[allKey]}
       closeLabel={t.closeLabel}
       className="inline-flex items-center gap-1 text-13 font-bold text-muted active:opacity-70 transition"
       content={
-        <div className="space-y-3">
-          <p className="text-12 text-muted">
-            {all.total > all.items.length ? t.entriesShownOf(num(all.items.length, locale), num(all.total, locale)) : num(all.total, locale)}
-          </p>
-          <ul className="space-y-2.5">
-            {all.items.map((e) => (
-              <li key={e.name}>
-                <TasteRow name={e.name} value={e.value} unit={e.unit} ltr={e.ltr} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        people ? (
+          <PeopleAll
+            start={allKey}
+            tabs={(["directors", "actors"] as const)
+              .filter((k) => taste.all[k].total > 0)
+              .map((k) => ({
+                id: k,
+                label: titles[k],
+                count: num(taste.all[k].total, locale),
+                shown: shownOf(taste.all[k]),
+                items: taste.all[k].items.map((e) => ({ name: e.name, value: e.unit ? `${e.value} ${e.unit}` : e.value, face: faceUrl(e.face) })),
+              }))}
+          />
+        ) : (
+          <div className="space-y-3">
+            <p className="text-12 text-muted">{shownOf(list)}</p>
+            <ol className="space-y-3.5">
+              {list.items.map((e, i) => (
+                <li key={e.name} className="flex items-center gap-2.5">
+                  <span className={`w-5 text-13 font-bold tabular-nums ${i < 3 ? "text-accent" : "text-muted"}`}>{i + 1}</span>
+                  <span aria-hidden className="relative shrink-0 w-[58px] h-[52px]">
+                    {(e.imgs ?? []).slice(0, 2).map((p, j, arr) => (
+                      <span key={p} className="absolute w-[34px] h-[51px] rounded-md overflow-hidden border border-[color:var(--background)]" style={{ insetInlineStart: arr.length > 1 && j === 1 ? 20 : 0, top: arr.length > 1 && j === 1 ? 0 : 2, zIndex: j === 0 ? 1 : 0 }}>
+                        <Image src={posterUrl(p, "w185")!} alt="" fill sizes="40px" className="object-cover" />
+                      </span>
+                    ))}
+                  </span>
+                  <span className="flex-1 min-w-0 space-y-1.5">
+                    <span className="block text-14 font-bold truncate" dir={e.ltr ? "ltr" : "auto"}>{e.name}</span>
+                    <span className="block h-1.5 rounded-full bg-surface-2 overflow-hidden">
+                      <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(4, ((e.n ?? 0) / max) * 100)}%` }} />
+                    </span>
+                  </span>
+                  <span className="text-13 font-bold text-accent tabular-nums">{e.unit ? `${e.value} ${e.unit}` : e.value}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )
       }
     >
       <span>{label}</span>
@@ -602,85 +650,11 @@ function AllDoor({ title, all, locale, label }: { title: string; all: TasteList;
   );
 }
 
-/** 🆕 T644 — حلقةُ الأنواع (SVG): أقواسٌ بفواصلَ صغيرة، تبدأ من الأعلى */
-function Donut({ parts, size = 112, stroke = 16 }: { parts: { pct: number; color: string }[]; size?: number; stroke?: number }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const gap = parts.filter((p) => p.pct > 0).length > 1 ? 2.5 : 0;
-  /* البداياتُ محسوبةٌ قبل الرسم — لا متغيّرَ يُعاد إسنادُه أثناءه */
-  const starts = parts.map((_, i) => parts.slice(0, i).reduce((a, q) => a + (c * q.pct) / 100, 0));
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-      {parts.map((p, i) => {
-        const len = Math.max(0, (c * p.pct) / 100 - gap);
-        const off = starts[i];
-        return len > 0 ? (
-          <circle key={i} cx={size / 2} cy={size / 2} r={r} stroke={p.color} strokeWidth={stroke} fill="none" strokeDasharray={`${len} ${c}`} strokeDashoffset={-off} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-        ) : null;
-      })}
-    </svg>
-  );
-}
-
+/* 🗑️ T646 — `Donut` (حلقةُ الأنواع، T644): الأنواعُ صارت شريطاً مكدّساً («١ب») */
 
 /* 🗑️ T644 — `TasteCell` (خانةٌ بملصقاتٍ باهتة خلفها — D-717/D-725): الخاناتُ صارت `TileHead` + `AllDoor` */
 
-/**
- * ⚖️ 🆕 **صفُّ بطاقة الذوق — وصفةٌ واحدةٌ لخاناتها الستّ** (D-703، حكمُه:
- * «وحّد مقاسات الحروف، و«2 titles» خلها في نفس الصف مع الاسم»):
- * **الاسمُ ورقمُه في سطرٍ واحدٍ بمقاسٍ واحد** — والرقمُ بلون الهويّة
- * ووحدتُه هادئة. **وستُّ خاناتٍ بستّة أشكالٍ هي العطلُ بعينه** (القاعدة ٣).
- */
-function TasteRow({
-  name,
-  value,
-  unit,
-  ltr = false,
-  works,
-  total = 0,
-  locale,
-}: {
-  name: string;
-  value: string;
-  unit?: string;
-  ltr?: boolean;
-  /**
-   * 🆕 **الأعمالُ خلف الرقم** (D-721) — **والغيابُ يعني صفّاً ساكناً**:
-   * **صفٌّ يُضغط فيفتح فراغاً أسوأُ من صفٍّ لا يُضغط** (D-217/D-030).
-   */
-  works?: TasteWork[];
-  total?: number;
-  locale?: Locale;
-}) {
-  /* 🗑️ ⚖️ **والخطُّ تحت الاسمِ سقط بحكمه** (D-788: «شيل الخط الي تحت
-     الكلام») — **نقضٌ صريحٌ لـD-722**، وقد بُنيت على نصِّه: «الأشياء
-     الي عليها خط احتاج أقدر أضغط عليها».
-     ⚠️ **وسقطت معه رايتُه `opens`**: لم يكن لها قارئٌ سواه — **والعقدُ
-     يُنظَّف بعد قارئه لا قبله** (D-702). **والصفُّ ما زال يُفتح**، وهو
-     `works` من يقرّره أصلاً لا الرايةُ المحذوفة.
-     🔑 **والثمنُ مكتوب**: `active:` تُرى بعد الضغط لا قبله، **فهي إقرارٌ
-     لا دعوة** — **ومن أراد إعادةَ المِقبض بلا خطٍّ فالبابُ سهم** (D-030). */
-  const face = (
-    <div className="flex items-baseline gap-2 min-w-0 w-full">
-      <span
-        className="text-14 truncate"
-        dir={ltr ? "ltr" : "auto"}
-      >
-        {name}
-      </span>
-      <span className="ms-auto shrink-0 text-14 font-semibold text-accent tabular-nums">
-        {value}
-        {unit && <span className="font-normal text-muted"> {unit}</span>}
-      </span>
-    </div>
-  );
-  if (!works || works.length === 0 || !locale) return face;
-  return (
-    <WorksDoor title={name} works={works} total={total} locale={locale}>
-      {face}
-    </WorksDoor>
-  );
-}
+/* 🗑️ T646 — `TasteRow` (صفُّ اسمٍ وقيمةٍ نصّاً، D-703): ورقةُ «الكل» صارت صفوفاً بصورٍ وشريط، والبطاقةُ أشرطةً ورقائقَ ووجوهاً */
 
 
 /**
@@ -695,6 +669,8 @@ function WorksDoor({
   locale,
   className = "",
   width = "w-full",
+  face,
+  sub,
   children,
 }: {
   title: string;
@@ -704,6 +680,10 @@ function WorksDoor({
   className?: string;
   /** عرضُ الوجه: الصفُّ يملأ سطره، وعمودُ العقد عرضُه ثابت فتتساوى المسافات */
   width?: string;
+  /** 🆕 T646 — للناس: صورةُ الشخص في رأس الورقة (`undefined` = ليس شخصاً) */
+  face?: string | null;
+  /** 🆕 T646 — سطرُ الرأس («إخراج · 7 أعمال في مكتبته» · «17% · 120 عمل في مكتبتك») */
+  sub?: string;
   children: React.ReactNode;
 }) {
   if (!works.length) return <span className={`block ${width} ${className}`}>{children}</span>;
@@ -715,46 +695,41 @@ function WorksDoor({
       className={`block ${width} text-start active:opacity-70 transition ${className}`}
       content={
         <div className="space-y-3">
-          {/* **والسقفُ يُقال حين يقصّ** (D-217): «٣٠ من ٣٤٠» —
-              **وقائمةٌ مقصوصةٌ بلا خبرٍ تُقرأ قائمةً كاملة.** */}
-          <p className="text-12 text-muted">
-            {total > works.length
-              ? t.worksShownOf(num(works.length, locale), num(total, locale))
-              : num(total, locale)}
-          </p>
-          {/* 🔴 **وصفٌّ خفيفٌ لا `PosterCard`** (D-721، بعد سقوط أوّل
-              نشرة): **البطاقةُ الكاملةُ تجرّ ثلاثَ جزرِ عميلٍ معها**
-              (`QuickAdd` · `PosterHold` · `StatusThread`) — **واثنتا
-              عشرةَ ورقةً × ثلاثين بطاقة = ٣٦٠ بطاقةً بجزرها تُرسَل في
-              حمولة كلِّ فتحةٍ للصفحة**، **والورقةُ تُرسم مع الصفحة لا
-              عند فتحها.** 🔑 **والمطلوبُ قائمةٌ لا مكتبة**: ملصقٌ واسمٌ
-              ورابط. */}
-          <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+          {/* 🆕 T646 «٤أ» — للناس رأسٌ بالوجه وسطرِ عددها، ولغيرهم السطرُ وحدَه */}
+          {face !== undefined ? (
+            <div className="flex items-center gap-3">
+              <span className="rounded-full border-2 border-accent p-0.5">
+                <FaceImg path={face} name={title} size={52} />
+              </span>
+              {sub && <p className="text-13 text-muted">{sub}</p>}
+            </div>
+          ) : sub ? (
+            <p className="text-13 text-muted">{sub}</p>
+          ) : null}
+          {/* **والسقفُ يُقال حين يقصّ** (D-217) */}
+          {total > works.length && <p className="text-12 text-muted">{t.worksShownOf(num(works.length, locale), num(total, locale))}</p>}
+          <ul className="grid grid-cols-3 sm:grid-cols-4 gap-x-2.5 gap-y-3.5">
             {works.map((w) => (
               <li key={`${w.mediaType}-${w.tmdbId}`} className="min-w-0">
-                <Link
-                  href={`/${w.mediaType === "tv" ? "show" : "movie"}/${w.tmdbId}`}
-                  prefetch={false}
-                  className="block group"
-                >
+                <Link href={`/${w.mediaType === "tv" ? "show" : "movie"}/${w.tmdbId}`} prefetch={false} className="block group">
                   <span className="relative block w-full aspect-[2/3] rounded-lg overflow-hidden bg-surface-2">
                     {w.poster ? (
-                      <Image
-                        src={posterUrl(w.poster, "w185")!}
-                        alt=""
-                        fill
-                        sizes="120px"
-                        className="object-cover"
-                      />
+                      <Image src={posterUrl(w.poster, "w185")!} alt="" fill sizes="120px" className="object-cover" />
                     ) : (
                       <span className="w-full h-full grid place-items-center text-muted" aria-hidden>
                         <Icon name={w.mediaType === "tv" ? "tv" : "film"} size={18} />
                       </span>
                     )}
+                    {/* تقييمُ صاحب المكتبة على الملصق — شارةُ «التقييمات» نفسُها (T637) */}
+                    {typeof w.rating === "number" && (
+                      <span className="absolute top-1.5 start-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                        <Icon name="star" size={10} className="text-accent" />
+                        {w.rating}
+                      </span>
+                    )}
                   </span>
-                  <span className="mt-1.5 block text-12 leading-snug line-clamp-2 group-hover:text-accent transition-colors">
-                    {w.title}
-                  </span>
+                  <span className="mt-1.5 block text-12 leading-snug line-clamp-2 group-hover:text-accent transition-colors">{w.title}</span>
+                  {w.year ? <span className="block text-[11px] text-muted tabular-nums">{w.year}</span> : null}
                 </Link>
               </li>
             ))}
@@ -817,7 +792,7 @@ export function buildTaste(args: {
   metas: Map<string, { release_year: number | null; original_language: string | null; origin_countries: string[] | null; director: string | null; top_cast: string[] | null; director_profile?: string | null; cast_profiles?: (string | null)[] | null }>;
   bySlug: Map<string, number>;
   genreTags: number;
-  topGenres: { name: string; count: number }[];
+  topGenres: { slug?: string; name: string; count: number }[];
   /**
    * 🆕 **الأنواعُ كلُّها مرتَّبةً** (D-723) — قائمةُ «بقيّة التصنيفات».
    * ⚠️ **واختياريّةٌ بحجّةٍ لا بتسامح**: **قارئٌ واحدٌ يُسقطها وهو
@@ -825,9 +800,11 @@ export function buildTaste(args: {
    * **فقائمةُ البقيّة فيها حمولةٌ لا يراها أحد** (D-510). **والسقوطُ
    * إلى الصدارة لا إلى فراغ.**
    */
-  allGenres?: { name: string; count: number }[];
+  allGenres?: { slug?: string; name: string; count: number }[];
   t: ReturnType<typeof getDict>;
   locale: Locale;
+  /** 🆕 T646 — تقييمُ صاحب المكتبة لكلِّ عمل (`media_type-tmdb_id`) — النجمةُ على ملصقات ورقة الأعمال */
+  ratings?: Map<string, number>;
 }): TasteData | null {
   const { keys, metas, bySlug, genreTags, topGenres, t, locale } = args;
   const allGenres = args.allGenres ?? topGenres;
@@ -888,11 +865,14 @@ export function buildTaste(args: {
     else if (cur.length < BG_POSTERS && !cur.includes(poster)) cur.push(poster);
   };
   for (const k of keys) {
+    const meta = metas.get(`${k.media_type}-${k.tmdb_id}`);
     const work: TasteWork = {
       mediaType: k.media_type,
       tmdbId: k.tmdb_id,
       title: k.title ?? "",
       poster: k.poster ?? null,
+      year: meta?.release_year && meta.release_year > 1900 ? meta.release_year : null,
+      rating: args.ratings?.get(`${k.media_type}-${k.tmdb_id}`) ?? null,
     };
     /* **والأنواعُ تُسلَّل هنا وإن عُدّت في `tallyGenres`**: العدُّ هناك
        يبتلع المفهومَ مرّةً للعمل (أكشن ومغامرة واحد)، **والسلّةُ تحتاج
@@ -951,8 +931,8 @@ export function buildTaste(args: {
   const genres = topGenres.slice(0, 2).map((x) => ({
     name: x.name,
     pct: pct(x.count, genreTags),
-    /* **ومفتاحُ النوع يُشتقّ من عدّه** — نفسُ وصفة `topSlug` أدناه */
-    ...rowOf(genreW.get([...bySlug.entries()].find(([, n]) => n === x.count)?.[0] ?? "")),
+    /* 🔴 T646 — المفتاحُ من الجدول لا من العدد: نوعان بعددٍ واحد كانا يفتحان أعمالَ الأوّل معاً (العددُ للمستدعي القديم وحدَه) */
+    ...rowOf(genreW.get(x.slug ?? [...bySlug.entries()].find(([, n]) => n === x.count)?.[0] ?? "")),
   }));
 
   const yearTotal = [...decadeTally.values()].reduce((a, b) => a + b, 0);
@@ -1005,7 +985,7 @@ export function buildTaste(args: {
     [...m.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 2)
-      .map(([name, n]) => ({ name, titles: n, ...rowOf(w.get(name)) }));
+      .map(([name, n]) => ({ name, titles: n, face: faceOf.get(name) ?? null, ...rowOf(w.get(name)) }));
   const directors = top2(directorTally, directorW);
   const actors = top2(actorTally, actorW);
 
@@ -1023,7 +1003,7 @@ export function buildTaste(args: {
   /* **وخلفيّةُ الخانة أعمالُ صدارتها** (D-717): الصفُّ الأوّلُ هو الذي
      يقود الرقم، **وخلطُ أعمالِ الصفَّين يجعل الخلفيّةَ لا تصف شيئاً.** */
   const topSlug = topGenres[0]
-    ? [...bySlug.entries()].find(([, n]) => n === topGenres[0].count)?.[0]
+    ? (topGenres[0].slug ?? [...bySlug.entries()].find(([, n]) => n === topGenres[0].count)?.[0])
     : undefined;
   const topDecade = [...decadeTally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   /* 🆕 **والخريطةُ تُسلَّم روابطَ جاهزة** (D-718): **الخانةُ لا تعرف
@@ -1069,12 +1049,16 @@ export function buildTaste(args: {
     total: rows.length,
   });
   const ranked = <K,>(m: Map<K, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]);
+  /* 🆕 T646 — كلُّ صفٍّ في «الكل» يحمل وزنَه رقماً وصورتَه: ملصقان من أعماله، أو وجهُ الشخص */
+  const two = (paths: string[] | undefined) => (paths ?? []).slice(0, 2);
   const all = {
-    genres: listOf(allGenres, (g) => ({ name: g.name, value: `${pct(g.count, genreTags)}%` })),
+    genres: listOf(allGenres, (g) => ({ name: g.name, value: `${pct(g.count, genreTags)}%`, n: pct(g.count, genreTags), imgs: two(g.slug ? genreP.get(g.slug) : undefined) })),
     decades: listOf(ranked(decadeTally), ([d, n]) => ({
       name: t.tasteDecade(d),
       value: `${pct(n, yearTotal)}%`,
       ltr: true,
+      n: pct(n, yearTotal),
+      imgs: two(decadeP.get(d)),
     })),
     languages: listOf(ranked(langTally), ([code, n]) => {
       let name = code.toUpperCase();
@@ -1083,7 +1067,7 @@ export function buildTaste(args: {
       } catch {
         /* رمزٌ شاذٌّ يبقى رمزاً */
       }
-      return entry(name, n);
+      return { ...entry(name, n), n, imgs: two(langP.get(code)) };
     }),
     countries: listOf(ranked(countryTally), ([code, n]) => {
       let name = code;
@@ -1092,10 +1076,10 @@ export function buildTaste(args: {
       } catch {
         /* رمزٌ شاذٌّ يبقى رمزاً */
       }
-      return entry(name, n);
+      return { ...entry(name, n), n, imgs: two(countryP.get(code)) };
     }),
-    directors: listOf(ranked(directorTally), ([name, n]) => entry(name, n)),
-    actors: listOf(ranked(actorTally), ([name, n]) => entry(name, n)),
+    directors: listOf(ranked(directorTally), ([name, n]) => ({ ...entry(name, n), n, face: faceOf.get(name) ?? null })),
+    actors: listOf(ranked(actorTally), ([name, n]) => ({ ...entry(name, n), n, face: faceOf.get(name) ?? null })),
   };
 
   /* 🆕 T644 — الباقي يُحسب حيث تُحسب النسب: صفرٌ حين لا صفوف (الحلقةُ لا تُرسم أصلاً) */
@@ -1141,18 +1125,18 @@ export function tallyGenres(
   rows: readonly (number[] | null | undefined)[],
   locale: Locale,
 ): {
-  topGenres: { name: string; count: number }[];
+  topGenres: { slug: string; name: string; count: number }[];
   /**
    * 🆕 **والقائمةُ الكاملةُ مرتَّبةً** (D-723) — **الأسماءُ تسكن `tally`
    * هنا ولا تُصدَّر**، و`bySlug` تحمل الأعدادَ بمفاتيحَ لا بأسماء:
    * **فمن أراد «بقيّةَ الأنواع» لزمه أن يعكس المفتاحَ إلى اسمِه خارجَ
    * هذه الدالّة** — **وعكسٌ يُكتب مرّتين يفترق مرّة.**
    */
-  allGenres: { name: string; count: number }[];
+  allGenres: { slug: string; name: string; count: number }[];
   genreTags: number;
   bySlug: Map<string, number>;
 } {
-  const tally = new Map<string, { name: string; count: number }>();
+  const tally = new Map<string, { slug: string; name: string; count: number }>();
   let genreTags = 0;
   for (const ids of rows) {
     if (!ids?.length) continue;
@@ -1164,7 +1148,7 @@ export function tallyGenres(
       const name = browseGenreName(g, locale);
       const cur = tally.get(g.slug);
       if (cur) cur.count++;
-      else tally.set(g.slug, { name, count: 1 });
+      else tally.set(g.slug, { slug: g.slug, name, count: 1 });
       genreTags++;
     }
   }
@@ -1362,6 +1346,8 @@ export async function loadMyAnalysis(locale: Locale, range: StatsRange = "all"):
     allGenres,
     t,
     locale,
+    /* 🆕 T646 — النجمةُ على ملصقات ورقة الأعمال */
+    ratings: ratingByKey,
   });
 
   return {

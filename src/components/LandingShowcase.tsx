@@ -351,7 +351,7 @@ async function Screens({ locale }: { locale: Locale }) {
             [
               ["play", ar ? "١٬٢٤٠" : "1,240", ar ? "حلقة" : "episodes"],
               ["calendar", ar ? "٣١٨" : "318", ar ? "ساعة" : "hours"],
-              ["film", ar ? "١٨٦" : "186", ar ? "فيلماً" : "movies"],
+              ["film", ar ? "١٨٦" : "186", ar ? "فيلم" : "movies"],
               ["star", ar ? "٨٫٤" : "8.4", ar ? "معدّلك" : "your average"],
             ] as [IconName, string, string][]
           ).map(([icon, value, label]) => (

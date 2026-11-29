@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { PosterCard } from "@/components/PosterCard";
 import { PlusPreview } from "@/components/stats/PlusPreview";
 import { ProfileStatSheet } from "@/components/ProfileStatSheet";
@@ -45,10 +46,13 @@ import { matchVerdict } from "@/core/matchVerdict";
 export async function TasteMatchDoor({
   targetId,
   targetName,
+  targetAvatar = null,
   locale,
 }: {
   targetId: string;
   targetName: string;
+  /** 🆕 T646 — صورتُه في رأس الورقة بجوار صورتك */
+  targetAvatar?: string | null;
   locale: Locale;
 }) {
   const ar = locale !== "en";
@@ -66,26 +70,37 @@ export async function TasteMatchDoor({
   /* ⚠️ **ولا عنوانَ داخلَ الورقة**: **الورقةُ تحمل اسمَها في ترويستها**
      (`ProfileStatSheet`) — **وعنوانٌ ثانٍ تحته يقول الشيءَ مرّتين**
      (D-664). */
+  /* 🆕 T646 «٤أ» — الرأس: الصورتان متداخلتان، ثمّ الحلقةُ بالنسبة، ثمّ الحكم */
+  const face = (src: string | null | undefined, label: string, ring: string) => (
+    <span className={`relative grid place-items-center w-16 h-16 rounded-full overflow-hidden bg-surface-2 border-2 ${ring} text-14 font-extrabold`}>
+      {src ? <Image src={src} alt="" fill sizes="64px" className="object-cover" /> : label}
+    </span>
+  );
+  const R = 60;
+  const C = 2 * Math.PI * R;
   const open = (
-    <section>
-      {/* ═══ النسبةُ — الرقمُ الكبيرُ وحدَه، بلا رسمٍ يزاحمه ═══ */}
-      <div className="flex items-baseline gap-3">
-        <p className="text-[52px] leading-none font-bold tracking-tight text-accent tabular-nums">
-          {num(match.pct, locale)}%
-        </p>
-        <p className="text-14 text-muted leading-tight">{t.tasteMatchLabel}</p>
-      </div>
-      {/* 🆕 T644 — الحكمُ تحت النسبة: جدولُ صورة القصّة نفسُه (`core/matchVerdict`، سبعُ درجات) */}
-      <p className="mt-2 text-20 font-extrabold">{matchVerdict(match.pct, ar ? "ar" : "en")}</p>
-      {/* 🔑 **وسطرٌ يقول ما قِيس** (D-800): **نسبةٌ بلا تعريفٍ تُقرأ
-          حكماً على شخص** — **وهي حصصُ الأنواع لا الأعمالُ نفسُها.** */}
-      <p className="text-12 text-muted mt-2 leading-relaxed">
+    <section className="flex flex-col items-center text-center">
+      <span className="flex">
+        {face(me.avatar_url, ar ? "أنت" : "You", "border-border")}
+        <span className="-ms-3.5">{face(targetAvatar, targetName.slice(0, 1), "border-accent")}</span>
+      </span>
+      <span className="relative mt-3.5 grid place-items-center">
+        <svg width={132} height={132} viewBox="0 0 132 132" aria-hidden>
+          <circle cx={66} cy={66} r={R} stroke="var(--surface-2)" strokeWidth={12} fill="none" />
+          <circle cx={66} cy={66} r={R} stroke="var(--accent)" strokeWidth={12} fill="none" strokeLinecap="round" strokeDasharray={`${(C * Math.min(100, match.pct)) / 100} ${C}`} transform="rotate(-90 66 66)" />
+        </svg>
+        <span className="absolute text-[34px] font-extrabold tabular-nums">{num(match.pct, locale)}%</span>
+      </span>
+      <p className="mt-3 text-22 font-extrabold">{matchVerdict(match.pct, ar ? "ar" : "en")}</p>
+      {/* 🔑 **وسطرٌ يقول ما قِيس** (D-800) — حصصُ الأنواع لا الأعمالُ نفسُها */}
+      <p className="text-12 text-muted mt-1.5 leading-relaxed">
         {ar
           ? "محسوبٌ من حصص الأنواع في مكتبتيكما — لا من الأعمال نفسها."
           : "Measured from the genre mix of both libraries — not the titles themselves."}
       </p>
     </section>
   );
+  const maxShared = Math.max(1, ...match.shared.flatMap((r) => [r.mine, r.theirs]));
 
   const locked = (
     <>
@@ -105,21 +120,21 @@ export async function TasteMatchDoor({
               {targetName}
             </span>
           </p>
-          <ul className="space-y-2.5">
+          {/* 🆕 T646 — شريطان متقابلان من الوسط: نصيبُك نحو البداية بلون الهويّة، ونصيبُه نحو النهاية خافتاً */}
+          <ul className="space-y-3.5">
             {match.shared.map((r) => (
-              <li key={r.slug} className="flex items-center gap-3">
-                <span className="text-14 basis-[30%] max-w-[8rem] shrink-0 leading-tight">
-                  {genreLabel(r.slug, locale)}
-                </span>
-                {/* **شريطان في مسارٍ واحد**: نصيبي فوق ونصيبُه تحت —
-                    **وعمودان متجاوران يجعلان العينَ تقفز مرّتين لكلِّ صفّ.** */}
-                <span className="flex-1 min-w-0 space-y-1">
-                  <Bar pct={r.mine} tone="accent" />
-                  <Bar pct={r.theirs} tone="muted" />
-                </span>
-                <span className="text-12 tabular-nums shrink-0 w-16 text-end leading-tight">
-                  <span className="block text-accent font-bold">{num(r.mine, locale)}%</span>
-                  <span className="block text-muted">{num(r.theirs, locale)}%</span>
+              <li key={r.slug} className="space-y-1.5">
+                <p className="text-13 font-bold text-center">{genreLabel(r.slug, locale)}</p>
+                <span className="flex items-center gap-2">
+                  <span className="w-10 text-12 font-bold text-accent tabular-nums">{num(r.mine, locale)}%</span>
+                  <span className="flex-1 flex justify-end">
+                    <span className="h-2.5 rounded-full bg-accent" style={{ width: `${(r.mine / maxShared) * 100}%` }} />
+                  </span>
+                  <span className="w-0.5" />
+                  <span className="flex-1 flex">
+                    <span className="h-2.5 rounded-full bg-[color:var(--muted)]" style={{ width: `${(r.theirs / maxShared) * 100}%` }} />
+                  </span>
+                  <span className="w-10 text-12 text-muted tabular-nums text-end">{num(r.theirs, locale)}%</span>
                 </span>
               </li>
             ))}
@@ -134,18 +149,11 @@ export async function TasteMatchDoor({
           </h3>
           <div className="flex flex-wrap gap-2">
             {match.apart.map((r) => (
-              <span
-                key={r.slug}
-                className="rounded-full border border-border bg-surface px-3 py-1.5 text-12 leading-none"
-              >
-                {genreLabel(r.slug, locale)}
-                <span className="text-muted"> · </span>
-                {/* 🔴 **ورقمان بلا صاحبٍ لا يُقرآن** (D-814، من الصفحة
-                    الحيّة): **اللونُ هو الفارق** — الهويّةُ لك والخافتُ
-                    له، **والاسمان في السطر أعلاه** (D-142). */}
-                <bdi className="tabular-nums font-bold text-accent">{num(r.mine, locale)}%</bdi>
-                <span className="text-muted"> / </span>
-                <bdi className="tabular-nums text-muted">{num(r.theirs, locale)}%</bdi>
+              <span key={r.slug} className="inline-flex items-center gap-2 rounded-full bg-surface-2 px-3.5 py-2 text-13 leading-none">
+                <span className="font-bold">{genreLabel(r.slug, locale)}</span>
+                {/* 🆕 T646 — كلُّ رقمٍ باسم صاحبه («13% / 7%» وحدَهما لا يُقرآن) */}
+                <bdi className="tabular-nums font-bold text-accent">{ar ? "أنت" : "You"} {num(r.mine, locale)}%</bdi>
+                <bdi className="tabular-nums text-muted truncate max-w-[10rem]">{targetName} {num(r.theirs, locale)}%</bdi>
               </span>
             ))}
           </div>
@@ -160,7 +168,7 @@ export async function TasteMatchDoor({
           </h3>
           <div className="flex gap-3 overflow-x-auto -mx-4 px-4 pb-1">
             {picks.map((f) => (
-              <div key={`${f.media_type}-${f.tmdb_id}`} className="w-[104px] shrink-0">
+              <div key={`${f.media_type}-${f.tmdb_id}`} className="w-[120px] shrink-0">
                 <PosterCard
                   href={`/${f.media_type === "tv" ? "show" : "movie"}/${f.tmdb_id}`}
                   title={f.title}
@@ -212,19 +220,7 @@ export async function TasteMatchDoor({
 }
 
 /** شريطُ حصّة — **مقياسٌ واحدٌ للصفّين** فلا يُقارَن طولان بمرجعين */
-function Bar({ pct, tone }: { pct: number; tone: "accent" | "muted" }) {
-  return (
-    <span className="relative block h-1.5 rounded-full bg-surface-2 overflow-hidden">
-      <span
-        aria-hidden
-        className={`absolute inset-y-0 start-0 rounded-full ${
-          tone === "accent" ? "bg-accent" : "bg-[color:var(--muted)]"
-        }`}
-        style={{ width: `${Math.min(100, pct)}%` }}
-      />
-    </span>
-  );
-}
+/* 🗑️ T646 — `Bar` (شريطان فوق بعض، أنت ثمّ هو): صارا شريطين متقابلين من الوسط */
 
 /** 🆕 T644 — حلقةٌ صغيرة بنسبة التطابق، تبدأ من الأعلى */
 function MiniRing({ pct, size = 18, stroke = 3 }: { pct: number; size?: number; stroke?: number }) {

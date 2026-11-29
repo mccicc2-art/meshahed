@@ -22,7 +22,10 @@ import { Sheet } from "../library/Sheet";
 import { PosterCard } from "../library/PosterCard";
 import { displayNameOf } from "@/core/people";
 import { num, worksParts } from "@/core/i18n";
-import type { MemberStatsPayload, MemberTasteEntry, MemberTasteList, MemberTasteWork, MyStatsPayload, MyStatsRange } from "@/core/contracts/memberStats";
+import type { MemberStatsPayload, MemberTaste, MemberTasteWork, MyStatsPayload, MyStatsRange } from "@/core/contracts/memberStats";
+import { profileUrl } from "@/core/media";
+import { Chip } from "../library/Chip";
+import { Segmented } from "../library/ToolsSheet";
 import { useHomeDoor } from "../homeDoor";
 import { avatarSource } from "../avatarSource";
 import { posterFor } from "../poster";
@@ -57,7 +60,7 @@ export const myStatsKey = (range: MyStatsRange) => ["me:stats", range] as const;
 
 /** بلا `username` ⇐ إحصائياتي أنا (`/stats`)؛ ومعه ⇐ إحصاءاتُ العضو (`/u/{username}/stats`) */
 export function StatsScreen({ username, from }: { username?: string; from: NativeRoot | "web" }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const mine = username == null;
@@ -114,7 +117,7 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
     void Share.share({ message: url, url }).catch(() => {});
   }, [q.data]);
 
-  const [sheet, setSheet] = useState<null | { kind: "works"; title: string; works: MemberTasteWork[]; total: number } | { kind: "all"; title: string; all: MemberTasteList } | { kind: "match" }>(null);
+  const [sheet, setSheet] = useState<null | { kind: "works"; title: string; works: MemberTasteWork[]; total: number; head?: { face?: string | null; sub?: string } } | { kind: "all"; key: keyof MemberTaste["all"] } | { kind: "match" }>(null);
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
@@ -170,9 +173,9 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
             <>
               {/* 🆕 T644 «ج» — رأسٌ ثمّ كتلةُ الوقت ثمّ الأرقامُ ثمّ خاناتُ الذوق (🗑️ `HeroCard` و`TasteCard`: جدولان صارا خانات) */}
               <StatsHead d={d} onMatch={() => setSheet({ kind: "match" })} />
-              <TimeBlock d={d} rangeLabel={d.range_label || t.statsAllTime} />
+              <TimeBlock d={d} rangeLabel={mine && range !== "all" ? (d.range_label ?? null) : null} />
               <CountTiles d={d} />
-              {d.taste ? <TasteBento d={d} onAll={(title, all) => setSheet({ kind: "all", title, all })} onWorks={(title, works, total) => setSheet({ kind: "works", title, works, total })} /> : null}
+              {d.taste ? <TasteCards d={d} mine={mine} onAll={(key) => setSheet({ kind: "all", key })} onWorks={(title, works, total, head) => setSheet({ kind: "works", title, works, total, head })} /> : null}
             </>
           )}
           {/* 🆕 D-1366 — والبابُ شاشةٌ أصليّة (`ReportScreen`) لا صفحةُ ويب */}
@@ -208,23 +211,13 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
           }))}
         />
       ) : null}
-      {sheet?.kind === "all" ? (
-        <Sheet title={sheet.title} onClose={() => setSheet(null)}>
-          <Text size={12} muted style={{ marginBottom: 10 }}>
-            {sheet.all.total > sheet.all.items.length ? t.entriesShownOf(num(sheet.all.items.length, locale), num(sheet.all.total, locale)) : num(sheet.all.total, locale)}
-          </Text>
-          <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
-            {sheet.all.items.map((e) => (
-              <EntryFace key={e.name} e={e} />
-            ))}
-          </ScrollView>
-        </Sheet>
-      ) : null}
+      {sheet?.kind === "all" && d?.taste ? <AllSheet taste={d.taste} start={sheet.key} onClose={() => setSheet(null)} /> : null}
       {sheet?.kind === "works" ? (
         <WorksSheet
           title={sheet.title}
           works={sheet.works}
           total={sheet.total}
+          head={sheet.head}
           onClose={() => setSheet(null)}
           onTitle={(k, id) => {
             setSheet(null);
@@ -292,27 +285,7 @@ function ReportsDoor({ onPress }: { onPress: () => void }) {
 
 const GAP = 12;
 
-/** خانةٌ واحدة — السطحُ والحدُّ والزاويةُ من النظام؛ العنوانُ يفتح «الكل» حين يزيد على المعروض */
-function Tile({ title, all, shown, onAll, children, style }: { title: string; all?: MemberTasteList; shown?: number; onAll?: (title: string, all: MemberTasteList) => void; children: React.ReactNode; style?: object }) {
-  const { tokens } = useApp();
-  const opens = !!(all && onAll && all.total > (shown ?? 0));
-  return (
-    <View style={[{ flex: 1, minWidth: 0, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 14 }, style]}>
-      <Pressable onPress={opens ? () => onAll!(title, all!) : undefined} disabled={!opens} accessibilityRole={opens ? "button" : undefined} hitSlop={6} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", opacity: pressed ? 0.7 : 1 })}>
-        <Text size={13} weight="700" muted>{title}</Text>
-        {opens ? <Icon name="list" size={12} color={tokens.muted} /> : null}
-      </Pressable>
-      {children}
-    </View>
-  );
-}
-
-/** صفٌّ من خانتين، والوحيدةُ تأخذ العرضَ كلَّه */
-function Pair({ children }: { children: React.ReactNode }) {
-  const kids = React.Children.toArray(children).filter(Boolean);
-  if (!kids.length) return null;
-  return <View style={{ flexDirection: "row", gap: GAP }}>{kids}</View>;
-}
+/* 🗑️ T646 — `Tile` و`Pair` (خانتان متجاورتان لكلِّ قسم): الأقسامُ صارت بطاقاتٍ تضمّ أختين (`TasteCards`) */
 
 /** رأسُ الصفحة: الوجهُ والاسمُ والمتابِعون، وفي الطرف رقاقةُ التطابق بحلقتها (بابُ «أنت وهو» — D-829) */
 function StatsHead({ d, onMatch }: { d: MemberStatsPayload; onMatch: () => void }) {
@@ -350,7 +323,7 @@ function StatsHead({ d, onMatch }: { d: MemberStatsPayload; onMatch: () => void 
           </Pressable>
         ) : null}
       </View>
-      {d.person.bio ? <Text autoDir size={13} numberOfLines={2} style={{ lineHeight: 18 }}>{d.person.bio}</Text> : null}
+      {/* 🗑️ T646 — النبذةُ تحت الرأس («عبارة البايو احذفها»): مكانُها الملفّ لا الإحصاءات */}
     </View>
   );
 }
@@ -369,7 +342,8 @@ function MiniRing({ pct, size = 22, stroke = 3.5 }: { pct: number; size?: number
 }
 
 /** كتلةُ الوقت: لونُ الهويّة صلباً (تدرّج accent ← accent-2 من الثيم)، الرقمُ كبيرٌ والوحدةُ أصغر، وملصقاتُ ذوقه الثلاثة مروحةً في الطرف */
-function TimeBlock({ d, rangeLabel }: { d: MemberStatsPayload; rangeLabel: string }) {
+/** `rangeLabel` اسمُ الفترة حين لا تكون «كلّ الأوقات» — و`null` للكلّ: السطرُ «مجموع المشاهدة» وحدَه */
+function TimeBlock({ d, rangeLabel }: { d: MemberStatsPayload; rangeLabel: string | null }) {
   const { t, tokens } = useApp();
   const H = 148;
   const time = fmtWatchTime(d.totals.minutes, t);
@@ -393,14 +367,15 @@ function TimeBlock({ d, rangeLabel }: { d: MemberStatsPayload; rangeLabel: strin
       <View style={{ flex: 1, flexDirection: "row", alignItems: "center", paddingHorizontal: 18 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           {m ? (
-            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+            /* «يوم» على منتصف ارتفاع الرقم لا على خطِّ أساسه («كلمة يوم تحتاج ترتفع») — مركزا الصندوقين، والرقمُ بلا ذيلٍ تحته */
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Text size={m[1].length > 3 ? 44 : m[1].length > 2 ? 52 : 64} weight="800" color={tokens.onAccent} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{ lineHeight: 76, fontVariant: ["tabular-nums"], flexShrink: 1 }}>{m[1]}</Text>
-              <Text size={30} weight="800" color={tokens.onAccent} maxFontSizeMultiplier={1}>{m[2]}</Text>
+              <Text size={30} weight="800" color={tokens.onAccent} maxFontSizeMultiplier={1} style={{ marginTop: -6 }}>{m[2]}</Text>
             </View>
           ) : (
             <Text size={44} weight="800" color={tokens.onAccent} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}>{time}</Text>
           )}
-          <Text size={13} weight="700" color={tokens.onAccent} numberOfLines={2} style={{ opacity: 0.75, marginTop: 2 }}>{`${t.statWatchTime} · ${rangeLabel}`}</Text>
+          <Text size={13} weight="700" color={tokens.onAccent} numberOfLines={2} style={{ opacity: 0.75, marginTop: 2 }}>{rangeLabel ? `${t.statsTotalWatch} · ${rangeLabel}` : t.statsTotalWatch /* T646 «٢ب» */}</Text>
         </View>
         {fan.length ? (
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 132, height: H }}>
@@ -451,216 +426,304 @@ function CountTiles({ d }: { d: MemberStatsPayload }) {
   );
 }
 
-/** حلقةُ الأنواع: الأوّلُ بلون الهويّة، والثاني بـ`accent-2`، و«أخرى» رماديّة — بفواصلَ صغيرة بين الأقواس */
-function Donut({ parts, size = 112, stroke = 16 }: { parts: { pct: number; color: string }[]; size?: number; stroke?: number }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const gap = parts.filter((p) => p.pct > 0).length > 1 ? 2.5 : 0;
-  /* البداياتُ محسوبةٌ قبل الرسم — لا متغيّرَ يُعاد إسنادُه أثناءه */
-  const starts = parts.map((_, i) => parts.slice(0, i).reduce((a, q) => a + (c * q.pct) / 100, 0));
+/* ——————————————————— 🆕 T646 — الجولة الثانية (أحمد ٢٩ نوفمبر: «١ب ٢ب ٣ب ٤أ ٥أ ٦ب نفذ») ———————————————————
+   **لماذا**: خانتا الحلقة والأعمدة كانتا أطولَ من معناهما، وصفُّ الملصقات خلف أسماء الناس يقول «أعماله» لا «هو»، والنوافذُ
+   المنبثقة قوائمُ نصٍّ رماديّة. فصارت: الأنواعُ والسنواتُ شريطين مكدّسين في بطاقةٍ واحدة، واللغاتُ والتنوّعُ رقائقَ في بطاقة،
+   والمخرجون والممثّلون عمودين بوجوههم و«الكل» تحت عنوان كلٍّ؛ وكلُّ نافذةٍ تحمل صورها (وجوهٌ للناس، ملصقان لغيرهم). */
+
+/** عنوانُ قسمٍ داخل بطاقة: يفتح قائمتَه حين تزيد على المعروض (D-723) */
+function SectionHead({ title, opens, onPress }: { title: string; opens: boolean; onPress: () => void }) {
+  const { tokens } = useApp();
   return (
-    <Svg width={size} height={size}>
-      {parts.map((p, i) => {
-        const len = Math.max(0, (c * p.pct) / 100 - gap);
-        const off = starts[i];
-        return len > 0 ? (
-          <Circle key={i} cx={size / 2} cy={size / 2} r={r} stroke={p.color} strokeWidth={stroke} fill="none" strokeDasharray={`${len} ${c}`} strokeDashoffset={-off} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-        ) : null;
-      })}
-    </Svg>
+    <Pressable onPress={opens ? onPress : undefined} disabled={!opens} accessibilityRole={opens ? "button" : undefined} hitSlop={8} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", opacity: pressed ? 0.7 : 1 })}>
+      <Text size={13} weight="700" muted>{title}</Text>
+      {opens ? <Icon name="list" size={12} color={tokens.muted} /> : null}
+    </Pressable>
   );
 }
 
-function TasteBento({
-  d,
-  onAll,
-  onWorks,
-}: {
-  d: MemberStatsPayload;
-  onAll: (title: string, all: MemberTasteList) => void;
-  onWorks: (title: string, works: MemberTasteWork[], total: number) => void;
-}) {
+const card = (tokens: ReturnType<typeof useApp>["tokens"]) => ({ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 14 }) as const;
+
+/** شريطٌ مكدّسٌ من البداية: الأوّلُ بلون الهويّة والثاني `accent-2` و«أخرى» رماديّة ٣٥٪ */
+function StackBar({ parts }: { parts: { pct: number; color: string }[] }) {
+  const shown = parts.filter((p) => p.pct > 0);
+  return (
+    <View style={{ flexDirection: "row", height: 14, gap: 3, marginTop: 10 }}>
+      {shown.map((p, i) => (
+        <View key={i} style={{ flex: p.pct, borderRadius: 7, backgroundColor: p.color }} />
+      ))}
+    </View>
+  );
+}
+
+/** الأسطورةُ تحت الشريط: نقطةٌ واسمٌ ونسبة — الصفُّ يفتح أعمالَه */
+function Legend({ rows }: { rows: { key: string; label: string; ltr?: boolean; pct: number; color: string; onPress?: () => void }[] }) {
+  const { tokens } = useApp();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 6, marginTop: 10 }}>
+      {rows.map((r) => (
+        <Pressable key={r.key} disabled={!r.onPress} onPress={r.onPress} hitSlop={6} accessibilityRole={r.onPress ? "button" : undefined} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.7 : 1 })}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: r.color }} />
+          <Text size={13} muted={!r.onPress} style={{ writingDirection: r.ltr ? "ltr" : undefined }}>{r.label}</Text>
+          <Text size={13} weight="700" color={r.onPress ? tokens.accent : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{`${r.pct}%`}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** وجهُ شخصٍ مستدير: صورتُه من TMDB، وبلاها حرفاه الأوّلان */
+function Face({ path, name, size }: { path?: string | null; name: string; size: number }) {
+  const { tokens } = useApp();
+  const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: tokens.muted + "2E" /* surface2 يذوب في الورقة */, alignItems: "center", justifyContent: "center" }}>
+      {path ? (
+        <Image source={profileUrl(path, size > 90 ? "h632" : "w185")} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
+      ) : (
+        <Text size={Math.round(size * 0.3)} weight="700" muted>{ini}</Text>
+      )}
+    </View>
+  );
+}
+
+type OnAll = (key: keyof MemberTaste["all"], title: string) => void;
+type OnWorks = (title: string, works: MemberTasteWork[], total: number, head?: { face?: string | null; sub?: string }) => void;
+
+function TasteCards({ d, mine, onAll, onWorks }: { d: MemberStatsPayload; mine: boolean; onAll: OnAll; onWorks: OnWorks }) {
   const { t, tokens, locale } = useApp();
-  const { width } = useWindowDimensions();
   const taste = d.taste!;
-  /* «أخرى» من الخادم (T644)؛ خادمٌ أقدم لا يرسلها فتُطرح هنا — النسبُ نفسُها التي يرسلها */
   const rest = (rows: { pct: number }[], k: "genres" | "decades") => taste.rest?.[k] ?? (rows.length ? Math.max(0, 100 - rows.reduce((a, r) => a + r.pct, 0)) : 0);
-  const gRest = rest(taste.genres, "genres");
-  const dRest = rest(taste.decades, "decades");
+  const restTone = tokens.muted + "59";
+  const colors = [tokens.accent, tokens.accent2];
   const works = (n: number) => {
     const p = worksParts(n, t, locale);
     return p.unit ? `${p.value} ${p.unit}` : p.value;
   };
-  const genreColors = [tokens.accent, tokens.accent2];
+  const where = mine ? t.statsInMyLibrary : t.statsInHisLibrary;
+  const opens = (k: keyof MemberTaste["all"], shown: number) => taste.all[k].total > shown;
 
-  const genres = taste.genres.length ? (
-    <Tile key="g" title={t.tasteGenres} all={taste.all.genres} shown={taste.genres.length} onAll={onAll}>
-      <View style={{ alignItems: "center", marginVertical: 10 }}>
-        <Donut parts={[...taste.genres.map((g, i) => ({ pct: g.pct, color: genreColors[i] ?? tokens.accent })), { pct: gRest, color: tokens.muted + "59" }]} />
-        <View style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, alignItems: "center", justifyContent: "center" }}>
-          <Text size={20} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{`${taste.genres[0].pct}%`}</Text>
-          <Text size={11} muted numberOfLines={1} style={{ maxWidth: 70 }}>{taste.genres[0].name}</Text>
+  const section = (k: "genres" | "decades", title: string, rows: { name: string; label: string; ltr?: boolean; pct: number; works: MemberTasteWork[]; total: number }[]) => {
+    const r = rest(rows, k);
+    return (
+      <View key={k}>
+        <SectionHead title={title} opens={opens(k, rows.length)} onPress={() => onAll(k, title)} />
+        <StackBar parts={[...rows.map((x, i) => ({ pct: x.pct, color: colors[i] ?? tokens.accent })), { pct: r, color: restTone }]} />
+        <Legend
+          rows={[
+            ...rows.map((x, i) => ({ key: x.name, label: x.label, ltr: x.ltr, pct: x.pct, color: colors[i] ?? tokens.accent, onPress: x.works.length ? () => onWorks(x.name, x.works, x.total, { sub: `${x.pct}% · ${works(x.total)} ${where}` }) : undefined })),
+            ...(r > 0 ? [{ key: "rest", label: t.tasteOther, pct: r, color: restTone }] : []),
+          ]}
+        />
+      </View>
+    );
+  };
+  const genres = taste.genres.length ? section("genres", t.tasteGenres, taste.genres.map((g) => ({ name: g.name, label: g.name, pct: g.pct, works: g.works, total: g.total }))) : null;
+  const decades = taste.decades.length ? section("decades", t.tasteYears, taste.decades.map((x) => ({ name: x.label, label: x.year != null ? String(x.year) : x.label, ltr: x.year != null, pct: x.pct, works: x.works, total: x.total }))) : null;
+
+  /** رقائقُ اللغات والبلدان: الاسمُ والعددُ بلون الهويّة — الرقاقةُ تفتح أعمالَها */
+  const chips = (k: "languages" | "countries", title: string, rows: { name: string; titles: number; works: MemberTasteWork[]; total: number }[]) =>
+    rows.length ? (
+      <View key={k}>
+        <SectionHead title={title} opens={opens(k, rows.length)} onPress={() => onAll(k, title)} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+          {rows.map((r) => (
+            <Chip
+              key={r.name}
+              label={r.name}
+              active={false}
+              size="md"
+              /* بلا أعمالٍ تُعرض: الضغطُ لا يَعِد بشيء (D-030) */
+              onPress={() => {
+                if (r.works.length) onWorks(r.name, r.works, r.total, { sub: `${works(r.titles)} ${where}` });
+              }}
+              trailing={<Text size={13} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.titles, locale)}</Text>}
+            />
+          ))}
         </View>
       </View>
-      <View style={{ gap: 6 }}>
-        {taste.genres.map((g, i) => (
-          <Pressable key={g.name} disabled={!g.works.length} onPress={() => onWorks(g.name, g.works, g.total)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.7 : 1 })}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: genreColors[i] ?? tokens.accent }} />
-            <Text size={13} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{g.name}</Text>
-            <Text size={13} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{`${g.pct}%`}</Text>
-          </Pressable>
-        ))}
-        {gRest > 0 ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.muted + "59" }} />
-            <Text size={13} muted numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{t.tasteOther}</Text>
-            <Text size={13} weight="700" muted style={{ fontVariant: ["tabular-nums"] }}>{`${gRest}%`}</Text>
-          </View>
-        ) : null}
-      </View>
-    </Tile>
-  ) : null;
-
-  /* الأعمدة: الأعلى بطول الخانة والباقي بنسبته منه؛ «أخرى» رماديّةٌ لا تُفتح */
-  const cols = [
-    ...taste.decades.map((x) => ({ key: x.label, label: x.year != null ? String(x.year) : x.label, ltr: x.year != null, pct: x.pct, on: true, works: x.works, total: x.total, name: x.label })),
-    ...(dRest > 0 && taste.decades.length ? [{ key: "rest", label: t.tasteOther, ltr: false, pct: dRest, on: false, works: [] as MemberTasteWork[], total: 0, name: t.tasteOther }] : []),
-  ];
-  const maxPct = Math.max(1, ...cols.map((c) => c.pct));
-  const BAR_H = 118;
-  const decades = taste.decades.length ? (
-    <Tile key="d" title={t.tasteYears} all={taste.all.decades} shown={taste.decades.length} onAll={onAll}>
-      <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-around", marginTop: 12, minHeight: BAR_H + 44 }}>
-        {cols.map((c) => (
-          <Pressable key={c.key} disabled={!c.works.length} onPress={() => onWorks(c.name, c.works, c.total)} accessibilityLabel={`${c.name} ${c.pct}%`} style={({ pressed }) => ({ width: 48, alignItems: "center", gap: 4, opacity: pressed ? 0.7 : 1 })}>
-            <Text size={12} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{`${c.pct}%`}</Text>
-            <View style={{ width: 34, height: Math.max(8, (BAR_H * c.pct) / maxPct), borderRadius: 10, backgroundColor: c.on ? tokens.accent : tokens.muted + "59" /* «أخرى» رماديٌّ ٣٥٪ — surface2 فوق السطح لا يُرى */ }} />
-            <Text size={11} muted numberOfLines={1} style={{ writingDirection: c.ltr ? "ltr" : undefined, fontVariant: ["tabular-nums"] }}>{c.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </Tile>
-  ) : null;
-
-  /** خانةُ «الأعلى ثمّ الثاني»: اللغاتُ والتنوّع */
-  const topTile = (key: "languages" | "countries", title: string, rows: { name: string; titles: number; works: MemberTasteWork[]; total: number }[]) =>
-    rows.length ? (
-      <Tile key={key} title={title} all={taste.all[key]} shown={rows.length} onAll={onAll}>
-        <Pressable disabled={!rows[0].works.length} onPress={() => onWorks(rows[0].name, rows[0].works, rows[0].total)} style={({ pressed }) => ({ marginTop: 8, opacity: pressed ? 0.7 : 1 })}>
-          <Text size={20} weight="800" numberOfLines={2} style={{ lineHeight: 24 }}>{rows[0].name}</Text>
-          <Text size={14} weight="700" color={tokens.accent} style={{ marginTop: 2 }}>{works(rows[0].titles)}</Text>
-        </Pressable>
-        {rows[1] ? (
-          <Pressable disabled={!rows[1].works.length} onPress={() => onWorks(rows[1].name, rows[1].works, rows[1].total)} style={({ pressed }) => ({ marginTop: 6, opacity: pressed ? 0.7 : 1 })}>
-            <Text size={12} muted numberOfLines={1}>{`${rows[1].name} · ${works(rows[1].titles)}`}</Text>
-          </Pressable>
-        ) : null}
-      </Tile>
     ) : null;
+  const langs = chips("languages", t.tasteLanguages, taste.languages);
+  const countries = chips("countries", t.tasteDiversity, taste.countries);
 
-  /* الأسماءُ في صفٍّ واحد: المخرجون ثمّ الممثّلون، لكلٍّ ملصقُ أوّلِ أعماله ودورُه؛ أربعُ خاناتٍ ثابتة العرض */
-  const people = [
-    ...taste.directors.map((p) => ({ ...p, role: t.tasteRoleDirecting })),
-    ...taste.actors.map((p) => ({ ...p, role: t.tasteRoleActing })),
-  ].slice(0, 4);
-  const cardW = Math.floor((width - PAGE_PAD * 2 - 28 - 2 - 10 * 3) / 4); /* الحشوةُ ٢٨ والحدّان ٢ */
-  const moreDirectors = taste.all.directors.total > taste.directors.length;
-  const moreActors = taste.all.actors.total > taste.actors.length;
-  const moreLink = (label: string, title: string, all: MemberTasteList) => (
-    <Pressable key={label} onPress={() => onAll(title, all)} hitSlop={6} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.7 : 1 })}>
-      <Text size={12} muted>{label}</Text>
-      <Icon name="list" size={12} color={tokens.muted} />
-    </Pressable>
-  );
+  /** عمودٌ من الناس: العنوانُ ثمّ «الكل ‹» تحته، ثمّ صفّان بوجهٍ واسمٍ ودورٍ وعدد */
+  const people = (k: "directors" | "actors", title: string, role: string, rows: { name: string; titles: number; face?: string | null; works: MemberTasteWork[]; total: number }[]) =>
+    rows.length ? (
+      <View key={k} style={{ flex: 1, minWidth: 0, gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text size={13} weight="700" muted numberOfLines={1} style={{ flex: 1 }}>{title}</Text>
+          {opens(k, rows.length) ? (
+            <Pressable onPress={() => onAll(k, title)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${title} · ${t.allWord}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 2, opacity: pressed ? 0.7 : 1 })}>
+              <Text size={12} weight="700" muted>{t.allWord}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {rows.map((p) => (
+          <Pressable key={p.name} disabled={!p.works.length} onPress={() => onWorks(p.name, p.works, p.total, { face: p.face ?? null, sub: `${role} · ${works(p.titles)} ${where}` })} accessibilityLabel={`${p.name} · ${role} · ${works(p.titles)}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, opacity: pressed ? 0.7 : 1 })}>
+            <Face path={p.face} name={p.name} size={40} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text size={13} weight="700" numberOfLines={1}>{p.name}</Text>
+              <Text size={11} muted numberOfLines={1}>{`${role} · ${works(p.titles)}`}</Text>
+            </View>
+          </Pressable>
+        ))}
+      </View>
+    ) : null;
+  const dirs = people("directors", t.tasteDirectors, t.tasteRoleDirecting, taste.directors);
+  const acts = people("actors", t.tasteActors, t.tasteRoleActing, taste.actors);
+  const divider = <View style={{ height: 1, backgroundColor: tokens.divider, marginVertical: 14 }} />;
 
   return (
     <View style={{ gap: GAP }}>
-      <Pair>
-        {genres}
-        {decades}
-      </Pair>
-      <Pair>
-        {topTile("languages", t.tasteLanguages, taste.languages)}
-        {topTile("countries", t.tasteDiversity, taste.countries)}
-      </Pair>
-      {people.length ? (
-        <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 14 }}>
-          <Text size={13} weight="700" muted numberOfLines={1}>{t.tastePeople}</Text>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-            {people.map((p) => (
-              <Pressable key={`${p.role}-${p.name}`} disabled={!p.works.length} onPress={() => onWorks(p.name, p.works, p.total)} accessibilityLabel={`${p.name} · ${p.role} · ${works(p.titles)}`} style={({ pressed }) => ({ width: cardW, opacity: pressed ? 0.7 : 1 })}>
-                <View style={{ width: cardW, height: Math.round(cardW * 1.5), borderRadius: 10, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-                  {p.works[0]?.poster ? (
-                    <Image source={posterFor(p.works[0].poster, cardW)} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
-                  ) : (
-                    <Icon name="film" size={20} color={tokens.muted} />
-                  )}
-                </View>
-                <Text size={12} weight="700" numberOfLines={1} style={{ marginTop: 6 }}>{p.name}</Text>
-                <Text size={11} muted numberOfLines={1}>{`${p.role} · ${works(p.titles)}`}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {/* البابان في الذيل لا في الرأس: ثلاثةُ نصوصٍ في سطرٍ واحد كانت تقصّ العنوان */}
-          {moreDirectors || moreActors ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 16, marginTop: 12 }}>
-              {moreDirectors ? moreLink(t.tasteAllDirectors, t.tasteDirectors, taste.all.directors) : null}
-              {moreActors ? moreLink(t.tasteAllActors, t.tasteActors, taste.all.actors) : null}
-            </View>
-          ) : null}
+      {genres || decades ? (
+        <View style={card(tokens)}>
+          {genres}
+          {genres && decades ? divider : null}
+          {decades}
+        </View>
+      ) : null}
+      {langs || countries ? (
+        <View style={card(tokens)}>
+          {langs}
+          {langs && countries ? divider : null}
+          {countries}
+        </View>
+      ) : null}
+      {dirs || acts ? (
+        <View style={[card(tokens), { flexDirection: "row", gap: 14 }]}>
+          {dirs}
+          {dirs && acts ? <View style={{ width: 1, backgroundColor: tokens.divider }} /> : null}
+          {acts}
         </View>
       ) : null}
     </View>
   );
 }
 
-/** صفُّ اسمٍ وقيمته — `TasteRow` الويب: الاسمُ يُقصّ والقيمةُ بلون التمييز في الطرف */
-function EntryFace({ e }: { e: MemberTasteEntry }) {
-  const { tokens } = useApp();
+/** ورقةُ «الكل» — للناس شبكةُ وجوهٍ بترتيبها وتبويبا المخرجين والممثّلين («٣ب»)؛ ولغيرهم صفوفٌ بملصقين وشريط («٤أ» · ٢) */
+function AllSheet({ taste, start, onClose }: { taste: MemberTaste; start: keyof MemberTaste["all"]; onClose: () => void }) {
+  const { t, tokens, locale } = useApp();
+  const { width } = useWindowDimensions();
+  const peopleKey = start === "directors" || start === "actors";
+  const [tab, setTab] = useState<"directors" | "actors">(start === "actors" ? "actors" : "directors");
+  const key = peopleKey ? tab : start;
+  const list = taste.all[key];
+  const titles: Record<keyof MemberTaste["all"], string> = { genres: t.tasteGenres, decades: t.tasteYears, languages: t.tasteLanguages, countries: t.tasteDiversity, directors: t.tasteDirectors, actors: t.tasteActors };
+  const max = Math.max(1, ...list.items.map((e) => e.n ?? 0));
+  const count = list.total > list.items.length ? t.entriesShownOf(num(list.items.length, locale), num(list.total, locale)) : num(list.total, locale);
+  const cw = Math.floor((width - 40 - 2 * 12) / 3);
   return (
-    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-      <Text size={14} numberOfLines={1} style={{ flex: 1, minWidth: 0, writingDirection: e.ltr ? "ltr" : undefined }}>{e.name}</Text>
-      <Text size={14} weight="600" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>
-        {e.value}
-        {e.unit ? <Text size={14} muted>{` ${e.unit}`}</Text> : null}
-      </Text>
-    </View>
+    <Sheet title={peopleKey ? t.tastePeople : titles[key]} onClose={onClose}>
+      {peopleKey ? (
+        <View style={{ marginBottom: 12 }}>
+          <Segmented
+            items={(["directors", "actors"] as const).filter((k) => taste.all[k].total > 0).map((k) => ({ id: k, label: titles[k], count: num(taste.all[k].total, locale) }))}
+            value={tab}
+            onChange={(v) => setTab(v as "directors" | "actors")}
+          />
+        </View>
+      ) : null}
+      <Text size={12} muted style={{ marginBottom: 10 }}>{count}</Text>
+      <ScrollView style={{ maxHeight: 560 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+        {peopleKey ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 18, columnGap: 12 }}>
+            {list.items.map((e, i) => (
+              <View key={e.name} style={{ width: cw, alignItems: "center" }} accessible accessibilityLabel={`${i + 1}. ${e.name} · ${e.value}${e.unit ? ` ${e.unit}` : ""}`}>
+                <View>
+                  <Face path={e.face} name={e.name} size={Math.min(96, cw - 12)} />
+                  <View style={{ position: "absolute", top: -2, end: -2, minWidth: 24, height: 24, paddingHorizontal: 5, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: i < 3 ? tokens.accent : tokens.surface2, borderWidth: 2, borderColor: tokens.bg }}>
+                    <Text size={11} weight="800" color={i < 3 ? tokens.onAccent : tokens.fg} style={{ fontVariant: ["tabular-nums"] }}>{String(i + 1)}</Text>
+                  </View>
+                </View>
+                <Text size={12} weight="700" numberOfLines={2} style={{ marginTop: 6, textAlign: "center", lineHeight: 16 }}>{e.name}</Text>
+                <Text size={11} weight="700" color={tokens.accent} style={{ marginTop: 2 }}>{e.unit ? `${e.value} ${e.unit}` : e.value}</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={{ gap: 14 }}>
+            {list.items.map((e, i) => (
+              <View key={e.name} style={{ flexDirection: "row", alignItems: "center", gap: 10 }} accessible accessibilityLabel={`${i + 1}. ${e.name} · ${e.value}`}>
+                <Text size={13} weight="700" color={i < 3 ? tokens.accent : tokens.muted} style={{ width: 20, fontVariant: ["tabular-nums"] }}>{String(i + 1)}</Text>
+                <View style={{ width: 58, height: 52 }}>
+                  {(e.imgs ?? []).slice(0, 2).reverse().map((p, j, arr) => (
+                    <Image key={p} source={posterFor(p, 36)} style={{ position: "absolute", top: arr.length > 1 && j === 0 ? 0 : 2, start: arr.length > 1 && j === 0 ? 20 : 0, width: 34, height: 51, borderRadius: 6, borderWidth: 1, borderColor: tokens.bg }} contentFit="cover" cachePolicy="memory-disk" />
+                  ))}
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                  <Text size={14} weight="700" numberOfLines={1} style={{ writingDirection: e.ltr ? "ltr" : undefined }}>{e.name}</Text>
+                  <View style={{ height: 6, borderRadius: 3, backgroundColor: tokens.surface2, overflow: "hidden" }}>
+                    <View style={{ width: `${Math.max(4, ((e.n ?? 0) / max) * 100)}%`, height: "100%", borderRadius: 3, backgroundColor: tokens.accent }} />
+                  </View>
+                </View>
+                <Text size={13} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{e.unit ? `${e.value} ${e.unit}` : e.value}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </Sheet>
   );
 }
 
+/** ورقةُ أعمال صفّ: رأسٌ بالوجه (للناس) والاسم وسطرِ عددها، ثمّ الملصقاتُ بالسنة وتقييمِ صاحب المكتبة («٤أ» · ٣) */
 function WorksSheet({
   title,
   works,
   total,
+  head,
   onClose,
   onTitle,
 }: {
   title: string;
   works: MemberTasteWork[];
   total: number;
+  head?: { face?: string | null; sub?: string };
   onClose: () => void;
   onTitle: (k: "tv" | "movie", id: number) => void;
 }) {
-  const { t, locale } = useApp();
+  const { t, tokens, locale } = useApp();
   const { width } = useWindowDimensions();
   const cols = 3;
   const gap = 10;
   const w = Math.floor((width - 40 - gap * (cols - 1)) / cols);
   return (
-    <Sheet title={title} onClose={onClose}>
-      <Text size={12} muted style={{ marginBottom: 10 }}>
-        {total > works.length ? t.worksShownOf(num(works.length, locale), num(total, locale)) : num(total, locale)}
-      </Text>
+    <Sheet
+      title={title}
+      onClose={onClose}
+      /* للناس رأسٌ بالوجه والاسم وسطرِ عددها مكانَ سطر العنوان؛ ولغيرهم العنوانُ كما هو وسطرُه تحته */
+      header={
+        head?.face !== undefined ? (
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ borderRadius: 32, borderWidth: 2, borderColor: tokens.accent, padding: 2 }}>
+              <Face path={head.face} name={title} size={52} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text size={18} weight="800" numberOfLines={1}>{title}</Text>
+              {head.sub ? <Text size={12} muted numberOfLines={1} style={{ marginTop: 2 }}>{head.sub}</Text> : null}
+            </View>
+          </View>
+        ) : undefined
+      }
+    >
+      {head?.face === undefined ? (
+        <Text size={12} muted style={{ marginBottom: 10 }}>
+          {head?.sub ?? num(total, locale)}
+        </Text>
+      ) : null}
+      {total > works.length ? <Text size={12} muted style={{ marginBottom: 10 }}>{t.worksShownOf(num(works.length, locale), num(total, locale))}</Text> : null}
       <ScrollView style={{ maxHeight: 540 }} showsVerticalScrollIndicator={false}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap, rowGap: 14 }}>
           {works.map((x) => (
-            <PosterCard
-              key={`${x.mediaType}-${x.tmdbId}`}
-              item={{ key: `${x.mediaType}-${x.tmdbId}`, kind: x.mediaType, id: x.tmdbId, title: x.title, posterPath: x.poster, progress: 0, completed: false, dropped: false }}
-              width={w}
-              marquee={false}
-              onPress={(it) => onTitle(it.kind, it.id)}
-            />
+            <View key={`${x.mediaType}-${x.tmdbId}`} style={{ width: w }}>
+              <PosterCard
+                item={{ key: `${x.mediaType}-${x.tmdbId}`, kind: x.mediaType, id: x.tmdbId, title: x.title, posterPath: x.poster, progress: 0, completed: false, dropped: false, stars: x.rating ?? undefined }}
+                width={w}
+                marquee={false}
+                onPress={(it) => onTitle(it.kind, it.id)}
+              />
+              {x.year ? <Text size={11} muted style={{ marginTop: 4, fontVariant: ["tabular-nums"] }}>{String(x.year)}</Text> : null}
+            </View>
           ))}
         </View>
       </ScrollView>
@@ -668,17 +731,9 @@ function WorksSheet({
   );
 }
 
-/* ——————————————————— «أنت وهو» ——————————————————— */
+/* ——————————————————— «أنت وهو» («٤أ» · ٤) ——————————————————— */
 
-function Bar({ pct, on }: { pct: number; on: boolean }) {
-  const { tokens } = useApp();
-  return (
-    <View style={{ height: 6, borderRadius: 3, backgroundColor: tokens.surface2, overflow: "hidden" }}>
-      <View style={{ width: `${Math.min(100, pct)}%`, height: "100%", borderRadius: 3, backgroundColor: on ? tokens.accent : tokens.muted }} />
-    </View>
-  );
-}
-
+/** حلقةٌ كبيرة بالنسبة — `MiniRing` بمقاسٍ أكبر */
 function MatchSheet({
   d,
   onClose,
@@ -690,12 +745,10 @@ function MatchSheet({
   onPlus: () => void;
   onTitle: (k: "tv" | "movie", id: number) => void;
 }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, me } = useApp();
   const m = d.match!;
   const ar = locale !== "en";
   const name = displayNameOf(d.person, t.anonymousUser);
-  /* 🆕 T596 — «شارك التطابق» (ن٧ «ص٨»): صورةُ قصّةٍ ١٠٨٠×١٩٢٠ بالحكم والنسبة وما شاهدتماه معاً. اسمُ صاحب الملفّ وصورتُه فيها
-     بإذنه فقط (إعدادٌ في خصوصيّته)، وإلّا «صديق». متاحةٌ للجميع: النسبةُ على وجه الباب أصلاً، والتفصيلُ وحده للبلس */
   const [sharing, setSharing] = useState(false);
   const [shareErr, setShareErr] = useState(false);
   async function shareMatch() {
@@ -717,32 +770,39 @@ function MatchSheet({
       setSharing(false);
     }
   }
+  const maxShared = Math.max(1, ...m.shared.flatMap((r) => [r.mine, r.theirs]));
+  const avatar = (url: string | null | undefined, label: string, ring: string) => (
+    <View style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: ring, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+      {url ? <Image source={avatarSource(url)} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Text size={14} weight="800">{label}</Text>}
+    </View>
+  );
   const locked = (
     <View>
       {m.shared.length ? (
         <View style={{ marginTop: 22 }}>
-          <Text size={14} weight="700">{ar ? "تجتمعان على" : "You both watch"}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 4, marginBottom: 10 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.accent }} />
-              <Text size={12} muted>{ar ? "أنت" : "You"}</Text>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.muted }} />
-              <Text size={12} muted numberOfLines={1}>{name}</Text>
-            </View>
+          <Text size={15} weight="800">{ar ? "تجتمعان على" : "You both watch"}</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6, marginBottom: 8 }}>
+            <Text size={12} weight="700" color={tokens.accent}>{ar ? "أنت" : "You"}</Text>
+            <Text size={12} muted numberOfLines={1}>{name}</Text>
           </View>
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: 14 }}>
             {m.shared.map((r) => (
-              <View key={r.name} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <Text size={14} numberOfLines={2} style={{ width: "30%", lineHeight: 17 }}>{r.name}</Text>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Bar pct={r.mine} on />
-                  <Bar pct={r.theirs} on={false} />
-                </View>
-                <View style={{ width: 52, alignItems: "flex-end" }}>
-                  <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{`${num(r.mine, locale)}%`}</Text>
-                  <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{`${num(r.theirs, locale)}%`}</Text>
+              <View key={r.name} style={{ gap: 6 }}>
+                <Text size={13} weight="700" style={{ textAlign: "center" }}>{r.name}</Text>
+                {/* شريطان متقابلان من الوسط: نصيبُك نحو البداية بلون الهويّة، ونصيبُه نحو النهاية رماديّاً */}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text size={12} weight="700" color={tokens.accent} style={{ width: 40, fontVariant: ["tabular-nums"] }}>{`${num(r.mine, locale)}%`}</Text>
+                  <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end" }}>
+                    <View style={{ width: `${(r.mine / maxShared) * 100}%`, height: 10, borderRadius: 5, backgroundColor: tokens.accent }} />
+                  </View>
+                  <View style={{ width: 2 }} />
+                  <View style={{ flex: 1, flexDirection: "row" }}>
+                    <View style={{ width: `${(r.theirs / maxShared) * 100}%`, height: 10, borderRadius: 5, backgroundColor: tokens.muted }} />
+                  </View>
+                  {/* المحاذاةُ بالحاوية لا بـ`textAlign` (أندرويد لا يقلبه في RTL — كـ`SideDrawer`) */}
+                  <View style={{ width: 40, alignItems: "flex-end" }}>
+                    <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{`${num(r.theirs, locale)}%`}</Text>
+                  </View>
                 </View>
               </View>
             ))}
@@ -751,15 +811,13 @@ function MatchSheet({
       ) : null}
       {m.apart.length ? (
         <View style={{ marginTop: 22 }}>
-          <Text size={14} weight="700" style={{ marginBottom: 10 }}>{ar ? "وتفترقان في" : "Where you differ"}</Text>
+          <Text size={15} weight="800" style={{ marginBottom: 10 }}>{ar ? "وتفترقان في" : "Where you differ"}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {m.apart.map((r) => (
-              <View key={r.name} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface }}>
-                <Text size={12}>{r.name}</Text>
-                <Text size={12} muted>{" · "}</Text>
-                <Text size={12} weight="700" color={tokens.accent}>{`${num(r.mine, locale)}%`}</Text>
-                <Text size={12} muted>{" / "}</Text>
-                <Text size={12} muted>{`${num(r.theirs, locale)}%`}</Text>
+              <View key={r.name} style={{ maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: tokens.surface2 }}>
+                <Text size={13} weight="700">{r.name}</Text>
+                <Text size={12} weight="700" color={tokens.accent}>{`${ar ? "أنت" : "You"} ${num(r.mine, locale)}%`}</Text>
+                <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{`${name} ${num(r.theirs, locale)}%`}</Text>
               </View>
             ))}
           </View>
@@ -767,13 +825,13 @@ function MatchSheet({
       ) : null}
       {m.picks.length ? (
         <View style={{ marginTop: 24 }}>
-          <Text size={14} weight="700" style={{ marginBottom: 10 }}>{ar ? "في مكتبته وليست عندك" : "In their library, not yours"}</Text>
+          <Text size={15} weight="800" style={{ marginBottom: 10 }}>{ar ? "في مكتبته وليست عندك" : "In their library, not yours"}</Text>
           <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
             {m.picks.map((p) => (
               <PosterCard
                 key={`${p.media_type}-${p.tmdb_id}`}
                 item={{ key: `${p.media_type}-${p.tmdb_id}`, kind: p.media_type, id: p.tmdb_id, title: p.title, posterPath: p.poster_path, progress: 0, completed: false, dropped: false }}
-                width={104}
+                width={120}
                 marquee={false}
                 onPress={(it) => onTitle(it.kind, it.id)}
               />
@@ -785,16 +843,24 @@ function MatchSheet({
   );
   return (
     <Sheet title={ar ? `أنت و${name}` : `You and ${name}`} onClose={onClose}>
-      <ScrollView style={{ maxHeight: 560 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 12 }}>
-          <Text size={52} weight="700" color={tokens.accent} style={{ lineHeight: 56, fontVariant: ["tabular-nums"] }}>{`${num(m.pct, locale)}%`}</Text>
-          <Text size={14} muted>{t.tasteMatchLabel}</Text>
+      <ScrollView style={{ maxHeight: 600 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+        {/* الرأس: الصورتان متداخلتان، ثمّ الحلقةُ بالنسبة، ثمّ الحكم */}
+        <View style={{ alignItems: "center" }}>
+          <View style={{ flexDirection: "row" }}>
+            {avatar(me?.avatar_url, ar ? "أنت" : "You", tokens.border)}
+            <View style={{ marginStart: -14 }}>{avatar(d.person.hide_name ? null : d.person.avatar_url, name.slice(0, 1), tokens.accent)}</View>
+          </View>
+          <View style={{ marginTop: 14, alignItems: "center", justifyContent: "center" }}>
+            <MiniRing pct={m.pct} size={132} stroke={12} />
+            <View style={{ position: "absolute" }}>
+              <Text size={34} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{`${num(m.pct, locale)}%`}</Text>
+            </View>
+          </View>
+          <Text size={22} weight="800" style={{ marginTop: 12, textAlign: "center" }}>{matchVerdict(m.pct, ar ? "ar" : "en")}</Text>
+          <Text size={12} muted style={{ marginTop: 6, textAlign: "center" }}>
+            {ar ? "محسوبٌ من حصص الأنواع في مكتبتيكما — لا من الأعمال نفسها." : "Measured from the genre mix of both libraries — not the titles themselves."}
+          </Text>
         </View>
-        {/* 🆕 T644 — الحكمُ تحت النسبة: الجدولُ نفسُه الذي على صورة القصّة (`core/matchVerdict`، سبعُ درجات) */}
-        <Text size={20} weight="800" style={{ marginTop: 4 }}>{matchVerdict(m.pct, ar ? "ar" : "en")}</Text>
-        <Text size={12} muted style={{ marginTop: 8, lineHeight: 18 }}>
-          {ar ? "محسوبٌ من حصص الأنواع في مكتبتيكما — لا من الأعمال نفسها." : "Measured from the genre mix of both libraries — not the titles themselves."}
-        </Text>
         {d.person.username ? (
           <View style={{ marginTop: 14, gap: 6 }}>
             <Button size="sm" variant="ghost" label={ar ? "شارك التطابق" : "Share the match"} busy={sharing} onPress={() => void shareMatch()} />

@@ -31,7 +31,7 @@ test("Arabic count agrees with the counted noun", () => {
   assert.equal(t.listEventIn(1), "يُعرض غداً");
   assert.equal(t.listEventIn(2), "يُعرض بعد يومين");
   assert.equal(t.listEventIn(7), "يُعرض بعد 7 أيام");
-  assert.equal(t.listEventIn(29), "يُعرض بعد 29 يوماً");
+  assert.equal(t.listEventIn(29), "يُعرض بعد 29 يوم");
 });
 
 test("the event list goes first, leaves Trending and never repeats", () => {

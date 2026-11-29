@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { matchVerdict } from "./matchVerdict.ts";
 
 test("seven bands, edges included, Arabic and English", () => {
-  assert.equal(matchVerdict(100, "ar"), "نفس الذوق بالضبط");
-  assert.equal(matchVerdict(95, "ar"), "نفس الذوق بالضبط");
+  assert.equal(matchVerdict(100, "ar"), "ذوقكما شبه متطابق");
+  assert.equal(matchVerdict(95, "ar"), "ذوقكما شبه متطابق");
   assert.equal(matchVerdict(94, "ar"), "توأم ذوق");
   assert.equal(matchVerdict(85, "en"), "Taste twins");
   assert.equal(matchVerdict(84, "ar"), "على نفس الموجة");

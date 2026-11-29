@@ -12,7 +12,7 @@ export type VerdictLocale = "ar" | "en";
 export function matchVerdict(pct: number, locale: VerdictLocale, except: string | null = null): string {
   const en = locale === "en";
   const p = Math.round(pct);
-  if (p >= 95) return en ? "One taste, two people" : "نفس الذوق بالضبط";
+  if (p >= 95) return en ? "Almost identical taste" : "ذوقكما شبه متطابق"; // T646 — أحمد «٦ ب»: «بالضبط» مبالغةٌ تحت ١٠٠٪
   if (p >= 85) return en ? "Taste twins" : "توأم ذوق";
   if (p >= 70) return en ? "On the same wave" : "على نفس الموجة";
   if (p >= 55) return en ? "Agree on what matters" : "متفقين على الزين";

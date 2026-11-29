@@ -9,9 +9,11 @@
  */
 import type { PersonLite } from "../people.ts";
 
-export type MemberTasteWork = { mediaType: "tv" | "movie"; tmdbId: number; title: string; poster: string | null };
+/** 🆕 T646 — `year` و`rating` (تقييمُ صاحب المكتبة) اختياريّان: خادمٌ أقدم لا يرسلهما */
+export type MemberTasteWork = { mediaType: "tv" | "movie"; tmdbId: number; title: string; poster: string | null; year?: number | null; rating?: number | null };
 type Row = { works: MemberTasteWork[]; total: number };
-export type MemberTasteEntry = { name: string; value: string; unit?: string; ltr?: boolean };
+/** 🆕 T646 — `n` الوزنُ رقماً (طولُ الشريط) · `face` صورةُ الشخص · `imgs` ملصقان من أعمال الصفّ (مسارات TMDB) */
+export type MemberTasteEntry = { name: string; value: string; unit?: string; ltr?: boolean; n?: number; face?: string | null; imgs?: string[] };
 export type MemberTasteList = { items: MemberTasteEntry[]; total: number };
 
 /** بطاقةُ الذوق — شكلُ `TasteData` في الويب بحرفه (الملصقاتُ خلف كلِّ خانةٍ روابطُ جاهزة، وملصقاتُ الأعمال مساراتُ TMDB) */
@@ -22,8 +24,8 @@ export type MemberTaste = {
   decades: ({ label: string; year?: number; pct: number } & Row)[];
   languages: ({ code: string; name: string; titles: number } & Row)[];
   countries: ({ name: string; titles: number } & Row)[];
-  directors: ({ name: string; titles: number } & Row)[];
-  actors: ({ name: string; titles: number } & Row)[];
+  directors: ({ name: string; titles: number; face?: string | null } & Row)[];
+  actors: ({ name: string; titles: number; face?: string | null } & Row)[];
   /** 🆕 T644 — ما بقي بعد الصفَّين المعروضَين (٪) — اختياريٌّ لخادمٍ أقدم */
   rest?: { genres: number; decades: number };
   all: Record<"genres" | "decades" | "languages" | "countries" | "directors" | "actors", MemberTasteList>;

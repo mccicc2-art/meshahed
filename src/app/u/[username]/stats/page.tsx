@@ -74,7 +74,7 @@ export default async function MemberStatsPage({
           userId={profile.id}
           locale={locale}
           tasteAction={
-            <TasteMatchDoor targetId={profile.id} targetName={name} locale={locale} />
+            <TasteMatchDoor targetId={profile.id} targetName={name} targetAvatar={profile.hide_name ? null : profile.avatar_url} locale={locale} />
           }
         />
       </Suspense>

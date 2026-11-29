@@ -36,10 +36,10 @@ const lang = (req: NextRequest): "ar" | "en" => (req.nextUrl.searchParams.get("l
 const abs = (u: string | null | undefined) => (!u ? null : u.startsWith("/") ? `${SITE_URL}${u}` : u);
 const img = (u: string | null) => (u?.startsWith(SITE_URL) ? Promise.resolve(u) : dataUrl(u));
 
-const SHOW = { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسلاً", hundred: "مسلسل", en1: "show", enN: "shows" };
-const FILM = { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلماً", hundred: "فيلم", en1: "movie", enN: "movies" };
-const DAY = { one: "يوم واحد من المشاهدة", two: "يومان من المشاهدة", few: "أيام من المشاهدة", many: "يوماً من المشاهدة", hundred: "يوم من المشاهدة", en1: "day watched", enN: "days watched" };
-const SEASON = { one: "موسم واحد", two: "موسمان", few: "مواسم", many: "موسماً", hundred: "موسم", en1: "season", enN: "seasons" };
+const SHOW = { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسل", hundred: "مسلسل", en1: "show", enN: "shows" };
+const FILM = { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلم", hundred: "فيلم", en1: "movie", enN: "movies" };
+const DAY = { one: "يوم واحد من المشاهدة", two: "يومان من المشاهدة", few: "أيام من المشاهدة", many: "يوم من المشاهدة", hundred: "يوم من المشاهدة", en1: "day watched", enN: "days watched" };
+const SEASON = { one: "موسم واحد", two: "موسمان", few: "مواسم", many: "موسم", hundred: "موسم", en1: "season", enN: "seasons" };
 const said = (u: { value: string | null; unit: string }) => (u.value ? `${u.value} ${u.unit}` : u.unit);
 
 async function work(kind: "tv" | "movie", id: number, l: "ar" | "en") {
