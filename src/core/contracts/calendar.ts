@@ -67,6 +67,19 @@ export interface CalendarPayload {
   /** 🆕 T623 (أحمد ٢٨ نوفمبر بتسجيل: «أفلام اللي ظاهرة في أسبوعي ما هي ظاهرة في التقويم»، اختار «أ») — **شهرٌ ليس فيه شيءٌ من مكتبتك**
    *  يُعرض فيه ما يقترب كما في «أسبوعك» (`weekSuggestions` نفسُها، بتفضيلاتها): السينما ولذوقك، باهتاً بوسمه. غائبٌ ما دام في الشهر شيءٌ لك */
   suggest?: (HomeWeekSuggest & { label: string })[];
+  /** 🆕 T643 — مفتاحا ما يقترحه لوبز (`ui_state.week`) — غائبان من خادمٍ أقدم فلا تُرسم المفاتيحُ تحت الشبكة */
+  suggest_prefs?: { cinema: boolean; taste: boolean };
+  /** 🆕 T643 — كلماتُ ما تحت الشبكة ووسمُ الاقتراح على ملصقه، بلغة القارئ */
+  words?: {
+    pick: string;
+    suggestTitle: string;
+    suggestHint: string;
+    cinema: string;
+    cinemaHint: string;
+    taste: string;
+    tasteHint: string;
+    tag: { cinema: string; release: string; starts: string };
+  };
   /** 🆕 T621 — الخادمُ يملك رابطَ الاشتراك (`/api/v1/me/calendar/feed`) — غائبٌ من خادمٍ أقدم فلا تُرسم بطاقةُ «أضف تقويمك» */
   feed?: boolean;
 }

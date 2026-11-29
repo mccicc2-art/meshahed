@@ -10,6 +10,7 @@ import { airPlans } from "@/lib/airSchedule";
 import {
   CAL_EXPECTED,
   CAL_HORIZON,
+  CAL_WORDS,
   MONTHS_AHEAD,
   asMonth,
   calendarEntries,
@@ -27,8 +28,9 @@ import {
 import type { CalendarPayload } from "@/core/contracts/calendar";
 import { openingMonth } from "@/core/calendarOpen";
 import { calendarFeedReady } from "@/lib/calendarFeed";
-import { weekSuggestions } from "@/lib/weekSuggest";
+import { weekSuggestReader } from "@/lib/weekSuggest";
 import { readLibraryAired, refreshLoopzCalendar } from "@/lib/loopzCalendar";
+import { sanitizeWeekSuggest } from "@/core/weekSuggest";
 import { shiftDay } from "@/core/loopzCalendar";
 import { freshenFollows } from "@/lib/homeCore";
 import { cacheShowStats } from "@/lib/actions";
@@ -45,7 +47,6 @@ const CAL_PLAN_LIMIT = 40;
  */
 /** 🆕 T639 — ما يُعرض من تقويم لوبز في اليوم الواحد وفي الشهر كلِّه */
 const SUGGEST_PER_DAY = 3;
-const SUGGEST_CAP = 93;
 
 /** الأيّامُ من `from` إلى `to` شاملةً (`YYYY-MM-DD`) */
 function daysFrom(from: string, to: string): string[] {
@@ -62,7 +63,14 @@ export async function GET(req: NextRequest) {
       const lim = limited(`v1:calendar:${auth.user.id}`, 60, 60_000);
       if (lim) return lim;
 
-      const [locale, profile, storedFollows, feed] = await Promise.all([getLocale(), getProfile(), getFollows(), calendarFeedReady().catch(() => false)]);
+      /* 🆕 T643 — المشاهَدةُ تُقرأ مع البداية لا بعدها: «ما في مكتبتك وما شاهدتَه لا يُقترح» يحتاجها قبل القراءات المتوازية تحت */
+      const [locale, profile, storedFollows, feed, watchedMovies] = await Promise.all([
+        getLocale(),
+        getProfile(),
+        getFollows(),
+        calendarFeedReady().catch(() => false),
+        getWatchedMovies().catch(() => []),
+      ]);
       /* 🆕 T642 (أحمد ٢٩ نوفمبر: «بلاك كلوفر حلقة في ٥ ديسمبر … كونان؟») — موعدُ القادمة المخزَّنُ إن فات يُقرأ قبل الرسم كما في الرئيسيّة
          (`freshenFollows`) ويُكتب بعد الردّ: التقويمُ يُسقط ما قادمُه في الماضي، فلا يعتمد على أنّ الرئيسيّةَ فُتحت قبله */
       const { followRows: follows, freshStats } = await freshenFollows(storedFollows);
@@ -86,44 +94,37 @@ export async function GET(req: NextRequest) {
       const until = monthEnd(nextOk ?? first);
       const lockedFirst = !hasFullStats(profile) && first !== now;
       const past = first < now;
-      const plans = lockedFirst || past ? undefined : await airPlans(follows, { today, until, limit: CAL_PLAN_LIMIT });
-      const entries = past ? [] : calendarEntries(follows, { today, until, plans });
+      const yesterday = shiftDay(today, -1);
+      const pastTo = (m: string) => (monthEnd(m) < yesterday ? monthEnd(m) : yesterday);
 
-      /* 🆕 T639 — **تقويمُ لوبز** لكلِّ يومٍ ليس فيه شيءٌ من مكتبتك (كـ«أسبوعك» منذ T625) — قراءةٌ من المحفوظ لا نداءٌ لـTMDB.
-         ما في المكتبة وما شوهد من الأفلام لا يُقترح (المجموعةُ نفسُها في «أسبوعك»)، والمشاهَدةُ تُقرأ مرّةً عند الحاجة */
-      let known: Set<string> | null = null;
-      const knownSet = async () =>
-        (known ??= new Set([
-          ...follows.map((f) => `${f.media_type}-${f.tmdb_id}`),
-          ...(await getWatchedMovies().catch(() => [])).map((m) => `movie-${m.id}`),
-        ]));
+      /* 🆕 T643 (أحمد ٢٩ نوفمبر: «فيها ثقل وقت الفتح و التنقل» — «أ») — **القراءاتُ الثلاث معاً لا واحدةً بعد الأخرى**: مواعيدُ TMDB
+         (`airPlans`) · ما نزل من مكتبتك (`readLibraryAired`) · تقويمُ لوبز (`weekSuggestions`) — لكلٍّ سقفُه (٢٫٥–٣ ث) فكان الانتظارُ
+         مجموعَها. وتقويمُ لوبز يُقرأ **مرّةً** لكلِّ الأيّام الممكنة (أيّامُ الشهر المطلوب، ومن اليوم إلى آخر التالي حين قد يُفتح عليه)
+         بدل قراءتين، ثمّ يُرتَّب بأيّام الشهر الحرّة بعد معرفتها (`weekSuggestReader` — الترتيبُ قبلها كان يُسقط عملاً). وما نزل يُقرأ للشهر المطلوب: القفزُ إلى التالي لا ماضيَ فيه */
+      const prefs = sanitizeWeekSuggest((profile?.ui_state as { week?: unknown } | null | undefined)?.week);
+      const known = new Set([...follows.map((f) => `${f.media_type}-${f.tmdb_id}`), ...watchedMovies.map((m) => `movie-${m.id}`)]);
+      const firstDays = monthDays(first, today).filter((d) => d.inMonth).map((d) => d.date);
+      const sugDates = [...new Set([...firstDays, ...(nextOk ? daysFrom(today, monthEnd(nextOk)) : [])])].sort();
+      const [plans, airedFirst, rank] = await Promise.all([
+        lockedFirst || past ? Promise.resolve(undefined) : airPlans(follows, { today, until, limit: CAL_PLAN_LIMIT }),
+        lockedFirst ? Promise.resolve([]) : readLibraryAired(follows, `${first}-01`, pastTo(first)),
+        weekSuggestReader({ dates: sugDates, favGenres: profile?.favorite_genres ?? [], prefs, known }).catch(() => () => []),
+      ]);
+      const suggestOn = (dates: string[]) => rank(dates, SUGGEST_PER_DAY, SUGGEST_PER_DAY * Math.max(1, dates.length));
+      const entries = past ? [] : calendarEntries(follows, { today, until, plans });
       const entryDays = new Set(entries.map((e) => e.date));
-      const suggestOn = async (dates: string[]) =>
-        dates.length
-          ? ((
-              await weekSuggestions({
-                dates,
-                favGenres: profile?.favorite_genres ?? [],
-                prefs: (profile?.ui_state as { week?: unknown } | null | undefined)?.week,
-                known: await knownSet(),
-                perDay: SUGGEST_PER_DAY,
-                cap: SUGGEST_CAP,
-              }).catch(() => null)
-            )?.items ?? [])
-          : [];
 
       /* 🆕 T639 («٢أ») — **الشهرُ الذي يُفتح عليه يحسب ما يقترب أيضاً** (`openingMonth`): آخرَ الشهر لا يبقى فيه من المكتبة ولا من
          تقويم لوبز شيءٌ غالباً، فيُفتح التالي إن كان فيه أحدُهما */
-      const ahead = nextOk ? await suggestOn(daysFrom(today, monthEnd(nextOk)).filter((d) => !entryDays.has(d))) : [];
+      const ahead = nextOk ? suggestOn(daysFrom(today, monthEnd(nextOk)).filter((d) => !entryDays.has(d))) : [];
       const month = nextOk ? openingMonth([...entries.map((e) => e.date), ...ahead.map((x) => x.date)], now, nextOk) : first;
       const locked = !hasFullStats(profile) && month !== now;
       /* 🆕 T641 (أحمد «١أ ٢أ ٣أ») — **ما نزل من مكتبتك** في أيّام الشهر التي مضت (السابقُ كلُّه، والجاري قبل اليوم) من الجدول المشترك
          (`readLibraryAired`)، برقم الحلقة وعلامة ما شاهدتَه. القادمُ من اليوم فصاعداً (`entries`)، فلا يلتقيان في يوم */
-      const pastTo = monthEnd(month) < shiftDay(today, -1) ? monthEnd(month) : shiftDay(today, -1);
-      const aired = locked ? [] : await readLibraryAired(follows, `${month}-01`, pastTo);
+      const aired = locked || month !== first ? [] : airedFirst;
       const byDay = groupByDate([...aired, ...entries.filter((e) => monthOf(e.date) === month)]);
       const days = monthDays(month, today);
-      const suggest = locked ? [] : await suggestOn(days.filter((d) => d.inMonth && !byDay.has(d.date)).map((d) => d.date));
+      const suggest = locked ? [] : suggestOn(days.filter((d) => d.inMonth && !byDay.has(d.date)).map((d) => d.date));
       after(() => refreshLoopzCalendar());
       const prev = monthShift(month, -1);
       const next = monthShift(month, 1);
@@ -168,6 +169,10 @@ export async function GET(req: NextRequest) {
         intro_hint: !sanitizeUiState(profile?.ui_state).hints.includes("calendar-intro"),
         ...(feed ? { feed: true } : {}),
         ...(suggest.length ? { suggest: suggest.map((x) => ({ ...x, label: dayLabel(x.date, locale) })) } : {}),
+        /* 🆕 T643 (أحمد: «خيار تحت الجدول إلغاء أعمال السينما و … القادم على ذوقك») — مفتاحا ما يقترحه لوبز (`ui_state.week`، الإعدادُ
+           نفسُه في «أسبوعك») وكلماتُ ما تحت الشبكة من الخادم: `i18n.ts` محجوزٌ لمهمّة البناء المدفوع (انظر `CAL_HORIZON`) */
+        suggest_prefs: prefs,
+        words: CAL_WORDS[locale === "en" ? "en" : "ar"],
       });
     },
     { cacheControl: "private, no-store" },

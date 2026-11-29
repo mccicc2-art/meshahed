@@ -44,7 +44,9 @@ import { currentLocale, webLocale } from "./i18n";
    فتجهز القائمةُ مع أوّل إطار، ثمّ تتجدّد حين يصل الرمز كأخواتها. الحمايةُ نفسُها: صاحبُ الملفّ (`sub`) وعمرُه ولغتُه، والخروجُ
    يمسحها (`forgetCache`). ⚠️ **عقدُ `Me` صار محفوظاً**: حقلٌ يُضاف لا يضرّ (يغيب حتّى التجديد)، أمّا حقلٌ يُحذف أو يتبدّل
    معناه ⇒ ارفع `CACHE_SCHEMA`. عائلةٌ جديدةٌ لا عقدٌ تغيّر، فلا يُرفع الآن */
-const FAMILIES = new Set(["me:library", "discover:view", "discover:rail", "discover:personal", "home", "home:extras", "discover:trailers", "discover:lists", "community", "me:messages", "me:stats", "me:activity", "user:me:profile"]);
+const FAMILIES = new Set(["me:library", "discover:view", "discover:rail", "discover:personal", "home", "home:extras", "discover:trailers", "discover:lists", "community", "me:messages", "me:stats", "me:activity", "user:me:profile", "me:calendar"]);
+/* 🆕 T643 — و`me:calendar` (أحمد ٢٩ نوفمبر: «فيها ثقل وقت الفتح و التنقل»): التقويمُ يُرسم من آخر أشهرٍ محفوظة ثمّ يتجدّد، والأشهرُ
+   التي جُلبت مسبقاً في الخلفيّة تُحفظ معه. عائلةٌ جديدةٌ لا عقدٌ تغيّر، فلا يُرفع `CACHE_SCHEMA` */
 /* D-1091 — **سبعةُ أيام لا يوم، ونسخةُ العقد لا نسخةُ التطبيق** (أحمد: الفتحُ الأوّل بعد كلِّ تحديثٍ
    يعود دوّامةً): كان الملفُّ يُرفض إن اختلف `app.json` أو مضى يوم — فكلُّ إصدارٍ (وهي شبهُ يوميّة) يعيد
    الهيكلَ الفارغ. الهيكلُ لا يتغيّر بتغيّر الإصدار بل بتغيّر **عقود** الحمولات المحفوظة؛ فالمفتاحُ

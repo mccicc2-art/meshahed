@@ -3,8 +3,8 @@ import { BackHandler, Linking, PanResponder, Platform, Pressable, ScrollView, Vi
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api } from "../api";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, write } from "../api";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
 import { Sheet } from "../library/Sheet";
@@ -20,6 +20,10 @@ import { OneTimeHint } from "../library/OneTimeHint";
 import type { CalendarFeedPayload, CalendarPayload } from "@/core/contracts/calendar";
 import { useHomeDoor } from "../homeDoor";
 import { Segmented } from "../library/ToolsSheet";
+import { Toggle } from "../settings/ui";
+import { HOME_KEY } from "./useHome";
+import { mark } from "../perfMarks";
+import type { UiStateBody } from "@/core/contracts/library";
 
 /**
  * 🆕 **تقويمُ أعمالك شاشةً أصليّة** (D-1317، طلبُ أحمد: «حول التقويم لاصلية») — كانت بابَ ويبٍ يُفتح من عنوان
@@ -46,13 +50,75 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   const { width } = useWindowDimensions();
   const [month, setMonth] = useState<string | null>(null);
   const key = calendarKey(month);
+  const qc = useQueryClient();
+  const fetchMonth = useCallback(async (m: string | null) => (await api<CalendarPayload>(m ? `/api/v1/me/calendar?m=${m}` : "/api/v1/me/calendar")).data, []);
   const q = useQuery({
     queryKey: key,
-    queryFn: async () => (await api<CalendarPayload>(month ? `/api/v1/me/calendar?m=${month}` : "/api/v1/me/calendar")).data,
+    queryFn: () => fetchMonth(month),
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
   });
   const d = q.data ?? null;
+
+  /* 🆕 T643 (أحمد ٢٩ نوفمبر: «فيها ثقل وقت الفتح و التنقل» — «ب») — **الأشهرُ الأخرى تُجلب في الخلفيّة بعد أوّل رسم**، واحداً بعد
+     الآخر لا معاً، فالضغطُ على الشريط يجدها حاضرة. والشهرُ المرسومُ يُحفظ بمفتاحه الصريح أيضاً: ضغطُ اسمه في الشريط لا يطلبه ثانية.
+     والتقويمُ في ملفّ الذاكرة (`cachePersist`) فيُفتح من آخر نسخةٍ ثمّ يتجدّد */
+  /* مراجعةُ T643 — بعد جلبٍ من الشبكة وحدَه (لا من نسخة الملفّ: أشهرُها قد تكون قديمة)، والجاران فقط (السابقُ والتالي لما يُعرض)
+     لا الأربعة: كلُّ طلبٍ تقويمٌ كامل. ويتوقّف إن أُغلقت الشاشة */
+  const warmedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!d?.months?.length || q.isPlaceholderData || !q.isFetchedAfterMount || q.isFetching || warmedFor.current === d.month) return;
+    warmedFor.current = d.month;
+    if (!qc.getQueryData(calendarKey(d.month))) qc.setQueryData(calendarKey(d.month), d, { updatedAt: q.dataUpdatedAt });
+    const rest = [d.prev, d.next].filter((m): m is string => !!m && !qc.getQueryData(calendarKey(m)));
+    let gone = false;
+    void (async () => {
+      for (const m of rest) {
+        if (gone) return;
+        await qc.prefetchQuery({ queryKey: calendarKey(m), queryFn: () => fetchMonth(m), staleTime: 5 * 60_000 }).catch(() => undefined);
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [d, q.isPlaceholderData, q.isFetchedAfterMount, q.isFetching, q.dataUpdatedAt, qc, fetchMonth]);
+
+  /* 🆕 T643 («ج») — `calendar.open`: من تركيب الشاشة (أو ضغط شهرٍ في الشريط) إلى أوّل رسمٍ بمحتوى الشهر المطلوب. `cached` ١ = رُسم
+     من الذاكرة (ملفُّ الجهاز أو جلبٌ مسبق)، و`src` open · month */
+  const markFrom = useRef<{ t0: number; src: "open" | "month"; want: string | null } | null>({ t0: Date.now(), src: "open", want: null });
+  useEffect(() => {
+    const m = markFrom.current;
+    if (!m || !d || q.isPlaceholderData || (m.want && d.month !== m.want)) return;
+    markFrom.current = null;
+    mark("calendar.open", Date.now() - m.t0, { src: m.src, cached: q.isFetching || q.dataUpdatedAt < m.t0 ? 1 : 0 });
+  }, [d, q.isPlaceholderData, q.isFetching, q.dataUpdatedAt]);
+
+  /* 🆕 T643 — **اليومُ المختار**: القائمةُ تحت الشبكة لا تظهر إلّا لليوم الذي ضغطتَه، وبمحتواه وحدَه (أحمد: «القائمة الطويله الي تحت
+     ماتظهر فقط في حال اخترت اليوم»). ضغطُه ثانيةً يُغلقها، وتغييرُ الشهر يُفرغها */
+  const [picked, setPicked] = useState<string | null>(null);
+  /* 🆕 T643 — مفتاحا الاقتراح تحت الشبكة: يتبدّلان فوراً هنا، ثمّ يُحفظان (`ui_state.week`، الإعدادُ نفسُه في «أسبوعك») ويُعاد الجلب */
+  const [prefsDraft, setPrefsDraft] = useState<{ cinema: boolean; taste: boolean } | null>(null);
+  /* مراجعةُ T643 — الكتاباتُ متسلسلة: لمستان سريعتان كانتا قد تصلان بغير ترتيبهما فيحفظ الخادمُ الأقدم */
+  const prefsChain = useRef<Promise<unknown>>(Promise.resolve());
+  const shownPrefs = prefsDraft ?? d?.suggest_prefs ?? null;
+  const flipPref = (k: "cinema" | "taste") => {
+    if (!shownPrefs) return;
+    haptic.pick();
+    const next = { ...shownPrefs, [k]: !shownPrefs[k] };
+    setPrefsDraft(next);
+    const done = () => {
+      void qc.invalidateQueries({ queryKey: ["me:calendar"] });
+      void qc.invalidateQueries({ queryKey: HOME_KEY });
+    };
+    prefsChain.current = prefsChain.current
+      .then(() => write<{ ok: boolean }>("/api/v1/me/prefs/ui-state", { week: next } satisfies UiStateBody))
+      .then(done)
+      .catch(() => {
+        setPrefsDraft(null);
+        done();
+        toast.current?.say(t.apiUpstream);
+      });
+  };
   const refresh = usePullRefresh([key], 0);
 
   /* 🆕 D-1611 — ضغطةٌ مطوّلةٌ على الرجوع ترجع إلى أوّل التبويب (`useHomeDoor`) */
@@ -140,6 +206,8 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   const go = (m: string | null) => {
     if (!m) return;
     haptic.pick();
+    if (m !== d?.month) markFrom.current = { t0: Date.now(), src: "month", want: m };
+    setPicked(null);
     setMonth(m);
   };
 
@@ -156,6 +224,8 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
         const to = forward ? n.next : n.prev;
         if (to) {
           haptic.pick();
+          markFrom.current = { t0: Date.now(), src: "month", want: to };
+          setPicked(null);
           setMonth(to);
         }
       };
@@ -168,16 +238,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
     })(),
   ).current;
 
-  /* **ضغطةُ يومٍ تنزل إلى قائمته** — مواضعُ المجموعات تُقاس عند رسمها (رابطُ `#d-…` في الويب) */
   const scroller = useRef<ScrollViewInstance>(null);
-  const listTop = useRef(0);
-  const groupTop = useRef(new Map<string, number>());
-  const jump = (date: string) => {
-    const y = groupTop.current.get(date);
-    if (y == null) return;
-    haptic.pick();
-    scroller.current?.scrollTo({ y: Math.max(0, listTop.current + y - 8), animated: true });
-  };
 
   const cellW = Math.floor((width - PAGE_PAD * 2 - GAP * 6) / 7);
   /* D-1616 — ملصقُ الخانة: عرضُها بلا حشوتها، ونسبةُ ٢:٣ كملصقات «أسبوعك» */
@@ -193,10 +254,14 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       <View style={{ width: 36, height: 40 }} />
     );
 
-  /* 🆕 T623 (أحمد «أ») — ما يقترب في أيّامه كـ«أسبوعك»، باهتاً بخطٍّ متقطّع (كالمتوقَّع) — أوّلُه في الخانة. 🆕 T639 — من تقويم لوبز في
-     كلِّ يومٍ بلا شيءٍ من مكتبتك، والشهرُ السابقُ معه */
+  /* 🆕 T623 (أحمد «أ») — ما يقترب في أيّامه كـ«أسبوعك». 🆕 T639 — من تقويم لوبز في كلِّ يومٍ بلا شيءٍ من مكتبتك، والشهرُ السابقُ معه */
   const sugByDay = new Map<string, NonNullable<CalendarPayload["suggest"]>>();
   for (const x of d?.suggest ?? []) sugByDay.set(x.date, [...(sugByDay.get(x.date) ?? []), x]);
+  /* وسمُ الاقتراح: كلمةُ الخادم القصيرة («سينما» · «لذوقك»)، وخادمٌ أقدم ⇐ وسمُ «أسبوعك» */
+  const tagOf = (tag: "cinema" | "release" | "starts") => d?.words?.tag[tag] ?? t.weekSuggestTag[tag];
+  const pickedGroup = picked ? d?.groups.find((g) => g.date === picked) : undefined;
+  const pickedSug = picked ? (sugByDay.get(picked) ?? []) : [];
+  const monthHasAny = !!d && (d.groups.length > 0 || sugByDay.size > 0);
 
   const body = d ? (
     <>
@@ -205,10 +270,13 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
           <Text key={i} size={10} muted style={{ width: cellW, textAlign: "center", lineHeight: 14 }} numberOfLines={1}>{h}</Text>
         ))}
       </View>
-      {/* 🆕 D-1616 — **الخانةُ ملصقُ عملها كـ«أسبوعك»** (أحمد ١ نوفمبر بلقطة التقويم: «التقويم عدله مثل أسبوعك» — «١أ»): كانت
-         رقماً وشريطاً واسماً بخطٍّ ٩ لا يُقرأ. الآن ملصقُ أوّلِ أعمال اليوم، و«+N» شارةٌ عليه إن زاد، والمتوقَّعُ باهتٌ متقطّع (D-1614).
-         ⚠️ **الصفوفُ سبعاً سبعاً** (لا لفٌّ واحد): أسبوعٌ بلا عملٍ يبقى قصيراً ولا يُمدّ لطول ملصقٍ في أسبوعٍ آخر، وأسبوعٌ فيه
-         عملٌ تأخذ كلُّ خاناته طولَ الملصق فتبقى الشبكةُ مستقيمة. والاسمُ في القائمة تحت الشبكة — العرضُ نحو ٤٠ لا يتّسع لاسم. */}
+      {/* 🆕 D-1616 — **الخانةُ ملصقُ عملها كـ«أسبوعك»** (أحمد ١ نوفمبر: «التقويم عدله مثل أسبوعك» — «١أ»).
+         ⚠️ **الصفوفُ سبعاً سبعاً** (لا لفٌّ واحد): أسبوعٌ بلا عملٍ يبقى قصيراً، وأسبوعٌ فيه عملٌ تأخذ كلُّ خاناته طولَ الملصق.
+         🆕 T643 (أحمد ٢٩ نوفمبر: «فيها أشياء ماهي واضحه مثل الأرقام و الشفافية» — «ج» و«أ»):
+         - **نقطةٌ لكلِّ عمل** تحت الملصق، حتى ثلاث، بدل «+N» فوقه: صفراءُ لما في مكتبتك ورماديّةٌ لما يقترحه لوبز.
+         - **لا خفوت**: ملصقُ الاقتراح كاملُ اللون بإطارٍ رماديّ ووسمٍ صغيرٍ أسفله («لذوقك» · «سينما»)؛ إطارُ مكتبتك أصفر، والمتوقَّعُ
+           من مكتبتك أصفرُ متقطّع. الخفوتُ كان يُقرأ «معطّلاً».
+         - **اليومُ المختار** بإطارٍ أعرض بلون التمييز، وقائمتُه وحدَها تحت الشبكة. */}
       <View style={{ gap: GAP }} {...swipe.panHandlers}>
         {Array.from({ length: Math.ceil(d.cells.length / 7) }, (_, r) => d.cells.slice(r * 7, r * 7 + 7)).map((row) => {
           const tall = row.some((c) => c.count > 0 || (c.in_month && sugByDay.has(c.date)));
@@ -217,33 +285,59 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
               {row.map((c) => {
                 const sug = c.in_month && c.count === 0 ? sugByDay.get(c.date) : undefined;
                 const has = c.count > 0 || !!sug;
-                const first = c.count > 0 ? d.groups.find((g) => g.date === c.date)?.items[0] : sug ? { title: sug[0].title, poster_path: sug[0].poster_path, media: sug[0].kind, expected: true } : undefined;
-                const extra = c.count > 0 ? c.count - 1 : (sug?.length ?? 1) - 1;
+                const first = c.count > 0 ? d.groups.find((g) => g.date === c.date)?.items[0] : sug ? { title: sug[0].title, poster_path: sug[0].poster_path, media: sug[0].kind } : undefined;
+                const total = c.count + (sug?.length ?? 0);
+                const libDots = Math.min(c.count, 3);
+                const sugDots = Math.min(sug?.length ?? 0, 3 - libDots);
                 const url = first ? posterFor(first.poster_path, posterW) : null;
+                const on = picked === c.date;
                 const face = (
                   <>
                     <Text size={14} weight="700" color={c.is_today ? tokens.accent : c.in_month ? tokens.fg : tokens.muted} style={{ lineHeight: 16, opacity: c.in_month ? 1 : 0.5 }}>{c.day}</Text>
                     {tall ? (
-                      has ? (
-                        <View style={{ marginTop: 6, width: posterW, height: posterH, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", opacity: first?.expected ? 0.5 : 1 }}>
-                          {url ? <Image source={{ uri: url }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : <Icon name={first?.media === "movie" ? "film" : "tv"} size={16} color={tokens.muted} />}
-                          {extra > 0 ? (
-                            <View style={{ position: "absolute", bottom: 3, end: 3, minWidth: 18, paddingHorizontal: 4, height: 16, borderRadius: 8, backgroundColor: tokens.accent2, alignItems: "center", justifyContent: "center" }}>
-                              <Text size={10} weight="700" color="#fff" style={{ lineHeight: 12, fontVariant: ["tabular-nums"] }}>{`+${extra}`}</Text>
-                            </View>
-                          ) : null}
+                      <>
+                        {has ? (
+                          <View style={{ marginTop: 6, width: posterW, height: posterH, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+                            {url ? <Image source={{ uri: url }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : <Icon name={first?.media === "movie" ? "film" : "tv"} size={16} color={tokens.muted} />}
+                            {sug ? (
+                              <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.72)", alignItems: "center" }}>
+                                {/* الشريطُ داكنٌ في كلِّ ثيم، فالوسمُ أصفرُ فاتحٌ ثابت (أصفرُ النهار الداكن يضعف عليه) */}
+                                <Text size={10} weight="700" color="#FFD84D" numberOfLines={1} adjustsFontSizeToFit style={{ lineHeight: 12 }}>{tagOf(sug[0].tag)}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        ) : (
+                          <View style={{ marginTop: 6, width: posterW, height: posterH }} />
+                        )}
+                        <View style={{ flexDirection: "row", gap: 3, height: 5, marginTop: 5 }}>
+                          {Array.from({ length: libDots }, (_, i) => <View key={`l${i}`} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: tokens.accent2 }} />)}
+                          {Array.from({ length: sugDots }, (_, i) => <View key={`s${i}`} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: tokens.muted }} />)}
                         </View>
-                      ) : (
-                        <View style={{ marginTop: 6, width: posterW, height: posterH }} />
-                      )
+                      </>
                     ) : (
                       <View style={{ marginTop: 6, height: 4, borderRadius: 2, alignSelf: "stretch", backgroundColor: c.in_month ? tokens.border : "transparent" }} />
                     )}
                   </>
                 );
-                const base = { width: cellW, borderRadius: 10, paddingHorizontal: 4, paddingVertical: 8, alignItems: "center" as const, borderWidth: 1 };
+                /* الإطارُ الأعرضُ للمختار يأكل من الحشوة لا من الملصق (D-1623) — فلا تقفز الشبكةُ عند الضغط */
+                const base = { width: cellW, borderRadius: 10, paddingHorizontal: on ? 3 : 4, paddingVertical: on ? 7 : 8, alignItems: "center" as const, borderWidth: on ? 2 : 1 };
+                const tone = sug
+                  ? { borderColor: on ? tokens.accent : tokens.border, backgroundColor: tokens.surface }
+                  : c.expected
+                    ? { borderColor: on ? tokens.accent : tokens.accent2 + "8C", borderStyle: "dashed" as const }
+                    : { borderColor: on ? tokens.accent : tokens.accent2 + "8C", backgroundColor: tokens.accent2 + "0F" };
                 return has ? (
-                  <Pressable key={c.date} onPress={() => jump(c.date)} accessibilityRole="button" accessibilityLabel={`${c.day} · ${first?.title ?? ""}${sug ? ` · ${t.weekSuggestTag[sug[0].tag]}` : ""}${extra > 0 ? ` +${extra}` : ""}`} style={({ pressed }) => [base, c.expected || sug ? { borderColor: tokens.accent2 + "4D", borderStyle: "dashed" as const, opacity: pressed ? 0.6 : 1 } : { borderColor: tokens.accent2 + "59", backgroundColor: tokens.accent2 + "0F", opacity: pressed ? 0.7 : 1 }]}>
+                  <Pressable
+                    key={c.date}
+                    onPress={() => {
+                      haptic.pick();
+                      setPicked(on ? null : c.date);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${c.day} · ${first?.title ?? ""}${sug ? ` · ${tagOf(sug[0].tag)}` : ""}${total > 1 ? ` · ${total}` : ""}`}
+                    style={({ pressed }) => [base, tone, { opacity: pressed ? 0.7 : 1 }]}
+                  >
                     {face}
                   </Pressable>
                 ) : (
@@ -254,6 +348,44 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
           );
         })}
       </View>
+
+      {/* 🆕 T643 — **قائمةُ اليوم المختار وحدَه** تحت الشبكة (كانت قائمةَ الشهر كلِّه)، وبلا اختيارٍ سطرٌ يدلّ على الضغط */}
+      <View style={{ marginTop: 16 }}>
+        {!monthHasAny ? (
+          <Text size={14} muted style={{ textAlign: "center", paddingVertical: 16 }}>{t.calEmpty}</Text>
+        ) : picked && (pickedGroup || pickedSug.length) ? (
+          <View>
+            <Text size={12} weight="600" muted style={{ marginBottom: 8 }}>
+              {(pickedGroup?.is_today ?? d.cells.find((c) => c.date === picked)?.is_today) ? `${locale === "en" ? "Today" : "اليوم"} · ` : ""}
+              {pickedGroup?.label ?? pickedSug[0]?.label}
+            </Text>
+            <View style={{ gap: 8 }}>
+              {(pickedGroup?.items ?? []).map((e) => (
+                /* 🆕 T641 — ما نزل في يومٍ مضى يحمل رقمَ حلقته («S2 E6») مكانَ «حلقة جديدة»، و✓ بلون النجاح إن شاهدتَها */
+                <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} dashed={!!e.expected} sub={e.ep ?? (e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease)} subLatin={!!e.ep} watched={!!e.watched} onPress={() => openTitle(e.media, e.tmdb_id)} />
+              ))}
+              {pickedSug.map((e) => (
+                <CalRow key={`${e.kind}-${e.id}`} media={e.kind} title={e.title} poster={e.poster_path} sub={tagOf(e.tag)} subAccent onPress={() => openTitle(e.kind, e.id)} />
+              ))}
+            </View>
+          </View>
+        ) : d.words ? (
+          <Text size={13} muted style={{ textAlign: "center", paddingVertical: 8 }}>{d.words.pick}</Text>
+        ) : null}
+      </View>
+
+      {/* 🆕 T643 (أحمد: «ضيف خيار تحت الجدول إلغاء أعمال السينما و خيار إلغاء القادم على ذوقك») — مفتاحا ما يقترحه لوبز، الإعدادُ نفسُه في
+          «أسبوعك» (`ui_state.week`): يُطفأ هنا فيُطفأ هناك. خادمٌ أقدمُ بلا `suggest_prefs` لا تُرسم */}
+      {shownPrefs && d.words ? (
+        <View style={{ marginTop: 20 }}>
+          <Text size={14} weight="700">{d.words.suggestTitle}</Text>
+          <Text size={12} muted style={{ marginTop: 2, marginBottom: 8, lineHeight: 18 }}>{d.words.suggestHint}</Text>
+          <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, overflow: "hidden" }}>
+            <Toggle icon="film" label={d.words.cinema} hint={d.words.cinemaHint} checked={shownPrefs.cinema} onChange={() => flipPref("cinema")} />
+            <Toggle icon="sparkle-star" label={d.words.taste} hint={d.words.tasteHint} checked={shownPrefs.taste} onChange={() => flipPref("taste")} />
+          </View>
+        </View>
+      ) : null}
 
       {/* 🆕 T621 (س٧٢ «أ») — البطاقةُ تحت الشبكة كما في اللوحة المعتمدة: الكلامُ في البداية والرمزُ في الطرف */}
       {d.feed ? (<>
@@ -274,39 +406,6 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
         <Text size={12} muted style={{ textDecorationLine: "underline" }}>{t.calFeedReset}</Text>
       </Pressable>
       </>) : null}
-
-      <View onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)} style={{ marginTop: 16 }}>
-        {/* 🆕 T639 — **أيّامُ المكتبة وأيّامُ تقويم لوبز في قائمةٍ واحدةٍ بترتيب الأيّام**: كان «ما يقترب» يظهر حين يخلو الشهرُ من
-            مكتبتك وحدَه (T623)، والآن في كلِّ يومٍ بلا شيءٍ منها (كـ«أسبوعك» منذ T625) — صفوفُه باهتةٌ ووسمُه مكانَ «حلقة» */}
-        {d.groups.length === 0 && !sugByDay.size ? (
-          <Text size={14} muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.calEmpty}</Text>
-        ) : (
-          <>
-            {d.groups.length === 0 ? <Text size={12} muted style={{ marginBottom: 12 }}>{t.calSuggestLine}</Text> : null}
-            {[...new Set([...d.groups.map((g) => g.date), ...sugByDay.keys()])].sort().map((date) => {
-              const g = d.groups.find((x) => x.date === date);
-              const sug = sugByDay.get(date) ?? [];
-              return (
-                <View key={date} onLayout={(e) => groupTop.current.set(date, e.nativeEvent.layout.y)} style={{ marginBottom: 20 }}>
-                  <Text size={12} weight="600" muted style={{ marginBottom: 8 }}>
-                    {(g?.is_today ?? d.cells.find((c) => c.date === date)?.is_today) ? `${locale === "en" ? "Today" : "اليوم"} · ` : ""}
-                    {g?.label ?? sug[0]?.label}
-                  </Text>
-                  <View style={{ gap: 8 }}>
-                    {(g?.items ?? []).map((e) => (
-                      /* 🆕 T641 — ما نزل في يومٍ مضى يحمل رقمَ حلقته («S2 E6») مكانَ «حلقة جديدة»، و✓ بلون النجاح إن شاهدتَها */
-                      <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} faded={!!e.expected} sub={e.ep ?? (e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease)} subLatin={!!e.ep} watched={!!e.watched} onPress={() => openTitle(e.media, e.tmdb_id)} />
-                    ))}
-                    {sug.map((e) => (
-                      <CalRow key={`${e.kind}-${e.id}`} media={e.kind} title={e.title} poster={e.poster_path} faded sub={t.weekSuggestTag[e.tag]} subAccent onPress={() => openTitle(e.kind, e.id)} />
-                    ))}
-                  </View>
-                </View>
-              );
-            })}
-          </>
-        )}
-      </View>
     </>
   ) : null;
 
@@ -403,10 +502,11 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
 }
 
 /**
- * 🆕 T623 — **صفُّ القائمة تحت الشبكة الواحد**: مدخلُ المكتبة، والمتوقَّعُ (`faded`)، وما يقترب (`faded` ووسمُه بالأصفر) —
+ * 🆕 T623 — **صفُّ القائمة تحت الشبكة الواحد**: مدخلُ المكتبة، والمتوقَّعُ (`dashed`)، وما يقترب (وسمُه بالأصفر) —
+ * 🆕 T643 — **بلا خفوت** (أحمد: «الشفافية» غير واضحة): المتوقَّعُ إطارُه متقطّعٌ وحدَه، والاقتراحُ يُعرف بوسمه —
  * كانت نسختين متطابقتين إلّا في الخفوت ولون السطر الثاني (مراجعةُ آيفون: صفٌّ ثانٍ خطأ)
  */
-function CalRow({ media, title, poster, faded, sub, subAccent, subLatin, watched, onPress }: { media: "tv" | "movie"; title: string; poster: string | null; faded?: boolean; sub: string; subAccent?: boolean; subLatin?: boolean; watched?: boolean; onPress: () => void }) {
+function CalRow({ media, title, poster, dashed, sub, subAccent, subLatin, watched, onPress }: { media: "tv" | "movie"; title: string; poster: string | null; dashed?: boolean; sub: string; subAccent?: boolean; subLatin?: boolean; watched?: boolean; onPress: () => void }) {
   const { tokens, locale } = useApp();
   const url = posterFor(poster, 36);
   return (
@@ -414,7 +514,7 @@ function CalRow({ media, title, poster, faded, sub, subAccent, subLatin, watched
       onPress={onPress}
       accessibilityRole="link"
       accessibilityLabel={`${title} · ${sub}${watched ? ` · ${locale === "en" ? "Watched" : "شاهدتها"}` : ""}`}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, borderWidth: 1, borderColor: tokens.border, borderStyle: faded ? "dashed" : "solid", backgroundColor: tokens.surface, padding: 8, opacity: pressed ? 0.5 : faded ? 0.6 : 1 })}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, borderWidth: 1, borderColor: tokens.border, borderStyle: dashed ? "dashed" : "solid", backgroundColor: tokens.surface, padding: 8, opacity: pressed ? 0.5 : 1 })}
     >
       <View style={{ width: 36, height: 54, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
         {url ? <Image source={{ uri: url }} style={{ width: 36, height: 54 }} contentFit="cover" /> : <Icon name={media === "tv" ? "tv" : "film"} size={16} color={tokens.muted} />}

@@ -64,6 +64,34 @@ export const CAL_HORIZON = {
 /** 🆕 D-1614 — كلمةُ المدخل المتوقَّع تحت اسمه (مكانَ «حلقة جديدة») */
 export const CAL_EXPECTED = { ar: "حلقة متوقّعة", en: "Expected episode" } as const;
 
+/**
+ * 🆕 T643 — كلماتُ ما تحت شبكة التقويم (أحمد ٢٩ نوفمبر: «ضيف خيار تحت الجدول إلغاء أعمال السينما و خيار إلغاء القادم على ذوقك
+ * (حسن الصياغة)» · «القائمة … تظهر فقط في حال اخترت اليوم»). هنا لا في القاموس لسبب `CAL_HORIZON` نفسِه. `tag` وسمُ الاقتراح على
+ * ملصقه في الخانة: «سينما» لصالات السعوديّة و«لذوقك» لما يبدأ من أنواعك.
+ */
+export const CAL_WORDS = {
+  ar: {
+    pick: "اضغط يوماً لترى ما فيه",
+    suggestTitle: "ما يقترحه لوبز في تقويمك",
+    suggestHint: "في الأيّام التي ليس فيها شيءٌ من مكتبتك — ويتغيّر معه «أسبوعك» في الرئيسيّة",
+    cinema: "أفلام السينما",
+    cinemaHint: "ما ينزل في صالات السعوديّة، في يومه",
+    taste: "القادم لذوقك",
+    tasteHint: "أفلامٌ ومسلسلاتٌ جديدة من الأنواع التي تحبّها",
+    tag: { cinema: "سينما", release: "لذوقك", starts: "لذوقك" },
+  },
+  en: {
+    pick: "Tap a day to see what's on it",
+    suggestTitle: "What Loopz suggests in your calendar",
+    suggestHint: "On days with nothing from your library — your week on Home follows it too",
+    cinema: "Cinema releases",
+    cinemaHint: "Films opening in Saudi cinemas, on their day",
+    taste: "Coming up for you",
+    tasteHint: "New films and series from the genres you like",
+    tag: { cinema: "Cinema", release: "For you", starts: "For you" },
+  },
+} as const;
+
 export interface CalendarDay {
   /** YYYY-MM-DD */
   date: string;

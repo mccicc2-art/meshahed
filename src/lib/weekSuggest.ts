@@ -34,6 +34,39 @@ function genresFor(ids: number[], kind: "movie" | "tv"): number[] {
 export const WEEK_SUGGEST_MAX = 6;
 const MAX = WEEK_SUGGEST_MAX;
 
+/**
+ * 🆕 T643 (مراجعةُ T643) — **قراءةٌ واحدةٌ وترتيبٌ بعد معرفة الأيّام**: التقويمُ يقرأ تقويمَ لوبز مع قراءاته الأخرى معاً (لا ينتظر أيّامَ
+ * مكتبته)، ثمّ يرتّب بالأيّام الحرّة وحدَها. الترتيبُ قبل التصفية كان يُسقط عملاً: صفٌّ واحدٌ لكلِّ عمل (السينما أوّلاً) فيذهب الفيلمُ إلى
+ * يومٍ مشغولٍ بحلقتك ثمّ يُصفّى فلا يظهر في يومه الحرّ. `rank` حسابٌ بلا قراءة.
+ */
+export async function weekSuggestReader(o: {
+  dates: string[];
+  favGenres: number[];
+  prefs: unknown;
+  known: ReadonlySet<string>;
+}): Promise<(dates: string[], perDay: number, cap: number) => HomeWeekSuggest[]> {
+  const prefs = sanitizeWeekSuggest(o.prefs);
+  const none = () => [] as HomeWeekSuggest[];
+  if (!o.dates.length || (!prefs.cinema && !prefs.taste)) return none;
+  const sorted = [...o.dates].sort();
+  const [read, locale, mode, content] = await Promise.all([
+    readLoopzCalendar(sorted[0], sorted[sorted.length - 1]),
+    getLocale().catch(() => "ar" as const),
+    getTitleMode().catch(() => "loopz"),
+    getContentPrefs().catch(() => EMPTY_CONTENT_PREFS),
+  ]);
+  if (!read) return none;
+  const favs = o.favGenres.slice(0, 4);
+  const filter = {
+    prefs,
+    genres: { movie: new Set(favs.length ? genresFor(favs, "movie") : []), tv: new Set(favs.length ? genresFor(favs, "tv") : []) },
+    known: o.known,
+    excludedLangs: content.excludedLanguages,
+  };
+  return (dates, perDay, cap) =>
+    dates.length ? itemsForMember(read.rows, { latest: read.latest, seen: read.seen, dates: new Set(dates), filter, perDay, cap, locale, mode }) : [];
+}
+
 export async function weekSuggestions(o: {
   dates: string[];
   favGenres: number[];
