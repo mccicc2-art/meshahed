@@ -18,6 +18,7 @@ import {
   monthDays,
   monthEnd,
   monthLabel,
+  monthName,
   monthOf,
   monthShift,
   todayIn,
@@ -29,6 +30,11 @@ import { calendarFeedReady } from "@/lib/calendarFeed";
 import { weekSuggestions } from "@/lib/weekSuggest";
 import { readLibraryAired, refreshLoopzCalendar } from "@/lib/loopzCalendar";
 import { shiftDay } from "@/core/loopzCalendar";
+import { freshenFollows } from "@/lib/homeCore";
+import { cacheShowStats } from "@/lib/actions";
+
+/** 🆕 T642 — كم مسلسلاً تُحسب خطّتُه الأسبوعيّة في التقويم (الرئيسيّةُ ٢٤): «أيُّ حلقةٍ تنزل في الشهرين القادمين تظهر» (أحمد) */
+const CAL_PLAN_LIMIT = 40;
 
 /**
  * 🆕 `GET /api/v1/me/calendar?m=YYYY-MM` — **تقويمُ الأعمال للتطبيق** (D-1317).
@@ -56,7 +62,12 @@ export async function GET(req: NextRequest) {
       const lim = limited(`v1:calendar:${auth.user.id}`, 60, 60_000);
       if (lim) return lim;
 
-      const [locale, profile, follows, feed] = await Promise.all([getLocale(), getProfile(), getFollows(), calendarFeedReady().catch(() => false)]);
+      const [locale, profile, storedFollows, feed] = await Promise.all([getLocale(), getProfile(), getFollows(), calendarFeedReady().catch(() => false)]);
+      /* 🆕 T642 (أحمد ٢٩ نوفمبر: «بلاك كلوفر حلقة في ٥ ديسمبر … كونان؟») — موعدُ القادمة المخزَّنُ إن فات يُقرأ قبل الرسم كما في الرئيسيّة
+         (`freshenFollows`) ويُكتب بعد الردّ: التقويمُ يُسقط ما قادمُه في الماضي، فلا يعتمد على أنّ الرئيسيّةَ فُتحت قبله */
+      const { followRows: follows, freshStats } = await freshenFollows(storedFollows);
+      /* يُسجَّل قبل ما بعده: سقوطُ قراءةٍ لاحقةٍ لا يُضيّع الكتابة (مراجعةُ T642) */
+      if (freshStats.length) after(() => cacheShowStats(freshStats).catch(() => undefined));
       /* 🆕 T540 — كلُّ الشهور للجميع (`hasFullStats`)؛ و`plus` في الجواب يبقى خطّتَه الحقيقيّة لمن يقرؤه */
       const plus = isPlus(profile);
       const today = todayIn(asTimeZone(profile?.timezone));
@@ -75,7 +86,7 @@ export async function GET(req: NextRequest) {
       const until = monthEnd(nextOk ?? first);
       const lockedFirst = !hasFullStats(profile) && first !== now;
       const past = first < now;
-      const plans = lockedFirst || past ? undefined : await airPlans(follows, { today, until });
+      const plans = lockedFirst || past ? undefined : await airPlans(follows, { today, until, limit: CAL_PLAN_LIMIT });
       const entries = past ? [] : calendarEntries(follows, { today, until, plans });
 
       /* 🆕 T639 — **تقويمُ لوبز** لكلِّ يومٍ ليس فيه شيءٌ من مكتبتك (كـ«أسبوعك» منذ T625) — قراءةٌ من المحفوظ لا نداءٌ لـTMDB.
@@ -122,6 +133,8 @@ export async function GET(req: NextRequest) {
         label: monthLabel(month, locale),
         prev: prev >= prevOk ? prev : null,
         next: next <= monthShift(now, MONTHS_AHEAD) ? next : null,
+        /* 🆕 T642 («أ») — شريطُ الأشهر: كلُّ ما يُفتح من السابق إلى آخر المدى، باسم الشهر وحدَه */
+        months: Array.from({ length: MONTHS_AHEAD + 2 }, (_, i) => monthShift(prevOk, i)).map((m) => ({ month: m, label: monthName(m, locale) })),
         plus,
         locked,
         weekdays: weekdayLabels(locale),

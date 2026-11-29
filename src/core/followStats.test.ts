@@ -26,9 +26,17 @@ test("D-1458 — قُرئ يوم العرض ثمّ مضى ذلك اليوم ⇒ 
   assert.deepEqual(airedSinceStored(rows, TODAY), [1]);
 });
 
-test("D-1458 — قُرئ بعد يوم العرض ⇒ لا يُعاد", () => {
+test("T642 — قُرئ بعد يوم العرض وبقي الموعدُ فائتاً ⇒ يُقرأ مرّةً كلَّ يوم (كان يعلق للأبد)", () => {
   const rows = [row({ tmdb_id: 1, next_air_date: "2026-10-01", stats_updated_at: "2026-10-02T00:10:00Z" })];
-  assert.deepEqual(airedSinceStored(rows, TODAY), []);
+  assert.deepEqual(airedSinceStored(rows, TODAY, undefined, NOW), [1]);
+});
+
+test("T642 — موعدٌ فائتٌ قُرئ قبل أقلَّ من ستّ ساعات ⇒ لا يُعاد في كلِّ فتحة، وبعدها يُعاد", () => {
+  const recent = [row({ tmdb_id: 1, next_air_date: "2026-10-01", stats_updated_at: "2026-10-04T09:00:00Z" })];
+  assert.deepEqual(airedSinceStored(recent, TODAY, undefined, NOW), []);
+  /* قراءةُ ما بعد منتصف الليل وجدت TMDB متأخّراً — بعد ستّ ساعاتٍ تُعاد في اليوم نفسِه */
+  const early = [row({ tmdb_id: 1, next_air_date: "2026-10-03", stats_updated_at: "2026-10-04T00:10:00Z" })];
+  assert.deepEqual(airedSinceStored(early, TODAY, undefined, NOW), [1]);
 });
 
 test("موعدٌ قادم، وفيلم، وموقوف ⇒ لا شيء", () => {

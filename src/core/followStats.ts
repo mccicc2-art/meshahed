@@ -37,7 +37,11 @@ const live = (r: FollowStatsRow) => r.media_type === "tv" && !r.dropped;
  * ⚠️ **قراءةٌ في يوم العرض نفسِه تكفي**: `airedEpisodeCount` عدّت الحلقةَ يومَها، وTMDB يُبقيها «القادمة» طوال
  * يومها — فلولا هذا الشرطُ لأُعيدت القراءةُ في كلِّ فتحةٍ ذلك اليوم. الأحدثُ موعداً أوّلاً.
  */
-export function airedSinceStored(rows: readonly FollowStatsRow[], today: string, cap = FRESHEN_CAP): number[] {
+/** 🆕 T642 — موعدٌ فائتٌ يُعاد بعد هذا العمر من آخر قراءة (لا مرّةً في اليوم): أوّلُ قراءةٍ بعد منتصف الليل قد تجد TMDB متأخّراً
+ *  وخبيئتَه ساعة، فقراءةُ «مرّةٍ في اليوم» كانت تُبقي المسلسلَ غائباً يوماً بعد كلِّ حلقة (مراجعةُ T642). أربعُ قراءاتٍ في اليوم أقصى */
+export const PAST_RETRY_MS = 6 * 3600_000;
+
+export function airedSinceStored(rows: readonly FollowStatsRow[], today: string, cap = FRESHEN_CAP, nowMs = Date.now()): number[] {
   return rows
     .filter((r) => {
       if (!live(r) || !r.next_air_date || r.next_air_date > today) return false;
@@ -46,7 +50,12 @@ export function airedSinceStored(rows: readonly FollowStatsRow[], today: string,
          طوال يومها)، فلمّا مضى اليوم بقي الشرطُ `read < next` كاذباً للأبد وعلق الصفُّ على ذلك الموعد — لا حلقةٌ
          جديدةٌ تُعدّ ولا موعدٌ قادمٌ يظهر في التقويم (Black Clover، ١٠ أكتوبر: ١٦ صفّاً عالقاً عند ١٨ أكتوبر). يومَ
          العرض نفسَه يبقى الشرطُ القديم، فلا تتكرّر القراءةُ في كلِّ فتحةٍ ذلك اليوم. */
-      return r.next_air_date < today ? read <= r.next_air_date : read < r.next_air_date;
+      /* 🆕 T642 (أحمد ٢٩ نوفمبر: بلاك كلوفر وكونان غابا عن ديسمبر) — **وقراءةٌ بعد يوم العرض لا تكفي أيضاً**: قراءةٌ بعد منتصف
+         الليل بغرينتش بقليل وجدت TMDB يسمّي حلقةَ الأمس «القادمة» بعدُ، فكُتب التاريخُ نفسُه وكان `read <= next` يُسكته للأبد —
+         والتقويمُ يُسقط ما قادمُه في الماضي، فغاب المسلسلُ عن الشهرين القادمين (٨ صفوفٍ عند ٧ أعضاء). الآن: موعدٌ فات يُقرأ
+         من جديد ما دامت آخرُ قراءةٍ أقدمَ من ستّ ساعات حتى يتقدّم أو يُمحى (`PAST_RETRY_MS`) */
+      const readMs = (r.stats_updated_at ? Date.parse(r.stats_updated_at) : 0) || 0;
+      return r.next_air_date < today ? readMs < nowMs - PAST_RETRY_MS : read < r.next_air_date;
     })
     .sort((a, b) => (b.next_air_date ?? "").localeCompare(a.next_air_date ?? ""))
     .slice(0, cap)

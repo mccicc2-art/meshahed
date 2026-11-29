@@ -14,6 +14,7 @@ import {
   monthDays,
   monthEnd,
   monthLabel,
+  monthName,
   monthOf,
   monthShift,
   todayIn,
@@ -24,6 +25,10 @@ import { getMovie, getTv } from "@/lib/tmdb";
 import { airPlans } from "@/lib/airSchedule";
 import { readLibraryAired } from "@/lib/loopzCalendar";
 import { shiftDay } from "@/core/loopzCalendar";
+import { freshenFollows } from "@/lib/homeCore";
+import { ShowStatsSync } from "@/components/ShowStatsSync";
+import { CalendarSwipe } from "@/components/CalendarSwipe";
+import { segmentedItem, segmentedTrackFull } from "@/components/ui/controls";
 import { OneTimeHint } from "@/components/OneTimeHint";
 import { SettingsHeader } from "@/components/settings/SettingsHeader";
 import { PlusPreview } from "@/components/stats/PlusPreview";
@@ -59,12 +64,14 @@ export default async function CalendarPage({
   const user = await getUser();
   if (!user) redirect("/login");
 
-  const [{ locale }, params, profile, follows] = await Promise.all([
+  const [{ locale }, params, profile, storedFollows] = await Promise.all([
     getT(),
     searchParams,
     getProfile(),
     getFollows(),
   ]);
+  /* 🆕 T642 — موعدُ القادمة المخزَّنُ إن فات يُقرأ قبل الرسم (`freshenFollows`، كالرئيسيّة)، ويُكتب بعدها (`ShowStatsSync`) */
+  const { followRows: follows, freshStats } = await freshenFollows(storedFollows);
   const t = getDict(locale);
   const ar = locale !== "en";
   /* 🆕 T540 — **التقويمُ لكلِّ الشهور للجميع** (أحمد ٢٤ نوفمبر): `hasFullStats` لا `isPlus` */
@@ -84,7 +91,7 @@ export default async function CalendarPage({
   /* 🆕 D-1614 — مواعيدُ الموسم المعلنة والإيقاعُ الأسبوعيّ لما يُعرض (`airPlans`) — والشهرُ المقفول للزائر بلا بلس يبقى بلا نداء،
      والشهرُ السابقُ بلا نداء (القادمُ من اليوم فصاعداً) */
   const until = monthEnd(nextOk ?? first);
-  const plans = past || (!full && first !== now) ? undefined : await airPlans(follows, { today, until });
+  const plans = past || (!full && first !== now) ? undefined : await airPlans(follows, { today, until, limit: 40 });
   const entries = past ? [] : calendarEntries(follows, { today, until, plans });
   const month = nextOk ? openingMonth(entries.map((e) => e.date), now, nextOk) : first;
   const locked = !full && month !== now;
@@ -102,45 +109,26 @@ export default async function CalendarPage({
   const canPrev = prev >= prevOk;
   const canNext = next <= monthShift(now, MONTHS_AHEAD);
 
-  /* **مِقودُ الشهر — سهمٌ واسمٌ وسهم، في صفِّ الترويسة لا تحته**:
-     **وهو مِقودُ `‎/statistics` بعينه** (D-804) — **مقودان بشكلين في
-     صفحتين شقيقتين عطلٌ** (القاعدة ٣).
-     ⚠️ **و`replace` لا دفع** (D-805): **الشهرُ في الرابط**، **فمن قلّب
-     ثلاثةَ أشهرٍ ثمّ ضغط الرجوع يمشي في ثلاثةِ مداخلَ قبل أن يخرج.** */
-  const monthNav = (
-    <span className="flex items-center gap-0.5 shrink-0">
-      {canPrev ? (
+  /* 🆕 T642 (أحمد ٢٩ نوفمبر: «تغيير الشهر ماهو واضح» — «أ») — **شريطُ الأشهر بدل السهمين**: السهمان كانا حرفين رماديّين صغيرين
+     في زاوية الترويسة لا يُقرأان زرّين. المدى خمسةُ أشهرٍ فقط (السابقُ إلى آخر `MONTHS_AHEAD`)، فتُعرض كلُّها خاناتٍ من العائلة
+     المقسّمة الواحدة (`segmentedItem`) — ضغطةٌ لأيّها — والسنةُ في الترويسة. والسحبُ على الشبكة يقلّب أيضاً (`CalendarSwipe`).
+     ⚠️ **و`replace` لا دفع** (D-805): الشهرُ في الرابط، فالرجوعُ يخرج من الصفحة لا يمشي في الأشهر. */
+  const monthList = Array.from({ length: MONTHS_AHEAD + 2 }, (_, i) => monthShift(prevOk, i));
+  const monthStrip = (
+    <nav aria-label={ar ? "الأشهر" : "Months"} className={`${segmentedTrackFull} mb-4`}>
+      {monthList.map((m) => (
         <Link
-          href={href(prev)}
+          key={m}
+          href={href(m)}
           scroll={false}
           replace
-          aria-label={ar ? "الشهر السابق" : "Previous month"}
-          className="grid place-items-center w-8 h-9 rounded-full text-muted hover:text-foreground transition"
+          aria-current={m === month ? "page" : undefined}
+          className={segmentedItem(m === month, "flex-1 text-center !px-1")}
         >
-          {/* **ولا اتّجاهَ مقسورٌ على سهمِ تنقّل** (D-801) */}
-          <span aria-hidden>‹</span>
+          {monthName(m, locale)}
         </Link>
-      ) : (
-        /* **والسهمُ الغائبُ يبقى مكانُه** فلا يقفز الاسمُ عند الحدّ */
-        <span aria-hidden className="w-8 h-9" />
-      )}
-      <span className="text-12 font-semibold whitespace-nowrap">
-        {monthLabel(month, locale)}
-      </span>
-      {canNext ? (
-        <Link
-          href={href(next)}
-          scroll={false}
-          replace
-          aria-label={ar ? "الشهر التالي" : "Next month"}
-          className="grid place-items-center w-8 h-9 rounded-full text-muted hover:text-foreground transition"
-        >
-          <span aria-hidden>›</span>
-        </Link>
-      ) : (
-        <span aria-hidden className="w-8 h-9" />
-      )}
-    </span>
+      ))}
+    </nav>
   );
 
   /* 🆕 R268 — خلفيّاتُ أعمال الشهر لصفوف الحاسوب العريضة (كما يفعل «أسبوعك» في الرئيسيّة — `getTv`/`getMovie` مخبّآن).
@@ -171,7 +159,7 @@ export default async function CalendarPage({
       <SettingsHeader
         title={t.calTitle}
         fallbackHref="/"
-        action={monthNav}
+        action={<span className="text-12 font-semibold whitespace-nowrap text-muted">{monthLabel(month, locale)}</span>}
       />
 
       <div className="mt-2">
@@ -186,7 +174,11 @@ export default async function CalendarPage({
           <span className="opacity-80">{CAL_HORIZON[ar ? "ar" : "en"]}</span>
         </p>
 
-        {locked ? <PlusPreview locale={locale} locked={body} /> : body}
+        {monthStrip}
+        {freshStats.length ? <ShowStatsSync stats={freshStats} /> : null}
+        <CalendarSwipe prev={canPrev ? href(prev) : null} next={canNext ? href(next) : null} rtl={ar}>
+          {locked ? <PlusPreview locale={locale} locked={body} /> : body}
+        </CalendarSwipe>
       </div>
     </div>
   );

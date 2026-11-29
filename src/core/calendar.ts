@@ -219,6 +219,13 @@ export function monthLabel(month: string, locale: Locale): string {
   }).format(d);
 }
 
+/** 🆕 T642 — اسمُ الشهر وحدَه بلغة القارئ («ديسمبر» · «Dec») — لخانات شريط الأشهر؛ السنةُ في عنوان الشهر لا في الخانة.
+ *  الإنجليزيّةُ مختصرة: خمسةُ أسماءٍ طويلةٍ («November» · «December») لا تتّسع لعرض ٣٧٥ (مراجعةُ T642) */
+export function monthName(month: string, locale: Locale): string {
+  const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1));
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar", { month: locale === "en" ? "short" : "long", timeZone: "UTC" }).format(d);
+}
+
 /** أسماءُ أيّام الأسبوع مختصرةً، بادئةً بالأحد — بترتيب الشبكة نفسِه */
 export function weekdayLabels(locale: Locale): string[] {
   const fmt = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar", {

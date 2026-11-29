@@ -49,6 +49,8 @@ export interface CalendarPayload {
   /** الشهرُ السابق والتالي — `null` عند حدِّ المدى (لا ماضٍ، ولا أبعدَ من `MONTHS_AHEAD`) */
   prev: string | null;
   next: string | null;
+  /** 🆕 T642 («أ») — شريطُ الأشهر: كلُّ شهرٍ يُفتح (السابقُ إلى آخر المدى) باسمه وحدَه. غائبٌ من خادمٍ أقدم ⇒ السهمان كما كانا */
+  months?: { month: string; label: string }[];
   plus: boolean;
   /** شهرٌ غيرُ الحاليّ لغير المشترك — يُرسم باهتاً تحت بوّابة البلس كما في الويب */
   locked: boolean;

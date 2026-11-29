@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { BackHandler, Linking, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,6 +19,7 @@ import { usePullRefresh } from "../pullRefresh";
 import { OneTimeHint } from "../library/OneTimeHint";
 import type { CalendarFeedPayload, CalendarPayload } from "@/core/contracts/calendar";
 import { useHomeDoor } from "../homeDoor";
+import { Segmented } from "../library/ToolsSheet";
 
 /**
  * 🆕 **تقويمُ أعمالك شاشةً أصليّة** (D-1317، طلبُ أحمد: «حول التقويم لاصلية») — كانت بابَ ويبٍ يُفتح من عنوان
@@ -142,6 +143,31 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
     setMonth(m);
   };
 
+  /* 🆕 T642 («أ») — **السحبُ على الشبكة يقلّب الشهر**: سحبٌ أفقيٌّ واضح (٦٠ فأكثر، وأفقيٌّ أكثرَ منه عموديّاً) — والتمريرُ العموديُّ
+     للصفحة لا يُمسّ (لا يُطلب الإمساكُ إلّا لحركةٍ أفقيّة). في العربيّة السحبُ نحو اليمين يأتي بالتالي (الصفحاتُ تتقدّم يساراً) */
+  const nav = useRef({ prev: null as string | null, next: null as string | null, rtl: true });
+  nav.current = { prev: d?.prev ?? null, next: d?.next ?? null, rtl: locale !== "en" };
+  const swipe = useRef(
+    (() => {
+      const end = (g: { dx: number; dy: number }) => {
+        if (Math.abs(g.dx) < 60 || Math.abs(g.dx) < Math.abs(g.dy) * 1.5) return;
+        const n = nav.current;
+        const forward = n.rtl ? g.dx > 0 : g.dx < 0;
+        const to = forward ? n.next : n.prev;
+        if (to) {
+          haptic.pick();
+          setMonth(to);
+        }
+      };
+      return PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderRelease: (_, g) => end(g),
+        /* التمريرُ الأصليُّ قد ينتزع اللمسةَ قبل الإفلات (أندرويد بعد انحرافٍ عموديٍّ صغير، وآيفون عند بدء التمرير) — يُحكم بها أيضاً */
+        onPanResponderTerminate: (_, g) => end(g),
+      });
+    })(),
+  ).current;
+
   /* **ضغطةُ يومٍ تنزل إلى قائمته** — مواضعُ المجموعات تُقاس عند رسمها (رابطُ `#d-…` في الويب) */
   const scroller = useRef<ScrollViewInstance>(null);
   const listTop = useRef(0);
@@ -183,7 +209,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
          رقماً وشريطاً واسماً بخطٍّ ٩ لا يُقرأ. الآن ملصقُ أوّلِ أعمال اليوم، و«+N» شارةٌ عليه إن زاد، والمتوقَّعُ باهتٌ متقطّع (D-1614).
          ⚠️ **الصفوفُ سبعاً سبعاً** (لا لفٌّ واحد): أسبوعٌ بلا عملٍ يبقى قصيراً ولا يُمدّ لطول ملصقٍ في أسبوعٍ آخر، وأسبوعٌ فيه
          عملٌ تأخذ كلُّ خاناته طولَ الملصق فتبقى الشبكةُ مستقيمة. والاسمُ في القائمة تحت الشبكة — العرضُ نحو ٤٠ لا يتّسع لاسم. */}
-      <View style={{ gap: GAP }}>
+      <View style={{ gap: GAP }} {...swipe.panHandlers}>
         {Array.from({ length: Math.ceil(d.cells.length / 7) }, (_, r) => d.cells.slice(r * 7, r * 7 + 7)).map((row) => {
           const tall = row.some((c) => c.count > 0 || (c.in_month && sugByDay.has(c.date)));
           return (
@@ -294,7 +320,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
           onBackLong={home}
           backLabel={t.closeLabel}
           end={
-            d ? (
+            /* 🆕 T642 («أ») — مع شريط الأشهر يبقى في الطرف اسمُ الشهر بسنته وحدَه؛ خادمٌ أقدمُ بلا `months` ⇐ السهمان كما كانا */
+            d?.months?.length ? (
+              <Text size={13} weight="600" muted numberOfLines={1}>{d.label}</Text>
+            ) : d ? (
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 {arrow(d.prev, "‹", locale === "en" ? "Previous month" : "الشهر السابق")}
                 <Text size={13} weight="600" numberOfLines={1} style={{ minWidth: 92, textAlign: "center" }}>{d.label}</Text>
@@ -305,6 +334,13 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
         />
       </View>
 
+      {/* 🆕 T642 (أحمد ٢٩ نوفمبر: «تغيير الشهر ماهو واضح» — «أ») — **شريطُ الأشهر بدل السهمين الصغيرين**: المدى خمسةُ أشهرٍ فقط
+          (السابقُ إلى آخر المدى)، فتُعرض كلُّها خاناتٍ من العائلة المقسّمة الواحدة (`Segmented`) — ضغطةٌ لأيّها */}
+      {d?.months?.length ? (
+        <View style={{ paddingHorizontal: PAGE_PAD, marginBottom: 12 }}>
+          <Segmented items={d.months.map((m) => ({ id: m.month, label: m.label }))} value={d.month} onChange={(m) => go(m)} />
+        </View>
+      ) : null}
       {!d ? (
         q.isError ? (
           <View style={{ alignItems: "center", gap: 12, paddingTop: 48, paddingHorizontal: PAGE_PAD }}>
