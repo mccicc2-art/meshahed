@@ -99,12 +99,36 @@ export function primeBootScript(): string {
     });
     return pageId ? { kind: "detail", pageTitleId: pageId, detail: detail, playback: playback } : null;
   };
+  /* 🆕 المهمّة ٦١٣ — **الصفحاتُ تُقرأ بالإنجليزيّة** (مزامنةُ أحمد ٢٨ نوفمبر: «توتنهام» لم تصل — برايم يسمّي الأعمالَ بلغة الموقع،
+     والاسمُ المعرَّب «كل شيء أو لا شيء: "توتنهام هوتسبير"» لا يعرفه TMDB، والإنجليزيُّ يجده). لغةُ الموقع في كوكي \`lc-main-av\`
+     (قِيس: الترويسةُ والمسارُ \`/-/en/\` لا يغيّرانها، والكوكي يغيّرها) — فتصير \`en_US\` للطلب وحدَه ثمّ تعود كما كانت (بالصيغتين:
+     للمضيف وللنطاق، فما يكتبه ردُّ برايم يُعاد أيضاً). فما يراه العضوُ في متصفّح التطبيق يبقى بلغته */
+  var LANG = "lc-main-av";
+  var langNow = function () {
+    var m = document.cookie.split(";").map(function (c) { return c.trim(); }).filter(function (c) { return c.indexOf(LANG + "=") === 0; });
+    return m.length ? m[0].slice(LANG.length + 1) : null;
+  };
+  var setLang = function (v) {
+    ["", "; domain=.primevideo.com"].forEach(function (d) {
+      document.cookie = v ? LANG + "=" + v + "; path=/" + d : LANG + "=; Max-Age=0; path=/" + d;
+    });
+  };
+  var fetchEn = async function (path) {
+    var was = langNow();
+    setLang("en_US");
+    try {
+      var r = await fetch(path, { credentials: "include", cache: "no-store" });
+      return { url: r.url, text: await r.text() };
+    } finally {
+      setLang(was);
+    }
+  };
   window.__lz = {
     page: async function (id, path) {
       try {
-        var r = await fetch(path, { credentials: "include" });
+        var r = await fetchEn(path);
         if (!/(^|\\.)primevideo\\.com$/i.test(new URL(r.url).host)) { post({ t: "page", id: id, status: 401 }); return; }
-        var doc = new DOMParser().parseFromString(await r.text(), "text/html");
+        var doc = new DOMParser().parseFromString(r.text, "text/html");
         var js = jsons(doc);
         var p = profileOf(js);
         if (!p || !p.currentProfileID) { post({ t: "page", id: id, status: 401 }); return; }

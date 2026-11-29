@@ -23,16 +23,21 @@ import { KODI_FANART_JPG_B64 } from "./kodiAddonFanart";
  * 🆕 T381 — **1.0.4: خلفيّةٌ (`fanart.jpg`) في `<assets>`** (أحمد «١ أ» ثمّ «نفذ»): تحذيرُ `art.no-fanart` من فاحص طلب المستودع.
  * لا تغييرَ في السلوك. ⚖️ وتحذيرُه الثاني (`<website>` ردّ 429) يبقى: جدارُ Vercel يتحدّى كلَّ عميلٍ غير متصفّح (D-945)،
  * وقرارُ أحمد («٢ أ»): لا يُضعَف الجدار لأجله — يُشرح في وصف الطلب.
+ * 🆕 T638 — **1.0.6: ما لا تعرفه المكتبةُ يُقرأ من اسمه** (أحمد ٢٩ نوفمبر، IPTV: «في Kodi نحسّن إضافة لوبز فيه، فتفهم اسم ما يُشغَّل…
+ * نفذ ذا»): إضافاتُ IPTV تشغّل «AR - Breaking Bad S01E02» بلا معرّفٍ ولا نوع، فكانت الإضافةُ تتركه. الآن يُستخرج من الاسم المسلسلُ
+ * والموسمُ والحلقة (أو الفيلمُ وسنتُه) ويُرسل **بلا معرّف** — فيطابقه الخادمُ بالاسم ويسأل «شاهدتها؟» ولا يعلّم بنفسه (`byName`).
+ * ⚖️ **عنوانُ البثّ لا يُرسل ولا يُحفظ**: فيه اسمُ حساب IPTV وكلمةُ مروره — من الملفّ اسمُه وحده. و**IPTV Simple Client يعرض أفلامَ
+ * المزوّد وحلقاتِه قنواتٍ** (منتدى Kodi): فمن القناة اسمُها وحده — «MBC 1 HD» لا يقول حلقةً فلا يُرسل، ودليلُ البرامج لا يُقرأ.
  * 🆕 T382 — **1.0.5: شعارُ اللانهاية أيقونةً للإضافة وعلى إشعاراتها** (أحمد «نفذ»): الأيقونةُ كانت «Loopz» كلمةً، وإشعاراتُ التأكيد
  * بعلامة «i» العامّة من Kodi. ⚖️ إشعاراتُ الخطأ تبقى بالحمراء: شعارُنا عليها يجعل «الرمز خطأ» يُقرأ تأكيداً.
  */
 
 export const KODI_ADDON_ID = "service.loopz";
-export const KODI_ADDON_VERSION = "1.0.5";
+export const KODI_ADDON_VERSION = "1.0.6";
 export const KODI_ZIP_NAME = `${KODI_ADDON_ID}-${KODI_ADDON_VERSION}.zip`;
 
 const ADDON_XML = String.raw`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="service.loopz" name="Loopz" version="1.0.5" provider-name="Loopz">
+<addon id="service.loopz" name="Loopz" version="1.0.6" provider-name="Loopz">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
   </requires>
@@ -46,7 +51,7 @@ const ADDON_XML = String.raw`<?xml version="1.0" encoding="UTF-8" standalone="ye
     <license>GPL-2.0-or-later</license>
     <website>https://loopztv.com</website>
     <source>https://github.com/mccicc2-art/meshahed/blob/main/src/lib/kodiAddon.ts</source>
-    <news>v1.0.5: the Loopz logo as the add-on icon and on its notifications.&#10;v1.0.4: background art (fanart) for the add-on page.&#10;v1.0.3: the description and the link-code hint match Loopz today (auto-tracking, the Linking page).&#10;v1.0.2: Kodi reports a title the moment it passes 90%, so leaving or closing Kodi afterwards no longer matters.&#10;v1.0.1: linking moved to the Linking page in Loopz; one Kodi link is free.</news>
+    <news>v1.0.6: titles with no library entry (IPTV and other add-ons) are read by their name — "Show S01E02" or "Film (2020)" — and Loopz asks whether you watched them; the stream address is never sent.&#10;v1.0.5: the Loopz logo as the add-on icon and on its notifications.&#10;v1.0.4: background art (fanart) for the add-on page.&#10;v1.0.3: the description and the link-code hint match Loopz today (auto-tracking, the Linking page).&#10;v1.0.2: Kodi reports a title the moment it passes 90%, so leaving or closing Kodi afterwards no longer matters.&#10;v1.0.1: linking moved to the Linking page in Loopz; one Kodi link is free.</news>
     <assets>
       <icon>icon.png</icon>
       <fanart>fanart.jpg</fanart>
@@ -177,9 +182,12 @@ settings, and the add-on exchanges it for its own private link.
 """
 import json
 import os
+import re
 import threading
+import time
 import urllib.error
 import urllib.request
+from urllib.parse import unquote
 
 import xbmc
 import xbmcaddon
@@ -348,8 +356,119 @@ def tag_ids(tag):
     return ids_of(raw)
 
 
+# ---------------------------------------------------------------- items known only by their name (IPTV and the like)
+#
+# An IPTV add-on plays "AR - Breaking Bad S01E02" with no library entry and no ids. Loopz reads the season and
+# episode (or the film's year) from the name and asks the member on Home whether they watched it: a name can be
+# matched to the wrong title, so it is never marked without that answer (the server's rule for byName).
+# The stream's address is never sent or kept: an IPTV address carries the account's user name and password.
+
+QUALITY = re.compile(
+    r"\b(2160p|1080p|720p|576p|480p|4k|uhd|fhd|hd|sd|hevc|x26[45]|h\.?26[45]|web-?dl|webrip|bluray|brrip|hdrip|dvdrip|"
+    r"multi|dubbed|subbed|vostfr|remux|10bit|hdr10?|dv|atmos)\b",
+    re.I,
+)
+# a provider's language tag in front: "AR - ", "|EN| ", "[FR] ", "AR/EN: " (capitals only, so "It - Chapter Two" stays)
+PREFIX = re.compile(r"^\s*[\[|(]?\s*[A-Z]{2,3}(?:\s*/\s*[A-Z]{2,3})?\s*[\]|)]?\s*[:|\-]+\s*|^\s*[\[|(]\s*[A-Z]{2,3}\s*[\]|)]\s*")
+EPISODE = (
+    re.compile(r"^(?P<t>.*?)[\s|:\-]*\bS(?P<s>\d{1,2})\s*[\-. ]?\s*E(?P<e>\d{1,4})\b", re.I),
+    re.compile(r"^(?P<t>.*?)[\s|:\-]+(?P<s>\d{1,2})x(?P<e>\d{1,3})\b", re.I),
+    re.compile(r"^(?P<t>.*?)[\s|:\-]*\bSeason\s*(?P<s>\d{1,2})\s*[,.\- ]*\s*Ep(?:isode)?\s*(?P<e>\d{1,4})\b", re.I),
+    re.compile(r"^(?P<t>.*?)[\s|:\-]*\u0627\u0644\u0645\u0648\u0633\u0645\s*(?P<s>\d{1,2})\s*[,.\-\u060c ]*\s*\u0627\u0644\u062d\u0644\u0642\u0629\s*(?P<e>\d{1,4})"),
+)
+YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+
+
+def clean(name):
+    s = unquote(str(name or ""))
+    s = re.sub(r"[._]+", " ", s)
+    s = PREFIX.sub("", s, count=1)
+    s = re.sub(r"\[[^\]]*\]", " ", s)
+    s = QUALITY.sub(" ", s)
+    s = re.sub(r"\s+", " ", s).strip(" -|:,")
+    # what the cut left open at the edges ("The Kid (" before its year); a whole "(US)" stays
+    while s[-1:] in ("(", "["):
+        s = s[:-1].strip(" -|:,")
+    while s[:1] in (")", "]"):
+        s = s[1:].strip(" -|:,")
+    return s
+
+
+def parse_name(raw):
+    """"AR - Breaking Bad S01E02" -> the episode; "The Kid (1921) 1080p" -> the film. None when the name says neither."""
+    s = clean(raw)
+    if len(s) < 2:
+        return None
+    for rx in EPISODE:
+        m = rx.search(s)
+        if m:
+            title, season, episode = clean(m.group("t")), int(m.group("s")), int(m.group("e"))
+            if len(title) >= 2 and episode >= 1:
+                return {"type": "episode", "title": title[:200], "season": season, "episode": episode, "ids": {}}
+            return None
+    # the last year in the name that is not in the future: "Blade Runner 2049 (2017)" is 2017
+    latest = time.gmtime().tm_year + 1
+    for m in reversed(list(YEAR.finditer(s))):
+        year, title = int(m.group(1)), clean(s[: m.start()])
+        if year <= latest and len(title) >= 2:
+            return {"type": "movie", "title": title[:200], "year": year, "ids": {}}
+    return None
+
+
+def file_name(tag):
+    """The file's own name, never its path or query: those carry the IPTV account. A bare number names nothing."""
+    try:
+        path = tag.getFilenameAndPath() or ""
+    except (AttributeError, RuntimeError):
+        path = ""
+    base = unquote(path.split("?", 1)[0].split("|", 1)[0].rstrip("/").rsplit("/", 1)[-1])
+    base = os.path.splitext(base)[0]
+    return "" if not base or base.isdigit() else base
+
+
+def by_name(tag, tagged):
+    """What the names on screen say: the tag's episode numbers first, then each name in turn."""
+    if tagged and tagged.get("type") == "episode":
+        title = clean(tagged.get("title"))
+        if len(title) >= 2:
+            return dict(tagged, title=title[:200])
+    names = []
+    for get in (tag.getTitle, lambda: xbmc.getInfoLabel("Player.Title"), lambda: xbmc.getInfoLabel("VideoPlayer.Title"), lambda: file_name(tag)):
+        try:
+            name = get()
+        except (AttributeError, RuntimeError):
+            name = ""
+        if name and name not in names:
+            names.append(name)
+    for name in names:
+        item = parse_name(name)
+        if item:
+            return item
+    # the tag said "movie" but the name has no year: its cleaned name is still worth a question
+    if tagged and tagged.get("type") == "movie":
+        title = clean(tagged.get("title"))
+        if len(title) >= 2:
+            return dict(tagged, title=title[:200])
+    return None
+
+
 def describe(tag):
-    """The finished item as Loopz reads it, or None for what is not an episode or a movie."""
+    """The finished item as Loopz reads it, or None (radio, a live channel, a name that says nothing)."""
+    if xbmc.getCondVisibility("Pvr.IsPlayingRadio"):
+        return None
+    if xbmc.getCondVisibility("Pvr.IsPlayingTv"):
+        # IPTV Simple Client lists a provider's films and episodes as channels: the entry's own name tells them
+        # apart ("Breaking Bad S01E02"); a live channel ("MBC 1 HD") says neither, and the programme guide's title
+        # is never read — it names what airs, not what the member chose
+        return parse_name(xbmc.getInfoLabel("VideoPlayer.ChannelName"))
+    tagged = describe_tagged(tag)
+    if tagged and tagged.get("ids"):
+        return tagged
+    return by_name(tag, tagged)
+
+
+def describe_tagged(tag):
+    """The item as the library or the add-on's tag describes it, or None for what is not an episode or a movie."""
     kind = tag.getMediaType()
     dbid = tag.getDbId()
     if kind == "movie":
