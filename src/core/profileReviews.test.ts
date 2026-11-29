@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXCERPT_MAX, HIST_MIN, gradeCursorOf, gradeHistogram, parseGrade, parseGradeCursor, reviewExcerpt, reviewsView, splitReviews, toggleGrade } from "./profileReviews.ts";
+import { EXCERPT_MAX, HIST_MIN, PROFILE_RATINGS_CAP, gradeCountsOf, gradeCursorOf, gradeHistogram, parseGrade, parseGradeCursor, reviewExcerpt, gradeIsLocal, ratingsFloor, reviewsView, splitReviews, toggleGrade } from "./profileReviews.ts";
 
 test("written reviews and star-only ratings split in their given order", () => {
   const rows = [
@@ -55,4 +55,21 @@ test("T636 — grade from the URL, tap toggles, cursor round-trips and rejects j
   const c = gradeCursorOf({ updated_at: "2026-11-29T10:00:00.000Z", tmdb_id: 1399, media_type: "tv" });
   assert.deepEqual(parseGradeCursor(c), { at: "2026-11-29T10:00:00.000Z", id: 1399, type: "tv" });
   for (const bad of ["", "x~1~tv", "2026-11-29T10:00:00Z~a~tv", "2026-11-29T10:00:00Z~1~book", null]) assert.equal(parseGradeCursor(bad), null);
+});
+
+test("T645 — local counts read like the server's histogram, and a grade is filtered locally only when its own count is whole", () => {
+  const rows = [{ rating: 8 }, { rating: 8 }, { rating: 3 }, { rating: null }, { rating: 10 }, { rating: 0 }];
+  assert.deepEqual(gradeCountsOf(rows), [{ grade: 3, n: 1 }, { grade: 8, n: 2 }, { grade: 10, n: 1 }]);
+  assert.equal(gradeHistogram(gradeCountsOf(rows)).total, 4);
+  const local = gradeCountsOf(rows);
+  /* دون السقف وقبل الخادم: كلُّ درجةٍ محلّيّة */
+  assert.equal(gradeIsLocal(5, local, null, false, null), true);
+  /* الخادمُ درجةً درجة: تعديلُ ٨ إلى ٩ يُبقي المجموعَ ويكسر العمودين */
+  assert.equal(gradeIsLocal(8, local, [{ grade: 3, n: 1 }, { grade: 8, n: 2 }, { grade: 10, n: 1 }], false, null), true);
+  assert.equal(gradeIsLocal(8, local, [{ grade: 3, n: 1 }, { grade: 8, n: 1 }, { grade: 9, n: 1 }, { grade: 10, n: 1 }], false, null), false);
+  /* عند السقف وقبل الخادم: ما فوق أدنى درجةٍ تامٌّ، والدنيا تُطلب */
+  assert.equal(ratingsFloor(rows), 3);
+  assert.equal(gradeIsLocal(8, local, null, true, 3), true);
+  assert.equal(gradeIsLocal(3, local, null, true, 3), false);
+  assert.equal(PROFILE_RATINGS_CAP, 200);
 });

@@ -36,9 +36,9 @@ import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { openProfile } from "./open";
 import { fetchProfile, headMemo, profileKey, rememberHead } from "./profileData";
 import { ActivityList } from "./ActivityList";
-import { GradesChart, gradesKey, patchGradeRows, useGradeBins, useGradeRows } from "./GradesChart";
+import { GradesChart, gradeRowsQuery, gradesKey, patchGradeRows, useGradeBins, useGradeRows } from "./GradesChart";
 import { Segmented } from "../library/ToolsSheet";
-import { gradeHistogram, reviewsView, splitReviews, type ReviewsView } from "@/core/profileReviews";
+import { HIST_MIN, PROFILE_RATINGS_CAP, gradeCountsOf, gradeHistogram, gradeIsLocal, ratingsFloor, reviewsView, splitReviews, type ReviewsView } from "@/core/profileReviews";
 import { displayNameOf } from "@/core/people";
 import { COVER_RATIO } from "@/core/coverRatio";
 import { compactNum, num } from "@/core/i18n";
@@ -1652,17 +1652,64 @@ function ReviewsPane({
   const view = reviewsView(asked, split.written.length);
   /* 🆕 T636 — الرسمُ من الخادم على كلّ النجوم بلا نصّ؛ ودرجةٌ ملموسةٌ تبدّل القائمةَ بأعمالها صفحةً بعد صفحة */
   const [grade, setGrade] = useState<number | null>(null);
-  /* يُطلب الرسمُ حين يُرى التبويبُ على «التقييمات» أوّلَ مرّة، ويبقى بعدها (الكاشُ يكفي للعودة) */
+  /* 🆕 T645 (أحمد ٢٩ نوفمبر بتسجيل: «الشارت … يظهر مع الصور … البوسترات ما ابغاها تتغير … وحسن أداءها») —
+     **صفوفُ الملفّ تكفي غالباً**: دون السقف هي كلُّ نجومه، فالرسمُ يُعدّ منها ويظهر مع الملصقات في الإطار نفسِه؛ والعمودُ يصفّيها
+     فوراً بلا نداءٍ ولا دوّار — الملصقاتُ هي هي بنجومها. والحكمُ **درجةً درجة** (`gradeIsLocal`): الخادمُ يؤكّد الأعدادَ في
+     الخلفيّة فما خالفه منها (تقييمٌ عُدِّل والملفُّ في الكاش قديم) يُطلب وحدَه، وعند السقف ما فوق أدنى درجةٍ في الصفوف تامٌّ أيضاً.
+     وعند السقف يحجز الرسمُ مكانَه حتى يصل، ويُطلب من أوّل ما يُرى التبويبُ بأيّ عرض */
   const live = useContext(ReviewsLive);
+  const capped = rows.length >= PROFILE_RATINGS_CAP;
   const [woke, setWoke] = useState(false);
-  if (live && view === "ratings" && !woke) setWoke(true);
+  if (live && (view === "ratings" || capped) && !woke) setWoke(true);
   const bins = useGradeBins(username, woke);
-  const byGrade = useGradeRows(username, view === "ratings" ? grade : null);
+  const localBins = useMemo(() => gradeCountsOf(split.ratings), [split.ratings]);
+  const floor = useMemo(() => (capped ? ratingsFloor(rows) : null), [capped, rows]);
+  const serverBins = bins.data?.bins;
+  const isLocal = useCallback((g: number) => gradeIsLocal(g, localBins, serverBins, capped, floor), [localBins, serverBins, capped, floor]);
+  const shownBins = serverBins ?? (capped ? undefined : localBins);
+  /* المكانُ يبقى محجوزاً مع الخطأ أيضاً — الرأسُ يعرض «أعد المحاولة» بدل أن يختفي الرسمُ فتقفز الشبكةُ إلى أعلى */
+  const chartPending = !shownBins && split.ratings.length >= HIST_MIN;
   const graded = grade != null && view === "ratings";
-  const gradeRows = useMemo(() => byGrade.data?.pages.flatMap((p) => p.rows) ?? [], [byGrade.data]);
-  const list = view === "written" ? split.written : graded ? gradeRows : split.ratings;
+  const exact = grade != null && isLocal(grade);
+  const localGrade = useMemo(() => (grade == null ? [] : split.ratings.filter((r) => r.rating === grade)), [split.ratings, grade]);
+  const byGrade = useGradeRows(username, view === "ratings" && !exact ? grade : null);
+  /* صفحاتُ الدرجة السابقة (`keepPreviousData`) لا تُرسم — ما عندنا من الدرجة الجديدة أصدقُ منها حتى يصل الخادم */
+  const fresh = byGrade.data && !byGrade.isPlaceholderData ? byGrade.data : null;
+  const gradeRows = useMemo(() => fresh?.pages.flatMap((p) => p.rows) ?? null, [fresh]);
+  const list = view === "written" ? split.written : graded ? (exact ? localGrade : gradeRows ?? localGrade) : split.ratings;
+  const gradeWait = graded && !exact && !gradeRows && !localGrade.length;
+  const gradeFailed = gradeWait && byGrade.isError;
+  const qc = useQueryClient();
+  /* أوّلُ لمسةٍ على عمودٍ تجهّز أعمالَه — إلّا ما يُصفّى محلّيّاً، أو المحدَّدَ نفسَه (اللمسةُ تُلغيه)، أو ما في الكاش: الجلبُ المسبق
+     لِما في الكاش بعد الدقيقة يعيد كلَّ صفحاته، ولمسةُ بدءِ سحبةٍ فوق عمودٍ كانت تكفي لذلك */
+  const peek = useCallback(
+    (g: number) => {
+      if (g === grade || isLocal(g)) return;
+      const q = gradeRowsQuery(username, g);
+      if (qc.getQueryData(q.queryKey) !== undefined) return;
+      void qc.prefetchInfiniteQuery(q);
+    },
+    [grade, isLocal, qc, username],
+  );
+  /* بطاقةٌ واحدةٌ لكلّ صفّ: `PosterCard` مذكَّرٌ، وكائنٌ جديدٌ في كلّ رسمٍ كان يعيد رسمَ الملصقات كلِّها مع كلّ ضغطة عمود */
+  const [cards] = useState(() => new WeakMap<ProfileReview, CardItem>());
+  const cardOf = (r: ProfileReview): CardItem => {
+    let c = cards.get(r);
+    if (!c) {
+      c = { key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: r.mine.progress, completed: r.mine.watched, dropped: r.mine.dropped, stars: r.rating == null ? undefined : r.rating };
+      cards.set(r, c);
+    }
+    return c;
+  };
+  const openCard = useCallback(
+    (it: CardItem) => {
+      if (tabSwipeBlocksPress()) return; // D-1497
+      onTitle(it.kind, it.id);
+    },
+    [onTitle],
+  );
   /* العدُّ على الرقاقة من الخادم حين يصل — صفوفُ الملفّ مسقوفةٌ بمئتين فكانت تقول أقلَّ من الحقيقة */
-  const starTotal = gradeHistogram(bins.data?.bins).total || split.ratings.length;
+  const starTotal = gradeHistogram(shownBins).total || split.ratings.length;
   /* T637 — معادلةُ `GridSheet` نفسُها (ثلاثةٌ على الأقلّ «٢أ»، وأكثرُ في الشاشة العريضة) — لا معادلةَ ثالثة */
   const { width: winW } = useWindowDimensions();
   const cols = Math.max(3, Math.floor((winW - PAGE_PAD * 2 + GAP) / (posterW + GAP)));
@@ -1690,31 +1737,23 @@ function ReviewsPane({
           onChange={(v) => (v === view ? undefined : (haptic.pick(), setAsked(v as typeof view)))}
         />
       </View>
-      {view === "ratings" ? <GradesChart bins={bins.data?.bins} grade={grade} onGrade={setGrade} /> : null}
-      {graded && byGrade.isPending ? <ActivityIndicator color={tokens.muted} style={{ paddingVertical: 24 }} /> : null}
-      {graded && byGrade.isError && !gradeRows.length ? (
+      {view === "ratings" ? <GradesChart bins={shownBins} grade={grade} onGrade={setGrade} pending={chartPending} onPeek={peek} onRetry={bins.isError ? () => void bins.refetch() : undefined} /> : null}
+      {gradeWait && !gradeFailed ? <ActivityIndicator color={tokens.muted} style={{ paddingVertical: 24 }} /> : null}
+      {gradeFailed ? (
         <Pressable onPress={() => void byGrade.refetch()} accessibilityRole="button" style={{ alignSelf: "center", paddingVertical: 20 }}>
           <Text size={13} weight="700" color={tokens.accent}>{t.errorRetry}</Text>
         </Pressable>
       ) : null}
-      {list.length === 0 && !(graded && (byGrade.isPending || byGrade.isError)) ? <Empty text={t.profileEmptyReviews} /> : null}
-      <View style={{ opacity: graded && byGrade.isPlaceholderData ? 0.5 : 1 }}>
+      {list.length === 0 && !gradeWait ? <Empty text={t.profileEmptyReviews} /> : null}
+      <View>
       {/* 🆕 T637 («١أ ٢أ ٣أ» — لقطةُ أحمد ٢٩ نوفمبر: «البوسترات هنا طريقة العرض تكون شبكية») — النجمةُ بلا نصٍّ لا تحتاج صفّاً
-          (كان أكثرُه فارغاً): شبكةُ ملصقاتٍ بثلاثة أعمدة كالمكتبة، و«★ ٩» على الملصق إلّا حين تُحدَّد درجة (كلُّها الرقمُ نفسُه).
-          القلبُ والتعليقُ لا يُرسمان هنا — والملصقُ يفتح العمل */}
+          (كان أكثرُه فارغاً): شبكةُ ملصقاتٍ بثلاثة أعمدة كالمكتبة، و«★ ٩» على الملصق.
+          🆕 T645 — **والنجمةُ باقيةٌ مع الدرجة المحدَّدة** («البوسترات ما ابغاها تتغير … وكذلك فيها التقييم»): كانت تُخفى لأنّها كلُّها
+          الرقمُ نفسُه، فبدا الملصقُ غيرَه. القلبُ والتعليقُ لا يُرسمان هنا — والملصقُ يفتح العمل */}
       {view === "ratings" && list.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingTop: 12 }}>
           {list.slice(0, cap).map((r) => (
-            <PosterCard
-              key={`${r.media_type}-${r.tmdb_id}`}
-              item={{ key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: r.mine.progress, completed: r.mine.watched, dropped: r.mine.dropped, stars: graded || r.rating == null ? undefined : r.rating }}
-              width={cellW}
-              marquee={false}
-              onPress={(it) => {
-                if (tabSwipeBlocksPress()) return; // D-1497
-                onTitle(it.kind, it.id);
-              }}
-            />
+            <PosterCard key={`${r.media_type}-${r.tmdb_id}`} item={cardOf(r)} width={cellW} marquee={false} onPress={openCard} />
           ))}
         </View>
       ) : null}
@@ -1788,9 +1827,14 @@ function ReviewsPane({
         </Pressable>
       ) : null}
       {/* أعمالُ الدرجة ستّون في الصفحة — «المزيد» يجلب ما بعدها (لا تمريرَ لا نهائيّ داخل لوحٍ يتشارك تمريرَه مع الرأس) */}
-      {graded && byGrade.hasNextPage && list.length <= cap ? (
+      {graded && !exact && gradeRows && byGrade.hasNextPage && list.length <= cap ? (
         <Pressable
-          onPress={() => { if (!tabSwipeBlocksPress() && !byGrade.isFetchingNextPage) void byGrade.fetchNextPage(); }}
+          onPress={() => {
+            if (tabSwipeBlocksPress() || byGrade.isFetchingNextPage) return;
+            /* السقفُ يكبر مع الصفحة — وإلّا بقيت الستّون الجديدةُ مخفيّةً خلف «المزيد» المحلّيّ فبدت الضغطةُ الأولى بلا أثر */
+            setCap((c) => c + GRID_PAGE);
+            void byGrade.fetchNextPage();
+          }}
           accessibilityRole="button"
           style={{ alignSelf: "center", paddingVertical: 12, paddingHorizontal: 18, opacity: byGrade.isFetchingNextPage ? 0.5 : 1 }}
         >

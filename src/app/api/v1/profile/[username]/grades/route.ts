@@ -43,9 +43,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
       const locked = uid !== profile.id && (view.data !== true || blocked.data === true);
       if (locked) return ok<ProfileGradesPayload>({ locked: true, bins: [], rows: [], next: null });
 
-      /* الصفحةُ التالية لا تحتاج الرسمَ ثانيةً — والأولى تأخذهما معاً في موجةٍ واحدة */
+      /* الرسمُ لنداء الرسم وحدَه: صفحاتُ الدرجة لا يقرأ التطبيقُ منها الأعداد (T645 — مراجعةُ الأداء)، فلا تدفع ثمنَه في كلّ عمودٍ يُلمس */
       const [bins, raw, likes, mine] = await Promise.all([
-        before ? Promise.resolve([]) : getRatingHistogram(profile.id),
+        before || grade ? Promise.resolve([]) : getRatingHistogram(profile.id),
         grade ? getRatingsByGrade(profile.id, grade, before, PAGE) : Promise.resolve([]),
         grade ? getReviewLikesOf(profile.id) : Promise.resolve(new Map<string, { likes: number; likedByMe: boolean }>()),
         grade && uid ? getLibState().catch(() => undefined) : Promise.resolve(undefined),

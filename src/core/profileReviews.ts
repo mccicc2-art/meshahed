@@ -110,3 +110,54 @@ export function parseGradeCursor(s: string | null | undefined): { at: string; id
   if (!at || Number.isNaN(Date.parse(at)) || !/^\d{1,9}$/.test(id ?? "") || (type !== "tv" && type !== "movie")) return null;
   return { at, id: Number(id), type };
 }
+
+/* ====== 🆕 T645 — الرسمُ والدرجةُ من صفوف الملفّ حين تكون تامّة ======
+ * أحمد ٢٩ نوفمبر (بتسجيلٍ لتبويب «التقييمات»): «الشارت … يظهر مع الصور … وإذا حددت عامود … البوسترات ما ابغاها تتغير … وحسن أداءها».
+ * صفوفُ الملفّ تأتي من `user_ratings` مسقوفةً بمئتين **من الأعلى تقييماً** (`limit 200`، مرتّبةً بالدرجة) — فما دون السقف هو كلُّ
+ * تقييماته: الرسمُ يُعدّ منها وأعمالُ الدرجة تُصفّى منها فوراً بلا نداء. وعند السقف تبقى نقطةَ بدءٍ حتى يصل الخادم.
+ */
+
+/** سقفُ صفوف الملفّ — `limit 200` في `user_ratings` (الهجرة التي عرّفتها)؛ يتغيّر معها */
+export const PROFILE_RATINGS_CAP = 200;
+
+/** عددُ كلّ درجةٍ من صفوفٍ بين يديك — شكلُ `rating_histogram` نفسُه فيقرؤه `gradeHistogram` كما يقرأ ردَّ الخادم */
+export function gradeCountsOf(rows: readonly { rating?: number | null }[]): GradeCount[] {
+  const by = new Map<number, number>();
+  for (const r of rows) {
+    if (r.rating == null) continue;
+    const g = Math.round(Number(r.rating));
+    if (g >= 1 && g <= 10) by.set(g, (by.get(g) ?? 0) + 1);
+  }
+  return [...by].sort((a, b) => a[0] - b[0]).map(([grade, n]) => ({ grade, n }));
+}
+
+/**
+ * هل أعمالُ هذه الدرجة كلُّها بين يديك فتُصفّى بلا نداء؟ **درجةً درجة** لا بالمجموع (مراجعةُ الأداء): تعديلُ تقييمٍ من ٨ إلى ٩
+ * يُبقي المجموعَ كما هو ويغيّر عمودين.
+ * - **الخادمُ وصل** ⇒ عددُه لهذه الدرجة هو الحَكَم: صفوفُ الملفّ بعضُ نجومه، فتساوي العددين يعني أنّها كلُّها هنا.
+ * - **لم يصل والصفوفُ دون السقف** ⇒ هي كلُّ تقييماته.
+ * - **لم يصل وعند السقف** ⇒ السقفُ يقصّ من الأدنى تقييماً (`order by rating desc`)، فما فوق أدنى درجةٍ في الصفوف (`floor`) تامٌّ،
+ *   والدرجةُ الدنيا وما تحتها تُطلب.
+ */
+export function gradeIsLocal(
+  grade: number,
+  local: readonly GradeCount[],
+  server: readonly GradeCount[] | null | undefined,
+  capped: boolean,
+  floor: number | null,
+): boolean {
+  if (server) return gradeHistogram(server).bins[grade - 1] === gradeHistogram(local).bins[grade - 1];
+  if (!capped) return true;
+  return floor != null && grade > floor;
+}
+
+/** أدنى درجةٍ في صفوف الملفّ — المكتوبةُ منها أيضاً، فالسقفُ يقصّ على كلّ الصفوف لا على النجوم وحدَها */
+export function ratingsFloor(rows: readonly { rating?: number | null }[]): number | null {
+  let f: number | null = null;
+  for (const r of rows) {
+    if (r.rating == null) continue;
+    const g = Math.round(Number(r.rating));
+    if (g >= 1 && g <= 10 && (f == null || g < f)) f = g;
+  }
+  return f;
+}

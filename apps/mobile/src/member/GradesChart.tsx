@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, View } from "react-native";
-import { keepPreviousData, useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../state";
 import { Text } from "../ui";
@@ -35,20 +35,27 @@ export function useGradeBins(username: string, on: boolean) {
   });
 }
 
-/** أعمالُ الدرجة المختارة صفحةً بعد صفحة — الأحدثُ أوّلاً */
-export function useGradeRows(username: string, grade: number | null) {
-  return useInfiniteQuery({
-    queryKey: [...gradesKey(username), grade ?? 0],
-    enabled: grade != null,
+/** 🆕 T645 — نداءُ أعمال الدرجة في مكانٍ واحد: القائمةُ تقرؤه، واللمسةُ الأولى على العمود تجهّزه (`onPeek`) قبل رفع الإصبع */
+export function gradeRowsQuery(username: string, grade: number) {
+  return infiniteQueryOptions({
+    queryKey: [...gradesKey(username), grade],
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => {
       const q = `?grade=${grade}${pageParam ? `&before=${encodeURIComponent(pageParam)}` : ""}`;
       return (await api<ProfileGradesPayload>(`${base(username)}${q}`)).data;
     },
     getNextPageParam: (p) => p.next,
-    /* تبديلُ الدرجة يُبقي أعمالَ السابقة باهتةً حتى تصل الجديدة — قائمةٌ تفرغ ثمّ تمتلئ كانت تقفز بالرأس المشترك (آيفون) */
-    placeholderData: keepPreviousData,
     staleTime: 60_000,
+  });
+}
+
+/** أعمالُ الدرجة المختارة صفحةً بعد صفحة — الأحدثُ أوّلاً */
+export function useGradeRows(username: string, grade: number | null) {
+  return useInfiniteQuery({
+    ...gradeRowsQuery(username, grade ?? 0),
+    enabled: grade != null,
+    /* تبديلُ الدرجة يُبقي صفحاتِ السابقة حتى تصل الجديدة — واللوحُ (T645) لا يرسمها: يرسم ما عنده من الدرجة الجديدة */
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -63,10 +70,15 @@ export function patchGradeRows(qc: QueryClient, username: string, patch: (r: Pro
 const BAR_H = 92;
 /* T637 — غيرُ المحدَّد رماديٌّ خافت لا أصفرُ مخفَّف: الأصفرُ بشفافيةٍ فوق الأسود صار بنّيّاً داكناً (لقطةُ أحمد ٢٩ نوفمبر) */
 
-export function GradesChart({ bins, grade, onGrade }: { bins: ProfileGradesPayload["bins"] | undefined; grade: number | null; onGrade: (g: number | null) => void }) {
+/**
+ * 🆕 T645 — `pending`: الأعدادُ في الطريق والنجومُ كثيرةٌ فالرسمُ آتٍ — يُرسم الهيكلُ نفسُه بأعمدةٍ صفريّة فتأخذ الشبكةُ تحته مكانَها
+ * من الآن ولا تقفز حين تصل («الشارت … يظهر مع الصور»). `onPeek`: أوّلُ لمسةٍ على عمودٍ تجهّز أعمالَه قبل رفع الإصبع.
+ */
+export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onRetry }: { bins: ProfileGradesPayload["bins"] | undefined; grade: number | null; onGrade: (g: number | null) => void; pending?: boolean; onPeek?: (g: number) => void; onRetry?: () => void }) {
   const { t, tokens, locale } = useApp();
   const h = gradeHistogram(bins);
-  if (!h.show) return null;
+  if (!h.show && !pending) return null;
+  const skeleton = !h.show;
   const picked = grade != null ? h.bins[grade - 1] : null;
   const works = (n: number) => t.gradesWorks(n, num(n, locale));
   return (
@@ -74,13 +86,20 @@ export function GradesChart({ bins, grade, onGrade }: { bins: ProfileGradesPaylo
       {/* الرأس: الاسمُ ثمّ الرماديُّ في الطرف الآخر — قامتُه ثابتةٌ فلا يقفز الرسمُ حين يتبدّل المتوسّطُ بالعدد */}
       <View style={{ minHeight: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
         <Text size={15} weight="700">{t.reviewsRatingsOnly}</Text>
-        <Text size={13} muted numberOfLines={1} style={{ fontVariant: ["tabular-nums"], flexShrink: 1 }}>
-          {picked != null ? works(picked) : h.avg != null ? t.gradesAvg(num(h.avg, locale)) : ""}
-        </Text>
+        {skeleton && onRetry ? (
+          /* الأعدادُ لم تصل: المكانُ يبقى ورأسُه يعيد المحاولة (T645) — لا رسمَ يختفي فتقفز الشبكةُ تحته */
+          <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
+            <Text size={13} weight="700" color={tokens.accent}>{t.errorRetry}</Text>
+          </Pressable>
+        ) : (
+          <Text size={13} muted numberOfLines={1} style={{ fontVariant: ["tabular-nums"], flexShrink: 1 }}>
+            {picked != null ? works(picked) : h.avg != null ? t.gradesAvg(num(h.avg, locale)) : ""}
+          </Text>
+        )}
       </View>
       {/* الأعدادُ والمحورُ لا تكبر مع الخطّ (`maxFontSizeMultiplier` ١): قامةُ الصفّ محسوبةٌ لها، وخطٌّ مكبَّرٌ كان يدفع رقمَ أعلى
           عمودٍ إلى الرأس. والمعنى لا يضيع: كلُّ عمودٍ يُقرأ بقارئ الشاشة اسماً وعدداً */}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: BAR_H + 20 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: BAR_H + 20 }} accessibilityElementsHidden={skeleton} importantForAccessibility={skeleton ? "no-hide-descendants" : "auto"}>
         {h.bins.map((n, i) => {
           const g = i + 1;
           const on = grade === g;
@@ -89,6 +108,7 @@ export function GradesChart({ bins, grade, onGrade }: { bins: ProfileGradesPaylo
           return (
             <Pressable
               key={g}
+              onPressIn={n > 0 && onPeek ? () => onPeek(g) : undefined}
               onPress={() => {
                 if (tabSwipeBlocksPress()) return; // D-1497 — سحبةٌ بين التبويبات لا تختار عموداً
                 haptic.pick();
@@ -121,7 +141,7 @@ export function GradesChart({ bins, grade, onGrade }: { bins: ProfileGradesPaylo
         })}
       </View>
       {grade == null ? (
-        <Text size={12} muted style={{ marginTop: 8, textAlign: "center" }}>{t.gradesHint}</Text>
+        <Text size={12} muted style={{ marginTop: 8, textAlign: "center", opacity: skeleton ? 0.4 : 1 }}>{t.gradesHint}</Text>
       ) : null}
     </View>
   );
