@@ -1692,7 +1692,7 @@ export default async function PublicProfilePage({
                     {n > 0 ? num(n, locale) : ""}
                   </span>
                   <span
-                    className={`block w-full rounded-t-[4px] transition group-hover:opacity-100 ${n > 0 ? "bg-accent" : "bg-surface-2"} ${dim ? "opacity-30" : ""}`}
+                    className={`block w-full rounded-t-[4px] transition ${dim ? "bg-muted opacity-45 group-hover:opacity-70" : "bg-accent"}`}
                     style={{ height: tall }}
                   />
                 </Link>
@@ -1717,7 +1717,23 @@ export default async function PublicProfilePage({
           )}
         </section>
       )}
-      {canView && tab === "reviews" && (
+      {/* 🆕 T637 («١أ ٢أ ٣أ» — توأمُ التطبيق): «التقييمات» شبكةُ ملصقاتٍ لا صفوف — النجمةُ بلا نصٍّ لا تحتاج صفّاً؛ «★ ٩» بشارة
+          التقييم الصفراء نفسِها إلّا حين تُحدَّد درجة */}
+      {canView && tab === "reviews" && reviewView === "ratings" && reviewRows.length > 0 && (
+        <PosterGrid>
+          {reviewRows.map((r) => (
+            <PosterCard
+              key={`rg-${r.media_type}-${r.tmdb_id}`}
+              href={`/${r.media_type === "tv" ? "show" : "movie"}/${r.tmdb_id}`}
+              title={r.title ?? ""}
+              posterPath={r.poster_path}
+              badge={pickedGrade == null && r.rating != null ? `★ ${r.rating}` : undefined}
+              badgeTone="rating"
+            />
+          ))}
+        </PosterGrid>
+      )}
+      {canView && tab === "reviews" && (reviewView !== "ratings" || reviewRows.length === 0) && (
         <div className="divide-y divide-border/60">
           {reviewRows.length === 0 ? (
             <p className="text-center text-muted py-16 text-sm">

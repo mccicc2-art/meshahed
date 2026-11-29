@@ -61,6 +61,7 @@ export function patchGradeRows(qc: QueryClient, username: string, patch: (r: Pro
 }
 
 const BAR_H = 92;
+/* T637 — غيرُ المحدَّد رماديٌّ خافت لا أصفرُ مخفَّف: الأصفرُ بشفافيةٍ فوق الأسود صار بنّيّاً داكناً (لقطةُ أحمد ٢٩ نوفمبر) */
 
 export function GradesChart({ bins, grade, onGrade }: { bins: ProfileGradesPayload["bins"] | undefined; grade: number | null; onGrade: (g: number | null) => void }) {
   const { t, tokens, locale } = useApp();
@@ -102,7 +103,7 @@ export function GradesChart({ bins, grade, onGrade }: { bins: ProfileGradesPaylo
               <Text size={11} weight={on ? "700" : "400"} color={on ? tokens.fg : tokens.muted} numberOfLines={1} maxFontSizeMultiplier={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontVariant: ["tabular-nums"], marginBottom: 4, opacity: dim ? 0.6 : 1 }}>
                 {n > 0 ? num(n, locale) : ""}
               </Text>
-              <View style={{ alignSelf: "stretch", height: tall, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: n > 0 ? tokens.accent : tokens.surface2, opacity: dim ? 0.3 : 1 }} />
+              <View style={{ alignSelf: "stretch", height: tall, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: n === 0 ? tokens.surface2 : dim ? tokens.muted : tokens.accent, opacity: dim ? 0.45 : 1 }} />
             </Pressable>
           );
         })}

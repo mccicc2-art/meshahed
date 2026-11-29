@@ -706,13 +706,6 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
       if (prev && prev.slice === sliceKey) return prev;
       if (prev) return { slice: sliceKey, keys: all() };
       const saved = lastSeen(sliceKey);
-      const mineRow = (r: CommunityFeedRow) => (mineKey && r.key.startsWith(mineKey)) || (r.kind === "talk" && r.item.person.id === acts.meId);
-      /* T636 — «لك» ليس زمنيّاً خالصاً: منشورٌ رآه قد يعلو جديداً لم يره، فـ«ما رأى» هو المحفوظُ نفسُه لا كلُّ ما تحت أوّلِه */
-      if (sliceKey.endsWith("|foryou")) {
-        const keys = new Set(feedView.rows.filter((r) => saved.includes(r.key)).map((r) => r.key));
-        const count = feedView.rows.filter((r) => !keys.has(r.key) && !mineRow(r)).length;
-        return { slice: sliceKey, keys: keys.size && count <= FRESH_OPEN_MAX ? keys : all() };
-      }
       const at = saved.length ? feedView.rows.findIndex((r) => saved.includes(r.key)) : -1;
       const count = at > 0 ? feedView.rows.slice(0, at).filter((r) => !(mineKey && r.key.startsWith(mineKey)) && !(r.kind === "talk" && r.item.person.id === acts.meId)).length : 0;
       return { slice: sliceKey, keys: at > 0 && count <= FRESH_OPEN_MAX ? new Set(feedView.rows.slice(at).map((r) => r.key)) : all() };
@@ -721,18 +714,13 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
   const held = seen && seen.slice === sliceKey ? seen.keys : null;
   /* D-1623 — **الفاصلُ في الأحدث وحدَه**: «الأكثر تفاعلاً» يرتّب بالإعجابات فلا يصحّ أنّ ما فوق أوّلِ مَرئيٍّ هو الجديد */
   /* T623 — و«الأكثر تفاعلاً» في شهرٍ صامتٍ مرتّبٌ بالأحدث فعلاً (`quiet`)، فالفاصلُ يصدق فيه — ودوائرُ «من أتابعهم» صغيرةٌ تصمت كثيراً */
-  /* T636 — و«لك» زمنيٌّ في جوهره (الدفعةُ ستُّ ساعاتٍ على الأكثر)، فالفاصلُ فيه أيضاً — بعد أن يُقدَّم ما لم يره (`shownRows`) */
+  /* 🔴 T637 (تسجيلُ أحمد ٢٩ نوفمبر: «إذا فتحت المجتمع ينزلني تحت») — **«لك» بلا فاصلٍ ولا قفزٍ ولا إعادةِ ترتيب**: خطٌّ مرتَّبٌ بالتفاعل
+     لا يصدق فيه «ما فوق أوّلِ ما رأيت هو الجديد» — وكلُّ محاولةٍ لترقيعه (رفعُ ما لم يره فوق ما رآه في T636، ثمّ الحكمُ بالزمن) كانت
+     تنزله عند الفتح بطريقٍ آخر (ذاكرةُ الجهاز عشرةُ مفاتيح، والأوّلُ المدفوعُ لا يتغيّر فلا تُكتب). «لك» يُفتح من أعلاه كـ«For You»
+     في X، والجديدُ فيه أعلى أصلاً (الدفعةُ ستُّ ساعاتٍ على الأكثر). الفاصلُ باقٍ في «الأحدث» و«من أتابعهم» كما كان */
   const forYou = !!d.prefs && feedSort(d.prefs, barHidden) === "foryou";
-  const latest = !d.prefs || feedSort(d.prefs, barHidden) !== "smart" || !!feedView.quiet;
-  /* T636 — في «لك» منشورٌ قديمٌ يصعد بإعجاباته بين ما رآه القارئ؛ فما لم يره يُقدَّم كلُّه فوق ما رآه (بترتيبه)، فيصدق الفاصلُ
-     «↑ ن منشورات جديدة» ولا يضيع جديدٌ تحته (D-1613) */
-  const shownRows = useMemo(() => {
-    if (!forYou || !held) return feedView.rows;
-    const fresh: CommunityFeedRow[] = [];
-    const old: CommunityFeedRow[] = [];
-    for (const r of feedView.rows) (held.has(r.key) ? old : fresh).push(r);
-    return fresh.length && old.length ? [...fresh, ...old] : feedView.rows;
-  }, [forYou, held, feedView.rows]);
+  const latest = !d.prefs || feedSort(d.prefs, barHidden) === "latest" || (feedSort(d.prefs, barHidden) === "smart" && !!feedView.quiet);
+  const shownRows = feedView.rows;
   const fresh = useMemo(() => {
     if (!held || !latest) return null;
     /* الفاصلُ فوق أوّل ما رآه؛ لا شيءَ ممّا رآه باقٍ ⇐ لا فاصل */
@@ -758,7 +746,8 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
     [topPad],
   );
   useEffect(() => {
-    if (k !== "activity" || !fresh || jumped.current || touched.current) return;
+    /* T637 — وفوق الخمسين لا قفز (فتحةٌ من الكاش ثمّ شبكةٌ بعد غيابٍ طويل كانت تُنزله أكثر من خمسين صفّاً — مراجعةُ T637) */
+    if (k !== "activity" || !fresh || fresh.count > FRESH_OPEN_MAX || jumped.current || touched.current) return;
     jumped.current = true;
     requestAnimationFrame(() => jumpTo(fresh.at));
   }, [k, fresh, jumpTo]);
@@ -859,7 +848,12 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
   const hotKeys = useMemo(() => (forYou ? hotKeysOf(feedView.rows) : new Set<string>()), [forYou, feedView.rows]);
   /* D-1613 — التثبيتُ على أوّل بطاقةٍ بعد الرأس (الشريط) */
   const headed = !barHidden && !!d.prefs;
-  const keepPlace = useMemo(() => (pulling || switching ? undefined : { minIndexForVisible: headed ? 1 : 0 }), [pulling, switching, headed]);
+  /* T637 — في «لك» من كان في أعلى الخطّ يبقى في أعلاه حين يصل جديد (`autoscrollToTopThreshold`) — بلا فاصلٍ يقول إنّ فوقه شيئاً، كان
+     التثبيتُ على أوّل بطاقةٍ يدفع الجديدَ خارج الشاشة فيبدو أنّه فتح من تحت؛ ومن يقرأ في وسط الخطّ لا يتزحزح كما كان */
+  const keepPlace = useMemo(
+    () => (pulling || switching ? undefined : forYou ? { minIndexForVisible: headed ? 1 : 0, autoscrollToTopThreshold: 48 } : { minIndexForVisible: headed ? 1 : 0 }),
+    [pulling, switching, headed, forYou],
+  );
   const empty = (text: string) => (
     <View style={{ marginTop: 8, paddingVertical: 36, paddingHorizontal: 20, borderRadius: radius.card, borderWidth: 1, borderStyle: "dashed", borderColor: tokens.border, backgroundColor: tokens.surface }}>
       <Text size={14} muted style={{ textAlign: "center", lineHeight: 21 }}>{text}</Text>

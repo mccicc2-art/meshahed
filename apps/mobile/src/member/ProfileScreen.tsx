@@ -121,6 +121,8 @@ const COVER_FADE = 100;
 /** 🆕 D-1607b — طولُ التدرّج الذي يسبق لونَ الصفحة فوق الطبقة السفلى في الطيّ */
 const UNDER_FADE = 72;
 const PAGE_PAD = 16;
+/* T637 — دفعةُ شبكة «التقييمات» */
+const GRID_PAGE = 60;
 const GAP = 10;
 
 
@@ -745,7 +747,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       overview: <Overview d={d} posterW={posterW} onTitle={openTitle} onList={openList} onPerson={openPerson} onSort={o ? (sec) => setSorting({ sec }) : undefined} />,
       /* T619 (س٦٣ «أ») — بلا خيارات: المراجعاتُ والتقييماتُ في تبويبها */
       activity: <ActivityList rows={d.activity} onTitle={openTitle} onReview={openWrittenReview} emptyText={t.profileEmptyActivity} bare />,
-      reviews: <ReviewsPane username={username} rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
+      reviews: <ReviewsPane username={username} posterW={posterW} rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
       lists: <ListsPane d={d} onList={openList} onMember={openMember} savedFlag={o ? { on: o.saved_lists, onToggle: setSaved } : undefined} />,
     } satisfies Record<ProfileTabKey, React.ReactNode>;
   }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity]);
@@ -1613,6 +1615,7 @@ const listCardOf = (l: ProfileList, t: ReturnType<typeof useApp>["t"]) => ({
 /** المراجعات: الأحدثُ أوّلاً، والتقييمُ بلا متنٍ صفٌّ أيضاً (D-583)؛ الحرقُ مغطّى حتى يُكشف. قلوبُها تُرى — والضغطُ في N2 */
 function ReviewsPane({
   username,
+  posterW,
   rows,
   onTitle,
   onLike,
@@ -1621,6 +1624,8 @@ function ReviewsPane({
 }: {
   /** 🆕 T636 — لرسم التقييمات وأعمالِ الدرجة (`GradesChart`) */
   username: string;
+  /** 🆕 T637 — عرضُ الملصق المرجعيّ لشبكة «التقييمات» (`usePosterSizes`) */
+  posterW: number;
   rows: ProfileReview[];
   onTitle: (k: "tv" | "movie", id: number) => void;
   onLike?: (r: ProfileReview) => void;
@@ -1650,6 +1655,17 @@ function ReviewsPane({
   const list = view === "written" ? split.written : graded ? gradeRows : split.ratings;
   /* العدُّ على الرقاقة من الخادم حين يصل — صفوفُ الملفّ مسقوفةٌ بمئتين فكانت تقول أقلَّ من الحقيقة */
   const starTotal = gradeHistogram(bins.data?.bins).total || split.ratings.length;
+  /* T637 — معادلةُ `GridSheet` نفسُها (ثلاثةٌ على الأقلّ «٢أ»، وأكثرُ في الشاشة العريضة) — لا معادلةَ ثالثة */
+  const { width: winW } = useWindowDimensions();
+  const cols = Math.max(3, Math.floor((winW - PAGE_PAD * 2 + GAP) / (posterW + GAP)));
+  const cellW = Math.floor((winW - PAGE_PAD * 2 - GAP * (cols - 1)) / cols);
+  /* ستّون ملصقاً في الدفعة («المزيد» يزيد) — مئتا ملصقٍ دفعةً بلا قائمةٍ افتراضيّة ثقيلةٌ على ذاكرة أندرويد */
+  const [cap, setCap] = useState(GRID_PAGE);
+  const [capFor, setCapFor] = useState<number | null>(null);
+  if (capFor !== grade) {
+    setCapFor(grade);
+    setCap(GRID_PAGE);
+  }
   if (!rows.length) return <Empty text={t.profileEmptyReviews} />;
   return (
     /* T608 (q48 «قلّل هامش المسافة بينه و بين الخيارات بالأعلى») — ٤ لا ١٤: المقسّمُ يلي شريطَ التبويبات مباشرةً */
@@ -1675,7 +1691,26 @@ function ReviewsPane({
       ) : null}
       {list.length === 0 && !(graded && (byGrade.isPending || byGrade.isError)) ? <Empty text={t.profileEmptyReviews} /> : null}
       <View style={{ opacity: graded && byGrade.isPlaceholderData ? 0.5 : 1 }}>
-      {list.map((r, i) => {
+      {/* 🆕 T637 («١أ ٢أ ٣أ» — لقطةُ أحمد ٢٩ نوفمبر: «البوسترات هنا طريقة العرض تكون شبكية») — النجمةُ بلا نصٍّ لا تحتاج صفّاً
+          (كان أكثرُه فارغاً): شبكةُ ملصقاتٍ بثلاثة أعمدة كالمكتبة، و«★ ٩» على الملصق إلّا حين تُحدَّد درجة (كلُّها الرقمُ نفسُه).
+          القلبُ والتعليقُ لا يُرسمان هنا — والملصقُ يفتح العمل */}
+      {view === "ratings" && list.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingTop: 12 }}>
+          {list.slice(0, cap).map((r) => (
+            <PosterCard
+              key={`${r.media_type}-${r.tmdb_id}`}
+              item={{ key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: r.mine.progress, completed: r.mine.watched, dropped: r.mine.dropped, stars: graded || r.rating == null ? undefined : r.rating }}
+              width={cellW}
+              marquee={false}
+              onPress={(it) => {
+                if (tabSwipeBlocksPress()) return; // D-1497
+                onTitle(it.kind, it.id);
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
+      {view === "ratings" ? null : list.map((r, i) => {
         const k = `${r.media_type}-${r.tmdb_id}`;
         const hidden = r.has_spoiler && !shown.has(k);
         return (
@@ -1739,8 +1774,13 @@ function ReviewsPane({
         );
       })}
       </View>
+      {view === "ratings" && list.length > cap ? (
+        <Pressable onPress={() => { if (!tabSwipeBlocksPress()) setCap((c) => c + GRID_PAGE); }} accessibilityRole="button" style={{ alignSelf: "center", paddingVertical: 12, paddingHorizontal: 18 }}>
+          <Text size={13} weight="700" color={tokens.accent}>{t.showMore}</Text>
+        </Pressable>
+      ) : null}
       {/* أعمالُ الدرجة ستّون في الصفحة — «المزيد» يجلب ما بعدها (لا تمريرَ لا نهائيّ داخل لوحٍ يتشارك تمريرَه مع الرأس) */}
-      {graded && byGrade.hasNextPage ? (
+      {graded && byGrade.hasNextPage && list.length <= cap ? (
         <Pressable
           onPress={() => { if (!tabSwipeBlocksPress() && !byGrade.isFetchingNextPage) void byGrade.fetchNextPage(); }}
           accessibilityRole="button"

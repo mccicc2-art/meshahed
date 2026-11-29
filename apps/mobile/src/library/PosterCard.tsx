@@ -52,6 +52,8 @@ export type CardItem = {
   release?: string | null;
   /** 🆕 T518 — تقييمُ IMDb (وإلّا TMDB) أعلى طرف الملصق — قسمُ السينما في الرئيسيّة وحدَه («فقط للسينما فالرئيسية») */
   rating?: { imdb: number | null; tmdb: number };
+  /** 🆕 T637 — تقييمُ صاحب الملفّ (١–١٠) في شبكة «التقييمات» («٣أ»): في مكان شارة التقييم نفسِها وبزجاجها، النجمةُ بلون العلامة */
+  stars?: number;
 };
 
 /** الحجابُ `from-black/90 via-black/60 to-transparent` صورةٌ ١×٤٨ تُمدّ — بلا حزمةِ تدرّجٍ جديدة */
@@ -83,7 +85,7 @@ export const PosterCard = memo(function PosterCard({
   const uri = posterFor(item.posterPath, width);
   const ref = useRef<ViewInstance>(null);
   const hold = onHold ? () => ref.current?.measureInWindow((x, y, w, h) => onHold(item, { x, y, width: w, height: h })) : undefined;
-  const a11y = [item.title, item.dropped ? t.libStatusDropped : item.completed ? t.libStatusCompleted : item.paused ? t.pausedBadge : item.progress > 0 ? `${t.libStatusWatching} ${item.progress}%` : null].filter(Boolean).join("، ");
+  const a11y = [item.title, typeof item.stars === "number" ? `★ ${item.stars}` : null, item.dropped ? t.libStatusDropped : item.completed ? t.libStatusCompleted : item.paused ? t.pausedBadge : item.progress > 0 ? `${t.libStatusWatching} ${item.progress}%` : null].filter(Boolean).join("، ");
   return (
     <Pressable
       ref={ref}
@@ -142,6 +144,12 @@ export const PosterCard = memo(function PosterCard({
           <View style={{ position: "absolute", top: 8, end: 8, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
             <Text size={8} weight="800" color={typeof item.rating.imdb === "number" ? "#F5C518" : "#01B4E4"}>{typeof item.rating.imdb === "number" ? "IMDb" : "TMDB"}</Text>
             <Text size={12} weight="700" color="#fff" style={{ fontVariant: ["tabular-nums"] }}>{(typeof item.rating.imdb === "number" ? item.rating.imdb : item.rating.tmdb).toFixed(1)}</Text>
+          </View>
+        ) : typeof item.stars === "number" ? (
+          /* يُقرأ مع اسم البطاقة (`a11y`) لا محطّةً وحدَه */
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", top: 8, end: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+            <Text size={12} weight="700" color="#FFD400">★</Text>
+            <Text size={12} weight="700" color="#fff" style={{ fontVariant: ["tabular-nums"] }}>{String(item.stars)}</Text>
           </View>
         ) : typeof item.count === "number" && item.count > 0 ? (
           <View
