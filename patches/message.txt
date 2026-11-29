@@ -1,1 +1,4 @@
-[deploy] Release R294 - T535: welcome genre chips no longer lost on iPad (page stops bouncing when it fits) + mandatory store-update screen, per platform, with "what's new" (off until set)
+[deploy] Release R355 - T634 side menu opens right after launch or an update reload: me kept with the cache file, a tap without me no longer leaves an invisible open menu, drawer.miss perf mark
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
