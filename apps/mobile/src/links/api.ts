@@ -48,6 +48,12 @@ export function canLinkNetflix(d: DeviceLinksState, platform: PlatformKind = "ne
   return d.limit == null || d.used < d.limit;
 }
 
+/**
+ * 🆕 T657 — منصّاتٌ لا تُعرض للربط الجديد (أحمد «٢ب» ٣٠ نوفمبر): Apple TV تحفظ الدخولَ في نافذته وحدها، فالمزامنةُ المخفيّة لا ترى
+ * الحساب، وسجلُّ المشاهدة لا يُقرأ بطلبٍ عاديّ — تُخفى حتى توجد طريقةٌ أفضل. المربوطةُ قبلها تبقى في المدار وتُفكّ من صفحتها.
+ */
+export const PLATFORMS_HIDDEN: readonly PlatformKind[] = ["appletv"];
+
 /** 🆕 المهمّة ٥٥٧ — اسمُ المنصّة كما يُكتب في كلِّ مكان: اسمُ منتجٍ لا يُترجم — 🆕 المهمّة ٥٦٧: إلّا «شاهد»، اسمٌ عربيٌّ بلغة القارئ */
 export function platformName(p: PlatformKind, t: { shahidName: string }): string {
   return p === "osn" ? "OSN+" : p === "shahid" ? t.shahidName : p === "prime" ? "Prime Video" : p === "appletv" ? "Apple TV" : p === "disney" ? "Disney+" : "Netflix";

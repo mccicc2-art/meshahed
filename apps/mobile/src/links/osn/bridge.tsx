@@ -180,7 +180,9 @@ export const OsnWeb = forwardRef<OsnWebRef, Props>(function OsnWeb({ url, mode, 
         onMessage={onMessage}
         onLoadStart={onLoadStart}
         onNavigationStateChange={(n: WebViewNavigation) => onNav?.(n.url)}
-        originWhitelist={["https://*"]}
+        /* 🆕 T657 — كلُّ رابطٍ يمرّ بالحارس تحت: المكتبةُ تسلّم ما لا يطابق هذه القائمةَ لأندرويد قبل أن نراه، فكان رابطُ تطبيق Disney+
+           (intent://) يفتح Chrome على صفحة «حمّل التطبيق» (تسجيلُ أحمد ٣٠ نوفمبر). والحارسُ يردّ كلَّ ما ليس https */
+        originWhitelist={["*"]}
         /* صفحاتُ OSN+ وحدها: رابطٌ إلى غيرها لا يُفتح هنا. 🆕 المهمّة ٥٥٨ — دخولُ جوجل وأبل وفيسبوك يُمنع ويُقال لماذا: جوجل رفضته
            داخل التطبيق (فيديو خالد ٢٦ نوفمبر)، والصفحةُ إن فُتحت تنتهي بـ«تعذّر تسجيل الدخول» */
         onShouldStartLoadWithRequest={(r) => {

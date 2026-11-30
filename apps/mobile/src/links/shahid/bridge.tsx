@@ -348,7 +348,9 @@ export const ShahidWeb = forwardRef<ShahidWebRef, Props>(function ShahidWeb({ ur
         injectedJavaScript={signOut ? SIGN_OUT : BOOT}
         onMessage={onMessage}
         onLoadStart={onLoadStart}
-        originWhitelist={["https://*"]}
+        /* 🆕 T657 — كلُّ رابطٍ يمرّ بالحارس تحت: المكتبةُ تسلّم ما لا يطابق هذه القائمةَ لأندرويد قبل أن نراه، فكان رابطُ تطبيق Disney+
+           (intent://) يفتح Chrome على صفحة «حمّل التطبيق» (تسجيلُ أحمد ٣٠ نوفمبر). والحارسُ يردّ كلَّ ما ليس https */
+        originWhitelist={["*"]}
         onShouldStartLoadWithRequest={(r) => {
           if (SOCIAL.test(r.url)) {
             onSocialBlocked?.();

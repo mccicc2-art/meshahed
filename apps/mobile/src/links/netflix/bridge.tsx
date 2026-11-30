@@ -187,7 +187,9 @@ export const NetflixWeb = forwardRef<NetflixWebRef, Props>(function NetflixWeb({
         onLoadStart={onLoadStart}
         onNavigationStateChange={(n: WebViewNavigation) => onNav?.(n.url)}
         /* صفحاتُ نتفليكس وحدها: رابطٌ إلى غيرها لا يُفتح هنا */
-        originWhitelist={["https://*"]}
+        /* 🆕 T657 — كلُّ رابطٍ يمرّ بالحارس تحت: المكتبةُ تسلّم ما لا يطابق هذه القائمةَ لأندرويد قبل أن نراه، فكان رابطُ تطبيق Disney+
+           (intent://) يفتح Chrome على صفحة «حمّل التطبيق» (تسجيلُ أحمد ٣٠ نوفمبر). والحارسُ يردّ كلَّ ما ليس https */
+        originWhitelist={["*"]}
         onShouldStartLoadWithRequest={(r) => /^https:\/\/([a-z0-9-]+\.)*(netflix\.com|nflxext\.com|nflxso\.net|nflximg\.net|nflxvideo\.net)(\/|$)/i.test(r.url) || r.url === "about:blank"}
         javaScriptEnabled
         domStorageEnabled

@@ -186,9 +186,24 @@ export function disneyBootScript(): string {
       });
     }
   };
-  var last = "", bSince = 0;
+  var last = "", bSince = 0, leaving = false;
   var tick = function () {
+    /* الصفحةُ تُغادر إلى الدخول — لا تُعاد المحاولةُ قبل أن تُفرغ (المراجعة: كانت المحاولتان تُستهلكان في زيارةٍ واحدة) */
+    if (leaving) return;
     var onSite = /(^|\\.)disneyplus\\.com$/i.test(location.host);
+    /* 🆕 T657 — صفحةُ «حمّل التطبيق» (\`/xx-xx/get-app\`) بلا زرّ دخول: Disney تعرضها للجوّال بدل الترحيب، فلا يجد لوبز ما يضغطه
+       وتبقى الشاشةُ سوداء (تسجيلُ أحمد ٣٠ نوفمبر). فتُفتح صفحةُ الدخول نفسُها — مرّتين على الأكثر في الجلسة، لا حلقة */
+    if (onSite && /\\/get-app\\/?$/i.test(location.pathname)) {
+      var n = 0;
+      try { n = Number(sessionStorage.getItem("lzGetApp")) || 0; } catch (e) {}
+      if (n < 2) {
+        try { sessionStorage.setItem("lzGetApp", String(n + 1)); } catch (e) {}
+        post({ t: "state", state: "wait", path: "getapp", d: { pg: 0, b: 0, k: 0 } });
+        leaving = true;
+        location.replace("/login");
+        return;
+      }
+    }
     var pg = onSite && findPage() ? 1 : 0, k = onSite && picking() ? 1 : 0, b = onSite && !pg ? loginBtn() : 0, now = Date.now();
     if (b) { if (!bSince) bSince = now; } else bSince = 0;
     var inApp = /^\\/[a-z]{2}-[a-z]{2}\\/(home|browse|play|search|watchlist|movies|series|originals)/i.test(location.pathname);
@@ -343,10 +358,12 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
         userAgent={DESKTOP_UA}
         injectedJavaScript={signOut ? SIGN_OUT : BOOT}
         onMessage={onMessage}
-        originWhitelist={["https://*"]}
+        /* 🆕 T657 — كلُّ رابطٍ يمرّ بالحارس تحت: المكتبةُ تسلّم ما لا يطابق هذه القائمةَ لأندرويد قبل أن نراه، فكان رابطُ تطبيق Disney+
+           (intent://) يفتح Chrome على صفحة «حمّل التطبيق» (تسجيلُ أحمد ٣٠ نوفمبر). والحارسُ يردّ كلَّ ما ليس https */
+        originWhitelist={["*"]}
         onShouldStartLoadWithRequest={(r) => {
           /* إطارٌ داخل الصفحة (آيفون يسأل عنه أيضاً): يُترك — نافذةُ الدخول وأدواتُها قد تكون إطاراً بلا https (المراجعة، البند ١٠) */
-          if ((r as { isTopFrame?: boolean }).isTopFrame === false) return true;
+          if ((r as { isTopFrame?: boolean }).isTopFrame === false) return /^(https:|about:|data:|blob:)/i.test(r.url);
           if (SOCIAL.test(r.url)) {
             onSocialBlocked?.();
             return false;

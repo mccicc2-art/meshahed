@@ -7,7 +7,7 @@ import { Icon } from "../icons";
 import { Text } from "../ui";
 import { radius } from "../theme";
 import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
-import { deviceName, platformName } from "./api";
+import { PLATFORMS_HIDDEN, deviceName, platformName } from "./api";
 import type { DeviceKind, DeviceLinksState, PlatformKind } from "@/core/contracts/deviceLinks";
 import { DEVICE_KINDS, PLATFORM_KINDS } from "@/core/deviceLinks";
 import { ORBIT_OVERFLOW_SHOWN, orbitRadius, orbitRingMax, orbitSlots, type OrbitFill } from "@/core/orbitSlots";
@@ -65,8 +65,9 @@ export type Slot =
 export function slotsOf(d: DeviceLinksState, width = Infinity): Slot[] {
   const linked = linkedSlots(d);
   /* ما بقي ممّا يُربط: الأجهزةُ والمنصّاتُ كلُّها ناقصاً المربوطَ والموقوف (الموقوفُ يعود من «اختر ما يبقى» لا من «+») */
-  const taken = d.devices.filter((x) => x.linked).length + (d.platforms ?? []).length;
-  return orbitSlots(linked, d, DEVICE_KINDS.length + PLATFORM_KINDS.length - taken, Number.isFinite(width) ? ringMaxOf(width) : undefined);
+  const taken = d.devices.filter((x) => x.linked).length + (d.platforms ?? []).filter((p) => !PLATFORMS_HIDDEN.includes(p.platform)).length;
+  /* 🆕 T657 — المخفيّةُ للربط الجديد لا تُحسب ممّا بقي */
+  return orbitSlots(linked, d, DEVICE_KINDS.length + PLATFORM_KINDS.length - PLATFORMS_HIDDEN.length - taken, Number.isFinite(width) ? ringMaxOf(width) : undefined);
 }
 
 /** المربوطُ وحده بالترتيب نفسِه — للمدار ولورقة «+N» */

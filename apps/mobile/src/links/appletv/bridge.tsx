@@ -389,10 +389,12 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
         injectedJavaScriptBeforeContentLoaded={signOut ? undefined : HOOK}
         injectedJavaScript={signOut ? SIGN_OUT : BOOT}
         onMessage={onMessage}
-        originWhitelist={["https://*"]}
+        /* 🆕 T657 — كلُّ رابطٍ يمرّ بالحارس تحت: المكتبةُ تسلّم ما لا يطابق هذه القائمةَ لأندرويد قبل أن نراه، فكان رابطُ تطبيق Disney+
+           (intent://) يفتح Chrome على صفحة «حمّل التطبيق» (تسجيلُ أحمد ٣٠ نوفمبر). والحارسُ يردّ كلَّ ما ليس https */
+        originWhitelist={["*"]}
         onShouldStartLoadWithRequest={(r) => {
           /* إطارٌ داخل الصفحة (آيفون يسأل عنه أيضاً): يُترك — نافذةُ دخول Apple نفسُها إطار (مراجعةُ الوكيل الثاني) */
-          if ((r as { isTopFrame?: boolean }).isTopFrame === false) return true;
+          if ((r as { isTopFrame?: boolean }).isTopFrame === false) return /^(https:|about:|data:|blob:)/i.test(r.url);
           if (SOCIAL.test(r.url)) {
             onSocialBlocked?.();
             return false;

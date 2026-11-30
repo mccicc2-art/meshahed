@@ -16,7 +16,7 @@ import { messageOf } from "../settings/api";
 import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
 import { UnlinkSheet } from "./UnlinkSheet";
 import { linkedSlots as slotsOfAll, Orbit, OrbitCounter, physLeft, slotPoints, slotsOf, type Slot } from "./Orbit";
-import { canLinkNetflix, canLinkNow, deviceName, linksWrite, platformName, useLinks } from "./api";
+import { PLATFORMS_HIDDEN, canLinkNetflix, canLinkNow, deviceName, linksWrite, platformName, useLinks } from "./api";
 import { requestNetflixSync } from "./netflix/NetflixSyncHost";
 import { requestOsnSync } from "./osn/OsnSyncHost";
 import { requestShahidSync } from "./shahid/ShahidSyncHost";
@@ -261,7 +261,8 @@ export function LinksScreen() {
   /* 🆕 المهمّة ٥٥٧ — منصّاتُ البثّ غيرُ المربوطة (نتفليكس · OSN+)، والموقوفةُ معها بعلامتها */
   const platformsOff = PLATFORM_KINDS.filter((k) => {
     const p = d.platforms?.find((x) => x.platform === k);
-    return !p || p.stopped;
+    /* 🆕 T657 — المخفيّةُ لا تُعرض للربط الجديد؛ والموقوفةُ منها تبقى هنا، فهي بابُها الوحيد إلى «اختر ما يبقى» (المراجعة) */
+    return p ? p.stopped : !PLATFORMS_HIDDEN.includes(k);
   });
   const platformStopped = (k: PlatformKind) => !!d.platforms?.find((x) => x.platform === k)?.stopped;
   /* بابُ المنصّة الواحد — ضغطُها وإفلاتُها في المدار واختيارُها من الورقة: موقوفةٌ ⇐ «اختر ما يبقى» · مسموحةٌ ⇐ صفحتُها · وإلّا «اربط أجهزتك» */
