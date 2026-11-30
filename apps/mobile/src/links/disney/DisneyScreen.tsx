@@ -72,19 +72,76 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
   /* 🆕 صفحةُ الدخول مباشرةً (أحمد ٣٠ نوفمبر بتسجيلٍ: «المفترض يفتح مباشرة صفحة تسجيل الدخول … كل ما تنزل ربط جديد تغلط نفس الغلط»):
      ظهر زرُّ الدخول في صفحة المنصّة ولا حساب ⇐ يضغطه لوبز بعد لحظة. مرّةً لكلِّ صفحة (لا يُضغط ثانيةً فوق نافذة الدخول وهي مفتوحة)،
      وثلاثاً على الأكثر — قاعدةٌ لكلِّ منصّةٍ تُربط بمتصفّح التطبيق (كبرايم، R337) */
-  const pressed = useRef<{ n: number; paths: Set<string> }>({ n: 0, paths: new Set() });
+  /* 🆕 T665 (أحمد ٣٠ نوفمبر: «الصفحة الرئيسية لا تظهر له نهائيا، مباشرة على تسجيل الدخول؛ نفس الشيء في تغيير الملف»): النافذةُ مغطّاةٌ
+     بمدار الربط من فتحها، ويُرفع الغطاءُ حين تظهر صفحةُ الدخول أو «مَن يشاهد؟» وحدَهما. لا تعلق: ثماني ثوانٍ (تتجدّد حين يبدأ ضغطُ زرّ
+     الدخول، وسقفُها خمسَ عشرةَ من الفتح؛ عشرون في تغيير الملف وله مهلتُه) ثمّ يُرفع عمّا هو موجود، والعلامةُ تقول */
+  const [veil, setVeil] = useState(true);
+  const veilOn = useRef(true);
+  const veilTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lift = useCallback(
+    (why2: string) => {
+      if (veilTimer.current) clearTimeout(veilTimer.current);
+      veilTimer.current = null;
+      if (!veilOn.current) return;
+      veilOn.current = false;
+      setVeil(false);
+      note("veil", { why: why2 });
+    },
+    [note],
+  );
+  const arm = useCallback(
+    (ms: number) => {
+      if (!veilOn.current) return;
+      if (veilTimer.current) clearTimeout(veilTimer.current);
+      const cap = (why === "profile" ? 20_000 : 15_000) - (Date.now() - started.current);
+      veilTimer.current = setTimeout(() => lift("time"), Math.max(500, Math.min(ms, cap)));
+    },
+    [lift, why],
+  );
+  useEffect(() => {
+    arm(why === "profile" ? 20_000 : 8_000);
+    return () => {
+      if (veilTimer.current) clearTimeout(veilTimer.current);
+    };
+  }, [arm, why]);
+
+  /* `gen`: سلسلةُ ضغطٍ واحدةٌ حيّة — صفحةٌ جديدة تبدأ سلسلتَها فتموت السابقة (المراجعة: سلسلتان تضغطان الزرَّ مرّتين) */
+  const pressed = useRef<{ n: number; paths: Set<string>; tries: number; last: string; gen: number }>({ n: 0, paths: new Set(), tries: 0, last: "", gen: 0 });
   const pressSignIn = useCallback(
     (path: string) => {
       const g = pressed.current;
       if (done.current || g.n >= 3 || g.paths.has(path)) return;
       g.n += 1;
       g.paths.add(path);
+      g.tries = 0;
+      g.last = path;
+      const gen = ++g.gen;
       note("signin", { count: g.n });
+      arm(8_000);
       setTimeout(() => {
-        if (!done.current) web.current?.signin(path);
-      }, 1200);
+        if (!done.current && pressed.current.gen === gen) web.current?.signin(path);
+      }, 600);
     },
-    [note],
+    [note, arm],
+  );
+  /* 🆕 T665 — لم يُضغط (نافذةُ الخصوصيّة تحجبه، أو رُفضت للتوّ، أو أُعيد تحميلُ الصفحة): يُعاد بعد لحظة حتى ثماني مرّات — كان يُجرَّب
+     مرّةً فيبقى العضوُ على الترحيب. ضُغط ⇐ يُرفع الغطاءُ بعد لحظةٍ عن صفحة الدخول أينما رُسمت */
+  const onPressed = useCallback(
+    (ok: number) => {
+      const g = pressed.current;
+      if (ok !== 0 || g.tries === 0) note("pressed", { why: ok === 1 ? "yes" : ok === 2 ? "consent" : ok === 0 ? "no" : "noscript", count: g.tries });
+      if (ok === 1) {
+        setTimeout(() => lift("pressed"), 1500);
+        return;
+      }
+      if (done.current || g.tries >= 8) return;
+      g.tries += 1;
+      const gen = g.gen;
+      setTimeout(() => {
+        if (!done.current && pressed.current.gen === gen) web.current?.signin(g.last);
+      }, 700);
+    },
+    [note, lift],
   );
 
   /* 🆕 T660/T661 — «غيّر الملف» (تسجيلا أحمد ٣٠ نوفمبر: قرأ الملفَّ نفسَه مباشرة، ثمّ `/profiles` أعاده إلى الرئيسيّة بلا سؤال): الداخلُ
@@ -103,10 +160,11 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
       g.answered = true;
       if (g.dog) clearTimeout(g.dog);
       g.seen = true;
+      if (how > 0) lift("picker");
       note("picker", { why: how > 0 ? `h${how}` : how === 0 ? "nogate" : "dog", go: word(path) });
       if (how <= 0 && g.last) accept.current(g.last.r, g.last.seen);
     },
-    [note],
+    [note, lift],
   );
 
   const onPageState = useCallback(
@@ -119,11 +177,14 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
         gate.current.answered = true;
         if (gate.current.dog) clearTimeout(gate.current.dog);
       }
+      /* صفحةُ الدخول (على الموقع أو عند حساب Disney) أو «مَن يشاهد؟» ⇐ يُرفع الغطاء */
+      if (seen?.k === 2) lift("picker");
+      else if (/(^|\/)(identity|login)(\/|$)/i.test(path) || (s === "signed-out" && !path.startsWith("/"))) lift("login");
       /* المسارُ بلا لغته: يتّسع القياسُ (١٦ خانة) لاسم الصفحة كاملاً */
       note(s, { why: seenWord(seen), go: word(path.replace(/^\/[a-z]{2}-[a-z]{2}\//i, "/")) });
       if (seen && seen.b === 1 && seen.pg === 0) pressSignIn(path);
     },
-    [note, pressSignIn],
+    [note, pressSignIn, lift],
   );
 
   const onReady = useCallback(
@@ -138,6 +199,11 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
         }
         g.last = { r, seen };
         g.asked = true;
+        /* الغطاءُ يعود إن كان قد رُفع (خارجٌ دخل ثمّ وصل الرئيسيّة): فتحُ «مَن يشاهد؟» لا يُرى (المراجعة) */
+        if (!veilOn.current) {
+          veilOn.current = true;
+          setVeil(true);
+        }
         note("picker");
         web.current?.profiles();
         g.dog = setTimeout(() => profDone(-1), 12_000);
@@ -175,7 +241,7 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
         <Pressable onPress={onClose} hitSlop={8} accessibilityLabel={t.closeLabel} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
           <Icon name="close" size={18} color={tokens.muted} />
         </Pressable>
-        <Text size={13} muted style={{ flex: 1, lineHeight: 18 }}>{cover ? "" : social ? t.disneySocialBlocked : t.disneyLoginHint}</Text>
+        <Text size={13} muted style={{ flex: 1, lineHeight: 18 }}>{cover || veil ? "" : social ? t.disneySocialBlocked : t.disneyLoginHint}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <DisWeb
@@ -188,12 +254,12 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
             setSocial(true);
             note("social");
           }}
-          onPressed={(ok) => note("pressed", { why: ok === 1 ? "yes" : ok === 0 ? "no" : "noscript" })}
+          onPressed={onPressed}
           onForeign={(host) => note("foreign", { src: word(host) })}
           onBlocked={(scheme, to) => note("blocked", { why: word(scheme), go: to })}
           onProf={profDone}
         />
-        {cover ? <LinkingCover d={d} platform="disney" reading /> : null}
+        {cover ? <LinkingCover d={d} platform="disney" reading /> : veil ? <LinkingCover d={d} platform="disney" reading={false} /> : null}
       </View>
     </View>
   );

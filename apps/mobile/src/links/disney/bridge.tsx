@@ -167,6 +167,17 @@ export function disneyBootScript(): string {
          فلا يُضغط شيءٌ فوق ما يكتبه العضو */
       if (path && location.pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "id") !== path) return 0;
       if (HOST_RE.test(location.host) === false || /identity|login|password|signin|auth/i.test(location.pathname)) return 0;
+      /* 🆕 T665 — نافذةُ «إعدادات الخصوصية» تحجب زرَّ الدخول (تسجيلُ أحمد ٣٠ نوفمبر: \`pressed why=no\` فبقي على الترحيب): «رفض الكل» عنه
+         (أحمد «١ب») — لا يُمنح Disney تتبّعٌ اختياريّ، وكوكياتُ الدخول ضروريّةٌ لا يشملها السؤال. ثمّ يُعاد الضغطُ بعد لحظة (٢) */
+      try {
+        var rj = document.querySelector("#onetrust-reject-all-handler, .ot-pc-refuse-all-handler");
+        if (!rj || rj.offsetParent === null) {
+          var bs = document.querySelectorAll("[role=dialog] button, [aria-modal=true] button, #onetrust-consent-sdk button");
+          rj = null;
+          for (var q = 0; q < bs.length && !rj; q++) { var bt = (bs[q].textContent || "").trim(); if (/^(رفض الكل|reject all)$/i.test(bt) && bs[q].offsetParent !== null) rj = bs[q]; }
+        }
+        if (rj) { rj.click(); return 2; }
+      } catch (e) {}
       if (document.querySelector("[aria-modal=true],[role=dialog]")) return 0;
       var ae = document.activeElement;
       if (ae && /^(INPUT|TEXTAREA|IFRAME|SELECT)$/.test(ae.tagName)) return 0;
@@ -275,7 +286,7 @@ type Props = {
   onReady?: (r: DisReady, path: string, seen: DisSeen | null) => void;
   onPageState?: (s: DisPageState, path: string, seen: DisSeen | null) => void;
   onSocialBlocked?: () => void;
-  /** نتيجةُ ضغطِ زرّ الدخول: ١ ضُغط · ٠ لم يُضغط (حراسة أو لا زرّ) · −١ السكربتُ لم يُحقن */
+  /** نتيجةُ ضغطِ زرّ الدخول: ١ ضُغط · ٠ لم يُضغط (حراسة أو لا زرّ) · ٢ رُفضت كوكياتُ الخصوصيّة ويُعاد · −١ السكربتُ لم يُحقن */
   onPressed?: (ok: number) => void;
   /** انتقالٌ إلى موقعٍ غير Disney (مسموح) — اسمُه للقياس */
   onForeign?: (host: string) => void;
