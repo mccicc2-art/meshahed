@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { afterInteractions } from "../afterInteractions";
 import { Image } from "expo-image";
@@ -29,6 +29,7 @@ import type { CardAnchor, CardItem } from "../library/PosterCard";
 import { Chip } from "../library/Chip";
 import { ListsRails, listsQuery } from "./ListsRails";
 import { TrailersRail, trailersQuery, thumbOf } from "./TrailersRail";
+import { flag } from "../flags";
 import { warmTrendingOnce } from "../search/useSearch";
 import { FilterSheet } from "./FilterSheet";
 import { HeaderEdges } from "../HeaderEnd";
@@ -80,6 +81,8 @@ import { openProfile, profileHandleOf } from "../member/open";
 type Tab = "shows" | "movies" | "anime" | "lists";
 const HEADER_H = 64;
 const PAGE_PAD = 16;
+/** 🆕 T666 — ما فوق سطح التريلر داخل العمود: هامشُ الأعلى (١٢) وترويسةُ «ترايلرات لك» (~٣٤) */
+const TRAILER_HEAD = 46;
 /** تلميحاتُ «اكتشف» بترتيب ظهورها — واحدةٌ في الزيارة (`useHintTurn`) */
 const DISCOVER_HINTS = ["library-hold", "swipe-tabs"] as const;
 const GAP = 12;
@@ -892,6 +895,13 @@ const DiscoverPane = memo(function DiscoverPane({
     lists ? [["discover:lists"]] : [["discover:rail", tab], ["discover:personal", tab], ["discover:trailers", tab]],
     topPad,
   );
+  /* 🆕 T666 — **هل سطحُ التريلر على الشاشة؟** صفُّ التريلرات أوّلُ العمود وسطحُه 16:9 بعرض البطاقة؛ إزاحةٌ تتجاوز نصفَ
+     ارتفاعه (ومعه ترويسةُ الصفّ) تُخرج أكثرَ من نصفه. الحالةُ تتبدّل عند عبور العتبة وحدَه — لا رسمةَ لكلِّ حدث تمرير. */
+  const { width: screenW } = useWindowDimensions();
+  const trailerEdge = TRAILER_HEAD + Math.round((Math.min(screenW - PAGE_PAD * 2, 760) * 9) / 32);
+  const [trailerInView, setTrailerInView] = useState(() => (memory.y[tab] ?? 0) < trailerEdge);
+  const trailerSeen = useRef(trailerInView);
+  const [trOn] = useState(() => flag("tr"));
   return (
     <RailPane.Provider value={tab}>
     <ScrollView
@@ -907,7 +917,16 @@ const DiscoverPane = memo(function DiscoverPane({
       contentContainerStyle={{ paddingTop: topPad + 12, paddingBottom: bottomPad, gap: 24 }}
       showsVerticalScrollIndicator={false}
       contentOffset={{ x: 0, y: memory.y[tab] ?? 0 }}
-      onScroll={(e) => { memory.y[tab] = e.nativeEvent.contentOffset.y; onScroll(e); }}
+      onScroll={(e) => {
+        const y = e.nativeEvent.contentOffset.y;
+        memory.y[tab] = y;
+        const seen = y < trailerEdge;
+        if (trOn && seen !== trailerSeen.current) {
+          trailerSeen.current = seen;
+          setTrailerInView(seen);
+        }
+        onScroll(e);
+      }}
       scrollEventThrottle={16}
       /* 🆕 D-1334 — إطاراتُ تمرير العمود تُعدّ (`scroll.jank`، قياسٌ لا يغيّر سلوكاً) */
       {...scrollJank("discover", "v", tab)}
@@ -962,7 +981,7 @@ const DiscoverPane = memo(function DiscoverPane({
         />
       ) : null}
       {/* D-958 — صفُّ التريلرات أوّلاً كما في الصفحة (قبل `PersonalRails`)؛ ويصمت بفلترٍ نشط كما في الصفحة */}
-      {!lists && !filtering && !off.has("trailers") ? <TrailersRail tab={tab} active={active} onOpenWeb={onLeave} onOpenTitle={openTitle} onError={onError} /> : null}
+      {!lists && !filtering && !off.has("trailers") ? <TrailersRail tab={tab} active={active} onOpenWeb={onLeave} onOpenTitle={openTitle} onError={onError} inView={trailerInView} /> : null}
       {/* D-1283 → D-1284 — الترتيب: مقترحٌ لك · (السينما) · من فنّانيك · الأكثر شهرة · صفوفي · ثمّ الباقي
           (تصحيحُ أحمد، ٥ أكتوبر: «من فنانيك يكون بعد اخترناه لك .. وبعد السينما فالافلام والانمي») */}
       {!lists && foryou.length > 0 && !off.has("foryou") ? (

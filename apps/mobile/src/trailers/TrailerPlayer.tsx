@@ -107,6 +107,19 @@ const WAKE_HOLE = 96;
 const TICK_MS = 250;
 /** D-1041 — مهلةُ البدء التلقائيّ بعد تبديل المقطع في المكان: أقصرُ كثيراً من حارس التعثّر (١٠ث) فيسبقه */
 const AUTO_GRACE_MS = 3000;
+/** 🆕 T666 — في الوضع النظيف: مشغّلٌ جاهزٌ طُلب منه التشغيلُ ولم يتحرّك (لا `buffering` ولا `playing`) بعد هذا = رفض */
+const START_GRACE_MS = 4000;
+/** 🆕 T666 — وقفةٌ تأتي خلال هذا بعد فكّ الكتم الآليّ = المنصّةُ ترفض الصوتَ بلا لمسة ⇒ يُكمل مكتوماً */
+const UNMUTE_WATCH_MS = 1500;
+/**
+ * 🆕 T666 — **قصُّ واجهة يوتيوب** (وصفةُ صفحة التريلرات D-763 منقولةً): مستندُ المكتبة يرسم الإطارَ 16:9 بعرضه؛ هنا يملأ
+ * الإطارُ ارتفاعَ الـWebView كلَّه (ثلاثةُ أضعاف الصندوق)، فيقع الفيديو — بعرض الصندوق — في الثلث الأوسط بالضبط، وشريطُ
+ * العنوان والقناة وشريطُ الأسفل والشعار (المرسومةُ على حافتَي الإطار) خارج القصّ. لا يُقصّ من الفيديو بكسل.
+ */
+const CROP_CSS =
+  "(function(){var s=document.createElement('style');s.textContent='html,body{height:100%;margin:0;background:#000;overflow:hidden}.container{height:100%!important;padding-bottom:0!important}#player,.video{position:absolute;top:0;left:0;width:100%;height:100%}';document.head.appendChild(s)})();";
+/** D-1057 — جسرُ أوامر المكتبة إلى `window` على أندرويد (انظر `webViewProps` أدناه) */
+const MESSAGE_BRIDGE = "document.addEventListener('message',function(e){window.dispatchEvent(new MessageEvent('message',{data:e.data}))});";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -125,6 +138,9 @@ export function TrailerPlayer({
   onWake,
   overlay = false,
   onAutoRefused,
+  clean = false,
+  onStartRefused,
+  onStarted,
 }: {
   /** بدائلُ المقطع مرتّبةً (D-743) — الأوّلُ هو المعروض، وما بعده يُجرَّب عند الرفض */
   videoKeys: readonly string[];
@@ -169,6 +185,19 @@ export function TrailerPlayer({
    * الصفُّ فيعيد البطاقةَ خاملةً بـ▶ (ما يعمل اليوم) — **لا سلسلةَ بدائل ولا بابَ ويب لرفضٍ ليس خطأً.**
    */
   onAutoRefused?: () => void;
+  /**
+   * 🆕 T666 — **الوضعُ النظيف: لا واجهةَ ليوتيوب ولا لمسةَ تصل إطارَه** (أحمد ٣٠ نوفمبر بلقطةٍ معلَّمة من «اكتشف»: اسمُ المقطع
+   * والقناة والعلاماتُ البيضاء «تختفي دائماً … نفس إذا فتحته من داخل»). صفحةُ التريلرات تفعلها بشيئين (D-763 · D-779):
+   * إطارٌ مقصوصٌ ثلاثةَ أضعاف الصندوق، و`pointer-events: none` عليه — فتُنقلان هنا: الـWebView ثلاثةُ أضعاف الارتفاع
+   * ممركزٌ تحت قصِّ الحامل، وكلُّ لمسةٍ تقع على سطحنا (لا ثقبَ خمولٍ D-982)، والتشغيلُ بأمرنا وحدَه.
+   * ⚠️ **التشغيلُ بالأمر بلا لمسةٍ في المستند لم يُثبَت على أندرويد** (D-1023 حكم عليه قبل أن يُصلَح جسرُ الأوامر D-1057) —
+   * فإن لم يتحرّك المشغّلُ الجاهزُ خلال `START_GRACE_MS` نودي `onStartRefused` والمستدعي يقرّر (الصفُّ يعود إلى الثقب
+   * لبقيّة التشغيلة). مطفأً = السلوكُ السابقُ بحرفه.
+   */
+  clean?: boolean;
+  onStartRefused?: () => void;
+  /** 🆕 T666 — وصل `playing`: المستدعي يعرف أنّ طلبَه الأخير نجح (فلا يُنسب إليه رفضٌ لاحق) */
+  onStarted?: () => void;
 }) {
   const { t, tokens } = useApp();
   const ref = useRef<YoutubeIframeRef | null>(null);
@@ -193,6 +222,19 @@ export function TrailerPlayer({
   const [barW, setBarW] = useState(0);
   /* D-984 — «ميت»: خاملٌ رفضه يوتيوب؛ يُعرَّف هنا مع أخواته لأنّ تبديلَ المقطع (D-1041) يصفّره */
   const [dead, setDead] = useState(false);
+  /* 🆕 T666 — `ready` واجهةُ يوتيوب جاهزة · `moving` قَبِل طلبَ التشغيل (`buffering`) ولمّا يصل `playing` · `kick` نبضةُ إعادة
+     الأمر (المكتبةُ لا ترسل `playVideo` إلّا حين يتبدّل `play`) · `primedAt` لحظةُ فكّ الكتم الآليّ */
+  const [ready, setReady] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [kick, setKick] = useState(false);
+  const primedAt = useRef(0);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   const tap = useRef<{ at: number; right: boolean } | null>(null);
 
   const key = videoKeys[idx] ?? videoKeys[0] ?? "";
@@ -258,6 +300,10 @@ export function TrailerPlayer({
   idleRef.current = idle;
   const refusedRef = useRef(onAutoRefused);
   refusedRef.current = onAutoRefused;
+  const cleanRef = useRef(clean);
+  cleanRef.current = clean;
+  const startRefusedRef = useRef(onStartRefused);
+  startRefusedRef.current = onStartRefused;
   useEffect(() => {
     if (firstClip.current) {
       firstClip.current = false;
@@ -269,12 +315,24 @@ export function TrailerPlayer({
     setPlaying(false);
     setDead(false);
     setControls(true);
-    if (idleRef.current) return;
+    setMoving(false);
+    /* 🆕 T666 — في الوضع النظيف حارسٌ واحدٌ للبدء (أدناه) يشمل تبديلَ المقطع؛ مهلةُ D-1041 للوضع السابق وحدَه */
+    if (idleRef.current || cleanRef.current) return;
     const id = setTimeout(() => {
       if (!playingRef.current && !idleRef.current) refusedRef.current?.();
     }, AUTO_GRACE_MS);
     return () => clearTimeout(id);
   }, [clip]);
+
+  /* 🆕 T666 — **حارسُ البدء في الوضع النظيف**: مشغّلٌ جاهزٌ مطلوبٌ منه التشغيل ولم يتحرّك (لا `buffering` ولا `playing`) خلال
+     `START_GRACE_MS` رفض الأمرَ نفسَه — لا شبكةٌ بطيئة (تلك تُعطي `buffering` ويتولّاها حارسُ التعثّر أدناه). يشمل البدءَ الآليَّ
+     عند الفتح، والضغطةَ على سطحنا، وتبديلَ المقطع. */
+  const unmoved = clean && !idle && wantPlay && live && foreground && ready && !playing && !moving && !kick;
+  useEffect(() => {
+    if (!unmoved) return;
+    const id = setTimeout(() => startRefusedRef.current?.(), START_GRACE_MS);
+    return () => clearTimeout(id);
+  }, [unmoved, clip]);
 
   /* 🔴 D-968 — **حارسُ التعثّر**: مشغّلٌ طُلب منه التشغيلُ ولم يصل `playing` خلال عشر
      ثوانٍ يُعامل كرفض (`fail`): البديلُ التالي ثمّ البابُ الويبيّ — **فلا دوّارةَ أبديّة**
@@ -345,6 +403,7 @@ export function TrailerPlayer({
     /* D-967: رمزُ الرفض يُكتب في السجلّ — الجهازُ وحدَه يراه (logcat/A0)، والحاويةُ لا تصل يوتيوب */
     if (error) console.warn(`[trailer] youtube rejected ${videoKeys[idx] ?? "?"}: ${error}`);
     setPlaying(false);
+    setMoving(false);
     setAt(0);
     if (idx + 1 < videoKeys.length) setIdx(idx + 1);
     else if (idle) setDead(true);
@@ -356,6 +415,8 @@ export function TrailerPlayer({
   failRef.current = () => fail("stalled");
 
   if (!key) return null;
+  /* 🆕 T666 — `kick` يقلب الأمرَ لحظةً فتعيد المكتبةُ إرسالَ `playVideo` (لا تملك أمرَ تشغيلٍ على مرجعها) */
+  const playProp = !idle && wantPlay && live && foreground && !kick;
   const pct = dur > 0 ? Math.max(0, Math.min(1, at / dur)) : 0;
 
   return (
@@ -368,14 +429,17 @@ export function TrailerPlayer({
          بينما زرُّ الصوت في الرُكن فوق شريط عنوان يوتيوب حيث النقرةُ لا تقلب شيئاً — لذا «يعمل». هذا هو
          سببُ D-1042 الحقيقيُّ (لا حجمُ الهدف). الغلافُ `View` أصليٌّ يعترض اللمسةَ في `onInterceptTouchEvent`
          قبل الإطار مهما كان ترتيبُ الرسم؛ وثقبُ الخمول (D-982) باقٍ: `auto` ما دام خاملاً. */
-      <View pointerEvents={idle ? "auto" : "none"} style={{ width, height }}>
+      /* 🆕 T666 — في الوضع النظيف: الغلافُ ثلاثةُ أضعاف الارتفاع ممركزٌ (القصُّ على الحامل `overflow: hidden`)، ولا لمسةَ
+         تصله في أيِّ حال — خاملاً أو عاملاً. */
+      <View pointerEvents={clean ? "none" : idle ? "auto" : "none"} style={clean ? { position: "absolute", left: 0, top: -height, width, height: height * 3 } : { width, height }}>
       <Player
         ref={ref}
-        height={height}
+        height={clean ? height * 3 : height}
         width={width}
         videoId={key}
-        play={!idle && wantPlay && live && foreground}
-        mute={muted || !primed}
+        play={playProp}
+        /* 🆕 T666 — والخاملُ النظيفُ مكتومٌ دائماً: أمرُ تشغيلٍ سبق المغادرةَ قد يكتمل بعدها، فلا يُسمع (مراجعةُ T666) */
+        mute={muted || !primed || (clean && idle)}
         volume={100}
         useLocalHTML
         baseUrlOverride={DOC_ORIGIN}
@@ -397,15 +461,14 @@ export function TrailerPlayer({
              ⚖️ **هذا يعيد قراءة D-968 وD-982 وD-1042 وD-1055**: `playVideo()` البرمجيُّ لم يُتجاهل من يوتيوب —
              لم يصل أصلاً؛ والكتمُ البِكرُ (D-759) لم يُطبَّق يوماً. الجسرُ: مستمعٌ على `document` يعيد الحدثَ
              على `window` بالبيانات نفسِها. الصفحةُ محلّيّةٌ (`useLocalHTML`) فالحقنُ بعد التحميل يكفي ويبقى. */
-          injectedJavaScript:
-            "document.addEventListener('message',function(e){window.dispatchEvent(new MessageEvent('message',{data:e.data}))});true;",
+          injectedJavaScript: `${MESSAGE_BRIDGE}${clean ? CROP_CSS : ""}true;`,
           /* الأدواتُ أدواتُنا، فلا لمسةَ تصل الإطار: التمريرُ والضغطُ للسطح فوقه.
              🔴 D-982 — **إلّا في الخمول**: أوّلُ لمسةٍ تمرّ إلى الإطار نفسِه (انظر الثقبَ في
              السطح أدناه) فيتلقّى يوتيوب لمسةً حقيقيّةً ويشغّل بنفسه — `playVideo()`
              البرمجيّ بلا لمسةٍ في مستنده يبقى «جاهزاً» عند 0:00 مهما تنكّرنا (D-968 لم تكفِ؛
              بلاغُ أحمد بتسجيل على 1.8.6: المدّةُ ظهرت والدوّارُ بقي ثمّ بابُ الويب — وهناك عمل من
              أوّل ثانية لأنّ ضغطتَه وصلت المستند). */
-          pointerEvents: idle ? "auto" : "none",
+          pointerEvents: clean ? "none" : idle ? "auto" : "none",
           androidLayerType: "hardware",
           setSupportMultipleWindows: false,
           /* رابطٌ خارجَ التضمين (شعارُ يوتيوب أو «شاهد على يوتيوب») يخرج للمتصفّح لا يبتلع الشاشة */
@@ -428,27 +491,46 @@ export function TrailerPlayer({
           },
         }}
         onReady={() => {
+          setReady(true);
           ref.current?.getDuration().then((d) => d > 0 && setDur(d)).catch(() => {});
         }}
         onError={fail}
         onChangeState={(s: PlayerState) => {
           /* D-982 — يوتيوب بدأ من لمسةٍ وصلته وهو خامل: البطاقةُ استيقظت */
-          if (idle && (s === "playing" || s === "buffering")) {
+          /* 🆕 T666 — **إلّا في الوضع النظيف**: لا لمسةَ تصل الإطارَ هناك، فحدثٌ كهذا صدى أمرٍ سبق المغادرة لا فعلُ عضو —
+             كان يوقظ البطاقةَ فيعود الصوتُ بعد الخروج من «اكتشف» (مراجعةُ T666). أمرُ الإيقاف أُرسل مع الخمول ويغلبه. */
+          if (idle && !clean && (s === "playing" || s === "buffering")) {
             onWake?.();
           }
+          if (s === "buffering") setMoving(true);
           if (s === "playing") {
             setPlaying(true);
+            setMoving(false);
             /* أوّلُ `playing` يفكّ الكتمَ من نفسه — لا ضغطةَ على الصوت (D-771) */
+            if (!primed) primedAt.current = Date.now();
             setPrimed(true);
+            if (!idle) onStarted?.();
             return;
           }
           if (s === "paused") {
             setPlaying(false);
+            setMoving(false);
+            /* 🆕 T666 — **الصوتُ رُفض بلا لمسة**: وقفةٌ لم نطلبها (أمرُنا ما زال «شغِّل») تأتي فورَ فكّ الكتم الآليّ ⇒ المنصّةُ
+               أوقفت مقطعاً فُكّ كتمُه بلا إيماءة. يُكمل مكتوماً وزرُّ الصوت ظاهرٌ في رُكنه (D-964) — لا يموت التشغيلُ لأجل الصوت. */
+            if (clean && playProp && !muted && primedAt.current > 0 && Date.now() - primedAt.current < UNMUTE_WATCH_MS) {
+              primedAt.current = 0;
+              onMuted(true);
+              setKick(true);
+              setTimeout(() => {
+                if (mounted.current) setKick(false);
+              }, 80);
+            }
             return;
           }
           if (s === "ended") {
             /* النهايةُ تعيده إلى البداية بسِترِه — لا تكرارَ ذاتيّاً ولا مستطيلٌ أسود */
             setPlaying(false);
+            setMoving(false);
             onWantPlay(false);
             setAt(0);
             ref.current?.seekTo(0, true);
@@ -493,7 +575,7 @@ export function TrailerPlayer({
                 {/* 🔴 D-1393 — **الآيفون بلا ثقب** (بلاغُ أحمد، ١٣ أكتوبر: «لمسُ النصّ ما يشغّل، لازم يمين ويسار»؛ والقياسُ
                     المؤقّتُ D-1392 أكّده: أربعةُ تشغيلاتٍ كلُّها من الأطراف، وصفرٌ من الثقب). يوتيوب في iOS يستلم اللمسةَ ولا يبدأ،
                     والتشغيلُ بأمرنا ينجح هناك كلَّ مرّة — فالوسطُ زرُّنا كالأطراف. أندرويد يبقى بثقبه (D-982) كما هو. */}
-                {dead || Platform.OS === "ios" ? <Pressable style={{ position: "absolute", left: l, top: tp, width: hole, height: hole }} onPress={wake} accessibilityLabel={a11y} /> : null}
+                {dead || clean || Platform.OS === "ios" ? <Pressable style={{ position: "absolute", left: l, top: tp, width: hole, height: hole }} onPress={wake} accessibilityLabel={a11y} /> : null}
               </>
             );
           })()}

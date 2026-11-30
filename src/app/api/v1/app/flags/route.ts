@@ -43,9 +43,14 @@ const K4_MODELS: readonly string[] = ["SM-S928B"];
 const VD_ALL = true;
 const VD_MODELS: readonly string[] = ["SM-S928B"];
 
+/* 🆕 T666 — `tr`: تريلرُ «اكتشف» في التطبيق بلا واجهة يوتيوب (الإطارُ مقصوصٌ ولا لمسةَ تصله — وصفةُ صفحة التريلرات D-763/D-779)
+   ويبدأ وحدَه بالصوت عند فتح «اكتشف» (أحمد ٣٠ نوفمبر: «أ نفذ … واحفظ الوضع الحالي ممكن نرجع له إذا النتيجة ما عجبتني»).
+   **الرجوعُ إلى ما كان**: `false` هنا ثمّ رقعةُ ويب `[deploy]` — يعود السلوكُ السابقُ بحرفه عند الفتح التالي للتطبيق، بلا تحديثٍ له. */
+const TR_ALL = true;
+
 export async function GET(req: Request) {
   const m = new URL(req.url).searchParams.get("m") ?? "";
   const k4 = K4_ALL || K4_MODELS.includes(m);
   const vd = VD_ALL || VD_MODELS.includes(m);
-  return handle(async () => ok({ ...FLAGS, k4, vd }, []), { cacheControl: "public, max-age=60, s-maxage=60", open: true });
+  return handle(async () => ok({ ...FLAGS, k4, vd, tr: TR_ALL }, []), { cacheControl: "public, max-age=60, s-maxage=60", open: true });
 }
