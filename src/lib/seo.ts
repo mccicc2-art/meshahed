@@ -19,6 +19,7 @@
 
 import { SITE_URL, siteUrl } from "@/lib/site";
 import type { Locale } from "@/core/i18n";
+import { ANDROID_TEST, STORE_URL } from "@/core/storeLinks";
 
 /* ───────────────────────── الأسماء البديلة ─────────────────────────
    من يكتب «Loopz TV» أو «لوبز» يقصدنا. الأسماء البديلة تدخل البيانات
@@ -86,6 +87,16 @@ export function seoKeywords(locale: Locale): string[] {
    ودعم RTL — لأنها حقيقة، ولأنها السطر الوحيد في جدول المقارنة الذي
    نتفوّق فيه على المنافسين الأربعة جميعاً. الفرق بين هويةٍ تُضيّق وميزةٍ
    تُميّز. */
+/* D-02 (أحمد ٣٠ نوفمبر «نصحّحها») — جوابُ «هل أحتاج تطبيقاً» كان يَعِد بتطبيقين «في الطريق» وآيفون منشورٌ وأندرويد في تجربته، وجوابُ «هل هو مجّاني»
+   يقول «بلا اشتراك» وصفحةُ المميزات تبيع Plus بسعره — فالموقعُ كان يناقض نفسَه، وزواحفُ الإجابة تقرأ هذه الصفحة (T632).
+   وأندرويد ما زال في التجربة المغلقة (`ANDROID_TEST.closed`): الجوابُ يقولها كما هي، ويصير «على Google Play» يومَ تُفتح. */
+const APPS_AR = `تطبيق Loopz على App Store لآيفون، و${
+  ANDROID_TEST.closed ? "تطبيق أندرويد على Google Play لمن انضمّ إلى مجموعة التجربة" : "على Google Play لأندرويد"
+}. وLoopz يعمل أيضاً في المتصفّح على الجوال والحاسوب بالحساب نفسه.`;
+const APPS_EN = `Loopz is on the App Store for iPhone, and ${
+  ANDROID_TEST.closed ? "the Android app is on Google Play for members of the testing group" : "on Google Play for Android"
+}. It also runs in the browser on phone and desktop with the same account.`;
+
 export interface Faq {
   q: string;
   a: string;
@@ -102,11 +113,11 @@ const FAQ_AR: Faq[] = [
   },
   {
     q: "هل Loopz مجاني؟",
-    a: "نعم، كل شيء فيه مجاني اليوم بلا اشتراك ولا إعلانات. إن أُضيف اشتراكٌ مستقبلاً فستجد في صفحة المميزات ما يبقى مجاناً وما يتطلّبه.",
+    a: "المتابعة والقوائم والمجتمع والبحث العادي والترجمة مجّانيةٌ للجميع دائماً، وLoopz بلا إعلاناتٍ لأحد. وLoopz Plus (59.99 ريالاً سنويّاً أو 9.99 شهريّاً) يضيف ربط حتى خمسة تطبيقات تُسجَّل منها مشاهدتك وحدها، والبحثَ بوصف القصة بلا حدّ، وشارة PLUS — وصفحة المميزات تَسِم كلَّ ما يخصّه.",
   },
   {
-    q: "كيف أنقل سجلّي من Letterboxd أو Simkl أو Bingers أو TV Time؟",
-    a: "صدّر بياناتك من التطبيق القديم وارفع الملف في إعدادات Loopz — تُستورد مشاهداتك دفعةً واحدة فلا تبدأ من الصفر. والملف يُقرأ في متصفّحك، بلا ربط حساباتٍ ولا أذوناتٍ تُمنح.",
+    q: "كيف أنقل سجلّي من Letterboxd أو IMDb أو MyAnimeList أو Simkl أو TV Time؟",
+    a: "ارفع ملف التصدير في «استيراد مكتبتك» من إعدادات Loopz — تُستورد مشاهداتك دفعةً واحدة فلا تبدأ من الصفر. يقرأ Loopz ملفات IMDb وLetterboxd وMyAnimeList وSimkl وBingers، وملفَّ TV Time لمن حفظه قبل إغلاقه في يوليو ٢٠٢٦. والملف يُقرأ في جهازك، ولا تُرسل منه إلا أسماء الأعمال لمطابقتها. ومن يستعمل Trakt يربط حسابه فيُنقل سجلّه منه.",
   },
   {
     q: "هل يتتبّع الأنمي؟",
@@ -118,7 +129,7 @@ const FAQ_AR: Faq[] = [
   },
   {
     q: "هل أحتاج تنزيل تطبيق؟",
-    a: "لا حاجة للانتظار: Loopz يعمل الآن في المتصفّح على الجوال والحاسوب، ويمكنك تثبيته على شاشتك الرئيسية فيفتح كتطبيقٍ ويعمل جزئياً بلا إنترنت. وتطبيقا App Store وأندرويد في الطريق.",
+    a: APPS_AR,
   },
   {
     q: "من أين تأتي بيانات الأعمال والتقييمات؟",
@@ -137,11 +148,11 @@ const FAQ_EN: Faq[] = [
   },
   {
     q: "Is Loopz free?",
-    a: "Yes. Everything is free today, with no subscription and no ads. If a paid tier ever arrives, the features page will say plainly what stays free.",
+    a: "Tracking, lists, community, regular search and translation are free for everyone, always, and Loopz shows no ads to anyone. Loopz Plus (SAR 59.99 a year or 9.99 a month) adds linking up to five apps so your watching is tracked for you, unlimited search by describing the story, and a PLUS badge — the features page marks everything it covers.",
   },
   {
-    q: "How do I import my history from Letterboxd, Simkl, Bingers or TV Time?",
-    a: "Export your data from the old app and upload the file in Loopz settings — your watch history comes across in one go, so you never restart from zero. The file is read inside your browser: no account linking, no permissions granted.",
+    q: "How do I import my history from Letterboxd, IMDb, MyAnimeList, Simkl or TV Time?",
+    a: "Upload your export file under “Import your library” in Loopz settings — your watch history comes across in one go, so you never restart from zero. Loopz reads files from IMDb, Letterboxd, MyAnimeList, Simkl and Bingers, and a TV Time file if you saved one before it shut down in July 2026. The file is read on your device; only title names are sent, to match them. Trakt users link their account and their history comes across from there.",
   },
   {
     q: "Does it track anime?",
@@ -153,7 +164,7 @@ const FAQ_EN: Faq[] = [
   },
   {
     q: "Do I need to install an app?",
-    a: "No waiting required: Loopz runs today in the browser on phone and desktop, and installs to your home screen — it then opens like an app and keeps working partly offline. Native App Store and Android apps are on the way.",
+    a: APPS_EN,
   },
   {
     q: "Where do the catalogue and ratings come from?",
@@ -188,6 +199,8 @@ export function siteGraph(locale: Locale, dict: { brand: string; metaDescription
         name: dict.brand,
         alternateName: BRAND_ALT_NAMES,
         url: SITE_URL,
+        /* D-02 + D-04 — صفحتا المتجرين تعرّفان المحرّكَ بأنّ التطبيقين والموقعَ علامةٌ واحدة */
+        sameAs: [STORE_URL.ios, STORE_URL.android],
         logo: {
           "@type": "ImageObject",
           url: siteUrl("/icon-512.png"),
@@ -214,6 +227,8 @@ export function siteGraph(locale: Locale, dict: { brand: string; metaDescription
         applicationCategory: "EntertainmentApplication",
         applicationSubCategory: locale === "ar" ? "تتبّع المشاهدة" : "Watch tracking",
         operatingSystem: "Web, Android, iOS",
+        /* D-02 — رابطُ التثبيت: App Store، وGoogle Play يومَ يُفتح أندرويد للعموم */
+        installUrl: ANDROID_TEST.closed ? STORE_URL.ios : [STORE_URL.ios, STORE_URL.android],
         browserRequirements: "Requires JavaScript",
         inLanguage: ["ar", "en"],
         description: dict.metaDescription,
@@ -235,7 +250,7 @@ export function siteGraph(locale: Locale, dict: { brand: string; metaDescription
                 "قوائم عامة وخاصة",
                 "تقييمات ومراجعات",
                 "أصدقاء ورسائل ومجتمعات",
-                "استيراد من Letterboxd وSimkl وBingers وTV Time",
+                "استيراد من IMDb وLetterboxd وMyAnimeList وSimkl وTV Time",
               ]
             : [
                 "Episode and season tracking",
@@ -245,7 +260,7 @@ export function siteGraph(locale: Locale, dict: { brand: string; metaDescription
                 "Public and private lists",
                 "Ratings and reviews",
                 "Friends, messages and communities",
-                "Import from Letterboxd, Simkl, Bingers and TV Time",
+                "Import from IMDb, Letterboxd, MyAnimeList, Simkl and TV Time",
               ],
       },
     ],

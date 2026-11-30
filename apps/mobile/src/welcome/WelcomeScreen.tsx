@@ -107,8 +107,11 @@ export function WelcomeScreen() {
   /* 🩺 قياسٌ: كم بقيت الشاشةُ ومن أيِّ خطوةٍ أُنزلت — «أُنزلت في الخطوة ١ بعد ثانية» عطلٌ، «في ٥ بعد دقيقة» إتمام
      (`count` = الخطوة: مفاتيحُ القياس قائمةٌ مغلقةٌ في الخادم) */
   const stepRef = useRef(ME);
+  /* ST-01 — بدايةُ الشاشة يقرؤها `go` أيضاً: زمنُ بلوغ كلِّ خطوةٍ منذ رُفعت */
+  const shownAt = useRef(Date.now());
   useEffect(() => {
     const t0 = Date.now();
+    shownAt.current = t0;
     mark("welcome.show", 0);
     return () => mark("welcome.hide", Date.now() - t0, { count: stepRef.current });
   }, []);
@@ -261,7 +264,10 @@ export function WelcomeScreen() {
     };
   }, [step, peopleLoaded, picked]);
 
-  const go = useCallback((next: number) => {
+  /* 🆕 ST-01 (أحمد ٣٠ نوفمبر) — قمعُ الترحيب: «أُنزلت في الخطوة ٣» تقول أين خرج، ولا تقول هل رجع أو تخطّى — فكلُّ انتقالٍ يُعلَّم
+     بخطوته وطريقِه. بلا أداةٍ خارجيّة: طريقُ علامات الأداء نفسُه (مثل push.prompt/push.answer في T399) */
+  const go = useCallback((next: number, how: "next" | "back" | "skip" = next > stepRef.current ? "next" : "back") => {
+    mark("welcome.step", Date.now() - shownAt.current, { count: next, src: how });
     setError(null);
     setStep(next);
     /* كلُّ خطوةٍ تبدأ من عنوانها — من نزل في شبكة الأعمال كان يهبط في منتصف الخطوة التالية */
@@ -275,7 +281,7 @@ export function WelcomeScreen() {
       setUpTo({});
     }
     if (step === TASTE) setGenres([]);
-    go(step + 1);
+    go(step + 1, "skip");
   }, [step, go]);
 
   /**
@@ -322,7 +328,8 @@ export function WelcomeScreen() {
       };
       const t0 = Date.now();
       const r = (await api<WelcomeFinishPayload>("/api/v1/welcome/finish", { method: "POST", body })).data;
-      mark("welcome.finish", Date.now() - t0, { result: r.done ? "ok" : "none" });
+      /* ST-01 — ومعها ما حمله الختم: كم شخصاً تابع (`count`، أوّلُ متابعةٍ له) وكم عملاً اختار (`items`) */
+      mark("welcome.finish", Date.now() - t0, { result: r.done ? "ok" : "none", count: toFollow.size, items: chosen.length });
       if (r.done) {
         haptic.success();
         /* 🆕 المهمة ٣٧٠ — بعد الختم لا تُقبل نسبةٌ أصلاً (المتابعاتُ كُتبت): كودٌ لم يُجب عنه يُمسح لا يبقى أسبوعاً */

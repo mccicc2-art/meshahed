@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { SHAHID_API } from "@/core/shahid";
 import { DESKTOP_UA } from "../netflix/bridge";
+import { fromHost } from "../fromHost";
 
 /**
  * ====== 🆕 جسرُ شاهد — متصفّحُ التطبيق على موقع شاهد نفسِه (المهمّة ٥٦٧، الفحص S0 في ٢٦ نوفمبر) ======
@@ -299,7 +300,7 @@ export const ShahidWeb = forwardRef<ShahidWebRef, Props>(function ShahidWeb({ ur
       let m: { t?: string; id?: number; status?: number; body?: string; state?: ShahidPageState; path?: string; profileId?: string; name?: string; d?: ShahidSeen; list?: ShahidProfile[]; src?: string };
       /* A-84 (المدقّق ٢٧ نوفمبر) — المتصفّحُ يفتح الآن صفحاتٍ ليست من شاهد (المهمّة ٥٦٨)، فلا يُقبل ردٌّ إلّا من صفحةٍ على نطاقات شاهد:
          ما يصل من غيرها لا يُجيب طلباً ولا يغيّر حالة الربط */
-      if (!SHAHID_HOSTS.test(e.nativeEvent.url ?? "")) return;
+      if (!fromHost(e, SHAHID_HOSTS)) return;
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {

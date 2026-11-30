@@ -100,6 +100,8 @@ const NAMES = new Set([
   /* 🩺 D-1347 — الترحيبُ الأصليّ رُفع / أُنزل (ms مرفوعاً، `count` = الخطوة) */
   "welcome.show",
   "welcome.hide",
+  /* 🆕 ST-01 — قمعُ الترحيب: خطوةٌ بُلغت (`count` = رقمُها، `src` next · back · skip، ms منذ رُفعت الشاشة) */
+  "welcome.step",
   /* 🩺 D-1348 — زمنُ الختم وزمنُ جلب الرئيسيّة بعده (`result`) */
   "welcome.finish",
   "welcome.home",

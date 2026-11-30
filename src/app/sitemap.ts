@@ -21,6 +21,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pages: { path: string; priority: number; freq: "daily" | "weekly" | "monthly" }[] = [
     { path: "/", priority: 1, freq: "daily" },
     { path: "/features", priority: 0.8, freq: "weekly" },
+    /* D-10 — فُتحت للزائر، فتُعلَن كأختها `/features` */
+    { path: "/plus", priority: 0.6, freq: "weekly" },
     { path: "/privacy", priority: 0.2, freq: "monthly" },
     { path: "/terms", priority: 0.2, freq: "monthly" },
     { path: "/account/delete", priority: 0.2, freq: "monthly" },

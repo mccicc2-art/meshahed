@@ -99,6 +99,9 @@ export async function generateMetadata({
         }
       : {}),
     title: t.reviewPageMeta(who, work),
+    /* D-09 (أحمد ٣٠ نوفمبر «نخفيها الآن») — المراجعةُ مفتوحةٌ للزائر من رابطٍ وصله، لا لمحرّك البحث: صفحةٌ باسم كاتبها لا تُفهرَس
+       (D-R328-b «محرّكات البحث خارج صفحات الناس») حتى يُحسم فتحُ صفحات الأعمال (D-01) */
+    robots: { index: false, follow: false },
     /* 🆕 D-315 — **الوصفُ لا يكشف ما حجبه كاتبُه**: بطاقةُ مشاركةٍ تعرض
        الحرقَ في المعاينة تكسر الحاجبَ قبل أن يُفتح */
     description: r.has_spoiler ? undefined : (r.review ?? "").slice(0, 160) || undefined,

@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { ATV_ORIGIN } from "@/core/appletv";
 import { DESKTOP_UA } from "../netflix/bridge";
+import { fromHost } from "../fromHost";
 
 /**
  * ====== 🆕 جسرُ Apple TV — متصفّحُ التطبيق على موقع Apple TV نفسِه (المهمّة ٦٥٢، الفحص S0 في ٣٠ نوفمبر) ======
@@ -395,6 +396,8 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
       let m: { t?: string; id?: number; doc?: string; why?: string; status?: number; body?: string; state?: AtvPageState; path?: string; profileId?: string; name?: string; d?: AtvSeen | null };
+      /* A-89 + A-92 (المدقّق ٣٠ نوفمبر) — المتصفّحُ يسمح بصفحاتٍ ليست من Apple: ما يصل منها لا يُجيب طلباً ولا يغيّر حالةَ الربط */
+      if (!fromHost(e, ATV_HOSTS)) return;
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {

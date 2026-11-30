@@ -42,7 +42,8 @@ const ar = {
   /* D-1349 — سطرُ الهبوط (`tagline`) حُذف مع الجملة الوصفيّة تحت العنوان (النقاطُ الثلاث مكانَها). `metaDescription`
      لم يُمسّ: هو ما يقرؤه محرّكُ البحث ومعاينةُ الرابط، وهما يحتاجان «أفلام ومسلسلات وأنمي». */
   taglineEn: "Track. Watch. Remember.",
-  metaTitle: "Loopz — تتبّع أفلامك ومسلسلاتك",
+  /* D-04 (أحمد ٣٠ نوفمبر «نوحّد الاسم فقط») — «Loopz TV» اسمُ المتجرين والنطاق؛ عنوانُ الصفحة يحمله فيلتقي البحثُ بالاسم */
+  metaTitle: "Loopz TV — تتبّع أفلامك ومسلسلاتك",
   metaDescription:
     "منصة ذكية لتتبع الأفلام والمسلسلات والأنمي — كل ما تشاهده، في مكان واحد.",
   tmdbAttribution:
@@ -4119,7 +4120,7 @@ const en: Dict = {
   dir: "ltr",
   brand: "Loopz",
   taglineEn: "Track. Watch. Remember.",
-  metaTitle: "Loopz \u2014 track your shows & movies",
+  metaTitle: "Loopz TV \u2014 track your shows & movies",
   metaDescription:
     "A smart home for the shows, movies and anime you watch \u2014 all in one place.",
   tmdbAttribution:

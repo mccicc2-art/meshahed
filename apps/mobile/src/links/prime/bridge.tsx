@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { PRIME_ORIGIN } from "@/core/prime";
 import { DESKTOP_UA } from "../netflix/bridge";
+import { fromHost } from "../fromHost";
 
 /**
  * ====== 🆕 جسرُ برايم فيديو — متصفّحُ التطبيق على موقع برايم نفسِه (المهمّة ٦٠٤، الفحص S0 في ٢٨ نوفمبر) ======
@@ -245,6 +246,8 @@ export const PrimeWeb = forwardRef<PrimeWebRef, Props>(function PrimeWeb({ url, 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
       let m: { t?: string; id?: number; status?: number; body?: string; state?: PrimePageState; path?: string; profileId?: string; name?: string; d?: PrimeSeen | null };
+      /* A-89 + A-92 (المدقّق ٣٠ نوفمبر) — المتصفّحُ يسمح بصفحاتٍ ليست من Prime: ما يصل منها لا يُجيب طلباً ولا يغيّر حالةَ الربط */
+      if (!fromHost(e, PRIME_HOSTS)) return;
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {
