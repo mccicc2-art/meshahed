@@ -52,7 +52,12 @@ export function canLinkNetflix(d: DeviceLinksState, platform: PlatformKind = "ne
  * 🆕 T657 — منصّاتٌ لا تُعرض للربط الجديد (أحمد «٢ب» ٣٠ نوفمبر): Apple TV تحفظ الدخولَ في نافذته وحدها، فالمزامنةُ المخفيّة لا ترى
  * الحساب، وسجلُّ المشاهدة لا يُقرأ بطلبٍ عاديّ — تُخفى حتى توجد طريقةٌ أفضل. المربوطةُ قبلها تبقى في المدار وتُفكّ من صفحتها.
  */
-export const PLATFORMS_HIDDEN: readonly PlatformKind[] = ["appletv"];
+export const PLATFORMS_HIDDEN: readonly PlatformKind[] = [
+  "appletv",
+  /* 🆕 T658 — Disney+ (أحمد ٣٠ نوفمبر: «اخفيها … بعدين نرجع نكمل»): نافذةُ الدخول تبقى سوداء على هاتفه — الصفحةُ لا تصل
+     disneyplus.com أصلاً (`disney.login signed-out p0b0k0 go=-`: نطاقٌ فارغ بعد ثانية) بعد منع رابط التطبيق في R375 */
+  "disney",
+];
 
 /** 🆕 المهمّة ٥٥٧ — اسمُ المنصّة كما يُكتب في كلِّ مكان: اسمُ منتجٍ لا يُترجم — 🆕 المهمّة ٥٦٧: إلّا «شاهد»، اسمٌ عربيٌّ بلغة القارئ */
 export function platformName(p: PlatformKind, t: { shahidName: string }): string {
