@@ -67,6 +67,8 @@ const jank = scrollJank("discover", "h");
  */
 const PAGE_PAD = 16;
 const GAP = 12;
+/** 🆕 T667 — أقصى ما يُخرَج من بطاقاتٍ مرفوضةٍ في الجلسة (انظر `drop`) */
+const MAX_GONE = 3;
 
 export const thumbOf = (c: TrailerCard) => c.backdrop ?? `https://i.ytimg.com/vi/${c.video_key}/hqdefault.jpg`;
 
@@ -83,7 +85,6 @@ export function TrailersRail({
   onOpenWeb,
   onOpenTitle,
   onError,
-  inView = true,
 }: {
   tab: CuratedTab;
   /** هل لوحُ هذا الصفّ هو النشط؟ (D-975) */
@@ -91,8 +92,6 @@ export function TrailersRail({
   onOpenWeb: (path: string) => void;
   onOpenTitle: (c: { kind: "tv" | "movie"; id: number }) => void;
   onError: (e: unknown) => void;
-  /** 🆕 T666 — هل أكثرُ من نصف سطح التريلر على الشاشة؟ (عمودُ «اكتشف» يحسبها من إزاحته) — البدءُ الآليُّ والتشغيلُ معلّقان بها */
-  inView?: boolean;
 }) {
   const { t, tokens } = useApp();
   const { width: screenW } = useWindowDimensions();
@@ -163,36 +162,34 @@ export function TrailersRail({
   const [wantPlay, setWantPlay] = useState(true);
   const [muted, setMuted] = useState(false);
   /**
-   * 🆕 T666 — **الوضعُ النظيف والبدءُ الآليّ** (أحمد ٣٠ نوفمبر: «أ نفذ» — بلا واجهة يوتيوب «نفس إذا فتحته من داخل»، ويبدأ
-   * بالصوت «من أوّل ما الشخص يفتح الديسكفر»). خلف المفتاح `tr` (`flags.ts`): مطفأً يبقى كلُّ ما في هذا الملفّ كما كان بحرفه.
-   * - `clean`: المشغّلُ مقصوصٌ ولا لمسةَ تصل إطارَه (`TrailerPlayer clean`)، فالتشغيلُ بأمرنا.
-   * - **البدءُ الآليّ** مرّةً لكلِّ دخولٍ إلى اللوح: حين يكون اللوحُ نشطاً والشاشةُ في الواجهة (لا مركَّبةً مخفيّةً — D-1229)
-   *   وسطحُ التريلر ظاهراً أكثرَ من نصفه (شرطُ يوتيوب للتشغيل الآليّ، وصوتٌ من مشغّلٍ لا يُرى عطل). من أوقفه بيده لا يُعاد عليه
-   *   حتّى يغادر (D-964).
-   * - **الرفضُ درجتان** (`onStartRefused`): مشغّلٌ لم يبدأ قطّ بأمرنا — آليّاً أو بضغطةٍ على سطحنا، والدليلُ واحد: لا لمسةَ في
-   *   مستنده — ⇒ `holeOnly`: تعود الصفوفُ كلُّها إلى ثقب اللمس لبقيّة التشغيلة (ما يعمل اليوم). ورفضٌ بعد أن اشتغل (تبديلُ
-   *   بطاقة، أو وقفةٌ من النظام) ⇒ تعود البطاقةُ خاملةً بـ▶ على سطحنا فقط. `startBy` يُمحى عند أوّل `playing` (`onStarted`).
-   * - **بابُ الويب فعلُ عضوٍ لا فعلُ مشغّل** (D-984): مقطعٌ رُفض أو تعثّر في بدءٍ لم يطلبه العضوُ بضغطة ⇒ خمولٌ بـ▶ لا باب.
+   * 🆕 T666/T667 — **الوضعُ النظيف** (أحمد ٣٠ نوفمبر بلقطةٍ معلَّمة: اسمُ المقطع والقناة والعلاماتُ البيضاء «تختفي دائماً … نفس إذا
+   * فتحته من داخل»). خلف المفتاح `tr` (`flags.ts`): مطفأً يبقى السلوكُ السابقُ بحرفه.
+   * - `clean`: المشغّلُ مقصوصٌ ولا لمسةَ تصل إطارَه (`TrailerPlayer clean`)، فالتشغيلُ بأمرنا بعد ضغطة العضو على ▶.
+   * - ⚖️ **T667 — لا بدءَ آليّاً** (أحمد بعد تجربة R382: «ماهو لازم يشتغل، أهمّ شي تختفي البيانات»): البدءُ عند الفتح جرّب
+   *   أوّلَ بطاقةٍ مقطعُها مرفوضٌ من يوتيوب، فقُرئ الرفضُ «الجوّالُ يمنع الأمر» وعاد الصفُّ إلى الثقب وفُتحت الصفحة. فالتشغيلُ
+   *   بضغطةٍ وحدَها، كما قبل T666.
+   * - **رفضُ الأمر** (`onStartRefused`): مشغّلٌ جاهزٌ لم يتحرّك بعد ضغطةٍ حقيقيّة ⇒ `holeOnly`: تعود الصفوفُ كلُّها إلى ثقب اللمس
+   *   لبقيّة التشغيلة — ضغطةُ العضو يجب أن تشغّل ولو ظهرت واجهةُ يوتيوب. ورفضٌ بعد تبديل بطاقة ⇒ خمولٌ بـ▶ فقط.
+   *   `startBy` يُمحى عند أوّل `playing` (`onStarted`) فلا يُنسب رفضٌ لاحقٌ إلى ضغطةٍ نجحت.
    */
   const [tr] = useState(() => flag("tr"));
   const legacy = useSyncExternalStore(holeStore.subscribe, holeStore.get, holeStore.get);
   const clean = tr && !legacy;
-  const [focused, setFocused] = useState(false);
-  const startBy = useRef<"auto" | "tap" | "swap" | null>(null);
-  const autoDone = useRef(false);
-  /* ضغطةُ العضو تشغّل ولو أخطأ حسابُ الظهور (إزاحةٌ مستعادةٌ لم تُطبَّق): ما ضُغط مرئيٌّ — حتّى يتبدّل الحساب */
-  const [tapped, setTapped] = useState(false);
-  useEffect(() => {
-    setTapped(false);
-  }, [inView]);
+  const startBy = useRef<"tap" | "swap" | null>(null);
+  /**
+   * 🆕 T667 — **بطاقةٌ رفض يوتيوب كلَّ مقاطعها تخرج من الصفّ بصمت** (تسجيلُ أحمد على R382: NOS4A2 أوّلُ الصفّ، ومقطعُه «غير متاح»
+   * حتّى في صفحة التريلرات نفسِها). كان الرفضُ يفتح صفحةَ التريلرات بملء الشاشة (D-743) — بابٌ يقول له «غير متاح» لا أكثر،
+   * ويخطفه من «اكتشف». الآن تختفي البطاقةُ فتحلّ التاليةُ مكانها؛ ومن ضغط ▶ يتابع إليها. أمّا التعثّرُ (شبكةٌ لم تُحمّل خلال
+   * مهلتها) فليس رفضاً: البطاقةُ تبقى وتعود خاملةً بـ▶. ولا بابَ ويب من المشغّل في الحالين — البابُ فعلُ عضو (الاسمُ و«الكلّ»).
+   */
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const open = useCallback(() => {
     startBy.current = "tap";
-    setTapped(true);
     setLive(true);
     setWantPlay(true);
   }, []);
   const onStartRefused = useCallback(() => {
-    if (startBy.current === "tap" || startBy.current === "auto") holeStore.set();
+    if (startBy.current === "tap") holeStore.set();
     setLive(false);
   }, []);
   const onStarted = useCallback(() => {
@@ -236,15 +233,13 @@ export function TrailersRail({
   }, [at]);
   /* مغادرةُ الشاشة توقف الصوت — والعودةُ تبدأ من الصورة لا من منتصف مقطع */
   useFocusEffect(
-    useCallback(() => {
-      if (tr) setFocused(true);
-      return () => {
-        if (tr) setFocused(false);
+    useCallback(
+      () => () => {
         setLive(false);
         setWantPlay(true);
-        autoDone.current = false;
-      };
-    }, [tr]),
+      },
+      [],
+    ),
   );
 
   /* 🔴 D-975 — **مشغّلٌ واحدٌ في التطبيق كلِّه لا واحدٌ لكلِّ لوح** (بلاغُ أحمد
@@ -254,9 +249,7 @@ export function TrailersRail({
      يخنق الثانيةَ حتّى تصل الأولى. **التحميةُ للّوح النشط وحدَه**، ومغادرةُ اللوح
      (سحبٌ أو ضغطةُ تبويب) توقف ما كان يعمل فيه كما توقفه مغادرةُ الشاشة. */
   useEffect(() => {
-    if (active) return;
-    setLive(false);
-    autoDone.current = false;
+    if (!active) setLive(false);
   }, [active]);
   /* 🆕 1.12.7 — **المشغّلُ المُحمّى يُركَّب بعد أوّل رسمٍ لـ«اكتشف» لا معه** (`discover.open` p95 ~٥ث على آيفون): المشغّلُ
      WebView ليوتيوب — بناؤه على iOS يأخذ خيطَ الواجهة، وتحميلُ صفحة يوتيوب ينافس طلباتِ الصفوف على الشبكة في اللحظة نفسِها.
@@ -269,24 +262,31 @@ export function TrailersRail({
     const task = afterInteractions(() => setArmed(true));
     return () => task.cancel();
   }, [armed, active, hasData]);
-  const items = q.data?.items ?? [];
+  const all = q.data?.items;
+  const items = useMemo(() => (all ?? []).filter((c) => !gone.has(`${c.kind}-${c.id}`)), [all, gone]);
   count.current = items.length;
-  /* 🆕 T666 — البدءُ الآليّ (شروطُه في تعليق `clean` أعلاه) */
-  const hasItems = items.length > 0;
+  /* 🆕 T667 — خروجُ بطاقةٍ قد يترك المؤشّرَ بعد آخر الصفّ: المشغّلُ و▶ يتبعان المقصوصَ لا الخام */
+  const atC = Math.min(at, Math.max(0, items.length - 1));
+  /* والمؤشّرُ نفسُه يُقصّ بعدها، وإلّا بقي مرجعُ السحب (`base`) على الخام فانفصل المشغّلُ عن البطاقة الظاهرة (مراجعةُ T667) */
   useEffect(() => {
-    if (!clean || !active || !armed || !focused || !inView || !hasItems || autoDone.current) return;
-    autoDone.current = true;
-    startBy.current = "auto";
-    setLive(true);
-    setWantPlay(true);
-  }, [clean, active, armed, focused, inView, hasItems]);
-  const cur = items[Math.min(at, Math.max(0, items.length - 1))] ?? null;
+    if (items.length > 0 && at > items.length - 1) setAt(items.length - 1);
+  }, [at, items.length]);
+  const cur = items[atC] ?? null;
+  /* 🆕 T667 — **ثلاثٌ في الجلسة حدٌّ أعلى**: رفضٌ يعمّ كلَّ مقطع (عطلٌ عند يوتيوب لا في البطاقات) لا يُفرغ الصفَّ — بعدها تبقى
+     البطاقةُ في مكانها خاملةً بـ▶ */
+  const drop = (c: TrailerCard) => {
+    if (gone.size >= MAX_GONE) {
+      setLive(false);
+      return;
+    }
+    setGone((prev) => new Set(prev).add(`${c.kind}-${c.id}`));
+  };
   const curKeys = useMemo(() => (cur ? (cur.video_keys?.length ? cur.video_keys : [cur.video_key]) : []), [cur]);
   /* ⚖️ D-1023 — **نُقض التشغيلُ التلقائيُّ (D-1010)** (بلاغُ أحمد بتسجيل على 1.9.4: «الفيديو ما
      يشتغل» — البطاقةُ الأولى تفتح حيّةً بدوّارٍ عند 0:00 عشرَ ثوانٍ ثمّ تموت): يوتيوب يرفض
      البدءَ برمجيّاً ولو مكتوماً داخل هذا الـWebView، فالتحفّظُ المسجَّل مع D-1010 تحقّق. البطاقةُ
      تعود خاملةً بصورتها و▶ (ما نجح في 1.9.1)، واللمسةُ الحقيقيّةُ وحدَها تشغّل.
-     ⚖️ T666 — يُعاد اختبارُه خلف المفتاح `tr`: هذا الحكمُ سبق إصلاحَ جسر الأوامر (D-1057)، فالأمرُ يومَها لم يكن يصل أصلاً. */
+     ⚖️ T666 جرّبه ثانيةً خلف `tr` وT667 نقضه مرّةً أخرى بكلمة أحمد (انظر تعليق `clean` أعلاه). */
   /* فشلُ الجلب صمتٌ لا هيكلٌ أبديّ (درسُ ١٤ سبتمبر: 500 في المسار أبقى الهيكلَ معروضاً) */
   if (q.isError) return null;
   const header = (
@@ -347,7 +347,7 @@ export function TrailersRail({
               {/* ▶ الخاملة — رسمٌ لا زرّ: المشغّلُ الواحد فوق البطاقة الظاهرة هو من يستقبل اللمسة (ثقبُ D-982، أو سطحُنا كلُّه في الوضع النظيف T666)؛
                   والبطاقاتُ الأخرى تُسحب إلى الوسط فتصير هي الظاهرة */}
               {/* بطاقةُ المشغّل ترسم ▶ في سِتره — دائرتان شبهُ شفّافتين فوق بعضهما تُقرآن أغمق */}
-              <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, aspectRatio: 16 / 9, alignItems: "center", justifyContent: "center", opacity: i === at && active && armed ? 0 : 1 }}>
+              <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, aspectRatio: 16 / 9, alignItems: "center", justifyContent: "center", opacity: i === atC && active && armed ? 0 : 1 }}>
                 <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" }}>
                   <Icon name="play" size={24} color="#fff" />
                 </View>
@@ -379,7 +379,7 @@ export function TrailersRail({
              والابنُ المطلقُ لا يُكسب أباه حجماً في Yoga ⇒ ارتفاعُ الحامل صفرٌ و`overflow: hidden` يقصّ المشغّلَ
              كلَّه (السِّتر و▶ وثقبَ اللمس). قبل D-1041 كان الحاملُ سطحَ البطاقة نفسَه بـ`aspectRatio` فلم يظهر
              العيب. الارتفاعُ هنا بحساب المشغّل نفسِه (`width · 9/16`) لا `aspectRatio` كي يتطابقا بايتاً. */
-          <View style={{ position: "absolute", top: 0, start: PAGE_PAD + at * (cardW + GAP), width: cardW, height: Math.round((cardW * 9) / 16), borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, overflow: "hidden" }}>
+          <View style={{ position: "absolute", top: 0, start: PAGE_PAD + atC * (cardW + GAP), width: cardW, height: Math.round((cardW * 9) / 16), borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, overflow: "hidden" }}>
             <TrailerPlayer
               /* الوضعان مستندان مختلفان (القصُّ يُحقن عند التحميل) — التبديلُ بينهما مشغّلٌ جديد */
               key={clean ? "clean" : "hole"}
@@ -388,7 +388,6 @@ export function TrailersRail({
               poster={thumbOf(cur)}
               overlay
               clean={clean}
-              active={!clean || inView || tapped}
               onStartRefused={onStartRefused}
               onStarted={onStarted}
               label={cur.title}
@@ -401,11 +400,16 @@ export function TrailersRail({
               onAutoRefused={() => {
                 setLive(false);
               }}
-              onExhausted={() => {
-                setLive(false);
-                /* 🆕 T666 — بدءٌ لم يطلبه العضوُ بضغطة (آليٌّ أو تبديلُ بطاقة) لا يفتح باباً من نفسه (D-984) */
-                if (clean && startBy.current !== "tap") return;
-                onOpenWeb(cur.href);
+              onDead={() => drop(cur)}
+              onExhausted={(why) => {
+                /* 🆕 T667 — لا بابَ ويب من المشغّل (تعليق `gone` أعلاه). التعثّرُ يعيدها خاملة؛ الرفضُ يُخرجها والتاليةُ تحلّ مكانها،
+                   ومن كان يشاهد يتابع إليها — بدءٌ لم يضغطه بعينها، فرفضُه لا يُنسب إلى ضغطته (`swap`). */
+                if (why === "stalled") {
+                  setLive(false);
+                  return;
+                }
+                if (startBy.current === "tap") startBy.current = "swap";
+                drop(cur);
               }}
             />
           </View>

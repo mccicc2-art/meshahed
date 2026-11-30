@@ -141,6 +141,7 @@ export function TrailerPlayer({
   clean = false,
   onStartRefused,
   onStarted,
+  onDead,
 }: {
   /** بدائلُ المقطع مرتّبةً (D-743) — الأوّلُ هو المعروض، وما بعده يُجرَّب عند الرفض */
   videoKeys: readonly string[];
@@ -164,8 +165,9 @@ export function TrailerPlayer({
   onWantPlay: (next: boolean) => void;
   muted: boolean;
   onMuted: (next: boolean) => void;
-  /** كلُّ المفاتيح رُفضت — يُفتح المشغّلُ الويبيُّ في الغلاف كما قبل D-959 */
-  onExhausted: () => void;
+  /** كلُّ المفاتيح رُفضت — يُفتح المشغّلُ الويبيُّ في الغلاف كما قبل D-959.
+      🆕 T667 — ومعه السببُ: `stalled` شبكةٌ لم تُحمّل خلال مهلتها (المقطعُ قد يكون سليماً)، و`rejected` رفضٌ من يوتيوب */
+  onExhausted: (why?: "rejected" | "stalled") => void;
   /**
    * 🔥 D-971 — **مشغّلٌ مُحمًّى بلا تشغيل** (بلاغُ أحمد بتسجيل: «الفيديو أبغاه يشتغل
    * أسرع — من الخارج نفسه»): الصفُّ يركّب البطاقةَ الظاهرةَ مسبقاً مكتومةً متوقّفة
@@ -198,6 +200,8 @@ export function TrailerPlayer({
   onStartRefused?: () => void;
   /** 🆕 T666 — وصل `playing`: المستدعي يعرف أنّ طلبَه الأخير نجح (فلا يُنسب إليه رفضٌ لاحق) */
   onStarted?: () => void;
+  /** 🆕 T667 — الخاملُ المُحمّى رفض يوتيوب كلَّ مفاتيحه (صار «ميتاً» — D-984): المستدعي يُخرجه قبل أن يضغطه أحد */
+  onDead?: () => void;
 }) {
   const { t, tokens } = useApp();
   const ref = useRef<YoutubeIframeRef | null>(null);
@@ -332,7 +336,9 @@ export function TrailerPlayer({
     if (!unmoved) return;
     const id = setTimeout(() => startRefusedRef.current?.(), START_GRACE_MS);
     return () => clearTimeout(id);
-  }, [unmoved, clip]);
+    /* 🆕 T667 — `idx` في المفاتيح: رفضُ يوتيوب ينقل إلى البديل فيبدأ العدُّ من جديد — كان العدّادُ يعبر الرفضَ فيُقرأ «الجوّالُ
+       يمنع الأمر» (تسجيلُ أحمد على R382: مقطعٌ غير متاح أعاد الصفَّ إلى الثقب) */
+  }, [unmoved, clip, idx]);
 
   /* 🔴 D-968 — **حارسُ التعثّر**: مشغّلٌ طُلب منه التشغيلُ ولم يصل `playing` خلال عشر
      ثوانٍ يُعامل كرفض (`fail`): البديلُ التالي ثمّ البابُ الويبيّ — **فلا دوّارةَ أبديّة**
@@ -405,10 +411,28 @@ export function TrailerPlayer({
     setPlaying(false);
     setMoving(false);
     setAt(0);
-    if (idx + 1 < videoKeys.length) setIdx(idx + 1);
-    else if (idle) setDead(true);
-    else onExhausted();
-  }, [idx, idle, onExhausted, videoKeys]);
+    if (idx + 1 < videoKeys.length) {
+      setIdx(idx + 1);
+      return;
+    }
+    /* 🆕 T667 — **الرفضُ القاطع وحدَه يُخرج البطاقة** (مراجعةُ T667): مقطعٌ غيرُ موجود أو ممنوعُ التضمين (100 · 101 · 150)، أو رمزٌ
+       لا تعرفه المكتبة (يوتيوب أضاف 153). أمّا «معاملٌ خاطئ» (2) و«خطأُ المشغّل» (5) والتعثّرُ فعوارضُ قد تزول — فلا تُفقد بطاقةٌ لأجلها */
+    const hard = error !== "stalled" && error !== "invalid_parameter" && error !== "HTML5_error";
+    if (idle) {
+      /* الصفُّ يُخرج الخاملَ المرفوضَ بنفسه، والمشغّلُ يبقى ومستندُه (لا `dead` يهدمه فيولد إطارٌ جديدٌ بجاهزيّةٍ قديمة — مراجعةُ T667) */
+      if (!onDead) setDead(true);
+      else if (hard) onDead();
+      else softOut.current = true;
+    } else onExhausted(hard ? "rejected" : "stalled");
+  }, [idx, idle, onDead, onExhausted, videoKeys]);
+  /* 🆕 T667 — عارضٌ أنهى السلسلةَ خاملاً: الضغطةُ التالية تبدأ من المفتاح الأوّل. لا إعادةَ هنا فوراً — مفتاحٌ يعطي العارضَ نفسَه
+     في كلِّ مرّة (معاملٌ خاطئ) كان سيدور بين المفاتيح بلا نهاية (مراجعةُ T667) */
+  const softOut = useRef(false);
+  useEffect(() => {
+    if (idle || !softOut.current) return;
+    softOut.current = false;
+    setIdx(0);
+  }, [idle]);
   useEffect(() => {
     setDead(false);
   }, [videoKeys]);
@@ -563,7 +587,7 @@ export function TrailerPlayer({
             const a11y = `${t.trailerPlay} — ${label}`;
             /* الميتُ يفتح البابَ بلمسةٍ — لا من نفسه (D-984) */
             const wake = () => {
-              if (dead) onExhausted();
+              if (dead) onExhausted("rejected");
               else onWake?.();
             };
             return (
