@@ -218,10 +218,13 @@ const SHAHID_GREEN_DAY = "#00996F";
 /** 🆕 المهمّة ٦٠٤ — أزرقُ برايم فيديو (‎#00A8E1)، وأغمقُ على أبيض `daylight` كي يُقرأ (أحمد «١أ»: «prime video» نصّاً بلونهم) */
 const PRIME_BLUE = "#00A8E1";
 const PRIME_BLUE_DAY = "#0079A6";
+/** 🆕 المهمّة ٦٥٤ — أزرقُ «+» في Disney+، وأغمقُ على أبيض `daylight` كي يُقرأ */
+const DISNEY_BLUE = "#1F80E0";
+const DISNEY_BLUE_DAY = "#0B5DB8";
 
 export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }: { platform?: PlatformKind; size?: number; state?: "idle" | "on" | "waiting" | "paused" }) {
   const { tokens, themeId } = useApp();
-  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" ? 0.2 : 0.17)));
+  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" || platform === "disney" ? 0.2 : 0.17)));
   return (
     <View
       style={{
@@ -236,7 +239,15 @@ export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }
         opacity: state === "paused" ? 0.55 : 1,
       }}
     >
-      {platform === "appletv" ? (
+      {platform === "disney" ? (
+        /* 🆕 المهمّة ٦٥٤ — «Disney» بلون النصّ و«+» بأزرقهم (أغمقُ على النهاريّ) — كتابةٌ لا شعار (لا شعارَ بلا إذن)، كـ«OSN+» */
+        <Text size={fs} weight="800" style={{ writingDirection: "ltr" }} numberOfLines={1}>
+          Disney
+          <Text size={fs} weight="800" color={themeId === "daylight" ? DISNEY_BLUE_DAY : DISNEY_BLUE}>
+            +
+          </Text>
+        </Text>
+      ) : platform === "appletv" ? (
         /* 🆕 المهمّة ٦٥٢ — «Apple» وتحتها «TV» بلون النصّ (Apple بلا لونٍ غيرِ الأسود والأبيض) — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
         <View style={{ alignItems: "center" }}>
           <Text size={Math.max(6, Math.round(fs * 0.86))} weight="800" style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.95) }} numberOfLines={1}>

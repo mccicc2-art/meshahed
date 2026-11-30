@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { atvShape, atvShowsToRead, atvState, atvTime, buildAtvRecords, parseAtvPage, type AtvRead } from "./appletv.ts";
+import { atvActiveShows, atvShape, atvShowsToRead, atvState, atvTime, buildAtvRecords, parseAtvPage, type AtvRead } from "./appletv.ts";
 
 /* أشكالُ حلقات المسلسل كما قيست في S0 (٣٠ نوفمبر): رقما الموسم والحلقة والمدّة والتاريخ، و`isWatched` في الخريطة الشخصيّة.
    شكلُ سجلّ التشغيل لم يُقَس — فالحالاتُ هنا ما قد يرد، والقياسُ على الجهاز يقول أيُّها */
@@ -134,4 +134,13 @@ test("shows to read and the shape mark", () => {
   assert.equal(atvShape(r.history), "m2e0w1p2d2");
   /* حلقةٌ بلا معرّف مسلسلها تأخذ معرّفَ ما طُلب */
   assert.equal(parseAtvPage({ contents: [{ id: "z", type: "Episode", title: "x" }] }, { showId: DM })[0].showId, DM);
+});
+
+test("a show read for the first time on a later sync and not being watched now: snapshot only", () => {
+  const r = read();
+  const quiet = new Set([DM]);
+  const b = buildAtvRecords({ ...r, history: [], upNext: [] }, { after: 1795000000000, known: new Set(), quiet, now: NOW });
+  assert.equal(b.records.filter((x) => x.kind === "ep-name").length, 0);
+  assert.ok(b.watched.includes("e1"));
+  assert.deepEqual([...atvActiveShows([r.upNext])], [DM]);
 });

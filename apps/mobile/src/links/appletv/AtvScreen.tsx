@@ -68,12 +68,31 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
     mark("nfx.sync", Math.max(0, Date.now() - started.current), { kind: "appletv.login", result, ...extra });
   }, []);
 
+  /* 🆕 صفحةُ الدخول مباشرةً (أحمد ٣٠ نوفمبر بتسجيلٍ: «المفترض يفتح مباشرة صفحة تسجيل الدخول … كل ما تنزل ربط جديد تغلط نفس الغلط»):
+     ظهر زرُّ الدخول في صفحة المنصّة ولا حساب ⇐ يضغطه لوبز بعد لحظة. مرّةً لكلِّ صفحة (لا يُضغط ثانيةً فوق نافذة الدخول وهي مفتوحة)،
+     وثلاثاً على الأكثر — قاعدةٌ لكلِّ منصّةٍ تُربط بمتصفّح التطبيق (كبرايم، R337) */
+  const pressed = useRef<{ n: number; paths: Set<string> }>({ n: 0, paths: new Set() });
+  const pressSignIn = useCallback(
+    (path: string) => {
+      const g = pressed.current;
+      if (done.current || g.n >= 3 || g.paths.has(path)) return;
+      g.n += 1;
+      g.paths.add(path);
+      note("signin", { count: g.n });
+      setTimeout(() => {
+        if (!done.current) web.current?.signin(path);
+      }, 1200);
+    },
+    [note],
+  );
+
   const onPageState = useCallback(
     (s: AtvPageState, path: string, seen: AtvSeen | null) => {
       if (done.current) return;
       note(s, { why: seenWord(seen), go: word(path) });
+      if (seen && seen.b === 1 && seen.u === 0) pressSignIn(path);
     },
-    [note],
+    [note, pressSignIn],
   );
 
   const onReady = useCallback(
@@ -111,6 +130,7 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
           onReady={onReady}
           onPageState={onPageState}
           onSocialBlocked={() => note("social")}
+          onPressed={(ok) => note("pressed", { why: ok === 1 ? "yes" : ok === 0 ? "no" : "noscript" })}
           onForeign={(host) => note("foreign", { src: word(host) })}
         />
         {cover ? <LinkingCover d={d} platform="appletv" reading /> : null}

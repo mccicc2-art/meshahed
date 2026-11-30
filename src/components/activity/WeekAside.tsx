@@ -100,5 +100,7 @@ export function sourceName(s: WatchSource | null, t: ReturnType<typeof getDict>,
   if (s === "prime") return "Prime Video";
   /* 🆕 المهمّة ٦٥٢ */
   if (s === "appletv") return "Apple TV";
+  /* 🆕 المهمّة ٦٥٤ */
+  if (s === "disney") return "Disney+";
   return s === "widget" ? t.srcWidget : s === "import" ? t.srcImport : t.srcAuto;
 }

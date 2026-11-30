@@ -23,6 +23,7 @@ import { OsnScreen } from "../../src/links/osn/OsnScreen";
 import { ShahidScreen } from "../../src/links/shahid/ShahidScreen";
 import { PrimeScreen } from "../../src/links/prime/PrimeScreen";
 import { AtvScreen } from "../../src/links/appletv/AtvScreen";
+import { DisneyScreen } from "../../src/links/disney/DisneyScreen";
 import { useLinks } from "../../src/links/api";
 
 /**
@@ -72,6 +73,8 @@ const SCREENS = {
   prime: PrimeScreen,
   /* 🆕 هجرة ٢٨٤ — صفحةُ Apple TV: صفحةُ المنصّة نفسُها */
   appletv: AtvScreen,
+  /* 🆕 هجرة ٢٨٥ — صفحةُ Disney+: صفحةُ المنصّة نفسُها */
+  disney: DisneyScreen,
   /* «سيرفرات البيت» (هجرة ٢٣٥) — رابطٌ قديمٌ قد يفتحها: قبل الهجرة شاشتُها، وبعدها المدار */
   "home-servers": HomeServersEntry,
 } as const;

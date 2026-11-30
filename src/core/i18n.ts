@@ -4067,6 +4067,23 @@ const ar = {
       : movies
         ? `أُضيف من Apple TV ${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
         : `أُضيفت من Apple TV ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")}`,
+  /* 🆕 المهمّة ٦٥٤ — Disney+: الاسمُ اسمُ منتجٍ لا يُترجم. الأفلامُ الأخيرة وحدَها: الموقعُ لا يحفظ للفيلم المنتهي إلّا صفَّ «إعادة مشاهدة» (أحمد «٢أ») */
+  disneyName: "Disney+",
+  disneyConsentLead: "تتسجّل في مكتبتك وحدها حلقات المسلسلات التي تشاهدها في Disney+، وأفلامك الأخيرة.",
+  disneyConsent1Title: "تدخل من صفحة Disney+ نفسها",
+  disneyConsent1Sub: "كلمة مرورك تُكتب عند Disney، ولوبز لا يراها ولا يحفظها.",
+  disneyContinue: "تابع إلى Disney+",
+  disneyImportLaterNote: "يمكنك الاستيراد لاحقاً من صفحة Disney+.",
+  disneyStoppedSub: "خرجت Disney+ من حسابك على هذا الجهاز. ما دخل مكتبتك باقٍ.",
+  disneyProfileSub: "طلبت Disney+ اختيار الملف الشخصي قبل قراءة ما شاهدته، فتوقّفت المزامنة.",
+  disneyLoginHint: "ادخل بحساب Disney+، ثم اختر ملفك",
+  disneySocialBlocked: "جوجل وأبل لا يسمحان بالدخول من داخل التطبيقات. ادخل ببريد حساب Disney+.",
+  disneyAdded: (episodes: number, movies: number) =>
+    episodes && movies
+      ? `أُضيفت من Disney+ ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")} و${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
+      : movies
+        ? `أُضيف من Disney+ ${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
+        : `أُضيفت من Disney+ ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")}`,
   shahidAdded: (episodes: number, movies: number) =>
     episodes && movies
       ? `أُضيفت من شاهد ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")} و${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
@@ -7171,6 +7188,23 @@ const en: Dict = {
       : movies
         ? `Added from Apple TV: ${movies} movie${movies === 1 ? "" : "s"}`
         : `Added from Apple TV: ${episodes} episode${episodes === 1 ? "" : "s"}`,
+  /* 🆕 T654 — Disney+ */
+  disneyName: "Disney+",
+  disneyConsentLead: "Episodes you watch on Disney+ are added to your library on their own, and so are your latest movies.",
+  disneyConsent1Title: "You sign in on Disney+'s own page",
+  disneyConsent1Sub: "Your password is typed at Disney. Loopz never sees or stores it.",
+  disneyContinue: "Continue to Disney+",
+  disneyImportLaterNote: "You can import later from the Disney+ page.",
+  disneyStoppedSub: "Disney+ signed you out on this device. Everything already in your library stays.",
+  disneyProfileSub: "Disney+ asked to pick a profile before reading what you watched, so syncing stopped.",
+  disneyLoginHint: "Sign in with your Disney+ account, then pick your profile",
+  disneySocialBlocked: "Google and Apple don't allow signing in from inside apps. Use your Disney+ email.",
+  disneyAdded: (episodes: number, movies: number) =>
+    episodes && movies
+      ? `Added from Disney+: ${episodes} episode${episodes === 1 ? "" : "s"} and ${movies} movie${movies === 1 ? "" : "s"}`
+      : movies
+        ? `Added from Disney+: ${movies} movie${movies === 1 ? "" : "s"}`
+        : `Added from Disney+: ${episodes} episode${episodes === 1 ? "" : "s"}`,
   shahidAdded: (episodes: number, movies: number) =>
     episodes && movies
       ? `Added from Shahid: ${enCount(episodes, "episode", "episodes")} and ${enCount(movies, "movie", "movies")}`

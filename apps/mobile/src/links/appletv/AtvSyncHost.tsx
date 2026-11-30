@@ -212,7 +212,7 @@ export function AtvSyncHost() {
 
   return (
     <>
-      {mounted ? <AtvWeb ref={web} url={mounted} mode="hidden" onReady={() => void onReady()} onPageState={onPageState} signOut={job?.kind === "signout"} /> : null}
+      {mounted ? <AtvWeb key={job?.kind ?? "-"} ref={web} url={mounted} mode="hidden" onReady={() => void onReady()} onPageState={onPageState} signOut={job?.kind === "signout"} /> : null}
     </>
   );
 }

@@ -31,6 +31,8 @@ export type AtvApiData = { contents: unknown[]; personal: Record<string, unknown
 export function atvHookScript(): string {
   return `(function () {
   if (window.__lzAtv) return true;
+  /* 🆕 هويّةُ المستند: أندرويد يقول «بدأ التحميل» عند \`pushState\` أيضاً، فلا يُعرف الانتقالُ الكامل إلّا بمستندٍ جديد (مراجعةُ الوكيل الثاني) */
+  try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "doc", doc: String(Date.now()) + Math.random().toString(36).slice(2, 8) })); } catch (e) {}
   var cap = { h: {}, q: {}, src: "none" };
   var API = /\\/uts\\/v\\d\\//;
   var keepQ = function (u) {
@@ -132,6 +134,26 @@ export function atvHookScript(): string {
   };
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
   window.__lzAtv = {
+    /* 🆕 زرُّ الدخول في الصفحة نفسِها — يضغطه لوبز ليفتح نافذةَ الدخول مباشرةً (أحمد ٣٠ نوفمبر: «المفترض يفتح مباشرة صفحة تسجيل الدخول») */
+    signin: function (path) {
+      var HOST_RE = /(^|\\.)tv\\.apple\\.com$/i;
+      /* حراسةٌ (مراجعةُ الوكيل الثاني): الصفحةُ نفسُها ما زالت معروضة، ولا نافذةَ دخولٍ مفتوحة، ولا حقلَ يُكتب فيه، ولا زرَّ إرسالٍ في نموذج —
+         فلا يُضغط شيءٌ فوق ما يكتبه العضو */
+      if (path && location.pathname !== path) return 0;
+      if (HOST_RE.test(location.host) === false || /identity|login|password|signin|auth/i.test(location.pathname)) return 0;
+      if (document.querySelector("[aria-modal=true],[role=dialog]")) return 0;
+      var ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|IFRAME|SELECT)$/.test(ae.tagName)) return 0;
+      var els = document.querySelectorAll("button, a, [role=button]");
+      for (var i = 0; i < els.length; i++) {
+        var t = (els[i].textContent || "").trim();
+        if (t.length > 20 || !/^(sign in|تسجيل الدخول)$/i.test(t) || els[i].offsetParent === null) continue;
+        if (els[i].closest("form") || els[i].getAttribute("type") === "submit") continue;
+        els[i].click();
+        return 1;
+      }
+      return 0;
+    },
     seen: function () {
       fallback();
       var b = 0, els = document.querySelectorAll("button, a, [role=button]");
@@ -143,7 +165,8 @@ export function atvHookScript(): string {
     },
     api: async function (id, path, maxPages) {
       fallback();
-      if (!hasUser()) { post({ t: "api", id: id, status: 401 }); return; }
+      /* لا ترويساتِ حسابٍ بعد ≠ «خرجت»: الصفحةُ لم تطلب واجهتها بعد (بعد إعادة تحميلٍ مثلاً) — «لم تُقرأ»، و401 الحقيقيُّ وحدَه خروج */
+      if (!hasUser()) { post({ t: "api", id: id, status: 0, why: "nouser" }); return; }
       var acc = { contents: [], personal: {}, pages: 0 };
       var q = {};
       for (var k in cap.q) q[k] = cap.q[k];
@@ -182,7 +205,8 @@ export function atvBootScript(): string {
   var last = "", bSince = 0;
   var tick = function () {
     var a = window.__lzAtv;
-    if (!a) { post({ t: "state", state: "signed-out", path: location.host, d: null }); return; }
+    /* السكربتُ الأوّل لم يُحقن بعدُ (أندرويد لا يضمن ترتيبه) — «تُحمَّل»، لا «خرجت» */
+    if (!a) { post({ t: "state", state: "wait", path: location.host, d: null }); return; }
     var d = a.seen(), now = Date.now();
     /* زرُّ الدخول يظهر لحظةً قبل أن تُحمّل الصفحةُ حسابَها — فلا «خرجت» إلّا بعد أربع ثوانٍ متّصلةٍ بلا حساب (لا تُوقف مزامنةٌ بحالٍ عابرة) */
     if (d.b && !d.u) { if (!bSince) bSince = now; } else bSince = 0;
@@ -201,7 +225,8 @@ export function atvBootScript(): string {
 }
 
 const HOOK = atvHookScript();
-const BOOT = atvBootScript();
+/* السكربتُ الأوّل يُحقن مع الثاني أيضاً — أندرويد يحقن «قبل المحتوى» عند بدء الصفحة بلا ضمانٍ أنّه يسبق سكربتاتها؛ وهو لا يعمل مرّتين */
+const BOOT = `${HOOK}\n${atvBootScript()}`;
 /* الخروجُ عند الفكّ: يمسح ما تقرؤه الصفحةُ من كوكياتها وتخزينها المحلّيّ (حيث تحفظ Apple رمزَ الحساب) ثمّ يقول «signed-out».
    ⚠️ ما كان منها `HttpOnly` لا يصله سكربت — فالخروجُ الكاملُ من Apple بيد العضو من صفحته إن أراده */
 const SIGN_OUT = `(function(){ try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} document.cookie.split(";").forEach(function(c){ var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.apple.com", "; domain=tv.apple.com", "; domain=.tv.apple.com"].forEach(function(d){ document.cookie = n + "=; Max-Age=0; path=/" + d; }); }); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
@@ -209,6 +234,8 @@ const SIGN_OUT = `(function(){ try { localStorage.clear(); sessionStorage.clear(
 export type AtvWebRef = {
   /** طلبٌ إلى واجهة Apple TV بترويسات الصفحة، مقلَّماً — أو `null` (لم تُجب)، أو `"auth"` (لا حساب) */
   api: (path: string, opts?: { pages?: number; ms?: number }) => Promise<AtvApiData | null | "auth">;
+  /** يضغط زرَّ الدخول في صفحة Apple TV نفسِها — إن بقيت الصفحةُ على `path` ولا نافذةَ مفتوحة */
+  signin: (path: string) => void;
   go: (url: string) => void;
   /** لماذا فشل آخرُ طلب: `s<رقم>` · `nav` انتقلت الصفحة · `time` لا جواب · `parse` ردٌّ غيرُ مفهوم */
   why: () => string;
@@ -220,6 +247,8 @@ type Props = {
   onReady?: (r: AtvReady, path: string, seen: AtvSeen | null) => void;
   onPageState?: (s: AtvPageState, path: string, seen: AtvSeen | null) => void;
   onSocialBlocked?: () => void;
+  /** نتيجةُ ضغطِ زرّ الدخول: ١ ضُغط · ٠ لم يُضغط (حراسة أو لا زرّ) · −١ السكربتُ لم يُحقن */
+  onPressed?: (ok: number) => void;
   /** انتقالٌ إلى موقعٍ غير Apple (مسموح) — اسمُه للقياس */
   onForeign?: (host: string) => void;
   signOut?: boolean;
@@ -229,12 +258,13 @@ type Props = {
 const ATV_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(apple\.com|icloud\.com|mzstatic\.com|apple-cloudkit\.com|cdn-apple\.com|apple-mapkit\.com)(\/|$)/i;
 const SOCIAL = /^https:\/\/(accounts\.google\.com|([a-z0-9-]+\.)?facebook\.com)(\/|$)/i;
 
-export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, onReady, onPageState, onSocialBlocked, onForeign, signOut }, ref) {
+export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, onReady, onPageState, onSocialBlocked, onPressed, onForeign, signOut }, ref) {
   const web = useRef<WebView<object>>(null);
   const seq = useRef(0);
   const pending = useRef(new Map<number, (v: AtvApiData | null | "auth") => void>());
   const lastWhy = useRef("");
   const settle = useRef(new Set<() => void>());
+  const doc = useRef<string | null>(null);
 
   useImperativeHandle(
     ref,
@@ -272,6 +302,8 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
         return once();
       },
       why: () => lastWhy.current,
+      signin: (path) =>
+        web.current?.injectJavaScript(`(function(){ var r = window.__lzAtv ? window.__lzAtv.signin(${JSON.stringify(path)}) : -1; try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "pressed", ok: r })); } catch (e) {} })(); true;`),
       go: (next) => web.current?.injectJavaScript(`location.href = ${JSON.stringify(next)}; true;`),
     }),
     [],
@@ -279,19 +311,29 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
-      let m: { t?: string; id?: number; status?: number; body?: string; state?: AtvPageState; path?: string; profileId?: string; name?: string; d?: AtvSeen | null };
+      let m: { t?: string; id?: number; doc?: string; why?: string; status?: number; body?: string; state?: AtvPageState; path?: string; profileId?: string; name?: string; d?: AtvSeen | null };
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {
         return;
       }
-      if (m.t === "api" && typeof m.id === "number") {
+      if (m.t === "pressed") {
+        onPressed?.(typeof (m as { ok?: unknown }).ok === "number" ? ((m as { ok: number }).ok) : -1);
+      } else if (m.t === "doc" && typeof m.doc === "string") {
+        /* مستندٌ جديد = انتقالٌ كامل: ما كان ينتظر في المستند السابق لن يجيب */
+        if (doc.current && doc.current !== m.doc && pending.current.size) {
+          lastWhy.current = "nav";
+          for (const done of pending.current.values()) done(null);
+          pending.current.clear();
+        }
+        doc.current = m.doc;
+      } else if (m.t === "api" && typeof m.id === "number") {
         const done = pending.current.get(m.id);
         if (!done) return;
         pending.current.delete(m.id);
         if (m.status === 401) return done("auth");
         if (m.status !== 200 || !m.body) {
-          lastWhy.current = `s${m.status ?? 0}`;
+          lastWhy.current = m.why ?? `s${m.status ?? 0}`;
           return done(null);
         }
         try {
@@ -304,18 +346,13 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
         for (const f of [...settle.current]) f();
         onReady?.({ profileId: m.profileId, name: m.name ?? "" }, m.path ?? "", m.d ?? null);
       } else if (m.t === "state" && m.state) {
-        for (const f of [...settle.current]) f();
+        /* الانتظارُ بعد الانتقال يُحلّ بالجاهزيّة أو بالخروج — «تُحمَّل» ليست جواباً */
+        if (m.state !== "wait") for (const f of [...settle.current]) f();
         onPageState?.(m.state, m.path ?? "", m.d ?? null);
       }
     },
-    [onReady, onPageState],
+    [onReady, onPageState, onPressed],
   );
-
-  const onLoadStart = useCallback(() => {
-    if (pending.current.size) lastWhy.current = "nav";
-    for (const done of pending.current.values()) done(null);
-    pending.current.clear();
-  }, []);
 
   return (
     <View style={mode === "hidden" ? styles.hidden : styles.full} pointerEvents={mode === "hidden" ? "none" : "auto"}>
@@ -326,9 +363,10 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
         injectedJavaScriptBeforeContentLoaded={signOut ? undefined : HOOK}
         injectedJavaScript={signOut ? SIGN_OUT : BOOT}
         onMessage={onMessage}
-        onLoadStart={onLoadStart}
         originWhitelist={["https://*"]}
         onShouldStartLoadWithRequest={(r) => {
+          /* إطارٌ داخل الصفحة (آيفون يسأل عنه أيضاً): يُترك — نافذةُ دخول Apple نفسُها إطار (مراجعةُ الوكيل الثاني) */
+          if ((r as { isTopFrame?: boolean }).isTopFrame === false) return true;
           if (SOCIAL.test(r.url)) {
             onSocialBlocked?.();
             return false;

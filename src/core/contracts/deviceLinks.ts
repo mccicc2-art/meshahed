@@ -109,6 +109,7 @@ export const PLATFORM_ROUTE = {
   shahid: "/api/v1/me/links/shahid",
   prime: "/api/v1/me/links/prime",
   appletv: "/api/v1/me/links/appletv",
+  disney: "/api/v1/me/links/disney",
 } as const satisfies Record<PlatformKind, string>;
 /** أقصى ما يُسأل عنه في المزامنة الواحدة — ما زاد يبقى في سجلّ المنصّة لا في الرئيسيّة */
 export const ASK_MAX = 200;

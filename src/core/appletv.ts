@@ -152,6 +152,16 @@ export function parseAtvPage(raw: unknown, opts: { showId?: string } = {}): AtvC
   return [...out.values()];
 }
 
+/** المسلسلاتُ الجاريةُ الآن: ما في «تابع المشاهدة» وسجلِّ التشغيل */
+export function atvActiveShows(lists: AtvContent[][]): Set<string> {
+  const out = new Set<string>();
+  for (const l of lists) for (const c of l) {
+    const s = c.type === "show" ? c.id : c.showId;
+    if (s) out.add(s);
+  }
+  return out;
+}
+
 /** المسلسلاتُ التي تُقرأ حلقاتُها: ما في «تابع المشاهدة» وسجلِّ التشغيل، ثمّ ما عُرف من قبل — بلا تكرارٍ وبحدّ */
 export function atvShowsToRead(lists: AtvContent[][], known: string[] = [], max = 30): string[] {
   const ids: string[] = [];
@@ -198,7 +208,7 @@ export interface AtvRead {
  * - `after` واللقطة: ما شوهد ولم يكن فيها — وما وقتُه قبل `after` لا يُقرأ وإن غاب عنها.
  * الحلقةُ ⇐ `ep-name` باسم المسلسل، وسنتُه سنةُ أوّل حلقةٍ في موسمه الأوّل. الفيلمُ ⇐ `movie-name` باسمه وسنته.
  */
-export function buildAtvRecords(read: AtvRead, opts: { after?: number | null; known?: Set<string> | null; recheck?: Set<string>; now?: number } = {}): AtvBuild {
+export function buildAtvRecords(read: AtvRead, opts: { after?: number | null; known?: Set<string> | null; recheck?: Set<string>; quiet?: Set<string>; now?: number } = {}): AtvBuild {
   const after = opts.after ?? null;
   const known = opts.known ?? null;
   const recheck = opts.recheck ?? new Set<string>();
@@ -222,10 +232,15 @@ export function buildAtvRecords(read: AtvRead, opts: { after?: number | null; kn
     if (c.type === "show" && !showMeta.get(c.id)?.title) showMeta.set(c.id, { title: c.title, year: showMeta.get(c.id)?.year ?? c.year });
   }
 
+  /* 🆕 مسلسلٌ يُقرأ أوّلَ مرّةٍ في مزامنةٍ لاحقة وليس فيما يُشاهَد الآن (فائضٌ سابق أو قراءةٌ فشلت): تاريخُه القديمُ بلا وقتٍ لقطةٌ بلا تسجيل —
+     لا يدخل المكتبةَ قديمُه بتاريخ اليوم (مراجعةُ الوكيل الثاني، ٣٠ نوفمبر) */
+  const quiet = opts.quiet ?? new Set<string>();
   const fresh = (c: AtvContent) => {
     if (recheck.has(c.id)) return true;
     if (after == null) return true;
+    /* ما له وقتٌ يُحكم بوقته (حلقةٌ مؤرّخةٌ بعد آخر مزامنة جديدةٌ ولو في مسلسلٍ مؤجَّل)، وما بلا وقتٍ في مسلسلٍ مؤجَّلٍ لقطةٌ وحدَها */
     if (c.at != null) return c.at > after && !(known?.has(c.id) ?? false);
+    if (c.showId && quiet.has(c.showId)) return false;
     return known != null && !known.has(c.id);
   };
 

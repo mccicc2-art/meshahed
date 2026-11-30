@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../../api";
 import { LINKS_KEY } from "../api";
 import { mark } from "../../perfMarks";
-import { ATV_HISTORY_PATH, ATV_UPNEXT_PATH, atvEpisodesPath, atvShape, atvShowsToRead, buildAtvRecords, parseAtvPage, type AtvBuild, type AtvContent, type AtvRead } from "@/core/appletv";
+import { ATV_HISTORY_PATH, ATV_UPNEXT_PATH, atvActiveShows, atvEpisodesPath, atvShape, atvShowsToRead, buildAtvRecords, parseAtvPage, type AtvBuild, type AtvContent, type AtvRead } from "@/core/appletv";
 import type { DeviceLinksState, NetflixAddedList, NetflixLinkBody, PlatformLinkInfo, PlatformLinkResult } from "@/core/contracts/deviceLinks";
 import type { NfxAdded, NfxLocal, SyncOutcome, SyncPhase } from "../netflix/sync";
 import { platformAdded, importOrAsk } from "../netflix/sync";
@@ -28,12 +28,17 @@ const EPISODE_PAGES = 10;
 /** ما يُحفظ من اللقطة والمسلسلات المعروفة */
 const KNOWN_MAX = 6000;
 const SHOWS_KEEP = 40;
+/** القراءةُ تقف قبل مهلة المضيف (ثلاثُ دقائق) ويُبنى بما قُرئ — لا تضيع المزامنةُ كلُّها بالمهلة (مراجعةُ الوكيل الثاني) */
+/* المضيفُ ينتظر الصفحةَ حتى نصف دقيقة قبل القراءة، والمهلةُ ثلاثُ دقائق — فالقراءةُ دقيقةٌ ونصف، وكلُّ طلبٍ بما بقي منها */
+const READ_BUDGET_MS = 90_000;
 
 export type AtvLocal = NfxLocal & {
   /** معرّفاتُ ما كان مشاهَداً في آخر مزامنة — غيابُها يعني «لا لقطةَ بعد» */
   known?: string[];
   /** المسلسلاتُ التي قُرئت من قبل، الأحدثُ أوّلاً — تُقرأ حلقاتُها وإن خرجت من «تابع المشاهدة» (أنهى العضوُ موسمَها) */
   shows?: string[];
+  /** 🆕 كلُّ مسلسلٍ ظهر في «تابع المشاهدة» أو سجلِّ التشغيل في مزامنةٍ سابقة (قُرئ أو لم يُقرأ) — به يُعرف القديمُ المؤجَّل من الجديد */
+  seenShows?: string[];
 };
 
 const fileOf = (uid: string) => new File(Paths.document, `appletv-${uid.replace(/[^a-z0-9-]/gi, "")}.json`);
@@ -113,7 +118,9 @@ export async function readAtv(web: AtvWebRef, stopped: () => boolean, pct?: (n: 
   const shows = new Map<string, AtvContent[]>();
   for (let i = 0; i < toRead.length; i++) {
     if (stopped()) return null;
-    const r = await web.api(atvEpisodesPath(toRead[i]), { pages: EPISODE_PAGES });
+    const left = READ_BUDGET_MS - (Date.now() - t0);
+    if (left < 5_000) break;
+    const r = await web.api(atvEpisodesPath(toRead[i]), { pages: EPISODE_PAGES, ms: Math.min(30_000, left) });
     if (r === "auth") return "auth";
     if (r) shows.set(toRead[i], parseAtvPage(r, { showId: toRead[i] }));
     pct?.(Math.round(((i + 1) / Math.max(1, toRead.length)) * 100));
@@ -135,7 +142,13 @@ export async function readAtv(web: AtvWebRef, stopped: () => boolean, pct?: (n: 
 }
 
 export function buildAtv(out: AtvReadOut, after: number | null, local: AtvLocal): AtvBuild {
-  return buildAtvRecords(out.read, { after, known: local.known ? new Set(local.known) : null, recheck: out.recheck });
+  /* مسلسلٌ لم يُقرأ في مزامنةٍ سابقة وليس فيما يُشاهَد الآن ⇐ لقطةٌ بلا تسجيل (`core/appletv.ts`) */
+  /* ظهر في مزامنةٍ سابقة ولم يُقرأ (فاض عن الحدّ أو انتهت المهلة) ⇐ قديمٌ مؤجَّل: لقطةٌ بلا تسجيل. ولم يظهر قطّ ⇐ جديدٌ يُسجَّل
+     (مراجعةُ الوكيل الثاني: «المقروء قبلُ» و«الجاري الآن» وحدَهما لا يفرّقان، فكلُّ ما يُقرأ أحدُهما) */
+  const read = new Set(local.shows ?? []);
+  const seenBefore = new Set(local.seenShows ?? []);
+  const quiet = local.known ? new Set(out.shows.filter((id) => seenBefore.has(id) && !read.has(id))) : new Set<string>();
+  return buildAtvRecords(out.read, { after, known: local.known ? new Set(local.known) : null, recheck: out.recheck, quiet });
 }
 
 /** مزامنةٌ كاملة: يقرأ، ويطابق، ويكتب، ويختم — كـ`runPrimeSync`، ومعها اللقطة */
@@ -190,6 +203,7 @@ export async function runAtvSync(
     /* اللقطةُ: ما كان مشاهَداً الآن وما كان من قبل (حلقاتُ مسلسلٍ لم يُقرأ هذه المرّة تبقى معروفة) */
     known: [...new Set([...built.watched, ...(prev.known ?? [])])].slice(0, KNOWN_MAX),
     shows: [...new Set([...out.shows, ...(prev.shows ?? [])])].slice(0, SHOWS_KEEP),
+    seenShows: [...new Set([...atvActiveShows([out.read.upNext, out.read.history]), ...(prev.seenShows ?? [])])].slice(0, 400),
     added: [...added, ...(prev.added ?? [])].slice(0, KEEP),
     unmatched: [...new Set([...unmatched, ...(prev.unmatched ?? [])])].slice(0, KEEP),
     partial: [

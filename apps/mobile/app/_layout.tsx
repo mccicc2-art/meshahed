@@ -22,6 +22,7 @@ import { OsnSyncHost } from "../src/links/osn/OsnSyncHost";
 import { ShahidSyncHost } from "../src/links/shahid/ShahidSyncHost";
 import { PrimeSyncHost } from "../src/links/prime/PrimeSyncHost";
 import { AtvSyncHost } from "../src/links/appletv/AtvSyncHost";
+import { DisSyncHost } from "../src/links/disney/DisSyncHost";
 import { startWidgetFeed } from "../src/widget/feed";
 import { TourHost } from "../src/tour/TourHost";
 import { DrawerHost } from "../src/drawer/SideDrawer";
@@ -227,6 +228,8 @@ function Shell() {
       <PrimeSyncHost />
       {/* 🆕 هجرة ٢٨٤ — مزامنةُ Apple TV بالطريقة نفسِها (`src/links/appletv`) */}
       <AtvSyncHost />
+      {/* 🆕 هجرة ٢٨٥ — مزامنةُ Disney+ بالطريقة نفسِها (`src/links/disney`) */}
+      <DisSyncHost />
       {/* 🆕 D-1318 — الجولةُ أصليّةً: بطاقةٌ فوق المكدّس وفوق الطبقة، وتصمت في الحالة الشائعة (`src/tour/TourHost.tsx`) */}
       {/* 🆕 D-1505 — القائمةُ الجانبيّة: تُفتح من صورة الحساب وتُرسم مرّةً فوق المكدّس (`src/drawer/SideDrawer.tsx`) */}
       <DrawerHost />

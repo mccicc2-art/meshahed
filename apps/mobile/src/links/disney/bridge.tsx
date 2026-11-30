@@ -1,0 +1,374 @@
+import React, { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { DISNEY_ORIGIN } from "@/core/disney";
+import { DESKTOP_UA } from "../netflix/bridge";
+
+/**
+ * ====== 🆕 جسرُ Disney+ — متصفّحُ التطبيق على موقع Disney+ نفسِه (المهمّة ٦٥٤، الفحص S0 في ٣٠ نوفمبر) ======
+ *
+ * 🔑 **كلمةُ المرور لا تمرّ من هنا**: العضوُ يكتبها في صفحة Disney، والسكربتُ المحقون لا يلمس نموذجاً ولا يقرأ حقلاً.
+ * 🔑 **لا طلبَ ولا رمز**: طلباتُ الموقع لبياناته تجري خارج الصفحة (قيس S0: لا تظهر في سجلّ الشبكة)، فلا نطلب شيئاً بأنفسنا. الصفحةُ
+ * نفسُها تنتقل إلى الرئيسيّة وإلى صفحة كلِّ عمل (`history.pushState` + `popstate` — بلا إعادة تحميل، مقيس) فيرسم الموقعُ ما يرسمه
+ * للعضو، ويقرأ السكربتُ **حالَ الصفحة المرسومة** (خصائص React للعناصر الظاهرة) ويقلّمها قبل أن تغادر: أسماءٌ وأرقامٌ ونسبٌ ومعرّفاتُ
+ * أعمال. معرّفُ التخصيص (`pid`) يُفكّ داخل الصفحة لمعرّفات الأعمال وحدَها ولا يغادرها. والتحليلُ في `core/disney.ts` (مختبَر).
+ * ⚖️ الصفوفُ تُرسم حين تظهر في الشاشة — فالصفحةُ المخفيّة بحجم شاشة جوّالٍ خارج حدود العرض (لا ٢×٢ كالمنصّات الأخرى)، وتُمرَّر
+ * حتى يُرسم الصفّ المطلوب. ⚠️ لم يُقَس شيءٌ من هذا داخل متصفّح الجوّال بعد.
+ *
+ * حالُ الصفحة: `signed-out` (صفحةُ الدخول أو الترحيب) · `gate` («مَن يشاهد؟») · `ready` (داخلٌ بملفّ) · `wait` (تُحمَّل).
+ */
+export const DISNEY_HOME = `${DISNEY_ORIGIN}/`;
+
+export type DisReady = { profileId: string; name: string };
+export type DisPageState = "signed-out" | "gate" | "ready" | "wait";
+/** ما رآه السكربت: أعدادٌ وأعلام (صفحةٌ مرسومة · زرُّ دخول · «مَن يشاهد؟») */
+export type DisSeen = { pg: number; b: number; k: number };
+export type DisData = Record<string, unknown>;
+
+export function disneyBootScript(): string {
+  return `(function () {
+  if (window.__lzDis) return true;
+  var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  /* 🆕 هويّةُ المستند: أندرويد يقول «بدأ التحميل» عند \`pushState\` أيضاً، فلا يُعرف الانتقالُ الكامل إلّا بمستندٍ جديد (المراجعة، البند ١) */
+  post({ t: "doc", doc: String(Date.now()) + Math.random().toString(36).slice(2, 8) });
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var until = async function (fn, ms) { var t0 = Date.now(); while (Date.now() - t0 < ms) { var v = fn(); if (v) return v; await wait(300); } return null; };
+  var fiberOf = function (el) { for (var k in el) if (k.indexOf("__reactFiber") === 0) return el[k]; return null; };
+  /* الصفحةُ كما يحملها الموقع: أوّلُ أبٍ في شجرة React معه \`page.containers\` */
+  var findPage = function () {
+    var els = [].slice.call(document.querySelectorAll("[data-testid=set-item-tile],[data-testid=set],main button,main")).slice(0, 8);
+    for (var i = 0; i < els.length; i++) {
+      var f = fiberOf(els[i]);
+      for (var d = 0; f && d < 90; d++) {
+        var p = f.memoizedProps;
+        if (p && p.page && p.page.containers) return p.page;
+        if (p && p.value && p.value.page && p.value.page.containers) return p.value.page;
+        f = f.return;
+      }
+    }
+    return null;
+  };
+  var propOf = function (el, key, depth) { var f = fiberOf(el); for (var d = 0; f && d < depth; d++) { var p = f.memoizedProps; if (p && p[key] && typeof p[key] === "object") return p[key]; f = f.return; } return null; };
+  var lang = function () { var m = /^\\/([a-z]{2}-[a-z]{2})(\\/|$)/i.exec(location.pathname); return m ? m[1] : null; };
+  var go = function (path) { if (location.pathname === path) return; history.pushState({}, "", path); dispatchEvent(new PopStateEvent("popstate", { state: {} })); };
+  var ids = function (pid) { try { return atob(String(pid)).split("::").filter(function (x) { return UUID.test(x); }); } catch (e) { return []; } };
+  var REWATCH = /إعادة مشاهدة|إعادة المشاهدة|watch again|rewatch/i;
+  var picking = function () { var b = document.body ? (document.body.innerText || "").slice(0, 2500) : ""; return /مَن يشاهد|من يشاهد|who.?s watching|who is watching/i.test(b) || /select-profile|\\/profiles?(\\/|$)/i.test(location.pathname); };
+  var loginBtn = function () {
+    var els = document.querySelectorAll("button, a, [role=button]");
+    for (var i = 0; i < els.length; i++) { var t = (els[i].textContent || "").trim(); if (t.length <= 24 && /^(تسجيل الدخول|log in|sign in)$/i.test(t) && els[i].offsetParent !== null) return 1; }
+    return 0;
+  };
+  /* ===== الرئيسيّة: «متابعة المشاهدة» و«إعادة مشاهدة» ===== */
+  var setFor = function (cid) {
+    var sets = document.querySelectorAll("[data-testid=set]");
+    for (var i = 0; i < sets.length; i++) { var c = propOf(sets[i], "container", 12); if (c && c.id === cid) return sets[i]; }
+    return null;
+  };
+  var reveal = async function (cid) {
+    window.scrollTo(0, 0);
+    for (var step = 0; step < 45; step++) {
+      var s = setFor(cid);
+      if (s) { s.scrollIntoView({ block: "center" }); var ok = await until(function () { return s.querySelector("a") ? 1 : 0; }, 5000); await wait(600); return ok ? setFor(cid) || s : null; }
+      window.scrollBy(0, 600);
+      await wait(350);
+    }
+    return null;
+  };
+  /* اللغةُ في المسار (\`/ar-ar/\`) — قد تتأخّر لحظةً بعد التوجيه: انتظارٌ ثمّ «لم تُقرأ»، لا «خرجت» (المراجعة، البند ٤) */
+  var langSoon = function () { return until(lang, 10000); };
+  var readHome = async function () {
+    var L = await langSoon();
+    if (!L) return { status: 0 };
+    go("/" + L + "/home");
+    var page = await until(function () { var p = findPage(); return p && /\\/home\\/?$/.test(location.pathname) && p.containers && p.containers.length > 2 ? p : null; }, 20000);
+    if (!page) return { status: 0 };
+    var cs = page.containers || [];
+    var cwC = cs.filter(function (c) { return c && c.style && c.style.name === "continue_watching"; })[0];
+    var rwC = cs.filter(function (c) { return c && c.visuals && REWATCH.test(String(c.visuals.name || "")); })[0];
+    var out = { kind: "home", cw: [], rewatch: [], hasCw: false, hasRewatch: false };
+    if (cwC) {
+      var s1 = await reveal(cwC.id);
+      if (s1) {
+        var as = s1.querySelectorAll("a");
+        for (var i = 0; i < as.length; i++) {
+          var it = propOf(as[i], "item", 15);
+          if (!it || !it.id) continue;
+          out.cw.push({ playId: it.id, title: it.title, episodeTitle: it.metadata && it.metadata.episodeTitle, progress: it.progress && it.progress.value, ids: ids(it.pid).filter(function (x) { return x !== it.id; }).slice(-4) });
+        }
+        out.hasCw = out.cw.length > 0;
+      }
+    }
+    if (rwC) {
+      var s2 = await reveal(rwC.id);
+      if (s2) {
+        var rs = s2.querySelectorAll("a[href*='/browse/entity-']");
+        for (var j = 0; j < rs.length; j++) { var m = /entity-([0-9a-f-]{36})/i.exec(rs[j].getAttribute("href") || ""); if (m) out.rewatch.push(m[1]); }
+        out.hasRewatch = out.rewatch.length > 0;
+      }
+    }
+    window.scrollTo(0, 0);
+    return { status: 200, body: out };
+  };
+  /* ===== صفحةُ العمل ===== */
+  var progOf = function (id) {
+    var el = document.querySelector('[data-item-id="' + id + '"]');
+    var p = el && (el.querySelector("progress") || (el.closest("[data-testid=set-item-tile]") || el).querySelector("progress"));
+    return p ? Number(p.value) : null;
+  };
+  var readEntity = async function (id) {
+    var L = await langSoon();
+    if (!L) return { status: 0 };
+    if (!UUID.test(id)) return { status: 400 };
+    go("/" + L + "/browse/entity-" + id);
+    var page = await until(function () { var p = findPage(); return p && p.deeplinkId === "entity-" + id ? p : null; }, 15000);
+    if (!page) return { status: /not.?found|cannot be found/i.test(document.title + " " + ((document.body && document.body.innerText) || "").slice(0, 300)) ? 404 : 0 };
+    var epC = (page.containers || []).filter(function (c) { return c && c.type === "episodes"; })[0];
+    if (epC) { await until(function () { return document.querySelector("[data-testid=set-item-tile]"); }, 6000); await wait(800); }
+    var a0 = (page.actions || [])[0] || {};
+    var v = page.visuals || {};
+    var ms = v.metastringParts || {};
+    var us = (page.personalization && page.personalization.userState) || {};
+    var out = {
+      kind: "entity",
+      id: id,
+      title: v.title,
+      internalTitle: String(a0.internalTitle || "").replace(/ - mediaId:.*$/, ""),
+      year: ms.releaseYearRange && ms.releaseYearRange.startYear,
+      option: a0.options && a0.options[0] && a0.options[0].type,
+      progress: us.progress && us.progress.progressPercentage,
+      series: !!epC,
+      seasons: [],
+      episodes: []
+    };
+    if (epC) {
+      (epC.seasons || []).forEach(function (s, i) {
+        var n = /(\\d+)/.exec(String((s.visuals && s.visuals.name) || ""));
+        var count = (s.pagination && s.pagination.totalCount) || (s.items || []).length;
+        out.seasons.push({ n: n ? Number(n[1]) : i + 1, count: count });
+        (s.items || []).forEach(function (it) {
+          var iv = it.visuals || {};
+          out.episodes.push({ id: it.id, s: iv.seasonNumber, e: iv.episodeNumber, progress: progOf(it.id) });
+        });
+      });
+    }
+    return { status: 200, body: out };
+  };
+  var busy = Promise.resolve();
+  window.__lzDis = {
+    /* 🆕 زرُّ الدخول في الصفحة نفسِها — يضغطه لوبز ليفتح صفحةَ الدخول مباشرةً (أحمد ٣٠ نوفمبر: «المفترض يفتح مباشرة صفحة تسجيل الدخول») */
+    signin: function (path) {
+      var HOST_RE = /(^|\\.)disneyplus\\.com$/i;
+      /* حراسةٌ (مراجعةُ الوكيل الثاني): الصفحةُ نفسُها ما زالت معروضة، ولا نافذةَ دخولٍ مفتوحة، ولا حقلَ يُكتب فيه، ولا زرَّ إرسالٍ في نموذج —
+         فلا يُضغط شيءٌ فوق ما يكتبه العضو */
+      if (path && location.pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "id") !== path) return 0;
+      if (HOST_RE.test(location.host) === false || /identity|login|password|signin|auth/i.test(location.pathname)) return 0;
+      if (document.querySelector("[aria-modal=true],[role=dialog]")) return 0;
+      var ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|IFRAME|SELECT)$/.test(ae.tagName)) return 0;
+      var els = document.querySelectorAll("button, a, [role=button]");
+      for (var i = 0; i < els.length; i++) {
+        var t = (els[i].textContent || "").trim();
+        if (t.length > 24 || !/^(تسجيل الدخول|log in|sign in)$/i.test(t) || els[i].offsetParent === null) continue;
+        if (els[i].closest("form") || els[i].getAttribute("type") === "submit") continue;
+        els[i].click();
+        return 1;
+      }
+      return 0;
+    },
+    read: function (rid, kind, id) {
+      busy = busy.then(async function () {
+        try {
+          var r = kind === "home" ? await readHome() : await readEntity(id);
+          post(r.status === 200 ? { t: "read", id: rid, status: 200, body: JSON.stringify(r.body) } : { t: "read", id: rid, status: r.status });
+        } catch (e) { post({ t: "read", id: rid, status: 0 }); }
+      });
+    }
+  };
+  var last = "", bSince = 0;
+  var tick = function () {
+    var onSite = /(^|\\.)disneyplus\\.com$/i.test(location.host);
+    var pg = onSite && findPage() ? 1 : 0, k = onSite && picking() ? 1 : 0, b = onSite && !pg ? loginBtn() : 0, now = Date.now();
+    if (b) { if (!bSince) bSince = now; } else bSince = 0;
+    var inApp = /^\\/[a-z]{2}-[a-z]{2}\\/(home|browse|play|search|watchlist|movies|series|originals)/i.test(location.pathname);
+    var s = !onSite ? "signed-out" : k ? "gate" : pg || inApp ? "ready" : b && now - bSince >= 4000 ? "signed-out" : "wait";
+    var path = onSite ? location.pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "id") : location.host;
+    var key = s + "|" + path + "|" + pg + b + k;
+    if (key === last) return;
+    last = key;
+    var seen = { pg: pg, b: b, k: k };
+    if (s === "ready") post({ t: "ready", profileId: "d", name: "", path: path, d: seen });
+    else post({ t: "state", state: s, path: path, d: seen });
+  };
+  tick();
+  setInterval(tick, 500);
+  return true;
+})();`;
+}
+
+const BOOT = disneyBootScript();
+/* الخروجُ عند الفكّ: يمسح ما تقرؤه الصفحةُ من كوكياتها وتخزينها المحلّيّ ثمّ يقول «signed-out».
+   ⚠️ ما كان منها `HttpOnly` لا يصله سكربت — فالخروجُ الكاملُ من Disney بيد العضو من صفحته إن أراده */
+const SIGN_OUT = `(function(){ try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} document.cookie.split(";").forEach(function(c){ var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.disneyplus.com", "; domain=www.disneyplus.com"].forEach(function(d){ document.cookie = n + "=; Max-Age=0; path=/" + d; }); }); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
+
+export type DisWebRef = {
+  /** الرئيسيّة أو صفحةُ عمل كما يرسمها الموقع، مقلَّمةً — أو `null` (لم تُقرأ)، أو `"auth"` (لا حساب) */
+  read: (kind: "home" | "entity", id?: string, ms?: number) => Promise<DisData | null | "auth">;
+  /** يضغط زرَّ الدخول في صفحة Disney+ نفسِها — إن بقيت الصفحةُ على `path` ولا نافذةَ مفتوحة */
+  signin: (path: string) => void;
+  go: (url: string) => void;
+  /** لماذا فشل آخرُ طلب: `s<رقم>` · `nav` انتقلت الصفحة · `time` لا جواب · `parse` ردٌّ غيرُ مفهوم */
+  why: () => string;
+};
+
+type Props = {
+  url: string;
+  mode: "visible" | "hidden";
+  onReady?: (r: DisReady, path: string, seen: DisSeen | null) => void;
+  onPageState?: (s: DisPageState, path: string, seen: DisSeen | null) => void;
+  onSocialBlocked?: () => void;
+  /** نتيجةُ ضغطِ زرّ الدخول: ١ ضُغط · ٠ لم يُضغط (حراسة أو لا زرّ) · −١ السكربتُ لم يُحقن */
+  onPressed?: (ok: number) => void;
+  /** انتقالٌ إلى موقعٍ غير Disney (مسموح) — اسمُه للقياس */
+  onForeign?: (host: string) => void;
+  signOut?: boolean;
+};
+
+/** Disney+ ومواردُه وحسابُ Disney (الدخولُ عند `registerdisney.go.com` — مقيس في الصفحة) */
+const DISNEY_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(disneyplus\.com|disney\.com|go\.com|bamgrid\.com|dssott\.com|disney-plus\.net|disneyplus\.bn5x\.net|cookielaw\.org|onetrust\.com)(\/|$)/i;
+const SOCIAL = /^https:\/\/(accounts\.google\.com|appleid\.apple\.com|([a-z0-9-]+\.)?facebook\.com)(\/|$)/i;
+
+export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, onReady, onPageState, onSocialBlocked, onPressed, onForeign, signOut }, ref) {
+  const web = useRef<WebView<object>>(null);
+  const seq = useRef(0);
+  const pending = useRef(new Map<number, (v: DisData | null | "auth") => void>());
+  const lastWhy = useRef("");
+  const settle = useRef(new Set<() => void>());
+  const doc = useRef<string | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      read: async (kind, id, ms = 45_000) => {
+        const once = () =>
+          new Promise<DisData | null | "auth">((resolve) => {
+            const rid = ++seq.current;
+            const timer = setTimeout(() => {
+              pending.current.delete(rid);
+              lastWhy.current = "time";
+              resolve(null);
+            }, ms);
+            pending.current.set(rid, (v) => {
+              clearTimeout(timer);
+              resolve(v);
+            });
+            web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.read(${rid}, ${JSON.stringify(kind)}, ${JSON.stringify(id ?? "")}); true;`);
+          });
+        const v = await once();
+        if (v !== null || lastWhy.current !== "nav") return v;
+        /* انتقلت الصفحةُ انتقالاً كاملاً أثناء القراءة: يُنتظر استقرارُها ثمّ تُعاد مرّةً واحدة (كبرايم) */
+        await new Promise<void>((done) => {
+          const t = setTimeout(() => {
+            settle.current.delete(f);
+            done();
+          }, 15_000);
+          const f = () => {
+            clearTimeout(t);
+            settle.current.delete(f);
+            done();
+          };
+          settle.current.add(f);
+        });
+        return once();
+      },
+      why: () => lastWhy.current,
+      signin: (path) =>
+        web.current?.injectJavaScript(`(function(){ var r = window.__lzDis ? window.__lzDis.signin(${JSON.stringify(path)}) : -1; try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "pressed", ok: r })); } catch (e) {} })(); true;`),
+      go: (next) => web.current?.injectJavaScript(`location.href = ${JSON.stringify(next)}; true;`),
+    }),
+    [],
+  );
+
+  const onMessage = useCallback(
+    (e: WebViewMessageEvent) => {
+      let m: { t?: string; id?: number; doc?: string; status?: number; body?: string; state?: DisPageState; path?: string; profileId?: string; name?: string; d?: DisSeen | null };
+      try {
+        m = JSON.parse(e.nativeEvent.data);
+      } catch {
+        return;
+      }
+      if (m.t === "pressed") {
+        onPressed?.(typeof (m as { ok?: unknown }).ok === "number" ? ((m as { ok: number }).ok) : -1);
+      } else if (m.t === "doc" && typeof m.doc === "string") {
+        /* مستندٌ جديد = انتقالٌ كامل: ما كان ينتظر في المستند السابق لن يجيب */
+        if (doc.current && doc.current !== m.doc && pending.current.size) {
+          lastWhy.current = "nav";
+          for (const done of pending.current.values()) done(null);
+          pending.current.clear();
+        }
+        doc.current = m.doc;
+      } else if (m.t === "read" && typeof m.id === "number") {
+        const done = pending.current.get(m.id);
+        if (!done) return;
+        pending.current.delete(m.id);
+        if (m.status === 401) return done("auth");
+        if (m.status !== 200 || !m.body) {
+          lastWhy.current = `s${m.status ?? 0}`;
+          return done(null);
+        }
+        try {
+          done(JSON.parse(m.body) as DisData);
+        } catch {
+          lastWhy.current = "parse";
+          done(null);
+        }
+      } else if (m.t === "ready" && typeof m.profileId === "string") {
+        for (const f of [...settle.current]) f();
+        onReady?.({ profileId: m.profileId, name: m.name ?? "" }, m.path ?? "", m.d ?? null);
+      } else if (m.t === "state" && m.state) {
+        /* الانتظارُ بعد الانتقال يُحلّ بالجاهزيّة وحدَها — «تُحمَّل» ليست جواباً */
+        if (m.state !== "wait") for (const f of [...settle.current]) f();
+        onPageState?.(m.state, m.path ?? "", m.d ?? null);
+      }
+    },
+    [onReady, onPageState, onPressed],
+  );
+
+  return (
+    <View style={mode === "hidden" ? styles.hidden : styles.full} pointerEvents={mode === "hidden" ? "none" : "auto"}>
+      <WebView
+        ref={web}
+        source={{ uri: url }}
+        userAgent={DESKTOP_UA}
+        injectedJavaScript={signOut ? SIGN_OUT : BOOT}
+        onMessage={onMessage}
+        originWhitelist={["https://*"]}
+        onShouldStartLoadWithRequest={(r) => {
+          /* إطارٌ داخل الصفحة (آيفون يسأل عنه أيضاً): يُترك — نافذةُ الدخول وأدواتُها قد تكون إطاراً بلا https (المراجعة، البند ١٠) */
+          if ((r as { isTopFrame?: boolean }).isTopFrame === false) return true;
+          if (SOCIAL.test(r.url)) {
+            onSocialBlocked?.();
+            return false;
+          }
+          if (r.url === "about:blank" || DISNEY_HOSTS.test(r.url)) return true;
+          if (!/^https:\/\//i.test(r.url)) return false;
+          onForeign?.((/^https:\/\/([^/?#]+)/i.exec(r.url)?.[1] ?? "").toLowerCase());
+          return true;
+        }}
+        javaScriptEnabled
+        domStorageEnabled
+        thirdPartyCookiesEnabled={false}
+        setSupportMultipleWindows={false}
+        mediaPlaybackRequiresUserAction
+        style={{ flex: 1, backgroundColor: "#000" }}
+      />
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  full: { flex: 1 },
+  /* الصفوفُ تُرسم حين تظهر في نافذة الصفحة — فالمخفيّةُ بحجم جوّالٍ خارج حدود العرض، لا ٢×٢ */
+  hidden: { position: "absolute", top: 0, left: -5000, width: 420, height: 900, opacity: 0 },
+});
