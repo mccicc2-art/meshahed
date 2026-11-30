@@ -1,0 +1,11 @@
+Release R374 — fixer queue: link-browser origin check, search hygiene, honest FAQ, welcome funnel marks
+
+[deploy] Release R374 (registry release 374), OTA only, no paid native build:
+- Fixer task 669: A-89 + A-92 — Prime and Apple TV link browsers accept page messages only from their own hosts (shared fromHost helper, Shahid uses it too)
+- Fixer task 670: D-09 — review pages kept out of search indexes (noindex + robots Disallow /review/); visitors with the link still read them
+- Fixer task 671: D-10 — /plus open to signed-out visitors and listed in the sitemap
+- Fixer task 672: D-02 + D-04 — FAQ answers corrected (free vs Loopz Plus with its price, the apps and their stores, current import sources), store links in structured data, Loopz TV in the page title
+- Fixer task 673: ST-01 — welcome funnel marks on the perf path: each step reached (next/back/skip) and follows/works carried at finish
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FexM7DXL69fLFDAURJbhBq
