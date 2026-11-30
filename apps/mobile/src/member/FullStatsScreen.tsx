@@ -123,31 +123,42 @@ export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: 
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
-      {/* D-1624 — الشريطُ الواحد: الرجوعُ في مكانه، والاسمُ (وشارةُ بلس) في الوسط ما اتّسع، وفي الطرف المدّةُ والمشاركة */}
+      {/* D-1624 — الشريطُ الواحد: الرجوعُ في مكانه، وفي الوسط المدّةُ بسهميها (T651 — كان الاسمَ)، وفي الطرف القصّةُ والمشاركة */}
       <View style={{ paddingTop: insets.top }}>
         <TopBar
           onBack={back}
           onBackLong={home}
           backLabel={t.closeLabel}
           title={
-            <>
-              <Text size={15} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{en ? "Your Stats" : "إحصائياتك"}</Text>
-              {/* 🗑️ T540 — لا شارةَ PLUS: الإحصاءاتُ الكاملةُ صارت للجميع، و`plus` في الجواب علمُ «مفتوح» */}
-            </>
+            /* 🆕 T651 (أحمد ٣٠ نوفمبر بتسجيل — «أ»): **المدّةُ وسهماها في وسط الشريط مكان «إحصائياتك»**. كانت في الطرف بجانب القصّة
+               والمشاركة بلا حدٍّ لعرضها، فلمّا صار الاسمُ أسبوعاً عابراً للشهر («29 نوفمبر – 5 ديسمبر») طال الطرفُ فخرجت المشاركةُ
+               عن حافّة الشاشة وركب الرقمُ على السهم. المدّةُ هي ما يتبدّل في هذه الصفحة، والاسمُ تقوله الأقسامُ تحتها — فأخذت المكانَ
+               الأوسع؛ ويبقى «إحصائياتك» اسمَها لقارئ الشاشة. والسهمان والاسمُ عقدةٌ واحدة (لا فجوةَ الشريط بينها)، والاسمُ يصغر
+               ليتّسع ولا يُبتر في الشاشات الضيّقة */
+            <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, flexShrink: 1 }}>
+              {/* قبل وصول الأرقام: مكانا السهمين محجوزان (المدّةُ المتنقَّلُ فيها) فلا يقفز الاسمُ حين يظهران */}
+              {nav && s ? <Step dir="prev" label={en ? "Previous" : "السابق"} onPress={() => { haptic.pick(); setOffset((o) => o - 1); }} /> : !s && period !== "all" ? <View style={{ width: 32, height: 36 }} /> : null}
+              {/* الخطُّ يكبر مع إعداد النظام حتى ١٫٢ لا أكثر، ويصغر حتى ٠٫٦: أسبوعٌ عابرٌ للشهر في ٣٦٠ نقطة يتّسع ولا يُقصّ بـ«…» (المراجعة) */}
+              <Text
+                size={15}
+                weight="700"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+                maxFontSizeMultiplier={1.2}
+                accessibilityRole="header"
+                accessibilityLiveRegion="polite"
+                accessibilityLabel={`${en ? "Your Stats" : "إحصائياتك"} · ${s?.range.label ?? periodLabel[period]}`}
+                style={{ flexShrink: 1, textAlign: "center", fontVariant: ["tabular-nums"] }}
+              >
+                {s?.range.label ?? periodLabel[period]}
+              </Text>
+              {/* ولا تالٍ بعد الحاضر: مكانُه محجوزٌ فيبقى الاسمُ في الوسط ولا يقفز حين يظهر السهم */}
+              {nav && s ? (s.range.can_go_next ? <Step dir="next" label={en ? "Next" : "التالي"} onPress={() => { haptic.pick(); setOffset((o) => Math.min(0, o + 1)); }} /> : <View style={{ width: 32, height: 36 }} />) : !s && period !== "all" ? <View style={{ width: 32, height: 36 }} /> : null}
+            </View>
           }
           end={
             <>
-              {/* التنقّلُ بين المدد في الترويسة (D-804): السابقُ · اسمُ المدّة · التالي (ولا تالٍ بعد الحاضر) */}
-              {nav && s ? (
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Step dir="prev" label={en ? "Previous" : "السابق"} onPress={() => { haptic.pick(); setOffset((o) => o - 1); }} />
-                  <Text size={12} weight="600" numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{s.range.label}</Text>
-                  {s.range.can_go_next ? <Step dir="next" label={en ? "Next" : "التالي"} onPress={() => { haptic.pick(); setOffset((o) => Math.min(0, o + 1)); }} /> : <View style={{ width: 32, height: 36 }} />}
-                </View>
-              ) : (
-                /* 🆕 D-1581 — بلا صفِّ المدد يبقى اسمُ المدّة مقروءاً في الترويسة («كل الأوقات» وغيرُ المشترك بلا سهمين) */
-                <Text size={12} weight="600" numberOfLines={1} style={{ paddingHorizontal: 8 }}>{s?.range.label ?? periodLabel[period]}</Text>
-              )}
               {/* 🆕 ت٤ «ج» — «شاهد قصّتك من جديد»: القصّةُ تُفتح وحدَها أوّلَ مرّةٍ في الأسبوع، وهذا بابُها متى شئت */}
               <Pressable onPress={() => { haptic.pick(); router.push({ pathname: "/stats-story", params: { from, scope: period === "year" ? "year" : "all" } }); }} accessibilityRole="button" accessibilityLabel={en ? "Watch your story again" : "شاهد قصّتك من جديد"} hitSlop={4} style={({ pressed }) => ({ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
                 <Icon name="play" size={20} color={tokens.fg} />
