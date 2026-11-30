@@ -1,4 +1,4 @@
-[deploy] Release R368 - T649 watch dates: the app asks «متى شاهدتها؟» (now / as they aired) after marking a whole season or the whole show, and moves only the episodes just marked (POST /api/v1/track/season-dates, the web's backdateSeasonWatches with exact episodes, paged); the stats card also appears for bulk marks (6+ episodes of one show stamped in the same minute, Loopz's own marks only, no noon/midnight stamps) and its button moves them to air dates or to noon of their own day; web card speaks for bulk marks too
+[deploy] Release R370 - T651 full stats header: the period label with its two arrows takes the centre of the top bar instead of «إحصائياتك» (kept as the screen-reader name); story and share stay at the end, so a week across months («29 نوفمبر – 5 ديسمبر») no longer pushes share off the screen; the label shrinks to fit (font up to 1.2x system size, down to 0.6) and the arrow slots are reserved while loading
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
