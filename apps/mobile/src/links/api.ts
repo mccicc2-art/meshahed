@@ -49,8 +49,8 @@ export function canLinkNetflix(d: DeviceLinksState, platform: PlatformKind = "ne
 }
 
 /** 🆕 T657 — منصّاتٌ لا تُعرض للربط الجديد؛ المربوطةُ منها تبقى في المدار وتُفكّ من صفحتها */
-/* 🆕 T659 — Apple TV وDisney+ عادتا (أحمد ٣٠ نوفمبر: «واظهر التطبيقين»): الاستيرادُ صار في نافذة الدخول نفسِها. القائمةُ تبقى لما يُخفى لاحقاً */
-export const PLATFORMS_HIDDEN: readonly PlatformKind[] = [];
+/* 🆕 T660 — Apple TV مخفيّةٌ حاليّاً (أحمد ٣٠ نوفمبر بعد تجربة R377: «ابل اخفيه حاليا»)؛ Disney+ ظاهرة: استيرادُها نجح على الهاتف */
+export const PLATFORMS_HIDDEN: readonly PlatformKind[] = ["appletv"];
 
 /** 🆕 المهمّة ٥٥٧ — اسمُ المنصّة كما يُكتب في كلِّ مكان: اسمُ منتجٍ لا يُترجم — 🆕 المهمّة ٥٦٧: إلّا «شاهد»، اسمٌ عربيٌّ بلغة القارئ */
 export function platformName(p: PlatformKind, t: { shahidName: string }): string {

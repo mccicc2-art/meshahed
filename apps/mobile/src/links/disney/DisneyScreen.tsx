@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../../state";
@@ -57,7 +57,7 @@ const seenWord = (s: DisSeen | null) => (s ? `p${s.pg}b${s.b}k${s.k}` : "-");
  * الصفحة نفسِها، ثمّ يختار ملفّه في «مَن يشاهد؟» من الموقع. ⚠️ **لم يُجرَّب الدخولُ داخل متصفّح الجوّال**: كلُّ حالٍ جديدةٍ علامةُ قياسٍ بنوع `disney.login` (ما رآه السكربت
  * والمسار)، وكلُّ موقعٍ غريبٍ مرّت به الصفحةُ علامةُ `foreign` — التجربةُ الأولى على الهاتف تقول أين وقف.
  */
-function DisLogin({ d, onClose, onFound }: PlatformLoginProps) {
+function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
   const web = useRef<DisWebRef>(null);
@@ -87,9 +87,18 @@ function DisLogin({ d, onClose, onFound }: PlatformLoginProps) {
     [note],
   );
 
+  /* 🆕 T660 — «غيّر الملف» (تسجيلُ أحمد ٣٠ نوفمبر: فتح فقرأ الملفَّ نفسَه مباشرة): الداخلُ بملفّه لا يُقبل حتى تظهر له «مَن يشاهد؟»
+     ويختار — تُفتح له داخل الموقع. لم تظهر في عشر ثوانٍ ⇐ يُكمل بملفّه (لا نافذةَ عالقة)، والعلامةُ تقول */
+  const gate = useRef<{ asked: boolean; seen: boolean; timer: ReturnType<typeof setTimeout> | null }>({ asked: false, seen: false, timer: null });
+  const accept = useRef<(r: DisReady, seen: DisSeen | null) => void>(() => undefined);
+  useEffect(() => () => {
+    if (gate.current.timer) clearTimeout(gate.current.timer);
+  }, []);
+
   const onPageState = useCallback(
     (s: DisPageState, path: string, seen: DisSeen | null) => {
       if (done.current) return;
+      if (s === "gate") gate.current.seen = true;
       note(s, { why: seenWord(seen), go: word(path) });
       if (seen && seen.b === 1 && seen.pg === 0) pressSignIn(path);
     },
@@ -98,6 +107,26 @@ function DisLogin({ d, onClose, onFound }: PlatformLoginProps) {
 
   const onReady = useCallback(
     (r: DisReady, _path: string, seen: DisSeen | null) => {
+      if (done.current) return;
+      const g = gate.current;
+      if (why === "profile" && !g.seen) {
+        if (g.asked) return;
+        g.asked = true;
+        note("picker");
+        web.current?.profiles();
+        g.timer = setTimeout(() => {
+          if (done.current || gate.current.seen) return;
+          note("picker", { why: "nogate" });
+          accept.current(r, seen);
+        }, 10_000);
+        return;
+      }
+      accept.current(r, seen);
+    },
+    [why, note],
+  );
+  accept.current = useCallback(
+    (r: DisReady, seen: DisSeen | null) => {
       if (done.current) return;
       done.current = true;
       note("ready", { why: seenWord(seen) });

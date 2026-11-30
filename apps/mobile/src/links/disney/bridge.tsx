@@ -177,6 +177,19 @@ export function disneyBootScript(): string {
       }
       return 0;
     },
+    /* 🆕 T660 — «غيّر الملف»: صفحةُ «مَن يشاهد؟» نفسُها داخل الموقع — رابطُها إن وُجد في الصفحة، وإلّا مسارُها بلغة الصفحة
+       (قيس ٣٠ نوفمبر: \`/ar-ar/profiles/…\`). لا يُختار ملفٌّ عن العضو */
+    profiles: function () {
+      var as = document.querySelectorAll("a[href]");
+      for (var i = 0; i < as.length; i++) {
+        var u;
+        try { u = new URL(as[i].getAttribute("href"), location.href); } catch (e) { continue; }
+        if (u.host === location.host && /\\/(select-profile|profiles)(\\/|$)/i.test(u.pathname) && !/edit|add|new/i.test(u.pathname) && as[i].getAttribute("target") !== "_blank") { as[i].click(); return 1; }
+      }
+      var loc = (/^\\/([a-z]{2}-[a-z]{2})(\\/|$)/i.exec(location.pathname) || [])[1];
+      go((loc ? "/" + loc : "") + "/profiles");
+      return 2;
+    },
     read: function (rid, kind, id) {
       busy = busy.then(async function () {
         try {
@@ -238,6 +251,8 @@ export type DisWebRef = {
   read: (kind: "home" | "entity", id?: string, ms?: number) => Promise<DisData | null | "auth">;
   /** يضغط زرَّ الدخول في صفحة Disney+ نفسِها — إن بقيت الصفحةُ على `path` ولا نافذةَ مفتوحة */
   signin: (path: string) => void;
+  /** 🆕 T660 — يفتح «مَن يشاهد؟» داخل الموقع */
+  profiles: () => void;
   go: (url: string) => void;
   /** لماذا فشل آخرُ طلب: `s<رقم>` · `nav` انتقلت الصفحة · `time` لا جواب · `parse` ردٌّ غيرُ مفهوم */
   why: () => string;
@@ -350,6 +365,7 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
         });
         return once();
       },
+      profiles: () => web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.profiles(); true;`),
       why: () => lastWhy.current,
       signin: (path) =>
         web.current?.injectJavaScript(`(function(){ var r = window.__lzDis ? window.__lzDis.signin(${JSON.stringify(path)}) : -1; try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "pressed", ok: r })); } catch (e) {} })(); true;`),
