@@ -91,7 +91,10 @@ export function osnBootScript(): string {
 const BOOT = osnBootScript();
 /* 🆕 الخروجُ عند الفكّ: يمسح الكوكيين اللذين يحملان الجلسة من الصفحة نفسِها (للنطاق والمسار الجذر)، ثمّ يقول «signed-out».
    OSN+ بلا رابط خروجٍ ثابتٍ مقيس، والمسحُ يكفي: الجلسةُ لا تعيش إلا فيهما (الفحص S0) */
-const SIGN_OUT = `(function(){ ["auth","profile","entitlement"].forEach(function(n){ document.cookie = n + "=; Max-Age=0; path=/; domain=.osnplus.com"; document.cookie = n + "=; Max-Age=0; path=/"; }); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
+/* 🆕 T661 — بعد المسح: رابطُ الخروج في الموقع نفسِه إن وُجد في الصفحة (مسارُه على الموقع نفسِه، لا مقالةٌ ولا «كلُّ الأجهزة») — خروجٌ حقيقيٌّ
+   يمسح ما لا يصله سكربت، مرّةً واحدة؛ و«خرجت» تُقال بعده ولو تعثّر الانتقال
+   (أحمد ٣٠ نوفمبر: «اذا فكيت الربط خله يسجل خروج … طبقها على كل منصات البث») */
+const SIGN_OUT = `(function(){ ["auth","profile","entitlement"].forEach(function(n){ document.cookie = n + "=; Max-Age=0; path=/; domain=.osnplus.com"; document.cookie = n + "=; Max-Age=0; path=/"; }); var say = function () { try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} }; var L = null; try { if (!sessionStorage.getItem("lzOut")) { var as = document.querySelectorAll("a[href]"); for (var i = 0; i < as.length && !L; i++) { var u = new URL(as[i].href, location.href); if (u.protocol === "https:" && u.host === location.host && /(sign-?out|log-?out)/i.test(u.pathname) && !/all|every|device|help|support|article/i.test(u.pathname)) L = u.href; } } } catch (e) {} if (L) { try { sessionStorage.setItem("lzOut", "1"); } catch (e) {} setTimeout(say, 4000); location.href = L; } else say(); true; })();`;
 
 export type OsnWebRef = {
   /** طلبٌ إلى واجهة OSN+ بجلسة الصفحة — الردُّ JSON، أو `null` (شبكةٌ أو ردٌّ ليس JSON)، أو `"auth"` (انتهت الجلسة) */

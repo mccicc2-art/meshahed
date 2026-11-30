@@ -166,7 +166,10 @@ export function primeBootScript(): string {
 const BOOT = primeBootScript();
 /* الخروجُ عند الفكّ: يمسح ما تقرؤه الصفحةُ من كوكياتها (للنطاق والمسار الجذر) ثمّ يقول «signed-out».
    ⚠️ ما كان منها `HttpOnly` لا يصله سكربت — فالخروجُ الكاملُ من أمازون بيد العضو من صفحته إن أراده */
-const SIGN_OUT = `(function(){ document.cookie.split(";").forEach(function(c){ var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.primevideo.com", "; domain=www.primevideo.com"].forEach(function(d){ document.cookie = n + "=; Max-Age=0; path=/" + d; }); }); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
+/* 🆕 T661 — بعد المسح: رابطُ الخروج في الموقع نفسِه إن وُجد في الصفحة (مسارُه على الموقع نفسِه، لا مقالةٌ ولا «كلُّ الأجهزة») — خروجٌ حقيقيٌّ
+   يمسح ما لا يصله سكربت، مرّةً واحدة؛ و«خرجت» تُقال بعده ولو تعثّر الانتقال
+   (أحمد ٣٠ نوفمبر: «اذا فكيت الربط خله يسجل خروج … طبقها على كل منصات البث») */
+const SIGN_OUT = `(function(){ document.cookie.split(";").forEach(function(c){ var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.primevideo.com", "; domain=www.primevideo.com"].forEach(function(d){ document.cookie = n + "=; Max-Age=0; path=/" + d; }); }); var say = function () { try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} }; var L = null; try { if (!sessionStorage.getItem("lzOut")) { var as = document.querySelectorAll("a[href]"); for (var i = 0; i < as.length && !L; i++) { var u = new URL(as[i].href, location.href); if (u.protocol === "https:" && u.host === location.host && /(sign-?out|log-?out)/i.test(u.pathname) && !/all|every|device|help|support|article/i.test(u.pathname)) L = u.href; } } } catch (e) {} if (L) { try { sessionStorage.setItem("lzOut", "1"); } catch (e) {} setTimeout(say, 4000); location.href = L; } else say(); true; })();`;
 
 export type PrimeWebRef = {
   /** صفحةٌ من برايم بجلسة العضو، مقلَّمةً — أو `null` (لم تُجب)، أو `"auth"` (لا جلسة) */

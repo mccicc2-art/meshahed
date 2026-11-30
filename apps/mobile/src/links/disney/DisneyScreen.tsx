@@ -87,19 +87,39 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
     [note],
   );
 
-  /* 🆕 T660 — «غيّر الملف» (تسجيلُ أحمد ٣٠ نوفمبر: فتح فقرأ الملفَّ نفسَه مباشرة): الداخلُ بملفّه لا يُقبل حتى تظهر له «مَن يشاهد؟»
-     ويختار — تُفتح له داخل الموقع. لم تظهر في عشر ثوانٍ ⇐ يُكمل بملفّه (لا نافذةَ عالقة)، والعلامةُ تقول */
-  const gate = useRef<{ asked: boolean; seen: boolean; timer: ReturnType<typeof setTimeout> | null }>({ asked: false, seen: false, timer: null });
-  const accept = useRef<(r: DisReady, seen: DisSeen | null) => void>(() => undefined);
+  /* 🆕 T660/T661 — «غيّر الملف» (تسجيلا أحمد ٣٠ نوفمبر: قرأ الملفَّ نفسَه مباشرة، ثمّ `/profiles` أعاده إلى الرئيسيّة بلا سؤال): الداخلُ
+     بملفّه لا يُقبل حتى تُرى «مَن يشاهد؟» بنصّها — من داخل الموقع، وإلّا بخروجٍ ودخول */
+  const gate = useRef<{ asked: boolean; seen: boolean; relog: boolean; answered: boolean; dog: ReturnType<typeof setTimeout> | null }>({ asked: false, seen: false, relog: false, answered: false, dog: null });
   useEffect(() => () => {
-    if (gate.current.timer) clearTimeout(gate.current.timer);
+    if (gate.current.dog) clearTimeout(gate.current.dog);
   }, []);
-
+  /* جوابُ فتح «مَن يشاهد؟» — مرّةً واحدة: فُتحت ⇐ الجاهزيّةُ التالية اختيارُه. لم تُفتح (أو لم يُجب السكربتُ في ١٦ ثانية: انتقالٌ كاملٌ أسقطه)
+     ⇐ خروجٌ ثمّ دخول، ولا يُقبل ملفٌّ حتى تُرى صفحةُ الخارج أو «مَن يشاهد؟» (المراجعة: الصفحةُ القديمة قد تقول «جاهز» قبل أن تُفرغ) */
+  const profDone = useCallback(
+    (how: number) => {
+      const g = gate.current;
+      if (g.answered || done.current) return;
+      g.answered = true;
+      if (g.dog) clearTimeout(g.dog);
+      note("picker", { why: how > 0 ? `h${how}` : how === 0 ? "relogin" : "dog" });
+      if (how > 0) {
+        g.seen = true;
+        return;
+      }
+      g.relog = true;
+      pressed.current.paths.clear();
+      web.current?.relogin();
+    },
+    [note],
+  );
+  const accept = useRef<(r: DisReady, seen: DisSeen | null) => void>(() => undefined);
   const onPageState = useCallback(
     (s: DisPageState, path: string, seen: DisSeen | null) => {
       if (done.current) return;
-      if (s === "gate") gate.current.seen = true;
-      note(s, { why: seenWord(seen), go: word(path) });
+      /* «مَن يشاهد؟» بنصّها (`k` = ٢) تكفي أينما ظهرت — بعد دخولٍ طبيعيٍّ أيضاً؛ وبعد الخروج: صفحةُ الخارج أو زرُّ الدخول */
+      if (seen?.k === 2 || (gate.current.relog && (s === "signed-out" || seen?.b === 1))) gate.current.seen = true;
+      /* المسارُ بلا لغته: يتّسع القياسُ (١٦ خانة) لاسم الصفحة كاملاً */
+      note(s, { why: seenWord(seen), go: word(path.replace(/^\/[a-z]{2}-[a-z]{2}\//i, "/")) });
       if (seen && seen.b === 1 && seen.pg === 0) pressSignIn(path);
     },
     [note, pressSignIn],
@@ -109,21 +129,18 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
     (r: DisReady, _path: string, seen: DisSeen | null) => {
       if (done.current) return;
       const g = gate.current;
+      /* «غيّر الملف»: الداخلُ بملفّه لا يُقبل حتى تُفتح له «مَن يشاهد؟» (`onProf`) ويختار — أو يخرج ويدخل فيسأله Disney */
       if (why === "profile" && !g.seen) {
         if (g.asked) return;
         g.asked = true;
         note("picker");
         web.current?.profiles();
-        g.timer = setTimeout(() => {
-          if (done.current || gate.current.seen) return;
-          note("picker", { why: "nogate" });
-          accept.current(r, seen);
-        }, 10_000);
+        g.dog = setTimeout(() => profDone(-1), 16_000);
         return;
       }
       accept.current(r, seen);
     },
-    [why, note],
+    [why, note, profDone],
   );
   accept.current = useCallback(
     (r: DisReady, seen: DisSeen | null) => {
@@ -169,6 +186,7 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
           onPressed={(ok) => note("pressed", { why: ok === 1 ? "yes" : ok === 0 ? "no" : "noscript" })}
           onForeign={(host) => note("foreign", { src: word(host) })}
           onBlocked={(scheme, to) => note("blocked", { why: word(scheme), go: to })}
+          onProf={profDone}
         />
         {cover ? <LinkingCover d={d} platform="disney" reading /> : null}
       </View>

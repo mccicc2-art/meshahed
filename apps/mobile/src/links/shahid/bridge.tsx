@@ -193,7 +193,10 @@ export function shahidBootScript(): string {
 
 const BOOT = shahidBootScript();
 /* الخروجُ عند الفكّ: يمسح كوكيات الجلسة من الصفحة (للنطاق والمسار الجذر) ثمّ يقول «signed-out» — كـOSN+ */
-const SIGN_OUT = `(function(){ ["token","profileId","profileType","profileLanguage","userType"].forEach(function(n){ document.cookie = n + "=; Max-Age=0; path=/; domain=.mbc.net"; document.cookie = n + "=; Max-Age=0; path=/; domain=shahid.mbc.net"; document.cookie = n + "=; Max-Age=0; path=/"; }); try { localStorage.removeItem("persist:modules"); } catch (e) {} try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
+/* 🆕 T661 — بعد المسح: رابطُ الخروج في الموقع نفسِه إن وُجد في الصفحة (مسارُه على الموقع نفسِه، لا مقالةٌ ولا «كلُّ الأجهزة») — خروجٌ حقيقيٌّ
+   يمسح ما لا يصله سكربت، مرّةً واحدة؛ و«خرجت» تُقال بعده ولو تعثّر الانتقال
+   (أحمد ٣٠ نوفمبر: «اذا فكيت الربط خله يسجل خروج … طبقها على كل منصات البث») */
+const SIGN_OUT = `(function(){ ["token","profileId","profileType","profileLanguage","userType"].forEach(function(n){ document.cookie = n + "=; Max-Age=0; path=/; domain=.mbc.net"; document.cookie = n + "=; Max-Age=0; path=/; domain=shahid.mbc.net"; document.cookie = n + "=; Max-Age=0; path=/"; }); try { localStorage.removeItem("persist:modules"); } catch (e) {} var say = function () { try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} }; var L = null; try { if (!sessionStorage.getItem("lzOut")) { var as = document.querySelectorAll("a[href]"); for (var i = 0; i < as.length && !L; i++) { var u = new URL(as[i].href, location.href); if (u.protocol === "https:" && u.host === location.host && /(sign-?out|log-?out)/i.test(u.pathname) && !/all|every|device|help|support|article/i.test(u.pathname)) L = u.href; } } } catch (e) {} if (L) { try { sessionStorage.setItem("lzOut", "1"); } catch (e) {} setTimeout(say, 4000); location.href = L; } else say(); true; })();`;
 
 export type ShahidWebRef = {
   /** طلبُ `GET` إلى واجهة شاهد من الصفحة — `auth`: بجلسة العضو. الردُّ JSON، أو `null`، أو `"auth"` (انتهت الجلسة) */

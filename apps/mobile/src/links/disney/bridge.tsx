@@ -54,7 +54,14 @@ export function disneyBootScript(): string {
   var go = function (path) { if (location.pathname === path) return; history.pushState({}, "", path); dispatchEvent(new PopStateEvent("popstate", { state: {} })); };
   var ids = function (pid) { try { return atob(String(pid)).split("::").filter(function (x) { return UUID.test(x); }); } catch (e) { return []; } };
   var REWATCH = /إعادة مشاهدة|إعادة المشاهدة|watch again|rewatch/i;
-  var picking = function () { var b = document.body ? (document.body.innerText || "").slice(0, 2500) : ""; return /مَن يشاهد|من يشاهد|who.?s watching|who is watching/i.test(b) || /select-profile|\\/profiles?(\\/|$)/i.test(location.pathname); };
+  /* «مَن يشاهد؟» بنصّها — المسارُ وحدَه لا يكفي: \`/profiles\` يعود بالداخل إلى الرئيسيّة بلا سؤال (قياسُ ٣٠ نوفمبر) */
+  var pickText = function () { var b = document.body ? (document.body.innerText || "").slice(0, 2500) : ""; return /مَن يشاهد|من يشاهد|who.?s watching|who is watching/i.test(b); };
+  var picking = function () { return pickText() || /select-profile|\\/profiles?(\\/|$)/i.test(location.pathname); };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var wipe = function () {
+    try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
+    document.cookie.split(";").forEach(function (c) { var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.disneyplus.com", "; domain=www.disneyplus.com"].forEach(function (d) { document.cookie = n + "=; Max-Age=0; path=/" + d; }); });
+  };
   var loginBtn = function () {
     var els = document.querySelectorAll("button, a, [role=button]");
     for (var i = 0; i < els.length; i++) { var t = (els[i].textContent || "").trim(); if (t.length <= 24 && /^(تسجيل الدخول|log in|sign in)$/i.test(t) && els[i].offsetParent !== null) return 1; }
@@ -179,17 +186,24 @@ export function disneyBootScript(): string {
     },
     /* 🆕 T660 — «غيّر الملف»: صفحةُ «مَن يشاهد؟» نفسُها داخل الموقع — رابطُها إن وُجد في الصفحة، وإلّا مسارُها بلغة الصفحة
        (قيس ٣٠ نوفمبر: \`/ar-ar/profiles/…\`). لا يُختار ملفٌّ عن العضو */
-    profiles: function () {
-      var as = document.querySelectorAll("a[href]");
-      for (var i = 0; i < as.length; i++) {
-        var u;
-        try { u = new URL(as[i].getAttribute("href"), location.href); } catch (e) { continue; }
-        if (u.host === location.host && /\\/(select-profile|profiles)(\\/|$)/i.test(u.pathname) && !/edit|add|new/i.test(u.pathname) && as[i].getAttribute("target") !== "_blank") { as[i].click(); return 1; }
-      }
-      var loc = (/^\\/([a-z]{2}-[a-z]{2})(\\/|$)/i.exec(location.pathname) || [])[1];
-      go((loc ? "/" + loc : "") + "/profiles");
-      return 2;
+    profiles: async function () {
+      var seen = async function (ms) { for (var t = 0; t < ms / 250; t++) { if (pickText()) return true; await sleep(250); } return pickText(); };
+      var how = 0;
+      try {
+        var as = document.querySelectorAll("a[href]");
+        for (var i = 0; i < as.length && !how; i++) {
+          var u;
+          try { u = new URL(as[i].getAttribute("href"), location.href); } catch (e) { continue; }
+          if (u.host === location.host && /\\/(select-profile|profiles)(\\/|$)/i.test(u.pathname) && !/edit|add|new/i.test(u.pathname) && as[i].getAttribute("target") !== "_blank") { as[i].click(); if (await seen(2500)) how = 1; break; }
+        }
+        var loc = lang(), pre = loc ? "/" + loc : "";
+        var tries = [pre + "/profiles/select", pre + "/select-profile", pre + "/profiles/switch", pre + "/profiles"];
+        for (var k = 0; k < tries.length && !how; k++) { go(tries[k]); if (await seen(2500)) how = 2 + k; }
+      } catch (e) {}
+      post({ t: "prof", how: how });
     },
+    /* 🆕 T661 — لم تُفتح «مَن يشاهد؟» من داخل الموقع: خروجٌ ثمّ صفحةُ الدخول — بعد الدخول يسأل Disney «مَن يشاهد؟» بنفسه (قيس صباحَ ٣٠ نوفمبر) */
+    relogin: function () { wipe(); },
     read: function (rid, kind, id) {
       busy = busy.then(async function () {
         try {
@@ -223,7 +237,7 @@ export function disneyBootScript(): string {
         return;
       }
     }
-    var pg = onSite && findPage() ? 1 : 0, k = onSite && picking() ? 1 : 0, b = onSite && !pg ? loginBtn() : 0, now = Date.now();
+    var pg = onSite && findPage() ? 1 : 0, k = onSite && picking() ? (pickText() ? 2 : 1) : 0, b = onSite && !pg ? loginBtn() : 0, now = Date.now();
     if (b) { if (!bSince) bSince = now; } else bSince = 0;
     var inApp = /^\\/[a-z]{2}-[a-z]{2}\\/(home|browse|play|search|watchlist|movies|series|originals)/i.test(location.pathname);
     var s = !onSite ? "signed-out" : k ? "gate" : pg || inApp ? "ready" : b && now - bSince >= 4000 ? "signed-out" : "wait";
@@ -244,15 +258,19 @@ export function disneyBootScript(): string {
 const BOOT = disneyBootScript();
 /* الخروجُ عند الفكّ: يمسح ما تقرؤه الصفحةُ من كوكياتها وتخزينها المحلّيّ ثمّ يقول «signed-out».
    ⚠️ ما كان منها `HttpOnly` لا يصله سكربت — فالخروجُ الكاملُ من Disney بيد العضو من صفحته إن أراده */
-const SIGN_OUT = `(function(){ try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} document.cookie.split(";").forEach(function(c){ var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.disneyplus.com", "; domain=www.disneyplus.com"].forEach(function(d){ document.cookie = n + "=; Max-Age=0; path=/" + d; }); }); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
+/* 🆕 T661 — على صفحة Disney نفسِها وحدَها: الفتحُ الأوّل يُردّ إلى رابط http فيقع السكربتُ على مستندٍ فارغ ولا يمسح شيئاً — فكان الفكُّ
+   لا يُخرج، والربطُ بعده يدخل مباشرة (أحمد ٣٠ نوفمبر: «اذا فكيت الربط خله يسجل خروج»). الجسرُ يفتح البديل، وهنا يُمسح ثمّ يُقال */
+const SIGN_OUT = `(function(){ if (!/(^|\\.)disneyplus\\.com$/i.test(location.host)) return true; try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} document.cookie.split(";").forEach(function(c){ var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.disneyplus.com", "; domain=www.disneyplus.com"].forEach(function(d){ document.cookie = n + "=; Max-Age=0; path=/" + d; }); }); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
 
 export type DisWebRef = {
   /** الرئيسيّة أو صفحةُ عمل كما يرسمها الموقع، مقلَّمةً — أو `null` (لم تُقرأ)، أو `"auth"` (لا حساب) */
   read: (kind: "home" | "entity", id?: string, ms?: number) => Promise<DisData | null | "auth">;
   /** يضغط زرَّ الدخول في صفحة Disney+ نفسِها — إن بقيت الصفحةُ على `path` ولا نافذةَ مفتوحة */
   signin: (path: string) => void;
-  /** 🆕 T660 — يفتح «مَن يشاهد؟» داخل الموقع */
+  /** 🆕 T660 — يفتح «مَن يشاهد؟» داخل الموقع؛ النتيجةُ في `onProf` (٠ لم تُفتح) */
   profiles: () => void;
+  /** 🆕 T661 — خروجٌ ثمّ صفحةُ الدخول في النافذة نفسِها */
+  relogin: () => void;
   go: (url: string) => void;
   /** لماذا فشل آخرُ طلب: `s<رقم>` · `nav` انتقلت الصفحة · `time` لا جواب · `parse` ردٌّ غيرُ مفهوم */
   why: () => string;
@@ -270,6 +288,8 @@ type Props = {
   onForeign?: (host: string) => void;
   /** 🆕 T659 — رابطٌ رُدّ (ليس https): نوعُه، وإلى أين فُتح بدلَه (`fb` بديلُ الرابط نفسِه · `https` · `home` · `login` · `none`) — للقياس */
   onBlocked?: (scheme: string, to: string) => void;
+  /** 🆕 T661 — كيف فُتحت «مَن يشاهد؟»: ٠ لم تُفتح · ١ رابطُ الصفحة · ٢+ مسارٌ جُرّب */
+  onProf?: (how: number) => void;
   signOut?: boolean;
 };
 
@@ -300,7 +320,7 @@ export function disFallbackOf(url: string): { to: string; how: string } | null {
 const DISNEY_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(disneyplus\.com|disney\.com|go\.com|bamgrid\.com|dssott\.com|disney-plus\.net|disneyplus\.bn5x\.net|cookielaw\.org|onetrust\.com)(\/|$)/i;
 const SOCIAL = /^https:\/\/(accounts\.google\.com|appleid\.apple\.com|([a-z0-9-]+\.)?facebook\.com)(\/|$)/i;
 
-export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, onReady, onPageState, onSocialBlocked, onPressed, onForeign, onBlocked, signOut }, ref) {
+export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, onReady, onPageState, onSocialBlocked, onPressed, onForeign, onBlocked, onProf, signOut }, ref) {
   const web = useRef<WebView<object>>(null);
   /* 🆕 T659 — العنوانُ المفتوح: يتبدّل حين يُردّ رابطُ تطبيق (بديلُه، ثمّ الرئيسيّةُ بمسارها، ثمّ صفحةُ الدخول) — ثلاثاً على الأكثر */
   const [uri, setUri] = useState(url);
@@ -366,12 +386,21 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
         return once();
       },
       profiles: () => web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.profiles(); true;`),
+      relogin: () => {
+        web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.relogin(); true;`);
+        /* بعد المسح: الرئيسيّةُ من جديد (عنوانٌ مختلف ليُعاد التحميل) — الخارجُ يرى الترحيبَ وزرَّ الدخول، وسلّمُ البدائل يعمل إن رُدّ */
+        setTimeout(() => {
+          stage.current = "none";
+          tried.current = new Set([url]);
+          setUri(`${DISNEY_ORIGIN}/?lz=${Date.now()}`);
+        }, 400);
+      },
       why: () => lastWhy.current,
       signin: (path) =>
         web.current?.injectJavaScript(`(function(){ var r = window.__lzDis ? window.__lzDis.signin(${JSON.stringify(path)}) : -1; try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "pressed", ok: r })); } catch (e) {} })(); true;`),
       go: (next) => web.current?.injectJavaScript(`location.href = ${JSON.stringify(next)}; true;`),
     }),
-    [],
+    [url],
   );
 
   const onMessage = useCallback(
@@ -380,6 +409,11 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {
+        return;
+      }
+      if (m.t === "prof") {
+        const how = (m as { how?: unknown }).how;
+        onProf?.(typeof how === "number" ? how : 0);
         return;
       }
       if (m.t === "pressed") {
@@ -418,7 +452,7 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
         onPageState?.(m.state, m.path ?? "", m.d ?? null);
       }
     },
-    [onReady, onPageState, onPressed],
+    [onReady, onPageState, onPressed, onProf],
   );
 
   return (
@@ -441,7 +475,7 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
           }
           if (r.url === "about:blank" || DISNEY_HOSTS.test(r.url)) return true;
           if (!/^https:\/\//i.test(r.url)) {
-            if (!signOut) blocked(r.url);
+            blocked(r.url);
             return false;
           }
           onForeign?.((/^https:\/\/([^/?#]+)/i.exec(r.url)?.[1] ?? "").toLowerCase());
