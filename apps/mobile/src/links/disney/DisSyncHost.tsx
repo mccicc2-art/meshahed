@@ -78,6 +78,10 @@ const JOB_MS = 4 * 60_000;
 /** كم تُنتظر الصفحةُ حتى تُظهر حسابَها أو زرَّ دخولها */
 const READY_MS = 30_000;
 const CHECK_GAP_MS = 10 * 60_000;
+/** 🆕 T656 — كم تُنتظر صفحةٌ خارج الموقع قبل أن تُعدّ صفحةَ دخول */
+const OFF_SITE_MS = 12_000;
+/** اسمُ النطاق كلمةً تقبلها علامةُ القياس (`[\w.-]`، ١٦ حرفاً) — بلا «www.» ولا ما بعد الاسم */
+const hostWord = (h: string) => h.replace(/^www\./i, "").replace(/[^\w.-]+/g, ".").slice(0, 12) || "-";
 
 export function DisSyncHost() {
   const { me } = useApp();
@@ -91,6 +95,7 @@ export function DisSyncHost() {
   const startedAt = useRef(0);
   /* ما رآه السكربتُ آخرَ مرّة — سببُ «لم تُقرأ» حين لا تُظهر الصفحةُ حساباً ولا زرَّ دخول (`h` ترويسات · `u` حساب · `b` زرّ · من أين) */
   const waitWhy = useRef("");
+  const off = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uid = me?.id ?? null;
 
   const check = useCallback(async () => {
@@ -125,6 +130,8 @@ export function DisSyncHost() {
           result: outcome.ok ? "ok" : outcome.reason,
           /* 🆕 المهمّة ٥٧١ — لماذا لم تُقرأ: ردُّ Disney أو انتقالُ الصفحة أو المهلة (قياسُ أحمد بعد R319: `unreadable` بلا سبب) */
           ...(!outcome.ok && outcome.reason === "unreadable" ? { why: waitWhy.current || web.current?.why() || "job" } : {}),
+          /* 🆕 T656 — «خرجت» يقول ما رأت الصفحة (زرّ · ملفّ · نطاق)، فلا يُخمَّن سببُه كما خُمّن في ٣٠ نوفمبر */
+          ...(!outcome.ok && outcome.reason === "signed-out" ? { why: waitWhy.current || "-" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
         });
@@ -161,6 +168,8 @@ export function DisSyncHost() {
       alive = false;
       clearTimeout(timer);
       clearTimeout(wait);
+      if (off.current) clearTimeout(off.current);
+      off.current = null;
       setAfter(undefined);
       busy.current = false;
     };
@@ -168,6 +177,9 @@ export function DisSyncHost() {
   }, [job]);
 
   const onReady = useCallback(async () => {
+    /* عادت الصفحةُ إلى الموقع بحسابها — ليست صفحةَ دخول */
+    if (off.current) clearTimeout(off.current);
+    off.current = null;
     if (!uid || busy.current || !state.job || after === undefined) return;
     if (state.job.kind === "signout") {
       setTimeout(() => set({ job: null, phase: null }), 300);
@@ -192,9 +204,25 @@ export function DisSyncHost() {
   }, [uid, after, finish]);
 
   const onPageState = useCallback(
-    (s: DisPageState, _path: string, seen: DisSeen | null) => {
+    (s: DisPageState, path: string, seen: DisSeen | null) => {
       if (!state.job) return;
       if (seen) waitWhy.current = `p${seen.pg}b${seen.b}k${seen.k}`;
+      /* 🆕 T656 — صفحةٌ خارج disneyplus.com (مسارُها اسمُ نطاقٍ لا «/…») في المزامنة المخفيّة ليست خروجاً: الموقعُ يمرّ عند الفتح بنطاق
+         دخوله ليتحقّق بصمتٍ ثمّ يعود (قياسُ أحمد ٣٠ نوفمبر: «خرجت» بعد ثانيتين من قراءةٍ ناجحة في النافذة الظاهرة، فعاد التطبيقُ يفتح الموقع).
+         تُنتظر كـ«تُحمَّل»؛ والباقي هناك ١٢ ثانيةً صفحةُ دخولٍ حقيقيّة («خرجت» باسم نطاقه). وعلى الموقع نفسِه: زرُّ الدخول أربعَ ثوانٍ */
+      if (off.current) clearTimeout(off.current);
+      off.current = null;
+      if (s === "signed-out" && !path.startsWith("/")) {
+        waitWhy.current = `off.${hostWord(path)}`;
+        /* بقيت هناك ١٢ ثانية ⇐ صفحةُ دخولٍ حقيقيّة: «خرجت» فيُطلب الدخولُ من جديد (لا «لم تُقرأ» تُخفي السبب) */
+        off.current = setTimeout(() => {
+          off.current = null;
+          if (!state.job || busy.current) return;
+          if (uid) writeDisLocal(uid, { expired: true });
+          finish({ ok: false, reason: "signed-out" });
+        }, OFF_SITE_MS);
+        return;
+      }
       if (state.job.kind === "signout") {
         set({ job: null, phase: null });
         return;

@@ -14,6 +14,7 @@ import { LINK_WORDS } from "./linkWords";
 import { flashError, toast } from "@/lib/toast";
 import { getDict, type Dict, type Locale } from "@/core/i18n";
 import { DEVICE_KINDS } from "@/core/deviceLinks";
+import { orbitSlots, type OrbitFill } from "@/core/orbitSlots";
 import type { DeviceKind, DeviceLinksState } from "@/core/contracts/deviceLinks";
 
 /**
@@ -25,19 +26,13 @@ import type { DeviceKind, DeviceLinksState } from "@/core/contracts/deviceLinks"
  * تحتاجه). والضغطُ على «اربط» أو على خانةٍ يفتح الطريقَ نفسَه. ما دون الحاسوب يلتفّ عموداً: المدارُ ثمّ القائمة.
  * 🔑 **ما يجري في التطبيق وحده يقول ذلك**: استيرادُ Plex يقرأ سيرفرَ البيت من شبكة الجوّال، فصفُّه هنا «في التطبيق» لا زرٌّ يفشل.
  */
-type Slot = { type: "device"; kind: DeviceKind; waiting: boolean } | { type: "empty" } | { type: "locked" };
+type Slot = { type: "device"; kind: DeviceKind; waiting: boolean } | OrbitFill;
 
+/* 🆕 T655 — المنطقُ في `@/core/orbitSlots` للمنصّتين (كان منسوخاً هنا بحرفه). الويبُ يرسم الأجهزةَ وحدها (ستّة)، فلا يفيض مدارُه عن
+   سبع خانات؛ وخانةُ «+N» تُرسم عدّاً بلا ضغط إن جاء يومٌ فاض فيه */
 function slotsOf(d: DeviceLinksState): Slot[] {
   const linked: Slot[] = d.devices.filter((x) => x.linked && !x.stopped).map((x) => ({ type: "device", kind: x.kind, waiting: !x.used_at }));
-  const limit = d.limit ?? Math.min(8, Math.max(5, d.used + 1));
-  const total = d.limit == null ? limit : 5;
-  const out: Slot[] = [...linked];
-  const pending = d.pending_legacy && !d.pending_legacy.stopped ? 1 : 0;
-  while (out.length < total) {
-    const filled = out.length + pending;
-    out.push(filled < limit ? { type: "empty" } : { type: "locked" });
-  }
-  return out.slice(0, total);
+  return orbitSlots(linked, d, DEVICE_KINDS.length - d.devices.filter((x) => x.linked).length);
 }
 
 export function LinksView({ locale }: { locale: Locale }) {
@@ -377,6 +372,16 @@ function Orbit({ d, t, hot, onSlot }: { d: DeviceLinksState; t: Dict; hot: boole
             >
               <Icon name="plus" size={22} />
             </button>
+          );
+        if (s.type === "more")
+          return (
+            <span
+              key={i}
+              className="absolute grid place-items-center rounded-[var(--radius-control)] border border-dashed border-border bg-surface text-16 font-extrabold text-muted"
+              style={{ ...style, width: tile, height: tile }}
+            >
+              +{s.count}
+            </span>
           );
         return (
           <Link

@@ -133,6 +133,25 @@ export function atvHookScript(): string {
     return typeof t === "string" && t ? t : null;
   };
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var primed = 0, primeP = null;
+  var prime = async function () {
+    if (primed) return;
+    primed = 1;
+    var as = document.querySelectorAll("a[href]"), a = null;
+    for (var i = 0; i < as.length && !a; i++) {
+      var u;
+      try { u = new URL(as[i].getAttribute("href"), location.href); } catch (e) { continue; }
+      /* صفحةُ مسلسلٍ على الموقع نفسِه وحدَها — لا تشغيلَ ولا شراءَ ولا نافذة */
+      if (u.host === location.host && /^\\/[a-z]{2}\\/show\\/[^/]+\\/umc\\.[\\w.-]+$/i.test(u.pathname) && !as[i].closest("form") && as[i].getAttribute("target") !== "_blank") a = as[i];
+    }
+    if (!a) { primed = 3; return; }
+    a.click();
+    for (var t = 0; t < 20 && !cap.q.utsk; t++) await sleep(400);
+    primed = cap.q.utsk ? 2 : 1;
+  };
+  /* للقياس: فُتحت صفحةُ مسلسلٍ فالتُقطت (\`.pr\`) · لم تُلتقط (\`.np\`) · لا رابطَ مسلسل (\`.nl\`) */
+  var primeWord = function () { return primed === 2 ? ".pr" : primed === 1 ? ".np" : primed === 3 ? ".nl" : ""; };
   window.__lzAtv = {
     /* 🆕 زرُّ الدخول في الصفحة نفسِها — يضغطه لوبز ليفتح نافذةَ الدخول مباشرةً (أحمد ٣٠ نوفمبر: «المفترض يفتح مباشرة صفحة تسجيل الدخول») */
     signin: function (path) {
@@ -161,15 +180,22 @@ export function atvHookScript(): string {
         var t = (els[i].textContent || "").trim();
         if (t.length <= 20 && /^(sign in|تسجيل الدخول)$/i.test(t) && els[i].offsetParent !== null) b = 1;
       }
-      return { h: Object.keys(cap.h).length, q: Object.keys(cap.q).length, u: hasUser() ? 1 : 0, b: b, src: cap.src, sf: cap.q.sf || "" };
+      return { h: Object.keys(cap.h).length, q: Object.keys(cap.q).length, u: hasUser() ? 1 : 0, b: b, src: cap.src + primeWord(), sf: cap.q.sf || "" };
     },
     api: async function (id, path, maxPages) {
+      /* 🆕 T656 — معاملاتُ الواجهة (\`utsk\` · \`utscf\` · \`caller\` · \`v\` · \`pfm\`) لا تُعرف إلّا من طلبٍ تطلبه الصفحةُ نفسُها، والرئيسيّةُ
+         تُرسم في خادم Apple فلا تطلب شيئاً (قيس في Chrome ٣٠ نوفمبر: صفرُ طلبات، وفتحُ صفحة مسلسلٍ يطلب الواجهة بها) — فكانت كلُّ قراءةٍ
+         تُردّ بـ400 و405 (قياسُ أحمد: \`appletv.read … s405\`). فإن لم تُلتقط بعدُ: تُفتح صفحةُ مسلسلٍ واحدة داخل الصفحة نفسِها (رابطٌ
+         لا نموذج) وتُنتظر طلباتُها */
       fallback();
-      /* لا ترويساتِ حسابٍ بعد ≠ «خرجت»: الصفحةُ لم تطلب واجهتها بعد (بعد إعادة تحميلٍ مثلاً) — «لم تُقرأ»، و401 الحقيقيُّ وحدَه خروج */
+      /* لا ترويساتِ حسابٍ بعد ≠ «خرجت»: الصفحةُ لم تطلب واجهتها بعد (بعد إعادة تحميلٍ مثلاً) — «لم تُقرأ»، و401 الحقيقيُّ وحدَه خروج.
+         وقبل فتح صفحة المسلسل: بلا حسابٍ لا يُنتقل في الصفحة */
       if (!hasUser()) { post({ t: "api", id: id, status: 0, why: "nouser" }); return; }
+      if (!cap.q.utsk) await (primeP = primeP || prime());
       var acc = { contents: [], personal: {}, pages: 0 };
       var q = {};
-      for (var k in cap.q) q[k] = cap.q[k];
+      /* ما يخصّ صفحةَ المسلسل التي التُقطت منها لا يُحمل إلى غيرها */
+      for (var k in cap.q) if (k !== "ctx_agid" && k !== "includeSeasonSummary") q[k] = cap.q[k];
       /* 🆕 الأسماءُ بالإنجليزيّة: TMDB يعرف «Dark Matter» لا تعريبَها (درسُ برايم، المهمّة ٦١٣) — en-GB تقبلها المتاجرُ غيرُ الأمريكيّة (قيس S0 على /sa) */
       q.locale = q.sf === "143441" ? "en-US" : "en-GB";
       var token = null, status = 0;

@@ -15,7 +15,7 @@ import { SettingsScreen, Group, Row, RowsSkeleton, StatusPill, Toggle, OptionRow
 import { messageOf } from "../settings/api";
 import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
 import { UnlinkSheet } from "./UnlinkSheet";
-import { Orbit, OrbitCounter, physLeft, slotPoints, slotsOf, type Slot } from "./Orbit";
+import { linkedSlots as slotsOfAll, Orbit, OrbitCounter, physLeft, slotPoints, slotsOf, type Slot } from "./Orbit";
 import { canLinkNetflix, canLinkNow, deviceName, linksWrite, platformName, useLinks } from "./api";
 import { requestNetflixSync } from "./netflix/NetflixSyncHost";
 import { requestOsnSync } from "./osn/OsnSyncHost";
@@ -96,10 +96,12 @@ export function LinksScreen() {
   const [hot, setHot] = useState(false);
   const [hotSlot, setHotSlot] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  /* 🆕 T655 — «+N» في المدار الفائض يفتح كلَّ المربوط */
+  const [allOpen, setAllOpen] = useState(false);
   const orbitW = width - 32;
   useEffect(() => {
     if (!d?.ready) return;
-    const slots = slotsOf(d);
+    const slots = slotsOf(d, orbitW);
     const pts = slotPoints(slots.length, orbitW);
     empties.value = slots.flatMap((s, i) => (s.type === "empty" ? [{ i, x: pts[i].x, y: pts[i].y }] : []));
   }, [d, orbitW, empties]);
@@ -284,6 +286,7 @@ export function LinksScreen() {
     if (s.type === "platform") return open(s.platform);
     if (s.type === "locked") return intro();
     haptic.pick();
+    if (s.type === "more") return setAllOpen(true);
     setAddOpen(true);
   };
   const pickDevice = (k: DeviceKind) => {
@@ -326,6 +329,16 @@ export function LinksScreen() {
               onOpen={() => {
                 setHoldP(null);
                 open(holdP);
+              }}
+            />
+          ) : null}
+          {allOpen ? (
+            <LinkedSheet
+              d={d}
+              onClose={() => setAllOpen(false)}
+              onOpen={(k) => {
+                setAllOpen(false);
+                open(k);
               }}
             />
           ) : null}
@@ -546,6 +559,32 @@ function AddSheet({
           </View>
         </View>
       ) : null}
+    </Sheet>
+  );
+}
+
+/** 🆕 T655 — كلُّ ما في المدار حين يفيض عن إحدى عشرة: بشبكة «أضف إلى المدار» نفسِها، والضغطُ يفتح صفحتَه كضغطه في المدار */
+function LinkedSheet({ d, onClose, onOpen }: { d: DeviceLinksState; onClose: () => void; onOpen: (k: DeviceKind | PlatformKind) => void }) {
+  const { t } = useApp();
+  const grid = { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 16, justifyContent: "center" as const };
+  const linked = slotsOfAll(d);
+  return (
+    <Sheet title={t.linksRowCount(linked.length)} onClose={onClose}>
+      <View style={grid}>
+        {linked.map((s) =>
+          s.type === "device" ? (
+            <Pressable key={s.kind} onPress={() => onOpen(s.kind)} accessibilityRole="button" accessibilityLabel={deviceName(s.kind)} style={{ width: 64, alignItems: "center" }}>
+              <DeviceMark kind={s.kind} size={64} state={s.waiting ? "waiting" : "on"} />
+              <DeviceLabel name={deviceName(s.kind)} />
+            </Pressable>
+          ) : (
+            <Pressable key={s.platform} onPress={() => onOpen(s.platform)} accessibilityRole="button" accessibilityLabel={platformName(s.platform, t)} style={{ width: 64, alignItems: "center" }}>
+              <PlatformMark platform={s.platform} size={64} state={s.waiting ? "waiting" : "on"} />
+              <DeviceLabel name={platformName(s.platform, t)} />
+            </Pressable>
+          ),
+        )}
+      </View>
     </Sheet>
   );
 }

@@ -9,13 +9,16 @@ import { radius } from "../theme";
 import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
 import { deviceName, platformName } from "./api";
 import type { DeviceKind, DeviceLinksState, PlatformKind } from "@/core/contracts/deviceLinks";
+import { DEVICE_KINDS, PLATFORM_KINDS } from "@/core/deviceLinks";
+import { ORBIT_OVERFLOW_SHOWN, orbitRadius, orbitRingMax, orbitSlots, type OrbitFill } from "@/core/orbitSlots";
 
 const MARK = require("../../assets/loopz-mark.png");
 
 /**
  * 🆕 **المدار** (خطّةُ Loopz+ v2 — «مدارٌ أصغر (~٨٠٪) مع العدّاد»، التصميمُ المعتمد «الربط اليوم»).
  * الشعارُ في القلب، وخمسُ خاناتٍ حوله باتّجاه الساعة من الأعلى: المربوطُ (بخطٍّ إلى القلب) ثمّ الفارغُ «+» ثمّ المقفلُ «PLUS»
- * للمجانيّ. والذهبيُّ (المرحلة ١) يكبر بخانةٍ فارغةٍ واحدة حتى ثماني.
+ * للمجانيّ. والذهبيُّ (المرحلة ١) يكبر بخانةٍ فارغةٍ واحدة — 🆕 T655: حتى إحدى عشرة والمدارُ يتّسع معه، ثمّ ستّةٌ و«+N» و«+»
+ * (كان يقف عند ثمانٍ فيختفي التاسع).
  * ⚖️ 🆕 T621 (أحمد ٢٨ نوفمبر بتسجيل: «كبّر حجم المدار بحيث تكون أيقونة التطبيق فيه مساوية للتطبيقات تحت»): الشارةُ ٥٦ كشارة
  * «من تطبيقاتك» (`LIST_TILE`) — كانت ٤٦ فبدا المربوطُ أصغرَ ممّا ينتظر — والمدارُ كلُّه كبر بالنسبة نفسها (×١٫٢٢): نصفُ القطر
  * ١١٢، والقلبُ ٧٨. والارتفاعُ يُحسب: قطرُ المدار والشارةُ وما تحت أسفل خانةٍ (اسمُها و«بانتظار») — مدارُ الستّ والثماني فيه خانةٌ
@@ -23,8 +26,14 @@ const MARK = require("../../assets/loopz-mark.png");
  */
 const R = 112;
 const TILE = 56;
-export const ORBIT_H = R * 2 + TILE + 4 + 40;
 const HUB = 78;
+/* 🆕 T655 — المدارُ يتّسع بعد الثماني (التصميم «أ»): نصفُ القطر من عدد الخانات وعرضِ المدار، والارتفاعُ منه —
+   ولا يتجاوز العرضَ: الشارةُ ونصفُها حول الحلقة */
+const radiusOf = (n: number, width: number) => orbitRadius(n, R, (width - TILE) / 2 - 4);
+const heightOf = (r: number) => r * 2 + TILE + 4 + 40;
+/* أقلُّ مسافةٍ بين مركزَي شارتين متجاورتين: الشارةُ واسمُها تحتها (٦ + سطرٌ بـ١٢) وفراغٌ صغير — أقلُّ منها يفيض المدارُ أبكر */
+const MIN_GAP = TILE + 24;
+const ringMaxOf = (width: number) => orbitRingMax(R, (width - TILE) / 2 - 4, MIN_GAP);
 
 /**
  * 🆕 **المدارُ يُرسم بإحداثيّاتٍ فيزيائيّة** — الحلقةُ والخطوطُ في SVG لا تنقلب مع العربيّة، أمّا `left` فيقلبه React Native في
@@ -36,11 +45,12 @@ export const physLeft = (x: number) => (SWAP ? { right: x } : { left: x });
 
 /** مراكزُ الخانات داخل المدار (فيزيائيّة) — يقرؤها الرسمُ وإفلاتُ السحب معاً، فلا يختلفان */
 export function slotPoints(n: number, width: number): { x: number; y: number }[] {
+  const r = radiusOf(n, width);
   const cx = width / 2;
-  const cy = R + TILE / 2 + 4;
+  const cy = r + TILE / 2 + 4;
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-    return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
   });
 }
 
@@ -49,26 +59,27 @@ export type Slot =
   /* 🆕 هجرة ٢٦٥ — منصّةُ بثٍّ في المدار نفسِه (أحمد ٥ نوفمبر: «مدارٌ واحدٌ للأجهزة والمنصّات») */
   /* 🆕 T556 — `waiting`: رُبطت ولم تكتمل أوّلُ مزامنة (ساعةٌ رمليّة كالجهاز الذي لم يتّصل) */
   | { type: "platform"; platform: PlatformKind; waiting: boolean }
-  | { type: "empty" }
-  | { type: "locked" };
+  | OrbitFill;
 
-/** الخاناتُ بالترتيب — المربوطُ بترتيب «من أجهزتك» الثابت، ثمّ ما بقي */
-export function slotsOf(d: DeviceLinksState): Slot[] {
-  const linked: Slot[] = [
+/** الخاناتُ بالترتيب — المربوطُ بترتيب «من أجهزتك» الثابت، ثمّ ما بقي (🆕 T655 — المنطقُ في `@/core/orbitSlots` للويب والجوّال) */
+export function slotsOf(d: DeviceLinksState, width = Infinity): Slot[] {
+  const linked = linkedSlots(d);
+  /* ما بقي ممّا يُربط: الأجهزةُ والمنصّاتُ كلُّها ناقصاً المربوطَ والموقوف (الموقوفُ يعود من «اختر ما يبقى» لا من «+») */
+  const taken = d.devices.filter((x) => x.linked).length + (d.platforms ?? []).length;
+  return orbitSlots(linked, d, DEVICE_KINDS.length + PLATFORM_KINDS.length - taken, Number.isFinite(width) ? ringMaxOf(width) : undefined);
+}
+
+/** المربوطُ وحده بالترتيب نفسِه — للمدار ولورقة «+N» */
+export function linkedSlots(d: DeviceLinksState): Extract<Slot, { type: "device" | "platform" }>[] {
+  return [
     ...d.devices.filter((x) => x.linked && !x.stopped).map((x): Slot => ({ type: "device", kind: x.kind, paused: false, waiting: !x.used_at })),
     ...(d.platforms ?? []).filter((p) => !p.stopped).map((p): Slot => ({ type: "platform", platform: p.platform, waiting: !p.synced_at })),
-  ];
-  const limit = d.limit ?? Math.min(8, Math.max(5, d.used + 1));
-  const total = d.limit == null ? limit : 5;
-  const out: Slot[] = [...linked];
-  /* الرابطُ القديمُ قبل أوّل إرسال: خانةٌ محسوبةٌ بلا جهازٍ معروف — تُرسم فارغةً مشغولة لا «+» */
-  const pending = d.pending_legacy && !d.pending_legacy.stopped ? 1 : 0;
-  while (out.length < total) {
-    const filled = out.length + pending;
-    out.push(filled < limit ? { type: "empty" } : { type: "locked" });
-  }
-  return out.slice(0, total);
+  ] as Extract<Slot, { type: "device" | "platform" }>[];
 }
+
+/* «+N» بأرقام اللغة — كعدّاد المدار تحته */
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const num = (n: number, ar: boolean) => (ar ? String(n).replace(/\d/g, (x) => AR_DIGITS[Number(x)]) : String(n));
 
 export function Orbit({
   d,
@@ -96,23 +107,27 @@ export function Orbit({
    *  وتتوهّج بخطٍّ متقطّعٍ تجري عليه نقاطٌ إلى القلب، وما سواها باهتٌ — والمدارُ للعرض وحده (لا لمس) */
   linking?: PlatformKind;
 }) {
-  const { t, tokens } = useApp();
-  const slots = withLinking(slotsOf(d), linking);
+  const { t, tokens, locale } = useApp();
+  const slots = withLinking(slotsOf(d, width), linking, d);
+  /* فوق الثماني يضيق ما بين الشارات: الساعةُ الرمليّةُ على الشارة تكفي، وسطرُ «بانتظار» يقع على التي تحتها */
+  const roomy = slots.length <= 8;
+  const r = radiusOf(slots.length, width);
+  const H = heightOf(r);
   const cx = width / 2;
-  const cy = R + TILE / 2 + 4;
+  const cy = r + TILE / 2 + 4;
   const pos = slotPoints(slots.length, width);
   const limit = d.limit ?? 0;
   return (
-    <View accessible={false} pointerEvents={linking ? "none" : "auto"} style={{ height: ORBIT_H, width }}>
-      <Svg width={width} height={ORBIT_H} style={{ position: "absolute" }}>
+    <View accessible={false} pointerEvents={linking ? "none" : "auto"} style={{ height: H, width }}>
+      <Svg width={width} height={H} style={{ position: "absolute" }}>
         <Defs>
           <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
             <Stop offset="0" stopColor={tokens.accent} stopOpacity={hot ? 0.22 : 0.12} />
             <Stop offset="1" stopColor={tokens.accent} stopOpacity={0} />
           </RadialGradient>
         </Defs>
-        <Circle cx={cx} cy={cy} r={R + 30} fill="url(#glow)" />
-        <Circle cx={cx} cy={cy} r={R} fill="none" stroke={hot ? tokens.accent : tokens.border} strokeOpacity={hot ? 0.7 : 1} />
+        <Circle cx={cx} cy={cy} r={r + 30} fill="url(#glow)" />
+        <Circle cx={cx} cy={cy} r={r} fill="none" stroke={hot ? tokens.accent : tokens.border} strokeOpacity={hot ? 0.7 : 1} />
         <Circle cx={cx} cy={cy} r={HUB / 2 + 12} fill="none" stroke={tokens.accent} strokeOpacity={0.25} />
         {slots.map((s, i) =>
           linking && s.type === "platform" && s.platform === linking ? (
@@ -148,7 +163,7 @@ export function Orbit({
               {/* 🆕 الصحُّ الأخضرُ لما اتّصل فعلاً (وصلت منه رسالة)، والساعةُ الرمليّةُ لرابطٍ صدر ولم يتّصل — أحمد ٥ نوفمبر */}
               <DeviceMark kind={s.kind} size={TILE} state={s.waiting ? "waiting" : "on"} />
               <DeviceLabel name={name} />
-              {s.waiting ? <Text size={10} muted numberOfLines={1}>{t.linksWaiting}</Text> : null}
+              {s.waiting && roomy ? <Text size={10} muted numberOfLines={1}>{t.linksWaiting}</Text> : null}
             </Pressable>
           );
         }
@@ -169,7 +184,23 @@ export function Orbit({
               ) : null}
               <PlatformMark platform={s.platform} size={TILE} state={s.waiting ? "waiting" : "on"} />
               <DeviceLabel name={platformName(s.platform, t)} />
-              {s.waiting && linking !== s.platform ? <Text size={10} muted numberOfLines={1}>{t.linksWaiting}</Text> : null}
+              {s.waiting && roomy && linking !== s.platform ? <Text size={10} muted numberOfLines={1}>{t.linksWaiting}</Text> : null}
+            </Pressable>
+          );
+        }
+        if (s.type === "more") {
+          /* 🆕 T655 — «+N»: ما فاض عن المدار، بإطارٍ رماديٍّ متقطّعٍ لا ذهبيّ (ليس خانةَ إضافة)، بلا خطٍّ إلى القلب، ويفتح القائمةَ كاملة */
+          return (
+            <Pressable
+              key="more"
+              onPress={() => onSlot(s)}
+              accessibilityRole="button"
+              accessibilityLabel={`+${num(s.count, locale !== "en")}، ${t.linksRowCount(s.count)}`}
+              style={{ position: "absolute", ...physLeft(left), top, width: TILE, alignItems: "center", opacity: linking ? 0.35 : 1 }}
+            >
+              <View style={{ width: TILE, height: TILE, borderRadius: radius.md, borderWidth: 1, borderStyle: "dashed", borderColor: tokens.muted, backgroundColor: tokens.surface, alignItems: "center", justifyContent: "center" }}>
+                <Text size={17} weight="800" muted>{`+${num(s.count, locale !== "en")}`}</Text>
+              </View>
             </Pressable>
           );
         }
@@ -220,10 +251,17 @@ export function Orbit({
   );
 }
 
-/** 🆕 المنصّةُ الجارية في المدار — خانتُها إن كانت مربوطة (إعادةُ الدخول، تغييرُ الملفّ)، وإلّا أوّلُ خانةٍ فارغة، وإلّا الأخيرة */
-function withLinking(slots: Slot[], linking?: PlatformKind): Slot[] {
+/** 🆕 المنصّةُ الجارية في المدار — خانتُها إن كانت مربوطة (إعادةُ الدخول، تغييرُ الملفّ)، وإلّا أوّلُ خانةٍ فارغة، وإلّا الأخيرة.
+ *  🆕 T655 (مراجعةُ الوكيل الثاني): في المدار الفائض المربوطةُ مخبوءةٌ خلف «+N» — تُبادَل مع آخر الستّة الظاهرة، فيبقى العدُّ صحيحاً
+ *  ولا تأخذ مكانَ «+» أو «+N» */
+function withLinking(slots: Slot[], linking: PlatformKind | undefined, d: DeviceLinksState): Slot[] {
   if (!linking || slots.some((s) => s.type === "platform" && s.platform === linking)) return slots;
   const out = [...slots];
+  const hidden = linkedSlots(d).find((s) => s.type === "platform" && s.platform === linking);
+  if (hidden && out.some((s) => s.type === "more")) {
+    out[ORBIT_OVERFLOW_SHOWN - 1] = hidden;
+    return out;
+  }
   const at = out.findIndex((s) => s.type === "empty");
   out[at >= 0 ? at : out.length - 1] = { type: "platform", platform: linking, waiting: true };
   return out;
