@@ -1737,10 +1737,10 @@ export async function answerWatchSignal(input: { id: number; watched: boolean })
   const sig = row as { id: number; source?: string | null; media_type: string; tmdb_id: number; season: number | null; episode: number | null; state: string; seen_at?: string | null } | null;
   /* 🆕 هجرة ٢٣٥ — شارةُ السجلّ تقول من أين جاء السؤال (Stremio أو سيرفرُ البيت)، والغيابُ Stremio كما كان */
   /* 🆕 هجرة ٢٦٧ — و`nuvio`: ✓ على سؤالٍ جاء من Nuvio يكتب شارتَه في السجلّ */
-  /* 🆕 T579 — وسؤالُ المنصّة (`netflix` · `osn` · `shahid` · `prime`): شارتُها، و«حتى هنا» بيوم مشاهدتها (T612، `markSignalWatched`) */
+  /* 🆕 T579 — وسؤالُ المنصّة (`netflix` · `osn` · `shahid` · `prime` · `appletv`): شارتُها، و«حتى هنا» بيوم مشاهدتها (T612، `markSignalWatched`) */
   const src: WatchSource =
-    sig?.source === "plex" || sig?.source === "jellyfin" || sig?.source === "emby" || sig?.source === "kodi" || sig?.source === "nuvio" || sig?.source === "netflix" || sig?.source === "osn" || sig?.source === "shahid" || sig?.source === "prime"
-      ? sig.source
+    sig?.source === "plex" || sig?.source === "jellyfin" || sig?.source === "emby" || sig?.source === "kodi" || sig?.source === "nuvio" || isPlatformKind(sig?.source)
+      ? (sig?.source as WatchSource)
       : "stremio";
   if (!sig || sig.state !== "pending") return { marked: 0 };
   /* 🆕 هجرة ٢٣٧ — التعليمُ نفسُه في `watchMark.ts`: يقرؤه التسجيلُ بلا سؤال أيضاً */

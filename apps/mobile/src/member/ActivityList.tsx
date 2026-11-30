@@ -301,5 +301,7 @@ function sourceLabel(s: WatchSource, t: ReturnType<typeof useApp>["t"]): string 
   if (s === "shahid") return t.shahidName;
   /* 🆕 المهمّة ٦٠٤ — اسمُ منتجٍ لا يُترجم */
   if (s === "prime") return "Prime Video";
+  /* 🆕 المهمّة ٦٥٢ */
+  if (s === "appletv") return "Apple TV";
   return s === "stremio" ? t.srcStremio : s === "widget" ? t.srcWidget : s === "import" ? t.srcImport : t.srcAuto;
 }

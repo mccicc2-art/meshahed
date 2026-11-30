@@ -4047,6 +4047,23 @@ const ar = {
       : movies
         ? `أُضيف من Prime Video ${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
         : `أُضيفت من Prime Video ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")}`,
+  /* 🆕 المهمّة ٦٥٢ — Apple TV: ما يختلف عن المنصّات الأخرى. الاسمُ اسمُ منتجٍ لا يُترجم. ⚖️ المسلسلاتُ أوّلاً: موقعُ Apple TV بلا سجلٍّ ظاهر،
+     والأفلامُ تدخل إن ذكرها سجلُّ التشغيل — يُقال للعضو كما هو قبل أن يربط (أحمد «ب») */
+  appletvName: "Apple TV",
+  appletvConsentLead: "تتسجّل في مكتبتك وحدها حلقات المسلسلات التي تشاهدها في Apple TV، والأفلام حين يذكرها سجلّ Apple.",
+  appletvConsent1Title: "تدخل من صفحة Apple TV نفسها",
+  appletvConsent1Sub: "كلمة مرورك تُكتب عند Apple، ولوبز لا يراها ولا يحفظها.",
+  appletvContinue: "تابع إلى Apple TV",
+  appletvImportLaterNote: "يمكنك الاستيراد لاحقاً من صفحة Apple TV.",
+  appletvStoppedSub: "خرجت Apple TV من حسابك على هذا الجهاز. ما دخل مكتبتك باقٍ.",
+  appletvProfileSub: "طلبت Apple TV إعادة الدخول قبل قراءة ما شاهدته، فتوقّفت المزامنة.",
+  appletvLoginHint: "ادخل بحساب Apple الذي تشاهد به",
+  appletvAdded: (episodes: number, movies: number) =>
+    episodes && movies
+      ? `أُضيفت من Apple TV ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")} و${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
+      : movies
+        ? `أُضيف من Apple TV ${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
+        : `أُضيفت من Apple TV ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")}`,
   shahidAdded: (episodes: number, movies: number) =>
     episodes && movies
       ? `أُضيفت من شاهد ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")} و${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
@@ -7133,6 +7150,22 @@ const en: Dict = {
       : movies
         ? `Added from Prime Video: ${movies} movie${movies === 1 ? "" : "s"}`
         : `Added from Prime Video: ${episodes} episode${episodes === 1 ? "" : "s"}`,
+  /* 🆕 T652 — Apple TV */
+  appletvName: "Apple TV",
+  appletvConsentLead: "Episodes you watch on Apple TV are added to your library on their own, and movies when Apple's play history lists them.",
+  appletvConsent1Title: "You sign in on Apple TV's own page",
+  appletvConsent1Sub: "Your password is typed at Apple. Loopz never sees or stores it.",
+  appletvContinue: "Continue to Apple TV",
+  appletvImportLaterNote: "You can import later from the Apple TV page.",
+  appletvStoppedSub: "Apple TV signed you out on this device. Everything already in your library stays.",
+  appletvProfileSub: "Apple TV asked you to sign in again before reading what you watched, so syncing stopped.",
+  appletvLoginHint: "Sign in with the Apple account you watch with",
+  appletvAdded: (episodes: number, movies: number) =>
+    episodes && movies
+      ? `Added from Apple TV: ${episodes} episode${episodes === 1 ? "" : "s"} and ${movies} movie${movies === 1 ? "" : "s"}`
+      : movies
+        ? `Added from Apple TV: ${movies} movie${movies === 1 ? "" : "s"}`
+        : `Added from Apple TV: ${episodes} episode${episodes === 1 ? "" : "s"}`,
   shahidAdded: (episodes: number, movies: number) =>
     episodes && movies
       ? `Added from Shahid: ${enCount(episodes, "episode", "episodes")} and ${enCount(movies, "movie", "movies")}`

@@ -92,7 +92,7 @@ export interface ImportPayload {
   /* 🆕 `osn` — مزامنةُ OSN+ (هجرة ٢٦٨) بالطريقة نفسِها */
   /* 🆕 `shahid` — مزامنةُ شاهد (هجرة ٢٧١) */
   /* 🆕 `prime` — مزامنةُ برايم فيديو (هجرة ٢٧٦) */
-  source?: "netflix" | "osn" | "shahid" | "prime";
+  source?: "netflix" | "osn" | "shahid" | "prime" | "appletv";
   /**
    * 🆕 T507 — **مصدرُ الآراء في هذه الدفعة** (`ratings.imported_from`، هجرة ٢٥٨): `letterboxd` أو `auto` (ملفٌّ بعمود «مراجعة»).
    * غيابُه أو قيمةٌ غيرُهما ⇐ لا تُكتب آراءُ الدفعة (تطبيقٌ قديمٌ لا يرسل آراءً أصلاً). وTrakt يكتب آراءه على الخادم.

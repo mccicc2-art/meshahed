@@ -98,5 +98,7 @@ export function sourceName(s: WatchSource | null, t: ReturnType<typeof getDict>,
   if (s === "shahid") return t.shahidName;
   /* 🆕 المهمّة ٦٠٤ */
   if (s === "prime") return "Prime Video";
+  /* 🆕 المهمّة ٦٥٢ */
+  if (s === "appletv") return "Apple TV";
   return s === "widget" ? t.srcWidget : s === "import" ? t.srcImport : t.srcAuto;
 }

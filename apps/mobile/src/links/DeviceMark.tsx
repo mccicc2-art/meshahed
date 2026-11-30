@@ -221,7 +221,7 @@ const PRIME_BLUE_DAY = "#0079A6";
 
 export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }: { platform?: PlatformKind; size?: number; state?: "idle" | "on" | "waiting" | "paused" }) {
   const { tokens, themeId } = useApp();
-  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" ? 0.2 : 0.17)));
+  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" ? 0.2 : 0.17)));
   return (
     <View
       style={{
@@ -236,7 +236,17 @@ export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }
         opacity: state === "paused" ? 0.55 : 1,
       }}
     >
-      {platform === "prime" ? (
+      {platform === "appletv" ? (
+        /* 🆕 المهمّة ٦٥٢ — «Apple» وتحتها «TV» بلون النصّ (Apple بلا لونٍ غيرِ الأسود والأبيض) — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
+        <View style={{ alignItems: "center" }}>
+          <Text size={Math.max(6, Math.round(fs * 0.86))} weight="800" style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.95) }} numberOfLines={1}>
+            Apple
+          </Text>
+          <Text size={fs} weight="800" style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
+            TV
+          </Text>
+        </View>
+      ) : platform === "prime" ? (
         /* 🆕 المهمّة ٦٠٤ — «prime» وتحتها «video» بأزرقهم — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
         <View style={{ alignItems: "center" }}>
           <Text size={fs} weight="800" color={themeId === "daylight" ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>

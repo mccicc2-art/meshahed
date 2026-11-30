@@ -3,6 +3,7 @@ import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { applyImportChunk } from "@/lib/actions";
 import type { ImportPayload } from "@/core/importer";
+import { isPlatformKind } from "@/core/deviceLinks";
 
 /**
  * `POST /api/v1/me/import/apply` — **كتابةُ دفعةٍ مستوردةٍ في المكتبة** (🆕 D-1369 · V-C · C6).
@@ -35,7 +36,8 @@ export async function POST(req: NextRequest) {
     /* 🆕 `osn` — مزامنةُ OSN+ (هجرة ٢٦٨) */
     /* 🆕 `shahid` — مزامنةُ شاهد (هجرة ٢٧١) */
     /* 🆕 `prime` — مزامنةُ برايم فيديو (هجرة ٢٧٦) */
-    const source = body.source === "netflix" || body.source === "osn" || body.source === "shahid" || body.source === "prime" ? (body.source as "netflix" | "osn" | "shahid" | "prime") : undefined;
+    /* 🆕 `appletv` — مزامنةُ Apple TV (هجرة ٢٨٤): والقائمةُ من الآن قائمةُ المنصّات الواحدة (`PLATFORM_KINDS`) فلا تُنسى منصّةٌ هنا */
+    const source = isPlatformKind(body.source) ? body.source : undefined;
     const done = await applyImportChunk({ shows, movies, lists, favorites, favoritesName, keep: body.keep === true, reviewFrom, ...(source ? { source } : {}) });
     return ok(done, []);
   });
