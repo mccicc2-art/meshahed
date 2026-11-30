@@ -153,9 +153,12 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
       const what = o.added ? linkWhat(o.added, t) : "";
       toast.current?.say(what ? t.linkAdded(linkSourceName(drv.platform, t), what) : drv.str.added(o.episodes, o.movies), { label: t.linkAddedShow, onPress: () => setOverlay("added") }, 6000, "success");
     } else if (o.ok && o.asked) toast.current?.say(t.nfxAskedToast(o.asked), undefined, 4000, "info");
-    else if (o.ok) toast.current?.say(t.nfxNothingNew);
-    /* «profile» تقوله بطاقةُ المزامنة بزرّها — لا رسالةَ فوقها */
-    else if (o.reason !== "signed-out" && o.reason !== "stopped" && o.reason !== "profile") toast.current?.say(t.nfxSyncFailed);
+    /* 🆕 T662 (أحمد ٣٠ نوفمبر: «ما لقى عمل جاي بالاحمر، المفترض بالرصاصي»): وُجد عملٌ أخضر · لا جديدَ رصاصيّ · فشلٌ أحمر —
+       كان «لا جديد» بلا لونٍ فلبس لونَ الخطأ الافتراضيّ */
+    else if (o.ok) toast.current?.say(t.nfxNothingNew, undefined, undefined, "info");
+    /* «profile» تقوله بطاقةُ المزامنة بزرّها — لا رسالةَ فوقها. والفشلُ يقول سببَه حين يُعرف */
+    else if (o.reason !== "signed-out" && o.reason !== "stopped" && o.reason !== "profile")
+      toast.current?.say(o.why === "login" ? t.disneyFailLogin : o.why === "time" ? t.disneyFailTime : t.nfxSyncFailed, undefined, o.why ? 6000 : undefined, "error");
   }, [sync.last, uid, t, drv]);
 
   /* غيرُ مربوطة ⇐ ورقةُ الموافقة أوّلَ ما تُفتح الصفحة (🆕 T551 — للجميع) */

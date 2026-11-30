@@ -180,7 +180,8 @@ export type SyncPhase = "reading" | ImportPhase;
 export type SyncOutcome =
   /** 🆕 T579 — `asked`: أسئلةٌ «شاهدتها؟» كُتبت بدل الإضافة (المفتاحُ مطفأ) */
   | { ok: true; episodes: number; movies: number; shows: number; newest: number | null; stats?: SyncStats; added?: PlatformAdded | null; asked?: number }
-  | { ok: false; reason: "signed-out" | "profile" | "unreadable" | "server" | "stopped" };
+  /** 🆕 T662 — `why`: سببُ «لم تُقرأ» بكلمةٍ يفهمها التنبيه (`login` حُوّلت إلى الدخول · `time` لم تُحمَّل) */
+  | { ok: false; reason: "signed-out" | "profile" | "unreadable" | "server" | "stopped"; why?: "login" | "time" };
 
 /**
  * 🆕 T579 — **الكتابةُ في المكتبة أو السؤال** — للمنصّات الثلاث: «إضافة مشاهداتي تلقائياً» مشغّلٌ (الافتراضيّ) ⇐ مسارُ الاستيراد الواحد

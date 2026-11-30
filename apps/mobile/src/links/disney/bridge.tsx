@@ -58,10 +58,6 @@ export function disneyBootScript(): string {
   var pickText = function () { var b = document.body ? (document.body.innerText || "").slice(0, 2500) : ""; return /مَن يشاهد|من يشاهد|who.?s watching|who is watching/i.test(b); };
   var picking = function () { return pickText() || /select-profile|\\/profiles?(\\/|$)/i.test(location.pathname); };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-  var wipe = function () {
-    try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
-    document.cookie.split(";").forEach(function (c) { var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.disneyplus.com", "; domain=www.disneyplus.com"].forEach(function (d) { document.cookie = n + "=; Max-Age=0; path=/" + d; }); });
-  };
   var loginBtn = function () {
     var els = document.querySelectorAll("button, a, [role=button]");
     for (var i = 0; i < els.length; i++) { var t = (els[i].textContent || "").trim(); if (t.length <= 24 && /^(تسجيل الدخول|log in|sign in)$/i.test(t) && els[i].offsetParent !== null) return 1; }
@@ -186,24 +182,23 @@ export function disneyBootScript(): string {
     },
     /* 🆕 T660 — «غيّر الملف»: صفحةُ «مَن يشاهد؟» نفسُها داخل الموقع — رابطُها إن وُجد في الصفحة، وإلّا مسارُها بلغة الصفحة
        (قيس ٣٠ نوفمبر: \`/ar-ar/profiles/…\`). لا يُختار ملفٌّ عن العضو */
+    /* 🆕 T662 — «مَن يشاهد؟» من بابها: موقعُ Disney يمرّ بعد الدخول بـ\`/profiles/loading\` ثمّ يُظهر \`/profiles/select\` في ثانيةٍ أو اثنتين
+       (قيس ثلاثاً ٣٠ نوفمبر)، والقفزُ إلى \`select\` مباشرةً تركها داكنة. ثماني ثوانٍ (أحمد)، ثمّ يعود إلى الرئيسيّة بملفّه — لا خروجَ من
+       الحساب أبداً (أحمد: «ليش سجل خروج؟») */
     profiles: async function () {
-      var seen = async function (ms) { for (var t = 0; t < ms / 250; t++) { if (pickText()) return true; await sleep(250); } return pickText(); };
-      var how = 0;
+      var how = 0, pre = lang() ? "/" + lang() : "", t0 = Date.now(), second = false;
       try {
-        var as = document.querySelectorAll("a[href]");
-        for (var i = 0; i < as.length && !how; i++) {
-          var u;
-          try { u = new URL(as[i].getAttribute("href"), location.href); } catch (e) { continue; }
-          if (u.host === location.host && /\\/(select-profile|profiles)(\\/|$)/i.test(u.pathname) && !/edit|add|new/i.test(u.pathname) && as[i].getAttribute("target") !== "_blank") { as[i].click(); if (await seen(2500)) how = 1; break; }
+        go(pre + "/profiles/loading");
+        while (Date.now() - t0 < 8000) {
+          if (pickText()) { how = second ? 2 : 1; break; }
+          if (!second && Date.now() - t0 > 3500 && !/\\/profiles\\/select/i.test(location.pathname)) { second = true; go(pre + "/profiles/select"); }
+          await sleep(250);
         }
-        var loc = lang(), pre = loc ? "/" + loc : "";
-        var tries = [pre + "/profiles/select", pre + "/select-profile", pre + "/profiles/switch", pre + "/profiles"];
-        for (var k = 0; k < tries.length && !how; k++) { go(tries[k]); if (await seen(2500)) how = 2 + k; }
       } catch (e) {}
-      post({ t: "prof", how: how });
+      var at = location.pathname.replace(/^\\/[a-z]{2}-[a-z]{2}\\//i, "/");
+      if (!how) { try { go(pre + "/home"); await sleep(1200); } catch (e) {} }
+      post({ t: "prof", how: how, path: at });
     },
-    /* 🆕 T661 — لم تُفتح «مَن يشاهد؟» من داخل الموقع: خروجٌ ثمّ صفحةُ الدخول — بعد الدخول يسأل Disney «مَن يشاهد؟» بنفسه (قيس صباحَ ٣٠ نوفمبر) */
-    relogin: function () { wipe(); },
     read: function (rid, kind, id) {
       busy = busy.then(async function () {
         try {
@@ -269,8 +264,6 @@ export type DisWebRef = {
   signin: (path: string) => void;
   /** 🆕 T660 — يفتح «مَن يشاهد؟» داخل الموقع؛ النتيجةُ في `onProf` (٠ لم تُفتح) */
   profiles: () => void;
-  /** 🆕 T661 — خروجٌ ثمّ صفحةُ الدخول في النافذة نفسِها */
-  relogin: () => void;
   go: (url: string) => void;
   /** لماذا فشل آخرُ طلب: `s<رقم>` · `nav` انتقلت الصفحة · `time` لا جواب · `parse` ردٌّ غيرُ مفهوم */
   why: () => string;
@@ -288,8 +281,8 @@ type Props = {
   onForeign?: (host: string) => void;
   /** 🆕 T659 — رابطٌ رُدّ (ليس https): نوعُه، وإلى أين فُتح بدلَه (`fb` بديلُ الرابط نفسِه · `https` · `home` · `login` · `none`) — للقياس */
   onBlocked?: (scheme: string, to: string) => void;
-  /** 🆕 T661 — كيف فُتحت «مَن يشاهد؟»: ٠ لم تُفتح · ١ رابطُ الصفحة · ٢+ مسارٌ جُرّب */
-  onProf?: (how: number) => void;
+  /** كيف فُتحت «مَن يشاهد؟»: ٠ لم تُفتح (وأين وقفت الصفحة) · ١ من بابها · ٢ من مسارها مباشرة */
+  onProf?: (how: number, path: string) => void;
   signOut?: boolean;
 };
 
@@ -386,21 +379,12 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
         return once();
       },
       profiles: () => web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.profiles(); true;`),
-      relogin: () => {
-        web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.relogin(); true;`);
-        /* بعد المسح: الرئيسيّةُ من جديد (عنوانٌ مختلف ليُعاد التحميل) — الخارجُ يرى الترحيبَ وزرَّ الدخول، وسلّمُ البدائل يعمل إن رُدّ */
-        setTimeout(() => {
-          stage.current = "none";
-          tried.current = new Set([url]);
-          setUri(`${DISNEY_ORIGIN}/?lz=${Date.now()}`);
-        }, 400);
-      },
       why: () => lastWhy.current,
       signin: (path) =>
         web.current?.injectJavaScript(`(function(){ var r = window.__lzDis ? window.__lzDis.signin(${JSON.stringify(path)}) : -1; try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "pressed", ok: r })); } catch (e) {} })(); true;`),
       go: (next) => web.current?.injectJavaScript(`location.href = ${JSON.stringify(next)}; true;`),
     }),
-    [url],
+    [],
   );
 
   const onMessage = useCallback(
@@ -413,7 +397,7 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
       }
       if (m.t === "prof") {
         const how = (m as { how?: unknown }).how;
-        onProf?.(typeof how === "number" ? how : 0);
+        onProf?.(typeof how === "number" ? how : 0, typeof m.path === "string" ? m.path : "");
         return;
       }
       if (m.t === "pressed") {

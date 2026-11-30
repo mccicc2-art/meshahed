@@ -89,35 +89,36 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
 
   /* 🆕 T660/T661 — «غيّر الملف» (تسجيلا أحمد ٣٠ نوفمبر: قرأ الملفَّ نفسَه مباشرة، ثمّ `/profiles` أعاده إلى الرئيسيّة بلا سؤال): الداخلُ
      بملفّه لا يُقبل حتى تُرى «مَن يشاهد؟» بنصّها — من داخل الموقع، وإلّا بخروجٍ ودخول */
-  const gate = useRef<{ asked: boolean; seen: boolean; relog: boolean; answered: boolean; dog: ReturnType<typeof setTimeout> | null }>({ asked: false, seen: false, relog: false, answered: false, dog: null });
+  const accept = useRef<(r: DisReady, seen: DisSeen | null) => void>(() => undefined);
+  const gate = useRef<{ asked: boolean; seen: boolean; answered: boolean; dog: ReturnType<typeof setTimeout> | null; last: { r: DisReady; seen: DisSeen | null } | null }>({ asked: false, seen: false, answered: false, dog: null, last: null });
   useEffect(() => () => {
     if (gate.current.dog) clearTimeout(gate.current.dog);
   }, []);
-  /* جوابُ فتح «مَن يشاهد؟» — مرّةً واحدة: فُتحت ⇐ الجاهزيّةُ التالية اختيارُه. لم تُفتح (أو لم يُجب السكربتُ في ١٦ ثانية: انتقالٌ كاملٌ أسقطه)
-     ⇐ خروجٌ ثمّ دخول، ولا يُقبل ملفٌّ حتى تُرى صفحةُ الخارج أو «مَن يشاهد؟» (المراجعة: الصفحةُ القديمة قد تقول «جاهز» قبل أن تُفرغ) */
+  /* جوابُ فتح «مَن يشاهد؟» — مرّةً واحدة: فُتحت ⇐ الجاهزيّةُ التالية اختيارُه. لم تُفتح في ثماني ثوانٍ (أو لم يُجب السكربتُ في ١٢) ⇐ يُكمل
+     بملفّه الحاليّ، والعلامةُ تقول أين وقفت الصفحة. 🆕 T662 — لا خروجَ من الحساب (أحمد: «ليش سجل خروج؟») */
   const profDone = useCallback(
-    (how: number) => {
+    (how: number, path = "") => {
       const g = gate.current;
       if (g.answered || done.current) return;
       g.answered = true;
       if (g.dog) clearTimeout(g.dog);
-      note("picker", { why: how > 0 ? `h${how}` : how === 0 ? "relogin" : "dog" });
-      if (how > 0) {
-        g.seen = true;
-        return;
-      }
-      g.relog = true;
-      pressed.current.paths.clear();
-      web.current?.relogin();
+      g.seen = true;
+      note("picker", { why: how > 0 ? `h${how}` : how === 0 ? "nogate" : "dog", go: word(path) });
+      if (how <= 0 && g.last) accept.current(g.last.r, g.last.seen);
     },
     [note],
   );
-  const accept = useRef<(r: DisReady, seen: DisSeen | null) => void>(() => undefined);
+
   const onPageState = useCallback(
     (s: DisPageState, path: string, seen: DisSeen | null) => {
       if (done.current) return;
-      /* «مَن يشاهد؟» بنصّها (`k` = ٢) تكفي أينما ظهرت — بعد دخولٍ طبيعيٍّ أيضاً؛ وبعد الخروج: صفحةُ الخارج أو زرُّ الدخول */
-      if (seen?.k === 2 || (gate.current.relog && (s === "signed-out" || seen?.b === 1))) gate.current.seen = true;
+      /* «مَن يشاهد؟» بنصّها (`k` = ٢) تكفي أينما ظهرت — بعد دخولٍ طبيعيٍّ أيضاً */
+      if (seen?.k === 2) {
+        /* ظهرت «مَن يشاهد؟»: الجوابُ وصل — الحارسُ لا يقبل الملفَّ القديم وهي مفتوحة (المراجعة) */
+        gate.current.seen = true;
+        gate.current.answered = true;
+        if (gate.current.dog) clearTimeout(gate.current.dog);
+      }
       /* المسارُ بلا لغته: يتّسع القياسُ (١٦ خانة) لاسم الصفحة كاملاً */
       note(s, { why: seenWord(seen), go: word(path.replace(/^\/[a-z]{2}-[a-z]{2}\//i, "/")) });
       if (seen && seen.b === 1 && seen.pg === 0) pressSignIn(path);
@@ -131,11 +132,15 @@ function DisLogin({ why, d, onClose, onFound }: PlatformLoginProps) {
       const g = gate.current;
       /* «غيّر الملف»: الداخلُ بملفّه لا يُقبل حتى تُفتح له «مَن يشاهد؟» (`onProf`) ويختار — أو يخرج ويدخل فيسأله Disney */
       if (why === "profile" && !g.seen) {
-        if (g.asked) return;
+        if (g.asked) {
+          g.last = { r, seen };
+          return;
+        }
+        g.last = { r, seen };
         g.asked = true;
         note("picker");
         web.current?.profiles();
-        g.dog = setTimeout(() => profDone(-1), 16_000);
+        g.dog = setTimeout(() => profDone(-1), 12_000);
         return;
       }
       accept.current(r, seen);

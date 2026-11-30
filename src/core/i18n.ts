@@ -3994,6 +3994,9 @@ const ar = {
         : `أُضيفت من Netflix ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")}`,
   nfxNothingNew: "لا جديد منذ آخر مزامنة",
   nfxSyncFailed: "تعذّرت المزامنة. حاول لاحقاً.",
+  /* 🆕 T662 — فشلُ مزامنة Disney+ يقول سببَه ولا يطلب الدخول (أحمد ٣٠ نوفمبر: «اذا فيه فشل … خلنا نعرف وش السبب») */
+  disneyFailLogin: "تعذّرت المزامنة: Disney+ حوّل الصفحة إلى تسجيل الدخول. إن تكرّر، ادخل من «غيّر الملف الشخصي».",
+  disneyFailTime: "تعذّرت المزامنة: صفحة Disney+ لم تُحمَّل في الوقت. حاول بعد قليل.",
   nfxEmpty: "لا شيء هنا بعد",
   /* 🆕 المهمّة ٥٥٧ — OSN+: ما يختلف عن نتفليكس وحده (اسمُ المنصّة)؛ والباقي نصوصُ نتفليكس نفسُها */
   osnConsentLead: "يتسجّل ما تشاهده في OSN+ في مكتبتك وحده.",
@@ -7122,6 +7125,8 @@ const en: Dict = {
         : `Added from Netflix: ${enCount(episodes, "episode", "episodes")}`,
   nfxNothingNew: "Nothing new since the last sync",
   nfxSyncFailed: "Couldn't sync. Try again later.",
+  disneyFailLogin: "Couldn't sync: Disney+ sent the page to its sign-in. If it keeps happening, sign in from «Change profile».",
+  disneyFailTime: "Couldn't sync: the Disney+ page didn't load in time. Try again shortly.",
   nfxEmpty: "Nothing here yet",
   osnConsentLead: "What you watch on OSN+ is added to your library on its own.",
   osnConsent1Title: "You sign in on OSN+'s own page",

@@ -106,8 +106,10 @@ export function DisSyncHost() {
     if (now - lastCheck.current < CHECK_GAP_MS) return;
     lastCheck.current = now;
     const p = disOf(await fetchLinks());
-    const loc = readDisLocal(uid);
-    if (!syncDue(p) || loc.expired || loc.profile) return;
+    let loc = readDisLocal(uid);
+    /* 🆕 T662 — علامةُ «انتهت الجلسة» من قبلُ تُرفع: لم تعد المزامنةُ تحكم بها، ومَن وُسم بها (مستخدمُ الآيفون) يبقى بلا «زامن الآن» (المراجعة) */
+    if (loc.expired) loc = writeDisLocal(uid, { expired: false });
+    if (!syncDue(p) || loc.profile) return;
     requestDisSync("auto");
   }, [uid]);
 
@@ -132,6 +134,7 @@ export function DisSyncHost() {
           result: outcome.ok ? "ok" : outcome.reason,
           /* 🆕 المهمّة ٥٧١ — لماذا لم تُقرأ: ردُّ Disney أو انتقالُ الصفحة أو المهلة (قياسُ أحمد بعد R319: `unreadable` بلا سبب) */
           ...(!outcome.ok && outcome.reason === "unreadable" ? { why: waitWhy.current || web.current?.why() || "job" } : {}),
+          ...(!outcome.ok && outcome.why ? { src: outcome.why } : {}),
           /* 🆕 T656 — «خرجت» يقول ما رأت الصفحة (زرّ · ملفّ · نطاق)، فلا يُخمَّن سببُه كما خُمّن في ٣٠ نوفمبر */
           ...(!outcome.ok && outcome.reason === "signed-out" ? { why: waitWhy.current || "-" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
@@ -161,11 +164,11 @@ export function DisSyncHost() {
       setAfter(afterOf(p));
     });
     waitWhy.current = "";
-    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), JOB_MS);
+    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable", why: "time" }), JOB_MS);
     const wait = setTimeout(() => {
       if (busy.current || !state.job) return;
       waitWhy.current = waitWhy.current || "noready";
-      finish({ ok: false, reason: "unreadable" });
+      finish({ ok: false, reason: "unreadable", why: "time" });
     }, READY_MS);
     return () => {
       alive = false;
@@ -197,8 +200,9 @@ export function DisSyncHost() {
         phase: (phase) => set({ phase }),
         pct: (pct) => set({ pct }),
       }, pre.current);
-      if (!outcome.ok && outcome.reason === "signed-out") writeDisLocal(uid, { expired: true });
-      finish(outcome);
+      /* 🆕 T662 (أحمد ٣٠ نوفمبر: «اذا فيه فشل بدل ما يسجل خروج خلنا نعرف وش السبب»): فشلُ المزامنة لا يحكم بأنّ الجلسة انتهت ولا يطلب
+         الدخول — الربطُ يبقى، والتنبيهُ يقول السبب، والعلامةُ تحفظ تفصيلَه. (مستخدمُ آيفون حُوّلت صفحتُه المخفيّة إلى دخول Disney فطُلب منه الدخول) */
+      finish(!outcome.ok && outcome.reason === "signed-out" ? { ok: false, reason: "unreadable", why: "login" } : outcome);
     } catch {
       finish({ ok: false, reason: "unreadable" });
     } finally {
@@ -217,12 +221,11 @@ export function DisSyncHost() {
       off.current = null;
       if (s === "signed-out" && !path.startsWith("/")) {
         waitWhy.current = `off.${hostWord(path)}`;
-        /* بقيت هناك ١٢ ثانية ⇐ صفحةُ دخولٍ حقيقيّة: «خرجت» فيُطلب الدخولُ من جديد (لا «لم تُقرأ» تُخفي السبب) */
+        /* بقيت هناك ١٢ ثانية ⇐ صفحةُ دخول: تنتهي المزامنةُ بسببها (`login`) — ولا يُطلب الدخول (T662) */
         off.current = setTimeout(() => {
           off.current = null;
           if (!state.job || busy.current) return;
-          if (uid) writeDisLocal(uid, { expired: true });
-          finish({ ok: false, reason: "signed-out" });
+          finish({ ok: false, reason: "unreadable", why: "login" });
         }, OFF_SITE_MS);
         return;
       }
@@ -231,8 +234,8 @@ export function DisSyncHost() {
         return;
       }
       if (s === "signed-out") {
-        if (uid) writeDisLocal(uid, { expired: true });
-        finish({ ok: false, reason: "signed-out" });
+        waitWhy.current = `in.${waitWhy.current}`.slice(0, 16);
+        finish({ ok: false, reason: "unreadable", why: "login" });
       } else if (s === "gate") {
         if (uid) writeDisLocal(uid, { profile: true });
         finish({ ok: false, reason: "profile" });
