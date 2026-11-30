@@ -3,11 +3,12 @@ import {
   COMMAND_APPROVERS,
   type CommandAgent,
   type CommandItem,
+  type DecisionOption,
   type RunStatus,
 } from "@/lib/command";
 import { getUser } from "@/lib/data";
 import { decideItemAction } from "@/lib/commandActions";
-import { pillClass } from "@/components/admin/style";
+import { fieldClass, pillClass } from "@/components/admin/style";
 
 /**
  * ====== أجزاءُ غرفة القيادة المشتركة (التصميم «ب — خريطة الأقسام»، اختيارُ أحمد ٢٧ نوفمبر) ======
@@ -93,10 +94,41 @@ export function SevBadge({ s }: { s: CommandItem["severity"] }) {
   return <span className={pillClass(hot ? "bad" : mid ? "warn" : "mute")}>{SEV_AR[s]}</span>;
 }
 
+const OPTION_AR: Record<DecisionOption["key"], string> = { a: "أ", b: "ب", c: "ج" };
+
 /**
- * **بطاقةُ قرارٍ على بند** — ثلاثةُ أزرارٍ من مصنع الأزرار وسببٌ إلزاميّ.
+ * **«إدخال» في حقل الملاحظة لا يختار شيئاً** (المراجعةُ الخارجيّة ٣٠ نوفمبر): النموذجُ يُرسَل ضمنيّاً بأوّل زرِّ
+ * إرسالٍ فيه — وهو «اختر أ» — فمن كتب سببَ إغلاقٍ وضغط «إدخال» وافق على الخيار الأوّل. زرٌّ أوّلُ معطَّلٌ
+ * يجعل الإرسالَ الضمنيَّ لا يحدث (معيارُ HTML)، والقرارُ يبقى ضغطةً على زرِّه.
+ */
+function NoEnterSubmit() {
+  return <button type="submit" disabled hidden aria-hidden tabIndex={-1} />;
+}
+
+/** سطرٌ من ثلاثةٍ في الخيار: «ماذا يحدث» · «الفائدة» · «الكلفة» — العنوانُ خافتٌ والجوابُ بلون النصّ */
+function OptionLine({ k, v }: { k: string; v: string }) {
+  return (
+    <p className="text-12 leading-relaxed">
+      <span className="text-muted">{k}: </span>
+      {v}
+    </p>
+  );
+}
+
+/**
+ * **بطاقةُ قرارٍ على بند** — نسخةٌ واحدةٌ في «غرفة القيادة» و«البنود».
+ *
+ * 🆕 مهمّة ٦٦٢ (أحمد ٣٠ نوفمبر: «بعضُها غيرُ مفهوم … خيارات واضحة وبسيطة ومختصرة، وأثرُ وفائدةُ كلِّ قرار»):
+ * بندٌ يحمل `card` يُرسم **سؤالاً في سطر، ثمّ خياراته** — لكلِّ خيارٍ ماذا يحدث وفائدتُه وكلفتُه وزرُّه —
+ * **وترشيحُ الوكيل وسببُه داخل الخيار المرشَّح** لا بعد الخيارات (مراجعتا ٣٠ نوفمبر: سطرٌ في الذيل يُقرأ سبباً
+ * لآخر خيار). والعنوانُ والدليلُ والمقترحُ التقنيّة مطويّةٌ تحت «التفاصيل التقنيّة»: تبقى لمن يريدها ولا تقف بين
+ * أحمد وقراره. **الزرُّ الأساسيّ للخيار المرشَّح وحدَه** — أساسيٌّ واحدٌ في البطاقة، والأصفرُ له لا لشارة الترشيح
+ * (شارةُ الخطورة صفراء أصلاً؛ لونٌ واحدٌ لمعنيين لبس). والخياراتُ بفواصلَ لا بصناديق: صندوقٌ داخل بطاقةٍ داخل
+ * صفحةٍ يأكل عرضَ السطر على ٣٩٠. **وأزرارُ القرار ٤٤ نقطة** (D-033)، و«أجّل» و«أغلقه» خفيفان لا يزاحمان الخيار.
+ * بندٌ بلا بطاقة (كُتب قبل الهجرة ٠٤) يُرسم بصيغته القديمة ويقول ذلك.
+ *
+ * **والملاحظةُ اختياريّة** إلّا عند «أغلقه دون تنفيذ» (أحمد ٢٧ نوفمبر «أ») — والحكمُ في `commandActions`.
  * «أغلقه دون تنفيذ» لا «اقبله كما هو» (مراجعةُ ٢٧ نوفمبر: الثانيةُ لا تقول ماذا يحدث).
- * وبندٌ موافَقٌ عليه لا يُعرض عليه «وافق» ثانيةً — يقول إنّه ينتظر محادثةَ التنفيذ.
  */
 export function DecideForm({
   item,
@@ -110,8 +142,14 @@ export function DecideForm({
   /** حسابُ أحمد أو خالد — غيرُهما يرى البندَ ولا يرى أزراره */
   canDecide: boolean;
 }) {
+  const card = item.card?.options?.length ? item.card : null;
+  const chosen = card?.options.find((o) => o.key === item.chosen) ?? null;
+  const decidable = (item.status === "open" || item.status === "deferred") && canDecide;
+  const many = (card?.options.length ?? 0) > 1;
+  /* خيارُ «يبقى كما هو» هو الإغلاقُ نفسُه بكلفته مكتوبةً — فزرٌّ ثانٍ للإغلاق تكرار */
+  const closable = !card?.options.some((o) => o.noop);
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-12 text-muted">
         <SevBadge s={item.severity} />
         {agentName && <span>{agentName}</span>}
@@ -119,14 +157,89 @@ export function DecideForm({
           {item.id}
         </span>
         <span>· {ageAr(item.age_days)}</span>
+        {!card && <span className={pillClass("mute")}>بصيغةٍ قديمة</span>}
       </div>
-      <p className="text-14 font-medium leading-relaxed">{item.title}</p>
-      {item.proposal && (
-        <p className="text-12 text-muted leading-relaxed">{item.proposal}</p>
+
+      {card ? (
+        <>
+          <div className="space-y-1">
+            <p className="text-16 font-bold leading-relaxed">{card.question}</p>
+            {card.why && <p className="text-12 text-muted leading-relaxed">{card.why}</p>}
+          </div>
+          <form action={decideItemAction} className="space-y-3">
+            <NoEnterSubmit />
+            <input type="hidden" name="item" value={item.id} />
+            <input type="hidden" name="back" value={back} />
+            {item.card_sig && <input type="hidden" name="sig" value={item.card_sig} />}
+            <ul>
+              {card.options.map((o) => {
+                const pick = o.key === card.recommend;
+                return (
+                  <li key={o.key} className="space-y-1 border-t border-border py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-14 font-bold">
+                        {many && `${OPTION_AR[o.key]}. `}
+                        {o.label}
+                      </p>
+                      {pick && many && <span className={pillClass("mute")}>ترشيح الوكيل</span>}
+                    </div>
+                    <OptionLine k="ماذا يحدث" v={o.effect} />
+                    <OptionLine k="الفائدة" v={o.benefit} />
+                    <OptionLine k="الكلفة" v={o.cost} />
+                    {pick && <OptionLine k={many ? "لماذا رشّحه الوكيل" : "رأي الوكيل"} v={card.recommend_why} />}
+                    {decidable && (
+                      <button
+                        name="decision"
+                        value={`option:${o.key}`}
+                        className={buttonClass({
+                          variant: pick ? "primary" : "surface",
+                          full: true,
+                          className: "mt-2 min-h-11",
+                        })}
+                      >
+                        {many ? `اختر ${OPTION_AR[o.key]}` : "وافق"}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {decidable && (
+              <div className="space-y-2 border-t border-border pt-3">
+                <label className="block space-y-1 text-12 text-muted">
+                  <span>{closable ? "ملاحظة (اختياريّة) — والإغلاقُ يحتاج سبباً هنا" : "ملاحظة (اختياريّة)"}</span>
+                  <input name="reason" maxLength={500} className={`w-full ${fieldClass}`} />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {item.status === "open" && (
+                    <button name="decision" value="defer" className={buttonClass({ variant: "ghost", className: "min-h-11" })}>
+                      أجّل
+                    </button>
+                  )}
+                  {closable && (
+                    <button name="decision" value="reject" className={buttonClass({ variant: "ghost", className: "min-h-11" })}>
+                      أغلقه دون تنفيذ
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </form>
+        </>
+      ) : (
+        <>
+          <p className="text-14 font-medium leading-relaxed">{item.title}</p>
+          {item.proposal && (
+            <p className="text-12 text-muted leading-relaxed">{item.proposal}</p>
+          )}
+        </>
       )}
+
       {item.status === "approved" ? (
         <p className="text-12 text-success">
-          ✓ موافَقٌ عليه — ينتظر محادثةً تقول «نفّذ الموافَق عليه».
+          {chosen
+            ? `✓ اختير «${chosen.label}» — يأخذه المنفّذ في دورته القادمة.`
+            : "✓ موافَقٌ عليه — يأخذه المنفّذ في دورته القادمة."}
         </p>
       ) : item.status === "in_queue" ? (
         <p className="text-12 text-muted">
@@ -134,17 +247,16 @@ export function DecideForm({
         </p>
       ) : !canDecide ? (
         <p className="text-12 text-muted">القرارُ في هذا البند لأحمد وخالد.</p>
-      ) : (
+      ) : card ? null : (
         <form action={decideItemAction} className="space-y-2">
+          <NoEnterSubmit />
           <input type="hidden" name="item" value={item.id} />
           <input type="hidden" name="back" value={back} />
           <input
             name="reason"
-            required
-            minLength={3}
             maxLength={500}
-            placeholder="السبب — يُحفظ مع القرار"
-            className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-14"
+            placeholder="ملاحظة — اختياريّة، ومطلوبةٌ عند الإغلاق"
+            className={`w-full ${fieldClass}`}
           />
           <div className="flex flex-wrap gap-2">
             <button
@@ -154,13 +266,15 @@ export function DecideForm({
             >
               وافق على التنفيذ
             </button>
-            <button
-              name="decision"
-              value="defer"
-              className={buttonClass({ variant: "surface", size: "sm" })}
-            >
-              أجّل
-            </button>
+            {item.status === "open" && (
+              <button
+                name="decision"
+                value="defer"
+                className={buttonClass({ variant: "surface", size: "sm" })}
+              >
+                أجّل
+              </button>
+            )}
             <button
               name="decision"
               value="reject"
@@ -170,6 +284,17 @@ export function DecideForm({
             </button>
           </div>
         </form>
+      )}
+
+      {card && (
+        <details className="text-12 text-muted">
+          <summary className="cursor-pointer py-1">التفاصيل التقنيّة</summary>
+          <div className="space-y-2 pt-1 leading-relaxed">
+            <p>{item.title}</p>
+            {item.evidence && <p>{item.evidence}</p>}
+            {item.proposal && <p>{item.proposal}</p>}
+          </div>
+        </details>
       )}
     </div>
   );

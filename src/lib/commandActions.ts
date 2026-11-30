@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getAmAdmin, getUser } from "@/lib/data";
-import { COMMAND_APPROVERS, commandApproveRelease, commandDecide, commandRequestControl } from "@/lib/command";
+import { COMMAND_APPROVERS, commandApproveRelease, commandDecide, commandDecideOption, commandRequestControl } from "@/lib/command";
 
 /**
  * ====== أفعالُ غرفة القيادة — كلُّها تسجيلُ قرارٍ لا تنفيذ ======
@@ -13,8 +13,9 @@ import { COMMAND_APPROVERS, commandApproveRelease, commandDecide, commandRequest
  * المجلسُ والمحادثات.
  *
  * **ومن يقرّر**: أحمد وخالد وحدهما («٣أ»)، بالمعرّف لا بالاسم، وبعد التحقّق أنّ
- * الحسابَ مديرٌ أصلاً. **والسببُ إلزاميّ** (≥ ثلاثة أحرف) — يبطّئ الضغطةَ ويصير
- * سطرَ التاريخ في البند.
+ * الحسابَ مديرٌ أصلاً. **والسببُ إلزاميٌّ حيث يُغلق بابٌ** (رفضُ بند · موافقةُ رفع · إيقافُ وكيل)،
+ * **واختياريٌّ في «وافق» و«أجّل» واختيارِ خيار** (أحمد ٢٧ نوفمبر «أ»، بعد أن حجب الحقلُ ضغطتَه الأولى):
+ * البطاقةُ نفسُها تقول ماذا اختير، فالملاحظةُ زيادةٌ لا شرط.
  */
 
 async function approver(): Promise<{ id: string; name: string }> {
@@ -37,15 +38,31 @@ function back(formData: FormData): string {
 }
 
 const DECISIONS = ["approve", "accept", "defer", "reject"] as const;
+/** سطرُ السجلّ حين لا يكتب المقرِّرُ ملاحظة — عمودُ السبب لا يقبل فراغاً */
+const DEFAULT_NOTE: Partial<Record<(typeof DECISIONS)[number], string>> = { approve: "وافق على التنفيذ", defer: "أُجِّل" };
+
+function noteOf(formData: FormData): string {
+  return String(formData.get("reason") ?? "").trim().slice(0, 500);
+}
 
 export async function decideItemAction(formData: FormData) {
   const to = back(formData);
   try {
     const who = await approver();
     const item = String(formData.get("item") ?? "");
-    const decision = String(formData.get("decision") ?? "") as (typeof DECISIONS)[number];
-    if (!/^[A-Z]{1,3}-\d{1,4}$/.test(item) || !DECISIONS.includes(decision)) throw new Error("bad_decision");
-    await commandDecide(item, decision, who.name, who.id, reasonOf(formData));
+    const raw = String(formData.get("decision") ?? "");
+    if (!/^[A-Z]{1,3}-\d{1,4}$/.test(item)) throw new Error("bad_decision");
+    /* 🆕 مهمّة ٦٦٢ — زرُّ الخيار في بطاقة القرار: `option:a` · `option:b` · `option:c` */
+    const option = /^option:([abc])$/.exec(raw)?.[1] as "a" | "b" | "c" | undefined;
+    if (option) {
+      const sig = String(formData.get("sig") ?? "");
+      await commandDecideOption(item, option, who.name, who.id, noteOf(formData), /^[0-9a-f]{32}$/.test(sig) ? sig : null);
+    } else {
+      const decision = raw as (typeof DECISIONS)[number];
+      if (!DECISIONS.includes(decision)) throw new Error("bad_decision");
+      const note = noteOf(formData);
+      await commandDecide(item, decision, who.name, who.id, note.length >= 3 ? note : (DEFAULT_NOTE[decision] ?? reasonOf(formData)));
+    }
   } catch (e) {
     redirect(`${to}?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }

@@ -102,9 +102,37 @@ function hasData(q: Query): boolean {
   return q.state.status === "success" || (q.state.status === "error" && q.state.data !== undefined);
 }
 
+/**
+ * 🆕 T663 — **ملفُّ صاحب الحساب يُحفظ مع أخواته** (تسجيلُ أحمد ٣٠ نوفمبر: ضغط «الملف الشخصي» من القائمة فانتظر هيكلاً
+ * ~٣ث). أرقامُ ٧ أيّام: فتحُ الملفّ من الكاش وسيطُه ٠٫٠٩ث، ومن الشبكة ١٫٠ث وخُمسُ عُشرِه فوق ٤٫٥ث — والتسخينُ (D-1238)
+ * يعيش في الذاكرة وحدَها، فكلُّ إقلاعٍ وكلُّ تحديثٍ هوائيٍّ يبدأ بلاه. الآن يعود مع الملفّ فيُرسم من آخر نسخةٍ فوراً ثمّ
+ * يتجدّد (`staleTime` دقيقة). **ملفّي أنا وحدَه**: ملفّاتُ غيري تحمل علاقتي بهم وتكبر بلا حدّ. الحمايةُ نفسُها: صاحبُ
+ * الملفّ (`sub`) وعمرُه ولغتُه، والخروجُ يمسحه. ⚠️ عقدُ `ProfilePayload` صار محفوظاً: حقلٌ يُحذف أو يتبدّل معناه ⇒ `CACHE_SCHEMA`.
+ */
+let ownProfile: string | null = null;
+/**
+ * **اسمُ صاحب الحساب من «من أنا» وحدَها** (`user:me:profile`، وهي محفوظةٌ فتعود مع الملفّ) — لا من أيِّ منادٍ: فتحُ ملفِّ
+ * غيري يسخّنه بالباب نفسِه (`warmProfile`)، ومفتاحٌ يأتي من هناك كان سيحفظ ملفَّه هو ويُسقط ملفّي (المراجعةُ الخارجيّة).
+ * وحين يُعرف المفتاحُ أوّلَ مرّةٍ أو يتبدّل: عمرُه في الذاكرة عمرُ الملفّ — والاستعلامُ العائدُ من الملفّ بُني قبل أن
+ * يُعرف الاسمُ فأخذ الثلاثين دقيقة، فيُمدّ هنا.
+ */
+function ownProfileKey(): string | null {
+  const me = queryClient.getQueryData<{ username?: string | null }>(["user:me:profile"]);
+  const key = me?.username ? `profile:${me.username.toLowerCase()}` : null;
+  if (key && key !== ownProfile) {
+    queryClient.setQueryDefaults([key], { gcTime: MAX_AGE_MS });
+    const q = queryClient.getQueryCache().find({ queryKey: [key], exact: true });
+    if (q) q.setOptions({ ...q.options, gcTime: MAX_AGE_MS });
+  }
+  ownProfile = key;
+  return key;
+}
+
 function persistable(q: Query, checkKept = true): boolean {
   const key = q.queryKey;
   if (!hasData(q) || typeof key[0] !== "string") return false;
+  /* ملفّي أنا، **ومكتملاً**: حمولةٌ خفيفةٌ في الملفّ يقرؤها تطبيقٌ أقدمُ (تراجعُ تحديثٍ هوائيّ) «لا نشاط» حتّى يتجدّد */
+  if (key[0].startsWith("profile:")) return key.length === 1 && key[0] === ownProfileKey() && !(q.state.data as { partial?: unknown } | undefined)?.partial;
   if (key[0].startsWith("title:")) {
     if (checkKept && !keptTitles.has(key[0])) return false;
     /* `[title:k:id]` الصفحة · `[title:tv:id, "season", n, ""]` الموسمُ بلا تقييمات — لا الإضافاتُ ولا المجتمع */
@@ -143,6 +171,7 @@ export function forgetCache() {
   writeTimer = null;
   dirtySince = 0;
   owner = null;
+  ownProfile = null;
   queryClient.clear();
   dropFile();
 }
@@ -227,6 +256,7 @@ export function startCachePersist() {
       }
       owner = s.sub as string;
       hydrate(queryClient, s.state as DehydratedState);
+      ownProfileKey(); // 🆕 T663 — ملفّي العائدُ من الملفّ يأخذ عمرَه الآن وقد عُرف اسمي
       fileState = 1;
     } catch {
       fileState = 5;

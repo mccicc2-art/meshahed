@@ -14,8 +14,85 @@ import { posterWidthFor } from "../posterSizes";
  */
 export const profileKey = (username: string) => [`profile:${username.toLowerCase()}`] as const;
 
+/**
+ * 🆕 T663 — **الجلبُ الأوّل خفيفٌ، والتتمّةُ بعد أوّل رسم** (أحمد ٣٠ نوفمبر بتسجيل: ملفُّه ينتظر ~٣ث «لأنّه يحمّل كلَّ
+ * شيءٍ ثمّ يفتح»؛ والقياسُ: ردٌّ من ١٧٣ك.ب، سجلُّ النشاط ٦١٪ منه والمراجعاتُ ١٥٪).
+ * · لا شيءَ في الكاش، أو فيه حمولةٌ ما زالت خفيفة ⇒ `?part=first`: الرأسُ والتبويبُ الأوّل.
+ * · فيه حمولةٌ اكتملت ⇒ الطلبُ الكامل كما كان: **تجديدٌ لا يُنقص قائمةً يقرؤها صاحبُها**.
+ * 🔑 وإن اكتملت الحمولةُ (`completeProfile`) وطلبُ خفيفةٍ ما زال في الطريق، فردُّه لا يعيدها ناقصة: يُؤخذ منه ما
+ *    فوق اللوحين (الرأسُ والعلاقةُ والأعداد) ويبقى اللوحان المكتملان.
+ */
+const pathOf = (username: string, part?: "first" | "rest") => `/api/v1/profile/${encodeURIComponent(username)}${part ? `?part=${part}` : ""}`;
+
 export async function fetchProfile(username: string) {
-  return (await api<ProfilePayload>(`/api/v1/profile/${encodeURIComponent(username)}`)).data;
+  const key = profileKey(username);
+  const have = queryClient.getQueryData<ProfilePayload>(key);
+  if (have && !have.partial) return (await api<ProfilePayload>(pathOf(username))).data;
+  const light = (await api<ProfilePayload>(pathOf(username, "first"))).data;
+  const now = queryClient.getQueryData<ProfilePayload>(key);
+  if (now && !now.partial && light.partial && !light.locked) return { ...light, activity: now.activity, reviews: now.reviews, partial: null };
+  return light;
+}
+
+/** ما وصل من اللوحين — كلُّه، أو النشاطُ وحدَه في الخطوة الأولى من التتمّة */
+function withRest(cur: ProfilePayload, rest: ProfilePayload, reviewsToo: boolean): ProfilePayload {
+  if (!cur.partial) return cur;
+  /* القلبُ الذي ضُغط على بطاقةٍ في «الأعلى تقييماً» والتتمّةُ في الطريق يبقى: حالُه من الكاش لا من ردٍّ سبق الضغطة */
+  const hearts = new Map(cur.overview.ratings.map((r) => [`${r.media_type}-${r.tmdb_id}`, r] as const));
+  const reviews = rest.reviews.map((r) => {
+    const mine = hearts.get(`${r.media_type}-${r.tmdb_id}`);
+    return mine ? { ...r, likes: mine.likes, liked_by_me: mine.liked_by_me } : r;
+  });
+  const waiting = cur.partial.withheld.includes("reviews") && !reviewsToo;
+  return {
+    ...cur,
+    activity: cur.partial.withheld.includes("activity") ? rest.activity : cur.activity,
+    reviews: waiting ? cur.reviews : cur.partial.withheld.includes("reviews") ? reviews : cur.reviews,
+    partial: waiting ? { ...cur.partial, withheld: ["reviews"] } : null,
+  };
+}
+
+/**
+ * 🆕 T663 — **تتمّةُ الحمولة الخفيفة**: طلبٌ واحدٌ لكلِّ ملفّ مهما تعدّد مناديه (الشاشةُ بعد أوّل رسم · ضغطةُ تبويب ·
+ * «حاول مجدداً» في اللوح). `?part=rest` لا تُحسب زيارةً ثانية. تعيد `false` إن تعذّرت بعد ثلاث محاولات: اللوحُ يقول ذلك
+ * ويعرض زرَّه، لا دوّاراً بلا نهاية (المراجعةُ الخارجيّة ٣٠ نوفمبر).
+ * 🔑 **تُدمج في ما في الكاش لا تستبدله**: ما تغيّر محلّيّاً والطلبُ في الطريق (متابعة · ترتيب · قلب · رايةُ المحفوظات)
+ *    يبقى — الردُّ يملأ اللوحين الغائبين وحدَهما.
+ * 🔑 **واللوحان على رسمتين**: سجلُّ النشاط ثمّ المراجعاتُ بعد هدوء الأولى — رسمُهما معاً التزامٌ واحدٌ ثقيل يتجاهل
+ *    اللمسَ في أثنائه (ما فكّه D-1241 في أوّل الفتح).
+ */
+const completing = new Map<string, Promise<boolean>>();
+export function completeProfile(username: string): Promise<boolean> {
+  const key = profileKey(username);
+  if (!queryClient.getQueryData<ProfilePayload>(key)?.partial) return Promise.resolve(true);
+  const k = username.toLowerCase();
+  let p = completing.get(k);
+  if (!p) {
+    const attempt = async (left: number): Promise<boolean> => {
+      try {
+        const rest = (await api<ProfilePayload>(pathOf(username, "rest"))).data;
+        const cur = queryClient.getQueryData<ProfilePayload>(key);
+        if (!cur?.partial) return true;
+        const both = cur.partial.withheld.length > 1;
+        queryClient.setQueryData<ProfilePayload>(key, (c) => (c ? withRest(c, rest, !both) : c));
+        if (both)
+          await new Promise<void>((done) =>
+            afterInteractions(() => {
+              queryClient.setQueryData<ProfilePayload>(key, (c) => (c ? withRest(c, rest, true) : c));
+              done();
+            }),
+          );
+        return true;
+      } catch {
+        if (left <= 0 || !queryClient.getQueryData<ProfilePayload>(key)?.partial) return false;
+        await new Promise((ok) => setTimeout(ok, 2000));
+        return attempt(left - 1);
+      }
+    };
+    p = attempt(2).finally(() => void completing.delete(k));
+    completing.set(k, p);
+  }
+  return p;
 }
 
 
@@ -129,6 +206,7 @@ export function warmProfile(username: string | null | undefined): void {
 export function warmOwnProfile(username: string | null | undefined): void {
   if (!username) return;
   const key = profileKey(username);
+
   const have = queryClient.getQueryData<ProfilePayload>(key);
   const after = (d: ProfilePayload | undefined) => {
     if (!d || imagesWarmed.has(username)) return;

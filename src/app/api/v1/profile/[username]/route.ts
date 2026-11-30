@@ -9,9 +9,11 @@ import { isPlus } from "@/core/plan";
 import { isLoopz } from "@/core/loopz";
 import { personaOf } from "@/core/personas";
 import { capCards } from "@/core/cardCount";
+import { splitReviews } from "@/core/profileReviews";
 import { HIDEABLE_PROFILE_TABS, orderedProfileTabs, sanitizeProfilePrefs } from "@/core/profilePrefs";
 import {
   parseProfileHandle,
+  profileWithheld,
   type ProfileList,
   type ProfilePayload,
   type ProfileReview,
@@ -51,8 +53,22 @@ const listOut = (l: PublicListCard): ProfileList => ({
  *   القاعدةُ من اليوم: **`[deploy]` في أوّل الرسالة، والرسالةُ قصيرة.**
  */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ username: string }> }) {
-  return handle(
+  /* 🆕 T663 — **مراحلُ الطلب في ترويسة `Server-Timing`** (أحمد ٣٠ نوفمبر: فتحُ الملفّ ٣ث، ولا رقمَ يقول أين تذهب):
+     `pre` ما قبل المعالج (ختمُ الترحيب) · `auth` · `who` · `wave` موجةُ القراءات · `names` الترجمةُ و«وين واصل» ·
+     `tail` علاقةُ القارئ · `build` بناءُ الردّ. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ. وكيلُ الأداء يقرؤها. */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  /* `first`: الحمولةُ الخفيفة · `rest`: تتمّتُها (الحمولةُ كاملةً، ولا تُحسب زيارةً ثانية) · غيرُهما: كما كان */
+  const part = req.nextUrl.searchParams.get("part");
+  const res = await handle(
     async () => {
+      lap("pre");
       const { username } = await ctx.params;
       const h = parseProfileHandle(username);
       if (!h) return fail("invalid_input");
@@ -60,10 +76,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
       const { locale, t } = await getT();
       const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
       const uid = await getUserId();
-      const lim = limited(`v1:profile:${uid ?? ip}`, 60, 60_000);
+      /* 🆕 T663 — التتمّةُ بعدّادها: فتحةٌ واحدةٌ من تطبيقٍ جديد طلبان، فلا تأكل التتمّةُ نصفَ حصّة الفتح */
+      const lim = limited(`v1:profile${part === "rest" ? ":rest" : ""}:${uid ?? ip}`, 60, 60_000);
       if (lim) return lim;
 
-      const c = await loadProfile(h, locale);
+      const c = await loadProfile(h, locale, { lap, recordView: part !== "rest" });
       if (!c) return fail("not_found");
       const { profile, prefs } = c;
       /* 🆕 N2-fix2 — **الحظرُ يُرى في الملفّ** (أحمد ٢٩ سبتمبر: «المفترض إذا دخل حسابي يبان إنّه محظور»): من حظرتُه يُعرض له رفعُ
@@ -108,22 +125,30 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
           },
         };
       };
-      /* 🆕 N1 — حجمُ الملصق حجمُ القارئ: ملفُّه هو إن كان هذا ملفَّ غيره (نداءٌ واحدٌ خفيفٌ للمسجَّل وحدَه) */
-      const density = c.isMe
-        ? prefs.density
-        : c.me
-          ? sanitizeProfilePrefs((await getProfileByUsername(c.me.id))?.profile_prefs).density
-          : sanitizeProfilePrefs(null).density;
-      /* 🆕 N2-fix — هل طلب صاحبُ الملفّ متابعتي؟ (قائمةُ طلباتي الواردة — قصيرةٌ، للمسجَّل وحدَه) */
-      const requestedMe = c.me && !c.isMe ? (await getIncomingFollowRequests()).some((p) => p.id === profile.id) : false;
+      /* 🆕 T663 — **الثلاثةُ معاً لا واحدةً بعد أخرى** (كانت ثلاثَ رحلاتٍ متتالية في ملفّ غيري):
+         · N1 — حجمُ الملصق حجمُ القارئ: ملفُّه هو إن كان هذا ملفَّ غيره (نداءٌ واحدٌ خفيفٌ للمسجَّل وحدَه)
+         · N2-fix — هل طلب صاحبُ الملفّ متابعتي؟ (قائمةُ طلباتي الواردة — قصيرةٌ، للمسجَّل وحدَه)
+         · D-1380 — دائرةُ الرسائل في ملفّ غيري: حكمُ البوّاب، للمسجَّل وحدَه */
+      const other = !!c.me && !c.isMe;
+      const [myProfile, incoming, canMsg] = await Promise.all([
+        other ? getProfileByUsername(c.me!.id) : null,
+        other ? getIncomingFollowRequests() : null,
+        other ? canMessage(profile.id) : null,
+      ]);
+      lap("tail");
+      const density = c.isMe ? prefs.density : sanitizeProfilePrefs(myProfile?.profile_prefs ?? null).density;
+      const requestedMe = incoming ? incoming.some((p) => p.id === profile.id) : false;
       const xHandle = c.xHandle && c.xUrl ? { handle: c.xHandle, url: c.xUrl } : null;
-      /* 🆕 D-1380 — دائرةُ الرسائل في ملفّ غيري: حكمُ البوّاب، للمسجَّل وحدَه */
-      const canMsg = c.me && !c.isMe ? await canMessage(profile.id) : null;
 
       /* 🆕 D-1563 — ملفُّ شخصيّةٍ AI: الاسمُ ووصفُها بلغة القارئ مكانَ الاسم والنبذة، وسطرُ الشرح الكامل في آخر النبذة
          («AI» بجانب الاسم يرسمها `IdentityBadges` من المعرّف)، وتبويبُ «مراجعات» وحدَه — صنوُ صفحة الويب */
       const persona = personaOf(profile.id);
       const pl = locale === "ar" ? "ar" : "en";
+      const tabs = locked ? [] : persona ? (["reviews"] as ProfileTabKey[]) : (orderedProfileTabs(prefs).filter((k) => !hidden(k)) as ProfileTabKey[]);
+      const reviews = locked ? [] : c.reviewsNewest.map(review);
+      /* 🆕 T663 — الحمولةُ الخفيفة: اللوحُ الأوّل يُرسل بصفوفه دائماً (من جعل «النشاط» أوّلَ تبويباته يراه فوراً) */
+      const withheld = profileWithheld(part, locked, tabs[0]);
+      const light = (k: "activity" | "reviews") => withheld.includes(k);
       const payload: ProfilePayload = {
         viewer: { signed_in: !!c.me, is_me: c.isMe, density, can_message: canMsg },
         person: {
@@ -168,7 +193,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
           /* 🆕 D-1630 — ترتيبُ خانات البطاقة واختيارُها (التطبيقُ يقرؤه؛ الأقدمُ يكتفي بالرايتين) */
           stats_pick: persona ? [] : prefs.statsPick,
         },
-        tabs: locked ? [] : persona ? (["reviews"] as ProfileTabKey[]) : (orderedProfileTabs(prefs).filter((k) => !hidden(k)) as ProfileTabKey[]),
+        tabs,
         sections: prefs.order as ProfileSectionKey[],
         customize_hint: c.customizeHint,
         favorites: locked
@@ -184,7 +209,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
               lists: c.listsOrdered.map(listOut),
               ratings: c.topRated.map(review),
             },
-        activity: locked
+        activity: locked || light("activity")
           ? []
           : c.activityItems.map((a) => ({
               id: a.id,
@@ -202,7 +227,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
               review: a.review ?? null,
               spoiler: a.spoiler ?? false,
             })),
-        reviews: locked ? [] : c.reviewsNewest.map(review),
+        reviews: light("reviews") ? [] : reviews,
+        partial: part === "first" && !locked ? { withheld: [...withheld], activity: c.activityItems.length, reviews_written: splitReviews(reviews).written.length } : null,
         lists: locked ? { public: [], saved: [] } : { public: c.listsOrdered.map(listOut), saved: c.savedLists.map(listOut) },
         owner: c.isMe
           ? {
@@ -215,8 +241,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
             }
           : null,
       };
+      lap("build");
       return ok(payload);
     },
     { cacheControl: "private, no-store" },
   );
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

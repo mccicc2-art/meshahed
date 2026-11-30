@@ -57,6 +57,30 @@ export interface CommandAgent {
   pending_control: number;
 }
 
+/**
+ * 🆕 **بطاقةُ القرار** (مهمّة ٦٦٢ — أحمد ٣٠ نوفمبر: «خيارات واضحة وبسيطة ومختصرة، وأثرُ وفائدةُ كلِّ قرار»).
+ * يكتبها الوكيلُ مع البند، وسجلُّ المعاينة يرفض بنداً جديداً بلا بطاقةٍ سليمة (`command.card_problem`) —
+ * فالصفحةُ ترسم ولا تتحقّق. مفاتيحُ الخيارات `a` · `b` · `c` بالترتيب.
+ */
+export interface DecisionOption {
+  key: "a" | "b" | "c";
+  label: string;
+  /** ماذا يحدث إن اختير */
+  effect: string;
+  benefit: string;
+  /** الكلفةُ أو الخطر — وما يبقى على أحمد أن يفعله بنفسه، وإن كان التراجعُ صعباً */
+  cost: string;
+  /** «يبقى كما هو»: اختيارُه يغلق البندَ ولا يذهب إلى المنفّذ — فلا يُرسم معه زرُّ «أغلقه دون تنفيذ» */
+  noop?: boolean;
+}
+export interface DecisionCard {
+  question: string;
+  why?: string | null;
+  options: DecisionOption[];
+  recommend: DecisionOption["key"];
+  recommend_why: string;
+}
+
 export interface CommandItem {
   id: string;
   source: string;
@@ -68,6 +92,14 @@ export interface CommandItem {
   status: "open" | "approved" | "in_queue" | "deferred";
   task_id: number | null;
   age_days: number;
+  /** الدليلُ التقنيّ — يُطوى تحت البطاقة (الهجرة ٠٤؛ قبلها غائب) */
+  evidence?: string | null;
+  /** بندٌ كُتب قبل الهجرة ٠٤ بلا بطاقة: يُرسم بصيغته القديمة */
+  card?: DecisionCard | null;
+  /** بصمةُ البطاقة ساعةَ الرسم — تعود مع الضغطة: بطاقةٌ أُعيدت كتابتُها بين الرسم والضغط ترفض الضغطةَ ولا توافق على كلامٍ لم يُقرأ */
+  card_sig?: string | null;
+  /** مفتاحُ الخيار الذي اختير في آخر موافقة */
+  chosen?: DecisionOption["key"] | null;
 }
 
 export interface CommandBoard {
@@ -157,6 +189,14 @@ export async function commandDecide(item: string, decision: "approve" | "accept"
   const db = preview();
   if (!db) throw new Error("command_unavailable");
   const { error } = await db.rpc("cmd_decide", { p_item: item, p_decision: decision, p_by_name: byName, p_by_user: byUser, p_reason: reason });
+  if (error) throw new Error(error.message);
+}
+
+/** موافقةٌ تسمّي خيارَها — المنفّذُ يبني الخيارَ المختار لا «المقترح» */
+export async function commandDecideOption(item: string, option: DecisionOption["key"], byName: string, byUser: string, note: string, sig: string | null) {
+  const db = preview();
+  if (!db) throw new Error("command_unavailable");
+  const { error } = await db.rpc("cmd_decide_option", { p_item: item, p_option: option, p_by_name: byName, p_by_user: byUser, p_note: note, p_sig: sig });
   if (error) throw new Error(error.message);
 }
 

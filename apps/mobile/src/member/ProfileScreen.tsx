@@ -35,8 +35,9 @@ import { ReorderSheet } from "../library/ReorderSheet";
 import { Sheet } from "../library/Sheet";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { openProfile } from "./open";
-import { fetchProfile, headMemo, profileKey, rememberHead } from "./profileData";
+import { completeProfile, fetchProfile, headMemo, profileKey, rememberHead } from "./profileData";
 import { ActivityList } from "./ActivityList";
+import { afterInteractions } from "../afterInteractions";
 import { GradesChart, gradeRowsQuery, gradesKey, patchGradeRows, useGradeBins, useGradeRows } from "./GradesChart";
 import { Segmented } from "../library/ToolsSheet";
 import { HIST_MIN, PROFILE_RATINGS_CAP, gradeCountsOf, gradeHistogram, gradeIsLocal, ratingsFloor, reviewsView, splitReviews, type ReviewsView } from "@/core/profileReviews";
@@ -168,6 +169,26 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       if (alive.current) mark("profile.open", performance.now() - t0, { cached: cachedAtMount ? 1 : 0 });
     });
   }, [d, cachedAtMount]);
+
+  /* 🆕 T663 — **الحمولةُ الأولى خفيفة، وتتمّتُها تُطلب بعد أوّل رسمٍ بها** (`profileData.fetchProfile`): الرأسُ والتبويبُ
+     الأوّل يُرسمان فوراً، وألواحُ النشاط والمراجعات تصل بعدها بطلبٍ ثانٍ — قبل أن يصلها الإصبعُ في الغالب. والضغطُ على
+     تبويبٍ يطلبها فوراً إن لم تكن بدأت (`needRest`؛ الطلبُ واحدٌ مهما تعدّد مناديه). */
+  const isLight = !!d?.partial;
+  /* تتمّةٌ تعذّرت ثلاثاً (لا شبكة · حدُّ المعدّل): اللوحُ يقول ذلك ويعرض «حاول مجدداً» — لا دوّاراً بلا نهاية */
+  const [restFailed, setRestFailed] = useState(false);
+  const needRest = useCallback(() => {
+    setRestFailed(false);
+    void completeProfile(username).then((ok) => {
+      if (!ok && alive.current) setRestFailed(true);
+    });
+  }, [username]);
+  /* `dataUpdatedAt`: كلُّ حمولةٍ خفيفةٍ جديدة (سحبُ التحديث بعد تعذّر) تطلب تتمّتَها من جديد */
+  const lightAt = isLight ? q.dataUpdatedAt : 0;
+  useEffect(() => {
+    if (!lightAt) return;
+    const idle = afterInteractions(needRest);
+    return () => idle.cancel();
+  }, [lightAt, needRest]);
 
   const [tab, setTab] = useState<ProfileTabKey | null>(null);
   const shown = useMemo(() => d?.tabs ?? [], [d?.tabs]);
@@ -707,20 +728,22 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   }, [panes, syncPane]);
   const pick = useCallback(
     (k: ProfileTabKey) => {
+      needRest();
       syncPane(k);
       setTab(k);
     },
-    [syncPane],
+    [syncPane, needRest],
   );
   /* 🆕 D-1544 — **اللوحُ القادم يُضبط قبل أن ينزلق** (تسجيلُ أحمد ١٣:٤٣، الثانية ١٣٫٥: فكّ الرأسَ في «المراجعات» وسحب إلى «المفضّلة»
      قبل أن يهدأ اللوح، فظهرت «المفضّلة» بموضعها القديم وعنوانُ «Shows» خلف «Joined» نصفَ ثانية حتى جاء القلب). `onSettle` لم يكن
      قد جرى، و`pick` يأتي بعد الطيران. الآن يُضبط الجارُ أوّلَ السحب (`onArm`) ومرّةً ثانيةً لحظةَ رفع الإصبع (`onAim`) */
   const aimTo = useCallback(
     (k: ProfileTabKey) => {
+      needRest();
       syncPane(k);
       setAim(k);
     },
-    [syncPane, setAim],
+    [syncPane, setAim, needRest],
   );
   const onPaneScroll = useCallback(
     (k: ProfileTabKey, y: number) => {
@@ -756,15 +779,18 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   const bodies = useMemo(() => {
     if (!d) return null;
     const o = d.viewer.is_me ? d.owner : null;
+    const wait = d.partial?.withheld ?? [];
     return {
       favorites: <Favorites d={d} posterW={posterW} onTitle={openTitle} onSort={o?.fav_list_id ? (fav) => setSorting({ fav }) : undefined} />,
       overview: <Overview d={d} posterW={posterW} onTitle={openTitle} onList={openList} onPerson={openPerson} onSort={o ? (sec) => setSorting({ sec }) : undefined} />,
       /* T619 (س٦٣ «أ») — بلا خيارات: المراجعاتُ والتقييماتُ في تبويبها */
-      activity: <ActivityList rows={d.activity} onTitle={openTitle} onReview={openWrittenReview} emptyText={t.profileEmptyActivity} bare />,
-      reviews: <ReviewsPane username={username} posterW={posterW} rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
+      /* 🆕 T663 — لوحٌ لم تصل صفوفُه بعدُ يُرسم انتظاراً لا فراغاً: «لا نشاط» كذبةٌ لثانية، ومجاميعُ الأسبوع ومخطّطُ الدرجات
+         تُحسب من الصفوف كاملةً فلا تُرسم من بعضها */
+      activity: wait.includes("activity") ? <PaneWait failed={restFailed} onRetry={needRest} /> : <ActivityList rows={d.activity} onTitle={openTitle} onReview={openWrittenReview} emptyText={t.profileEmptyActivity} bare />,
+      reviews: wait.includes("reviews") ? <PaneWait failed={restFailed} onRetry={needRest} /> : <ReviewsPane username={username} posterW={posterW} rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
       lists: <ListsPane d={d} onList={openList} onMember={openMember} savedFlag={o ? { on: o.saved_lists, onToggle: setSaved } : undefined} />,
     } satisfies Record<ProfileTabKey, React.ReactNode>;
-  }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity]);
+  }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity, restFailed, needRest]);
   /* دوالُّ كلِّ لوحٍ تُصنع مرّةً لعمر الشاشة — `panes`/`syncPane`/`onPaneScroll` ثابتةٌ أصلاً */
   const paneFns = useRef(new Map<ProfileTabKey, { register: (ref: ScrollViewInstance | null) => void; onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void; keep: Animated.AnimatedInterpolation<number> }>()).current;
   const fnsOf = (k: ProfileTabKey) => {
@@ -1070,7 +1096,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
               <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 8 }} style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider, marginTop: 14 }}>
                 {shown.map((k, i) => {
                   const on = k === (aim ?? active);
-                  const count = k === "activity" ? d.activity.length : k === "reviews" ? splitReviews(d.reviews).written.length : k === "lists" ? d.lists.public.length + d.lists.saved.length : null;
+                  const count = k === "activity" ? (d.partial?.activity ?? d.activity.length) : k === "reviews" ? (d.partial?.reviews_written ?? splitReviews(d.reviews).written.length) : k === "lists" ? d.lists.public.length + d.lists.saved.length : null;
                   return (
                     <Pressable
                       key={k}
@@ -1435,6 +1461,22 @@ function Rail({ items, posterW, onTitle }: { items: (ProfileTitle | ProfileShow)
   );
 }
 const railKey = (x: { media_type: string; tmdb_id: number }) => `${x.media_type}-${x.tmdb_id}`;
+
+/**
+ * 🆕 T663 — لوحٌ ينتظر تتمّةَ الحمولة (`partial.withheld`) — دوّارٌ هادئٌ بلون النصّ الخافت، كانتظار مخطّط الدرجات.
+ * وإن تعذّرت التتمّة: «حاول مجدداً» بشكلها في مخطّط الدرجات (T645) — الكلمةُ نفسُها والشكلُ نفسُه.
+ */
+function PaneWait({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const { t, tokens } = useApp();
+  if (!failed) return <ActivityIndicator color={tokens.muted} style={{ paddingVertical: 40 }} />;
+  return (
+    <View style={{ alignItems: "center", paddingVertical: 40 }}>
+      <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={12}>
+        <Text size={14} weight="700" color={tokens.accent}>{t.errorRetry}</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 function Empty({ text }: { text: string }) {
   return <Text muted style={{ textAlign: "center", paddingVertical: 40, paddingHorizontal: PAGE_PAD }}>{text}</Text>;

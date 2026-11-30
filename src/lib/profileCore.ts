@@ -48,9 +48,13 @@ import { applySectionOrder, profileLayoutUntouched, sanitizeProfilePrefs, sectio
  * `handle` اسمُ المستخدم (أو معرّفُه) كما في الرابط بعد فكّ ترميزه. `null` ⇐ لا حساب.
  * ⚖️ `recordView: false` ⇐ لا تُسجَّل زيارة (للمعاينة؛ الصفحةُ والتطبيقُ يسجّلانها — كلٌّ لفتحه، فلا فتحَ يُعدّ مرّتين).
  */
-export async function loadProfile(handle: string, locale: Locale, opts: { recordView?: boolean } = {}) {
+export async function loadProfile(handle: string, locale: Locale, opts: { recordView?: boolean; lap?: (stage: string) => void } = {}) {
+  /* 🆕 T663 — `lap` يسمّي نهايةَ كلِّ مرحلة لترويسة `Server-Timing` (المسارُ يمرّرها؛ الصفحةُ لا) — قياسٌ لا يغيّر شيئاً */
+  const lap = opts.lap ?? (() => {});
   const me = await getUser();
+  lap("auth");
   const profile = await getProfileByUsername(handle);
+  lap("who");
   if (!profile) return null;
 
   const isMe = profile.id === me?.id;
@@ -99,6 +103,10 @@ export async function loadProfile(handle: string, locale: Locale, opts: { record
     activityRows,
     savedLists,
     followGenres,
+    ,
+    block,
+    myState,
+    weeklyRanks,
   ] = await Promise.all([
     getRatingsOf(profile.id),
     getFollowStats(profile.id),
@@ -153,11 +161,47 @@ export async function loadProfile(handle: string, locale: Locale, opts: { record
          أبجديّتين بلا مجموعاتٍ ولا ينكسر شيء. */
     getFollowGenresOf(profile.id),
     isMe || opts.recordView === false ? Promise.resolve() : recordProfileView(profile.id),
+    /* 🆕 T663 — **ثلاثُ قراءاتٍ كانت تُنتظر واحدةً بعد أخرى صارت في الموجة** (قياسُ ٣٠ نوفمبر على ملفّ أحمد: كلُّ نداءٍ
+       للقاعدة دون ٨٠ms في المتوسّط، والردُّ ٠٫٨–١٫٥ث — فالثمنُ عددُ الرحلات المتتالية لا بطءُ واحدةٍ منها). لا تعتمد
+       واحدةٌ منها على ناتج الموجة: الحظرُ يعرف الطرفين، وحالةُ مكتبة القارئ له وحدَه، والمراتبُ بمعرّف صاحب الملفّ. */
+    blockP,
+    getLibState().catch(() => undefined),
+    getWeeklyRanks(profile.id),
   ]);
+  lap("wave");
+
+  /* 🆕 T663 — **«وين واصل» مع الترجمة لا بعدها**: معرّفاتُه من الصفوف الخام نفسِها (الترجمةُ تبدّل العنوانَ والملصق لا
+     الصفوف)، والرؤيةُ من علاقةِ الموجة وحظرِها — فلا سببَ لرحلةٍ خامسةٍ في آخر الدالّة. */
+  const canView = (isMe || !profile.is_private || relation.following) && !block.either;
+  const progressOf = (f: { tmdb_id: number; aired_episodes?: number | null; total_episodes?: number | null }) => {
+    const aired = f.aired_episodes ?? f.total_episodes ?? 0;
+    const w = Math.min(watched.byShow.get(f.tmdb_id) ?? 0, aired || Infinity);
+    return aired > 0 ? Math.round((w / aired) * 100) : 0;
+  };
+  /* **بترتيب العرض نفسِه** (مسلسلاتٌ بترتيب صاحبها ثمّ الأنمي): `profileNextEpisodes` يأخذ أوّلَ ٨٠ معرّفاً، فترتيبٌ
+     غيرُ ترتيب الصفّ يُسقط القرصَ عن بطاقاتِ أوّله في ملفٍّ فيه أكثرُ من ٨٠ عملاً جارياً (المراجعةُ الخارجيّة ٣٠ نوفمبر) */
+  const nextIds = () => {
+    const tvRaw = rawFollows.filter((f) => f.media_type === "tv" && !f.dropped && (watched.byShow.get(f.tmdb_id) ?? 0) > 0);
+    const anime = (f: { media_type: "tv" | "movie"; tmdb_id: number }) => !!animeFlags.get(artKey(f.media_type, f.tmdb_id));
+    const key = (f: { tmdb_id: number }) => sectionKeyOf.show(f.tmdb_id);
+    return [
+      ...applySectionOrder(tvRaw.filter((f) => !anime(f)), prefs.sectionOrder.shows, key),
+      ...applySectionOrder(tvRaw.filter(anime), prefs.sectionOrder.anime, key),
+    ]
+      .filter((f) => progressOf(f) < 100)
+      .map((f) => f.tmdb_id);
+  };
+  const nextEpP = canView
+    ? profileNextEpisodes(
+        profile.id,
+        nextIds(),
+      )
+    : Promise.resolve(new Map<number, { s: number; e: number }>());
 
   /* ملفّ غيرك قد يكون كُتب بلغةٍ غير لغتك — العناوين تُترجَم عند العرض
      (D-048) فلا تُقرأ صفحةٌ نصفها عربي ونصفها إنجليزي */
-  const [ratings, follows, favorites, personaReviews] = await Promise.all([
+  const [nextEp, ratings, follows, favorites, personaReviews] = await Promise.all([
+    nextEpP,
     localizeRows(rawRatings, locale),
     localizeRows(rawFollows, locale),
     /* المفضّلة عناوينُها مخزّنةٌ كبقية الصفوف، فتُترجَم عند العرض (D-048) */
@@ -182,6 +226,7 @@ export async function loadProfile(handle: string, locale: Locale, opts: { record
       locale,
     ),
   ]);
+  lap("names");
 
   /* استبدالٌ في مصدرٍ واحد: كل أقسام البروفايل تُبنى من هذين الصفّين،
      فلا تُلمس بطاقةٌ واحدة */
@@ -203,9 +248,7 @@ export async function loadProfile(handle: string, locale: Locale, opts: { record
   /* غلاف «حساب خاص»: الحارس الحقيقي في SQL (can_view_profile يفرغ الدوال
      لغير المتابِع — profile_visibility.sql)، وهذا الشرط للعرض فقط: نرسم
      قفلاً صريحاً بدل أصفارٍ تبدو عطلاً. طلبُ متابعةٍ معلّق لا يفتح شيئاً. */
-  const block = await blockP;
   /* 🆕 والحظرُ في أيِّ اتّجاهٍ يقفل كالحساب الخاصّ — و`blocked` يقول للرسم أيَّ قفلٍ يُكتب */
-  const canView = (isMe || !profile.is_private || relation.following) && !block.either;
   const blocked = { byMe: block.byMe, me: block.either && !block.byMe };
 
   /* «عندك» على ملصق المراجعة — مفاتيحُ مكتبة **القارئ** لا صاحبِ الصفحة */
@@ -217,7 +260,6 @@ export async function loadProfile(handle: string, locale: Locale, opts: { record
      (D-583) **فيرث عطلَها نفسَه**: سماويُّ «لم يبدأ» فوق مراجعةٍ لعملٍ
      انتهيتَ منه. **والحالةُ حالةُ القارئ لا صاحبِ الصفحة**، كالمفاتيح
      فوقها حرفاً. */
-  const myState = await getLibState().catch(() => undefined);
 
   /* 🆕 **صفوفُ النشاط بلبوس شاشة `/activity`** (D-586) — **الإثراءُ
      وصفةُ صفحة النشاط حرفاً**: كلُّ صفٍّ يحمل اسمَه يتبرّع به لغيره،
@@ -271,7 +313,6 @@ export async function loadProfile(handle: string, locale: Locale, opts: { record
   /* 🆕 **سجلُّ مراتبِه كلِّه لا مرتبةُ الأسبوع الأخير** (D-838):
      **الشارةُ صارت تصف حسابَه لا أسبوعَه** — والحجّةُ في
      `WeeklyRanksDoor`. */
-  const weeklyRanks = await getWeeklyRanks(profile.id);
   /* 🆕 **حسابُ X الموثَّق** (D-839) — **الموثَّقُ وحدَه يُعرض**:
      **معرّفٌ بلا `x_verified_at` كلامٌ لا دليل** — **وقد كان يُكتب
      باليد قبل اليوم**، **فصفٌّ قديمٌ لا يُرقّى بالسكوت** (D-063). */
@@ -386,19 +427,8 @@ export async function loadProfile(handle: string, locale: Locale, opts: { record
     .filter((r) => r.rating != null || r.review?.trim())
     .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
 
-  const progressOf = (f: (typeof tvAll)[number]) => {
-    const aired = f.aired_episodes ?? f.total_episodes ?? 0;
-    const w = Math.min(watched.byShow.get(f.tmdb_id) ?? 0, aired || Infinity);
-    return aired > 0 ? Math.round((w / aired) * 100) : 0;
-  };
   /* 🆕 T523 — **«وين واصل»: قرصُ الحلقة التالية كالمكتبة** («١٩ مثل ف المكتبة») لما لم يكتمل، بحلقات صاحب الملفّ
      (`profileNextEpisodes`، الهجرة ٢٦٢) — ولمن يرى الملفَّ وحدَه (`canView`)، فالحسابُ الخاصُّ لا يُدفع له نداء */
-  const nextEp = canView
-    ? await profileNextEpisodes(
-        profile.id,
-        [...tvFollows, ...animeFollows].filter((f) => progressOf(f) < 100).map((f) => f.tmdb_id),
-      )
-    : new Map<number, { s: number; e: number }>();
   const withProgress = (f: (typeof tvAll)[number]) => {
     const progress = progressOf(f);
     return {

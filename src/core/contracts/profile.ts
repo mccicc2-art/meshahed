@@ -241,6 +241,16 @@ export type ProfilePayload = {
   };
   activity: ProfileActivity[];
   reviews: ProfileReview[];
+  /**
+   * 🆕 T663 — **الحمولةُ الأولى الخفيفة** (`?part=first`): ما يرسم الرأسَ والتبويبَ الأوّل، والباقي يتبع بطلبٍ ثانٍ
+   * (`?part=rest`) بعد أوّل رسم. قياسُ ٣٠ نوفمبر على ملفٍّ فيه ٢٨٩ نشاطاً و٥١ تقييماً: سجلُّ النشاط ٦١٪ من الردّ،
+   * والمراجعاتُ وصفُّ «الأعلى تقييماً» ٣٠٪ — والتبويبُ الأوّل لا يرسم منها إلّا أوّلَ الصفّ.
+   * `withheld`: ألواحٌ لم تُرسل صفوفُها (مصفوفتُها فارغة) — **تُرسم انتظاراً لا فراغاً**: مجاميعُ الأسبوع ومخطّطُ
+   * الدرجات تُحسب من الصفوف كاملةً، فعشرةُ صفوفٍ منها تعرض أرقاماً خاطئة. **وصفوفُ «نظرة عامّة» كاملةٌ دائماً**
+   * (الأعلى تقييماً والأعمال والقوائم): صفٌّ أفقيٌّ يطول بعد رسمه يقفز في العربيّة على الآيفون، والترتيبُ و«الكلّ» يقرآنها.
+   * والأعدادُ هنا كاملةٌ: عدّادُ التبويب يقرؤها لا طولَ المصفوفة. غيابُ الحقل = حمولةٌ كاملة (كلُّ ما قبل T663).
+   */
+  partial?: { withheld: ("activity" | "reviews")[]; activity: number; reviews_written: number } | null;
   lists: { public: ProfileList[]; saved: ProfileList[] };
   /** أدواتُ صاحب الملفّ (N3) — `null` لغيره.
    *  🆕 N3 — `saved_lists` رايةُ قسم «القوائم المحفوظة» (D-594، `profile_prefs.savedLists`) · `plus` لأنّ الرايةَ من البلس (D-791) */
@@ -285,3 +295,14 @@ export function parseProfileReportBody(raw: unknown): ProfileReportBody | null {
   const reason = typeof o.reason === "string" ? o.reason.replace(/\s+/g, " ").trim().slice(0, REPORT_REASON_MAX) : "";
   return { user_id: o.user_id, reason: reason || null };
 }
+
+/**
+ * 🆕 T663 — **أيُّ الألواح تُؤجَّل صفوفُه في الحمولة الخفيفة**: النشاطُ والمراجعاتُ (٩١٪ من الردّ في ملفٍّ نشِط) —
+ * **إلّا اللوحَ الأوّل**: من جعل «النشاط» أوّلَ تبويباته يراه مع الرأس لا بعده. ملفٌّ مقفلٌ لا يحمل ألواحاً أصلاً،
+ * وطلبٌ بلا `part=first` (كلُّ تطبيقٍ قبل T663، وصفحةُ الويب) حمولتُه كاملةٌ كما كانت.
+ */
+export function profileWithheld(part: string | null, locked: boolean, firstTab: ProfileTabKey | undefined): ("activity" | "reviews")[] {
+  if (part !== "first" || locked) return [];
+  return (["activity", "reviews"] as const).filter((k) => k !== firstTab);
+}
+
