@@ -40,7 +40,7 @@ const ACCESS_KEY = "loopz.own.at.v1";
 /** قبل انتهاء الرمز بهذا يُعدّ شائخاً (كـ`session.get()`) */
 const SKEW_MS = 30_000;
 const TIMEOUT_MS = 8_000;
-/* 🆕 M4-fix — مهلتا التجديد: الأولى قصيرة (اتّصالٌ عالق بعد الإقلاع)، والثانيةُ على اتّصالٍ جديد */
+/* 🆕 M4-fix — مهلتا التجديد: الأولى قصيرة (اتّصالٌ عالق بعد الإقلاع)، والثانيةُ على اتّصالٍ جديد — 🆕 T653: عبر خادمنا (`session/renew`) */
 const RENEW_FIRST_MS = 3_500;
 const RENEW_RETRY_MS = 6_000;
 /**
@@ -269,6 +269,12 @@ function cancelAhead() {
   aheadTimer = null;
 }
 
+/** 🆕 مراجعةُ T653 — ردُّ خطأٍ من Supabase نفسِها (رمزُ خطئها في الجسم)، لا صفحةٌ من وسيطٍ في الطريق */
+function supabaseShaped(json: unknown): boolean {
+  const j = json as { error_code?: unknown; error?: unknown } | null;
+  return !!j && typeof j === "object" && (typeof j.error_code === "string" || typeof j.error === "string");
+}
+
 /** التجديدُ بنفسه — رمزٌ رُفض (4xx) يعني جلسةً انتهت (خروجٌ من الويب، إيقاف…) ⇒ تُمسح، والجسرُ يعود */
 async function renew(s: Stored, src: "ahead" | "wait"): Promise<string | null> {
   const t0 = Date.now();
@@ -280,15 +286,35 @@ async function renew(s: Stored, src: "ahead" | "wait"): Promise<string | null> {
      الحالات ~٩٫٥ث بدل ١٦ث (٨ للتجديد ثمّ ٨ للجسر)، والمعتادُ بعد التعليق ~٤ث بدل ٨. **وإعادةُ رمز التجديد نفسِه آمنة**:
      إن كانت الأولى وصلت ودوّرته فـSupabase يقبل القديمَ في نافذة إعادة الاستعمال (عشرُ ثوانٍ افتراضاً) ويعيد الجلسةَ نفسَها. */
   let retried = false;
+  /* 🆕 T653 — **والثانيةُ عبر خادمنا لا إلى Supabase مرّةً أخرى** (جوال خالد ٣٠ نوفمبر: تسعُ محاولاتٍ مباشرةٍ بالمهلة ولا طلبَ
+     منها في سجلّ Supabase، وطلباتُه إلى `loopztv.com` تصل في الثواني نفسِها): الشبكةُ التي لا تصل `supabase.co` لا تصله في
+     المحاولة الثانية أيضاً. `session/renew` يطلب التجديدَ نفسَه من الخادم ويعيد الحقولَ نفسَها، **والرفضُ عنده رفضُ Supabase
+     نفسُه** (4xx ⇒ يُمسح الرمزُ كالمعتاد) والعطلُ عطل (5xx ⇒ يبقى). `via` في القياس: `api` حين نجح الخادمُ بعد فشل المباشر */
+  let via: "direct" | "api" = "direct";
   try {
-    const call = (ms: number) =>
+    const direct = (ms: number) =>
       post(`${CONFIG.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, { apikey: CONFIG.supabasePublishableKey }, { refresh_token: s.rt }, ms);
-    let r: Awaited<ReturnType<typeof call>>;
+    const proxied = async (ms: number) => {
+      const r = await post(`${CONFIG.apiBase}/api/v1/session/renew`, { "X-Loopz-App": "1" }, { refresh_token: s.rt }, ms);
+      const e = r.json as { data?: { access_token?: unknown; refresh_token?: unknown; expires_at?: unknown; user_id?: unknown }; error?: { code?: unknown } } | null;
+      const d = e?.data;
+      if (d) return { status: r.status, json: { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at, user: { id: d.user_id } } };
+      /* 🔴 **لا يُمسح الرمزُ إلا برفضٍ قاله خادمُنا بلسانه**: صفحةُ تحدٍّ من جدار الحماية أو 4xx بلا غلافنا ليست رفضاً من Supabase —
+         تُعدّ عطلاً فيبقى الرمز (خلطُهما يُخرج عضواً بعطل شبكة) */
+      const code = e?.error?.code;
+      const rejected = r.status === 401 || r.status === 422 ? code === "unauthenticated" || code === "invalid_input" : false;
+      return { status: rejected || r.status === 429 || r.status >= 500 ? r.status : 503, json: { error_code: rejected ? "api.rejected" : `api.h${r.status}` } };
+    };
+    let r: Awaited<ReturnType<typeof direct>>;
     try {
-      r = await call(RENEW_FIRST_MS);
+      r = await direct(RENEW_FIRST_MS);
+      /* 🆕 مراجعةُ T653 — **4xx بلا لسان Supabase ليس رفضاً**: صفحةُ حجبٍ من مزوّد الشبكة أو مرشِّحٍ (وهو السببُ المقيس: شبكةٌ لا تصل
+         `supabase.co`) كانت تُعدّ رفضاً فيُمسح الرمز. الآن لا يُمسح إلّا بردٍّ يحمل رمزَ خطئها، وما سواه يذهب إلى خادمنا */
+      if (r.status >= 400 && r.status < 500 && r.status !== 429 && !supabaseShaped(r.json)) throw new Error("foreign");
     } catch {
       retried = true;
-      r = await call(RENEW_RETRY_MS);
+      via = "api";
+      r = await proxied(RENEW_RETRY_MS);
     }
     const j = r.json as { access_token?: unknown; refresh_token?: unknown; expires_at?: unknown; user?: { id?: unknown }; error_code?: unknown } | null;
     if (r.status >= 200 && r.status < 300 && j && typeof j.access_token === "string" && typeof j.refresh_token === "string" && typeof j.expires_at === "number") {
@@ -303,7 +329,7 @@ async function renew(s: Stored, src: "ahead" | "wait"): Promise<string | null> {
         return null;
       }
       adoptTokens(j.access_token, j.expires_at, j.refresh_token, s.uid);
-      report("session.renew", t0, retried ? { result: "ok", why: "retry", src } : { result: "ok", src });
+      report("session.renew", t0, via === "api" ? { result: "ok", why: "api", src } : { result: "ok", src });
       return j.access_token;
     }
     if (r.status >= 400 && r.status < 500 && r.status !== 429) {

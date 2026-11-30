@@ -2851,6 +2851,9 @@ const ar = {
   drawerInvite: "ادعُ صديقاً",
   drawerSettings: "الإعدادات والخصوصية",
   drawerHelp: "مركز المساعدة",
+  /* 🆕 T653 — ضغطةُ الصورة والتطبيقُ لم يستعد حسابَه بعد (رمزُ الدخول يتجدّد): تُقال بدل أن تموت الضغطةُ بصمت */
+  drawerReconnecting: "نعيد الاتصال بحسابك…",
+  drawerReconnectFailed: "تعذّر الاتصال بحسابك — تحقّق من الشبكة وحاول مجدداً",
   drawerToLight: "بدّل إلى المظهر الفاتح",
   drawerToDark: "بدّل إلى المظهر الداكن",
   drawerLangAria: (l: string) => `اللغة: ${l} — اضغط للتبديل`,
@@ -6180,6 +6183,8 @@ const en: Dict = {
   drawerInvite: "Invite a friend",
   drawerSettings: "Settings and privacy",
   drawerHelp: "Help center",
+  drawerReconnecting: "Reconnecting to your account…",
+  drawerReconnectFailed: "Couldn’t reach your account — check your connection and try again",
   drawerToLight: "Switch to light appearance",
   drawerToDark: "Switch to dark appearance",
   drawerLangAria: (l: string) => `Language: ${l} \u2014 tap to switch`,

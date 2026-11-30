@@ -25,6 +25,12 @@ export function drawerWidth(screen: number): number {
 export const drawerP = makeMutable(0);
 
 let from: NativeRoot | null = null;
+/* 🆕 T653 — **ضغطةٌ بلا «من أنا» لا تموت بصمت** (فيديو خالد ٣٠ نوفمبر: ضغط صورتَه مراراً والتطبيقُ بلا حساب — التجديدُ لا يصل
+   Supabase): تُحفظ لحظتَها، ويُبلَّغ المضيفُ فيقول «نعيد الاتصال…» ويطلب «من أنا» من جديد؛ فإن وصلت قبل `WANT_MS` انفتحت القائمةُ
+   وحدَها (`resumeWanted`)، وإلّا قال المضيفُ «تعذّر» ولا تنفتح بعدها فجأةً فوق شاشةٍ أخرى */
+export const WANT_MS = 12_000;
+let wanted: { root: NativeRoot; at: number } | null = null;
+const refusedSubs = new Set<() => void>();
 let after: (() => void) | null = null;
 const subs = new Set<() => void>();
 const notify = () => subs.forEach((f) => f());
@@ -52,8 +58,12 @@ export const drawerStore = {
        كما هي وتُكتب الضغطةُ (`drawer.miss` بـ`me=0`). و«من أنا» تُحفظ مع الكاش منذ T634، فلا يبلغ هذا إلّا إقلاعٌ بلا ملفّ */
     if (!drawerHostHasMe()) {
       probeRefused(root, drawerP.value);
+      /* المهلةُ من الضغطة الأولى: ضغطاتٌ أخرى في أثنائها لا تمدّها (مؤقّتُ «تعذّر» في المضيف يبدأ معها أيضاً) */
+      wanted = wanted ? { root, at: wanted.at } : { root, at: Date.now() };
+      refusedSubs.forEach((f) => f());
       return;
     }
+    wanted = null;
     from = root;
     notify();
     drawerP.value = withTiming(1, { duration: DRAWER_MS, easing: Easing.out(Easing.cubic) });
@@ -76,6 +86,25 @@ export const drawerStore = {
     drawerP.value = withTiming(0, { duration: DRAWER_MS, easing: Easing.in(Easing.quad) }, (done) => {
       if (done) scheduleOnRN(settled);
     });
+  },
+  /** 🆕 T653 — المضيفُ يسمع الضغطةَ المرفوضة (يقول «نعيد الاتصال» ويطلب «من أنا») */
+  onRefused(f: () => void) {
+    refusedSubs.add(f);
+    return () => {
+      refusedSubs.delete(f);
+    };
+  },
+  /** 🆕 T653 — وصلت «من أنا»: ضغطةٌ رُفضت قبلها بأقلّ من `WANT_MS` تفتح القائمةَ الآن (مرّةً واحدة) */
+  resumeWanted() {
+    const w = wanted;
+    wanted = null;
+    if (w && Date.now() - w.at < WANT_MS && !from) drawerStore.open(w.root);
+  },
+  /** 🆕 T653 — ضغطةٌ ما زالت تنتظر «من أنا»؟ (المضيفُ يقول «تعذّر» بعد المهلة إن بقيت) */
+  waiting: () => wanted !== null,
+  /** 🆕 T653 — مضت المهلة أو انتقل العضوُ إلى شاشةٍ أخرى أو غادر التطبيق: تُنسى فلا تنفتح القائمةُ لاحقاً فوق غير ما ضغط فيه */
+  dropWanted() {
+    wanted = null;
   },
   /** إفلاتُ إصبعٍ لم يبلغ العتبة — اللوحُ عاد إلى الصفر على خيط الواجهة، وهذه تُصفّر الحالة */
   settled,

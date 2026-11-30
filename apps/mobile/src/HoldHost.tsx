@@ -83,12 +83,16 @@ export function HoldHost<P>({
 export type ToastAction = { label: string; onPress: () => void };
 /** D-1047 — `say(text, action, ms)`: فعلٌ اختياريّ («تراجع») ومدّةٌ له؛ بلا فعلٍ المدّةُ ٣٫٢ث كما كانت.
  *  D-1323 — و`tone` رابعاً: النجاحُ يُعلَن صراحةً، والغائبُ `error` كما كان. */
-export type ToastHostRef = { say: (text: string, action?: ToastAction, ms?: number, tone?: ToastTone) => void };
+export type ToastHostRef = {
+  say: (text: string, action?: ToastAction, ms?: number, tone?: ToastTone) => void;
+  /** 🆕 T653 — يمحو الإشعارَ الظاهر قبل مهلته (إشعارُ «نعيد الاتصال…» حين يعود الحساب وتنفتح القائمة) */
+  hide?: () => void;
+};
 
 /** الإشعارُ الواحد بمؤقّته (٣٫٢ث كما كان) — `say` ثابتةُ المرجع فتمرّ إلى الألواح بلا إعادة رسم */
 export function ToastHost({ hostRef, bottom }: { hostRef: React.Ref<ToastHostRef>; bottom: number }) {
   const [toast, setToast] = useState<{ text: string; action?: ToastAction; ms: number; tone?: ToastTone } | null>(null);
-  useImperativeHandle(hostRef, () => ({ say: (text, action, ms, tone) => setToast({ text, action, ms: ms ?? 3200, tone }) }), []);
+  useImperativeHandle(hostRef, () => ({ say: (text, action, ms, tone) => setToast({ text, action, ms: ms ?? 3200, tone }), hide: () => setToast(null) }), []);
   React.useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), toast.ms);

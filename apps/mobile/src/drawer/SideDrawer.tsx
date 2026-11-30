@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BackHandler, I18nManager, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
-import { useRouter, type Href } from "expo-router";
+import { AppState, BackHandler, I18nManager, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
+import { usePathname, useRouter, type Href } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
@@ -21,7 +21,8 @@ import { FeedbackSheet } from "../settings/FeedbackSheet";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import type { NativeRoot } from "../shell";
 import { num } from "@/core/i18n";
-import { drawerP, drawerStore, drawerWidth } from "./store";
+import { WANT_MS, drawerP, drawerStore, drawerWidth } from "./store";
+import { queryClient, qk } from "../api";
 import { drawerHostState } from "./probe";
 import { openStats } from "../statsDoor";
 import { useTourAnchor } from "../tour/anchors";
@@ -64,7 +65,7 @@ const PREMOUNT_MS = 2500;
 let lastDark: string | null = null;
 
 export function DrawerHost() {
-  const { me } = useApp();
+  const { me, t } = useApp();
   const from = useSyncExternalStore(drawerStore.subscribe, drawerStore.get, drawerStore.get);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -93,11 +94,62 @@ export function DrawerHost() {
   useLayoutEffect(() => {
     drawerHostState(!!me, panel);
   }, [me, panel]);
-  if (!me) return null;
+  /* 🆕 T653 — **الضغطةُ بلا «من أنا» تُقال وتُعالَج** (فيديو خالد ٣٠ نوفمبر: صورتُه تُضغط ولا شيء، والسببُ تجديدٌ لا يصل Supabase):
+     «نعيد الاتصال…» ثمّ طلبُ «من أنا» من جديد (يجرّ التجديدَ معه، وصار له طريقٌ عبر خادمنا)؛ إن وصلت في المهلة انفتحت القائمة
+     (`resumeWanted` أدناه)، وإلّا «تعذّر» بسببها — لا انتظارَ بلا كلمة. ومضيفُ الإشعار هنا يُرسم بلا «من أنا» لهذا */
+  const failTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tRef = useRef(t);
+  tRef.current = t;
+  useEffect(() => {
+    const off = drawerStore.onRefused(() => {
+      if (failTimer.current) return;
+      toast.current?.say(tRef.current.drawerReconnecting, undefined, WANT_MS, "info");
+      void queryClient.refetchQueries({ queryKey: qk.tag("user:me:profile") });
+      failTimer.current = setTimeout(() => {
+        failTimer.current = null;
+        if (!drawerStore.waiting()) return;
+        drawerStore.dropWanted();
+        toast.current?.say(tRef.current.drawerReconnectFailed, undefined, undefined, "error");
+      }, WANT_MS);
+    });
+    return () => {
+      off();
+      if (failTimer.current) clearTimeout(failTimer.current);
+      failTimer.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!me) return;
+    if (failTimer.current) clearTimeout(failTimer.current);
+    failTimer.current = null;
+    /* «نعيد الاتصال…» يُمحى حين يعود الحساب — لا يبقى فوق القائمة المفتوحة بقيّةَ مهلته (مراجعةُ T653) */
+    if (drawerStore.waiting()) toast.current?.hide?.();
+    drawerStore.resumeWanted();
+  }, [me]);
+  /* 🆕 مراجعةُ T653 — **الضغطةُ المنتظِرة تخصّ الشاشةَ التي وقعت فيها**: انتقالٌ إلى شاشةٍ أخرى أو مغادرةُ التطبيق تنسيها، فلا تنفتح
+     القائمةُ بعد ثوانٍ فوق صفحة عملٍ أو الرسائل */
+  const path = usePathname();
+  useEffect(() => {
+    if (!drawerStore.waiting()) return;
+    drawerStore.dropWanted();
+    if (failTimer.current) clearTimeout(failTimer.current);
+    failTimer.current = null;
+    toast.current?.hide?.();
+  }, [path]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st !== "active" && drawerStore.waiting()) {
+        drawerStore.dropWanted();
+        if (failTimer.current) clearTimeout(failTimer.current);
+        failTimer.current = null;
+      }
+    });
+    return () => sub.remove();
+  }, []);
   return (
     <>
-      {ready || from ? <SideDrawer from={from} onFollows={openFollows} onFeedback={() => setFeedback(true)} /> : null}
-      {feedback ? <FeedbackSheet onClose={() => setFeedback(false)} onSent={(text) => toast.current?.say(text, undefined, undefined, "success")} /> : null}
+      {me && (ready || from) ? <SideDrawer from={from} onFollows={openFollows} onFeedback={() => setFeedback(true)} /> : null}
+      {me && feedback ? <FeedbackSheet onClose={() => setFeedback(false)} onSent={(text) => toast.current?.say(text, undefined, undefined, "success")} /> : null}
       <ToastHost hostRef={toast} bottom={insets.bottom + 24} />
     </>
   );

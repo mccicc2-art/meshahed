@@ -230,7 +230,18 @@ export function ProfileScreen() {
   if (!d || !v) {
     return (
       <SettingsScreen title={t.setEditProfile}>
-        {q.isError ? <Text muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.apiInternal}</Text> : <RowsSkeleton rows={5} />}
+        {/* 🆕 T653 — **والخطأُ يُعاد منه** (فيديو خالد ٣٠ نوفمبر: الصفحةُ بلا حسابٍ تدور ثمّ تقف على جملةٍ بلا مخرج): زرُّ «حاول مجدداً»
+            بالنصّ اللونيّ نفسِه الذي في تبويب التقييمات (`member/ProfileScreen`)، لا زرٌّ جديد */}
+        {q.isError ? (
+          <View style={{ alignItems: "center", paddingVertical: 24, gap: 8 }}>
+            <Text muted style={{ textAlign: "center" }}>{t.apiInternal}</Text>
+            <Pressable onPress={() => void q.refetch()} accessibilityRole="button" hitSlop={8} style={{ paddingVertical: 8, paddingHorizontal: 12 }}>
+              <Text size={13} weight="700" color={tokens.accent}>{t.errorRetry}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <RowsSkeleton rows={5} />
+        )}
       </SettingsScreen>
     );
   }

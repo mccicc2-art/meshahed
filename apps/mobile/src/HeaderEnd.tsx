@@ -79,9 +79,10 @@ export const HEADER_END_INSET = 16 - (controlSize.headerBtn - AVATAR) / 2;
 /** 🆕 T602 (q27) — `search`: زرُّ بحثٍ بجانب الرسائل (تبويبُ «الأعضاء» في المجتمع) بدل الزرّ العائم الذي كان يغطّي البطاقات */
 export function HeaderEdges({ from, messages = false, search }: { from: NativeRoot; messages?: boolean; search?: { label: string; onPress: () => void } }) {
   const { t, tokens, me } = useApp();
-  const router = useRouter();
-  /* 🆕 D-1505 — الصورةُ بابُ القائمة الجانبيّة كصورة الرئيسيّة (الملفُّ أوّلُ ما فيها) — صورتان لبابٍ واحد */
-  const openMe = () => (me ? drawerStore.open(from) : router.push("/settings/profile"));
+  /* 🆕 D-1505 — الصورةُ بابُ القائمة الجانبيّة كصورة الرئيسيّة (الملفُّ أوّلُ ما فيها) — صورتان لبابٍ واحد.
+     🆕 T653 — **وبابٌ واحدٌ في كلِّ حال** (فيديو خالد ٣٠ نوفمبر): بلا «من أنا» كانت تفتح «تعديل الملف»، وهي تحتاج الحسابَ نفسَه فتدور
+     بلا نهاية. الآن كالرئيسيّة: القائمةُ، وبلا «من أنا» يقول المضيفُ «نعيد الاتصال…» ويفتحها حين يعود الحساب */
+  const openMe = () => drawerStore.open(from);
   return (
     <>
       <View style={{ position: "absolute", start: HEADER_END_INSET, top: 0, bottom: 0, justifyContent: "center" }}>
