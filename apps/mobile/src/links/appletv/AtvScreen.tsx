@@ -7,7 +7,7 @@ import { Icon } from "../../icons";
 import { LinkingCover, PlatformScreen, type PlatformDriver, type PlatformLoginProps } from "../netflix/NetflixScreen";
 import { mark } from "../../perfMarks";
 import { ATV_HOME, AtvWeb, type AtvPageState, type AtvReady, type AtvSeen, type AtvWebRef } from "./bridge";
-import { buildAtv, clearAtvLocal, linkAtv, readAtv, readAtvLocal, unlinkAtv, useAtvAdded, writeAtvLocal } from "./sync";
+import { buildAtv, clearAtvLocal, linkAtv, readAtv, readAtvLocal, unlinkAtv, useAtvAdded, writeAtvLocal, clearAtvRead, stashAtvRead } from "./sync";
 import { requestAtvSignOut, requestAtvSync, useAtvSync } from "./AtvSyncHost";
 
 /**
@@ -102,11 +102,14 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
       note("ready", { why: seenWord(seen) });
       setCover(true);
       onFound(r.name, async () => {
+        clearAtvRead();
         const read = await readAtv(web.current as AtvWebRef, () => false);
         if (!read || read === "auth") {
           note("count", { why: read === "auth" ? "auth" : web.current?.why() || "-" });
           return { episodes: 0, movies: 0 };
         }
+        /* 🆕 T659 — ما قُرئ هنا هو ما يُستورد: نافذةُ الدخول فيها حسابُ العضو يقيناً */
+        stashAtvRead(read);
         const b = buildAtv(read, null, {});
         return { episodes: b.records.filter((x) => x.kind === "ep-name").length, movies: b.records.filter((x) => x.kind === "movie-name").length };
       });

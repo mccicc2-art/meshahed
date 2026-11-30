@@ -128,6 +128,22 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
   return { home, entities };
 }
 
+/* 🆕 T659 — قراءةُ نافذة الدخول تنتظر جوابَ «استيراد؟» دقائقَ معدودة: الاستيرادُ يأخذها ولا يفتح الموقعَ من جديد */
+const STASH_MS = 15 * 60_000;
+let stash: { read: DisRead; at: number } | null = null;
+export function stashDisRead(read: DisRead): void {
+  stash = { read, at: Date.now() };
+}
+/** قبل كلِّ قراءةٍ جديدة وعند الفكّ: لا تُستورد قراءةُ ربطٍ سابق (المراجعة) */
+export function clearDisRead(): void {
+  stash = null;
+}
+export function takeDisRead(): DisRead | null {
+  const s = stash;
+  stash = null;
+  return s && Date.now() - s.at < STASH_MS ? s.read : null;
+}
+
 export function buildDis(read: DisRead, after: number | null, local: DisLocal): DisBuild {
   return buildDisRecords(read.home, read.entities, { after, prev: local.snap ?? null });
 }
@@ -154,15 +170,17 @@ async function importBoth(records: RawRecord[], arabic: Record<string, string>, 
 
 /** مزامنةٌ كاملة: يقرأ، ويطابق باللغتين، ويكتب، ويختم — كـ`runAtvSync`، ومعها اللقطةُ وأفلامُ «متابعة المشاهدة» */
 export async function runDisSync(
-  web: DisWebRef,
+  web: DisWebRef | null,
   uid: string,
   after: number | null,
   hooks: { stopped: () => boolean; phase: (p: SyncPhase) => void; pct: (n: number) => void; auto?: boolean; ask?: boolean },
+  /** 🆕 T659 — قراءةٌ جاهزة من نافذة الدخول: لا تُفتح صفحة */
+  pre: DisRead | null = null,
 ): Promise<SyncOutcome> {
   hooks.phase("reading");
   hooks.pct(0);
   const local = readDisLocal(uid);
-  const read = await readDis(web, hooks.stopped, hooks.pct, local);
+  const read = pre ?? (web ? await readDis(web, hooks.stopped, hooks.pct, local) : null);
   if (read === "auth") return { ok: false, reason: "signed-out" };
   if (!read) return { ok: false, reason: "unreadable" };
   if (hooks.stopped()) return { ok: false, reason: "stopped" };
@@ -226,6 +244,7 @@ export async function linkDis(profileLabel: string, importAll: boolean): Promise
 }
 
 export async function unlinkDis(): Promise<void> {
+  stash = null;
   await write<PlatformLinkResult>("/api/v1/me/links/disney", { action: "revoke" } satisfies NetflixLinkBody);
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
 }

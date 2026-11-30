@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
+import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { DISNEY_ORIGIN } from "@/core/disney";
@@ -190,6 +190,12 @@ export function disneyBootScript(): string {
   var tick = function () {
     /* الصفحةُ تُغادر إلى الدخول — لا تُعاد المحاولةُ قبل أن تُفرغ (المراجعة: كانت المحاولتان تُستهلكان في زيارةٍ واحدة) */
     if (leaving) return;
+    /* 🆕 T659 — مستندٌ فارغ (about:blank): الانتقالُ الأوّل رُدّ قبل أن تُرسم صفحة (رابطُ تطبيقٍ من خادم Disney لمن هو داخلٌ بحسابه) —
+       «تُحمَّل» لا «خرجت»، والجسرُ يفتح البديل (كان يُقرأ خروجاً فتبقى النافذةُ سوداء: تسجيلُ أحمد ٣٠ نوفمبر) */
+    if (!location.host) {
+      if (last !== "blank") { last = "blank"; post({ t: "state", state: "wait", path: "blank", d: { pg: 0, b: 0, k: 0 } }); }
+      return;
+    }
     var onSite = /(^|\\.)disneyplus\\.com$/i.test(location.host);
     /* 🆕 T657 — صفحةُ «حمّل التطبيق» (\`/xx-xx/get-app\`) بلا زرّ دخول: Disney تعرضها للجوّال بدل الترحيب، فلا يجد لوبز ما يضغطه
        وتبقى الشاشةُ سوداء (تسجيلُ أحمد ٣٠ نوفمبر). فتُفتح صفحةُ الدخول نفسُها — مرّتين على الأكثر في الجلسة، لا حلقة */
@@ -247,15 +253,62 @@ type Props = {
   onPressed?: (ok: number) => void;
   /** انتقالٌ إلى موقعٍ غير Disney (مسموح) — اسمُه للقياس */
   onForeign?: (host: string) => void;
+  /** 🆕 T659 — رابطٌ رُدّ (ليس https): نوعُه، وإلى أين فُتح بدلَه (`fb` بديلُ الرابط نفسِه · `https` · `home` · `login` · `none`) — للقياس */
+  onBlocked?: (scheme: string, to: string) => void;
   signOut?: boolean;
 };
+
+/**
+ * 🆕 T659 — ما يفعله المتصفّحُ برابط تطبيقٍ لا تطبيقَ له، لكن داخل النافذة: بديلُ الرابط (`S.browser_fallback_url`) إن كان من Disney،
+ * أو الرابطُ نفسُه بـhttps (`intent://host/path#Intent;scheme=https` أو `http://`). وإلّا `null`.
+ */
+export function disFallbackOf(url: string): { to: string; how: string } | null {
+  const ok = (u: string) => (DISNEY_HOSTS.test(u) ? u : null);
+  const fb = /[;#]S\.browser_fallback_url=([^;]+)/i.exec(url)?.[1];
+  if (fb) {
+    try {
+      const u = ok(decodeURIComponent(fb));
+      if (u) return { to: u, how: "fb" };
+    } catch {
+      /* ترميزٌ معطوب — يُجرَّب ما بعده */
+    }
+  }
+  const m = /^(?:intent|http):\/\/([^#]+)/i.exec(url);
+  if (m && (/^http:/i.test(url) || /[;#]scheme=https(;|$)/i.test(url))) {
+    const u = ok(`https://${m[1]}`);
+    if (u) return { to: u, how: "https" };
+  }
+  return null;
+}
 
 /** Disney+ ومواردُه وحسابُ Disney (الدخولُ عند `registerdisney.go.com` — مقيس في الصفحة) */
 const DISNEY_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(disneyplus\.com|disney\.com|go\.com|bamgrid\.com|dssott\.com|disney-plus\.net|disneyplus\.bn5x\.net|cookielaw\.org|onetrust\.com)(\/|$)/i;
 const SOCIAL = /^https:\/\/(accounts\.google\.com|appleid\.apple\.com|([a-z0-9-]+\.)?facebook\.com)(\/|$)/i;
 
-export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, onReady, onPageState, onSocialBlocked, onPressed, onForeign, signOut }, ref) {
+export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, onReady, onPageState, onSocialBlocked, onPressed, onForeign, onBlocked, signOut }, ref) {
   const web = useRef<WebView<object>>(null);
+  /* 🆕 T659 — العنوانُ المفتوح: يتبدّل حين يُردّ رابطُ تطبيق (بديلُه، ثمّ الرئيسيّةُ بمسارها، ثمّ صفحةُ الدخول) — ثلاثاً على الأكثر */
+  const [uri, setUri] = useState(url);
+  const tried = useRef(new Set<string>([url]));
+  /* أين الصفحةُ منذ آخر فتح: `none` لم يصل منها شيء · `blank` مستندٌ فارغ · `page` صفحةٌ مرسومة (المراجعة: أندرويد لا يفرّق رابطَ إطارٍ
+     عن رابط الصفحة، فلا تُبدَّل صفحةٌ حيّة — صفحةُ الدخول والعضوُ يكتب فيها — برابطٍ من داخلها) */
+  const stage = useRef<"none" | "blank" | "page">("none");
+  const blocked = useCallback(
+    (bad: string) => {
+      const scheme = (/^([a-z][a-z0-9+.-]*):/i.exec(bad)?.[1] ?? "none").toLowerCase().slice(0, 12);
+      if (stage.current === "page") return onBlocked?.(scheme, "kept");
+      const f = disFallbackOf(bad);
+      /* أوّلُ ما لم يُجرَّب: بديلُ الرابط نفسِه، ثمّ الرئيسيّةُ بمسارها، ثمّ صفحةُ الدخول (المراجعة: عنوانٌ مكرَّر لا يُعيد التحميل) */
+      const next = [f, { to: `${DISNEY_ORIGIN}/home`, how: "home" }, { to: `${DISNEY_ORIGIN}/login`, how: "login" }].find((x) => x && !tried.current.has(x.to));
+      if (!next) return onBlocked?.(scheme, "none");
+      tried.current.add(next.to);
+      stage.current = "none";
+      onBlocked?.(scheme, next.how);
+      /* بعد أن يعود الحارسُ بالردّ — تبديلُ العنوان أثناءه يُسقطه أندرويد */
+      setTimeout(() => setUri(next.to), 50);
+    },
+    [onBlocked],
+  );
   const seq = useRef(0);
   const pending = useRef(new Map<number, (v: DisData | null | "auth") => void>());
   const lastWhy = useRef("");
@@ -339,9 +392,11 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
           done(null);
         }
       } else if (m.t === "ready" && typeof m.profileId === "string") {
+        stage.current = "page";
         for (const f of [...settle.current]) f();
         onReady?.({ profileId: m.profileId, name: m.name ?? "" }, m.path ?? "", m.d ?? null);
       } else if (m.t === "state" && m.state) {
+        stage.current = m.path === "blank" ? "blank" : "page";
         /* الانتظارُ بعد الانتقال يُحلّ بالجاهزيّة وحدَها — «تُحمَّل» ليست جواباً */
         if (m.state !== "wait") for (const f of [...settle.current]) f();
         onPageState?.(m.state, m.path ?? "", m.d ?? null);
@@ -354,7 +409,7 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
     <View style={mode === "hidden" ? styles.hidden : styles.full} pointerEvents={mode === "hidden" ? "none" : "auto"}>
       <WebView
         ref={web}
-        source={{ uri: url }}
+        source={{ uri }}
         userAgent={DESKTOP_UA}
         injectedJavaScript={signOut ? SIGN_OUT : BOOT}
         onMessage={onMessage}
@@ -369,7 +424,10 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
             return false;
           }
           if (r.url === "about:blank" || DISNEY_HOSTS.test(r.url)) return true;
-          if (!/^https:\/\//i.test(r.url)) return false;
+          if (!/^https:\/\//i.test(r.url)) {
+            if (!signOut) blocked(r.url);
+            return false;
+          }
           onForeign?.((/^https:\/\/([^/?#]+)/i.exec(r.url)?.[1] ?? "").toLowerCase());
           return true;
         }}

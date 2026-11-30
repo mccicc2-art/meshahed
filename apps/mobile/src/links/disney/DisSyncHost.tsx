@@ -5,7 +5,7 @@ import { mark } from "../../perfMarks";
 import { afterOf, fetchLinks, syncDue, type SyncOutcome } from "../netflix/sync";
 import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { DISNEY_HOME, DisWeb, type DisPageState, type DisSeen, type DisWebRef } from "./bridge";
-import { disOf, readDisLocal, runDisSync, writeDisLocal } from "./sync";
+import { disOf, readDisLocal, runDisSync, takeDisRead, writeDisLocal, type DisRead } from "./sync";
 
 /**
  * ====== 🆕 مضيفُ مزامنة Disney+ — مرّةً فوق المكدّس (المهمّة ٦٥٤، أخو مضيف برايم بحرفه) ======
@@ -95,6 +95,8 @@ export function DisSyncHost() {
   const startedAt = useRef(0);
   /* ما رآه السكربتُ آخرَ مرّة — سببُ «لم تُقرأ» حين لا تُظهر الصفحةُ حساباً ولا زرَّ دخول (`h` ترويسات · `u` حساب · `b` زرّ · من أين) */
   const waitWhy = useRef("");
+  /* 🆕 T659 — قراءةُ نافذة الدخول الجاهزة: الاستيرادُ يجري بها بلا صفحةٍ مخفيّة */
+  const pre = useRef<DisRead | null>(null);
   const off = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uid = me?.id ?? null;
 
@@ -146,6 +148,7 @@ export function DisSyncHost() {
   useEffect(() => {
     if (!job || job.kind === "signout") return;
     startedAt.current = Date.now();
+    pre.current = job.kind === "import" ? takeDisRead() : null;
     let alive = true;
     void fetchLinks().then((d) => {
       if (!alive) return;
@@ -187,13 +190,13 @@ export function DisSyncHost() {
     }
     busy.current = true;
     try {
-      const outcome = await runDisSync(web.current as DisWebRef, uid, after, {
+      const outcome = await runDisSync(pre.current ? null : (web.current as DisWebRef), uid, after, {
         auto: state.job?.kind === "auto",
         ask: ask.current,
         stopped: () => !state.job,
         phase: (phase) => set({ phase }),
         pct: (pct) => set({ pct }),
-      });
+      }, pre.current);
       if (!outcome.ok && outcome.reason === "signed-out") writeDisLocal(uid, { expired: true });
       finish(outcome);
     } catch {
@@ -206,7 +209,7 @@ export function DisSyncHost() {
   const onPageState = useCallback(
     (s: DisPageState, path: string, seen: DisSeen | null) => {
       if (!state.job) return;
-      if (seen) waitWhy.current = `p${seen.pg}b${seen.b}k${seen.k}`;
+      if (seen && path !== "blank") waitWhy.current = `p${seen.pg}b${seen.b}k${seen.k}`;
       /* 🆕 T656 — صفحةٌ خارج disneyplus.com (مسارُها اسمُ نطاقٍ لا «/…») في المزامنة المخفيّة ليست خروجاً: الموقعُ يمرّ عند الفتح بنطاق
          دخوله ليتحقّق بصمتٍ ثمّ يعود (قياسُ أحمد ٣٠ نوفمبر: «خرجت» بعد ثانيتين من قراءةٍ ناجحة في النافذة الظاهرة، فعاد التطبيقُ يفتح الموقع).
          تُنتظر كـ«تُحمَّل»؛ والباقي هناك ١٢ ثانيةً صفحةُ دخولٍ حقيقيّة («خرجت» باسم نطاقه). وعلى الموقع نفسِه: زرُّ الدخول أربعَ ثوانٍ */
@@ -238,11 +241,17 @@ export function DisSyncHost() {
     [uid, finish],
   );
 
-  const mounted = job ? (job.kind === "signout" || after !== undefined ? DISNEY_HOME : null) : null;
+  /* القراءةُ الجاهزة: تبدأ حين يُعرف حدُّ المزامنة من الخادم — بلا صفحة */
+  useEffect(() => {
+    if (job && job.kind !== "signout" && pre.current && after !== undefined) void onReady();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job, after]);
+
+  const mounted = job ? (job.kind === "signout" || (after !== undefined && !pre.current) ? DISNEY_HOME : null) : null;
 
   return (
     <>
-      {mounted ? <DisWeb key={job?.kind ?? "-"} ref={web} url={mounted} mode="hidden" onReady={() => void onReady()} onPageState={onPageState} signOut={job?.kind === "signout"} /> : null}
+      {mounted ? <DisWeb key={job?.kind ?? "-"} ref={web} url={mounted} mode="hidden" onReady={() => void onReady()} onPageState={onPageState} onBlocked={(scheme, to) => { waitWhy.current = `blk.${to}`.slice(0, 16); }} signOut={job?.kind === "signout"} /> : null}
     </>
   );
 }

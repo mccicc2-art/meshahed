@@ -152,6 +152,66 @@ export function parseAtvPage(raw: unknown, opts: { showId?: string } = {}): AtvC
   return [...out.values()];
 }
 
+/**
+ * 🆕 T659 — ممّا حفظته الصفحةُ من ردود واجهتها (رفوفُ الرئيسيّة كلُّها): ما يخصّ العضوَ وحدَه — في «تابع المشاهدة» (`inUpNext`)،
+ * أو له موضعُ تشغيلٍ أو نسبة، أو عليه علامةُ «شوهد». الباقي عرضُ المتجر للجميع.
+ */
+export function atvPersonalOnly(raw: unknown): { contents: unknown[]; personal: Record<string, unknown> } {
+  const o = obj(raw);
+  const list = Array.isArray(o?.contents) ? o.contents : [];
+  const personal = obj(o?.personal) ?? {};
+  const contents = list.filter((c) => {
+    const d = obj(c);
+    const id = str(d?.id);
+    if (!d || !id) return false;
+    const p = { ...d, ...(obj(personal[id]) ?? {}) } as Record<string, unknown>;
+    if (p.inUpNext === true || p.isInUpNext === true) return true;
+    const st = atvState(p, int(d.duration, 24 * 3600));
+    /* «بدأه» بحدّه (دقيقة) — رقمٌ عابرٌ باسم `progress` في عرض المتجر ليس مشاهدة (المراجعة) */
+    const dur = int(d.duration, 24 * 3600);
+    return st.watched || (st.share != null && (dur ? st.share * dur >= ATV_MIN_STARTED_SEC : st.share >= 0.02));
+  });
+  return { contents, personal };
+}
+
+/** 🆕 T659 — أفلامُ «تابع المشاهدة» التي لم تنتهِ: تُحفظ، فإن غاب أحدُها في مزامنةٍ لاحقة فُحصت صفحتُه (أحمد «١ب»: المصدرُ الأوّل) */
+export interface AtvCwMovie {
+  id: string;
+  title: string;
+  year: number | null;
+}
+export function atvCwMovies(upNext: AtvContent[]): AtvCwMovie[] {
+  return upNext.filter((c) => c.type === "movie" && !c.watched).map((c) => ({ id: c.id, title: c.title, year: c.year }));
+}
+/** ما كان في «تابع المشاهدة» وغاب عنها الآن — يُفحص */
+export function atvMoviesGone(prev: AtvCwMovie[], upNext: AtvContent[]): AtvCwMovie[] {
+  const now = new Set(upNext.map((c) => c.id));
+  return prev.filter((m) => !now.has(m.id));
+}
+/** صفحةُ الفيلم المقلَّمة ⇐ الفيلمُ مشاهَداً (باسمه وسنته المحفوظين إن لم يردا)، أو `null` إن لم تقل الصفحةُ إنّه شوهد */
+export function atvMovieWatched(raw: unknown, m: AtvCwMovie): AtvContent | null {
+  const hit = parseAtvPage(raw).find((c) => c.id === m.id);
+  const o = obj(raw);
+  const p = obj(obj(o?.personal)?.[m.id]) ?? {};
+  const st = atvState(p, hit?.durationSec ?? null);
+  if (!(hit?.watched || st.watched)) return null;
+  return {
+    id: m.id,
+    type: "movie",
+    title: hit?.title ?? m.title,
+    showId: null,
+    showTitle: null,
+    season: null,
+    episode: null,
+    year: hit?.year ?? m.year,
+    durationSec: hit?.durationSec ?? null,
+    watched: true,
+    share: hit?.share ?? st.share,
+    at: hit?.at ?? st.at,
+  };
+}
+export const atvMoviePath = (id: string) => `/api/uts/v3/movies/${encodeURIComponent(id)}`;
+
 /** المسلسلاتُ الجاريةُ الآن: ما في «تابع المشاهدة» وسجلِّ التشغيل */
 export function atvActiveShows(lists: AtvContent[][]): Set<string> {
   const out = new Set<string>();

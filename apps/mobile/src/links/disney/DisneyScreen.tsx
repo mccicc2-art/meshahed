@@ -7,7 +7,7 @@ import { Icon } from "../../icons";
 import { LinkingCover, PlatformScreen, type PlatformDriver, type PlatformLoginProps } from "../netflix/NetflixScreen";
 import { mark } from "../../perfMarks";
 import { DISNEY_HOME, DisWeb, type DisPageState, type DisReady, type DisSeen, type DisWebRef } from "./bridge";
-import { buildDis, clearDisLocal, linkDis, readDis, readDisLocal, unlinkDis, useDisAdded, writeDisLocal } from "./sync";
+import { buildDis, clearDisLocal, linkDis, readDis, readDisLocal, clearDisRead, stashDisRead, unlinkDis, useDisAdded, writeDisLocal } from "./sync";
 import { requestDisSignOut, requestDisSync, useDisSync } from "./DisSyncHost";
 
 /**
@@ -103,11 +103,14 @@ function DisLogin({ d, onClose, onFound }: PlatformLoginProps) {
       note("ready", { why: seenWord(seen) });
       setCover(true);
       onFound(r.name, async () => {
+        clearDisRead();
         const read = await readDis(web.current as DisWebRef, () => false);
         if (!read || read === "auth") {
           note("count", { why: read === "auth" ? "auth" : web.current?.why() || "-" });
           return { episodes: 0, movies: 0 };
         }
+        /* 🆕 T659 — ما قُرئ هنا هو ما يُستورد: فتحُ الموقع من جديدٍ في صفحةٍ مخفيّة يردّه Disney لمن دخل (قياسُ ٣٠ نوفمبر) */
+        stashDisRead(read);
         const b = buildDis(read, null, {});
         return { episodes: b.records.filter((x) => x.kind === "ep-name").length, movies: b.records.filter((x) => x.kind === "movie-name").length };
       });
@@ -136,6 +139,7 @@ function DisLogin({ d, onClose, onFound }: PlatformLoginProps) {
           }}
           onPressed={(ok) => note("pressed", { why: ok === 1 ? "yes" : ok === 0 ? "no" : "noscript" })}
           onForeign={(host) => note("foreign", { src: word(host) })}
+          onBlocked={(scheme, to) => note("blocked", { why: word(scheme), go: to })}
         />
         {cover ? <LinkingCover d={d} platform="disney" reading /> : null}
       </View>

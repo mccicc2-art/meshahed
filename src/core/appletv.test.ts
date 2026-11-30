@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { atvActiveShows, atvShape, atvShowsToRead, atvState, atvTime, buildAtvRecords, parseAtvPage, type AtvRead } from "./appletv.ts";
+import { atvCwMovies, atvMovieWatched, atvMoviesGone, atvPersonalOnly, atvActiveShows, atvShape, atvShowsToRead, atvState, atvTime, buildAtvRecords, parseAtvPage, type AtvRead } from "./appletv.ts";
 
 /* أشكالُ حلقات المسلسل كما قيست في S0 (٣٠ نوفمبر): رقما الموسم والحلقة والمدّة والتاريخ، و`isWatched` في الخريطة الشخصيّة.
    شكلُ سجلّ التشغيل لم يُقَس — فالحالاتُ هنا ما قد يرد، والقياسُ على الجهاز يقول أيُّها */
@@ -143,4 +143,30 @@ test("a show read for the first time on a later sync and not being watched now: 
   assert.equal(b.records.filter((x) => x.kind === "ep-name").length, 0);
   assert.ok(b.watched.includes("e1"));
   assert.deepEqual([...atvActiveShows([r.upNext])], [DM]);
+});
+
+test("atvPersonalOnly: keeps what is the member's own from the page's shelves", () => {
+  const raw = {
+    contents: [
+      { id: "umc.a", type: "Show", title: "Store promo" },
+      { id: "umc.b", type: "Episode", title: "Next up", showId: DM, seasonNumber: 1, episodeNumber: 3 },
+      { id: "umc.c", type: "Movie", title: "Half seen", duration: 6000 },
+      { id: "umc.d", type: "Movie", title: "Done" },
+    ],
+    personal: { "umc.b": { inUpNext: true }, "umc.c": { playbackPosition: 1200 }, "umc.d": { isWatched: true } },
+  };
+  assert.deepEqual(parseAtvPage(atvPersonalOnly(raw)).map((c) => c.id), ["umc.b", "umc.c", "umc.d"]);
+});
+
+test("movies: one that left Up Next is checked on its own page, recorded only when the page says watched", () => {
+  const upNext = parseAtvPage({ contents: [{ id: "umc.m1", type: "Movie", title: "Greyhound", releaseDate: 1594339200000 }], personal: {} });
+  const prev = atvCwMovies(upNext);
+  assert.deepEqual(prev, [{ id: "umc.m1", title: "Greyhound", year: 2020 }]);
+  assert.deepEqual(atvMoviesGone(prev, upNext), []);
+  assert.deepEqual(atvMoviesGone(prev, []).map((m) => m.id), ["umc.m1"]);
+  assert.equal(atvMovieWatched({ contents: [{ id: "umc.m1", type: "Movie", title: "Greyhound" }], personal: {} }, prev[0]), null);
+  const w = atvMovieWatched({ contents: [], personal: { "umc.m1": { isWatched: true } } }, prev[0]);
+  assert.equal(w?.watched, true);
+  assert.equal(w?.title, "Greyhound");
+  assert.equal(w?.year, 2020);
 });

@@ -25,7 +25,7 @@ export type AtvPageState = "signed-out" | "gate" | "ready" | "wait";
 /** ما رآه السكربت: أعدادٌ وأعلامٌ لا رموز (ترويساتٌ محفوظة · معاملات · حسابٌ ظاهر · زرُّ الدخول · من أين) */
 export type AtvSeen = { h: number; q: number; u: number; b: number; src: string };
 /** ردٌّ مقلَّم — `contents` أعمالٌ بحقولٍ مسمّاة، و`personal` خرائطُ الحال بمعرّفاتها، و`pages` كم صفحةً تُبعت */
-export type AtvApiData = { contents: unknown[]; personal: Record<string, unknown>; pages: number };
+export type AtvApiData = { contents: unknown[]; personal: Record<string, unknown>; pages: number; raw?: number };
 
 /** ما يُحقن قبل سكربتات الصفحة: يرى طلباتها إلى الواجهة ويحفظ ترويساتها في الصفحة نفسِها */
 export function atvHookScript(): string {
@@ -55,12 +55,25 @@ export function atvHookScript(): string {
     } catch (e) {}
   };
   var of = window.fetch;
+  /* 🆕 T659 — ما تجيب به الواجهةُ الصفحةَ نفسَها يُقلَّم ويُحفظ في الصفحة: طلبُ الصفحة بترويساتها هو المضمونُ أنّه بحساب العضو
+     (طلبُنا لرفّ «تابع المشاهدة» عاد ٢٠٠ بلا عملٍ واحد — قياسُ أحمد ٣٠ نوفمبر) */
+  var page = { contents: [], personal: {}, pages: 0, raw: 0 };
   window.fetch = function (input, init) {
+    var mine = false;
     try {
       var u = typeof input === "string" ? input : input && input.url;
-      if (u && API.test(u)) { keepQ(u); keepH(init && init.headers); if (input && input.headers) keepH(input.headers); }
+      if (u && API.test(u)) { mine = true; keepQ(u); keepH(init && init.headers); if (input && input.headers) keepH(input.headers); }
     } catch (e) {}
-    return of.apply(this, arguments);
+    var p = of.apply(this, arguments);
+    if (mine) {
+      try {
+        p.then(function (r) {
+          if (!r || !r.ok || page.contents.length > 800) return;
+          r.clone().json().then(function (j) { slim(j, page); page.pages++; }).catch(function () {});
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    return p;
   };
   var xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.open = function (m, u) { try { this.__lzApi = !!(u && API.test(String(u))); if (this.__lzApi) keepQ(String(u)); } catch (e) {} return xo.apply(this, arguments); };
@@ -95,7 +108,7 @@ export function atvHookScript(): string {
   var hasUser = function () { for (var k in cap.h) if (/user-token/.test(k) && cap.h[k]) return true; return false; };
   /* ===== التقليم: ما يغادر الصفحة ===== */
   var CK = ["id", "type", "title", "showId", "showTitle", "seasonNumber", "episodeNumber", "releaseDate", "duration"];
-  var PK = /watched|played|position|progress|elapsed|percent|resume|bookmark|completed|lastUpdated|lastModified|timestamp/i;
+  var PK = /watched|played|position|progress|elapsed|percent|resume|bookmark|completed|upnext|lastUpdated|lastModified|timestamp/i;
   var ISO = /^\\d{4}-\\d\\d-\\d\\dT[\\d:.]+(Z|[+-]\\d\\d:?\\d\\d)?$/;
   var pick = function (o, r) {
     r = r || {};
@@ -110,6 +123,12 @@ export function atvHookScript(): string {
     var walk = function (v, d) {
       if (!v || typeof v !== "object" || d > 14) return;
       if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) walk(v[i], d + 1); return; }
+      /* كم عملاً في الردّ بأيِّ شكل — للقياس: ردٌّ فيه أعمالٌ لم نفهمها غيرُ ردٍّ فارغ */
+      if (typeof v.id === "string" && v.id.indexOf("umc.") === 0) acc.raw = (acc.raw || 0) + 1;
+      /* حالُ العمل بجانبه لا فيه (صفحةُ الفيلم والمسلسل: \`content\` و\`contentPersonalizedInfo\` أخوان) */
+      if (v.content && typeof v.content === "object" && typeof v.content.id === "string" && v.contentPersonalizedInfo && typeof v.contentPersonalizedInfo === "object") {
+        acc.personal[v.content.id] = pick(v.contentPersonalizedInfo, acc.personal[v.content.id]);
+      }
       if (typeof v.id === "string" && typeof v.type === "string" && /^(episode|movie|show)$/i.test(v.type) && typeof v.title === "string") {
         var c = {};
         CK.forEach(function (k) { var x = v[k]; if (typeof x === "string" || typeof x === "number") c[k] = x; });
@@ -149,6 +168,8 @@ export function atvHookScript(): string {
     a.click();
     for (var t = 0; t < 20 && !cap.q.utsk; t++) await sleep(400);
     primed = cap.q.utsk ? 2 : 1;
+    /* الصفحةُ تنتقل: طلبٌ يخرج أثناء الانتقال يسقط (قياسُ ٣٠ نوفمبر: \`s0\` بعد فتح صفحة المسلسل في الصفحة المخفيّة) */
+    await sleep(1500);
   };
   /* للقياس: فُتحت صفحةُ مسلسلٍ فالتُقطت (\`.pr\`) · لم تُلتقط (\`.np\`) · لا رابطَ مسلسل (\`.nl\`) */
   var primeWord = function () { return primed === 2 ? ".pr" : primed === 1 ? ".np" : primed === 3 ? ".nl" : ""; };
@@ -182,6 +203,27 @@ export function atvHookScript(): string {
       }
       return { h: Object.keys(cap.h).length, q: Object.keys(cap.q).length, u: hasUser() ? 1 : 0, b: b, src: cap.src + primeWord(), sf: cap.q.sf || "" };
     },
+    /* 🆕 T659 — ما حفظته الصفحةُ من ردود واجهتها. \`nav\`: تُفتح الرئيسيّةُ داخل الصفحة أوّلاً (رابطُها، وإلّا «رجوع») فتطلب رفوفَها بحساب العضو */
+    page: async function (id, nav) {
+      try {
+        if (nav && hasUser()) {
+          var before = page.pages, as = document.querySelectorAll("a[href]"), a = null;
+          /* الرئيسيّةُ: «/» أو متجرُ العضو نفسُه (\`/sa\`) — لا متجرُ بلدٍ آخر (المراجعة) */
+          var store = (/^\\/([a-z]{2})(\\/|$)/i.exec(location.pathname) || [])[1] || "";
+          var isHome = function (pn) { pn = pn.replace(/\\/$/, ""); return pn === "" || (store && pn.toLowerCase() === "/" + store.toLowerCase()); };
+          for (var i = 0; i < as.length && !a; i++) {
+            var u;
+            try { u = new URL(as[i].getAttribute("href"), location.href); } catch (e) { continue; }
+            if (u.host === location.host && isHome(u.pathname) && !as[i].closest("form") && as[i].getAttribute("target") !== "_blank") a = as[i];
+          }
+          /* «رجوع» فقط إن كنّا نحن مَن فتح صفحةَ المسلسل — وإلّا قد تغادر الصفحةُ الموقع */
+          if (isHome(location.pathname)) a = null; else if (a) a.click(); else if (primed === 1 || primed === 2) history.back();
+          for (var t = 0; t < 15 && page.pages === before; t++) await sleep(400);
+          await sleep(1200);
+        }
+      } catch (e) {}
+      post({ t: "api", id: id, status: 200, body: JSON.stringify(page) });
+    },
     api: async function (id, path, maxPages) {
       /* 🆕 T656 — معاملاتُ الواجهة (\`utsk\` · \`utscf\` · \`caller\` · \`v\` · \`pfm\`) لا تُعرف إلّا من طلبٍ تطلبه الصفحةُ نفسُها، والرئيسيّةُ
          تُرسم في خادم Apple فلا تطلب شيئاً (قيس في Chrome ٣٠ نوفمبر: صفرُ طلبات، وفتحُ صفحة مسلسلٍ يطلب الواجهة بها) — فكانت كلُّ قراءةٍ
@@ -192,7 +234,7 @@ export function atvHookScript(): string {
          وقبل فتح صفحة المسلسل: بلا حسابٍ لا يُنتقل في الصفحة */
       if (!hasUser()) { post({ t: "api", id: id, status: 0, why: "nouser" }); return; }
       if (!cap.q.utsk) await (primeP = primeP || prime());
-      var acc = { contents: [], personal: {}, pages: 0 };
+      var acc = { contents: [], personal: {}, pages: 0, raw: 0 };
       var q = {};
       /* ما يخصّ صفحةَ المسلسل التي التُقطت منها لا يُحمل إلى غيرها */
       for (var k in cap.q) if (k !== "ctx_agid" && k !== "includeSeasonSummary") q[k] = cap.q[k];
@@ -262,6 +304,8 @@ export type AtvWebRef = {
   api: (path: string, opts?: { pages?: number; ms?: number }) => Promise<AtvApiData | null | "auth">;
   /** يضغط زرَّ الدخول في صفحة Apple TV نفسِها — إن بقيت الصفحةُ على `path` ولا نافذةَ مفتوحة */
   signin: (path: string) => void;
+  /** 🆕 T659 — ما حفظته الصفحةُ من ردود واجهتها هي؛ `nav` يفتح الرئيسيّةَ داخل الصفحة أوّلاً */
+  page: (nav: boolean) => Promise<AtvApiData | null>;
   go: (url: string) => void;
   /** لماذا فشل آخرُ طلب: `s<رقم>` · `nav` انتقلت الصفحة · `time` لا جواب · `parse` ردٌّ غيرُ مفهوم */
   why: () => string;
@@ -327,6 +371,19 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
         });
         return once();
       },
+      page: (nav) =>
+        new Promise<AtvApiData | null>((resolve) => {
+          const id = ++seq.current;
+          const timer = setTimeout(() => {
+            pending.current.delete(id);
+            resolve(null);
+          }, 15_000);
+          pending.current.set(id, (v) => {
+            clearTimeout(timer);
+            resolve(v === "auth" ? null : v);
+          });
+          web.current?.injectJavaScript(`window.__lzAtv && window.__lzAtv.page(${id}, ${nav ? 1 : 0}); true;`);
+        }),
       why: () => lastWhy.current,
       signin: (path) =>
         web.current?.injectJavaScript(`(function(){ var r = window.__lzAtv ? window.__lzAtv.signin(${JSON.stringify(path)}) : -1; try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "pressed", ok: r })); } catch (e) {} })(); true;`),

@@ -5,7 +5,7 @@ import { mark } from "../../perfMarks";
 import { afterOf, fetchLinks, syncDue, type SyncOutcome } from "../netflix/sync";
 import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { ATV_HOME, AtvWeb, type AtvPageState, type AtvSeen, type AtvWebRef } from "./bridge";
-import { atvOf, readAtvLocal, runAtvSync, writeAtvLocal } from "./sync";
+import { atvOf, readAtvLocal, runAtvSync, takeAtvRead, writeAtvLocal, type AtvReadOut } from "./sync";
 
 /**
  * ====== 🆕 مضيفُ مزامنة Apple TV — مرّةً فوق المكدّس (المهمّة ٦٥٢، أخو مضيف برايم بحرفه) ======
@@ -89,6 +89,8 @@ export function AtvSyncHost() {
   const startedAt = useRef(0);
   /* ما رآه السكربتُ آخرَ مرّة — سببُ «لم تُقرأ» حين لا تُظهر الصفحةُ حساباً ولا زرَّ دخول (`h` ترويسات · `u` حساب · `b` زرّ · من أين) */
   const waitWhy = useRef("");
+  /* 🆕 T659 — قراءةُ نافذة الدخول الجاهزة: الاستيرادُ يجري بها بلا صفحةٍ مخفيّة */
+  const pre = useRef<AtvReadOut | null>(null);
   const uid = me?.id ?? null;
 
   const check = useCallback(async () => {
@@ -137,6 +139,7 @@ export function AtvSyncHost() {
   useEffect(() => {
     if (!job || job.kind === "signout") return;
     startedAt.current = Date.now();
+    pre.current = job.kind === "import" ? takeAtvRead() : null;
     let alive = true;
     void fetchLinks().then((d) => {
       if (!alive) return;
@@ -173,13 +176,13 @@ export function AtvSyncHost() {
     }
     busy.current = true;
     try {
-      const outcome = await runAtvSync(web.current as AtvWebRef, uid, after, {
+      const outcome = await runAtvSync(pre.current ? null : (web.current as AtvWebRef), uid, after, {
         auto: state.job?.kind === "auto",
         ask: ask.current,
         stopped: () => !state.job,
         phase: (phase) => set({ phase }),
         pct: (pct) => set({ pct }),
-      });
+      }, pre.current);
       if (!outcome.ok && outcome.reason === "signed-out") writeAtvLocal(uid, { expired: true });
       finish(outcome);
     } catch {
@@ -208,7 +211,13 @@ export function AtvSyncHost() {
     [uid, finish],
   );
 
-  const mounted = job ? (job.kind === "signout" || after !== undefined ? ATV_HOME : null) : null;
+  /* القراءةُ الجاهزة: تبدأ حين يُعرف حدُّ المزامنة من الخادم — بلا صفحة */
+  useEffect(() => {
+    if (job && job.kind !== "signout" && pre.current && after !== undefined) void onReady();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job, after]);
+
+  const mounted = job ? (job.kind === "signout" || (after !== undefined && !pre.current) ? ATV_HOME : null) : null;
 
   return (
     <>

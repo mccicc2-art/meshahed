@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../../api";
 import { LINKS_KEY } from "../api";
 import { mark } from "../../perfMarks";
-import { ATV_HISTORY_PATH, ATV_UPNEXT_PATH, atvActiveShows, atvEpisodesPath, atvShape, atvShowsToRead, buildAtvRecords, parseAtvPage, type AtvBuild, type AtvContent, type AtvRead } from "@/core/appletv";
+import { ATV_UPNEXT_PATH, atvActiveShows, atvCwMovies, atvEpisodesPath, atvMoviePath, atvMovieWatched, atvMoviesGone, atvPersonalOnly, atvShape, atvShowsToRead, buildAtvRecords, parseAtvPage, type AtvBuild, type AtvContent, type AtvCwMovie, type AtvRead } from "@/core/appletv";
 import type { DeviceLinksState, NetflixAddedList, NetflixLinkBody, PlatformLinkInfo, PlatformLinkResult } from "@/core/contracts/deviceLinks";
 import type { NfxAdded, NfxLocal, SyncOutcome, SyncPhase } from "../netflix/sync";
 import { platformAdded, importOrAsk } from "../netflix/sync";
@@ -31,6 +31,9 @@ const SHOWS_KEEP = 40;
 /** القراءةُ تقف قبل مهلة المضيف (ثلاثُ دقائق) ويُبنى بما قُرئ — لا تضيع المزامنةُ كلُّها بالمهلة (مراجعةُ الوكيل الثاني) */
 /* المضيفُ ينتظر الصفحةَ حتى نصف دقيقة قبل القراءة، والمهلةُ ثلاثُ دقائق — فالقراءةُ دقيقةٌ ونصف، وكلُّ طلبٍ بما بقي منها */
 const READ_BUDGET_MS = 90_000;
+/** أفلامٌ تُفحص صفحاتُها في المزامنة الواحدة، وما يُحفظ من أفلام «تابع المشاهدة» */
+const MAX_MOVIE_CHECKS = 8;
+const CW_MOVIES_KEEP = 40;
 
 export type AtvLocal = NfxLocal & {
   /** معرّفاتُ ما كان مشاهَداً في آخر مزامنة — غيابُها يعني «لا لقطةَ بعد» */
@@ -39,6 +42,8 @@ export type AtvLocal = NfxLocal & {
   shows?: string[];
   /** 🆕 كلُّ مسلسلٍ ظهر في «تابع المشاهدة» أو سجلِّ التشغيل في مزامنةٍ سابقة (قُرئ أو لم يُقرأ) — به يُعرف القديمُ المؤجَّل من الجديد */
   seenShows?: string[];
+  /** 🆕 T659 — أفلامُ «تابع المشاهدة» غيرُ المنتهية في آخر مزامنة: الغائبُ منها تُسأل صفحتُه */
+  cwMovies?: AtvCwMovie[];
 };
 
 const fileOf = (uid: string) => new File(Paths.document, `appletv-${uid.replace(/[^a-z0-9-]/gi, "")}.json`);
@@ -93,7 +98,7 @@ const pause = () => new Promise((r) => setTimeout(r, GAP_MS));
 type LocalPartial = NonNullable<NfxLocal["partial"]>[number] & { id?: string };
 
 /** القراءةُ وما قيل عنها للقياس */
-export type AtvReadOut = { read: AtvRead; shows: string[]; recheck: Set<string> };
+export type AtvReadOut = { read: AtvRead; shows: string[]; recheck: Set<string>; /** `null`: الرفُّ لم يُقرأ — تبقى اللقطةُ السابقة */ cwMovies: AtvCwMovie[] | null };
 
 /**
  * يقرأ سجلَّ التشغيل و«تابع المشاهدة» ثمّ حلقاتِ مسلسلاتهما (ومسلسلاتِ المزامنات السابقة). `null`: لم يُجب شيء؛ `"auth"`: لا حساب.
@@ -101,20 +106,34 @@ export type AtvReadOut = { read: AtvRead; shows: string[]; recheck: Set<string> 
  */
 export async function readAtv(web: AtvWebRef, stopped: () => boolean, pct?: (n: number) => void, local: AtvLocal = {}): Promise<AtvReadOut | null | "auth"> {
   const t0 = Date.now();
-  const h = await web.api(ATV_HISTORY_PATH, { pages: 5 });
-  if (h === "auth") return "auth";
-  const hWhy = h ? "s200" : web.why() || "-";
-  await pause();
+  /* 🆕 T659 — سجلُّ التشغيل لا يُطلب: يردّ ٤٠٥ بكلِّ معاملات الصفحة (قياسُ ٣٠ نوفمبر، مرّتين) — طريقٌ مسدود في الويب */
+  const history: AtvContent[] = [];
   const u = await web.api(ATV_UPNEXT_PATH, { pages: 3 });
   if (u === "auth") return "auth";
   const uWhy = u ? "s200" : web.why() || "-";
-  if (!h && !u) {
-    mark("nfx.sync", Date.now() - t0, { kind: "appletv.read", result: "none", why: hWhy, src: uWhy });
+  let upNext = u ? parseAtvPage(u) : [];
+  /* طلبُنا للرفّ عاد بلا عمل (قياسُ ٣٠ نوفمبر: ٢٠٠ فارغ) ⇐ ما طلبته الصفحةُ نفسُها بحساب العضو: تُفتح رئيسيّتُها ويؤخذ ممّا حفظته
+     ما يخصّه وحدَه (`atvPersonalOnly`) */
+  let from = "api";
+  let pg: Awaited<ReturnType<AtvWebRef["page"]>> = null;
+  if (!upNext.length) {
+    pg = await web.page(true);
+    /* انتقالٌ كاملٌ أسقط الجواب: بعد استقرار الصفحة يؤخذ ما حفظته بلا انتقال */
+    if (!pg) {
+      await new Promise((r) => setTimeout(r, 3000));
+      pg = await web.page(false);
+    }
+    const own = pg ? parseAtvPage(atvPersonalOnly(pg)) : [];
+    if (own.length) {
+      upNext = own;
+      from = "page";
+    } else from = pg ? "none" : "nopage";
+  }
+  if (!u && !pg) {
+    mark("nfx.sync", Date.now() - t0, { kind: "appletv.read", result: "none", why: uWhy, src: from });
     return null;
   }
-  const history = h ? parseAtvPage(h) : [];
-  const upNext = u ? parseAtvPage(u) : [];
-  const toRead = atvShowsToRead([upNext, history], local.shows ?? [], MAX_SHOWS);
+  const toRead = atvShowsToRead([upNext], local.shows ?? [], MAX_SHOWS);
   const shows = new Map<string, AtvContent[]>();
   for (let i = 0; i < toRead.length; i++) {
     if (stopped()) return null;
@@ -126,19 +145,72 @@ export async function readAtv(web: AtvWebRef, stopped: () => boolean, pct?: (n: 
     pct?.(Math.round(((i + 1) / Math.max(1, toRead.length)) * 100));
     await pause();
   }
-  /* 🆕 القياسُ الأوّل لسجلّ التشغيل: هل أجاب، وما شكلُه (أفلام · حلقات · بعلامة «شوهد» · بنسبة · بوقت) — أعدادٌ لا أسماء.
-     منه يُعرف: الأفلامُ تدخل، أم المسلسلاتُ وحدَها (أحمد «ب») */
+  /* 🆕 T659 — الأفلام (أحمد «١ب»): فيلمٌ كان في «تابع المشاهدة» وغاب عنها ⇐ تُسأل صفحتُه؛ قالت «شوهد» فيُسجَّل، وإلّا يُترك.
+     ما لم تُجب صفحتُه يبقى للمزامنة التالية. ⚠️ شكلُ صفحة الفيلم لم يُقَس على الجهاز — علامةُ `appletv.movie` تقول */
+  /* الرفُّ قُرئ حقّاً: فيه عملٌ، أو جاء ممّا طلبته الصفحة — ردٌّ فارغٌ من طلبنا ليس قراءة (المراجعة: كان يمحو الأفلامَ المحفوظة) */
+  const shelfRead = upNext.length > 0 || from === "page";
+  const allGone = shelfRead ? atvMoviesGone(local.cwMovies ?? [], upNext) : [];
+  const gone = allGone.slice(0, MAX_MOVIE_CHECKS);
+  const retry: AtvCwMovie[] = allGone.slice(MAX_MOVIE_CHECKS);
+  /* فيلمٌ غاب وقالت صفحتُه «شوهد» جديدٌ دائماً — وإن لم تكن للمزامنة لقطةٌ بعد */
+  const gonePlayed = new Set<string>();
+  let seenWatched = 0;
+  let lastWhy = "-";
+  for (const m of gone) {
+    if (stopped()) return null;
+    if (READ_BUDGET_MS - (Date.now() - t0) < 5_000) {
+      retry.push(m);
+      continue;
+    }
+    const r = await web.api(atvMoviePath(m.id), { ms: 15_000 });
+    if (r === "auth") return "auth";
+    if (!r) {
+      lastWhy = web.why() || "-";
+      retry.push(m);
+      continue;
+    }
+    const w = atvMovieWatched(r, m);
+    if (w) {
+      history.push(w);
+      gonePlayed.add(m.id);
+      seenWatched++;
+    }
+    await pause();
+  }
+  if (gone.length) mark("nfx.sync", Date.now() - t0, { kind: "appletv.movie", result: `c${gone.length}w${seenWatched}r${retry.length}`, why: lastWhy });
+  /* القياس: هل أجاب الرفّ وما شكلُه (أفلام · حلقات · بعلامة «شوهد» · بنسبة · بوقت)، ومن أين جاء (`api` طلبُنا · `page` ما طلبته الصفحة ·
+     `none` لا شيء يخصّ العضو)، وكم عملاً في الردّ بأيِّ شكل (`skip`) وكم ردّاً حفظت الصفحة (`part`) — أعدادٌ لا أسماء */
   mark("nfx.sync", Date.now() - t0, {
     kind: "appletv.read",
-    result: hWhy,
-    why: h ? atvShape(history) : "-",
-    src: u ? atvShape(upNext) : uWhy,
+    result: uWhy,
+    why: from,
+    src: atvShape(upNext),
     count: shows.size,
     items: [...shows.values()].reduce((n, l) => n + l.length, 0),
+    skip: Math.min(999, (u?.raw ?? 0) + (pg?.raw ?? 0)),
+    part: Math.min(999, pg?.pages ?? 0),
   });
   const partial = (local.partial ?? []) as LocalPartial[];
-  const recheck = new Set(partial.map((p) => p.id).filter((x): x is string => typeof x === "string"));
-  return { read: { history, upNext, shows }, shows: [...shows.keys()], recheck };
+  const recheck = new Set([...partial.map((p) => p.id).filter((x): x is string => typeof x === "string"), ...gonePlayed]);
+  /* اللقطةُ التالية لأفلام «تابع المشاهدة»: ما فيها الآن، وما لم تُجب صفحتُه — تُكتب إن قُرئ الرفّ */
+  const cwMovies = shelfRead ? [...atvCwMovies(upNext), ...retry].slice(0, CW_MOVIES_KEEP) : null;
+  return { read: { history, upNext, shows }, shows: [...shows.keys()], recheck, cwMovies };
+}
+
+/* 🆕 T659 — قراءةُ نافذة الدخول تنتظر جوابَ «استيراد؟» دقائقَ معدودة: الاستيرادُ يأخذها ولا يفتح الموقعَ من جديد */
+const STASH_MS = 15 * 60_000;
+let stash: { out: AtvReadOut; at: number } | null = null;
+export function stashAtvRead(out: AtvReadOut): void {
+  stash = { out, at: Date.now() };
+}
+/** قبل كلِّ قراءةٍ جديدة وعند الفكّ: لا تُستورد قراءةُ ربطٍ سابق (المراجعة) */
+export function clearAtvRead(): void {
+  stash = null;
+}
+export function takeAtvRead(): AtvReadOut | null {
+  const s = stash;
+  stash = null;
+  return s && Date.now() - s.at < STASH_MS ? s.out : null;
 }
 
 export function buildAtv(out: AtvReadOut, after: number | null, local: AtvLocal): AtvBuild {
@@ -153,15 +225,17 @@ export function buildAtv(out: AtvReadOut, after: number | null, local: AtvLocal)
 
 /** مزامنةٌ كاملة: يقرأ، ويطابق، ويكتب، ويختم — كـ`runPrimeSync`، ومعها اللقطة */
 export async function runAtvSync(
-  web: AtvWebRef,
+  web: AtvWebRef | null,
   uid: string,
   after: number | null,
   hooks: { stopped: () => boolean; phase: (p: SyncPhase) => void; pct: (n: number) => void; auto?: boolean; ask?: boolean },
+  /** 🆕 T659 — قراءةٌ جاهزة من نافذة الدخول: لا تُفتح صفحة */
+  pre: AtvReadOut | null = null,
 ): Promise<SyncOutcome> {
   hooks.phase("reading");
   hooks.pct(0);
   const local = readAtvLocal(uid);
-  const out = await readAtv(web, hooks.stopped, hooks.pct, local);
+  const out = pre ?? (web ? await readAtv(web, hooks.stopped, hooks.pct, local) : null);
   if (out === "auth") return { ok: false, reason: "signed-out" };
   if (!out) return { ok: false, reason: "unreadable" };
   if (hooks.stopped()) return { ok: false, reason: "stopped" };
@@ -203,6 +277,7 @@ export async function runAtvSync(
     /* اللقطةُ: ما كان مشاهَداً الآن وما كان من قبل (حلقاتُ مسلسلٍ لم يُقرأ هذه المرّة تبقى معروفة) */
     known: [...new Set([...built.watched, ...(prev.known ?? [])])].slice(0, KNOWN_MAX),
     shows: [...new Set([...out.shows, ...(prev.shows ?? [])])].slice(0, SHOWS_KEEP),
+    ...(out.cwMovies ? { cwMovies: out.cwMovies } : {}),
     seenShows: [...new Set([...atvActiveShows([out.read.upNext, out.read.history]), ...(prev.seenShows ?? [])])].slice(0, 400),
     added: [...added, ...(prev.added ?? [])].slice(0, KEEP),
     unmatched: [...new Set([...unmatched, ...(prev.unmatched ?? [])])].slice(0, KEEP),
@@ -222,6 +297,7 @@ export async function linkAtv(profileLabel: string, importAll: boolean): Promise
 }
 
 export async function unlinkAtv(): Promise<void> {
+  stash = null;
   await write<PlatformLinkResult>("/api/v1/me/links/appletv", { action: "revoke" } satisfies NetflixLinkBody);
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
 }
