@@ -5,7 +5,8 @@ import { parseAwards, type Awards } from "@/core/omdbAwards";
 
 import { externalRatings, imdbIdByName, type ExternalRatings } from "@/lib/omdb";
 import { imdbOverride } from "@/core/imdbOverrides";
-import { getTitlePulse, getMyLists, getListsContaining, getMyFavorites, getProviderLinks, artKey } from "@/lib/data";
+import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
+import { getMyLists, getListsContaining, getMyFavorites, getProviderLinks, artKey } from "@/lib/data";
 
 /**
  * ====== ملحقاتُ صفحة العمل — وصفةٌ واحدةٌ للصفحة وللشاشة الأصليّة ======
@@ -165,7 +166,8 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
   const tvIdAsk = kind === "tv" ? tvImdbIdStrict(id).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: null })) : null;
   const [iid, pulse, watch, credits, collection, related, lists, containing, favs, vids, locale] = await Promise.all([
     resolveImdbId(kind, id, name, year, movieImdb, tvIdAsk ? tvIdAsk.then((r) => r.v) : undefined).catch(() => undefined),
-    getTitlePulse(id, kind, true).catch(() => ({ hearts: 0, votes: 0, avg: 0, viewers: 0 })),
+    /* 🆕 T690 — درجاتُ شخصيّات لوبز داخل النبض (`personaPulse`) */
+    getTitlePulseWithPersonas(id, kind, true).catch(() => ({ hearts: 0, votes: 0, avg: 0, viewers: 0 })),
     getWatchProviders(kind, id).catch(() => null),
     getCredits(kind, id).catch(() => ({ cast: [], crew: [] })),
     collectionId ? getCollection(collectionId).catch(() => null) : Promise.resolve(null),

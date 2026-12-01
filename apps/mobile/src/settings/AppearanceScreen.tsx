@@ -10,7 +10,8 @@ import { ChatBgSheet, useChatBg } from "../messages/chatBg";
 import { useSettings, saveSetting, invalidateMe, useOpenWeb } from "./api";
 import { useAppearanceActs } from "./appearanceActs";
 import { fontPrefs } from "../fontScale";
-import { THEMES, themeName } from "@/core/themes";
+import { THEMES, parseCustomTheme, themeById, themeName } from "@/core/themes";
+import { ThemeMaker } from "./ThemeMaker";
 import { themeNeedsPlus } from "@/core/plan";
 import { FONT_SIZES, type FontSize } from "@/core/fontPrefs";
 import type { Locale } from "@/core/i18n";
@@ -69,7 +70,11 @@ export function AppearanceScreen() {
   /* 🆕 D-1128 — **مصدرٌ واحدٌ للثيم**: العلامةُ والاسمُ من الثيم الملبوس (`themePref` ← `themeId`)
      لا من إعدادات الخادم — كانا مصدرين فسبقت العلامةُ اللونَ إلى «النهاري» (تسجيلُ أحمد على 1.12.0) */
   const currentTheme = themeId ?? s?.appearance.theme ?? null;
-  const theme = THEMES.find((x) => x.id === currentTheme) ?? THEMES[0];
+  const theme = themeById(currentTheme);
+  /* 🆕 T690 — «صمّم لونك»: المربّعُ الأخير، وورقتُه */
+  const custom = parseCustomTheme(theme.id) ? theme : null;
+  const [making, setMaking] = useState(false);
+  const [gridW, setGridW] = useState(0);
   const plus = me?.plus ?? s?.account.plus ?? false;
 
   return (
@@ -88,7 +93,7 @@ export function AppearanceScreen() {
 
           <ExpandRow icon="palette" title={t.themeSection} value={themeName(theme, locale)} open={open === "theme"} onToggle={() => toggle("theme")}>
             {/* شبكةُ عمودين: شريطُ ألوانٍ (accent · accent-2 · surface → bg) واسمٌ تحته */}
-            <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, opacity: busy ? 0.7 : 1 }}>
+            <View accessibilityRole="radiogroup" onLayout={(e) => setGridW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, opacity: busy ? 0.7 : 1 }}>
               {THEMES.map((th) => {
                 const on = th.id === theme.id;
                 const locked = !plus && themeNeedsPlus(th.id);
@@ -113,6 +118,32 @@ export function AppearanceScreen() {
                   </Pressable>
                 );
               })}
+              {/* 🆕 T690 — «صمّم لونك»: ألوانُ صاحبه إن صنعه، وإلّا قوسُ ألوانٍ يدعو إليه */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: !!custom }}
+                accessibilityLabel={t.themeMakeTile}
+                onPress={() => setMaking(true)}
+                /* التاسعُ وحدَه في صفّه: بعرض أخيه لا بعرض الصفّ (مراجعةُ آيفون) */
+                style={({ pressed }) => [{ width: gridW ? (gridW - 10) / 2 : "48%", borderRadius: radius.md, overflow: "hidden", borderWidth: 1, borderColor: custom ? tokens.accent : "transparent", backgroundColor: tokens.surface2, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+              >
+                <View style={{ height: 32, flexDirection: "row" }}>
+                  {custom ? (
+                    <>
+                      <View style={{ flex: 38, backgroundColor: custom.vars.accent }} />
+                      <View style={{ flex: 24, backgroundColor: custom.vars["accent-2"] }} />
+                      <View style={{ flex: 19, backgroundColor: custom.vars.surface }} />
+                      <View style={{ flex: 19, backgroundColor: custom.vars.background }} />
+                    </>
+                  ) : (
+                    ["#FF6FA3", "#FFD400", "#5EE0B5", "#5CC8FF", "#A78BFA"].map((c) => <View key={c} style={{ flex: 1, backgroundColor: c }} />)
+                  )}
+                </View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, minHeight: 40 }}>
+                  <Text size={12} weight="600" numberOfLines={1} style={{ flex: 1 }}>{t.themeMakeTile}</Text>
+                  {custom ? <Icon name="check" size={14} color={tokens.accent} /> : <Icon name="palette" size={14} color={tokens.muted} />}
+                </View>
+              </Pressable>
             </View>
           </ExpandRow>
 
@@ -139,6 +170,17 @@ export function AppearanceScreen() {
           </ExpandRow>
         </Group>
       )}
+      {making ? (
+        <ThemeMaker
+          current={currentTheme}
+          busy={busy}
+          onClose={() => setMaking(false)}
+          onSave={(id) => {
+            setMaking(false);
+            void pickTheme(id);
+          }}
+        />
+      ) : null}
       {bgSheet ? (
         <ChatBgSheet
           onClose={() => setBgSheet(false)}

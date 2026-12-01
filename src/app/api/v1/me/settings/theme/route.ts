@@ -1,7 +1,7 @@
 import { getProfile } from "@/lib/data";
 import { updateProfile, syncThemeCookie } from "@/lib/actions";
 import { bodyRoute } from "@/lib/v1body";
-import { THEMES, DEFAULT_THEME } from "@/core/themes";
+import { DEFAULT_THEME, isThemeId, normalizeThemeId } from "@/core/themes";
 import { isPlus, themeNeedsPlus } from "@/core/plan";
 import type { ThemeBody } from "@/core/contracts/settings";
 
@@ -13,7 +13,8 @@ import type { ThemeBody } from "@/core/contracts/settings";
  */
 export const POST = bodyRoute<ThemeBody, { theme: string; needsPlus?: true }>(
   async (b) => {
-    const id = THEMES.some((t) => t.id === b.theme) ? String(b.theme) : DEFAULT_THEME.id;
+    /* 🆕 T690 — والمصنوعُ («صمّم لونك») يُقبل بحارسه (`isThemeId` · `normalizeThemeId`) */
+    const id = isThemeId(b.theme) ? normalizeThemeId(b.theme) : DEFAULT_THEME.id;
     const p = await getProfile();
     if (themeNeedsPlus(id) && !isPlus(p)) return { theme: p?.theme ?? DEFAULT_THEME.id, needsPlus: true };
     await updateProfile({

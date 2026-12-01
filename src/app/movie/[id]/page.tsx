@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
 import { titleMetadata } from "@/lib/titleMeta";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import {
   getListsContaining,
   getPublicListsContaining,
   getMyArtFor,
-  getTitlePulse,
   getMyFavorites,
   getCuratedListIds,
   getMySavedListIds,
@@ -128,7 +128,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
        الموجة نفسِها لا خلف حاجز: **سطرٌ يظهر متأخّراً يدفع الأنواعَ
        تحته** (D-046)، **والصفحةُ تنتظر TMDB على كل حال** (حجّةُ
        `getTitleCircle` حرفاً). */
-    getTitlePulse(movieId, "movie"),
+    getTitlePulseWithPersonas(movieId, "movie"),
     /* 🆕 **معرّفُ قائمة العالم وحالةُ حفظها** (D-347) — **ولا يقعان إلا
        لفيلمٍ له عالَم** (D-152)، والغيابُ يعني «لم تُولَّد بعد» فلا زرّ
        (D-181). كانا موجةً ثانيةً بعد هذه — فدخلاها. */

@@ -187,7 +187,8 @@ export function PosterCard({
     // الافتراضي يطلق طلب RSC لكل بطاقة تدخل الشاشة — عشرات الطلبات المتزامنة
     // كانت ترجع 503 وتُبطئ التنقّل الفعلي. الرابط يُحمَّل عند النقر.
     <Link href={href} prefetch={false} className="group block">
-      <div className="relative aspect-[2/3] rounded-poster overflow-hidden bg-surface border border-border">
+      {/* 🆕 T690 — `poster-box`: مرساةُ فلتر الملفّ (`posterFxCss`) — صنفٌ بلا نمطٍ خاصّ به */}
+      <div className="poster-box relative aspect-[2/3] rounded-poster overflow-hidden bg-surface border border-border">
         {/* 🆕 `width`/`height` لا `fill` (D-845): مرشَّحا srcset بدل
             ~١٣ متطابقاً — انظر `POSTER_INTRINSIC` في `lib/media.ts`. */}
         {url ? (

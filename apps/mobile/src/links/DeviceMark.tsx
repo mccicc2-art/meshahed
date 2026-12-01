@@ -1,3 +1,4 @@
+import { isLightTheme } from "@/core/themes";
 import React from "react";
 import { PixelRatio, View } from "react-native";
 import Svg, { Defs, Image as SvgImage, LinearGradient, Mask, Path, Rect, Stop } from "react-native-svg";
@@ -151,7 +152,7 @@ function NuvioWord({ size }: { size: number }) {
   const { themeId } = useApp();
   const k = useFontScale();
   const fs = size * k * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP);
-  const [c0, c1] = themeId === "daylight" ? NUVIO_DAY : NUVIO_DARK;
+  const [c0, c1] = isLightTheme(themeId) ? NUVIO_DAY : NUVIO_DARK;
   return (
     <Svg width={(NUVIO_W / 1000) * fs} height={((NUVIO_ASC + NUVIO_DESC) / 1000) * fs} viewBox={`0 ${-NUVIO_ASC} ${NUVIO_W} ${NUVIO_ASC + NUVIO_DESC}`} accessibilityRole="text" accessibilityLabel="Nuvio">
       <Defs>
@@ -243,7 +244,7 @@ export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }
         /* 🆕 المهمّة ٦٥٤ — «Disney» بلون النصّ و«+» بأزرقهم (أغمقُ على النهاريّ) — كتابةٌ لا شعار (لا شعارَ بلا إذن)، كـ«OSN+» */
         <Text size={fs} weight="800" style={{ writingDirection: "ltr" }} numberOfLines={1}>
           Disney
-          <Text size={fs} weight="800" color={themeId === "daylight" ? DISNEY_BLUE_DAY : DISNEY_BLUE}>
+          <Text size={fs} weight="800" color={isLightTheme(themeId) ? DISNEY_BLUE_DAY : DISNEY_BLUE}>
             +
           </Text>
         </Text>
@@ -260,23 +261,23 @@ export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }
       ) : platform === "prime" ? (
         /* 🆕 المهمّة ٦٠٤ — «prime» وتحتها «video» بأزرقهم — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
         <View style={{ alignItems: "center" }}>
-          <Text size={fs} weight="800" color={themeId === "daylight" ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
+          <Text size={fs} weight="800" color={isLightTheme(themeId) ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
             prime
           </Text>
-          <Text size={Math.max(6, Math.round(fs * 0.72))} weight="800" color={themeId === "daylight" ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.8) }} numberOfLines={1}>
+          <Text size={Math.max(6, Math.round(fs * 0.72))} weight="800" color={isLightTheme(themeId) ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.8) }} numberOfLines={1}>
             video
           </Text>
         </View>
       ) : platform === "shahid" ? (
         /* 🆕 المهمّة ٥٦٧ — «شاهد» بالعربيّة بأخضرهم (أحمد «١أ») — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
-        <Text size={fs} weight="800" color={themeId === "daylight" ? SHAHID_GREEN_DAY : SHAHID_GREEN} numberOfLines={1}>
+        <Text size={fs} weight="800" color={isLightTheme(themeId) ? SHAHID_GREEN_DAY : SHAHID_GREEN} numberOfLines={1}>
           شاهد
         </Text>
       ) : platform === "osn" ? (
         /* 🆕 «OSN» بلون النصّ و«+» بوردِ شعارهم — كتابةٌ لا نسخةٌ من الشعار (لا شعارَ بلا إذن) */
         <Text size={fs} weight="800" style={{ writingDirection: "ltr", letterSpacing: 0.4 }} numberOfLines={1}>
           OSN
-          <Text size={fs} weight="800" color={themeId === "daylight" ? OSN_PLUS_DAY : OSN_PLUS}>
+          <Text size={fs} weight="800" color={isLightTheme(themeId) ? OSN_PLUS_DAY : OSN_PLUS}>
             +
           </Text>
         </Text>

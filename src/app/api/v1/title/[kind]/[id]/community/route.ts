@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { mergeBins } from "@/lib/personaPulse";
 import { getMyRating, getTitleReviews, getTitleReplies, getTitleThread, getUserId } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { displayNameOf } from "@/core/people";
@@ -89,7 +90,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       talk_path: `/talk/${kind}/${tmdbId}`,
     };
     /* 🆕 T681 — الأعمدةُ من الدالّة (كلُّ التقييمات)، وإلّا من الصفوف المرئيّة — لا رسمَ أقلّ من رأس الصفحة متى وُجدت الدالّة */
-    payload.bins = bins ?? countBins(payload.raters ?? []);
+    /* 🆕 T690 — ودرجاتُ شخصيّات لوبز المنشورة تُعدّ في الأعمدة (أحمد: «يدخلون في تقييم المجتمع») — من صفوفها هنا نفسِها */
+    const personaGrades = reviews
+      .filter((r) => !!r.persona && typeof r.rating === "number")
+      .map((r) => Math.round(r.rating as number))
+      .filter((g) => g >= 1 && g <= 10);
+    payload.bins = mergeBins(bins ?? countBins(payload.raters ?? []), personaGrades);
+    payload.persona_votes = personaGrades.length;
     return ok(payload);
   });
 }

@@ -5,6 +5,7 @@ import { api, qk } from "./api";
 import { useAuth } from "./auth";
 import { currentLocale, dictFor, webLocale } from "./i18n";
 import { themePref, tokensOf, type Tokens } from "./theme";
+import { isThemeId } from "@/core/themes";
 import { fontPrefs } from "./fontScale";
 import type { Dict, Locale } from "@/core/i18n";
 
@@ -97,6 +98,17 @@ export function AppStateProvider({ children, fontsReady }: { children: React.Rea
     }),
     [locale, me.data, me.isLoading, on, fontsReady, themeId],
   );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/**
+ * 🆕 T690 — **ثيمٌ لجزءٍ من الشاشة** (أحمد «٣أ حتى ثيم الحساب يراه من يزور حسابه»): ملفُّ غيرك يُرسم بثيم صاحبه — الرموزُ
+ * (`tokens`) وحدها تتبدّل داخله، واللغةُ و«من أنا» كما هي. معرّفٌ غائبٌ أو مجهولٌ ⇒ لا تغيير (ثيمُ القارئ).
+ */
+export function ThemeScope({ themeId, children }: { themeId: string | null | undefined; children: React.ReactNode }) {
+  const v = useApp();
+  const on = !!themeId && isThemeId(themeId) && themeId !== v.themeId;
+  const value = useMemo<AppState>(() => (on ? { ...v, tokens: tokensOf(themeId), themeId: themeId! } : v), [on, v, themeId]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -1,4 +1,5 @@
 import React, { memo, useRef } from "react";
+import { PosterFxLayer, usePosterFxLayer } from "../posterFx";
 import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useApp } from "../state";
@@ -83,6 +84,8 @@ export const PosterCard = memo(function PosterCard({
   const { t, tokens } = useApp();
   /* D-1027 (F3) — كان `w185` لكلِّ عرضٍ ≤ ١٢٠: باهتٌ على شاشات ٣× */
   const uri = posterFor(item.posterPath, width);
+  /* 🆕 T690 — فلترُ ملفِّ صاحبه إن كان (`PosterFxScope`) — خارجَ الملفّ `null` */
+  const fx = usePosterFxLayer(item.kind, item.id);
   const ref = useRef<ViewInstance>(null);
   const hold = onHold ? () => ref.current?.measureInWindow((x, y, w, h) => onHold(item, { x, y, width: w, height: h })) : undefined;
   const a11y = [item.title, typeof item.stars === "number" ? `★ ${item.stars}` : null, item.dropped ? t.libStatusDropped : item.completed ? t.libStatusCompleted : item.paused ? t.pausedBadge : item.progress > 0 ? `${t.libStatusWatching} ${item.progress}%` : null].filter(Boolean).join("، ");
@@ -113,6 +116,8 @@ export const PosterCard = memo(function PosterCard({
       style={({ pressed }) => ({ width, opacity: pressed ? 0.8 : 1 })}
     >
       <View
+        /* 🆕 T690 — ملصقٌ بفلترٍ يُخزَّن نسيجاً واحداً على أندرويد (طبقتا المزج لا تُعادان كلَّ إطارٍ أثناء التمرير) */
+        renderToHardwareTextureAndroid={!!fx}
         style={{
           width,
           aspectRatio: 2 / 3,
@@ -121,6 +126,8 @@ export const PosterCard = memo(function PosterCard({
           backgroundColor: tokens.surface,
           borderWidth: 1,
           borderColor: tokens.border,
+          /* 🆕 T690 — الفلترُ يمتزج بالملصق وحده لا بالصفحة تحته */
+          ...(fx ? { isolation: "isolate" as const } : null),
         }}
       >
         {uri ? (
@@ -133,6 +140,7 @@ export const PosterCard = memo(function PosterCard({
             recyclingKey={item.key}
           />
         ) : null}
+        {uri && fx ? <PosterFxLayer layer={fx} /> : null}
         {/* 🆕 T492 — **قرصُ الحلقة التالية** (أحمد ٢٠ نوفمبر: «بدل كم باقي حلقة اكتب وين واصل» — «١ ب ٢ الحلقة التالية»، «E كافي بدون P»):
             توأمُ علامة الإيقاف في الطرف المقابل — الارتفاعُ ٢٤ نفسُه والبُعدُ ٨ نفسُه من الحافّة والأعلى («بالمسطرة» — أعلاهما وأسفلهما على
             خطٍّ واحد)، وزجاجُها الداكنُ بحدّها الأبيض الخافت، فلا شكلَ جديدٌ فوق الملصق. النصُّ لاتينيٌّ في الحلقات فـ`ltr`؛

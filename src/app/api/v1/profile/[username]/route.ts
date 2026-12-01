@@ -171,6 +171,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
           hide_follow_lists: !c.isMe && !!profile.hide_follow_lists,
           joined_at: profile.joined_at && isPlus(profile) ? profile.joined_at : null,
           system: isLoopz(profile.id),
+          /* 🆕 T690 — ثيمُ صاحب الملفّ يراه زائرُه (أحمد «٣أ») — من `profile_prefs.theme` (نسخةُ `updateProfile`) */
+          theme: persona ? null : (prefs.theme ?? null),
           x: xHandle,
           /* 🆕 T510 — سطرُ «داعم لوبز منذ» حُذف من الملفّ (أحمد ٢٢ نوفمبر)، فلا نداءَ له؛ و`null` يُسقطه من نسخ التطبيق الأقدم أيضاً */
           supporter_since: null,
@@ -195,6 +197,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
           stats_pick: persona ? [] : prefs.statsPick,
         },
         tabs,
+        /* 🆕 T690 — فلاترُ الملصقات لكلّ نوع (`core/posterFx`) — يراها الزائر («٣أ»)، في الملفّ وحدَه («٤أ») */
+        poster_fx: persona ? null : (prefs.posterFx ?? null),
         sections: prefs.order as ProfileSectionKey[],
         customize_hint: c.customizeHint,
         favorites: locked

@@ -54,6 +54,11 @@ import { coverBareControl, HEADER_ICON } from "@/components/ui/controls";
 import { gradeCountsOf, gradeHistogram, parseGrade, splitReviews, toggleGrade } from "@/core/profileReviews";
 import { browseGenreName, groupByGenre } from "@/core/browse";
 import { densityVars } from "@/core/density";
+import { isThemeId, themeById, themeScopeCss } from "@/core/themes";
+import { posterFxCss } from "@/core/posterFx";
+import { PosterFxButton } from "@/components/PosterFx";
+import { LoopzAccount } from "@/components/LoopzAccount";
+import { buildLoopzAccount } from "@/lib/loopzAccount";
 
 /**
  * 🆕 **مقاسُ صورة الملفّ في درجتين** (D-836).
@@ -109,7 +114,7 @@ export default async function PublicProfilePage({
   searchParams,
 }: {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ tab?: string; view?: string; grade?: string; all?: string }>;
+  searchParams: Promise<{ tab?: string; view?: string; grade?: string; all?: string; scope?: string }>;
 }) {
   /* 🆕 **البروفايلُ مفتوحٌ للزائر** (D-627): البوّابةُ سقطت — `me` يبقى
      قابلاً للفراغ، وكلُّ القراءات الشخصيّة (علاقةُ المتابعة، إعجاباتي،
@@ -121,7 +126,7 @@ export default async function PublicProfilePage({
   /* **التبويبُ في الرابط لا في حالةِ عميل** (D-438، نمطُ `/news`): الصفحةُ
      خادميّةٌ كلُّها، **وتبويبٌ يُفتح برابطٍ يُشارَك ويُفهرَس ويعود إليه
      زرُّ الرجوع** — وحالةُ عميلٍ لا تفعل واحدةً منها. */
-  const { tab: rawTab, grade: rawGrade, all: rawAll } = await searchParams;
+  const { tab: rawTab, grade: rawGrade, all: rawAll, scope: rawScope } = await searchParams;
 
   /* 🆕 Phase 11-N · N0 — القراءةُ والاشتقاقُ في `lib/profileCore.ts` (نفسُها التي يصوغ منها `/api/v1/profile` حمولةَ التطبيق) */
   const core = await loadProfile(decodeURIComponent(username), locale);
@@ -168,6 +173,29 @@ export default async function PublicProfilePage({
   /* 🆕 D-1563 — **ملفُّ شخصيّةٍ من شخصيّات لوبز AI**: الاسمُ والوصفُ بلغة القارئ (الملفُّ في القاعدة عربيٌّ وحدَه)،
      وتبويبُ «مراجعات» وحدَه (لا مكتبةَ لها ولا قوائم)، وسطرُ الشرح الكامل تحت الوصف (قرار أحمد «١أ») */
   const persona = personaOf(profile.id);
+  /* 🆕 T690 — **حسابُ لوبز صفحتُه الخاصّة** (التصميم «د»، الدفعة الثالثة) */
+  if (isLoopz(profile.id)) {
+    const a = await buildLoopzAccount({ locale, t });
+    return (
+      <LoopzAccount
+        t={t}
+        locale={locale}
+        a={a}
+        profileId={profile.id}
+        bio={bioText}
+        followers={stats.followers}
+        following={relation.following}
+        signedIn={!!me}
+        isMe={isMe}
+        lists={listsOrdered}
+        tab={rawTab === "lists" || rawTab === "about" ? rawTab : "news"}
+        scope={rawScope === "mine" || rawScope === "all" ? rawScope : null}
+      />
+    );
+  }
+  /* 🆕 T690 — ثيمُ صاحب الملفّ (نسخةُ `profile_prefs.theme`) لزائره، وفلاترُ ملصقاته لكلّ من يراه */
+  const ownerTheme = !isMe && !persona && isThemeId(prefs.theme) ? themeById(prefs.theme) : null;
+  const pfxCss = persona ? "" : posterFxCss(prefs.posterFx, [...animeFollows.map((f) => f.tmdb_id), ...favAnime.map((f) => f.tmdb_id)]);
   const pl = locale === "ar" ? "ar" : "en";
   const displayName = persona ? persona.name[pl] : displayNameOf(profile, t.anonymousUser);
   /* 🆕 D-1380 — «رسالة» تتبع البوّابَ (`can_message`) لا المتابعةَ المتبادلة: لغيري وحدي، وللمسجَّل وحده */
@@ -709,7 +737,12 @@ export default async function PublicProfilePage({
          شريطٌ أسودُ فارغ. **يُعاد تعريفُه على جذر الصفحة وحدَها** (المتغيّراتُ تُورَّث — حجّةُ D-825)،
          فيبقى صحيحاً في كلِّ صفحةٍ ترويستُها ظاهرة. */
       style={{ ...densityVars(prefs.density), "--sticky-top": "var(--safe-top)" } as React.CSSProperties}
+      /* 🆕 T690 — ثيمُ صاحب الملفّ يراه زائرُه (أحمد «٣أ») وفلاترُ ملصقاته («٣أ ٤أ») — الـCSS من قيمٍ مُنقّاةٍ وحدها */
+      data-pfx=""
+      {...(ownerTheme ? { "data-owner-theme": "" } : {})}
     >
+      {ownerTheme ? <style dangerouslySetInnerHTML={{ __html: themeScopeCss(ownerTheme, "[data-owner-theme]") }} /> : null}
+      {pfxCss ? <style dangerouslySetInnerHTML={{ __html: pfxCss }} /> : null}
       {/* ===== الغلاف ===== */}
       {/* 🆕 R260 — **الملفُّ على الحاسوب: الحاليُّ نفسُه مضغوطاً** (اختيارُ أحمد «ج»، ١٨ نوفمبر): كان الغلافُ ٤٠٠px فلا يظهر
           شيءٌ من المحتوى قبل التمرير. الغلافُ ٢٥٠، والهويّةُ وسطرُ الحقائق عمودٌ، **وبطاقةُ الأرقام بجانبهما** (`col-start-2`) بدل
@@ -879,6 +912,17 @@ export default async function PublicProfilePage({
                 🔑 **والخانةُ خانةُ النقاط**: **ما يخصّ زائرَك يشغلها
                 عنده، وما يخصّك يشغلها عندك** — **رتبةٌ واحدةٌ وموضعٌ
                 واحدٌ وشاغلان بحسب القارئ** (نمطُ D-650 نفسُه). */}
+            {isMe ? (
+              <PosterFxButton
+                locale={locale}
+                initial={prefs.posterFx ?? null}
+                samples={{
+                  movie: movieFollows.find((f) => f.poster_path)?.poster_path ?? null,
+                  tv: tvFollows.find((f) => f.poster_path)?.poster_path ?? null,
+                  anime: animeFollows.find((f) => f.poster_path)?.poster_path ?? null,
+                }}
+              />
+            ) : null}
             {isMe ? (
               <Link
                 href="/profile/settings"

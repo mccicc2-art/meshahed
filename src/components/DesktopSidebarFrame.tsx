@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getDict, num, type Locale } from "@/core/i18n";
 import type { IconName } from "@/core/iconNames";
+import { isLightTheme } from "@/core/themes";
 import { setLocale, updateProfile, syncThemeCookie } from "@/lib/actions";
 import { toast } from "@/lib/toast";
 import { Icon } from "./Icon";
@@ -114,7 +115,8 @@ export function DesktopSidebarFrame({ locale, data }: { locale: Locale; data?: S
     return pathname === href || pathname.startsWith(href + "/");
   };
 
-  const isLight = theme === DAYLIGHT;
+  /* 🆕 T690 — والمصنوعُ على النهاريّ فاتحٌ مثله */
+  const isLight = isLightTheme(theme);
 
   function toggleTheme() {
     if (!data || pending) return;

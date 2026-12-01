@@ -1,3 +1,4 @@
+import { isLightTheme } from "@/core/themes";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, BackHandler, I18nManager, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { usePathname, useRouter, type Href } from "expo-router";
@@ -241,7 +242,7 @@ function SideDrawer({
      للإنجليزيّة في أندرويد (٠٫١٤ من مقاس الخطّ)؛ 🆕 T482 — **انتقل العلاجُ إلى `Text` لكلِّ نصٍّ لاتينيّ** (`latinPadFit`)، فحُذفت الإزاحة
      هنا كي لا يُصحَّح الحرفُ مرّتين. القياسُ بعدها على جهاز خالد */
 
-  const isLight = (themeId ?? settings?.appearance.theme) === "daylight";
+  const isLight = isLightTheme(themeId ?? settings?.appearance.theme);
   const toggleTheme = () => {
     if (busy) return;
     if (isLight) void pickTheme(lastDark ?? "loopz");

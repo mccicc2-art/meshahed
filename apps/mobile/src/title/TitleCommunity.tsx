@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, FlatList, Keyboard, Pressable, TextInput, View, type TextInputInstance } from "react-native";
+import { themeById, themeScheme } from "@/core/themes";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
@@ -17,6 +18,7 @@ import { num } from "@/core/i18n";
 import { posterFor } from "../poster";
 import type { TitleCommunityPayload } from "../contracts";
 import { SYSTEM_FONT_CAP } from "../fontScale";
+import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient, Rect, Stop } from "react-native-svg";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { PERSONA_READ_IN, personaLang, personaOf } from "@/core/personas";
 import { avatarSource } from "../avatarSource";
@@ -317,17 +319,20 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
 }
 
 /**
- * انبثاقُ التقييم — النجومُ ١–١٠ والتعليقُ و«فيها حرق»؛ الحفظُ عبر `track/rate` (بيد المستدعي).
+ * لوحةُ التقييم — النجومُ ١–١٠ والرأيُ و«فيه حرق»؛ الحفظُ عبر `track/rate` (بيد المستدعي). **مكوّنٌ واحدٌ لكلِّ تقييم** — العملُ من
+ * «شاهدته» ومن آخر حلقة ومن نجمة الترويسة ومن تبويب المراجعات، والحلقةُ من نجمتها، والقائمةُ من ورقتها (D-1033 · D-1052).
  *
- * 🆕 D-1033 — **انبثاقٌ وسطيٌّ بتصميمٍ اختاره أحمد** (ثلاثُ مسودّاتٍ ثمّ «ممتاز نفّذ»): رأسٌ بملصق العمل
- * واسمِه وسطرِ حال، ثمّ **الدرجةُ رقماً كبيراً بلون التمييز** فوق عشر نجومٍ تملأ العرض، ثمّ حقلُ التعليق
- * **ظاهراً لا مطويّاً** (طلبُه)، ثمّ «فيها حرق»، ثمّ زرّان. **مكوّنٌ واحدٌ لكلِّ تقييم** — العملُ من «شاهدته»
- * ومن آخر حلقة ومن نجمة الترويسة ومن تبويب المجتمع، **والحلقةُ** من نجمتها: شكلان للسؤال نفسِه عيب.
- *
- * 🔑 **حالتان لا مكوّنان**: `prompt` (سؤالٌ صعد بعد «شاهدته»: سطرُ الحال أخضرُ «أُشّر كمُشاهَد»، والزرُّ
- * الثانويّ «لاحقاً») وغيرُها (فتحه صاحبُه: «إلغاء»، و«حذف تقييمي» إن كان له تقييمٌ ومرّر المنادي `onRemove`).
- * ⚖️ «فيها حرق» **رقاقةٌ لا مفتاحُ تبديل** كما في المسودّة: عائلتا التحكّم اثنتان (segmented · chip)
- * ومفتاحٌ ثالثٌ عيبٌ يُبلَّغ. **ولا نصَّ جديداً في القاموس** — كلُّ كلمةٍ هنا مفتاحٌ قائم.
+ * 🆕 T690 — **تصميمٌ جديد** (أحمد ١ ديسمبر بعد ستّ جولات: «لا ابغا نجوم» · «ما ابغاها شاشه كامله» · «سطر واحد من ١٠ نجوم» ثمّ مقترحُ
+ * المصمّم البصريّ «ج» و«نفذ هذا»):
+ * - **ورقةٌ من الأسفل بطول محتواها** لا انبثاقٌ في الوسط (عُدولٌ عن D-1032 بطلبه) — وفي رأسها وهجٌ من ألوان الملصق.
+ * - **الرقمُ بطلُ اللوحة** (٨٠ بأرقامٍ ثابتة العرض فلا يقفز بين ٩ و١٠) وتحته **كلمتُه** بالأصفر («رائع»)، وخلفه هالةٌ صفراءُ تقوى
+ *   كلّما ارتفع. قبل الاختيار شرطةٌ خافتة و«قيّم هذا العمل».
+ * - **سطرٌ واحدٌ من عشر نجوم** بهيئة `hero`: الفارغةُ مصمتةٌ خافتة، والتي وقف عندها الإصبعُ أكبرُ قليلاً.
+ * - **الرأيُ مطويٌّ** في سطرٍ هادئ («أضف رأيك بكلمات») يتّسع حقلاً حين يُضغط، و**«فيه حرق للأحداث» يظهر وقتَ الكتابة وحدَه**
+ *   (سؤالُه: «خيار الحرق يظهر وقت الكتابه؟»). وحين يُكتب يصغر الرقمُ إلى سطرٍ كي يبقى زرُّ الحفظ فوق لوحة المفاتيح.
+ * - **زرٌّ واحد «احفظ تقييمي»** — الإغلاقُ بـ× والرجوع (و«لاحقاً» يبقى في سؤال ما بعد «شاهدته»).
+ * - **سطرُ مجتمع لوبز في الأسفل** بابُ تبويب المراجعات — مكانَ «عرض جميع التقييمات» (سؤالُه: «ما الغاية منه؟ موجود في المراجعات»).
+ * ⚖️ «فيه حرق» **رقاقةٌ لا مفتاحُ تبديل**: عائلتا التحكّم اثنتان (segmented · chip) ومفتاحٌ ثالثٌ عيبٌ يُبلَّغ.
  */
 export function ReviewSheet({
   initial,
@@ -338,173 +343,196 @@ export function ReviewSheet({
   head,
   prompt = false,
   onRemove,
-  allRatings,
+  community,
 }: {
   initial: { rating: number | null; review: string | null; has_spoiler: boolean };
-  /** D-1015 — اسمُ السؤال: «قيّم هذا العمل» افتراضاً، أو «قيّم الموسم س الحلقة ص» */
+  /** D-1015 — اسمُ السؤال: «قيّم هذا العمل» افتراضاً، أو «قيّم الموسم س الحلقة ص» — يُقرأ سطراً تحت الاسم حين يختلف */
   title?: string;
-  /** رأسُ الانبثاق: العملُ الذي يُقيَّم — بلا رأسٍ يبقى العنوانُ النصّيّ */
-  /** `posterPath` غائبٌ (لا `null`) = ما يُقيَّم لا ملصقَ له أصلاً (قائمة — D-1052): الاسمُ وحدَه بلا صندوقٍ فارغ */
-  head?: { name: string; posterPath?: string | null };
+  /** رأسُ اللوحة: ما يُقيَّم. `posterPath` غائبٌ (لا `null`) = لا ملصقَ له أصلاً (قائمة — D-1052). `sub` سطرُ النوع والسنة */
+  head?: { name: string; posterPath?: string | null; sub?: string };
   /** صعد وحدَه بعد «شاهدته»/آخر حلقة — لا فتحه صاحبُه */
   prompt?: boolean;
   /** «حذف تقييمي» — يُرسم فقط لمن له تقييمٌ محفوظ */
   onRemove?: () => void;
-  /** 🆕 D-1628 — «عرض جميع التقييمات» لمن لم يقيّم بعد (البابُ من النجمة) — يغيب حين لا مقيِّمين */
-  allRatings?: { label: string; onPress: () => void };
+  /** 🆕 T690 — سطرُ مجتمع لوبز وبابُه إلى تبويب المراجعات — يغيب حين لا مقيِّمين وفي سؤال ما بعد «شاهدته» */
+  community?: { avg: number; votes: number; onOpen: () => void };
   busy: boolean;
   onClose: () => void;
   onSave: (v: { rating: number; review: string | null; has_spoiler: boolean }) => void;
 }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, themeId } = useApp();
+  const light = themeScheme(themeById(themeId)) === "light";
   const [rating, setRating] = useState(initial.rating ?? 0);
   const [body, setBody] = useState(initial.review ?? "");
+  const input = useRef<TextInputInstance>(null);
   const [spoiler, setSpoiler] = useState(initial.has_spoiler);
+  /* الرأيُ المكتوبُ من قبل يُفتح حقلاً — لا يُخفى نصٌّ يملكه صاحبُه خلف سطرٍ مطويّ */
+  const [open, setOpen] = useState(!!initial.review?.trim());
+  const [focus, setFocus] = useState(false);
   const had = initial.rating != null;
   const ask = title ?? t.rateTitle;
-  const poster = head?.posterPath ? posterFor(head.posterPath, 40) : null;
+  const poster = head?.posterPath ? posterFor(head.posterPath, 44) : null;
+  const glow = head?.posterPath ? posterFor(head.posterPath, 92) : null;
+  /* وقتَ الكتابة يصغر الرقمُ ويغيب سطرُ المجتمع: الحفظُ يبقى فوق لوحة المفاتيح على أصغر هاتف (مراجعتا آيفون وأندرويد) */
+  const writing = open && focus;
+  /* لوحةُ المفاتيح تُغلق (رجوعُ أندرويد الأوّل · سحبُ آيفون) والحقلُ لا يفقد تركيزَه وحدَه ⇒ نُفقده إيّاه، فيعود الرقمُ الكبيرُ وسطرُ
+     المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidHide", () => {
+      input.current?.blur();
+      setFocus(false);
+    });
+    return () => sub.remove();
+  }, []);
+  /* ما كُتب لا يضيع بلمسةٍ خاطئة: الإغلاقُ (× · الرجوع · السحب · خارج الورقة) يسأل حين تغيّر النصّ */
+  const close = () => {
+    if (body.trim() === (initial.review ?? "").trim()) return onClose();
+    Alert.alert(t.rateDiscardAsk, undefined, [
+      { text: t.cancelLabel, style: "cancel" },
+      { text: t.setDiscard, style: "destructive", onPress: onClose },
+    ]);
+  };
+  const sub = head?.sub ?? (title && title !== t.rateTitle ? title : undefined);
+  const showCommunity = !!community && community.votes > 0 && !prompt && !writing;
+  /* قبل الاختيار: «قيّم هذا العمل» — إلّا إن قال سطرُ الرأس السؤالَ (الحلقة · القائمة) فلا يُكرَّر */
+  const word = rating ? t.rateWords(rating) : sub ? " " : ask;
   return (
     <Sheet
       title={ask}
-      onClose={onClose}
-      placement="center"
+      onClose={close}
+      scroll
+      backdrop={
+        glow ? (
+          <>
+            <Image source={{ uri: glow }} style={{ position: "absolute", left: "-15%", top: "-60%", width: "130%", height: "220%", opacity: light ? 0.3 : 0.6 }} contentFit="cover" blurRadius={36} cachePolicy="memory-disk" />
+            <Svg style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} width="100%" height="100%">
+              <Defs>
+                <SvgLinear id="rateGlow" x1="0" y1="0" x2="0" y2="1">
+                  {/* النهاريُّ يبدأ بحجابٍ أكثف: نصٌّ داكنٌ خافتٌ فوق ملصقٍ داكنٍ مغبَّش لا يُقرأ (مراجعةُ آيفون) */}
+                  <Stop offset="0" stopColor={tokens.bg} stopOpacity={light ? 0.4 : 0} />
+                  <Stop offset="0.45" stopColor={tokens.bg} stopOpacity={0.55} />
+                  <Stop offset="1" stopColor={tokens.bg} stopOpacity={1} />
+                </SvgLinear>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#rateGlow)" />
+            </Svg>
+          </>
+        ) : undefined
+      }
       header={
         head ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             {head.posterPath === undefined ? null : (
-              <View style={{ width: 40, aspectRatio: 2 / 3, borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2 }}>
+              <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 9, overflow: "hidden", borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2 }}>
                 {poster ? <Image source={{ uri: poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
               </View>
             )}
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text size={17} weight="700" numberOfLines={1}>{head.name}</Text>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              {/* الاسمُ كاملاً على سطرين — لا «…» (قاعدةُ أحمد) */}
+              <Text size={16} weight="700" numberOfLines={2}>{head.name}</Text>
               {prompt ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Icon name="check-line" size={13} color={tokens.success} />
                   <Text size={12} color={tokens.success}>{t.watchedMarked}</Text>
                 </View>
+              ) : sub ? (
+                <Text size={13} muted numberOfLines={2}>{sub}</Text>
               ) : null}
             </View>
           </View>
         ) : undefined
       }
     >
-      <View style={{ gap: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-          <Text size={13} muted numberOfLines={1} style={{ flex: 1 }}>{had ? t.listReviewMine : ask}</Text>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 3 }}>
-            <Text size={30} weight="700" color={rating ? tokens.accent : tokens.border} style={{ fontVariant: ["tabular-nums"], lineHeight: 36 }}>{rating ? num(rating, locale) : "–"}</Text>
-            <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>/{num(10, locale)}</Text>
+      <View>
+        {/* ١ — الرقمُ وكلمتُه: البطلُ، وهالتُه تقوى بالرقم؛ وقتَ الكتابة سطرٌ واحد */}
+        {writing ? (
+          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 8 }} accessible accessibilityLabel={rating ? `${num(rating, locale)}/${num(10, locale)} ${word}` : ask} accessibilityLiveRegion="polite">
+            <Text size={34} weight="700" color={rating ? tokens.fg : tokens.muted} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{rating ? num(rating, locale) : "–"}</Text>
+            <Text size={16} weight="800" color={rating ? tokens.accent : tokens.muted} maxFontSizeMultiplier={1.2}>{word}</Text>
           </View>
+        ) : (
+          /* الرقمُ وكلمتُه عنصرٌ مقروءٌ واحد يُعلَن حين يتبدّل (أندرويد) — كان مخفيّاً فلا يُعرف التقييمُ إلّا بالمرور على عشر نجوم */
+          <View style={{ alignItems: "center", marginTop: 4 }} accessible accessibilityLabel={rating ? `${num(rating, locale)}/${num(10, locale)} ${word}` : ask} accessibilityLiveRegion="polite">
+            {rating ? (
+              <Svg style={{ position: "absolute", top: -18 }} width={220} height={150} pointerEvents="none">
+                <Defs>
+                  <RadialGradient id="rateHalo" cx="50%" cy="50%" r="50%">
+                    <Stop offset="0" stopColor={tokens.accent} stopOpacity={0.05 + rating * 0.022} />
+                    <Stop offset="1" stopColor={tokens.accent} stopOpacity={0} />
+                  </RadialGradient>
+                </Defs>
+                <Rect x="0" y="0" width="220" height="150" fill="url(#rateHalo)" />
+              </Svg>
+            ) : null}
+            <Text size={80} weight="700" color={rating ? tokens.fg : tokens.muted} maxFontSizeMultiplier={1} style={{ lineHeight: 86, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>{rating ? num(rating, locale) : "–"}</Text>
+            <Text size={rating ? 19 : 15} weight={rating ? "800" : "600"} color={rating ? tokens.accent : tokens.muted} maxFontSizeMultiplier={1.3} style={{ marginTop: 2 }}>{word}</Text>
+          </View>
+        )}
+        {/* ٢ — سطرُ النجوم العشر، والأولى يميناً بالعربيّة */}
+        <View style={{ marginTop: writing ? 8 : 14 }}>
+          <StarRow spread hero size={28} value={rating || null} onChange={(n) => setRating(n ?? 0)} />
         </View>
-        <StarRow spread size={22} value={rating || null} onChange={(n) => setRating(n ?? 0)} />
-        <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
-          value={body}
-          onChangeText={setBody}
-          multiline
-          numberOfLines={3}
-          maxLength={2000}
-          placeholder={t.reviewPlaceholder}
-          placeholderTextColor={tokens.muted}
-          textAlignVertical="top"
-          /* ثلاثةُ أسطرٍ لا ستّة: الصندوقُ في الوسط ولوحةُ المفاتيح تأخذ نصفَ الشاشة — وما زاد يُمرَّر داخل الحقل */
-          style={{ minHeight: 3 * 22 + 24, maxHeight: 5 * 22 + 24, borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "left" }}
-        />
-        <View style={{ flexDirection: "row" }}>
-          <Chip label={t.spoilerMark} active={spoiler} onPress={() => setSpoiler((v) => !v)} leading={<Icon name={spoiler ? "eye-off" : "eye"} size={14} color={spoiler ? tokens.onAccent : tokens.muted} />} />
+        {/* ٣ — الرأيُ: سطرٌ مطويٌّ يتّسع حقلاً، و«فيه حرق» معه وحدَه */}
+        <View style={{ marginTop: writing ? 12 : 24, gap: 12 }}>
+          {open ? (
+            <>
+              <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
+                ref={input}
+                value={body}
+                onChangeText={setBody}
+                autoFocus={!initial.review?.trim()}
+                onFocus={() => setFocus(true)}
+                onBlur={() => setFocus(false)}
+                multiline
+                maxLength={2000}
+                placeholder={t.reviewPlaceholder}
+                placeholderTextColor={tokens.muted}
+                textAlignVertical="top"
+                /* أربعةُ أسطرٍ حدّاً: ما زاد يُمرَّر داخل الحقل — زرُّ الحفظ لا يُدفع تحت لوحة المفاتيح */
+                style={{ minHeight: 3 * 22 + 24, maxHeight: 4 * 22 + 24, borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "auto" }}
+              />
+              <View style={{ flexDirection: "row" }}>
+                <Chip label={t.rateSpoiler} active={spoiler} onPress={() => setSpoiler((v) => !v)} leading={<Icon name={spoiler ? "eye-off" : "eye"} size={14} color={spoiler ? tokens.onAccent : tokens.muted} />} />
+              </View>
+            </>
+          ) : (
+            <Pressable
+              onPress={() => setOpen(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 16, borderRadius: 14, backgroundColor: tokens.surface2, opacity: pressed ? 0.7 : 1 })}
+            >
+              <Icon name="edit" size={16} color={tokens.muted} />
+              <Text size={15} muted style={{ flex: 1 }}>{t.rateAddReview}</Text>
+            </Pressable>
+          )}
+          {/* ٤ — الحفظ: زرٌّ واحد؛ وفي سؤال ما بعد «شاهدته» «لاحقاً» بجانبه */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            {prompt ? <Button label={t.tourLater} variant="ghost" onPress={close} /> : null}
+            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: body.trim() || null, has_spoiler: spoiler && !!body.trim() })} />
+          </View>
+          {had && onRemove && !prompt && !writing ? (
+            <Pressable onPress={onRemove} hitSlop={8} disabled={busy} style={{ alignSelf: "center", paddingVertical: 2 }}>
+              <Text size={13} color={tokens.error}>{t.deleteRating}</Text>
+            </Pressable>
+          ) : null}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4 }}>
-          <Button label={prompt ? t.tourLater : t.cancelLabel} variant="ghost" onPress={onClose} />
-          <Button label={t.doneLabel} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: body.trim() || null, has_spoiler: spoiler })} />
-        </View>
-        {had && onRemove && !prompt ? (
-          <Pressable onPress={onRemove} hitSlop={8} disabled={busy} style={{ alignSelf: "center", paddingVertical: 4 }}>
-            <Text size={13} color={tokens.error}>{t.deleteRating}</Text>
+        {/* ٥ — سطرُ المجتمع: بابُ تبويب المراجعات */}
+        {showCommunity && community ? (
+          <Pressable
+            onPress={community.onOpen}
+            hitSlop={6}
+            accessibilityRole="link"
+            accessibilityLabel={t.rateCommunityA11y(num(Math.round(community.avg * 10) / 10, locale), t.gradeRaters(community.votes, num(community.votes, locale)))}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6, marginTop: 18, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Icon name="star-filled" size={12} color={tokens.accent} />
+            <Text size={13} weight="600" style={{ fontVariant: ["tabular-nums"] }}>{num(Math.round(community.avg * 10) / 10, locale)}</Text>
+            <Text size={13} muted>{t.rateCommunity(t.gradeRaters(community.votes, num(community.votes, locale)))}</Text>
+            <Text size={13} weight="700" muted style={{ marginStart: 6 }}>{t.rateReviewsLink}</Text>
           </Pressable>
         ) : null}
-        {allRatings && !prompt ? <Button label={allRatings.label} variant="ghost" onPress={allRatings.onPress} /> : null}
       </View>
     </Sheet>
   );
 }
 
-/**
- * ====== 🆕 D-1628 — «من قيّم العمل» ======
- *
- * أحمد ٢ نوفمبر: «كيف أشوف من قيم العمل؟» — لم يكن مكان: تبويبُ المراجعات يعرض من كتب نصّاً، ومن قيّم برقمٍ وحده لا يظهر
- * في أيِّ مكان. حكمُه: **الكلُّ إلّا الحساباتِ الخاصّة التي لا أتابعها — تُعدّ ولا تُسمّى** («٢أ»)؛ والنجمةُ لمن لم يقيّم
- * تفتح التقييمَ وبه «عرض جميع التقييمات»، ولمن قيّم تفتح القائمةَ وبها «تقييمي» («٣»).
- * 🔑 الصفوفُ من `title_reviews` نفسِها (تحترم `can_view_profile`: الخاصُّ لا يظهر إلّا لمتابعيه) — لا دالّةَ ولا هجرةَ جديدة.
- * والخاصُّ المحجوبُ = عددُ النبض − ما رُسم.
- * **الورقةُ الواحدة في الوسط** (D-1032 — تفتحها النجمةُ كما يفتح التقييم)، لا مكوّنٌ ثانٍ.
- */
-export const RATERS_WORDS = {
-  ar: { title: "تقييمات المجتمع", all: "عرض جميع التقييمات", mine: "تقييمي", rate: "قيّم العمل", review: "مراجعة", hidden: (n: string) => `و${n} من حسابات خاصة`, empty: "لا تقييمات بعد" },
-  en: { title: "Community ratings", all: "See all ratings", mine: "My rating", rate: "Rate it", review: "Review", hidden: (n: string) => `+${n} from private accounts`, empty: "No ratings yet" },
-} as const;
-
-export function RatersSheet({
-  data,
-  votes,
-  myRating,
-  onRate,
-  onOpen,
-  onClose,
-}: {
-  data: TitleCommunityPayload | undefined;
-  /** عددُ النبض — منه يُعرف كم حساباً خاصّاً لم يُرسم */
-  votes: number;
-  /** `undefined` للزائر: لا زرَّ تقييم */
-  myRating: number | null | undefined;
-  onRate: () => void;
-  onOpen: (username: string) => void;
-  onClose: () => void;
-}) {
-  const { tokens, locale } = useApp();
-  const w = RATERS_WORDS[locale === "en" ? "en" : "ar"];
-  const rows = data?.raters;
-  const hidden = rows ? Math.max(0, votes - rows.length) : 0;
-  return (
-    <Sheet title={w.title} onClose={onClose} placement="center">
-      <View style={{ gap: 12 }}>
-        {myRating !== undefined ? (
-          <Button
-            label={myRating != null ? `${w.mine} · ★ ${num(myRating, locale)}` : w.rate}
-            variant={myRating != null ? "ghost" : "primary"}
-            onPress={onRate}
-          />
-        ) : null}
-        {!data ? (
-          <ActivityIndicator color={tokens.accent} style={{ paddingVertical: 24 }} />
-        ) : !rows?.length && !hidden ? (
-          <Text size={13} muted style={{ textAlign: "center", paddingVertical: 24 }}>{w.empty}</Text>
-        ) : (
-          <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
-            {(rows ?? []).map((r) => (
-              <Pressable
-                key={r.user_id}
-                disabled={!r.username}
-                onPress={() => { if (r.username) onOpen(r.username); }}
-                accessibilityRole={r.username ? "link" : undefined}
-                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: tokens.divider, opacity: pressed ? 0.6 : 1 })}
-              >
-                <View style={{ width: 32, height: 32, borderRadius: 16, overflow: "hidden", backgroundColor: tokens.surface2 }}>
-                  {r.avatar_url ? <Image source={avatarSource(r.avatar_url)} style={{ width: "100%", height: "100%" }} contentFit="cover" /> : null}
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text size={14} weight={r.mine ? "700" : "600"} numberOfLines={1}>{r.name}</Text>
-                  {r.has_review ? <Text size={11} muted numberOfLines={1}>{w.review}</Text> : null}
-                </View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="star-filled" size={13} color={tokens.accent} />
-                  <Text size={13} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
-                </View>
-              </Pressable>
-            ))}
-            {hidden ? <Text size={12} muted style={{ textAlign: "center", paddingTop: 10 }}>{w.hidden(num(hidden, locale))}</Text> : null}
-          </ScrollView>
-        )}
-      </View>
-    </Sheet>
-  );
-}
