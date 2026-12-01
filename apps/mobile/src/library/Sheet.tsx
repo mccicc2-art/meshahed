@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -44,6 +44,8 @@ export function Sheet({
   placement = "bottom",
   header,
   toast,
+  backdrop,
+  scroll = false,
 }: {
   title: string;
   onClose: () => void;
@@ -54,9 +56,16 @@ export function Sheet({
   /** 🆕 T621 — مضيفُ إشعارٍ داخل الورقة نفسها: الورقةُ نافذةٌ فوق الشاشة (`Modal`) فإشعارُ الشاشة يُرسم تحتها ولا يُرى. يُرسم في جذر
    *  النافذة لا داخل المحتوى، فيقع حيث يقع إشعارُ الشاشة (أسفلُها فوق منطقة الأمان) ولا يغطّي أزرارَ الورقة بإزاحة المحتوى */
   toast?: React.Ref<ToastHostRef>;
+  /** 🆕 T690 — طبقةٌ خلف رأس الورقة (لوحةُ التقييم: وهجٌ من ألوان الملصق). تُرسم أوّلَ اللوح تحت المقبض والرأس، مقصوصةً بزواياه —
+   *  الورقةُ واحدةٌ كما هي؛ هذا ما يُرسم تحت رأسها لا شكلٌ آخر */
+  backdrop?: React.ReactNode;
+  /** 🆕 T690 — الورقةُ السفليّةُ تمرِّر محتواها (لوحةُ التقييم ولوحةُ المفاتيح مفتوحة): ما لا يتّسع فوق اللوحة يُبلَغ بالتمرير —
+   *  زرُّ الحفظ لا يُقصّ تحتها على هاتفٍ صغير (مراجعتا آيفون وأندرويد). اختياريّ: أوراقُ الأدوات والقوائم كما هي */
+  scroll?: boolean;
 }) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
+  const winH = useWindowDimensions().height;
   /**
    * 🔴 D-1005 — **الورقةُ ترتفع فوق لوحة المفاتيح على أندرويد** (بلاغُ أحمد بتسجيل على 1.9.1:
    * «لوحة المفاتيح تغطّي فما أشوف وش أكتب»): `KeyboardAvoidingView` يعمل على iOS، أمّا على
@@ -141,7 +150,8 @@ export function Sheet({
             sheetH.value = e.nativeEvent.layout.height;
           }}
           style={[panel, {
-            maxHeight: center ? "100%" : "88%",
+            /* لوحةُ المفاتيح مفتوحة ⇒ ما فوقها كلُّه للورقة لا ٨٨٪ من الشاشة كلِّها (وإلّا قُصّ الأسفلُ تحت اللوحة) */
+            maxHeight: center ? "100%" : scroll && kb > 0 ? Math.max(240, winH - kb - insets.top - 8) : "88%",
             borderTopLeftRadius: center ? 20 : 22,
             borderTopRightRadius: center ? 20 : 22,
             borderBottomLeftRadius: center ? 20 : 0,
@@ -156,6 +166,11 @@ export function Sheet({
             paddingBottom: center ? 16 : (kb > 0 ? kb : insets.bottom) + 20,
           }]}
         >
+          {backdrop ? (
+            <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: 220, overflow: "hidden", borderTopLeftRadius: center ? 20 : 22, borderTopRightRadius: center ? 20 : 22 }}>
+              {backdrop}
+            </View>
+          ) : null}
           {center ? null : (
             <GestureDetector gesture={grab.handle}>
               <View style={{ height: 44, alignItems: "center", justifyContent: "center", marginBottom: -16 }}>
@@ -174,6 +189,10 @@ export function Sheet({
           {center ? (
             /* هاتفٌ قصيرٌ ولوحةُ مفاتيحٍ مفتوحة: ما لا يتّسع يُمرَّر داخل الصندوق — زرُّ الحفظ لا يُقصّ أبداً */
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 20 }}>
+              {children}
+            </ScrollView>
+          ) : scroll ? (
+            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" showsVerticalScrollIndicator={false} bounces={false} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 20 }}>
               {children}
             </ScrollView>
           ) : (

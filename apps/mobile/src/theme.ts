@@ -1,5 +1,5 @@
 import * as SecureStore from "expo-secure-store";
-import { DEFAULT_THEME, THEMES, themeById, themeScheme, type Theme } from "@/core/themes";
+import { DEFAULT_THEME, isThemeId, normalizeThemeId, themeById, themeScheme, type Theme } from "@/core/themes";
 
 /**
  * ====== الثيمُ — tokens من النواة، لا NativeWind ======
@@ -106,7 +106,8 @@ export const controlSize = { headerIcon: 30, headerBtn: 40, filterIcon: 14, filt
  * عند الإقلاع فلا تُرسم الألوانُ الافتراضيّةُ ثمّ تقفز؛ و«من أنا» يصحّحه إن تغيّر من الويب أو جهازٍ آخر.
  */
 const THEME_KEY = "loopz.theme";
-const known = (v: unknown): string | null => (typeof v === "string" && THEMES.some((t) => t.id === v) ? v : null);
+/* 🆕 T690 — والمصنوعُ («صمّم لونك») معرّفٌ معروف بحارسه */
+const known = (v: unknown): string | null => (isThemeId(v) ? normalizeThemeId(v) : null);
 let themeId: string | null = (() => {
   try {
     return known(SecureStore.getItem(THEME_KEY));

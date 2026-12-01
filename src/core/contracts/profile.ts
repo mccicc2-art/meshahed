@@ -210,6 +210,8 @@ export type ProfilePayload = {
     joined_at: string | null;
     /** حسابُ Loopz الرسميّ (D-…: `isLoopz`) */
     system: boolean;
+    /** 🆕 T690 — ثيمُ صاحب الملفّ (معرّفُ `core/themes`، والمصنوعُ `custom:…`) — يُرسم به ملفُّه لزائره. الغيابُ = ثيمُ القارئ */
+    theme?: string | null;
     /** حسابُ X الموثَّق وحدَه (D-839) */
     x: { handle: string; url: string } | null;
     /** 🆕 D-gold-perks — «داعم لوبز منذ …». 🆕 T510 — السطرُ حُذف من الملفّ، فالخادمُ يرسل `null` دائماً (الحقلُ باقٍ لنسخٍ أقدم) */
@@ -226,6 +228,8 @@ export type ProfilePayload = {
   display: { stats: boolean; stats_link: boolean; cards: number | null; stats_pick?: ("shows" | "movies" | "anime" | "stats")[] };
   /** التبويباتُ الظاهرةُ بترتيب صاحبها — فارغةٌ إن أطفأها كلَّها (D-667) */
   tabs: ProfileTabKey[];
+  /** 🆕 T690 — فلاترُ ملصقات الملفّ لكلّ نوع — الغيابُ أو `null` = بلا فلتر */
+  poster_fx?: import("@/core/posterFx").PosterFx | null;
   /** أقسامُ «نظرة عامّة» بترتيبه */
   sections: ProfileSectionKey[];
   /** 🆕 D-1488 — «خصّص ملفك» آخرَ «نظرة عامة»: لصاحب الملفّ ما لم يرتّب. اختياريّ: حمولةٌ محفوظةٌ لا تحمله */

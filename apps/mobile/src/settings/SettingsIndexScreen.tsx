@@ -11,7 +11,7 @@ import { Text } from "../ui";
 import { Icon } from "../icons";
 import { haptic } from "../haptics";
 import { SettingsScreen, Group, Row, Chevron, RowsSkeleton, StatusPill } from "./ui";
-import { THEMES, themeName } from "@/core/themes";
+import { themeById, themeName } from "@/core/themes";
 import { STORE_REVIEW_URL } from "@/core/storeLinks";
 import { useSettings, useOpenWeb } from "./api";
 import { FeedbackSheet } from "./FeedbackSheet";
@@ -55,7 +55,7 @@ export function SettingsIndexScreen() {
   const cardPath = card?.username ? `/u/${card.username}` : "/settings/profile";
   const go = (section: string) => router.push({ pathname: "/settings/[section]", params: { section } });
   /* «داكن · العربية» — الثيمُ الملبوسُ (مصدرُه الواحد `themeId` — D-1128) ولغةُ التطبيق */
-  const theme = THEMES.find((x) => x.id === (themeId ?? s?.appearance.theme)) ?? THEMES[0];
+  const theme = themeById(themeId ?? s?.appearance.theme);
   const appearance = `${themeName(theme, locale)} · ${locale === "ar" ? t.arabicLang : t.englishLang}`;
 
   /* 🆕 D-1499 — «أرسل مشكلة أو اقتراح»: ورقةٌ فوق الإعدادات، وتأكيدُها في مضيف الشاشة نفسِها */

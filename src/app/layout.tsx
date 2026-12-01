@@ -19,7 +19,7 @@ import { NativeLibraryGate } from "@/components/NativeLibraryGate";
 import { getT } from "@/lib/locale";
 import { OLD_ENGINE_CSS, OLD_ENGINE_SCRIPT, OldEngineNotice } from "@/components/OldEngineNotice";
 import { getDict, isRtl, LOCALE_COOKIE } from "@/core/i18n";
-import { themeById, themeCss } from "@/core/themes";
+import { themeById, themeCss, themeScheme } from "@/core/themes";
 import { FONT_UI_COOKIE, FONT_CONTENT_COOKIE, fontAttr, sanitizeFontSize } from "@/core/fontPrefs";
 import { HeaderShell } from "@/components/HeaderShell";
 import { DesktopSidebar } from "@/components/DesktopSidebar";
@@ -213,7 +213,7 @@ export default async function RootLayout({
             يُقرأ قبل أيِّ CSS، **فالفجواتُ التي يرسم فيها iOS قماشَه هو —
             لا صفحتَنا — تصير بلون الثيم لا بيضاء.** التفصيلُ في
             `themes.ts`. والقيمةُ من الثيم نفسِه فلا يختلف الوسمُ والأنماط. */}
-        <meta name="color-scheme" content={theme.id === "daylight" ? "light" : "dark"} />
+        <meta name="color-scheme" content={themeScheme(theme)} />
         {/* ألوان الثيم متغيّرات CSS مبنية من قائمة ثابتة في themes.ts — لا مدخلات مستخدم */}
         <style dangerouslySetInnerHTML={{ __html: themeCss(theme) }} />
         {/* 🆕 **ولونُ التمييز بعده فيغلبه** (D-825) — **ستّةُ متغيّراتٍ

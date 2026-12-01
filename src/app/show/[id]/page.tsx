@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
 import { titleMetadata } from "@/lib/titleMeta";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import {
   getMyLists,
   getListsContaining,
   getMyArtFor,
-  getTitlePulse,
   getMyFavorites,
   getProviderLinks,
   getUser,
@@ -134,7 +134,8 @@ export default async function ShowPage({ params }: { params: Promise<{ id: strin
     /* مفضّلاتي (D-130) — نداءٌ واحد مخبّأ للطلب، لا سؤالٌ لكل عمل */
     getMyFavorites(),
     /* 🆕 **نبضُ العمل** (D-408) — انظر تعليقَ صفحة الفيلم */
-    getTitlePulse(tvId, "tv"),
+    /* 🆕 T690 — ودرجاتُ شخصيّات لوبز داخله (`personaPulse`) — رقمُ الويب رقمُ التطبيق */
+    getTitlePulseWithPersonas(tvId, "tv"),
     /* 🆕 D-892: هل القارئُ زائر؟ `getUser` مخبّأٌ للطلب (تقرأه قراءاتُ
        الموجة نفسُها) فلا رحلةَ إضافيّة — والمتتبّعُ يحتاج الجوابَ ليصمت. */
     getUser(),

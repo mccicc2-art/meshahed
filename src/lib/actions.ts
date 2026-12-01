@@ -35,7 +35,8 @@ import { isPlus, themeNeedsPlus, hasPerks, PERKS_FREE } from "@/core/plan";
 import { BROWSE_GENRES } from "@/core/browse";
 import { cleanHandle } from "@/core/socials";
 import { cleanUsername, isReservedUsername, usernameIssue } from "@/core/username";
-import { DEFAULT_THEME, THEMES } from "@/core/themes";
+import { DEFAULT_THEME, isThemeId, normalizeThemeId } from "@/core/themes";
+import { sanitizePosterFx } from "@/core/posterFx";
 import { RAILS_COOKIE, serializeHiddenRails } from "@/core/railPrefs";
 import {
   keepPaidHomePrefs,
@@ -322,7 +323,7 @@ export async function updateProfile(input: {
   if (input.theme !== undefined) {
     /* 🆕 والمجهولُ يعود إلى الافتراضيّ الواحد (`DEFAULT_THEME` = الرسميّ منذ D-939)
        — **لا نصَّ ثابتاً هنا يفترق عن `themes.ts` عند أوّل تبديل** */
-    const wanted = THEMES.some((t) => t.id === input.theme) ? input.theme : DEFAULT_THEME.id;
+    const wanted = isThemeId(input.theme) ? normalizeThemeId(input.theme) : DEFAULT_THEME.id;
     /* **والمقفولُ يُترك على حاله لا يُردّ إلى `amber`**: **من فقد
        اشتراكَه لا يُسلَب ثيمَه بحفظةِ نبذة** — **والسلبُ الصامتُ أسوأُ
        من المنع المعلن** (D-217). */
@@ -352,10 +353,27 @@ export async function updateProfile(input: {
   }
   if (input.profilePrefs !== undefined) {
     const next = sanitizeProfilePrefs(input.profilePrefs);
-    payload.profile_prefs = markProfileCustom(
+    const marked = markProfileCustom(
       plus ? next : keepPaidProfilePrefs(sanitizeProfilePrefs(storedRow?.profile_prefs, false), next),
       plus,
     );
+    /* 🆕 T690 — **الثيمُ والفلاترُ لا يكتبهما هذا الطريق**: مسوّدةُ «التخصيص» (أو نسخةٌ أقدم من التطبيق) تحمل قيمتَيهما يومَ
+       فُتحت، فكانت تمحو الأحدث. يُنسخان من المحفوظ دائماً؛ كاتباهما الوحيدان مرآةُ الثيم أدناه و`savePosterFx` */
+    const { theme: _t, posterFx: _f, ...rest } = marked;
+    void _t;
+    void _f;
+    const stored = (storedRow?.profile_prefs && typeof storedRow.profile_prefs === "object" ? storedRow.profile_prefs : {}) as Record<string, unknown>;
+    payload.profile_prefs = {
+      ...rest,
+      ...(isThemeId(stored.theme) ? { theme: stored.theme } : {}),
+      ...(sanitizePosterFx(stored.posterFx) ? { posterFx: stored.posterFx } : {}),
+    };
+  }
+  /* 🆕 T690 — **ثيمُك يراه زائرُ ملفّك** (أحمد «٣أ»): نسخةٌ منه في `profile_prefs.theme` — العمودُ الذي يقرؤه الزائر
+     (`public_profiles` لا يحمل `theme`). دمجٌ فوق المحفوظ (أو فوق ما يُكتب الآن) فلا تُمحى أخواتُه */
+  if (typeof payload.theme === "string") {
+    const base = (payload.profile_prefs ?? storedRow?.profile_prefs) as Record<string, unknown> | null | undefined;
+    payload.profile_prefs = { ...(base && typeof base === "object" ? base : {}), theme: payload.theme };
   }
 
   /* 🆕 D-1108 — **الصورةُ المحفوظةُ تُقرأ قبل الكتابة لتُحذف بعدها** (طلبُ أحمد ٢٣ سبتمبر: «نفّذه»).
@@ -654,7 +672,7 @@ export async function adminSetProviderLink(input: {
 
 /** مزامنة كوكي الثيم لمن اختار ثيمه قبل اعتماد الكوكي — تُستدعى مرة من العميل */
 export async function syncThemeCookie(value: string) {
-  const theme = THEMES.some((t) => t.id === value) ? value : DEFAULT_THEME.id;
+  const theme = isThemeId(value) ? normalizeThemeId(value) : DEFAULT_THEME.id;
   const store = await cookies();
   store.set("theme", theme, {
     path: "/",
@@ -4012,6 +4030,24 @@ export async function saveProfileSectionOrder(section: string, keys: string[]) {
     .update({ profile_prefs: prefs })
     .eq("id", user.id);
   if (writeError) fail(writeError);
+}
+
+/**
+ * 🆕 T690 — **فلاترُ ملصقات ملفّي** (أحمد ٢ ديسمبر «نفذ»): قراءةٌ فدمجٌ فكتابة كأخواتها — العمودُ jsonb واحدٌ يحمل تفضيلاتٍ أخرى.
+ * والتنقيةُ بمرشِّح القراءة نفسِه (`sanitizePosterFx`)؛ «بلا فلتر» للأنواع الثلاثة يمحو المفتاحَ كلَّه.
+ */
+export async function savePosterFx(fx: unknown) {
+  const { supabase, user } = await requireUser("profile", 30, 60_000);
+  const { data, error } = await supabase.from("profiles").select("profile_prefs").eq("id", user.id).maybeSingle();
+  if (error) fail(error);
+  const raw = (data?.profile_prefs && typeof data.profile_prefs === "object" ? data.profile_prefs : {}) as Record<string, unknown>;
+  const clean = sanitizePosterFx(fx);
+  const { posterFx: _drop, ...rest } = raw;
+  void _drop;
+  const next = clean ? { ...rest, posterFx: clean } : rest;
+  const { error: writeError } = await supabase.from("profiles").update({ profile_prefs: next }).eq("id", user.id);
+  if (writeError) fail(writeError);
+  return clean ?? null;
 }
 
 /**

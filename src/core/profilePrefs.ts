@@ -1,6 +1,8 @@
 // تفضيلات البروفايل — ماذا يرى زائرُ صفحتك وبأي ترتيب (D-129)
 
 import { sanitizeCardCount, type CardCount } from "./cardCount.ts";
+import { isThemeId, normalizeThemeId } from "./themes.ts";
+import { sanitizePosterFx, type PosterFx } from "./posterFx.ts";
 import { sanitizeDensity, type Density } from "./density.ts";
 import type { Dict } from "./i18n";
 import type { IconName } from "./iconNames";
@@ -213,6 +215,14 @@ export interface ProfilePrefs {
    * `markProfileCustom`): «order» أقسامُ النظرة العامّة، و«tabs» التبويباتُ (ترتيباً أو إخفاءً).
    */
   custom: ProfileCustomField[];
+  /**
+   * 🆕 T690 — **ثيمُ صاحب الملفّ كما يراه زائرُه** (أحمد ٢ ديسمبر «٣أ حتى ثيم الحساب يراه من يزور حسابه»). نسخةٌ من
+   * `profiles.theme` يكتبها `updateProfile` معه — لأنّ `public_profiles` (ما يقرؤه الزائر) لا يحمل `theme`، وهذا العمودُ فيه.
+   * الغيابُ = ملفٌّ بثيم قارئه كما كان.
+   */
+  theme?: string;
+  /** 🆕 T690 — فلاترُ الملصقات لكلّ نوع (`core/posterFx`) — الغيابُ = بلا فلتر */
+  posterFx?: PosterFx;
 }
 
 export const PROFILE_CUSTOM_FIELDS = ["order", "tabs"] as const;
@@ -534,6 +544,9 @@ function sanitizeStoredProfilePrefs(raw: unknown): ProfilePrefs {
     custom: Array.isArray(o.custom)
       ? PROFILE_CUSTOM_FIELDS.filter((f) => (o.custom as unknown[]).includes(f))
       : [],
+    /* 🆕 T690 — يُحفظان كما هما إن صحّا، ويسقطان إن لم يصحّا (فلا يمحوهما كاتبٌ آخرُ يمرّ بالمنقّي) */
+    ...(isThemeId(o.theme) ? { theme: normalizeThemeId(o.theme) } : {}),
+    ...(sanitizePosterFx(o.posterFx) ? { posterFx: sanitizePosterFx(o.posterFx) } : {}),
   };
 }
 

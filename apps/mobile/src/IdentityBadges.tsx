@@ -1,3 +1,4 @@
+import { isLightTheme } from "@/core/themes";
 import React from "react";
 import { I18nManager, Platform, Pressable, View } from "react-native";
 import { Image } from "expo-image";
@@ -55,7 +56,7 @@ const GOLD_EDGE = "#C2860B";
 export const GOLD_FRAME = "#E9A80F";
 export function useGoldText(): string {
   const { themeId } = useApp();
-  return themeId === "daylight" ? "#8A5A00" : "#FFC21A";
+  return isLightTheme(themeId) ? "#8A5A00" : "#FFC21A";
 }
 /* 🆕 T337 — **شعارُ لوبز الأصليُّ نفسُه** لا رسمُ ∞ ثانٍ (أحمد ٦ نوفمبر: «طابقه تماماً مع شعار لوبز الأصلي» — كان الخطُّ رفيعاً
    والحلقتان متشابكتين): `loopz-mark-xl.png` مقصوصاً على حدوده (٢:١) ومصبوغاً بحبر الذهبيّ، بلا تعديلٍ في شكله — قاعدةُ D-145 */

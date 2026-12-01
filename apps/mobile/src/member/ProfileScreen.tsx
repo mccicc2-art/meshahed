@@ -17,10 +17,16 @@ import { ApiError, api, write } from "../api";
 import type { FriendsPayload } from "../contracts";
 import { StatusPill } from "../settings/ui";
 import { afterPaint, mark } from "../perfMarks";
-import { useApp } from "../state";
+import { ThemeScope, useApp } from "../state";
+import { POSTER_FX_SUPPORTED, PosterFxScope } from "../posterFx";
+import { PosterFxSheet } from "./PosterFxSheet";
+import { LoopzAccountScreen } from "./LoopzAccount";
+import { LOOPZ_USERNAME } from "@/core/loopz";
+import { listCardOf } from "./profileListCard";
 import { BackChevron, Button, Text, Toast, toastReducer } from "../ui";
 import { Icon, iconOr } from "../icons";
-import { radius } from "../theme";
+import { radius, statusBarStyleOf } from "../theme";
+import { StatusBar } from "expo-status-bar";
 import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
 import { haptic } from "../haptics";
@@ -139,7 +145,37 @@ type Grid = "shows" | "movies" | "anime";
    مع كلِّ تبديل، ويستمع إليه `ReviewsPane` وحدَه */
 const ReviewsLive = createContext(false);
 
+/**
+ * 🆕 T690 — **الملفُّ بثيم صاحبه وفلاتر ملصقاته** (أحمد ٢ ديسمبر «٣أ حتى ثيم الحساب يراه من يزور حسابه»): الغلافُ يقرأ
+ * الحمولةَ من الكاش نفسِه (مراقبٌ بلا جلب) ويلفّ الشاشةَ بسياقين — `ThemeScope` لملفّ غيري، و`PosterFxScope` لكلّ ملفّ.
+ * وحسابُ لوبز صفحتُه الخاصّة (`LoopzAccountScreen` — التصميم «د»).
+ */
 export function ProfileScreen({ username, from }: { username: string; from: NativeRoot | "web" }) {
+  const key = useMemo(() => profileKey(username), [username]);
+  const { data } = useQuery({ queryKey: key, queryFn: () => fetchProfile(username), staleTime: 60_000, enabled: false });
+  const animeIds = useMemo(() => (data ? [...data.overview.anime, ...data.favorites.anime].map((x) => x.tmdb_id) : []), [data]);
+  const ownTheme = data && !data.viewer.is_me && data.person.theme ? data.person.theme : null;
+  /* شريطُ الحالة بلون صاحب الملفّ والملفُّ في الواجهة وحده — شاشةٌ تُدفع فوقه لا ترثه (مراجعتا آيفون وأندرويد؛ وصفةُ `TitleScreen`) */
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  if (username.replace(/^@/, "").toLowerCase() === LOOPZ_USERNAME) return <LoopzAccountScreen username={username} from={from} />;
+  return (
+    <ThemeScope themeId={data && !data.viewer.is_me ? data.person.theme : null}>
+      {/* شريطُ الحالة بلون ثيم صاحب الملفّ (فاتحٌ على أرضٍ فاتحة) — ويعود لثيمك حين تغادر (مكدّسُ `StatusBar`) */}
+      {ownTheme && focused ? <StatusBar style={statusBarStyleOf(ownTheme)} /> : null}
+      <PosterFxScope fx={data?.poster_fx} animeIds={animeIds}>
+        <ProfileInner username={username} from={from} />
+      </PosterFxScope>
+    </ThemeScope>
+  );
+}
+
+function ProfileInner({ username, from }: { username: string; from: NativeRoot | "web" }) {
   const { t, tokens, locale, themeId } = useApp();
   const router = useRouter();
   const nav = useNavigationContainerRef();
@@ -218,6 +254,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
   const [leaving, setLeaving] = useState(false);
   /* 🆕 N2 — ورقةُ ⋯ ثمّ ورقتا البلاغ وتأكيد الحظر (الويبُ: قائمةٌ ثمّ ورقتان — `ProfileMenu`) */
   const [menu, setMenu] = useState<null | "menu" | "report" | "block" | "unfollow">(null);
+  /* 🆕 T690 — ورقةُ فلاتر البوسترات */
+  const [fxOpen, setFxOpen] = useState(false);
   /* 🆕 D-1626 — مكانُ ⋯ حين فُتحت القائمة */
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const dotsRef = useRef<ViewInstance>(null);
@@ -861,6 +899,8 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
         <View style={{ flex: 1 }} />
         {/* 🆕 T640 (أحمد ٢٩ نوفمبر بلقطة: «تعديل الملف تحذف والعلامة تحطه في الزاوية مكان المشاركة، والمشاركة تكون مكان الإعدادات وتحذف
             الإعدادات من هنا») — في ملفّي: القلمُ ثمّ المشاركةُ في الزاوية؛ الإعداداتُ في القائمة الجانبيّة وحدَها. ملفُّ غيري كما كان */}
+        {/* 🆕 T690 — فلاترُ البوسترات (أحمد بلقطةٍ محوَّطة: بين القلم وسهم الرجوع) — لصاحب الملفّ */}
+        {d?.viewer.is_me && POSTER_FX_SUPPORTED ? <RoundBtn icon="palette" label={t.posterFxTitle} onPress={() => setFxOpen(true)} onArt={!!d.person.cover_url} /> : null}
         {d?.viewer.is_me ? <RoundBtn icon="edit" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} onArt={!!d.person.cover_url} /> : null}
         {d?.person.username ? <RoundBtn icon="share" label={t.shareLinkLabel} onPress={share} onArt={!!d.person.cover_url} /> : null}
         {/* 🆕 N2 — ⋯ ملفّ غيرك (`ProfileMenu`): رسالة · بلاغ · حظر */}
@@ -1159,6 +1199,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
       {sorting && d && sortItems.length > 1 ? (
         <ReorderSheet items={sortItems} onClose={() => setSorting(null)} onDone={(keys) => ("fav" in sorting ? saveFav(sorting.fav, keys) : saveSec(sorting.sec, keys))} />
       ) : null}
+      {fxOpen && d ? <PosterFxSheet d={d} profileKeyOf={key} onClose={() => setFxOpen(false)} onFail={() => setToast(t.errSaveShort)} /> : null}
       {menu === "unfollow" && d ? (
         <Sheet title={t.unfollowConfirm(name)} onClose={() => setMenu(null)}>
           <Button
@@ -1220,7 +1261,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
 
 /* ——————————————————— أجزاءُ الرأس ——————————————————— */
 
-function RoundBtn({ icon, label, onPress, onLongPress, onArt, btnRef }: { icon: "back" | "share" | "edit" | "dots"; label: string; onPress: () => void; onLongPress?: () => void; onArt: boolean; btnRef?: React.RefObject<ViewInstance | null> }) {
+function RoundBtn({ icon, label, onPress, onLongPress, onArt, btnRef }: { icon: "back" | "share" | "edit" | "dots" | "palette"; label: string; onPress: () => void; onLongPress?: () => void; onArt: boolean; btnRef?: React.RefObject<ViewInstance | null> }) {
   const { tokens } = useApp();
   const fg = onArt ? "#fff" : tokens.fg;
   return (
@@ -1670,17 +1711,6 @@ function RatingPill({ value }: { value: number }) {
   );
 }
 
-const listCardOf = (l: ProfileList, t: ReturnType<typeof useApp>["t"]) => ({
-  id: l.id,
-  name: l.name,
-  owner: l.owner,
-  owner_avatar: l.owner_avatar,
-  countText: t.listCount(l.item_count),
-  posters: l.posters,
-  cover: null,
-  stats: { saves: l.saves, likes: l.likes ?? 0, reviews: l.reviews, rating: l.rating },
-  playlist: null,
-});
 
 /** 🆕 T687 — صفُّ «التقييمات» في تبويب المراجعات: القائمةُ الأفقيّةُ نفسُها (D-1325) بعشرين ملصقاً ونجومها */
 const RatedRail = React.memo(function RatedRail({ rows, posterW, cardOf, onOpen }: { rows: ProfileReview[]; posterW: number; cardOf: (r: ProfileReview) => CardItem; onOpen: (it: CardItem) => void }) {

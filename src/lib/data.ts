@@ -1235,15 +1235,26 @@ export async function getMyRatingsPage(
 }
 
 /** تقييمات مستخدم معيّن مرتّبة من الأعلى — عبر دالة definer محدودة
- *  الأعمدة والعدد، لأن جدول التقييمات لم يعد مفتوح القراءة */
+ *  الأعمدة، لأن جدول التقييمات لم يعد مفتوح القراءة.
+ *  🆕 T689 (أحمد ١ ديسمبر: «عدل الحد افتحه بدون حد») — **كلُّها بلا سقف** (الهجرة ٢٩٢ أسقطت `limit 200`): تُقرأ صفحاتٍ بألف لأنّ
+ *  PostgREST يقطع الطلبَ الواحد عند ألف صفّ بصمت، والترتيبُ في الدالّة تامٌّ فلا تتكرّر الصفوفُ بين صفحتين. خادمٌ قبل ٢٩٢ يعيد مئتين
+ *  فتقف القراءةُ عند أوّل صفحة كما كانت */
+const RATINGS_PAGE = 1000;
 export async function getRatingsOf(userId: string): Promise<RatingRow[]> {
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("user_ratings", {
-      target: userId,
-    });
-    if (error) return [];
-    return (data as RatingRow[]) ?? [];
+    const out: RatingRow[] = [];
+    /* عشرون صفحةً حدُّ أمانٍ لحلقةٍ لا تنتهي، لا سقفٌ على أحد (أكبرُ ملفٍّ اليوم ٨٧٩) */
+    for (let page = 0; page < 20; page++) {
+      const { data, error } = await supabase
+        .rpc("user_ratings", { target: userId })
+        .range(page * RATINGS_PAGE, page * RATINGS_PAGE + RATINGS_PAGE - 1);
+      if (error) return page ? out : [];
+      const rows = (data as RatingRow[]) ?? [];
+      out.push(...rows);
+      if (rows.length < RATINGS_PAGE) break;
+    }
+    return out;
   } catch {
     return [];
   }

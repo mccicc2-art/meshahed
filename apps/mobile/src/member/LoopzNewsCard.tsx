@@ -1,0 +1,126 @@
+import React, { memo } from "react";
+import { Pressable, View } from "react-native";
+import { Image } from "expo-image";
+import { useApp } from "../state";
+import { Text } from "../ui";
+import { Icon } from "../icons";
+import { radius } from "../theme";
+import { posterFor } from "../poster";
+import { backdropUrl } from "@/core/media";
+import { timeAgoShort } from "@/core/when";
+import { compactNum } from "@/core/i18n";
+import { isLightTheme } from "@/core/themes";
+import { Chip } from "../library/Chip";
+import { newsTone, type LoopzNewsRow, type NewsTone } from "@/core/contracts/loopzAccount";
+
+/**
+ * 🆕 T690 — **بطاقةُ خبر لوبز في صفحة الحساب** (التصميم «د»): رقاقةُ النوع بلونه، فالعنوانُ، فالمصدرُ والعمر، ثمّ الصورة —
+ * خلفيّةُ العمل بعرض البطاقة حين تكون (الخبرُ الذي يحتاج صورةً تكون معه، T683)، وإلّا ملصقُه في طرف النهاية. وسطرُ حالتك منه
+ * بالأصفر («تتابعه»)، و«في تقويمك» لموعدٍ قادمٍ لعملٍ في قائمتك، والذيلُ: قلبٌ وتعليقٌ ومشاركة.
+ */
+export function toneColor(tone: NewsTone, tokens: ReturnType<typeof useApp>["tokens"], light = false): string {
+  /* الثابتةُ تُعمَّق على الأرض الفاتحة كما عُمِّق الأصفرُ والأخضر (م٤): البرتقاليُّ والبنفسجيُّ والأزرقُ دون ٤٫٥ على #f5f5f3 */
+  switch (tone) {
+    case "success":
+      return tokens.success;
+    case "error":
+      return tokens.error;
+    case "warn":
+      return light ? "#C2410C" : "#F97316";
+    case "info":
+      return light ? "#1D4ED8" : tokens.info;
+    case "violet":
+      return light ? "#6D28D9" : "#A78BFA";
+    case "muted":
+      return tokens.muted;
+    default:
+      return tokens.accent;
+  }
+}
+
+/** رقاقةُ نوع الخبر — مستطيلٌ لطيفُ الزوايا (قرارُ «١أ»: كلُّ رقاقةٍ في التطبيق كذلك) بنقطةٍ وكلمة */
+export function NewsChip({ type, dark = false }: { type: string; dark?: boolean }) {
+  const { t, tokens, themeId } = useApp();
+  const c = toneColor(newsTone(type), tokens, isLightTheme(themeId));
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 6, borderWidth: 1, borderColor: c + "66", backgroundColor: dark ? "rgba(0,0,0,0.45)" : c + "1A", paddingHorizontal: 8, paddingVertical: 3 }}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c }} />
+      <Text size={12} weight="700" color={c}>{t.newsChip(type)}</Text>
+    </View>
+  );
+}
+
+export const LoopzNewsCard = memo(function LoopzNewsCard({
+  row,
+  onTitle,
+  onThread,
+  onLike,
+  onShare,
+  onCalendar,
+}: {
+  row: LoopzNewsRow;
+  onTitle: (row: LoopzNewsRow) => void;
+  onThread: (row: LoopzNewsRow) => void;
+  onLike: (row: LoopzNewsRow) => void;
+  onShare: (row: LoopzNewsRow) => void;
+  onCalendar: (row: LoopzNewsRow) => void;
+}) {
+  const { t, tokens, locale } = useApp();
+  const n = row.item;
+  const type = row.news_type ?? n.kind;
+  const bg = row.backdrop_path ? backdropUrl(row.backdrop_path, "w780") : null;
+  const soon = row.mine && typeof row.facts?.days_until === "number" && row.facts.days_until >= 0;
+  const meta = [row.source ? t.newsPerSource(row.source.name) : null, timeAgoShort(n.published_at, t)].filter(Boolean).join(" · ");
+  const headline = (
+    <Pressable onPress={() => onThread(row)} accessibilityRole="link">
+      <Text size={17} weight="800" style={{ lineHeight: 25, writingDirection: locale === "en" ? "ltr" : "rtl" }}>{row.line}</Text>
+      <Text size={12} muted style={{ marginTop: 4 }}>{meta}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+          <View style={{ flexDirection: "row" }}>
+            <NewsChip type={type} />
+          </View>
+          {headline}
+          {row.copy?.k && !bg ? <Text size={14} muted style={{ lineHeight: 21 }} numberOfLines={3}>{row.copy.k}</Text> : null}
+        </View>
+        {!bg ? (
+          <Pressable onPress={() => onTitle(row)} accessibilityRole="link" accessibilityLabel={n.title}>
+            <View style={{ width: 64, aspectRatio: 2 / 3, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+              {n.poster_path ? <Image source={{ uri: posterFor(n.poster_path, 64) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+            </View>
+          </Pressable>
+        ) : null}
+      </View>
+      {bg ? (
+        <Pressable onPress={() => onTitle(row)} accessibilityRole="link" accessibilityLabel={n.title} style={{ marginTop: 12, borderRadius: radius.card, overflow: "hidden", aspectRatio: 16 / 9, backgroundColor: tokens.surface2 }}>
+          <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
+        </Pressable>
+      ) : null}
+      {row.mine_line ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 10 }}>
+          <Icon name="bookmark-filled" size={13} color={tokens.accent} />
+          <Text size={13} weight="700" color={tokens.accent}>{row.mine_line}</Text>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10, gap: 18 }}>
+        {soon ? <Chip label={t.loopzInCal} active={false} onPress={() => onCalendar(row)} leading={<Icon name="calendar" size={14} color={tokens.fg} />} /> : null}
+        <View style={{ flex: 1 }} />
+        <Pressable onPress={() => onLike(row)} hitSlop={10} accessibilityRole="button" accessibilityState={{ selected: row.liked_by_me }} accessibilityLabel={t.likesLabel} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name={row.liked_by_me ? "heart-filled" : "heart"} size={17} color={row.liked_by_me ? tokens.accent : tokens.muted} />
+          {row.likes > 0 ? <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{compactNum(row.likes, locale)}</Text> : null}
+        </Pressable>
+        <Pressable onPress={() => onThread(row)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.actionComment} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="comment" size={17} color={tokens.muted} />
+          {row.replies > 0 ? <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{compactNum(row.replies, locale)}</Text> : null}
+        </Pressable>
+        <Pressable onPress={() => onShare(row)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel}>
+          <Icon name="share" size={17} color={tokens.muted} />
+        </Pressable>
+      </View>
+    </View>
+  );
+});

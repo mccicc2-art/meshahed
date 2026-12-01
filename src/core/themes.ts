@@ -57,6 +57,8 @@ export interface Theme {
   };
   glowA: string;
   glowB: string;
+  /** 🆕 T690 — «صمّم لونك»: الثيمُ المصنوع على أرضٍ فاتحة يعلن نفسَه هنا (الثابتةُ تُعرف بمعرّفها كما كانت) */
+  scheme?: "light" | "dark";
   /** ألوان تدرّج الشعار — ثابتة عبر الثيمات لأنها الهوية لا الواجهة */
   brand?: [string, string, string];
   /** 🆕 درجةُ الهويّة حين تُقرأ نصّاً (D-846) — الغيابُ يعني `brand` نفسَه */
@@ -462,11 +464,178 @@ export function progressLadder(accent: string): [string, string, string] {
 
 /** فاتحٌ أم داكن — يقرؤه `color-scheme` في الويب وشريطُ حالة الهاتف في التطبيق، فلا تُكتب القاعدةُ مرّتين */
 export function themeScheme(t: Theme): "light" | "dark" {
-  return t.id === "daylight" ? "light" : "dark";
+  return t.scheme ?? (t.id === "daylight" ? "light" : "dark");
+}
+
+/* ====== 🆕 T690 — «صمّم لونك» (أحمد ٢ ديسمبر «٢أ»: «بعض الخيارات محدوده و بعضها مسموح اي لون») ======
+   ⚖️ **ثيمٌ كاملٌ واحدٌ لا لونٌ يركب فوق ثيم**: D-848 أسقط «اللونَ الإضافيَّ» لأنّه صنع مصدرين للّون الواحد («أيُّهما يفوز؟»).
+   هنا لا مصدرَ ثانياً — الأرضُ من ثلاثةٍ محدودة (الرسميّ · الفحميّ · النهاريّ، لأنّ أرضاً حرّةً تكسر قراءةَ النصوص) واللونُ حرّ،
+   والاثنان معرّفٌ واحدٌ في `profiles.theme` نفسِه: `custom:<base>:<rrggbb>` — بلا عمودٍ ولا هجرة.
+   🔒 **وحارسُ اللون في الخادم والتطبيق معاً** (`guardAccent`): تباينٌ ≥ ٤٫٥ على الأرض لأنّ لونَ التمييز يُقرأ نصّاً، ولا أخضرَ
+   قريبٌ من «تمّ» (حجّةُ D-1388 في «الغابة») ولا أحمرَ قريبٌ من الخطأ (حجّتُه في «القرمزي»). */
+export const CUSTOM_BASES = ["loopz", "charcoal", "daylight"] as const;
+export type CustomBase = (typeof CUSTOM_BASES)[number];
+const CUSTOM_RE = /^custom:(loopz|charcoal|daylight):([0-9a-f]{6})$/;
+
+/** ثيمٌ مصنوع؟ يُرجع أرضَه ولونَه كما حُفظا (اللونُ بعد الحارس) */
+export function parseCustomTheme(id: string | null | undefined): { base: CustomBase; accent: string } | null {
+  const m = typeof id === "string" ? CUSTOM_RE.exec(id.trim().toLowerCase()) : null;
+  return m ? { base: m[1] as CustomBase, accent: `#${m[2]}` } : null;
+}
+
+/** المعرّفُ المحفوظ — اللونُ يمرّ بالحارس قبل أن يُكتب، فالمحفوظُ هو ما يُرسم */
+export function customThemeId(base: CustomBase, hex: string): string {
+  return `custom:${base}:${guardAccent(hex, base).slice(1)}`;
+}
+
+/** معرّفٌ يُقبل: أحدُ الثابتة أو مصنوعٌ صحيح — كاتبٌ واحدٌ للخادم والتطبيق */
+export function isThemeId(id: unknown): id is string {
+  return typeof id === "string" && (THEMES.some((t) => t.id === id) || parseCustomTheme(id) !== null);
+}
+
+/** الصيغةُ المحفوظة: الثابتُ كما هو، والمصنوعُ بحروفٍ صغيرة ولونٍ مرّ بالحارس */
+export function normalizeThemeId(id: string): string {
+  const c = parseCustomTheme(id);
+  return c ? customThemeId(c.base, c.accent) : id;
+}
+
+/** فاتحٌ؟ — للأماكن التي كانت تسأل `=== "daylight"` نصّاً (الثيمُ المصنوعُ على النهاريّ فاتحٌ مثله) */
+export function isLightTheme(id: string | null | undefined): boolean {
+  return themeScheme(themeById(id)) === "light";
+}
+
+function rgbOf(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function hexOf(r: number, g: number, b: number): string {
+  const c = (x: number) => Math.round(Math.min(255, Math.max(0, x))).toString(16).padStart(2, "0");
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+function lum([r, g, b]: [number, number, number]): number {
+  const f = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+/** نسبةُ التباين (WCAG) بين لونين */
+export function contrastOf(a: string, b: string): number {
+  const x = rgbOf(a);
+  const y = rgbOf(b);
+  if (!x || !y) return 1;
+  const [hi, lo] = [lum(x), lum(y)].sort((p, q) => q - p);
+  return (hi + 0.05) / (lo + 0.05);
+}
+function toHsl([r, g, b]: [number, number, number]): [number, number, number] {
+  const R = r / 255, G = g / 255, B = b / 255;
+  const max = Math.max(R, G, B), min = Math.min(R, G, B);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === R ? (G - B) / d + (G < B ? 6 : 0) : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+  return [h * 60, s, l];
+}
+export function hslHex(h: number, s: number, l: number): string {
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return hexOf(f(0) * 255, f(8) * 255, f(4) * 255);
+}
+
+/** صبغاتٌ ممنوعة: أخضرُ «تمّ» (١٤٢) وأحمرُ الخطأ (٠) — يُزاح اللونُ إلى أقرب طرفٍ آمن ويبقى من عائلته */
+const BANNED_HUES: [number, number][] = [
+  [105, 158],
+  [348, 372],
+];
+/** هامشٌ خارجَ النطاق الممنوع: الدرجةُ المُزاحة تبقى خارجه بعد تقريبها إلى hex، فالحارسُ مرّتين = مرّةً واحدة */
+const HUE_MARGIN = 2;
+
+function banned(h: number, s: number): boolean {
+  if (s <= 0.25) return false;
+  return BANNED_HUES.some(([a, b]) => {
+    const hh = h < a && b > 360 ? h + 360 : h;
+    return hh > a && hh < b;
+  });
+}
+
+/**
+ * 🔒 **حارسُ اللون**: يُرجع أقربَ لونٍ إلى ما اختاره يُقرأ على أرضه. اللونُ الحرُّ حرٌّ في صبغته؛ يتغيّر منه ما يلزم فقط —
+ * الصبغةُ إن وقعت في نطاقٍ ممنوع (وهو مشبَّع)، ثمّ الإضاءةُ حتّى يبلغ التباينُ ٤٫٥ على أرضه.
+ */
+export function guardAccent(hex: string, base: CustomBase): string {
+  /* التقريبُ إلى hex يحرّك الدرجةَ قليلاً حين يقلّ الإشباع — فيُعاد الحارسُ حتّى يثبت (مرّتان تكفيان، والسقفُ أربع):
+     ما يُحفظ هو ما يعطيه الحارسُ لنفسه، فالتطبيقُ والخادمُ والجهازُ يتّفقون */
+  let cur = guardOnce(hex, base);
+  for (let i = 0; i < 4; i++) {
+    const next = guardOnce(cur, base);
+    if (next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
+
+function guardOnce(hex: string, base: CustomBase): string {
+  const rgb = rgbOf(hex) ?? rgbOf(DEFAULT_THEME.vars.accent)!;
+  const bg = themeById(base).vars.background;
+  const [h0, s, l0] = toHsl(rgb);
+  /* لونٌ يمرّ بالشرطين يعود كما هو حرفاً — فالحارسُ ثابتٌ إن أُعيد (التطبيقُ ثمّ الخادمُ ثمّ الجهاز) */
+  if (!banned(h0, s) && contrastOf(hexOf(...rgb), bg) >= 4.5) return hexOf(...rgb);
+  let h = h0;
+  let l = l0;
+  if (s > 0.25) {
+    for (const [a, b] of BANNED_HUES) {
+      const hh = h < a && b > 360 ? h + 360 : h;
+      if (hh > a && hh < b) h = (hh - a < b - hh ? a - HUE_MARGIN : b + HUE_MARGIN + 360) % 360;
+    }
+  }
+  const light = base === "daylight";
+  let out = hslHex(h, s, l);
+  for (let i = 0; i < 40 && contrastOf(out, bg) < 4.5; i++) {
+    l = light ? Math.max(0, l - 0.02) : Math.min(1, l + 0.02);
+    out = hslHex(h, s, l);
+  }
+  return out;
+}
+
+const customCache = new Map<string, Theme>();
+function customTheme(base: CustomBase, accentRaw: string, id: string): Theme {
+  const hit = customCache.get(id);
+  if (hit) return hit;
+  const b = THEMES.find((t) => t.id === base) ?? DEFAULT_THEME;
+  const accent = guardAccent(accentRaw, base);
+  const [h, s, l] = toHsl(rgbOf(accent)!);
+  /* الثاني درجةٌ أعمق من اللون نفسِه (قاعدةُ `progressLadder`: درجاتُ لونٍ واحد لا لونان) */
+  const accent2 = hslHex(h, s, base === "daylight" ? Math.max(0.12, l - 0.08) : Math.max(0.3, l - 0.12));
+  const ink = (c: string) => (contrastOf(c, "#050505") >= contrastOf(c, "#ffffff") ? "#050505" : "#ffffff");
+  const [r, g, bl] = rgbOf(accent)!;
+  const [r2, g2, b2] = rgbOf(accent2)!;
+  const t: Theme = {
+    ...b,
+    id,
+    ar: "لونك",
+    en: "Your colour",
+    vars: { ...b.vars, accent, "accent-2": accent2, "on-accent": ink(accent), "on-accent-2": ink(accent2) },
+    glowA: `rgba(${r}, ${g}, ${bl}, 0.10)`,
+    glowB: `rgba(${r2}, ${g2}, ${b2}, 0.05)`,
+    /* الهويّةُ (الشعارُ وعنوانُ العلامة) أصفرُها كما هو؛ شريطُ التقدّم يتبع لونَك (D-887) */
+    brand: undefined,
+    scheme: base === "daylight" ? "light" : "dark",
+  };
+  /* السحبُ على شريط الدرجات يصنع معرّفاتٍ كثيرة — الذاكرةُ تُفرَغ قبل أن تكبر */
+  if (customCache.size > 64) customCache.clear();
+  customCache.set(id, t);
+  return t;
 }
 
 export function themeById(id: string | null | undefined): Theme {
-  return THEMES.find((t) => t.id === id) ?? DEFAULT_THEME;
+  const fixed = THEMES.find((t) => t.id === id);
+  if (fixed) return fixed;
+  const c = parseCustomTheme(id);
+  return c ? customTheme(c.base, c.accent, `custom:${c.base}:${c.accent.slice(1)}`) : DEFAULT_THEME;
 }
 
 export function themeName(t: Theme, locale: "ar" | "en") {
@@ -512,6 +681,17 @@ function themeDecls(t: Theme) {
    (الثيمُ الرسميُّ لا يعلنها فلا يكتبها `themeDecls`) — وإلّا ورثت أخضرَ النهار وهالتَه البيضاء على أرضٍ سوداء */
 const INK_RESETS =
   "--success:#22c55e;--error:#ef4444;--logo-invert:0;--art-shadow-color:rgba(0, 0, 0, 0.7);--art-veil:40%;";
+
+/**
+ * 🆕 T690 — **ثيمٌ لجزءٍ من الصفحة** (ملفُّ غيرك بثيم صاحبه، أحمد «٣أ»): اللوحةُ كاملةً على محدِّدٍ واحد، وأرضيّتُه ونصُّه منها —
+ * المتغيّراتُ تُورَّث فكلُّ ما فيه يلبسها، وشريطُ التطبيق خارجَه يبقى بثيم القارئ (حجّةُ D-825 نفسُها). القيمُ من `themeById`
+ * وحده (الثابتةُ أو المصنوعةُ بعد الحارس) — لا نصَّ مستخدمٍ في الـCSS.
+ */
+export function themeScopeCss(t: Theme, selector: string) {
+  /* الداكنُ داخل صفحةٍ نهاريّة يردّ ما يعلنه «النهاري» وحده (العلامةُ المقلوبة · ظلُّ الفنّ الأبيض · الأخضرُ المعتَّم) — وصفةُ جزيرة D-1258 */
+  const reset = themeScheme(t) === "dark" ? INK_RESETS : "";
+  return `${selector}{color-scheme:${themeScheme(t)};${reset}${themeDecls(t)}background:var(--background);color:var(--foreground)}`;
+}
 
 export function themeCss(t: Theme) {
   /* 🔴 🆕 **`color-scheme` — قماشُ المتصفّح نفسُه** (D-532، برقُ الإقلاع

@@ -34,7 +34,7 @@ import { SendTitleSheet } from "../messages/SendSheets";
 import { ArtSheet } from "./ArtSheet";
 import { Clipboard } from "react-native";
 import { useExtras, AgeMark, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
-import { useCommunity, CommunityTab, ReviewSheet, RatersSheet, RATERS_WORDS, communityKey } from "./TitleCommunity";
+import { useCommunity, CommunityTab, ReviewSheet, communityKey } from "./TitleCommunity";
 import { takeTitleTab } from "./tabAsk";
 import type { TitleTrailerPayload } from "@/core/contracts/title";
 import type {
@@ -177,9 +177,6 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   /** 🆕 D-1141 — ردُّ زائر: حالتي مجهولة — الأفعالُ والعدّاداتُ هيكلٌ معطَّل حتى الترقية */
   const guest = isGuest(d);
   const up = useGuestUpgrade(guest, q.refetch);
-  /* 🆕 D-1628 — **النجمةُ بابان** (أحمد ٢ نوفمبر: «بالأول يظهر له قيم و زر عرض جميع التقييمات و إذا كان قيمها يظهر له القائمة و زر
-     تقيمي»): من لم يقيّم يفتح التقييمَ وتحته «عرض جميع التقييمات»؛ من قيّم — والزائرُ — يفتح «من قيّم» وفيه زرُّ تقييمي */
-  const [ratersOpen, setRatersOpen] = useState(false);
   /* 🆕 T474 — **فيلمٌ لم يُعرض** (`core/release.ts` — القاعدةُ نفسُها في الخادم والويب): لا «شاهدته» ولا تقييم، وكلُّ بابٍ
      للتقييم يقول متى يُفتح بدل ورقةٍ يردّها الخادم. ومن أشّره قبل الحارس يبقى له التراجع */
   const unreleased = d?.kind === "movie" && !movieOut(d.release_date, d.status);
@@ -190,10 +187,12 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       setReviewOpen("edit");
     }
   };
+  /* 🆕 T690 — **النجمةُ تفتح لوحةَ التقييم للجميع** (أحمد ١ ديسمبر «١أ»): من قيّم يعدّل منها، ومن لم يقيّم يقيّم — عُدولٌ عن D-1628
+     (قائمةُ «من قيّم» لمن قيّم): تبويبُ المراجعات صار يعرض المقيِّمين كلَّهم، وسطرُ المجتمع في اللوحة بابُه. والحسابُ الذي لم
+     يُستردّ رمزُه بعد (`guest`) لا يفتح لوحةً لا يُحفظ منها شيء */
   const openPulse = () => {
-    if (!d) return;
-    if (guest || d.me.rating != null) setRatersOpen(true);
-    else editReview();
+    if (!d || guest) return;
+    editReview();
   };
   /* 🆕 D-1118 — `title.open`: من فتح الشاشة إلى أوّل بيانات (`cached=1` إن رُسمت من الكاش/الملفّ) */
   const openMark = useRef<{ t0: number; cached: number } | null>({ t0: performance.now(), cached: q.data ? 1 : 0 });
@@ -998,28 +997,15 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       {reviewOpen && d && !(askWhen && whenReady) && !whenHold ? (
         <ReviewSheet
           initial={{ rating: d.me.rating, review: community.data?.my_review?.review ?? null, has_spoiler: community.data?.my_review?.has_spoiler ?? false }}
-          head={{ name: d.name, posterPath: d.poster_path }}
+          head={{ name: d.name, posterPath: d.poster_path, sub: [d.anime ? t.animeBadge : d.kind === "tv" ? t.typeSeries : t.typeMovie, year].filter(Boolean).join(" · ") }}
           prompt={reviewOpen === "prompt"}
           busy={rate.isPending}
           onClose={() => setReviewOpen(false)}
           /* الإغلاقُ بيد الحفظ الذي طلبه الانبثاق — لا بأيِّ حفظٍ ينتهي وهو مفتوح (مراجعةُ آيفون ٣) */
           onSave={(v) => rate.mutate(v, { onSuccess: () => setReviewOpen(false) })}
           onRemove={() => rate.mutate({ rating: null }, { onSuccess: () => setReviewOpen(false) })}
-          allRatings={
-            (x?.pulse.votes ?? 0) > 0
-              ? { label: RATERS_WORDS[locale === "en" ? "en" : "ar"].all, onPress: () => { setReviewOpen(false); setRatersOpen(true); } }
-              : undefined
-          }
-        />
-      ) : null}
-      {ratersOpen && d ? (
-        <RatersSheet
-          data={community.data}
-          votes={x?.pulse.votes ?? 0}
-          myRating={guest ? undefined : d.me.rating}
-          onRate={() => { setRatersOpen(false); editReview(); }}
-          onOpen={(u) => { setRatersOpen(false); openProfile(router, u, from); }}
-          onClose={() => setRatersOpen(false)}
+          /* 🆕 T690 — سطرُ مجتمع لوبز بابُ تبويب المراجعات (مكانَ «عرض جميع التقييمات» — أحمد: «موجود في المراجعات») */
+          community={x && x.pulse.votes > 0 ? { avg: x.pulse.avg, votes: x.pulse.votes, onOpen: () => { setReviewOpen(false); setTab("community"); /* التبويبُ يتبدّل تحت الطيّة فتبدو اللمسةُ ميتة — ننزل إليه (مراجعتا آيفون وأندرويد) */ scrollRef.current?.scrollTo({ y: Math.max(0, bodyY.current - 8), animated: true }); } } : undefined}
         />
       ) : null}
       {listOpen && d ? (
@@ -1126,10 +1112,12 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
   const eps = d?.kind === "tv" ? d.aired_total : 0;
   return (
     <View style={{ flexDirection: "row", marginTop: 24, marginHorizontal: PAGE_PAD + 1 }}>
-      <StatCell caption={null} tip={null}
-        /* النجمةُ بابُ التقييم الدائم (D-1034): مفرَّغةٌ خافتةٌ حين لا مقيِّم، وممتلئةٌ لمن قيّم — ولمستُها تفتح الورقة كما كانت («٢أ») */
-        onPress={d ? openPulse : undefined}
-        label={!d ? undefined : x && x.pulse.votes > 0 ? `${t.rateTitle} · ${x.pulse.avg.toFixed(1)}` : t.rateTitle}>
+      <StatCell caption={t.statCommunity} tip={tip} k="community" srOn={srOn}
+        /* 🆕 T690 — **النجمةُ لمستان** (أحمد ١ ديسمبر: «إذا ضغطت على النجمة تطلع عبارة تقييم مجتمع لوبز تحته مثل الباقي و إذا ضغطت مرّة
+           ثانية يفتح»): الأولى وصفُها كأخواتها، والثانيةُ ما دام الوصفُ ظاهراً تفتح لوحةَ التقييم. ومع قارئ الشاشة لا وصفَ يُرى —
+           فتفتح من أوّل لمسة كما كانت (D-1034) */
+        onPress={!d ? undefined : srOn ? openPulse : () => (tip === "community" ? (setTip(null), openPulse()) : setTip("community"))}
+        label={!d ? undefined : x && x.pulse.votes > 0 ? `${t.statCommunity} ${x.pulse.avg.toFixed(1)} · ${t.rateTitle}` : t.rateTitle}>
         {d ? (
           <>
             <Icon name={(x && x.pulse.votes > 0) || d.me.rating != null ? "star-filled" : "star"} size={18} color={(x && x.pulse.votes > 0) || d.me.rating != null ? tokens.accent : tokens.muted} />
@@ -1193,7 +1181,7 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
   );
 }
 
-type StatKey = "viewers" | "episodes" | "runtime" | "imdb" | "tmdb";
+type StatKey = "community" | "viewers" | "episodes" | "runtime" | "imdb" | "tmdb";
 
 /**
  * 🆕 T684 — **خانةٌ من صفّ الأرقام**: الرقمُ في سطرٍ بارتفاع ٣٢، وتحته سطرُ وصفٍ **محجوزٌ دائماً** (١٤) يظهر فيه

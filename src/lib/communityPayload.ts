@@ -174,45 +174,7 @@ export function feedRows(
           : null,
       };
     }
-    const { more, ...n } = r.item;
-    const vk = newsViewKey(n.key);
-    const ed = core.newsCopy.get(n.key);
-    /* الإنجليزيُّ بلا نصٍّ إنجليزيّ يرجع إلى `newsLine` الإنجليزيّ لا إلى العربيّ (مراجعتا الخادم والتطبيق) */
-    const text = ed ? (o.locale === "en" ? (ed.copy.en ?? null) : ed.copy.ar) : null;
-    const f = ed?.copy.facts;
-    return {
-      kind: "news",
-      /* مفتاحُ البطاقة يومُها لا أحدثُ أخبارها — خبرٌ ثانٍ في اليوم نفسِه لا يعيد تركيبَ الصفّ */
-      key: `n-day-${new Date((Date.parse(n.published_at) || 0) + 3 * 3_600_000).toISOString().slice(0, 10)}`,
-      view_key: vk,
-      item: n,
-      line: rtlLead(text?.h ?? newsLine(n, o.t, o.locale) ?? "", o.locale),
-      ...(text ? { copy: { h: text.h, k: text.k } } : {}),
-      news_type: newsType(n.kind, n.data),
-      /* الأيّامُ الباقية تُحسب الآن لا يومَ كُتب الخبر (مراجعةُ الخادم ١) */
-      ...(f ? { facts: { season: f.season, date: f.date, days_until: daysUntil(f.date), weekday_ar: f.weekday_ar, date_ar: f.date_ar, date_en: f.date_en } } : {}),
-      ...(ed?.backdrop_path ? { backdrop_path: ed.backdrop_path } : {}),
-      ...(ed?.copy.big && ed.copy.slides?.length === 3 && o.locale !== "en" ? { slides: ed.copy.slides } : {}),
-      ...(more.length
-        ? {
-            more: more.map((m) => ({
-              key: m.key,
-              tmdb_id: m.tmdb_id,
-              media_type: m.media_type,
-              title: m.title,
-              poster_path: m.poster_path,
-              line: rtlLead((o.locale === "en" ? core.newsCopy.get(m.key)?.copy.en?.h : core.newsCopy.get(m.key)?.copy.ar.h) ?? newsLine(m, o.t, o.locale) ?? "", o.locale),
-            })),
-          }
-        : {}),
-      source: newsSource(n),
-      /* T686 — إعجابُ الخبر بمفتاحه (الهجرة ٢٩١) */
-      likes: core.postLikes.counts[n.key] ?? 0,
-      liked_by_me: core.postLikes.mine.has(n.key),
-      replies: core.newsReplies.get(n.key) ?? 0,
-      views: core.viewCounts.get(vk) ?? 0,
-      lib: libOf(core, n.tmdb_id, n.media_type),
-    };
+    return newsRowOf(core, r.item, o);
   });
 }
 
@@ -236,3 +198,53 @@ export function listOut(c: PublicListCard, locale: Locale): CommunityListCard {
 }
 
 export const followsLoopz = (core: CommunityData) => core.followingIds.has(LOOPZ_ID);
+
+/**
+ * 🆕 T690 — **صفُّ خبر لوبز** وحده — يبنيه خطُّ المجتمع (`feedRows`) وحسابُ لوبز (`lib/loopzAccount`) بالمشكِّل نفسِه، فالبطاقتان
+ * تقرآن الحقولَ نفسَها (النصّ · النوع · الحقائق · الخلفيّة · الإعجاب بمفتاح الخبر).
+ */
+export function newsRowOf(
+  core: Pick<FeedCore, "newsCopy" | "postLikes" | "newsReplies" | "viewCounts" | "libState" | "followed">,
+  item: LoopzNewsItem & { more: LoopzNewsItem[] },
+  o: { t: Dict; locale: Locale },
+): Extract<CommunityFeedRow, { kind: "news" }> {
+  const { more, ...n } = item;
+  const vk = newsViewKey(n.key);
+  const ed = core.newsCopy.get(n.key);
+  /* الإنجليزيُّ بلا نصٍّ إنجليزيّ يرجع إلى `newsLine` الإنجليزيّ لا إلى العربيّ (مراجعتا الخادم والتطبيق) */
+  const text = ed ? (o.locale === "en" ? (ed.copy.en ?? null) : ed.copy.ar) : null;
+  const f = ed?.copy.facts;
+  return {
+    kind: "news",
+    /* مفتاحُ البطاقة يومُها لا أحدثُ أخبارها — خبرٌ ثانٍ في اليوم نفسِه لا يعيد تركيبَ الصفّ */
+    key: `n-day-${new Date((Date.parse(n.published_at) || 0) + 3 * 3_600_000).toISOString().slice(0, 10)}`,
+    view_key: vk,
+    item: n,
+    line: rtlLead(text?.h ?? newsLine(n, o.t, o.locale) ?? "", o.locale),
+    ...(text ? { copy: { h: text.h, k: text.k } } : {}),
+    news_type: newsType(n.kind, n.data),
+    /* الأيّامُ الباقية تُحسب الآن لا يومَ كُتب الخبر (مراجعةُ الخادم ١) */
+    ...(f ? { facts: { season: f.season, date: f.date, days_until: daysUntil(f.date), weekday_ar: f.weekday_ar, date_ar: f.date_ar, date_en: f.date_en } } : {}),
+    ...(ed?.backdrop_path ? { backdrop_path: ed.backdrop_path } : {}),
+    ...(ed?.copy.big && ed.copy.slides?.length === 3 && o.locale !== "en" ? { slides: ed.copy.slides } : {}),
+    ...(more.length
+      ? {
+          more: more.map((m) => ({
+            key: m.key,
+            tmdb_id: m.tmdb_id,
+            media_type: m.media_type,
+            title: m.title,
+            poster_path: m.poster_path,
+            line: rtlLead((o.locale === "en" ? core.newsCopy.get(m.key)?.copy.en?.h : core.newsCopy.get(m.key)?.copy.ar.h) ?? newsLine(m, o.t, o.locale) ?? "", o.locale),
+          })),
+        }
+      : {}),
+    source: newsSource(n),
+    /* T686 — إعجابُ الخبر بمفتاحه (الهجرة ٢٩١) */
+    likes: core.postLikes.counts[n.key] ?? 0,
+    liked_by_me: core.postLikes.mine.has(n.key),
+    replies: core.newsReplies.get(n.key) ?? 0,
+    views: core.viewCounts.get(vk) ?? 0,
+    lib: libOf(core, n.tmdb_id, n.media_type),
+  };
+}

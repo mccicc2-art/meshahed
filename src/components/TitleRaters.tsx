@@ -105,7 +105,8 @@ export function TitleRaters({
   }, [variant, votes, kind, tmdbId]);
 
   const rows = data?.raters ?? [];
-  const hidden = data ? Math.max(0, votes - rows.length) : 0;
+  /* 🆕 T690 — درجاتُ شخصيّات لوبز في العدد وليست حساباتٍ خاصة — تُطرح قبل «و N من حسابات خاصة» */
+  const hidden = data ? Math.max(0, votes - rows.length - (data.persona_votes ?? 0)) : 0;
   const mine = data?.my_review ?? null;
 
   return (
