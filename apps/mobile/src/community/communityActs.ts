@@ -88,14 +88,14 @@ function setLike(row: CommunityPostRow, liked: boolean): CommunityPostRow {
  */
 export type LikeRef =
   | { t: "review"; user: string; tmdb: number; media: "tv" | "movie" }
-  /* 🆕 D-1623 — إعجابُ الخبر يُحفظ للعمل لا للبطاقة (`post_reactions`: المستخدم · tmdb · النوع) — فكلُّ بطاقة خبرٍ للعمل نفسِه قلبٌ واحد */
-  | { t: "news"; tmdb: number; media: "tv" | "movie" }
+  /* D-1623 — كان إعجابُ الخبر للعمل لا للبطاقة. 🆕 T686 (أحمد «١ب»، الهجرة ٢٩١) — **للخبر نفسِه بمفتاحه**: لكلّ بطاقةٍ قلبُها */
+  | { t: "news"; key: string; tmdb: number; media: "tv" | "movie" }
   | { t: "post"; id: string };
 
 export function likeRefOf(row: CommunityFeedRow): LikeRef | null {
   if (row.kind === "ratings") return null;
   if (row.kind === "talk") return { t: "post", id: row.item.id };
-  if (row.kind === "news") return { t: "news", tmdb: row.item.tmdb_id, media: row.item.media_type };
+  if (row.kind === "news") return { t: "news", key: row.item.key, tmdb: row.item.tmdb_id, media: row.item.media_type };
   if (row.item.listId) return null;
   return { t: "review", user: row.item.person.id, tmdb: row.item.tmdb_id, media: row.item.media_type };
 }
@@ -104,7 +104,7 @@ function sameLike(row: CommunityFeedRow, ref: LikeRef): boolean {
   const r = likeRefOf(row);
   if (!r || r.t !== ref.t) return false;
   if (r.t === "post" && ref.t === "post") return r.id === ref.id;
-  if (r.t === "news" && ref.t === "news") return r.tmdb === ref.tmdb && r.media === ref.media;
+  if (r.t === "news" && ref.t === "news") return r.key === ref.key;
   return r.t === "review" && ref.t === "review" && r.user === ref.user && r.tmdb === ref.tmdb && r.media === ref.media;
 }
 
@@ -133,7 +133,7 @@ export function mirrorThreadLike(ref: LikeRef, liked: boolean): void {
     if (!p) return p;
     const work = ref.t !== "post" && p.work.tmdb_id === ref.tmdb && p.work.media_type === ref.media;
     const h = p.head;
-    const headHit = (h.kind === "review" && work && ref.t === "review" && h.author.id === ref.user) || (h.kind === "post" && work && ref.t === "news");
+    const headHit = (h.kind === "review" && work && ref.t === "review" && h.author.id === ref.user) || (h.kind === "post" && ref.t === "news" && h.key === ref.key);
     const head = headHit && (h.kind === "review" || h.kind === "post") && h.liked_by_me !== liked ? flip(h) : h;
     let hit = head !== h;
     const rows = p.rows.map((r) => {
@@ -147,7 +147,7 @@ export function mirrorThreadLike(ref: LikeRef, liked: boolean): void {
 }
 
 function likeBody(row: Exclude<CommunityPostRow, { kind: "talk" }>, on: boolean): LikeBody {
-  if (row.kind === "news") return { target: "post", tmdb_id: row.item.tmdb_id, media_type: row.item.media_type, on };
+  if (row.kind === "news") return { target: "news", post_key: row.item.key, on };
   if (row.item.listId) return { target: "list_review", user_id: row.item.person.id, list_id: row.item.listId, on };
   return { target: "review", user_id: row.item.person.id, tmdb_id: row.item.tmdb_id, media_type: row.item.media_type, on };
 }

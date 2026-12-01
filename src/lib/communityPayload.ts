@@ -81,7 +81,10 @@ export function feedRows(
     ratings,
     talk,
     /* 🆕 T683 — أخبارُ اليوم بطاقةٌ (`groupNewsByDay`) */
-    news: groupNewsByDay(core.newsForMe.filter((n) => newsLine(n, o.t, o.locale) !== null)),
+    news: groupNewsByDay(
+      core.newsForMe.filter((n) => newsLine(n, o.t, o.locale) !== null),
+      (n) => (core.postLikes.counts[n.key] ?? 0) + (core.newsReplies.get(n.key) ?? 0),
+    ),
     meId: o.meId,
     followingIds: core.followingIds,
     showStrangers: o.showStrangers,
@@ -203,8 +206,9 @@ export function feedRows(
           }
         : {}),
       source: newsSource(n),
-      likes: core.postLikes.counts[mk] ?? 0,
-      liked_by_me: core.postLikes.mine.has(mk),
+      /* T686 — إعجابُ الخبر بمفتاحه (الهجرة ٢٩١) */
+      likes: core.postLikes.counts[n.key] ?? 0,
+      liked_by_me: core.postLikes.mine.has(n.key),
       replies: core.newsReplies.get(n.key) ?? 0,
       views: core.viewCounts.get(vk) ?? 0,
       lib: libOf(core, n.tmdb_id, n.media_type),

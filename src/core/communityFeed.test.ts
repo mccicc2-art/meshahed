@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { orderCommunityFeed, boardRows, groupBareRatings, groupNewsByDay, spaceNews } from "./communityFeed.ts";
+import { orderCommunityFeed, boardRows, groupBareRatings, groupNewsByDay, spaceNews, isTrendingNews } from "./communityFeed.ts";
 import { commentViewKey } from "./postKeys.ts";
 import {
   asCommunityTab,
@@ -233,4 +233,25 @@ test("T683: news of one Riyadh day become one card, newest first", () => {
     { key: "d", published_at: "2026-11-29T10:00:00Z" },
   ]);
   assert.deepEqual(g.map((x) => [x.key, x.more.map((m) => m.key)]), [["b", ["a", "c"]], ["d", []]]);
+});
+
+test("T686 — الخبرُ الرائج: ثلاثةُ إعجاباتٍ أو تعليقٌ واحد", () => {
+  assert.equal(isTrendingNews(0, 0), false);
+  assert.equal(isTrendingNews(2, 0), false);
+  assert.equal(isTrendingNews(3, 0), true);
+  assert.equal(isTrendingNews(0, 1), true);
+  assert.equal(isTrendingNews(1, 1), true);
+});
+
+test("T686 — رأسُ أخبار اليوم أكثرُها تفاعلاً", () => {
+  const g = groupNewsByDay(
+    [
+      { key: "a", published_at: "2026-12-01T10:00:00Z" },
+      { key: "b", published_at: "2026-12-01T12:00:00Z" },
+    ],
+    (n) => (n.key === "a" ? 3 : 0),
+  );
+  assert.equal(g.length, 1);
+  assert.equal(g[0].key, "a");
+  assert.deepEqual(g[0].more.map((m) => m.key), ["b"]);
 });

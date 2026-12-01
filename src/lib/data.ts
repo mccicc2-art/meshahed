@@ -1026,6 +1026,29 @@ export interface ReactionInfo {
  * ويكشف معرّف كل من تفاعل مع أي عمل. الآن: التجميع في Postgres للعناصر
  * الظاهرة فقط، وصفوف المستخدم وحده تُقرأ لمعرفة ما تفاعل معه.
  */
+/**
+ * 🆕 T686 — **إعجاباتُ خبر لوبز بمفتاح الخبر نفسِه** (الهجرة ٢٩١، أحمد «١ب»): العددُ لكلّ خبرٍ للجميع والزائرُ معهم
+ * (`news_like_counts` مفتوحة)، وإعجابي من صفوفي. تُرجع الشكلَ نفسَه الذي يقرؤه الخطُّ من `getReactions` — بالمفتاح لا بالعمل.
+ * قاعدةٌ قبل ٢٩١: الدالّةُ غائبة فالأعدادُ صفرٌ والخطُّ يعمل.
+ */
+export async function getNewsLikes(keys: string[] = []): Promise<ReactionInfo> {
+  const empty: ReactionInfo = { counts: {}, mine: new Set() };
+  const unique = [...new Set(keys)].slice(0, 200);
+  if (!unique.length) return empty;
+  try {
+    const supabase = await createClient();
+    const user = await getUser();
+    const counts: Record<string, number> = {};
+    const { data, error } = await supabase.rpc("news_like_counts", { p_keys: unique });
+    if (!error && data) for (const r of data as { key: string; n: number }[]) counts[r.key] = Number(r.n);
+    if (!user) return { counts, mine: new Set() };
+    const { data: own } = await supabase.from("news_likes").select("news_key").eq("user_id", user.id).in("news_key", unique);
+    return { counts, mine: new Set((own ?? []).map((r: { news_key: string }) => r.news_key)) };
+  } catch {
+    return empty;
+  }
+}
+
 export async function getReactions(ids: number[] = []): Promise<ReactionInfo> {
   const empty: ReactionInfo = { counts: {}, mine: new Set() };
   try {

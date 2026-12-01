@@ -331,8 +331,8 @@ export function ActivityFeed({
             state={libState?.of(row.item.tmdb_id, row.item.media_type)}
             viewKey={newsViewKey(row.item.key)}
             views={views}
-            likes={postLikes?.counts[key] ?? 0}
-            likedByMe={postLikes?.mine.has(key) ?? false}
+            likes={postLikes?.counts[row.item.key] ?? 0}
+            likedByMe={postLikes?.mine.has(row.item.key) ?? false}
             replies={newsReplies?.get(row.item.key) ?? 0}
             followLoopz={followingIds?.has(LOOPZ_ID) ?? false}
             locale={locale}
@@ -1079,6 +1079,7 @@ function NewsRow({
                  — **فرُسمت بأيقونة الإعجاب**، عائلةً واحدة برمزٍ واحد. */
               <LikeButton
                 target="post"
+                postKey={n.key}
                 tmdbId={n.tmdb_id}
                 mediaType={n.media_type}
                 likes={likes}

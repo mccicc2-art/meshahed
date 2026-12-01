@@ -52,3 +52,10 @@ test("المتابعة والتثبيت والمشاهدات", () => {
   const many = parsePostViewsBody({ keys: Array.from({ length: 90 }, (_, i) => `c:${i}`) });
   assert.equal(many?.keys.length, VIEWS_BATCH_MAX);
 });
+
+test("T686 — قلبُ الخبر بمفتاحه", () => {
+  assert.deepEqual(parseLikeBody({ target: "news", post_key: "n-1", on: true }), { target: "news", post_key: "n-1", on: true });
+  assert.equal(parseLikeBody({ target: "news", post_key: "", on: true }), null);
+  assert.equal(parseLikeBody({ target: "news", post_key: "x".repeat(201), on: true }), null);
+  assert.equal(parseLikeBody({ target: "news", on: true }), null);
+});

@@ -6,6 +6,7 @@ import {
   toggleActivityLike,
   toggleReviewLike,
   toggleReaction,
+  toggleNewsLike,
   toggleListReviewLike,
   togglePostLike,
 } from "@/lib/actions";
@@ -35,6 +36,7 @@ export function LikeButton({
   mediaType = "movie",
   listId,
   postId,
+  postKey,
   likes,
   likedByMe,
   isMine,
@@ -58,6 +60,8 @@ export function LikeButton({
   listId?: string;
   /** 🆕 R255 — **منشورُ نقاشٍ في خطّ النشاط** (`talk`): قلبُه في `title_post_likes` بمعرّفه — كقلب الخيط في الغرفة */
   postId?: string;
+  /** 🆕 T686 — مفتاحُ خبر لوبز: قلبُه للخبر نفسِه (الهجرة ٢٩١) لا للعمل */
+  postKey?: string;
   likes: number;
   likedByMe: boolean;
   isMine: boolean;
@@ -123,7 +127,9 @@ export function LikeButton({
     setCount((c) => c + (was ? -1 : 1));
     start(async () => {
       try {
-        if (target === "post") {
+        if (target === "post" && postKey) {
+          await toggleNewsLike({ key: postKey, on: !was });
+        } else if (target === "post") {
           await toggleReaction({ tmdbId, mediaType, on: !was });
         } else if (target === "talk") {
           await togglePostLike(postId ?? "", was);

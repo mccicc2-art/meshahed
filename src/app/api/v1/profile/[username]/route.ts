@@ -146,6 +146,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
       const pl = locale === "ar" ? "ar" : "en";
       const tabs = locked ? [] : persona ? (["reviews"] as ProfileTabKey[]) : (orderedProfileTabs(prefs).filter((k) => !hidden(k)) as ProfileTabKey[]);
       const reviews = locked ? [] : c.reviewsNewest.map(review);
+      const split = splitReviews(reviews);
       /* 🆕 T663 — الحمولةُ الخفيفة: اللوحُ الأوّل يُرسل بصفوفه دائماً (من جعل «النشاط» أوّلَ تبويباته يراه فوراً) */
       const withheld = profileWithheld(part, locked, tabs[0]);
       const light = (k: "activity" | "reviews") => withheld.includes(k);
@@ -228,7 +229,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
               spoiler: a.spoiler ?? false,
             })),
         reviews: light("reviews") ? [] : reviews,
-        partial: part === "first" && !locked ? { withheld: [...withheld], activity: c.activityItems.length, reviews_written: splitReviews(reviews).written.length } : null,
+        /* 🆕 T687 — `reviews_rated`: كلُّ التقييمات مكتوبةً وبلا كتابة — عدّادُ تبويب «المراجعات» صار كلَّها («٣ب») */
+        partial: part === "first" && !locked ? { withheld: [...withheld], activity: c.activityItems.length, reviews_written: split.written.length, reviews_rated: split.written.length + split.ratings.length } : null,
         lists: locked ? { public: [], saved: [] } : { public: c.listsOrdered.map(listOut), saved: c.savedLists.map(listOut) },
         owner: c.isMe
           ? {

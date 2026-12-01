@@ -15,6 +15,8 @@ export type LikeBody =
   | { target: "review"; user_id: string; tmdb_id: number; media_type: "tv" | "movie"; on: boolean }
   /** خبرُ لوبز — `post_reactions` (D-224) */
   | { target: "post"; tmdb_id: number; media_type: "tv" | "movie"; on: boolean }
+  /** 🆕 T686 — قلبُ خبر لوبز بمفتاحه (الهجرة ٢٩١). `post` يبقى للتطبيق الأقدم: يكتب للعمل كما كان حتى يتحدّث */
+  | { target: "news"; post_key: string; on: boolean }
   /** رأيٌ في قائمة — `list_review_likes` (D-370) */
   | { target: "list_review"; user_id: string; list_id: string; on: boolean };
 
@@ -51,6 +53,7 @@ export function parseLikeBody(b: unknown): LikeBody | null {
     return { target: "post", tmdb_id: o.tmdb_id, media_type: o.media_type, on: o.on };
   if (o.target === "list_review" && str(o.user_id) && str(o.list_id))
     return { target: "list_review", user_id: o.user_id, list_id: o.list_id, on: o.on };
+  if (o.target === "news" && str(o.post_key) && o.post_key.length <= 200) return { target: "news", post_key: o.post_key, on: o.on };
   return null;
 }
 

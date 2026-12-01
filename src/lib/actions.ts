@@ -1222,6 +1222,23 @@ export async function setLocale(value: string) {
 }
 
 // تفاعل 🔥 على منشور في صفحة الأخبار
+/** 🆕 T686 — **قلبُ خبر لوبز للخبر نفسِه** (الهجرة ٢٩١): الصفُّ صفُّ صاحبه (السياسة)، ومفتاحُ الخبر يُتحقَّق منه في القاعدة
+    (مفتاحٌ أجنبيّ) — فخبرٌ غيرُ موجودٍ يُرفض ولا يُكتب */
+export async function toggleNewsLike(input: { key: string; on: boolean }) {
+  const key = String(input.key ?? "").slice(0, 200);
+  if (!key) throw new Error("مدخل غير صالح / Invalid input");
+  const { supabase, user } = await requireUser();
+  if (input.on) {
+    const { error } = await supabase.from("news_likes").upsert({ user_id: user.id, news_key: key }, { onConflict: "user_id,news_key", ignoreDuplicates: true }); // لا سياسةَ تحديث: الموجودُ يُترك (مراجعةُ أندرويد)
+    /* خبرٌ حُذف أو مفتاحٌ مختلَق: مدخلٌ غيرُ صالحٍ لا عطل (D-1403) */
+    if (error?.code === "23503") throw new Error("مدخل غير صالح / Invalid input");
+    if (error) fail(error);
+  } else {
+    const { error } = await supabase.from("news_likes").delete().match({ user_id: user.id, news_key: key });
+    if (error) fail(error);
+  }
+}
+
 export async function toggleReaction(input: {
   tmdbId: number;
   mediaType: MediaType;
@@ -6182,7 +6199,7 @@ export async function markNextEpisode(
 export async function exportMyData(): Promise<string> {
   const { supabase, user } = await requireUser("export", 3, 60_000);
 
-  const [profile, follows, eps, movies, ratings, myLists, progress, reactions, likes, uFollows] =
+  const [profile, follows, eps, movies, ratings, myLists, progress, reactions, likes, uFollows, newsLikes] =
     await Promise.all([
       supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
       supabase.from("follows").select("*").eq("user_id", user.id),
@@ -6194,6 +6211,8 @@ export async function exportMyData(): Promise<string> {
       supabase.from("post_reactions").select("*").eq("user_id", user.id),
       supabase.from("review_likes").select("*").eq("liker_id", user.id),
       supabase.from("user_follows").select("*").or(`follower_id.eq.${user.id},following_id.eq.${user.id}`),
+      /* 🆕 T686 — قلوبُ الأخبار صارت في جدولها (الهجرة ٢٩١) */
+      supabase.from("news_likes").select("*").eq("user_id", user.id),
     ]);
 
   /* 🆕 T507 — سجلُّ الاستيراد (هجرة ٢٥٧) بياناتُه أيضاً؛ وقبل الهجرة خطأٌ يصير قائمةً فارغة لا يُسقط التصدير */
@@ -6218,6 +6237,7 @@ export async function exportMyData(): Promise<string> {
       list_items: items.data ?? [],
       movie_progress: progress.data ?? [],
       reactions: reactions.data ?? [],
+      news_likes: newsLikes.data ?? [],
       review_likes_given: likes.data ?? [],
       user_follows: uFollows.data ?? [],
       import_runs: importRuns.data ?? [],

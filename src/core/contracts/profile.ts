@@ -250,7 +250,7 @@ export type ProfilePayload = {
    * (الأعلى تقييماً والأعمال والقوائم): صفٌّ أفقيٌّ يطول بعد رسمه يقفز في العربيّة على الآيفون، والترتيبُ و«الكلّ» يقرآنها.
    * والأعدادُ هنا كاملةٌ: عدّادُ التبويب يقرؤها لا طولَ المصفوفة. غيابُ الحقل = حمولةٌ كاملة (كلُّ ما قبل T663).
    */
-  partial?: { withheld: ("activity" | "reviews")[]; activity: number; reviews_written: number } | null;
+  partial?: { withheld: ("activity" | "reviews")[]; activity: number; reviews_written: number; /** 🆕 T687 — مكتوبةً وبلا كتابة؛ خادمٌ أقدم بلاه */ reviews_rated?: number } | null;
   lists: { public: ProfileList[]; saved: ProfileList[] };
   /** أدواتُ صاحب الملفّ (N3) — `null` لغيره.
    *  🆕 N3 — `saved_lists` رايةُ قسم «القوائم المحفوظة» (D-594، `profile_prefs.savedLists`) · `plus` لأنّ الرايةَ من البلس (D-791) */

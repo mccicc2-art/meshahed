@@ -12,7 +12,7 @@ import {
   getNewsPost,
   getNewsThread,
   getPostViewCounts,
-  getReactions,
+  getNewsLikes,
   getTitleReviews,
   getTitleReplies,
   getWatchedForShow,
@@ -194,11 +194,12 @@ export async function postPayload(key: string): Promise<ThreadPayload | null> {
   const loc = locale === "en" ? "en" : "ar";
   const line = newsLine(post, t, loc);
   if (!line) return null;
-  const likeKey = `${post.media_type}-${post.tmdb_id}`;
+  /* T686 — قلبُ الخبر بمفتاحه (الهجرة ٢٩١) */
+  const likeKey = key;
   const [replies, views, reactions, work, me] = await Promise.all([
     getNewsThread(key).then((rows) => withReplyLikes("news", rows)),
     getPostViewCounts([newsViewKey(key)]),
-    getReactions([post.tmdb_id]),
+    getNewsLikes([key]),
     workOf(post.tmdb_id, post.media_type, locale, post.title),
     meP,
   ]);

@@ -12,7 +12,7 @@ import {
   getNewsPost,
   getNewsThread,
   getPostViewCounts,
-  getReactions,
+  getNewsLikes,
 } from "@/lib/data";
 import { getMovie, getTv, posterUrl, backdropUrl } from "@/lib/tmdb";
 import { newsLine, newsSource } from "@/core/newsLine";
@@ -87,14 +87,15 @@ export default async function PostPage({
     getNewsThread(key),
     user ? getMyProfileLite() : Promise.resolve(null),
     getPostViewCounts([newsViewKey(key)]),
-    getReactions([post.tmdb_id]),
+    getNewsLikes([key]),
     (post.media_type === "tv" ? getTv(post.tmdb_id) : getMovie(post.tmdb_id)).catch(() => null),
   ]);
 
   const src = newsSource(post);
   const w = webWords(locale);
   const titleHref = `/${post.media_type === "tv" ? "show" : "movie"}/${post.tmdb_id}`;
-  const likeKey = `${post.media_type}-${post.tmdb_id}`;
+  /* T686 — قلبُ الخبر بمفتاحه (الهجرة ٢٩١) */
+  const likeKey = key;
 
   const poster = posterUrl(
     post.poster_path ?? (details as { poster_path?: string | null } | null)?.poster_path ?? null,
@@ -209,6 +210,7 @@ export default async function PostPage({
       <ThreadActionBar>
         <LikeButton
           target="post"
+          postKey={key}
           tmdbId={post.tmdb_id}
           mediaType={post.media_type}
           likes={likes.counts[likeKey] ?? 0}

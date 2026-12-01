@@ -1,4 +1,5 @@
 import "server-only";
+import { isTrendingNews } from "@/core/communityFeed";
 import { sortTalkRooms, type TalkSort } from "@/core/talkSort";
 import { after } from "next/server";
 import type { Locale } from "@/core/i18n";
@@ -10,6 +11,7 @@ import {
   refreshTalkBulletins,
   getLoopzNews,
   getNewsCopy,
+  getNewsLikes,
   getCommunityFeed,
   getFollowedPersonaFeed,
   getTalkRooms,
@@ -20,7 +22,6 @@ import {
   getAmAdmin,
   pickTalkedAboutRoom,
   getFollows,
-  getReactions,
   getFollowingIds,
   getNewsReplyCounts,
   getReviewReplyCounts,
@@ -189,8 +190,9 @@ export async function buildCommunity(o: {
   const feedTranslations = await feedTranslationsP;
   const genNews = await genNewsP;
   /* 🆕 T339 — ما يحتاج الأخبار: الإعجاباتُ وعددُ ردودها وعددُ المشاهدات — معاً، والأخبارُ وصلت */
+  /* 🆕 T686 — إعجاباتُ الأخبار بمفتاح الخبر (الهجرة ٢٩١) لا بالعمل: لكلّ خبرٍ قلبُه، والزائرُ يرى الأعدادَ */
   const postLikesP = genNews.length
-    ? getReactions(genNews.map((n) => n.tmdb_id))
+    ? getNewsLikes(genNews.map((n) => n.key))
     : Promise.resolve({ counts: {} as Record<string, number>, mine: new Set<string>() });
   const newsRepliesP = genNews.length ? getNewsReplyCounts(genNews.map((n) => n.key)) : Promise.resolve(new Map<string, number>());
   const viewCountsP = getPostViewCounts([...reviewKeys, ...genNews.map((n) => newsViewKey(n.key))]);
@@ -222,8 +224,16 @@ export async function buildCommunity(o: {
 
   /* 🆕 T683 — **أخبارُ لوبز في المجتمع لمن يتابع لوبز، وعن أعمال مكتبته وحدَها** (أحمد ١ ديسمبر: «تابِع» تُظهر أخبارَنا في صفحتك
      «٢ أ»، ثمّ في المجتمع «٣ ب و ج»: أخبارُ أعمال قائمته فقط، متباعدةً بين منشورات الأعضاء ومجموعةً لليوم الواحد — `spaceNews`).
-     كان D-360 يُريها مكتبتي وما ناقشه أصدقائي، ومن لا إشارةَ له يرى الكلّ. الباقي في حساب لوبز */
-  const newsForMe = user && followingIds.has(LOOPZ_ID) ? genNews.filter((n) => followed.has(`${n.media_type}-${n.tmdb_id}`)) : [];
+     كان D-360 يُريها مكتبتي وما ناقشه أصدقائي، ومن لا إشارةَ له يرى الكلّ. الباقي في حساب لوبز.
+     🆕 T686 — **والخبرُ الرائجُ للجميع** (أحمد «١أ ٢أ»): ثلاثةُ إعجاباتٍ أو تعليقٌ يُظهره لغير المتابع وللزائر، ولو لم يكن العملُ
+     في مكتبته — بالعددين اللذين تعرضهما بطاقتُه (`isTrendingNews`) */
+  const newsRepliesEarly = await newsRepliesP.catch(() => new Map<string, number>());
+  const followsLoopz = !!user && followingIds.has(LOOPZ_ID);
+  const newsForMe = genNews.filter(
+    (n) =>
+      (followsLoopz && followed.has(`${n.media_type}-${n.tmdb_id}`)) ||
+      isTrendingNews(postLikes.counts[n.key] ?? 0, newsRepliesEarly.get(n.key) ?? 0),
+  );
   /* نصُّ المحرّر لما سيُعرض وحدَه — لا لثلاثين خبراً لكلّ زائر (مراجعةُ الخادم ١٠) */
   const newsCopy = newsForMe.length ? await getNewsCopy(newsForMe.map((n) => n.key)) : new Map<string, never>();
 

@@ -39,8 +39,7 @@ import { completeProfile, fetchProfile, headMemo, profileKey, rememberHead } fro
 import { ActivityList } from "./ActivityList";
 import { afterInteractions } from "../afterInteractions";
 import { GradesChart, gradeRowsQuery, gradesKey, patchGradeRows, useGradeBins, useGradeRows } from "./GradesChart";
-import { Segmented } from "../library/ToolsSheet";
-import { HIST_MIN, PROFILE_RATINGS_CAP, gradeCountsOf, gradeHistogram, gradeIsLocal, ratingsFloor, reviewsView, splitReviews, type ReviewsView } from "@/core/profileReviews";
+import { HIST_MIN, PROFILE_RATINGS_CAP, gradeCountsOf, gradeHistogram, gradeIsLocal, ratingsFloor, splitReviews } from "@/core/profileReviews";
 import { displayNameOf } from "@/core/people";
 import { COVER_RATIO } from "@/core/coverRatio";
 import { compactNum, num } from "@/core/i18n";
@@ -126,6 +125,8 @@ const UNDER_FADE = 72;
 const PAGE_PAD = 16;
 /* T637 — دفعةُ شبكة «التقييمات» */
 const GRID_PAGE = 60;
+/* 🆕 T687 («٤ب») — ملصقاتُ صفّ «التقييمات» في تبويب المراجعات قبل «الكل» */
+const RATED_RAIL = 20;
 const GAP = 10;
 
 
@@ -776,6 +777,18 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
    * والغلافُ `ProfilePane` مذكَّرٌ (`memo`) بخصائصَ ثابتةِ الهويّة (دوالُّ لكلِّ مفتاحٍ تُحفظ مرّةً) — فالضغطةُ تحرّك الخطَّ واللوحَ
    * ولا تمسّ ما في داخلهما. الشكلُ والحركةُ والأرقامُ كما هي.
    */
+  /* 🆕 T687 («٣ب») — **عدّادُ «المراجعات» كلُّ التقييمات** مكتوبةً وبلا كتابة — التبويبُ صار يعرضها كلَّها، فعدُّ المكتوبة وحدَها
+     كان يقول «٥» فوق ثمانيةٍ وثلاثين ملصقاً. اللوحُ المؤجَّل يأخذ العددَ من الحمولة الخفيفة (`reviews_rated` — خادمٌ أقدم ⇒ المكتوبة)،
+     وصفوفُ الملفّ مسقوفةٌ بمئتين فما بلا نصٍّ يُعدّ من الخادم حينها (نداءُ الرسم نفسُه — يتشاركان الكاش) */
+  const revCapped = !!d && !d.partial?.withheld.includes("reviews") && d.reviews.length >= PROFILE_RATINGS_CAP;
+  /* لا يُطلب الرسمُ من أجل العدّاد وحده (قاعدةُ `useGradeBins`): يقرأ الكاشَ متى طلبه اللوحُ حين يُرى */
+  const revBins = useGradeBins(username, false);
+  const reviewsCount = useMemo(() => {
+    if (!d) return 0;
+    if (d.partial?.withheld.includes("reviews")) return d.partial.reviews_rated ?? d.partial.reviews_written;
+    const s = splitReviews(d.reviews);
+    return s.written.length + (revCapped && revBins.data ? gradeHistogram(revBins.data.bins).total : s.ratings.length);
+  }, [d, revCapped, revBins.data]);
   const bodies = useMemo(() => {
     if (!d) return null;
     const o = d.viewer.is_me ? d.owner : null;
@@ -1096,7 +1109,7 @@ export function ProfileScreen({ username, from }: { username: string; from: Nati
               <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 8 }} style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider, marginTop: 14 }}>
                 {shown.map((k, i) => {
                   const on = k === (aim ?? active);
-                  const count = k === "activity" ? (d.partial?.activity ?? d.activity.length) : k === "reviews" ? (d.partial?.reviews_written ?? splitReviews(d.reviews).written.length) : k === "lists" ? d.lists.public.length + d.lists.saved.length : null;
+                  const count = k === "activity" ? (d.partial?.activity ?? d.activity.length) : k === "reviews" ? reviewsCount : k === "lists" ? d.lists.public.length + d.lists.saved.length : null;
                   return (
                     <Pressable
                       key={k}
@@ -1376,7 +1389,7 @@ function byKeys<T>(xs: T[], keyOf: (x: T) => string, keys: string[]): T[] {
  * عنوانُ صفّ — 🆕 N3: **ومقبضُ الترتيب في طرفه لصاحب الملفّ** (`onSort` — الويب: زرُّ `grip` ١٨ في خانة `action`)، أو ما يُمرَّر
  * مكانَه (`action` — رايةُ المحفوظات). المقبضُ لا يرفع الصفّ: هامشُه السالبُ يُبقي العنوانَ على ارتفاعه.
  */
-function SectionHead({ icon, label, onSort, action }: { icon: string; label: string; onSort?: () => void; action?: React.ReactNode }) {
+function SectionHead({ icon, label, onSort, action, top = 22 }: { icon: string; label: string; onSort?: () => void; action?: React.ReactNode; /** 🆕 T687 — رأسُ صفّ «التقييمات» في المراجعات يلي خطَّه الفاصل */ top?: number }) {
   const { t, tokens } = useApp();
   const sort = onSort
     ? () => {
@@ -1385,7 +1398,7 @@ function SectionHead({ icon, label, onSort, action }: { icon: string; label: str
       }
     : undefined;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_PAD, marginTop: 22, marginBottom: 10 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_PAD, marginTop: top, marginBottom: 10 }}>
       <Pressable onPress={sort} disabled={!sort} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Icon name={iconOr(icon, "list")} size={16} color={tokens.accent} />
         <Text size={17} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{label}</Text>
@@ -1669,7 +1682,47 @@ const listCardOf = (l: ProfileList, t: ReturnType<typeof useApp>["t"]) => ({
   playlist: null,
 });
 
-/** المراجعات: الأحدثُ أوّلاً، والتقييمُ بلا متنٍ صفٌّ أيضاً (D-583)؛ الحرقُ مغطّى حتى يُكشف. قلوبُها تُرى — والضغطُ في N2 */
+/** 🆕 T687 — صفُّ «التقييمات» في تبويب المراجعات: القائمةُ الأفقيّةُ نفسُها (D-1325) بعشرين ملصقاً ونجومها */
+const RatedRail = React.memo(function RatedRail({ rows, posterW, cardOf, onOpen }: { rows: ProfileReview[]; posterW: number; cardOf: (r: ProfileReview) => CardItem; onOpen: (it: CardItem) => void }) {
+  const rail = useRailLayout(posterW);
+  const { props: pin } = useRtlRailPin<ProfileReview>();
+  const renderItem = useCallback(
+    ({ item: r }: { item: ProfileReview }) => (
+      <View style={{ width: posterW + GAP }}>
+        <PosterCard item={cardOf(r)} width={posterW} marquee={false} onPress={onOpen} />
+      </View>
+    ),
+    [posterW, cardOf, onOpen],
+  );
+  return (
+    <FlatList
+      {...pin}
+      horizontal
+      data={rows}
+      keyExtractor={railKey}
+      getItemLayout={rail.getItemLayout}
+      initialNumToRender={rail.first}
+      maxToRenderPerBatch={rail.first}
+      windowSize={3}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={RAIL_PAD_GROW}
+      renderItem={renderItem}
+    />
+  );
+});
+
+/**
+ * المراجعات: الأحدثُ أوّلاً، والتقييمُ بلا متنٍ يظهر أيضاً (D-583)؛ الحرقُ مغطّى حتى يُكشف. قلوبُها تُرى — والضغطُ في N2.
+ *
+ * 🆕 T687 — **تبويبٌ واحدٌ كتبويب مراجعات العمل** (أحمد ١ ديسمبر بلقطتين: «اعملها نفس صفحات العمل … اجمعها في تبويب واحد و تحت
+ * آخر شي صوره العمل و تقييم الشخص يتكرر في صف واحد» ثمّ «٢ب ٣ب ٤ب نفذ»). كان مقسّمُ «المراجعات | التقييمات» يخفي نصفَ الذائقة
+ * خلف ضغطة (T525)، وصفحةُ العمل جمعتهما (T681) فصار الملفُّ وحدَه بطريقتين. الآن بترتيب صفحة العمل نفسِه:
+ * ١) الرسمُ بلا رأس (`bare starAxis`) على **كلّ** التقييمات — المكتوبةُ تُضاف إلى أعداد الخادم (`rating_histogram` يعدّ ما بلا نصٍّ
+ *    وحدَه) فلا يقول الرسمُ أقلَّ ممّا في التبويب؛
+ * ٢) المكتوبةُ بملصقٍ كبيرٍ بجانب النصّ («٢ب»)؛
+ * ٣) صفٌّ واحدٌ أفقيٌّ لأوّل عشرين ملصقاً بنجمته، ورأسُه «التقييمات N» يفتحها كلَّها شبكةً في مكانها («٤ب»).
+ * والعمودُ الملموسُ يصفّي المكتوبةَ والصفَّ معاً.
+ */
 function ReviewsPane({
   username,
   posterW,
@@ -1681,7 +1734,7 @@ function ReviewsPane({
 }: {
   /** 🆕 T636 — لرسم التقييمات وأعمالِ الدرجة (`GradesChart`) */
   username: string;
-  /** 🆕 T637 — عرضُ الملصق المرجعيّ لشبكة «التقييمات» (`usePosterSizes`) */
+  /** 🆕 T637 — عرضُ الملصق المرجعيّ (`usePosterSizes`) — للصفّ وللشبكة */
   posterW: number;
   rows: ProfileReview[];
   onTitle: (k: "tv" | "movie", id: number) => void;
@@ -1694,59 +1747,72 @@ function ReviewsPane({
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
   /* 🆕 T383 — مراجعاتُ الشخصيّة التي قُلبت إلى نصّها الآخر (مفتاحُ الصفّ نفسُه) */
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
-  /* 🆕 T525 — المكتوبةُ أوّلاً والنجومُ وحدَها برقاقة («يقدر الشخص يضغط يظهر التقييمات فقط»)؛ ومن لا مكتوبةَ له يُفتح على
-     النجوم («٢أ»). القسمةُ والقاعدةُ في `core/profileReviews` — قاعدةُ الويب نفسُها */
+  /* القسمةُ في `core/profileReviews` — قاعدةُ الويب نفسُها: المكتوبةُ صفوفاً، وما بلا نصٍّ ملصقات */
   const split = useMemo(() => splitReviews(rows), [rows]);
-  const [asked, setAsked] = useState<ReviewsView | null>(null);
-  const view = reviewsView(asked, split.written.length);
-  /* 🆕 T636 — الرسمُ من الخادم على كلّ النجوم بلا نصّ؛ ودرجةٌ ملموسةٌ تبدّل القائمةَ بأعمالها صفحةً بعد صفحة */
+  /* 🆕 T636 — درجةٌ ملموسةٌ تصفّي ما تحت الرسم */
   const [grade, setGrade] = useState<number | null>(null);
-  /* 🆕 T645 (أحمد ٢٩ نوفمبر بتسجيل: «الشارت … يظهر مع الصور … البوسترات ما ابغاها تتغير … وحسن أداءها») —
-     **صفوفُ الملفّ تكفي غالباً**: دون السقف هي كلُّ نجومه، فالرسمُ يُعدّ منها ويظهر مع الملصقات في الإطار نفسِه؛ والعمودُ يصفّيها
-     فوراً بلا نداءٍ ولا دوّار — الملصقاتُ هي هي بنجومها. والحكمُ **درجةً درجة** (`gradeIsLocal`): الخادمُ يؤكّد الأعدادَ في
-     الخلفيّة فما خالفه منها (تقييمٌ عُدِّل والملفُّ في الكاش قديم) يُطلب وحدَه، وعند السقف ما فوق أدنى درجةٍ في الصفوف تامٌّ أيضاً.
-     وعند السقف يحجز الرسمُ مكانَه حتى يصل، ويُطلب من أوّل ما يُرى التبويبُ بأيّ عرض */
+  /* 🆕 T645 — **صفوفُ الملفّ تكفي غالباً**: دون السقف هي كلُّ نجومه، فالرسمُ يُعدّ منها والعمودُ يصفّيها فوراً بلا نداء. والحكمُ
+     **درجةً درجة** (`gradeIsLocal`): ما خالف الخادمُ عددَه يُطلب وحدَه. والرسمُ يُطلب من أوّل ما يُرى التبويب (`ReviewsLive`) —
+     صار يُرسم دائماً هنا (T687) فلا ينتظر عرضاً بعينه */
   const live = useContext(ReviewsLive);
   const capped = rows.length >= PROFILE_RATINGS_CAP;
   const [woke, setWoke] = useState(false);
-  if (live && (view === "ratings" || capped) && !woke) setWoke(true);
+  if (live && !woke) setWoke(true);
   const bins = useGradeBins(username, woke);
   const localBins = useMemo(() => gradeCountsOf(split.ratings), [split.ratings]);
+  const writtenBins = useMemo(() => gradeCountsOf(split.written), [split.written]);
   const floor = useMemo(() => (capped ? ratingsFloor(rows) : null), [capped, rows]);
   const serverBins = bins.data?.bins;
   const isLocal = useCallback((g: number) => gradeIsLocal(g, localBins, serverBins, capped, floor), [localBins, serverBins, capped, floor]);
-  const shownBins = serverBins ?? (capped ? undefined : localBins);
-  /* المكانُ يبقى محجوزاً مع الخطأ أيضاً — الرأسُ يعرض «أعد المحاولة» بدل أن يختفي الرسمُ فتقفز الشبكةُ إلى أعلى */
-  const chartPending = !shownBins && split.ratings.length >= HIST_MIN;
-  const graded = grade != null && view === "ratings";
-  const exact = grade != null && isLocal(grade);
-  const localGrade = useMemo(() => (grade == null ? [] : split.ratings.filter((r) => r.rating === grade)), [split.ratings, grade]);
-  const byGrade = useGradeRows(username, view === "ratings" && !exact ? grade : null);
+  /* أعدادُ ما بلا نصّ: الخادمُ، أو الصفوفُ حين تكون كلَّها. والخطأُ يرجع إلى الصفوف — الرسمُ بلا رأسٍ لا مكانَ فيه لـ«أعد المحاولة»،
+     وهيكلٌ صفريٌّ عالقٌ أسوأُ من أعدادٍ أقلَّ قليلاً */
+  const starBins = serverBins ?? (capped && !bins.isError ? undefined : localBins);
+  /* `gradeHistogram` يجمع المكرَّرَ من الدرجة — فالقائمتان تُوصلان كما هما */
+  const chartBins = useMemo(() => (starBins ? [...starBins, ...writtenBins] : undefined), [starBins, writtenBins]);
+  const chartPending = !starBins && rows.length >= HIST_MIN;
+  /* عمودٌ صار صفراً بعد جلبٍ لا يبقى مختاراً — لا شيءَ على الشاشة يلغي تصفيةً عالقة (درسُ T681) */
+  const g = grade != null && (gradeHistogram(chartBins).bins[grade - 1] ?? 0) > 0 ? grade : chartBins ? null : grade;
+  const exact = g != null && isLocal(g);
+  const localGrade = useMemo(() => (g == null ? [] : split.ratings.filter((r) => r.rating === g)), [split.ratings, g]);
+  const byGrade = useGradeRows(username, g != null && !exact ? g : null);
   /* صفحاتُ الدرجة السابقة (`keepPreviousData`) لا تُرسم — ما عندنا من الدرجة الجديدة أصدقُ منها حتى يصل الخادم */
   const fresh = byGrade.data && !byGrade.isPlaceholderData ? byGrade.data : null;
   const gradeRows = useMemo(() => fresh?.pages.flatMap((p) => p.rows) ?? null, [fresh]);
-  const list = view === "written" ? split.written : graded ? (exact ? localGrade : gradeRows ?? localGrade) : split.ratings;
-  const gradeWait = graded && !exact && !gradeRows && !localGrade.length;
+  const written = useMemo(() => (g == null ? split.written : split.written.filter((r) => r.rating === g)), [split.written, g]);
+  const stars = g == null ? split.ratings : exact ? localGrade : gradeRows ?? localGrade;
+  const gradeWait = g != null && !exact && !gradeRows && !localGrade.length;
   const gradeFailed = gradeWait && byGrade.isError;
   const qc = useQueryClient();
-  /* أوّلُ لمسةٍ على عمودٍ تجهّز أعمالَه — إلّا ما يُصفّى محلّيّاً، أو المحدَّدَ نفسَه (اللمسةُ تُلغيه)، أو ما في الكاش: الجلبُ المسبق
-     لِما في الكاش بعد الدقيقة يعيد كلَّ صفحاته، ولمسةُ بدءِ سحبةٍ فوق عمودٍ كانت تكفي لذلك */
+  /* أوّلُ لمسةٍ على عمودٍ تجهّز أعمالَه — إلّا ما يُصفّى محلّيّاً، أو المحدَّدَ نفسَه، أو ما في الكاش */
   const peek = useCallback(
-    (g: number) => {
-      if (g === grade || isLocal(g)) return;
-      const q = gradeRowsQuery(username, g);
+    (n: number) => {
+      if (n === g || isLocal(n)) return;
+      const q = gradeRowsQuery(username, n);
       if (qc.getQueryData(q.queryKey) !== undefined) return;
       void qc.prefetchInfiniteQuery(q);
     },
-    [grade, isLocal, qc, username],
+    [g, isLocal, qc, username],
   );
   /* بطاقةٌ واحدةٌ لكلّ صفّ: `PosterCard` مذكَّرٌ، وكائنٌ جديدٌ في كلّ رسمٍ كان يعيد رسمَ الملصقات كلِّها مع كلّ ضغطة عمود */
   const [cards] = useState(() => new WeakMap<ProfileReview, CardItem>());
-  const cardOf = (r: ProfileReview): CardItem => {
-    let c = cards.get(r);
+  const cardOf = useCallback(
+    (r: ProfileReview): CardItem => {
+      let c = cards.get(r);
+      if (!c) {
+        c = { key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: r.mine.progress, completed: r.mine.watched, dropped: r.mine.dropped, stars: r.rating == null ? undefined : r.rating };
+        cards.set(r, c);
+      }
+      return c;
+    },
+    [cards],
+  );
+  /* ملصقُ المراجعة المكتوبة بلا نجمة (النجمةُ في سطر العنوان) — مخزَّنٌ كذلك فلا تعيد ضغطةُ العمود رسمَ كلِّ ملصق */
+  const [plain] = useState(() => new WeakMap<ProfileReview, CardItem>());
+  const plainOf = (r: ProfileReview): CardItem => {
+    let c = plain.get(r);
     if (!c) {
-      c = { key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: r.mine.progress, completed: r.mine.watched, dropped: r.mine.dropped, stars: r.rating == null ? undefined : r.rating };
-      cards.set(r, c);
+      c = { key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: r.mine.progress, completed: r.mine.watched, dropped: r.mine.dropped };
+      plain.set(r, c);
     }
     return c;
   };
@@ -1757,126 +1823,154 @@ function ReviewsPane({
     },
     [onTitle],
   );
-  /* العدُّ على الرقاقة من الخادم حين يصل — صفوفُ الملفّ مسقوفةٌ بمئتين فكانت تقول أقلَّ من الحقيقة */
-  const starTotal = gradeHistogram(shownBins).total || split.ratings.length;
-  /* T637 — معادلةُ `GridSheet` نفسُها (ثلاثةٌ على الأقلّ «٢أ»، وأكثرُ في الشاشة العريضة) — لا معادلةَ ثالثة */
+  /* عددُ الملصقات في رأس صفّها: من الخادم حين يصل — صفوفُ الملفّ مسقوفةٌ بمئتين فكانت تقول أقلَّ من الحقيقة */
+  const starHist = gradeHistogram(starBins);
+  const starCount = g == null ? starHist.total || split.ratings.length : starHist.bins[g - 1] || stars.length;
+  /* 🆕 T687 («٤ب») — عشرون في الصفّ، ورأسُه يفتح الكلَّ شبكةً في مكانه (معادلةُ `GridSheet` — ثلاثةٌ على الأقلّ) */
+  const [all, setAll] = useState(false);
+  const more = starCount > RATED_RAIL || (byGrade.hasNextPage ?? false);
+  const grid = all && more;
   const { width: winW } = useWindowDimensions();
   const cols = Math.max(3, Math.floor((winW - PAGE_PAD * 2 + GAP) / (posterW + GAP)));
   const cellW = Math.floor((winW - PAGE_PAD * 2 - GAP * (cols - 1)) / cols);
   /* ستّون ملصقاً في الدفعة («المزيد» يزيد) — مئتا ملصقٍ دفعةً بلا قائمةٍ افتراضيّة ثقيلةٌ على ذاكرة أندرويد */
   const [cap, setCap] = useState(GRID_PAGE);
   const [capFor, setCapFor] = useState<number | null>(null);
-  if (capFor !== grade) {
-    setCapFor(grade);
+  /* درجةٌ جديدةٌ تبدأ بصفّها لا بشبكةٍ مفتوحة، وبستّين — مراجعتا آيفون وأندرويد */
+  if (capFor !== g) {
+    setCapFor(g);
     setCap(GRID_PAGE);
+    setAll(false);
   }
+  const railRows = useMemo(() => stars.slice(0, RATED_RAIL), [stars]);
   if (!rows.length) return <Empty text={t.profileEmptyReviews} />;
   return (
-    /* T608 (q48 «قلّل هامش المسافة بينه و بين الخيارات بالأعلى») — ٤ لا ١٤: المقسّمُ يلي شريطَ التبويبات مباشرةً */
-    <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 4 }}>
-      {/* رقاقتا «النشاط» نفسُهما (`Chip`) — لا عائلةَ ثالثة */}
-      {/* «ت٥أ» (أحمد ٢٦ نوفمبر): عائلةُ المقسّم بخطٍّ أصفر لا كبسولات */}
-      <View style={{ marginBottom: 4 }}>
-        <Segmented
-          items={(["written", "ratings"] as const).map((v) => ({
-            id: v,
-            label: `${v === "written" ? t.reviewsWritten : t.reviewsRatingsOnly} ${num(v === "written" ? split.written.length : starTotal, locale)}`,
-          }))}
-          value={view}
-          onChange={(v) => (v === view ? undefined : (haptic.pick(), setAsked(v as typeof view)))}
-        />
+    /* T608 (q48) — ٤ لا ١٤: الرسمُ يلي شريطَ التبويبات مباشرةً */
+    <View style={{ paddingTop: 4 }}>
+      <View style={{ paddingHorizontal: PAGE_PAD }}>
+        <GradesChart bins={chartBins} grade={g} onGrade={setGrade} pending={chartPending} onPeek={peek} bare starAxis />
       </View>
-      {view === "ratings" ? <GradesChart bins={shownBins} grade={grade} onGrade={setGrade} pending={chartPending} onPeek={peek} onRetry={bins.isError ? () => void bins.refetch() : undefined} /> : null}
-      {gradeWait && !gradeFailed ? <ActivityIndicator color={tokens.muted} style={{ paddingVertical: 24 }} /> : null}
-      {gradeFailed ? (
-        <Pressable onPress={() => void byGrade.refetch()} accessibilityRole="button" style={{ alignSelf: "center", paddingVertical: 20 }}>
-          <Text size={13} weight="700" color={tokens.accent}>{t.errorRetry}</Text>
-        </Pressable>
-      ) : null}
-      {list.length === 0 && !gradeWait ? <Empty text={t.profileEmptyReviews} /> : null}
-      <View>
-      {/* 🆕 T637 («١أ ٢أ ٣أ» — لقطةُ أحمد ٢٩ نوفمبر: «البوسترات هنا طريقة العرض تكون شبكية») — النجمةُ بلا نصٍّ لا تحتاج صفّاً
-          (كان أكثرُه فارغاً): شبكةُ ملصقاتٍ بثلاثة أعمدة كالمكتبة، و«★ ٩» على الملصق.
-          🆕 T645 — **والنجمةُ باقيةٌ مع الدرجة المحدَّدة** («البوسترات ما ابغاها تتغير … وكذلك فيها التقييم»): كانت تُخفى لأنّها كلُّها
-          الرقمُ نفسُه، فبدا الملصقُ غيرَه. القلبُ والتعليقُ لا يُرسمان هنا — والملصقُ يفتح العمل */}
-      {view === "ratings" && list.length ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingTop: 12 }}>
-          {list.slice(0, cap).map((r) => (
-            <PosterCard key={`${r.media_type}-${r.tmdb_id}`} item={cardOf(r)} width={cellW} marquee={false} onPress={openCard} />
-          ))}
+      {/* ٢ — المكتوبةُ («٢ب»): الملصقُ أوّلَ الصفّ (يميناً بالعربيّة) بجانب العنوان والنجمة والنصّ */}
+      {written.length ? (
+        <View style={{ paddingHorizontal: PAGE_PAD }}>
+          {written.map((r, i) => {
+            const k = `${r.media_type}-${r.tmdb_id}`;
+            const hidden = r.has_spoiler && !shown.has(k);
+            return (
+              <View key={k} style={{ flexDirection: "row", gap: 12, paddingVertical: 14, borderTopWidth: i ? 1 : 0, borderTopColor: tokens.divider }}>
+                <PosterCard
+                  item={plainOf(r)}
+                  width={64}
+                  marquee={false}
+                  onPress={openCard}
+                />
+                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                  <Pressable onPress={() => { if (!tabSwipeBlocksPress()) onTitle(r.media_type, r.tmdb_id); }} accessibilityRole="link" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{r.title ?? ""}</Text>
+                    {r.rating != null ? (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                        <Icon name="star" size={12} color={tokens.accent} />
+                        <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                  {hidden ? (
+                    <Pressable onPress={() => setShown((s) => new Set(s).add(k))} accessibilityRole="button" style={{ padding: 10, borderRadius: radius.control, backgroundColor: tokens.surface2 }}>
+                      <Text size={12} muted>{`${t.spoilerMark} · ${t.spoilerShow}`}</Text>
+                    </Pressable>
+                  ) : (
+                    <View style={{ gap: 4 }}>
+                      {/* 🆕 T606 (q43 «أ») — **الكلامُ يفتح المراجعةَ للقراءة**، والعنوانُ والملصقُ يبقيان بابَ العمل */}
+                      <Pressable
+                        onPress={() => {
+                          if (tabSwipeBlocksPress()) return; // D-1497
+                          onRead(r.media_type, r.tmdb_id);
+                        }}
+                        accessibilityRole="link"
+                      >
+                        <Text autoDir size={13} style={{ lineHeight: 19 }}>{r.review_alt && flipped.has(k) ? r.review_alt.text : r.review}</Text>
+                      </Pressable>
+                      {r.review_alt ? (
+                        <PersonaAltButton
+                          alt={r.review_alt}
+                          flip={flipped.has(k)}
+                          onFlip={() => setFlipped((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })}
+                        />
+                      ) : null}
+                    </View>
+                  )}
+                  {/* 🆕 N2 — القلبُ فعلٌ و«تعليق» يفتح خيطَ الرأي (`LikeButton` · `RowComment` في الويب) */}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
+                    <Pressable onPress={onLike ? () => onLike(r) : undefined} disabled={!onLike} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.likesLabel} accessibilityState={{ selected: r.liked_by_me }} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Icon name="heart" size={14} color={r.liked_by_me ? tokens.accent : tokens.muted} />
+                      {r.likes > 0 ? <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(r.likes, locale)}</Text> : null}
+                    </Pressable>
+                    <Pressable onPress={() => onComment(r)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.actionComment} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Icon name="comment" size={14} color={tokens.muted} />
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
         </View>
       ) : null}
-      {view === "ratings" ? null : list.map((r, i) => {
-        const k = `${r.media_type}-${r.tmdb_id}`;
-        const hidden = r.has_spoiler && !shown.has(k);
-        return (
-          <View key={k} style={{ flexDirection: "row", gap: 12, paddingVertical: 14, borderTopWidth: i ? 1 : 0, borderTopColor: tokens.divider }}>
-            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-              <Pressable onPress={() => onTitle(r.media_type, r.tmdb_id)} accessibilityRole="link" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{r.title ?? ""}</Text>
-                {r.rating != null ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                    <Icon name="star" size={12} color={tokens.accent} />
-                    <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-              {r.review ? (
-                hidden ? (
-                  <Pressable onPress={() => setShown((s) => new Set(s).add(k))} accessibilityRole="button" style={{ padding: 10, borderRadius: radius.control, backgroundColor: tokens.surface2 }}>
-                    <Text size={12} muted>{`${t.spoilerMark} · ${t.spoilerShow}`}</Text>
-                  </Pressable>
-                ) : (
-                  <View style={{ gap: 4 }}>
-                    {/* 🆕 T606 (q43 «أ» — أحمد: «إذا ضغطت على المراجعة أقدر أدخل عليها على طول») — **الكلامُ يفتح المراجعةَ للقراءة**
-                        (بلا لوحة الردّ — «٣أ» T525)، والعنوانُ والملصقُ يبقيان بابَ العمل كما كانا */}
-                    <Pressable
-                      onPress={() => {
-                        if (tabSwipeBlocksPress()) return; // D-1497 — لا يُفتح ما تحت إصبعٍ أنهى سحبةً بين التبويبات
-                        onRead(r.media_type, r.tmdb_id);
-                      }}
-                      accessibilityRole="link"
-                    >
-                      <Text autoDir size={13} style={{ lineHeight: 19 }}>{r.review_alt && flipped.has(k) ? r.review_alt.text : r.review}</Text>
-                    </Pressable>
-                    {r.review_alt ? (
-                      <PersonaAltButton
-                        alt={r.review_alt}
-                        flip={flipped.has(k)}
-                        onFlip={() => setFlipped((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })}
-                      />
-                    ) : null}
-                  </View>
-                )
-              ) : null}
-              {/* 🆕 N2 — القلبُ فعلٌ و«تعليق» يفتح خيطَ الرأي (`LikeButton` · `RowComment` في الويب) */}
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
-                <Pressable onPress={onLike ? () => onLike(r) : undefined} disabled={!onLike} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.likesLabel} accessibilityState={{ selected: r.liked_by_me }} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="heart" size={14} color={r.liked_by_me ? tokens.accent : tokens.muted} />
-                  {r.likes > 0 ? <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(r.likes, locale)}</Text> : null}
+      {/* ٣ — الملصقاتُ بنجومها («٤ب»): رأسٌ بعددها، وصفٌّ واحد؛ ورأسُه يفتح الكلَّ شبكةً ويطويها */}
+      {stars.length || gradeWait ? (
+        <View style={{ marginTop: written.length ? 8 : 12, paddingTop: written.length ? 14 : 0, borderTopWidth: written.length ? 1 : 0, borderTopColor: tokens.divider }}>
+          {/* رأسُ أقسام الملفّ نفسُه (`SectionHead`) — العددُ و«الكل» في خانة الفعل؛ والطيُّ يعيد الستّين */}
+          <SectionHead
+            icon="star"
+            label={t.reviewsRatingsOnly}
+            top={0}
+            action={
+              more ? (
+                <Pressable
+                  onPress={() => {
+                    if (tabSwipeBlocksPress()) return;
+                    if (grid) setCap(GRID_PAGE);
+                    setAll(!grid);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: grid }}
+                  hitSlop={8}
+                  style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8 }}
+                >
+                  <Text size={13} muted maxFontSizeMultiplier={1.3} style={{ fontVariant: ["tabular-nums"] }}>{num(starCount, locale)}</Text>
+                  <Text size={13} weight="700" color={tokens.accent} maxFontSizeMultiplier={1.3}>{grid ? t.showLess : t.seeAll}</Text>
                 </Pressable>
-                <Pressable onPress={() => onComment(r)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.actionComment} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="comment" size={14} color={tokens.muted} />
-                </Pressable>
-              </View>
+              ) : (
+                <Text size={13} muted maxFontSizeMultiplier={1.3} style={{ fontVariant: ["tabular-nums"] }}>{num(starCount, locale)}</Text>
+              )
+            }
+          />
+          {gradeWait && !gradeFailed ? <ActivityIndicator color={tokens.muted} style={{ paddingVertical: 24 }} /> : null}
+          {gradeFailed ? (
+            <Pressable onPress={() => void byGrade.refetch()} accessibilityRole="button" style={{ alignSelf: "center", paddingVertical: 20 }}>
+              <Text size={13} weight="700" color={tokens.accent}>{t.errorRetry}</Text>
+            </Pressable>
+          ) : null}
+          {grid ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingHorizontal: PAGE_PAD }}>
+              {stars.slice(0, cap).map((r) => (
+                <PosterCard key={`${r.media_type}-${r.tmdb_id}`} item={cardOf(r)} width={cellW} marquee={false} onPress={openCard} />
+              ))}
             </View>
-            <PosterCard
-              item={{ key: k, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: r.mine.progress, completed: r.mine.watched, dropped: r.mine.dropped }}
-              width={64}
-              marquee={false}
-              onPress={(it) => onTitle(it.kind, it.id)}
-            />
-          </View>
-        );
-      })}
-      </View>
-      {view === "ratings" && list.length > cap ? (
+          ) : railRows.length ? (
+            /* مفتاحُ الدرجة على المكوّن لا على القائمة: يعيد الصفَّ إلى أوّله (أندرويد بالعربيّة يُبقي إزاحتَه) ويعيد معه تثبيتَ
+               آيفون (`useRtlRailPin` داخله) — كان خارجه فتبقى مراجعُه من الصفّ الأوّل ولا يُثبَّت ما بعده (مراجعةُ آيفون — D-1478) */
+            <RatedRail key={g ?? "all"} rows={railRows} posterW={posterW} cardOf={cardOf} onOpen={openCard} />
+          ) : null}
+        </View>
+      ) : null}
+      {g != null && !written.length && !stars.length && !gradeWait ? <Empty text={t.profileEmptyReviews} /> : null}
+      {grid && stars.length > cap ? (
         <Pressable onPress={() => { if (!tabSwipeBlocksPress()) setCap((c) => c + GRID_PAGE); }} accessibilityRole="button" style={{ alignSelf: "center", paddingVertical: 12, paddingHorizontal: 18 }}>
           <Text size={13} weight="700" color={tokens.accent}>{t.showMore}</Text>
         </Pressable>
       ) : null}
       {/* أعمالُ الدرجة ستّون في الصفحة — «المزيد» يجلب ما بعدها (لا تمريرَ لا نهائيّ داخل لوحٍ يتشارك تمريرَه مع الرأس) */}
-      {graded && !exact && gradeRows && byGrade.hasNextPage && list.length <= cap ? (
+      {grid && g != null && !exact && gradeRows && byGrade.hasNextPage && stars.length <= cap ? (
         <Pressable
           onPress={() => {
             if (tabSwipeBlocksPress() || byGrade.isFetchingNextPage) return;

@@ -178,7 +178,6 @@ export function orderCommunityFeed<
         );
 
   const cKey = (c: FeedCommentLike) => commentViewKey(c.person.id, c.media_type, c.tmdb_id);
-  const nKey = (n: FeedNewsLike) => `${n.media_type}-${n.tmdb_id}`;
 
   /* العدُّ الخالص: إعجاباتٌ + ردود — «الأكثر تفاعلاً» للعضو و«الأفضل» للزائر يعدّان به */
   const heat = (r: OrderedFeedRow<C, N, T, G>): number =>
@@ -188,7 +187,7 @@ export function orderCommunityFeed<
       ? (r.item.likes ?? 0) + (o.reviewReplies?.get(cKey(r.item)) ?? 0)
       : r.kind === "talk"
         ? r.item.likes + r.item.replies
-        : (o.newsLikes?.[nKey(r.item)] ?? 0) + (o.newsReplies?.get(r.item.key) ?? 0);
+        : (o.newsLikes?.[r.item.key] ?? 0) + (o.newsReplies?.get(r.item.key) ?? 0);
 
   /* 🆕 D-1207 — «الأكثر تفاعلاً»: عدٌّ داخل نافذة الشهر، والأقدمُ تحته بالأحدث (`shown` مرتّبٌ بالأحدث سلفاً) */
   if (o.sort === "smart") {
@@ -219,7 +218,7 @@ const riyadhDay = (iso: string) => new Date((Date.parse(iso) || 0) + 3 * 3_600_0
  * 🆕 T683 — **أخبارُ اليوم الواحد بطاقةٌ واحدة** (أحمد ١ ديسمبر «٣ ب»): أحدثُ خبرٍ في اليوم يمثّله، والبقيّةُ في `more` بترتيبها
  * (الأحدثُ أوّلاً). المدخلُ مرتّبٌ أو لا — يُرتَّب هنا.
  */
-export function groupNewsByDay<N extends { published_at: string }>(news: readonly N[]): (N & { more: N[] })[] {
+export function groupNewsByDay<N extends { published_at: string }>(news: readonly N[], weight?: (n: N) => number): (N & { more: N[] })[] {
   const byDay = new Map<string, N[]>();
   for (const n of [...news].sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0))) {
     const d = riyadhDay(n.published_at);
@@ -227,7 +226,23 @@ export function groupNewsByDay<N extends { published_at: string }>(news: readonl
     if (list) list.push(n);
     else byDay.set(d, [n]);
   }
-  return [...byDay.values()].map(([head, ...more]) => ({ ...head, more }));
+  /* 🆕 T686 — **رأسُ اليوم أكثرُ أخباره تفاعلاً** ثمّ الأحدث (`weight`): القلبُ والعددُ وقاعدةُ الرائج على رأس البطاقة، فخبرٌ رائجٌ
+     مطويٌّ تحت أحدثَ منه بلا تفاعلٍ كان يُظهر صفراً ويُعجَب بغيره (مراجعةُ آيفون). مفتاحُ الصفّ باليوم فلا يتبدّل */
+  return [...byDay.values()].map((list) => {
+    const best = weight ? list.reduce((b, n) => (weight(n) > weight(b) ? n : b), list[0]) : list[0];
+    return { ...best, more: list.filter((n) => n !== best) };
+  });
+}
+
+/**
+ * 🆕 T686 — **الخبرُ الرائج** (أحمد ١ ديسمبر «١أ ٢أ»): خبرُ لوبز يظهر لغير متابعي لوبز — ولكلّ الناس، لا لأصحاب العمل في مكتبتهم
+ * وحدَهم — حين يجمع ثلاثةَ إعجاباتٍ أو تعليقاً واحداً. التفاعلُ دليلُ أنّ الخبرَ يهمّ أحداً غيرَ متابعيه؛ والعددان هما ما تعرضه
+ * بطاقةُ الخبر نفسُها، فلا يظهر خبرٌ «رائجٌ» وبطاقتُه تقول صفراً
+ */
+export const NEWS_TREND_LIKES = 3;
+export const NEWS_TREND_REPLIES = 1;
+export function isTrendingNews(likes: number, replies: number): boolean {
+  return likes >= NEWS_TREND_LIKES || replies >= NEWS_TREND_REPLIES;
 }
 
 /**

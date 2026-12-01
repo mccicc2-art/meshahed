@@ -174,11 +174,13 @@ export function GradesChart({
       </View>
       </GestureDetector>
       </GestureHandlerRootView>
-      {/* تحت الرسم: ١ و١٠ والمحدَّدةُ وحدَها — كلُّ خانةٍ بعرض عمودها فيقع الرقمُ تحته تماماً */}
+      {/* تحت الرسم: ١ و٥ و١٠ والمحدَّدةُ وحدَها — كلُّ خانةٍ بعرض عمودها فيقع الرقمُ تحته تماماً.
+          🆕 T687 — **و٥ في المنتصف** (أحمد ١ ديسمبر: «تحت شريط الشارت بين ١ - ١٠ ضيف كذلك رقم ٥»): بين طرفين فقط كانت العينُ تعدّ
+          الأعمدةَ لتعرف رقمَ ما في الوسط — في الرسمين معاً (العملُ والملفّ) فلا يختلف المحورُ بين صفحتين */}
       <View style={{ flexDirection: "row", gap: 6, marginTop: 6, borderTopWidth: 1, borderTopColor: tokens.divider, paddingTop: 4 }}>
         {h.bins.map((_, i) => {
           const g = i + 1;
-          const show = g === 1 || g === 10 || g === shown;
+          const show = g === 1 || g === 5 || g === 10 || g === shown;
           const label = (
             <Text size={11} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} weight={g === shown ? "700" : "400"} color={g === shown ? tokens.fg : tokens.muted} style={{ flexShrink: 1, textAlign: "center", fontVariant: ["tabular-nums"] }}>
               {show ? num(g, locale) : ""}
