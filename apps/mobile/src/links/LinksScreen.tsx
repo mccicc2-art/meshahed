@@ -23,6 +23,7 @@ import { requestShahidSync } from "./shahid/ShahidSyncHost";
 import { requestPrimeSync } from "./prime/PrimeSyncHost";
 import { requestAtvSync } from "./appletv/AtvSyncHost";
 import { requestDisSync } from "./disney/DisSyncHost";
+import { mark } from "../perfMarks";
 import { PLATFORM_KINDS, isPlatformKind } from "@/core/deviceLinks";
 import { DEVICE_KINDS } from "@/core/deviceLinks";
 import type { DeviceKind, DeviceLinksState, PlatformKind } from "@/core/contracts/deviceLinks";
@@ -59,6 +60,15 @@ export function LinksScreen() {
   const toast = useRef<ToastHostRef>(null);
   const q = useLinks();
   const d = q.data;
+  /* 🆕 المهمّة ٦٧٤ (فحصُ السلاسة) — `links.open`: من تركيب الصفحة إلى أوّل رسمٍ بحالها. `cached` ١ = الحالُ كانت حاضرةً (الملفُّ
+     المحفوظ أو مزامنةٌ سبقت) · ٠ = انتظرت الشبكة. الصفحةُ لم تكن مقيسةً قطّ — وهي من مواضع البطء التي ذُكرت */
+  const openMark = useRef<{ t0: number; cached: 0 | 1 } | null>({ t0: Date.now(), cached: q.data ? 1 : 0 });
+  useEffect(() => {
+    const m = openMark.current;
+    if (!m || !d) return;
+    openMark.current = null;
+    mark("links.open", Date.now() - m.t0, { cached: m.cached });
+  }, [d]);
   const [hold, setHold] = useState<DeviceKind | null>(null);
   /* 🆕 هجرة ٢٦٥ — الضغطُ المطوَّل على منصّةٍ في المدار */
   const [holdP, setHoldP] = useState<PlatformKind | null>(null);

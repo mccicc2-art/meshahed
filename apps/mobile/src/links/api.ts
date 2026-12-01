@@ -9,10 +9,13 @@ import type { DeviceKind, DeviceLinksBody, DeviceLinksState, PlatformKind } from
  */
 export const LINKS_KEY = ["me:links"] as const;
 
+/** الجالبُ الواحدُ لحال الربط — الصفحةُ ومضيفو المزامنة الستّة يتشاركونه (المهمّة ٦٧٤) */
+export const linksQueryFn = async () => (await api<DeviceLinksState>("/api/v1/me/links")).data;
+
 export function useLinks() {
   return useQuery({
     queryKey: LINKS_KEY,
-    queryFn: async () => (await api<DeviceLinksState>("/api/v1/me/links")).data,
+    queryFn: linksQueryFn,
     staleTime: 30_000,
   });
 }

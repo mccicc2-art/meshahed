@@ -63,7 +63,8 @@ export const titleQuery = (kind: "tv" | "movie", id: number) => ({
       /* 🆕 المهمّة ٣١٩ (تقييمُ ٥ نوفمبر ٤أ) — زمنُ الرحلة كلِّها وحصّةُ الخادم منها (`Server-Timing`) تُحفظ للعمل، و`title.open`
          يأخذها حين يُرسم من الشبكة (`takeNet`). فالرقمُ ينقسم: خادمٌ بمراحله · وشبكةٌ = الرحلة − الخادم */
       const t0 = performance.now();
-      return softGet<TitlePayload>(`/api/v1/title/${kind}/${id}`, s, (st) => keepNet(`${kind}-${id}`, performance.now() - t0, st));
+      /* 🆕 المهمّة ٦٧٤ — `late=1`: الردُّ لا ينتظر المقطع (كان ~٥٥٠ms من ~٥٨٠ في الخادم على آيفون)، ويصل مع «الإضافات» إن تأخّر */
+      return softGet<TitlePayload>(`/api/v1/title/${kind}/${id}?late=1`, s, (st) => keepNet(`${kind}-${id}`, performance.now() - t0, st));
     }, signal),
   staleTime: 60_000,
   retryDelay: 300,

@@ -44,7 +44,11 @@ import { currentLocale, webLocale } from "./i18n";
    فتجهز القائمةُ مع أوّل إطار، ثمّ تتجدّد حين يصل الرمز كأخواتها. الحمايةُ نفسُها: صاحبُ الملفّ (`sub`) وعمرُه ولغتُه، والخروجُ
    يمسحها (`forgetCache`). ⚠️ **عقدُ `Me` صار محفوظاً**: حقلٌ يُضاف لا يضرّ (يغيب حتّى التجديد)، أمّا حقلٌ يُحذف أو يتبدّل
    معناه ⇒ ارفع `CACHE_SCHEMA`. عائلةٌ جديدةٌ لا عقدٌ تغيّر، فلا يُرفع الآن */
-const FAMILIES = new Set(["me:library", "discover:view", "discover:rail", "discover:personal", "home", "home:extras", "discover:trailers", "discover:lists", "community", "me:messages", "me:stats", "me:activity", "user:me:profile", "me:calendar"]);
+const FAMILIES = new Set(["me:library", "discover:view", "discover:rail", "discover:personal", "home", "home:extras", "discover:trailers", "discover:lists", "community", "me:messages", "me:stats", "me:activity", "user:me:profile", "me:calendar", "me:links"]);
+/* 🆕 المهمّة ٦٧٤ (فحصُ السلاسة، ١ ديسمبر) — و`me:links` (حالُ «الربط»، المفتاحُ الجذر وحدَه — لا قوائمُ «ما أُضيف» تحته): الصفحةُ
+   كانت تنتظر في كلِّ فتحٍ بارد مساراً يعدّ أعمالَ كلِّ مصدرٍ في المكتبة ويسأل TMDB؛ الآن تُرسم من آخر حالٍ ثمّ تتجدّد كأخواتها
+   (الشاشاتُ المحفوظةُ تُفتح بـ٥٠–٩٠ms مقابل ~١ث من الشبكة: `profile.open` · `stats.open` · `community.open`). عائلةٌ جديدةٌ لا عقدٌ
+   تغيّر، فلا يُرفع `CACHE_SCHEMA` — ⚠️ لكنّ عقدَ `DeviceLinksState` صار محفوظاً: حقلٌ يُحذف أو يتبدّل معناه ⇒ ارفعه */
 /* 🆕 T643 — و`me:calendar` (أحمد ٢٩ نوفمبر: «فيها ثقل وقت الفتح و التنقل»): التقويمُ يُرسم من آخر أشهرٍ محفوظة ثمّ يتجدّد، والأشهرُ
    التي جُلبت مسبقاً في الخلفيّة تُحفظ معه. عائلةٌ جديدةٌ لا عقدٌ تغيّر، فلا يُرفع `CACHE_SCHEMA` */
 /* D-1091 — **سبعةُ أيام لا يوم، ونسخةُ العقد لا نسخةُ التطبيق** (أحمد: الفتحُ الأوّل بعد كلِّ تحديثٍ
@@ -142,6 +146,7 @@ function persistable(q: Query, checkKept = true): boolean {
   /* `discover:rail` ⇒ [_, tab, key, bq] · `discover:personal` ⇒ [_, tab, bq] — الفلترُ لا يُحفظ */
   if (key[0] === "discover:rail") return key[3] === "";
   if (key[0] === "discover:personal") return key[2] === "";
+  if (key[0] === "me:links") return key.length === 1;
   return true;
 }
 

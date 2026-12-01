@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { getTv, getMovie, getTrailer, isAnime, isTmdbNotFound } from "@/lib/tmdb";
 import {
   getFollowState,
@@ -50,9 +50,11 @@ export async function GET(
 
       /* A-68 (المدقّق ١٩ نوفمبر) — عملٌ حذفه TMDB يجيب «غير موجود» (404) لا خطأً عامّاً: كان يصل غلافَ v1 فيُسجَّل
          خطأً عامّاً (500) في مجموعات الأخطاء. ما سواه من الأعطال يمضي كما كان */
+      /* 🆕 المهمّة ٦٧٤ — تطبيقٌ يعرف أن يأخذ المقطعَ من «الإضافات» يطلب `?late=1`: لا ينتظر الردُّ المقطع (انظر `trailerOrLate`) */
+      const late = req.nextUrl.searchParams.get("late") === "1";
       let payload: TitlePayload;
       try {
-        payload = kind === "tv" ? await tvPayload(tmdbId, !!uid, tm) : await moviePayload(tmdbId, !!uid, tm);
+        payload = kind === "tv" ? await tvPayload(tmdbId, !!uid, tm, late) : await moviePayload(tmdbId, !!uid, tm, late);
       } catch (e) {
         if (isTmdbNotFound(e)) return fail("not_found");
         throw e;
@@ -101,10 +103,33 @@ class Timing {
   }
 }
 
-async function tvPayload(tvId: number, signedIn: boolean, tm: Timing): Promise<TvTitlePayload> {
+/**
+ * 🆕 المهمّة ٦٧٤ (فحصُ السلاسة، ١ ديسمبر) — **المقطعُ لا يحبس صفحةَ العمل**. القياسُ (أسبوع ٢٤ نوفمبر–١ ديسمبر، فتحٌ من الشبكة):
+ * زمنُ الخادم الوسيط ٥٧٩ms على آيفون و٣٠٠ على أندرويد، **منها `trl` (جلبُ المقطع من TMDB) ٥٥٦ و٢٩٦** — وتفاصيلُ العمل ٦٢ وحالتي
+ * ١١٣ فقط: كاشُ التفاصيل دافئٌ من الرفوف، وكاشُ `/videos` باردٌ لكلِّ عملٍ يُفتح أوّلَ مرّة. فالصفحةُ كلُّها كانت تنتظر مقطعاً
+ * مكانُه تحت النبذة في تبويب «المعلومات».
+ * الآن: مع `late` يُعطى المقطعُ مهلةً قصيرةً بعد أن يجهز الباقي؛ لم يصل ⇐ `trailer_key: null` و`trailer_late: true`، والتطبيقُ يأخذه
+ * من ردّ «الإضافات» الذي يصل مع الطاقم والمشابهات (فلا قفزةَ جديدة: هي تُرسم معاً أصلاً). والجلبُ لا يُقطع — `after` يُبقيه حتى
+ * يملأ كاشَ البيانات، فيجده نداءُ «الإضافات» حاضراً. ⚖️ بلا `late` (نسخُ التطبيق الأقدم والويب) كما كان حرفاً.
+ */
+const TRAILER_GRACE_MS = 40;
+const LATE = Symbol("late");
+async function trailerOrLate<T>(p: Promise<T>, late: boolean): Promise<T | typeof LATE> {
+  if (!late) return p;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const r = await Promise.race([p, new Promise<typeof LATE>((res) => (timer = setTimeout(() => res(LATE), TRAILER_GRACE_MS)))]);
+  clearTimeout(timer);
+  if (r === LATE) after(() => p.then(() => undefined, () => undefined));
+  return r;
+}
+const keyOf = (t: unknown): string | null => (t && typeof t === "object" && "key" in t ? (t as { key: string }).key : null);
+
+async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = false): Promise<TvTitlePayload> {
   /* المهمّة ٣١٩ — النداءاتُ نفسُها بالتوازي نفسِه؛ `tm.time` يقرأ متى انتهى كلٌّ (`me` = حالتي كلُّها معاً) */
-  const [[tv, trailer], [following, watched, rating, art, profile]] = await Promise.all([
-    Promise.all([tm.time("tmdb", getTv(tvId)), tm.time("trl", getTrailer("tv", tvId).catch(() => null))]),
+  /* 🆕 المهمّة ٦٧٤ — المقطعُ يبدأ مع الباقي ولا يُنتظر معه (`trailerOrLate` بعد الأجزاء) */
+  const trlP = tm.time("trl", getTrailer("tv", tvId).catch(() => null));
+  const [tv, [following, watched, rating, art, profile]] = await Promise.all([
+    late ? tm.time("tmdb", getTv(tvId)) : Promise.all([tm.time("tmdb", getTv(tvId)), trlP]).then(([v]) => v),
     tm.time(
       "me",
       Promise.all([
@@ -122,6 +147,7 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing): Promise<T
   const first = firstEpisodeOf(tv);
   /* 🆕 D-1618 — عملٌ كلُّه في موسمٍ طويل (كونان): أجزاؤه مع الصفحة — الآركاتُ مخبّأةٌ يوماً، وسقفُ وقتٍ يسقط إلى المئات */
   const split = await tm.time("parts", seasonPartsFor(tv.id, tv.seasons ?? [], (n) => first.get(n) ?? 1));
+  const trailer = await trailerOrLate(trlP, late);
   return {
     kind: "tv",
     id: tv.id,
@@ -159,7 +185,8 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing): Promise<T
         ...(split && split.season === s.season_number ? { parts: split.parts } : {}),
       })),
     aired_total: airedEpisodeCount(tv),
-    trailer_key: trailer && "key" in trailer ? (trailer as { key: string }).key : null,
+    trailer_key: trailer === LATE ? null : keyOf(trailer),
+    ...(trailer === LATE ? { trailer_late: true } : {}),
     me: {
       following: following.following,
       dropped: following.dropped,
@@ -172,10 +199,12 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing): Promise<T
   };
 }
 
-async function moviePayload(movieId: number, signedIn: boolean, tm: Timing): Promise<MovieTitlePayload> {
+async function moviePayload(movieId: number, signedIn: boolean, tm: Timing, late = false): Promise<MovieTitlePayload> {
   /* المهمّة ٣١٩ — كما في `tvPayload`: النداءاتُ نفسُها بالتوازي نفسِه، وأزمنتُها للترويسة */
-  const [[movie, trailer], [following, watched, progress, rating, art]] = await Promise.all([
-    Promise.all([tm.time("tmdb", getMovie(movieId)), tm.time("trl", getTrailer("movie", movieId).catch(() => null))]),
+  /* 🆕 المهمّة ٦٧٤ — كما في `tvPayload`: المقطعُ لا يُنتظر مع الباقي */
+  const trlP = tm.time("trl", getTrailer("movie", movieId).catch(() => null));
+  const [movie, [following, watched, progress, rating, art]] = await Promise.all([
+    late ? tm.time("tmdb", getMovie(movieId)) : Promise.all([tm.time("tmdb", getMovie(movieId)), trlP]).then(([v]) => v),
     tm.time(
       "me",
       Promise.all([
@@ -187,6 +216,7 @@ async function moviePayload(movieId: number, signedIn: boolean, tm: Timing): Pro
       ]),
     ),
   ]);
+  const trailer = await trailerOrLate(trlP, late);
   return {
     kind: "movie",
     id: movie.id,
@@ -202,7 +232,8 @@ async function moviePayload(movieId: number, signedIn: boolean, tm: Timing): Pro
     anime: isAnime(movie),
     vote_average: movie.vote_average,
     runtime: movie.runtime,
-    trailer_key: trailer && "key" in trailer ? (trailer as { key: string }).key : null,
+    trailer_key: trailer === LATE ? null : keyOf(trailer),
+    ...(trailer === LATE ? { trailer_late: true } : {}),
     me: {
       following: following.following,
       dropped: following.dropped,

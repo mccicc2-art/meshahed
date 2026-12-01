@@ -5,7 +5,7 @@ import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-route
 import { stackAboveRoots } from "../nativeStack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { qk, write, ApiError, isGuest, useGuestUpgrade } from "../api";
+import { api, qk, write, ApiError, isGuest, useGuestUpgrade } from "../api";
 import { useApp } from "../state";
 import { openThreadPath } from "../thread/route";
 import { shell, type NativeRoot } from "../shell";
@@ -34,6 +34,7 @@ import { Clipboard } from "react-native";
 import { useExtras, RatingsLine, Pulse, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey } from "./TitleExtras";
 import { useCommunity, CommunityTab, ReviewSheet, RatersSheet, RATERS_WORDS, communityKey } from "./TitleCommunity";
 import { takeTitleTab } from "./tabAsk";
+import type { TitleTrailerPayload } from "@/core/contracts/title";
 import type {
   FavoriteBody,
   FollowBody,
@@ -178,7 +179,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     if (!d || !openMark.current) return;
     /* 🆕 المهمّة ٣١٩ — من الشبكة: زمنُ الرحلة وحصّةُ الخادم بمراحلها (`takeNet`)؛ من الكاش لا رحلةَ فلا شيء */
     const net = openMark.current.cached ? null : takeNet(kind, id);
-    mark("title.open", performance.now() - openMark.current.t0, { cached: openMark.current.cached, screen: kind, guest: isGuest(d) ? 1 : 0, ...(net ?? {}) });
+    /* 🆕 المهمّة ٦٧٤ — `tl=1`: الردُّ جاء بلا مقطعه (لم يجهز في مهلته) — يُقرأ بجانب `strl` */
+    mark("title.open", performance.now() - openMark.current.t0, { cached: openMark.current.cached, screen: kind, guest: isGuest(d) ? 1 : 0, ...(d.trailer_late ? { tl: 1 } : {}), ...(net ?? {}) });
     openMark.current = null;
   }, [d, kind, id]);
   /* 🆕 D-1118 — **الموسمُ المفتوحُ يُجلب مع الصفحة لا بعد رسم قائمتها**: ما إن تُعرف الصفحةُ (من الكاش أو
@@ -190,6 +192,15 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   }, [d, qc]);
   const extras = useExtras(kind, id);
   const x = extras.data;
+  /* 🆕 المهمّة ٦٧٤ — ردُّ العمل لم ينتظر مقطعَه (`trailer_late`) ⇒ يُطلب وحدَه هنا، عامّاً بلا رمز. مكانُه تحت النبذة في «المعلومات»
+     وما تحته (الطاقمُ والمشابهات) يصل مع «الإضافات» في الوقت نفسِه تقريباً — فلا قفزةَ تُرى غالباً */
+  const lateTrailer = useQuery({
+    queryKey: ["title:trailer", kind, id],
+    queryFn: async () => (await api<TitleTrailerPayload>(`/api/v1/title/${kind}/${id}/trailer`, { auth: false })).data,
+    enabled: !!d?.trailer_late,
+    staleTime: 60 * 60_000,
+  });
+  const trailerKey = d?.trailer_key ?? (d?.trailer_late ? (lateTrailer.data?.trailer_key ?? null) : null);
   const upX = useGuestUpgrade(isGuest(x), extras.refetch);
   /* قوائمي ومفضّلتي من الإضافات، والباقي من العمل — أيُّهما زائرٌ يعطّل صفَّ الأفعال */
   const pending = guest || isGuest(x);
@@ -687,10 +698,11 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                     مركّبةٌ خاملةً بصورتها وثقب ▶، اللمسةُ فيه تصل الإطارَ فيشغّل يوتيوب بنفسه،
                     والمرفوضُ لا يفتح باباً إلا بلمسة (D-984) — وبابُه صفحةُ التريلرات لا صفحةُ
                     العمل. */}
-                {d.trailer_key ? (
+                {/* 🆕 المهمّة ٦٧٤ — مقطعٌ لم ينتظره ردُّ العمل يصل من طلبه الخاصّ (`lateTrailer` أعلاه) */}
+                {trailerKey ? (
                   <View style={{ borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface2 }}>
                     <TrailerPlayer
-                      videoKeys={[d.trailer_key]}
+                      videoKeys={[trailerKey]}
                       width={width - PAGE_PAD * 2}
                       poster={backdropUrl(d.backdrop_path, "w780")}
                       label={d.name}

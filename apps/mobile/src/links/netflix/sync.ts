@@ -2,7 +2,7 @@ import { File, Paths } from "expo-file-system";
 import { api, queryClient, write } from "../../api";
 import { askRecords, importRecords, type ImportPhase } from "../../settings/importPipeline";
 import type { RawRecord } from "@/core/importParse";
-import { LINKS_KEY } from "../api";
+import { LINKS_KEY, linksQueryFn } from "../api";
 import {
   buildNetflixRecords,
   historyRequest,
@@ -303,10 +303,18 @@ export async function unlinkNetflix(): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
 }
 
-/** حالُ الربط من الخادم مباشرةً — للمضيف خارج الشاشات (لا يعتمد على كاشٍ قد يكون قديماً) */
+/**
+ * حالُ الربط من الخادم مباشرةً — للمضيف خارج الشاشات (لا يعتمد على كاشٍ قد يكون قديماً).
+ * 🆕 المهمّة ٦٧٤ (فحصُ السلاسة، ١ ديسمبر) — **طلبٌ واحدٌ لا ستّة**: مضيفو المنصّات الستّة (`app/_layout.tsx`) كانوا يطلبون
+ * `GET /api/v1/me/links` كلٌّ وحدَه في اللحظة نفسِها، عند كلِّ فتحٍ وكلِّ عودةٍ بعد عشر دقائق — ستُّ رحلاتٍ إلى مسارٍ ثقيل (يعدّ
+ * أعمالَ كلِّ مصدرٍ في المكتبة ويسأل TMDB عن آخر عمل) تزاحم شاشةَ الفتح على الشبكة، وحدُّه ٣٠ في الدقيقة. الآن عبر كاش الاستعلام
+ * بمفتاح صفحة «الربط» نفسِه: `staleTime: 0` = **من الخادم دائماً كما كان** (الضمانُ أعلاه باقٍ)، لكنّ الطلبَ الجاريَ يُشارَك فتأخذ
+ * الستّةُ ردّاً واحداً — والصفحةُ تجد الحالَ حاضرةً حين تُفتح بعده.
+ */
 export async function fetchLinks(): Promise<DeviceLinksState | null> {
   try {
-    return (await api<DeviceLinksState>("/api/v1/me/links")).data;
+    /* `retry: false` — محاولةٌ واحدةٌ كما كان (الإعدادُ العامُّ للعميل يعيد مرّة) */
+    return await queryClient.fetchQuery({ queryKey: LINKS_KEY, queryFn: linksQueryFn, staleTime: 0, retry: false });
   } catch {
     return null;
   }

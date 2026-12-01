@@ -53,6 +53,51 @@ const RENEW_RETRY_MS = 6_000;
 const AHEAD_MS = 5 * 60_000;
 /** تجديدٌ مسبقٌ فشل بالشبكة والرمزُ ما زال صالحاً ⇒ يُعاد بعد هذا (لا حلقةَ ضيّقة) */
 const AHEAD_RETRY_MS = 60_000;
+/**
+ * 🆕 المهمّة ٦٧٤ (فحصُ السلاسة، ١ ديسمبر) — **نافذةُ الانقطاع: فشلٌ مزدوجٌ لا يُنتظر مرّتين**. القياسُ (٢٢ نوفمبر–١ ديسمبر): التجديدُ
+ * الذي يفشل بمحاولتيه (`why=net2`) يأخذ ٩٫٥ث، ويأتي **عناقيد** — ثلاثٌ إلى عشرٌ متتاليةٌ في الدقيقة نفسِها (آيفون ٣٠ نوفمبر
+ * ٢٢:٠٦–٢٢:٠٧، أندرويد ٣٠ نوفمبر ٠٣:٠١–٠٣:٠٣)، وكلُّ شاشةٍ تُفتح فيها تنتظر ٩٫٥ث أخرى ثمّ تعود بلا رمزٍ كسابقتها. الآن بعد فشلٍ
+ * مزدوج تُردّ طلباتُ الرمز فوراً بلا رمزٍ مدّةَ `DOWN_HOLD_MS` (النتيجةُ نفسُها بلا انتظار: الشاشةُ ترسم محفوظَها أو زرَّ «أعد
+ * المحاولة»)، ومحاولةٌ واحدةٌ في الخلفيّة بعدها تُبلغ المشتركين إن نجحت فتلحق حالتي كما تلحق بعد كلِّ تجديد. والمحاولاتُ
+ * الخلفيّةُ تتباعد (١٥ث ثمّ ضعفُها حتى دقيقتين) فلا تُعاد رحلةٌ كاملةٌ بلا حدٍّ والشبكةُ غائبة.
+ */
+const DOWN_HOLD_MS = 15_000;
+const HEAL_MAX_MS = 2 * 60_000;
+let downUntil = 0;
+let healDelay = DOWN_HOLD_MS;
+let healTimer: ReturnType<typeof setTimeout> | null = null;
+let held = 0;
+/** يُفتح بعد فشلٍ **بطيء** وحدَه (المهلتان، ≥ `DOWN_SLOW_MS`): فشلٌ سريعٌ لحظةَ العودة (الراديو يستيقظ) يزول في ثانية — مراجعةُ
+ *  الوكيل الثاني: كان سيردّ كلَّ طلبٍ ١٥ث والشبكةُ عادت. والعودةُ إلى الواجهة تُغلقه (`AppState` أدناه) */
+const DOWN_SLOW_MS = 5_000;
+function noteDown(tookMs: number) {
+  if (tookMs < DOWN_SLOW_MS) return;
+  downUntil = Date.now() + DOWN_HOLD_MS;
+  /* رمزٌ ما زال صالحاً ⇒ مؤقّتُ التجديد المسبق يتولّى الإعادة بتباعده (A-69) — لا محاولةَ ثانيةً بجانبه */
+  if (healTimer || (access && exp * 1000 > Date.now())) return;
+  healTimer = setTimeout(() => {
+    healTimer = null;
+    own.warm();
+  }, healDelay);
+  healDelay = Math.min(HEAL_MAX_MS, healDelay * 2);
+}
+function noteUp() {
+  downUntil = 0;
+  healDelay = DOWN_HOLD_MS;
+  if (healTimer) clearTimeout(healTimer);
+  healTimer = null;
+}
+/* العودةُ إلى الواجهة شبكةٌ جديدة: لا تُرَدّ طلباتُها بانقطاعٍ قِيس قبلها */
+AppState.addEventListener("change", (st) => {
+  if (st === "active") downUntil = 0;
+});
+/** نوعُ فشل المحاولة للقياس — لا يغيّر المسار */
+function failKind(e: unknown): string {
+  const m = e instanceof Error ? e.message : "";
+  if (e instanceof Error && e.name === "AbortError") return "abort";
+  if (m === "body" || m === "foreign") return m;
+  return "net";
+}
 /** سكٌّ فشل لا يُعاد قبل هذا — الخادمُ يحدّ بستٍّ في الساعة، والفشلُ غالباً لا يزول في دقيقة */
 const MINT_BACKOFF_MS = 10 * 60_000;
 
@@ -66,7 +111,19 @@ type Src = "bridge" | "cookie" | "login" | "ahead" | "wait";
  * `web` فكُّ طبقة الويب (`WebLayer`) · `out` خروجٌ أو تبدّلُ مستخدمٍ أو جلسةٌ رُفضت (`own.clear`).
  */
 export type ClearWhy = "401" | "web" | "out";
-type EventExtra = { result: "ok" | "none"; why?: Why; src?: Src | ClearWhy; ago?: number };
+type EventExtra = {
+  result: "ok" | "none";
+  why?: Why;
+  src?: Src | ClearWhy;
+  ago?: number;
+  /** 🆕 المهمّة ٦٧٤ — زمنُ كلِّ محاولةٍ في التجديد ونوعُ فشلها (`abort` مهلة · `net` شبكة · `body` جسمٌ لم يكتمل · `foreign` ردٌّ من وسيط) */
+  ms1?: number;
+  e1?: string;
+  ms2?: number;
+  e2?: string;
+  /** 🆕 المهمّة ٦٧٤ — كم نداءً لـ`ensure` رُدّ فوراً في نافذة الانقطاع منذ آخر تجديد (طلبُ رمزٍ واحدٌ قد يعدّ اثنين: R53 يسأل مرّتين) */
+  hold?: number;
+};
 
 let access: string | null = null;
 let exp = 0; // ثوانٍ منذ الحقبة
@@ -91,6 +148,10 @@ const changeListeners = new Set<() => void>();
 const eventListeners = new Set<(name: EventName, ms: number, extra: EventExtra) => void>();
 
 function report(name: EventName, t0: number, extra: EventExtra) {
+  if (name === "session.renew" && held > 0) {
+    extra = { ...extra, hold: held };
+    held = 0;
+  }
   for (const l of eventListeners) l(name, Date.now() - t0, extra);
 }
 function changed() {
@@ -247,6 +308,8 @@ async function post(url: string, headers: Record<string, string>, body?: unknown
 }
 
 function adoptTokens(a: string, e: number, rt: string, uid: string) {
+  /* 🆕 المهمّة ٦٧٤ — رمزٌ وصل (تجديدٌ أو سكّ) ⇒ لا انقطاع */
+  noteUp();
   restoreTried = true;
   access = a;
   exp = e;
@@ -291,6 +354,7 @@ async function renew(s: Stored, src: "ahead" | "wait"): Promise<string | null> {
      المحاولة الثانية أيضاً. `session/renew` يطلب التجديدَ نفسَه من الخادم ويعيد الحقولَ نفسَها، **والرفضُ عنده رفضُ Supabase
      نفسُه** (4xx ⇒ يُمسح الرمزُ كالمعتاد) والعطلُ عطل (5xx ⇒ يبقى). `via` في القياس: `api` حين نجح الخادمُ بعد فشل المباشر */
   let via: "direct" | "api" = "direct";
+  const legs: Pick<EventExtra, "ms1" | "e1" | "ms2" | "e2"> = {};
   try {
     const direct = (ms: number) =>
       post(`${CONFIG.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, { apikey: CONFIG.supabasePublishableKey }, { refresh_token: s.rt }, ms);
@@ -306,15 +370,27 @@ async function renew(s: Stored, src: "ahead" | "wait"): Promise<string | null> {
       return { status: rejected || r.status === 429 || r.status >= 500 ? r.status : 503, json: { error_code: rejected ? "api.rejected" : `api.h${r.status}` } };
     };
     let r: Awaited<ReturnType<typeof direct>>;
+    /* 🆕 المهمّة ٦٧٤ — زمنُ كلِّ محاولةٍ ونوعُ فشلها في العلامة: أين تذهب الـ٩٫٥ث يُقرأ لا يُخمَّن */
+    let t1 = Date.now();
     try {
       r = await direct(RENEW_FIRST_MS);
       /* 🆕 مراجعةُ T653 — **4xx بلا لسان Supabase ليس رفضاً**: صفحةُ حجبٍ من مزوّد الشبكة أو مرشِّحٍ (وهو السببُ المقيس: شبكةٌ لا تصل
          `supabase.co`) كانت تُعدّ رفضاً فيُمسح الرمز. الآن لا يُمسح إلّا بردٍّ يحمل رمزَ خطئها، وما سواه يذهب إلى خادمنا */
       if (r.status >= 400 && r.status < 500 && r.status !== 429 && !supabaseShaped(r.json)) throw new Error("foreign");
-    } catch {
+    } catch (e) {
+      legs.ms1 = Date.now() - t1;
+      legs.e1 = failKind(e);
       retried = true;
       via = "api";
-      r = await proxied(RENEW_RETRY_MS);
+      t1 = Date.now();
+      try {
+        r = await proxied(RENEW_RETRY_MS);
+      } catch (e2) {
+        legs.ms2 = Date.now() - t1;
+        legs.e2 = failKind(e2);
+        throw e2;
+      }
+      legs.ms2 = Date.now() - t1;
     }
     const j = r.json as { access_token?: unknown; refresh_token?: unknown; expires_at?: unknown; user?: { id?: unknown }; error_code?: unknown } | null;
     if (r.status >= 200 && r.status < 300 && j && typeof j.access_token === "string" && typeof j.refresh_token === "string" && typeof j.expires_at === "number") {
@@ -329,7 +405,7 @@ async function renew(s: Stored, src: "ahead" | "wait"): Promise<string | null> {
         return null;
       }
       adoptTokens(j.access_token, j.expires_at, j.refresh_token, s.uid);
-      report("session.renew", t0, via === "api" ? { result: "ok", why: "api", src } : { result: "ok", src });
+      report("session.renew", t0, via === "api" ? { result: "ok", why: "api", src, ...legs } : { result: "ok", src });
       return j.access_token;
     }
     if (r.status >= 400 && r.status < 500 && r.status !== 429) {
@@ -341,7 +417,9 @@ async function renew(s: Stored, src: "ahead" | "wait"): Promise<string | null> {
     report("session.renew", t0, { result: "none", why: `h${r.status}`, src });
     return null;
   } catch {
-    report("session.renew", t0, { result: "none", why: retried ? "net2" : "net", src });
+    /* 🆕 المهمّة ٦٧٤ — فشلٌ مزدوج ⇒ نافذةُ الانقطاع (أعلاه) */
+    if (retried) noteDown(Date.now() - t0);
+    report("session.renew", t0, { result: "none", why: retried ? "net2" : "net", src, ...legs });
     return null;
   }
 }
@@ -397,6 +475,11 @@ export const own = {
     if (t) return Promise.resolve(t);
     const s = readStored();
     if (!s) return Promise.resolve(null);
+    /* 🆕 المهمّة ٦٧٤ — في نافذة الانقطاع: لا انتظارَ ٩٫٥ث لنتيجةٍ معروفة (تجديدٌ جارٍ يُنتظر كما كان — قد ينجح) */
+    if (!renewing && Date.now() < downUntil) {
+      held++;
+      return Promise.resolve(null);
+    }
     if (!renewing) {
       renewing = renew(s, "wait").finally(() => {
         renewing = null;
@@ -512,6 +595,9 @@ export const own = {
     cancelAhead();
     /* D-1152 — الخروجُ يصفّر مهلةَ الفشل أيضاً: الدخولُ التالي يبدأ نظيفاً */
     mintFailedAt = 0;
+    /* 🆕 المهمّة ٦٧٤ — والخروجُ يُنهي نافذةَ الانقطاع: الدخولُ التالي لا يرث ردَّ «لا رمز» */
+    noteUp();
+    held = 0;
     restoredToken = null;
     restoreTried = true;
     generation++;

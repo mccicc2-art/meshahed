@@ -46,6 +46,8 @@ type TitleBase = {
   anime?: boolean;
   vote_average: number;
   trailer_key: string | null;
+  /** 🆕 المهمّة ٦٧٤ — بـ`?late=1` وحدَه: المقطعُ لم يجهز في مهلته فـ`trailer_key` فارغٌ مؤقّتاً، ويُجلب وحدَه من `/trailer` */
+  trailer_late?: boolean;
 };
 
 export type TvTitlePayload = TitleBase & {
@@ -156,6 +158,9 @@ export type TitleExtrasPayload = {
   containing: string[];
   favorite: boolean;
 };
+
+/** 🆕 المهمّة ٦٧٤ — `GET /api/v1/title/{kind}/{id}/trailer`: مقطعُ العمل وحدَه، لصفحةٍ جاءها `trailer_late` */
+export type TitleTrailerPayload = { trailer_key: string | null };
 
 /** `GET /api/v1/title/{kind}/{id}/community` — تبويبُ المجتمع للقراءة؛ الكتابةُ في الويب (`/talk`) */
 export type TitleCommunityPayload = {
