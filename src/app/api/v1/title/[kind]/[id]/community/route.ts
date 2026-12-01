@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getMyRating, getTitleReviews, getTitleReplies, getTitleThread, getTitleLoopzNews, getUserId } from "@/lib/data";
+import { createClient } from "@/lib/supabase/server";
 import { displayNameOf } from "@/core/people";
 import { bulletinLine } from "@/core/bulletinLine";
 import { newsLine } from "@/core/newsLine";
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
     const lim = limited(`v1:title:community:${uid ?? ip}`, 60, 60_000);
     if (lim) return lim;
-    const [locale, my, reviews, replies, thread, news, personas] = await Promise.all([
+    const [locale, my, reviews, replies, thread, news, personas, bins] = await Promise.all([
       getLocale(),
       uid ? getMyRating(tmdbId, kind).catch(() => null) : null,
       getTitleReviews(tmdbId, kind).catch(() => []),
@@ -34,6 +35,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       getTitleThread(tmdbId, kind).catch(() => []),
       getTitleLoopzNews(tmdbId, kind).catch(() => []),
       personasAware(),
+      ratingBins(tmdbId, kind),
     ]);
     const t = getDict(locale);
     const loc = locale === "en" ? ("en" as const) : ("ar" as const);
@@ -94,6 +96,26 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       ].sort((a, b) => b.at.localeCompare(a.at)),
       talk_path: `/talk/${kind}/${tmdbId}`,
     };
+    /* 🆕 T681 — الأعمدةُ من الدالّة (كلُّ التقييمات)، وإلّا من الصفوف المرئيّة — لا رسمَ أقلّ من رأس الصفحة متى وُجدت الدالّة */
+    payload.bins = bins ?? countBins(payload.raters ?? []);
     return ok(payload);
   });
+}
+
+/** 🆕 T681 — عددُ تقييمات العمل لكلّ درجة (هجرة 288). `null` حين تغيب الدالّة أو يتعثّر النداء — فيُعدّ من الصفوف */
+async function ratingBins(tmdbId: number, kind: "tv" | "movie"): Promise<{ grade: number; n: number }[] | null> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("title_rating_bins", { t_id: tmdbId, m_type: kind });
+    if (error || !Array.isArray(data)) return null;
+    return (data as { grade: number; n: number }[]).map((r) => ({ grade: Number(r.grade), n: Number(r.n) || 0 }));
+  } catch {
+    return null;
+  }
+}
+
+function countBins(raters: { rating: number }[]): { grade: number; n: number }[] {
+  const m = new Map<number, number>();
+  for (const r of raters) m.set(r.rating, (m.get(r.rating) ?? 0) + 1);
+  return [...m].map(([grade, n]) => ({ grade, n })).sort((a, b) => a.grade - b.grade);
 }

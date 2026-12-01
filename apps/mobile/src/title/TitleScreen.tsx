@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-router";
 import { stackAboveRoots } from "../nativeStack";
@@ -96,6 +96,15 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   );
   /* D-1326 — النغمةُ تُعلَن حيث يُعرف المعنى: نجاحٌ أخضر · معلومةٌ محايدة · والغائبُ خطأٌ كما كان */
   const [toast, setToast] = useReducer(toastReducer, null);
+  /* 🆕 T681 — توستُ «قيّمته ٨ · تراجع» بعد نجمةٍ تحفظ مباشرةً («١أ»). حالةٌ مستقلّةٌ لا داخل `toastReducer` لأنّ له زرّاً */
+  const [undoRate, setUndoRate] = useState<{ n: number; prev: number | null } | null>(null);
+  /* قارئُ الشاشة لا يلحق توستاً بأربع ثوانٍ: مهلةُ التراجع معه عشر (مراجعةُ آيفون ٧) */
+  const [srOn, setSrOn] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setSrOn);
+    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setSrOn);
+    return () => sub.remove();
+  }, []);
   const [more, setMore] = useState(false);
   /* D-1034 — انبثاقُ التقييم بحالتين: `edit` فتحه صاحبُه · `prompt` صعد بعد «شاهدته»/آخر حلقة */
   const [reviewOpen, setReviewOpen] = useState<false | "edit" | "prompt">(false);
@@ -174,7 +183,10 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const unreleased = d?.kind === "movie" && !movieOut(d.release_date, d.status);
   const editReview = () => {
     if (unreleased) setToast({ text: t.rateOpensOnRelease, tone: "info" });
-    else setReviewOpen("edit");
+    else {
+      flushQuick(); // 🆕 T681 — نجمةٌ تنتظر مهلتَها تُكتب قبل الانبثاق: يفتح على رقمها ويحفظ فوقها
+      setReviewOpen("edit");
+    }
   };
   const openPulse = () => {
     if (!d) return;
@@ -440,10 +452,89 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       void qc.invalidateQueries({ queryKey: communityKey(kind, id) });
       /* 🆕 D-1628 — والنبضُ معه: متوسّطُ الترويسة وعددُها (ومنه عدُّ الخاصّ في «من قيّم») يشملان تقييمي الآن */
       void qc.invalidateQueries({ queryKey: extrasKey(kind, id) });
-      setReviewOpen(false);
     },
     onError: fail,
   });
+
+  /**
+   * 🆕 T681 — **نجمةُ صفّ «قيّمه» تحفظ بلا انبثاق** (أحمد ١ ديسمبر «١أ»)، **والكتابةُ بعد مهلة التراجع لا قبلها** (مراجعةُ آيفون ١):
+   * أوّلُ تقييمٍ يختم الفيلمَ مُشاهَداً ويعلّم حلقاتِ المسلسل كلَّها (D-1467)، و`unrate` لا يُرجع ذلك — فنجمةٌ لُمست خطأً في تمرير
+   * كانت تختم ٣٠٠ حلقة. الآن النجومُ تتبدّل فوراً (تفاؤلاً)، و«تراجع» يعيدها ولا يصل الخادمَ شيء، والطلبُ يُرسل حين تنقضي المهلة —
+   * أو قبلها إن فُتح الانبثاقُ أو غادر الشاشةَ أو ذهب التطبيقُ للخلفيّة. نجمةٌ ثانيةٌ في المهلة تحلّ محلَّ الأولى (الأخيرةُ تغلب).
+   * 🔑 الجسمُ لقطةٌ وقتَ الضغط (العملُ ونصُّ الرأي): الإرسالُ قد يجري والشاشةُ تعرض عملاً آخر أو بعد إزالتها — فلا يقرأ `id` الحاليّ.
+   */
+  const quickRef = useRef<{ n: number; prev: number | null; kind: "tv" | "movie"; id: number; body: RateBody; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const here = useRef({ kind, id });
+  const failRef = useRef(fail);
+  useEffect(() => {
+    here.current = { kind, id };
+    failRef.current = fail;
+  });
+  const flushQuick = useCallback(() => {
+    const p = quickRef.current;
+    if (!p) return;
+    quickRef.current = null;
+    clearTimeout(p.timer);
+    setUndoRate(null);
+    void write<TrackResult>("/api/v1/track/rate", p.body)
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: qk.title(p.kind, p.id) });
+        void qc.invalidateQueries({ queryKey: communityKey(p.kind, p.id) });
+        void qc.invalidateQueries({ queryKey: extrasKey(p.kind, p.id) });
+      })
+      .catch((e: unknown) => {
+        if (here.current.kind === p.kind && here.current.id === p.id) failRef.current(e);
+        else void qc.invalidateQueries({ queryKey: qk.title(p.kind, p.id) });
+      });
+  }, [qc]);
+  const quickRate = (n: number) => {
+    if (unreleased) return setToast({ text: t.rateOpensOnRelease, tone: "info" });
+    if (!d) return;
+    const cur = quickRef.current;
+    if (cur) clearTimeout(cur.timer);
+    const prev = cur ? cur.prev : (d.me.rating ?? null);
+    if (n === prev) {
+      /* رجع إلى ما كان قبل المهلة = لا شيءَ يُكتب */
+      quickRef.current = null;
+      patchMe(() => ({ rating: prev }));
+      setUndoRate(null);
+      return;
+    }
+    if (!cur && n === d.me.rating) return;
+    void qc.cancelQueries({ queryKey: qk.title(kind, id) }); // جلبٌ في الطريق لا يردّ النجومَ القديمة فوق التفاؤل
+    patchMe(() => ({ rating: n }));
+    const body: RateBody = {
+      tmdbId: id,
+      mediaType: kind,
+      rating: n,
+      review: community.data?.my_review?.review ?? "",
+      hasSpoiler: community.data?.my_review?.has_spoiler ?? false,
+      title: d.name ?? "",
+      posterPath: d.poster_path ?? null,
+    };
+    quickRef.current = { n, prev, kind, id, body, timer: setTimeout(flushQuick, srOn ? 10_000 : 4_000) };
+    setToast(null);
+    setUndoRate({ n, prev });
+    AccessibilityInfo.announceForAccessibility(t.quickRated(num(n, locale)));
+  };
+  const undoQuick = () => {
+    const p = quickRef.current;
+    setUndoRate(null);
+    if (!p) return;
+    clearTimeout(p.timer);
+    quickRef.current = null;
+    patchMe(() => ({ rating: p.prev }));
+  };
+  /* المغادرةُ تُرسل ما ينتظر: تبويبٌ آخر في المكدّس (blur) · إزالةُ الشاشة · التطبيقُ للخلفيّة · عملٌ آخر في الشاشة نفسِها */
+  useFocusEffect(useCallback(() => () => flushQuick(), [flushQuick]));
+  useEffect(() => () => flushQuick(), [flushQuick]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st !== "active") flushQuick();
+    });
+    return () => sub.remove();
+  }, [flushQuick]);
+  useEffect(() => flushQuick, [kind, id, flushQuick]);
 
   const webPath = `/${kind === "tv" ? "show" : "movie"}/${id}`;
   /* 🆕 T647 — ما يخرج من التطبيق الرابطُ القصير `/s/t4607` (`core/shareLink`): بطاقتُه تمرّ من جدار البوتات إلى واتساب الآيفون.
@@ -755,7 +846,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           {d ? (
           <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 16, gap: 16 }} onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)}>
             {tab === "community" ? (
-              <CommunityTab data={community.data} myRating={d.me.rating} onEditReview={editReview} locked={unreleased} onOpenPerson={(u) => openProfile(router, u, from)} onOpenTalk={(p) => { const who = profileHandleOf(p); if (who) return openProfile(router, who, from); return openThreadPath(router, p, from) || openWeb("", p); }} onOpenReview={(user) => openThreadPath(router, `/review/${kind}/${id}/${user}`, from)} onLikeReview={likeReview} />
+              <CommunityTab key={`${kind}:${id}`} data={community.data} myRating={d.me.rating} onEditReview={editReview} onQuickRate={guest ? undefined : quickRate} locked={unreleased} onOpenPerson={(u) => openProfile(router, u, from)} onOpenTalk={(p) => { const who = profileHandleOf(p); if (who) return openProfile(router, who, from); return openThreadPath(router, p, from) || openWeb("", p); }} onOpenReview={(user) => openThreadPath(router, `/review/${kind}/${id}/${user}`, from)} onLikeReview={likeReview} />
             ) : tab === "episodes" && d.kind === "tv" ? (
               <SeasonAccordion show={d} watched={watchedSet} onError={fail} onSettled={settle} onWholeMarked={setAskWhen} pending={guest} />
             ) : (
@@ -895,8 +986,9 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           prompt={reviewOpen === "prompt"}
           busy={rate.isPending}
           onClose={() => setReviewOpen(false)}
-          onSave={(v) => rate.mutate(v)}
-          onRemove={() => rate.mutate({ rating: null })}
+          /* الإغلاقُ بيد الحفظ الذي طلبه الانبثاق — لا بأيِّ حفظٍ ينتهي وهو مفتوح (مراجعةُ آيفون ٣) */
+          onSave={(v) => rate.mutate(v, { onSuccess: () => setReviewOpen(false) })}
+          onRemove={() => rate.mutate({ rating: null }, { onSuccess: () => setReviewOpen(false) })}
           allRatings={
             (x?.pulse.votes ?? 0) > 0
               ? { label: RATERS_WORDS[locale === "en" ? "en" : "ar"].all, onPress: () => { setReviewOpen(false); setRatersOpen(true); } }
@@ -975,7 +1067,16 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       ) : null}
       {/* D-1326 — **الإشعارُ الواحد** (القاعدة ٣): كانت هذه الشاشةُ ترسم حبّةً بيضاءَ خاصّةً بها لكلِّ رسالةٍ نجاحاً أو خطأً —
           شكلٌ ثانٍ للإشعار. الآن `Toast` المشترك بنغماته، وعلى ارتفاع ملفّ الشخص وصفحة الفنّان. */}
-      {toast ? <Toast text={toast.text} tone={toast.tone} bottom={insets.bottom + 16} /> : null}
+      {undoRate && toast?.tone !== "error" ? (
+        <Toast
+          text={t.quickRated(num(undoRate.n, locale))}
+          tone="success"
+          bottom={insets.bottom + 16}
+          action={{ label: t.undoWatched, onPress: undoQuick }}
+        />
+      ) : toast ? (
+        <Toast text={toast.text} tone={toast.tone} bottom={insets.bottom + 16} />
+      ) : null}
     </View>
   );
 }

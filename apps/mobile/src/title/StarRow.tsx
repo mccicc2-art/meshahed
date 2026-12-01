@@ -34,12 +34,14 @@ export function StarRow({
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
           <Pressable
             key={n}
-            hitSlop={4}
+            /* 🆕 T681 — في `spread` كلُّ نجمةٍ خانةٌ بعرضها المتساوي (لا هوامشُ لمسٍ تتداخل فتميل اللمسةُ للرقم الأعلى)، واللمسُ يطول
+               عموديّاً وحده: صفُّ «قيّمه» يحفظ بالضغط، فالخطأُ بين نجمتين متجاورتين رقمٌ محفوظ */
+            hitSlop={spread ? { top: 8, bottom: 8 } : 4}
             accessibilityRole="radio"
             accessibilityState={{ selected: v === n }}
             accessibilityLabel={`${n}/10`}
             onPress={() => onChange(clearable && v === n ? null : n)}
-            style={({ pressed }) => ({ padding: spread ? 0 : 2, paddingVertical: 2, opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => (spread ? { flex: 1, alignItems: "center", paddingVertical: 6, opacity: pressed ? 0.7 : 1 } : { padding: 2, paddingVertical: 2, opacity: pressed ? 0.7 : 1 })}
           >
             <Icon name={n <= v ? "star-filled" : "star"} size={size} color={n <= v ? tokens.accent : tokens.muted} />
           </Pressable>

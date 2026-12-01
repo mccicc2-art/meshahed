@@ -1,6 +1,5 @@
-import React, { useState } from "react";
-import * as SecureStore from "expo-secure-store";
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
@@ -8,7 +7,9 @@ import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { Chip } from "../library/Chip";
-import { Segmented } from "../library/ToolsSheet";
+import { GradesChart } from "../member/GradesChart";
+import { railGrow, useRtlRailPin } from "../rtlRailPin";
+import { gradeHistogram } from "@/core/profileReviews";
 import { Sheet } from "../library/Sheet";
 import { StarRow } from "./StarRow";
 import { radius } from "../theme";
@@ -19,12 +20,11 @@ import { SYSTEM_FONT_CAP } from "../fontScale";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { PERSONA_READ_IN, personaLang, personaOf } from "@/core/personas";
 import { avatarSource } from "../avatarSource";
-import { formatDateShort } from "@/core/when";
 
 /**
  * ====== تبويبُ المجتمع — نسخةُ `TitleCommunityTab` للقراءة (Phase 11-D · D3 · D-956) ======
  *
- * رأيي (بطاقةٌ بتقييمي ونصّي وزرِّ «عدّل») · الآراءُ (وجهٌ · اسمٌ · ★ · النصُّ خلف
+ * 🆕 T681 (أحمد ١ ديسمبر): الرسمُ أوّلاً (عمودٌ يُضغط فيصفّي ما تحته) · «قيّمه» نجومٌ تحفظ وقلمٌ للرأي · الآراءُ (وجهٌ · اسمٌ · ★ · النصُّ خلف
  * «فيها حرق» حتى يُضغط · ♥ والردود عدّاً) · نشراتُ لوبز وأخبارُه سطراً وتاريخاً ·
  * **«النقاش ↗»** بابٌ إلى `/talk/{kind}/{id}` حيث الردودُ والنشرُ (يبقى ويبيّاً بقرار
  * D3: نقاشٌ متشعّبٌ بعمقِ ٣ لا يُنسخ). **الكتابةُ الوحيدةُ هنا رأيي** — عبر
@@ -44,30 +44,11 @@ export function useCommunity(kind: "tv" | "movie", id: number, enabled: boolean)
   });
 }
 
-/**
- * ====== 🆕 T532 — المراجعةُ والتقييمُ وحده معاً، ورقاقاتٌ تفصلهما (أحمد ٢٣ نوفمبر: «في صفحة الفلم اعرض التقييم والرفيو سوى …
- * خل فيه خيار للشخص يفصلها»، ثمّ «أ» على صورته من Zootopia) ======
- *
- * كان التبويبُ للمكتوب وحده، ومن قيّم بالنجوم يظهر في ورقة النجمة فقط (D-1628) — فقال «The Irishman» «لا آراءَ بعد» وقد قيّمه
- * ثلاثة. الآن «الكل» (الافتراض): المراجعاتُ بترتيبها ثمّ التقييماتُ بلا كتابةٍ صفوفاً صغيرةً بالأحدث، و«مراجعات» و«تقييمات»
- * تفصلهما. **والاختيارُ محفوظٌ في الجهاز** كترتيب المواسم (D-1500). تقييمي لا يُكرَّر هنا: هو في بطاقتي أعلى التبويب. ملفُّ العضو
- * لا يتغيّر (قرارُ ٢٣ نوفمبر هناك باقٍ).
- */
-type RevFilter = "all" | "written" | "ratings";
-const REV_FILTER_KEY = "loopz.titleReviewsFilter";
-function readRevFilter(): RevFilter {
-  try {
-    const v = SecureStore.getItem(REV_FILTER_KEY);
-    return v === "written" || v === "ratings" ? v : "all";
-  } catch {
-    return "all";
-  }
-}
-
 export function CommunityTab({
   data,
   myRating,
   onEditReview,
+  onQuickRate,
   onOpenTalk,
   onOpenReview,
   onLikeReview,
@@ -77,29 +58,35 @@ export function CommunityTab({
   data: TitleCommunityPayload | undefined;
   myRating: number | null;
   onEditReview: () => void;
+  /** 🆕 T681 — النجمةُ تحفظ مباشرةً («١أ»)، والتراجعُ توستٌ بيد الشاشة. غيابُه (الزائر) = النجمةُ تفتح الانبثاق */
+  onQuickRate?: (n: number) => void;
   onOpenTalk: (path: string) => void;
   /** 🆕 11-M · M3 — الرأيُ يُضغط فيفتح خيطَه أصليّاً (`/review/…` في الويب) */
   onOpenReview?: (userId: string) => void;
   /** 🆕 D-1567 — قلبُ الرأي (الكتابةُ والكاشُ بيد الشاشة) */
   onLikeReview?: (r: TitleCommunityPayload["reviews"][number]) => void;
-  /** 🆕 T474 — فيلمٌ لم يُعرض: الحقلُ يقول متى يُفتح التقييم (تقويمٌ لا قلم) — والضغطُ يقوله توستاً بيد الشاشة */
+  /** 🆕 T474 — فيلمٌ لم يُعرض: الصفُّ يقول متى يُفتح التقييم (تقويمٌ لا نجوم) — والضغطُ يقوله توستاً بيد الشاشة */
   locked?: boolean;
-  /** 🆕 T532 — صفُّ التقييم وحده يفتح ملفَّ صاحبه */
+  /** 🆕 T532 — وجهُ المقيِّم يفتح ملفَّه */
   onOpenPerson?: (username: string) => void;
 }) {
   const { t, tokens, locale } = useApp();
   const ar = locale !== "en";
-  const [filter, setFilterState] = useState<RevFilter>(readRevFilter);
-  const setFilter = (f: RevFilter) => {
-    setFilterState(f);
-    SecureStore.setItemAsync(REV_FILTER_KEY, f).catch(() => {});
-  };
-  /* من قيّم بلا كتابة — غيري، والأحدثُ أوّلاً (خادمٌ أقدمُ بلا تاريخ: بترتيبه) */
-  const bare = (data?.raters ?? [])
-    .filter((r) => !r.has_review && !r.mine)
-    .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
-  /* الرقاقةُ المحفوظةُ لا تُبقي التبويبَ فارغاً على عملٍ لا تقييمَ فيه بلا كتابة */
-  const shown: RevFilter = bare.length ? filter : "all";
+  /* 🆕 T681 — الرقمُ المختارُ في الرسم يصفّي ما تحته؛ لا يُحفظ (كان مقسّمُ «الكل/مراجعات/تقييمات» يُحفظ في الجهاز — حُذف بطلب أحمد) */
+  const [grade, setGrade] = useState<number | null>(null);
+  /* من قيّم بلا كتابة — غيري (تقييمي في صفّ «تقييمك»)، والأحدثُ أوّلاً */
+  const bare = useMemo(
+    () => (data?.raters ?? []).filter((r) => !r.has_review && !r.mine).sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? "")),
+    [data?.raters],
+  );
+  /* 🆕 T681 — أعمدةُ الرسم من الخادم (التقييماتُ كلُّها، والخاصّةُ تُعدّ)؛ خادمٌ أقدم بلا `bins` ⇒ العدُّ ممّا وصل من الصفوف.
+     الشخصيّاتُ لا تدخل الأعمدة (درجتُها تُرسم ولا تُحسب — 226)، لكن مراجعتَها تظهر تحت رقمها حين يُختار («٢ب») */
+  const bins = useMemo(() => data?.bins ?? countBins(data?.raters ?? []), [data?.bins, data?.raters]);
+  /* الاختيارُ يُعاد فحصه مع كلّ جلب (مراجعتا آيفون ٥ وأندرويد ٥): عمودٌ صار صفراً لا يُضغط، ورسمٌ نزل تحت الخمسة يختفي —
+     وفي الحالتين لا شيءَ على الشاشة يلغي تصفيةً عالقة */
+  const h = gradeHistogram(bins);
+  const g = grade != null && h.show && (h.bins[grade - 1] ?? 0) > 0 ? grade : null;
+  const countWord = useCallback((n: number) => t.gradeRaters(n, num(n, locale)), [t, locale]);
   if (!data) {
     return (
       <View style={{ gap: 10 }}>
@@ -109,72 +96,61 @@ export function CommunityTab({
       </View>
     );
   }
+  const reviews = g == null ? data.reviews : data.reviews.filter((r) => r.rating === g);
+  const faces = g == null ? bare : bare.filter((r) => r.rating === g);
+  const empty = data.reviews.length === 0 && bare.length === 0 && data.bulletins.length === 0;
+  const rated = myRating != null;
   return (
-    <View style={{ gap: 16 }}>
-      {/* 🆕 D-1601 — **رأيي بطاقةٌ تُضغط كلُّها** (أحمد ٣٠ أكتوبر بلقطة: «مكان كتابة الريفيو يحتاج تطوير ومساحة الضغط صغيرة»،
-          ثمّ «كبيرة» ثمّ «اكتب رأيك حجمها كبير» على مسودّتين): كان النصُّ الرماديّ يبدو حقلاً ولا يُضغط، والبابُ الوحيد رقاقةٌ صغيرة.
-          الآن نجومي صغيرةً بجانب العنوان (عرضٌ لا اختيار — نجمةٌ بـ١٥ نقطة هدفٌ يُخطئه الإصبع فيحفظ رقماً لم يُقصد)، وتحتها
-          **حقلٌ بسطرٍ واحد** بشكل حقل الانبثاق يحمل رأيي سطرين أو الدعوةَ بقلم — **والضغطُ في أيّ مكانٍ يفتح `ReviewSheet` نفسَها**.
-          أقصرُ من البطاقة القديمة (لا رقاقةَ تحت النصّ) */}
-      <Pressable
-        onPress={onEditReview}
-        accessibilityRole="button"
-        accessibilityLabel={ar ? (data.my_review?.review ? "عدّل رأيي" : "اكتب رأيي") : data.my_review?.review ? "Edit my review" : "Write my review"}
-        style={({ pressed }) => ({ padding: 12, borderRadius: radius.card, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, gap: 10, opacity: pressed ? 0.85 : 1 })}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text size={12} weight="700" muted style={{ flex: 1 }} numberOfLines={1}>{t.listReviewMine}</Text>
-          <View pointerEvents="none">
-            <StarRow value={myRating} onChange={() => {}} size={15} />
+    <View style={{ gap: 14 }}>
+      {/* ١ — الرسمُ أوّلاً بلا عنوانٍ ولا متوسّط (الرأسُ فيه)، ونجمةٌ بجانب ١ و١٠ والمختار. أقلُّ من خمسٍ ⇒ لا رسم */}
+      <GradesChart bins={bins} grade={g} onGrade={setGrade} bare starAxis countWord={countWord} />
+
+      {/* ٢ — «قيّمه»: عشرُ نجومٍ تحفظ بالضغط وقلمٌ للمراجعة (أحمد ١ ديسمبر «١أ») — بدل بطاقة «رأيي» (D-1601). والنجومُ هنا بعرض
+          الصفّ لا ١٥ نقطة: كانت عرضاً لا اختياراً لأنّ النجمةَ الصغيرة هدفٌ يُخطئه الإصبع، والآن هي الاختيار */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
+        <Text size={13} weight="700" muted numberOfLines={1} maxFontSizeMultiplier={1} style={{ flexShrink: 1, maxWidth: 90 }}>{rated ? t.myRatingRow : t.rateItRow}</Text>
+        {locked ? (
+          <Pressable onPress={onEditReview} accessibilityRole="button" style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Icon name="calendar" size={14} color={tokens.muted} />
+            <Text size={13} muted numberOfLines={1} style={{ flex: 1 }}>{t.rateOpensOnRelease}</Text>
+          </Pressable>
+        ) : (
+          <View style={{ flex: 1 }}>
+            <StarRow
+              spread
+              size={18}
+              value={myRating}
+              onChange={(n) => {
+                if (n == null || n === myRating) return; // الضغطُ على تقييمي نفسِه لا يكتب شيئاً — الحذفُ في الانبثاق
+                if (onQuickRate) onQuickRate(n);
+                else onEditReview();
+              }}
+            />
           </View>
-        </View>
-        <View style={{ minHeight: 38, flexDirection: "row", alignItems: "flex-start", gap: 7, paddingVertical: 9, paddingHorizontal: 12, borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2 }}>
-          {data.my_review?.review ? (
-            data.my_review.has_spoiler ? (
-              <>
-                <View style={{ marginTop: 3 }}><Icon name="eye-off" size={13} color={tokens.muted} /></View>
-                <Text size={13} muted numberOfLines={2} style={{ flex: 1, lineHeight: 19 }}>{data.my_review.review}</Text>
-              </>
-            ) : (
-              <Text size={14} content numberOfLines={2} style={{ flex: 1, lineHeight: 20 }}>{data.my_review.review}</Text>
-            )
-          ) : (
-            <>
-              <View style={{ marginTop: 3 }}><Icon name={locked ? "calendar" : "edit"} size={13} color={tokens.muted} /></View>
-              <Text size={13} muted numberOfLines={1} style={{ flex: 1, lineHeight: 19 }}>{locked ? t.rateOpensOnRelease : t.reviewPlaceholder}</Text>
-            </>
-          )}
-        </View>
-      </Pressable>
+        )}
+        {locked ? null : (
+          <Pressable onPress={onEditReview} hitSlop={10} accessibilityRole="button" accessibilityLabel={ar ? (data.my_review?.review ? "عدّل رأيي" : "اكتب رأيي") : data.my_review?.review ? "Edit my review" : "Write my review"}>
+            <Icon name="edit" size={18} color={tokens.muted} />
+          </Pressable>
+        )}
+      </View>
 
-      {/* 🆕 T532 — الرقاقاتُ حين يوجد من قيّم بلا كتابة؛ وإلّا فالتبويبُ كما كان */}
-      {bare.length ? (
-        /* «ت٥أ» (أحمد ٢٦ نوفمبر): عائلةُ المقسّم بخطٍّ أصفر لا كبسولات */
-        <Segmented
-          items={[
-            { id: "all", label: t.titleRevAll(num(data.reviews.length + bare.length, locale)) },
-            { id: "written", label: t.titleRevWritten(num(data.reviews.length, locale)) },
-            { id: "ratings", label: t.titleRevRatings(num(bare.length, locale)) },
-          ]}
-          value={shown}
-          onChange={(v) => setFilter(v as typeof shown)}
-        />
-      ) : null}
-
-      {shown !== "ratings"
-        ? data.reviews.map((r) => (
+      {/* ٣ — المراجعاتُ (مراجعتي أوّلُها بترتيب الخادم) مصفّاةً بالرقم المختار */}
+      {reviews.length ? (
+        <View style={{ gap: 4 }}>
+          {reviews.map((r) => (
             <ReviewRow key={r.user_id} r={r} onOpen={onOpenReview ? () => onOpenReview(r.user_id) : undefined} onLike={onLikeReview ? () => onLikeReview(r) : undefined} />
-          ))
-        : null}
-      {shown === "written" && !data.reviews.length ? (
-        <Text size={13} muted style={{ textAlign: "center", paddingVertical: 12 }}>{t.titleRevNoWritten}</Text>
-      ) : null}
-      {shown !== "written" && bare.length ? (
-        <View>
-          {bare.map((r) => (
-            <RatedRow key={r.user_id} r={r} onOpen={onOpenPerson} />
           ))}
         </View>
+      ) : null}
+
+      {/* ٤ — من قيّم بلا كتابةٍ وجوهاً كصفّ المجتمع: الصورةُ والاسمُ ونجمتُه بجانبه (أحمد ١ ديسمبر) — آخرَ التبويب */}
+      {/* مفتاحُ الرقم يعيد الشريطَ إلى أوّله مع كلّ تصفية — أندرويد بالعربيّة يُبقي إزاحتَه حين يضيق المحتوى فيفتح من منتصفه */}
+      {faces.length ? <RaterFaces key={g ?? "all"} raters={faces} onOpen={onOpenPerson} /> : null}
+
+      {g != null && !reviews.length && !faces.length ? (
+        /* العمودُ يعدّ الحساباتِ الخاصّة ولا يسمّيها — فقد يُختار رقمٌ لا يظهر تحته أحد */
+        <Text size={13} muted style={{ textAlign: "center", paddingVertical: 12 }}>{t.titleRevNoneAtGrade}</Text>
       ) : null}
 
       {data.bulletins.length ? (
@@ -191,41 +167,71 @@ export function CommunityTab({
         </View>
       ) : null}
 
-      {data.reviews.length === 0 && data.bulletins.length === 0 && !bare.length ? (
+      {empty ? (
         <Text size={13} muted style={{ textAlign: "center", paddingVertical: 12 }}>{ar ? "لا آراءَ بعد — كن أوّلَ من يكتب." : "No reviews yet — be the first."}</Text>
       ) : null}
 
-      {/* 🆕 T502 — **بابُ النقاش يقول إنه مكانٌ آخر** (أحمد ٢٢ نوفمبر: «المراجعات تفتح عالنقاش»، ثمّ «١ ب»): كان «Community ↗»
-          ملاصقاً لآخر مراجعة فبدا أن المراجعات نفسَها تُفتح في النقاش. اسمُه «نقاش العمل»، وخطٌّ يفصله عن المراجعات */}
-      {/* آخرُ مراجعةٍ تحمل خطَّها السفليّ — فالخطُّ هنا حين يسبق البابَ شيءٌ بلا خطّ (نشراتٌ أو سطرُ «لا آراء») فلا يتكرّر */}
-      <View style={{ borderTopWidth: data.bulletins.length || !data.reviews.length ? 1 : 0, borderTopColor: tokens.divider, paddingTop: data.bulletins.length || !data.reviews.length ? 12 : 0 }}>
-        <Button label={`${TALK_DOOR[ar ? "ar" : "en"]} ↗`} variant="ghost" onPress={() => onOpenTalk(data.talk_path)} />
-      </View>
+      {/* 🆕 T502 — بابُ النقاش مكانٌ آخر («نقاش العمل»). خطٌّ واحدٌ في التبويب (أحمد: «تحت فيه تكرار خطين») هو خطُّ صفّ «قيّمه» —
+          فلا خطَّ هنا؛ المسافةُ تفصل */}
+      <Button label={`${TALK_DOOR[ar ? "ar" : "en"]} ↗`} variant="ghost" onPress={() => onOpenTalk(data.talk_path)} />
     </View>
   );
 }
 
-/** 🆕 T532 — **صفُّ التقييم وحده**: صورةُ صاحبه واسمُه و«قيّمه · التاريخ» ونجمتُه — أصغرُ من صفِّ المراجعة ومن شكله (الصورةُ والاسمُ
-    والنجمةُ في مواضعها هناك)، ويفتح ملفَّه */
-function RatedRow({ r, onOpen }: { r: NonNullable<TitleCommunityPayload["raters"]>[number]; onOpen?: (username: string) => void }) {
-  const { t, tokens, locale } = useApp();
-  const go = r.username && onOpen ? () => onOpen(r.username as string) : undefined;
-  return (
-    <Pressable disabled={!go} onPress={go} accessibilityRole={go ? "link" : undefined} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: tokens.divider, opacity: pressed ? 0.6 : 1 })}>
-      <View style={{ width: 28, height: 28, borderRadius: 14, overflow: "hidden", backgroundColor: tokens.surface2 }}>
-        {r.avatar_url ? <Image source={avatarSource(r.avatar_url)} style={{ width: "100%", height: "100%" }} contentFit="cover" /> : null}
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text size={13} weight="700" numberOfLines={1}>{r.name}</Text>
-        {r.updated_at ? <Text size={11} muted numberOfLines={1}>{t.titleRevRated(formatDateShort(r.updated_at, t))}</Text> : null}
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-        <Icon name="star-filled" size={12} color={tokens.accent} />
-        <Text size={12} weight="700" color={tokens.accent}>{num(r.rating, locale)}</Text>
-      </View>
-    </Pressable>
-  );
+/** عددُ كلّ درجةٍ من صفوف المقيِّمين — حين لا يرسل الخادمُ `bins` (قبل هجرة 288 أو خادمٌ أقدم) */
+function countBins(raters: { rating: number }[]): { grade: number; n: number }[] {
+  const m = new Map<number, number>();
+  for (const r of raters) m.set(r.rating, (m.get(r.rating) ?? 0) + 1);
+  return [...m].map(([g, n]) => ({ grade: g, n }));
 }
+
+/**
+ * 🆕 T681 — **وجوهُ من قيّم بلا كتابة** (أحمد ١ ديسمبر: «بصور الأشخاص مثل المجتمع والاسم والتقييم جنب الاسم»): شريطٌ أفقيٌّ بدل
+ * صفوف `RatedRow` — الوجهُ يفتح الملفّ. على آيفون بالعربيّة `useRtlRailPin` يثبّت بدايةَ الشريط يميناً (كصفّ الطاقم)
+ */
+type Rater = NonNullable<TitleCommunityPayload["raters"]>[number];
+const RaterFaces = React.memo(function RaterFaces({ raters, onOpen }: { raters: Rater[]; onOpen?: (username: string) => void }) {
+  const { tokens, locale } = useApp();
+  const { props: pin } = useRtlRailPin<Rater>();
+  const sep = locale === "en" ? ", " : "، ";
+  const renderItem = useCallback(
+    ({ item: r }: { item: Rater }) => {
+      const go = r.username && onOpen ? () => onOpen(r.username as string) : undefined;
+      return (
+        <Pressable
+          disabled={!go}
+          onPress={go}
+          accessibilityRole={go ? "link" : undefined}
+          accessibilityLabel={`${r.name}${sep}${num(r.rating, locale)}/${num(10, locale)}`}
+          style={({ pressed }) => ({ width: 80, alignItems: "center", gap: 6, opacity: pressed ? 0.6 : 1 })}
+        >
+          <View style={{ width: 52, height: 52, borderRadius: 26, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+            {r.avatar_url ? <Image source={avatarSource(r.avatar_url)} style={{ width: "100%", height: "100%" }} contentFit="cover" /> : <Icon name="people" size={20} color={tokens.muted} />}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 3, maxWidth: 80 }}>
+            <Text size={12} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{r.name}</Text>
+            <Icon name="star-filled" size={10} color={tokens.accent} />
+            <Text size={11} weight="700" color={tokens.accent} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
+          </View>
+        </Pressable>
+      );
+    },
+    [onOpen, tokens, locale, sep],
+  );
+  return (
+    <FlatList
+      {...pin}
+      horizontal
+      data={raters}
+      keyExtractor={(r) => r.user_id}
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -16 }}
+      /* `railGrow`: شريطٌ قصيرٌ (وجهٌ أو ثلاثة — الغالب) يبدأ من اليمين في آيفون العربيّة لا من اليسار (T606) */
+      contentContainerStyle={railGrow({ gap: 6, paddingHorizontal: 16 })}
+      renderItem={renderItem}
+    />
+  );
+});
 
 /**
  * 🆕 T383 — **زرُّ «اقرأ بالعربية / Read in English» تحت مراجعة شخصيّةٍ AI** — واحدٌ للأسطح الثلاثة في التطبيق (مجتمعُ العمل ·

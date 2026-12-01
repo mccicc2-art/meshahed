@@ -7,6 +7,7 @@ import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery, useQuery, typ
 import { api } from "../api";
 import { useApp } from "../state";
 import { Text } from "../ui";
+import { Icon } from "../icons";
 import { haptic } from "../haptics";
 import { tabSwipeBlocksPress } from "../TabSlide";
 import { num } from "@/core/i18n";
@@ -77,7 +78,30 @@ const BAR_H = 92;
  * 🆕 T645 — `pending`: الأعدادُ في الطريق والنجومُ كثيرةٌ فالرسمُ آتٍ — يُرسم الهيكلُ نفسُه بأعمدةٍ صفريّة فتأخذ الشبكةُ تحته مكانَها
  * من الآن ولا تقفز حين تصل («الشارت … يظهر مع الصور»). `onPeek`: أوّلُ لمسةٍ على عمودٍ تجهّز أعمالَه قبل رفع الإصبع.
  */
-export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onRetry }: { bins: ProfileGradesPayload["bins"] | undefined; grade: number | null; onGrade: (g: number | null) => void; pending?: boolean; onPeek?: (g: number) => void; onRetry?: () => void }) {
+export function GradesChart({
+  bins,
+  grade,
+  onGrade,
+  pending = false,
+  onPeek,
+  onRetry,
+  bare = false,
+  starAxis = false,
+  countWord,
+}: {
+  bins: ProfileGradesPayload["bins"] | undefined;
+  grade: number | null;
+  onGrade: (g: number | null) => void;
+  pending?: boolean;
+  onPeek?: (g: number) => void;
+  onRetry?: () => void;
+  /** 🆕 T681 — تبويبُ مراجعات العمل (أحمد ١ ديسمبر بخطٍّ على العنوان والمتوسّط): بلا رأسٍ ولا سطرِ إرشاد — الرسمُ وحده */
+  bare?: boolean;
+  /** 🆕 T681 — نجمةٌ بجانب أرقام المحور («حط نجمة يمين الأرقام مثل الصورة») */
+  starAxis?: boolean;
+  /** 🆕 T681 — ما يعدّه العمود لقارئ الشاشة: «تقييمات» في صفحة العمل لا «أعمال» */
+  countWord?: (n: number) => string;
+}) {
   const { t, tokens, locale } = useApp();
   const h = gradeHistogram(bins);
   const skeleton = !h.show;
@@ -86,10 +110,11 @@ export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onR
   /* ما يُرسم مضاءً: العمودُ تحت الإصبع ما دام يمرّ، وإلّا المختار */
   const shown = scrub.grade ?? grade;
   const picked = shown != null ? h.bins[shown - 1] : null;
-  const works = (n: number) => t.gradesWorks(n, num(n, locale));
+  const works = countWord ?? ((n: number) => t.gradesWorks(n, num(n, locale)));
   return (
     <View style={{ paddingTop: 10, paddingBottom: 6 }}>
       {/* الرأس: الاسمُ ثمّ الرماديُّ في الطرف الآخر — قامتُه ثابتةٌ فلا يقفز الرسمُ حين يتبدّل المتوسّطُ بالعدد */}
+      {bare ? null : (
       <View style={{ minHeight: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
         <Text size={15} weight="700">{t.reviewsRatingsOnly}</Text>
         {skeleton && onRetry ? (
@@ -103,6 +128,7 @@ export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onR
           </Text>
         )}
       </View>
+      )}
       {/* الأعدادُ والمحورُ لا تكبر مع الخطّ (`maxFontSizeMultiplier` ١): قامةُ الصفّ محسوبةٌ لها، وخطٌّ مكبَّرٌ كان يدفع رقمَ أعلى
           عمودٍ إلى الرأس. والمعنى لا يضيع: كلُّ عمودٍ يُقرأ بقارئ الشاشة اسماً وعدداً */}
       {/* جذرُ الإيماءات للرسم نفسِه (D-R338-11): الملفُّ لا يكون داخل جذرٍ إلّا على طريق `TabSlideUI`، وأندرويد بلا جذرٍ لا يوصل لمسة */}
@@ -153,15 +179,24 @@ export function GradesChart({ bins, grade, onGrade, pending = false, onPeek, onR
         {h.bins.map((_, i) => {
           const g = i + 1;
           const show = g === 1 || g === 10 || g === shown;
-          return (
-            <Text key={g} size={11} maxFontSizeMultiplier={1} weight={g === shown ? "700" : "400"} color={g === shown ? tokens.fg : tokens.muted} style={{ flex: 1, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+          const label = (
+            <Text size={11} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} weight={g === shown ? "700" : "400"} color={g === shown ? tokens.fg : tokens.muted} style={{ flexShrink: 1, textAlign: "center", fontVariant: ["tabular-nums"] }}>
               {show ? num(g, locale) : ""}
             </Text>
+          );
+          /* 🆕 T681 — النجمةُ أوّلَ الصفّ فتقع يمينَ الرقم في العربيّة كلقطة أحمد؛ بلونه (المختارةُ صفراء) */
+          return starAxis && show ? (
+            <View key={g} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2 }}>
+              <Icon name="star-filled" size={10} color={g === shown ? tokens.accent : tokens.muted} />
+              {label}
+            </View>
+          ) : (
+            <View key={g} style={{ flex: 1 }}>{label}</View>
           );
         })}
       </View>
       {/* السطرُ يتبع الاختيارَ الحقيقيّ لا الإصبع: يبقى مكانُه أثناء التمرير (شفّافاً) فلا تقفز الشبكةُ تحته (مراجعةُ الوكيل ١) */}
-      {grade == null ? (
+      {grade == null && !bare ? (
         <Text size={12} muted style={{ marginTop: 8, textAlign: "center", opacity: scrub.grade != null ? 0 : skeleton ? 0.4 : 1 }}>{t.gradesHint}</Text>
       ) : null}
     </View>
