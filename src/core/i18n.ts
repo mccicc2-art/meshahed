@@ -2828,6 +2828,7 @@ const ar = {
   heroRuntimeA11y: (n: string) => `المدّة ${n} دقيقة`,
   /** 🆕 T684 — وصفُ الخانة تحت رقمها حين تُلمس (أحمد ١ ديسمبر) — بلا الرقم: الرقمُ فوقه، والقصيرُ يسع خانتَه */
   statViewers: "شاهدوه في لوبز",
+  statNone: "غير متوفّر",
   statEpisodes: "حلقة عُرضت",
   statRuntime: "دقيقة",
   statImdb: "تقييم IMDb",
@@ -6318,6 +6319,7 @@ const en: Dict = {
   heroViewersA11y: (n: string) => `Watched by ${n} Loopz members`,
   heroRuntimeA11y: (n: string) => `Runtime ${n} min`,
   statViewers: "Loopz viewers",
+  statNone: "Not available",
   statEpisodes: "Episodes aired",
   statRuntime: "Minutes",
   statImdb: "IMDb rating",

@@ -1118,52 +1118,69 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
            فتفتح من أوّل لمسة كما كانت (D-1034) */
         onPress={!d ? undefined : srOn ? openPulse : () => (tip === "community" ? (setTip(null), openPulse()) : setTip("community"))}
         label={!d ? undefined : x && x.pulse.votes > 0 ? `${t.statCommunity} ${x.pulse.avg.toFixed(1)} · ${t.rateTitle}` : t.rateTitle}>
-        {d ? (
+        {!d || !x ? (
+          /* ما زال يُحمَّل: نجمةٌ باهتةٌ وشرطة — لا دعوةَ «قيّمه» تنقلب رقماً بعد لحظة (مراجعةُ T693) */
           <>
-            <Icon name={(x && x.pulse.votes > 0) || d.me.rating != null ? "star-filled" : "star"} size={18} color={(x && x.pulse.votes > 0) || d.me.rating != null ? tokens.accent : tokens.muted} />
-            {x && x.pulse.votes > 0 ? <Text size={21} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.pulse.avg.toFixed(1)}</Text> : null}
+            <Icon name="star" size={18} color={tokens.muted} />
+            <Dash />
           </>
-        ) : null}
+        ) : x.pulse.votes > 0 ? (
+          <>
+            <Icon name="star-filled" size={18} color={tokens.accent} />
+            <Text size={21} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.pulse.avg.toFixed(1)}</Text>
+          </>
+        ) : (
+          /* 🆕 T693 — **بلا تقييمٍ بعد: «☆ قيّمه» بلون التمييز** (أحمد ٢ ديسمبر بلقطة IMDb «☆ Rate»: «والنجمة مثل كذا») — دعوةٌ
+             تُقرأ لا نجمةٌ وحيدة. ومن قيّم وحده (ولم يصل العدُّ إلى النبض بعد) يرى نجمتَه ممتلئة */
+          <>
+            <Icon name={d.me.rating != null ? "star-filled" : "star"} size={18} color={tokens.accent} />
+            <Text size={16} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1} style={{ flexShrink: 1 }}>
+              {d.me.rating != null ? t.myRatingRow : t.rateItRow}
+            </Text>
+          </>
+        )}
       </StatCell>
-      <StatCell caption={t.statViewers} tip={tip} k="viewers" srOn={srOn} onTip={x?.pulse.viewers ? toggleTip : undefined}
-        label={x?.pulse.viewers ? t.heroViewersA11y(num(x.pulse.viewers, locale)) : undefined}>
+      <StatCell caption={t.statViewers} tip={tip} k="viewers" srOn={srOn} onTip={toggleTip}
+        label={x?.pulse.viewers ? t.heroViewersA11y(num(x.pulse.viewers, locale)) : `${t.statViewers}: ${t.statNone}`}>
+        <Icon name="eye" size={18} color={tokens.muted} />
         {x?.pulse.viewers ? (
-          <>
-            <Icon name="eye" size={18} color={tokens.muted} />
-            <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(x.pulse.viewers, locale)}</Text>
-          </>
-        ) : null}
+          <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(x.pulse.viewers, locale)}</Text>
+        ) : (
+          <Dash />
+        )}
       </StatCell>
       {/* 🆕 T684 — **المسلسلُ يعرض عددَ حلقاته المعروضة** بدل المدّة (أحمد «أيقونة فقط»)، والفيلمُ مدّتَه و«د» باقية («٤ يبقى»).
           العددُ `aired_total` — نفسُ عدد شريحة «N حلقة» وحساب «أكملته»، فلا يختلف رقمان في صفحةٍ واحدة */}
       {kind === "tv" ? (
-        <StatCell caption={t.statEpisodes} tip={tip} k="episodes" srOn={srOn} onTip={eps > 0 ? toggleTip : undefined}
-          label={eps > 0 ? t.heroEpisodesA11y(num(eps, locale)) : undefined}>
+        <StatCell caption={t.statEpisodes} tip={tip} k="episodes" srOn={srOn} onTip={toggleTip}
+          label={eps > 0 ? t.heroEpisodesA11y(num(eps, locale)) : `${t.statEpisodes}: ${t.statNone}`}>
+          {/* أيقونةُ التشغيل لا التلفاز: التلفازُ زرُّ «أين أشاهده» في الشريط العلويّ نفسِه (أحمد «ب») */}
+          <Icon name="play" size={18} color={tokens.muted} />
           {eps > 0 ? (
-            <>
-              {/* أيقونةُ التشغيل لا التلفاز: التلفازُ زرُّ «أين أشاهده» في الشريط العلويّ نفسِه (أحمد «ب») */}
-              <Icon name="play" size={18} color={tokens.muted} />
-              <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(eps, locale)}</Text>
-            </>
-          ) : null}
+            <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(eps, locale)}</Text>
+          ) : (
+            <Dash />
+          )}
         </StatCell>
       ) : (
-        <StatCell caption={t.statRuntime} tip={tip} k="runtime" srOn={srOn} onTip={runtime ? toggleTip : undefined}
-          label={runtime ? t.heroRuntimeA11y(num(runtime, locale)) : undefined}>
+        <StatCell caption={t.statRuntime} tip={tip} k="runtime" srOn={srOn} onTip={toggleTip}
+          label={runtime ? t.heroRuntimeA11y(num(runtime, locale)) : `${t.statRuntime}: ${t.statNone}`}>
+          <Icon name="clock" size={18} color={tokens.muted} />
           {runtime ? (
             <>
-              <Icon name="clock" size={18} color={tokens.muted} />
               <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(runtime, locale)}</Text>
               <Text size={13} muted>{locale === "en" ? "min" : "د"}</Text>
             </>
-          ) : null}
+          ) : (
+            <Dash />
+          )}
         </StatCell>
       )}
       {x?.ratings?.imdb ? (
         <StatCell caption={t.statImdb} tip={tip} k="imdb" srOn={srOn} onTip={toggleTip} label={`IMDb ${x.ratings.imdb}`}>
           {/* D-1479 — شارةُ IMDb الصفراء بخطٍّ أسود */}
           <View style={{ backgroundColor: "#F5C518", borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 }}>
-            <Text size={12} weight="800" color="#000">IMDb</Text>
+            <Text size={12} weight="800" color="#000" maxFontSizeMultiplier={1}>IMDb</Text>
           </View>
           <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{x.ratings.imdb}</Text>
         </StatCell>
@@ -1175,10 +1192,25 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
           <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{x.ratings.tmdb}</Text>
         </StatCell>
       ) : (
-        <StatCell caption={null} tip={null}>{null}</StatCell>
+        /* 🆕 T693 — **ولا تقييمَ عالميّاً: الشارةُ مفرّغةً وشرطة** (لقطةُ أحمد) — الخانةُ في مكانها لا فراغ */
+        <StatCell caption={t.statImdb} tip={tip} k="imdb" srOn={srOn} onTip={toggleTip} label={`${t.statImdb}: ${t.statNone}`}>
+          <View style={{ borderWidth: 1, borderColor: tokens.muted, borderRadius: 5, paddingHorizontal: 4, paddingVertical: 0 }}>
+            <Text size={12} weight="800" muted maxFontSizeMultiplier={1}>IMDb</Text>
+          </View>
+          <Dash />
+        </StatCell>
       )}
     </View>
   );
+}
+
+/**
+ * 🆕 T693 — **الشرطةُ مكانَ رقمٍ غائب** (أحمد ٢ ديسمبر: «هذي لا تكون فاضي حط العلامات و شرطه عادي» — «١أ» في الخانات كلِّها):
+ * خطٌّ قصيرٌ باهتٌ بارتفاع الرقم — الصفُّ ثابتُ الخانات من عملٍ لآخر، والفراغُ كان يُقرأ خللاً.
+ */
+function Dash() {
+  const { tokens } = useApp();
+  return <View accessibilityElementsHidden importantForAccessibility="no" style={{ width: 18, height: 3, borderRadius: 2, backgroundColor: tokens.muted, opacity: 0.8 }} />;
 }
 
 type StatKey = "community" | "viewers" | "episodes" | "runtime" | "imdb" | "tmdb";
