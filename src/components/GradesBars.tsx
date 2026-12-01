@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { tap } from "@/lib/haptics";
+import { Icon } from "./Icon";
 
 /**
  * ====== 🆕 T648 — رسمُ التقييمات في الملفّ يتفاعل مع الإصبع والفأرة (أحمد ٢٩ نوفمبر «١أ ٢أ نفذ») ======
@@ -29,6 +30,7 @@ export function GradesBars({
   hint,
   latest,
   axis,
+  bare = false,
 }: {
   bins: number[];
   max: number;
@@ -49,6 +51,9 @@ export function GradesBars({
   latest: string | null;
   /** أرقامُ المحور (١…١٠) بأرقام اللغة */
   axis: string[];
+  /** 🆕 T688 — توأمُ `bare starAxis` في التطبيق (تبويبُ مراجعات الملفّ كصفحة العمل): بلا رأسٍ ولا سطرِ إرشاد، ونجمةٌ بجانب
+   *  أرقام المحور. العددُ تحت الإصبع يقوله المحورُ نفسُه (رقمُ العمود) وعددُه فوقه */
+  bare?: boolean;
 }) {
   const router = useRouter();
   const [hover, setHover] = useState<number | null>(null);
@@ -81,10 +86,12 @@ export function GradesBars({
 
   return (
     <section className="mb-5" aria-label={title}>
-      <div className="mb-2 flex h-6 items-center justify-between">
-        <h3 className="text-15 font-bold">{title}</h3>
-        <span className="text-14 text-muted tabular-nums">{shown ? works[shown - 1] : avg}</span>
-      </div>
+      {bare ? null : (
+        <div className="mb-2 flex h-6 items-center justify-between">
+          <h3 className="text-15 font-bold">{title}</h3>
+          <span className="text-14 text-muted tabular-nums">{shown ? works[shown - 1] : avg}</span>
+        </div>
+      )}
       <div
         className="flex h-28 items-end gap-1.5 select-none"
         style={{ touchAction: "pan-y pinch-zoom" }}
@@ -171,16 +178,19 @@ export function GradesBars({
       <div className="mt-1.5 flex gap-1.5 border-t border-border/60 pt-1">
         {bins.map((_, i) => {
           const g = i + 1;
-          const showNum = g === 1 || g === 10 || g === shown;
+          /* 🆕 T688 — و٥ في المنتصف كالتطبيق (أحمد ١ ديسمبر: «ضيف كذلك رقم ٥»): بين طرفين فقط كانت العينُ تعدّ الأعمدة */
+          const showNum = g === 1 || g === 5 || g === 10 || g === shown;
           return (
-            <span key={g} className={`flex-1 text-center text-12 tabular-nums ${g === shown ? "font-bold text-foreground" : "text-muted"}`}>
+            <span key={g} className={`flex min-w-0 flex-1 items-center justify-center gap-0.5 text-12 tabular-nums ${g === shown ? "font-bold text-foreground" : "text-muted"}`}>
+              {/* النجمةُ أوّلَ الخانة فتقع يمينَ الرقم بالعربيّة — `starAxis` في التطبيق؛ صفراءُ للمختار */}
+              {showNum && bare ? <Icon name="star" size={10} className={g === shown ? "text-accent" : ""} /> : null}
               {showNum ? axis[i] : ""}
             </span>
           );
         })}
       </div>
       {/* السطران يتبعان الاختيارَ الحقيقيّ، ومكانُهما يبقى أثناء المرور (مخفيّان لا محذوفان) فلا تقفز الصفحةُ تحتهما (مراجعةُ الوكيل ١) */}
-      {picked == null && <p className={`mt-2 text-center text-12 text-muted ${hover != null ? "invisible" : ""}`}>{hint}</p>}
+      {picked == null && !bare && <p className={`mt-2 text-center text-12 text-muted ${hover != null ? "invisible" : ""}`}>{hint}</p>}
       {latest && <p className={`mt-2 text-center text-12 text-muted ${hover != null ? "invisible" : ""}`}>{latest}</p>}
     </section>
   );

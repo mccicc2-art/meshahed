@@ -14,7 +14,7 @@ import { isPlus } from "@/core/plan";
 import { PosterCard } from "@/components/PosterCard";
 import { PosterGrid } from "@/components/PosterGrid";
 import { ProfileStatSheet } from "@/components/ProfileStatSheet";
-import { PosterRail, RailItem } from "@/components/PosterRail";
+import { PosterRail, RailItem, seeAllClass } from "@/components/PosterRail";
 import { FollowUserButton } from "@/components/FollowUserButton";
 import { AccountBadges, AiPill, badgeLabelsOf } from "@/components/AccountIdentity";
 import { personaOf } from "@/core/personas";
@@ -50,8 +50,8 @@ import { SavedListsToggle } from "@/components/SavedListsToggle";
 import { ProfileUnblockButton } from "@/components/ProfileUnblockButton";
 import { GradesBars } from "@/components/GradesBars";
 import { capCards } from "@/core/cardCount";
-import { chipRow, coverBareControl, HEADER_ICON, segmentedItem, segmentedTrack } from "@/components/ui/controls";
-import { gradeHistogram, parseGrade, reviewsView, splitReviews, toggleGrade } from "@/core/profileReviews";
+import { coverBareControl, HEADER_ICON } from "@/components/ui/controls";
+import { gradeCountsOf, gradeHistogram, parseGrade, splitReviews, toggleGrade } from "@/core/profileReviews";
 import { browseGenreName, groupByGenre } from "@/core/browse";
 import { densityVars } from "@/core/density";
 
@@ -109,7 +109,7 @@ export default async function PublicProfilePage({
   searchParams,
 }: {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ tab?: string; view?: string; grade?: string }>;
+  searchParams: Promise<{ tab?: string; view?: string; grade?: string; all?: string }>;
 }) {
   /* 🆕 **البروفايلُ مفتوحٌ للزائر** (D-627): البوّابةُ سقطت — `me` يبقى
      قابلاً للفراغ، وكلُّ القراءات الشخصيّة (علاقةُ المتابعة، إعجاباتي،
@@ -121,7 +121,7 @@ export default async function PublicProfilePage({
   /* **التبويبُ في الرابط لا في حالةِ عميل** (D-438، نمطُ `/news`): الصفحةُ
      خادميّةٌ كلُّها، **وتبويبٌ يُفتح برابطٍ يُشارَك ويُفهرَس ويعود إليه
      زرُّ الرجوع** — وحالةُ عميلٍ لا تفعل واحدةً منها. */
-  const { tab: rawTab, view: rawView, grade: rawGrade } = await searchParams;
+  const { tab: rawTab, grade: rawGrade, all: rawAll } = await searchParams;
 
   /* 🆕 Phase 11-N · N0 — القراءةُ والاشتقاقُ في `lib/profileCore.ts` (نفسُها التي يصوغ منها `/api/v1/profile` حمولةَ التطبيق) */
   const core = await loadProfile(decodeURIComponent(username), locale);
@@ -600,20 +600,31 @@ export default async function PublicProfilePage({
   const tab: ProfileTab | null =
     wantedTab && !tabHidden(wantedTab) ? wantedTab : firstVisible;
   const base = `/u/${encodeURIComponent(profile.username ?? username)}`;
-  /* 🆕 T525 — «المراجعات» تفتح على المكتوبة، والنجومُ وحدَها بضغطةٍ (`?view=ratings`)؛ ومن لا مكتوبةَ له يُفتح على النجوم
-     («٢أ»). والرقمُ على التبويب عددُ المكتوبة («١أ») — **العدّادُ يعدّ ما يفتح عليه التبويب** (D-374) */
+  /* 🆕 T688 — **تبويبٌ واحدٌ كالتطبيق (T687) وكصفحة العمل** (أحمد ١ ديسمبر «طابقها الان»): مقسّمُ «المراجعات | التقييمات» (T525)
+     ذهب؛ الرسمُ أوّلاً على **كلّ** التقييمات، ثمّ المكتوبةُ، ثمّ صفُّ الملصقات بنجومها ورأسُه يفتحها كلَّها (`&all=1`). والدرجةُ في
+     الرابط (`&grade=8`) تصفّي المكتوبةَ والملصقاتِ معاً. رابطُ `?view=` القديمُ يُتجاهل فيفتح التبويبَ كلَّه */
   const reviewSplit = splitReviews(reviewsNewest);
-  const reviewView = reviewsView(rawView, reviewSplit.written.length);
-  /* 🆕 T636 — رسمُ التقييمات (q87 «خليط» · q88 «أ» · q89 «ب»): العدُّ من الخادم على كلّ النجوم بلا نصّ (الهجرة ٢٨١)،
-     والدرجةُ في الرابط (`&grade=8`) فتُشارَك وتعود بزرّ الرجوع كالتبويب نفسِه. يُقرأ في تبويب المراجعات وحدَه */
+  /* T636 — العدُّ من الخادم على النجوم بلا نصّ (الهجرة ٢٨١)، يُقرأ في تبويب المراجعات وحدَه */
   const onReviews = canView && tab === "reviews";
-  const pickedGrade = onReviews && reviewView === "ratings" ? parseGrade(rawGrade) : null;
+  const askedGrade = onReviews ? parseGrade(rawGrade) : null;
   const [gradeBins, gradeRows] = onReviews
-    ? await Promise.all([getRatingHistogram(profile.id), pickedGrade ? getRatingsByGrade(profile.id, pickedGrade, null, 200) : Promise.resolve(null)])
+    ? await Promise.all([getRatingHistogram(profile.id), askedGrade ? getRatingsByGrade(profile.id, askedGrade, null, 200) : Promise.resolve(null)])
     : [[], null];
-  const hist = gradeHistogram(gradeBins);
-  const reviewRows = reviewView === "written" ? reviewSplit.written : (gradeRows ?? reviewSplit.ratings);
-  const gradeHref = (g: number | null) => `${base}?tab=reviews&view=ratings${g ? `&grade=${g}` : ""}`;
+  /* أعمدةُ ما بلا نصّ (الخادم — أو الصفوفُ إن لم يرسل شيئاً) + المكتوبةُ من الصفوف: الرسمُ يعدّ ما في التبويب كلَّه */
+  const starHist = gradeHistogram(gradeBins.length ? gradeBins : gradeCountsOf(reviewSplit.ratings));
+  const hist = gradeHistogram([...(gradeBins.length ? gradeBins : gradeCountsOf(reviewSplit.ratings)), ...gradeCountsOf(reviewSplit.written)]);
+  /* درجةٌ في رابطٍ قديمٍ صارت صفراً (أو رسمٌ تحت الخمس فلا رسم) لا تصفّي شيئاً — لا شيءَ على الشاشة يلغيها (درسُ T681، مراجعةُ آيفون) */
+  const pickedGrade = askedGrade != null && hist.show && hist.bins[askedGrade - 1] > 0 ? askedGrade : null;
+  const writtenRows = pickedGrade == null ? reviewSplit.written : reviewSplit.written.filter((r) => r.rating === pickedGrade);
+  /* `getRatingsByGrade` يرجع `[]` عند الخطأ لا `null` — فالفارغُ يرجع إلى الصفوف لا إلى صفٍّ مختفٍ تحت عمودٍ يقول N */
+  const starRows = pickedGrade == null ? reviewSplit.ratings : gradeRows?.length ? gradeRows : reviewSplit.ratings.filter((r) => r.rating === pickedGrade);
+  /* بلا درجةٍ يُعدّ ما يُعرض: صفوفُ الملفّ مسقوفةٌ بمئتين (الأعلى تقييماً)، ورأسٌ يقول «٤٥٠» فوق «الكل» يعرض ١٩٠ وعدٌ كاذب (مراجعةُ أندرويد) */
+  const starCount = pickedGrade == null ? starRows.length : starHist.bins[pickedGrade - 1] || starRows.length;
+  /* «٤ب» — عشرون في الصفّ، و«الكل» يفتحها شبكةً في مكانها */
+  const RATED_RAIL = 20;
+  const showAll = rawAll === "1" && starRows.length > RATED_RAIL;
+  const gradeHref = (g: number | null) => `${base}?tab=reviews${g ? `&grade=${g}` : ""}`;
+  const allHref = (on: boolean) => `${gradeHref(pickedGrade)}${on ? "&all=1" : ""}`;
   const gradeWorks = (n: number) => t.gradesWorks(n, num(n, locale));
   const tabItemsAll: PageTab[] = [
     /* **وعنوانُه ثابتٌ لكلِّ حساب** (D-658) — ⚖️ 🆕 **ويُطفأ كغيره
@@ -647,7 +658,9 @@ export default async function PublicProfilePage({
       key: "reviews",
       label: t.communityTabReviews,
       icon: "comment",
-      count: reviewSplit.written.length,
+      /* 🆕 T688 («٣ب») — كلُّ التقييمات مكتوبةً وبلا كتابة: التبويبُ يعرضها كلَّها */
+      /* من الصفوف في كلّ تبويب — الرسمُ لا يُجلب إلّا في تبويبه، فعددٌ يتبدّل حين تفتحه أسوأُ من عددٍ واحد */
+      count: reviewSplit.written.length + reviewSplit.ratings.length,
       href: `${base}?tab=reviews`,
     },
     {
@@ -1630,36 +1643,8 @@ export default async function PublicProfilePage({
           ⚠️ **وما غاب غاب بحجّته**: لا نقاطَ قائمةٍ (بابُ المتابعة
           والحظر في رأس الصفحة نفسِها — بابان لفعلٍ واحدٍ زيادة) **ولا
           عدّادَ مشاهدات** (العدُّ عقدُ الخطِّ وحدَه — D-237). */}
-      {/* 🆕 T525 — رقاقتان من عائلة رقاقات «النشاط» (`chipClass`): المكتوبةُ والنجومُ وحدَها — روابطُ لا حالةُ عميل
-          (الصفحةُ خادميّة، D-438)، و`replace` فلا تملأ زرَّ الرجوع بتبديلٍ واحد. تغيبان معاً إن لم يكن شيءٌ يُعرض */}
-      {canView && tab === "reviews" && reviewsNewest.length > 0 && (
-        <div className={`${chipRow} mb-4`}>
-          {/* «ت٥أ» (أحمد ٢٦ نوفمبر): عائلةُ المقسّم بخطٍّ أصفر لا كبسولات */}
-          <div className={segmentedTrack}>
-            {(["written", "ratings"] as const).map((v) => (
-              <Link
-                key={v}
-                href={`${base}?tab=reviews&view=${v}`}
-                replace
-                scroll={false}
-                prefetch={false}
-                aria-current={reviewView === v ? "page" : undefined}
-                className={segmentedItem(reviewView === v)}
-              >
-                {v === "written" ? t.reviewsWritten : t.reviewsRatingsOnly}{" "}
-                <span className="tabular-nums opacity-80">
-                  {num(v === "written" ? reviewSplit.written.length : hist.total || reviewSplit.ratings.length, locale)}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
-      {/* 🆕 T636 — الرسم: عشرةُ أعمدةٍ (١ في البداية كمنتقي التقييم)، العددُ فوقها، وتحتها ١ و١٠ والمحدَّدةُ؛ الرأسُ رماديٌّ بلا رقاقة.
-          كلُّ عمودٍ رابطٌ يبدّل `grade` — ونفسُه ثانيةً يُلغيه */}
-      {onReviews && reviewView === "ratings" && hist.show && (
-        /* 🆕 T648 — الرسمُ نفسُه في مكوّنٍ للعميل: مرورُ الفأرة والإصبع يضيئان العمودَ ويقولان عددَه، ورفعُ الإصبع يختار (أحمد «١أ ٢أ»).
-           النصوصُ تُصاغ هنا (القاموسُ في الخادم) وتُمرَّر جاهزة */
+      {/* 🆕 T688 — ١) الرسمُ بلا رأسٍ كصفحة العمل (`bare`)، ونجمةٌ بجانب ١ و٥ و١٠ والمختار. كلُّ عمودٍ رابطٌ يبدّل `grade` */}
+      {onReviews && hist.show && (
         <GradesBars
           bins={hist.bins}
           max={hist.max}
@@ -1670,37 +1655,24 @@ export default async function PublicProfilePage({
           barLabels={hist.bins.map((n, i) => t.gradeBar(num(i + 1, locale), gradeWorks(n)))}
           works={hist.bins.map((n) => gradeWorks(n))}
           avg={hist.avg != null ? t.gradesAvg(num(hist.avg, locale)) : ""}
-          title={t.reviewsRatingsOnly}
+          /* اسمُ المنطقة لقارئ الشاشة: الرسمُ يعدّ التبويبَ كلَّه — لا «التقييمات» اسمَ الصفّ تحته */
+          title={t.communityTabReviews}
           hint={t.gradesHint}
           /* الويبُ يعرض أحدثَ مئتين من الدرجة (بلا صفحات) — ويقول ذلك إن كان خلفها أكثر */
-          latest={pickedGrade != null && hist.bins[pickedGrade - 1] > 200 ? t.gradesLatest(num(200, locale)) : null}
+          latest={pickedGrade != null && starHist.bins[pickedGrade - 1] > 200 ? t.gradesLatest(num(200, locale)) : null}
           axis={hist.bins.map((_, i) => num(i + 1, locale))}
+          bare
         />
       )}
-      {/* 🆕 T637 («١أ ٢أ ٣أ» — توأمُ التطبيق): «التقييمات» شبكةُ ملصقاتٍ لا صفوف — النجمةُ بلا نصٍّ لا تحتاج صفّاً؛ «★ ٩» بشارة
-          التقييم الصفراء نفسِها إلّا حين تُحدَّد درجة */}
-      {canView && tab === "reviews" && reviewView === "ratings" && reviewRows.length > 0 && (
-        <PosterGrid>
-          {reviewRows.map((r) => (
-            <PosterCard
-              key={`rg-${r.media_type}-${r.tmdb_id}`}
-              href={`/${r.media_type === "tv" ? "show" : "movie"}/${r.tmdb_id}`}
-              title={r.title ?? ""}
-              posterPath={r.poster_path}
-              badge={pickedGrade == null && r.rating != null ? `★ ${r.rating}` : undefined}
-              badgeTone="rating"
-            />
-          ))}
-        </PosterGrid>
-      )}
-      {canView && tab === "reviews" && (reviewView !== "ratings" || reviewRows.length === 0) && (
+      {/* ٢) المكتوبةُ («٢ب»): الملصقُ أوّلَ الصفّ (يميناً بالعربيّة) كالتطبيق */}
+      {onReviews && (writtenRows.length > 0 || starRows.length === 0) && (
         <div className="divide-y divide-border/60">
-          {reviewRows.length === 0 ? (
+          {writtenRows.length === 0 ? (
             <p className="text-center text-muted py-16 text-sm">
               {t.profileEmptyReviews}
             </p>
           ) : (
-            reviewRows.map((r) => {
+            writtenRows.map((r) => {
               const titleHref = `/${r.media_type === "tv" ? "show" : "movie"}/${r.tmdb_id}`;
               const reviewHref = `/review/${r.media_type}/${r.tmdb_id}/${profile.id}`;
               const social = reviewLikes.get(`${r.media_type}-${r.tmdb_id}`);
@@ -1709,6 +1681,15 @@ export default async function PublicProfilePage({
                   key={`rv-${r.media_type}-${r.tmdb_id}`}
                   className="py-4 first:pt-0 flex gap-3"
                 >
+                  <RowPoster
+                    tmdbId={r.tmdb_id}
+                    mediaType={r.media_type}
+                    title={r.title ?? ""}
+                    posterPath={r.poster_path}
+                    added={myLibKeys.has(`${r.media_type}-${r.tmdb_id}`)}
+                    state={myState?.of(r.tmdb_id, r.media_type)}
+                    locale={locale}
+                  />
                   <div className="min-w-0 flex-1 flex flex-col min-h-[138px]">
                     {/* ⚖️ 🆕 **الترويسة بلا وجهِ صاحب الصفحة واسمِه**
                         (D-600، حكمُه بلقطةٍ دوّر فيها الاسمين: «احذف
@@ -1792,20 +1773,59 @@ export default async function PublicProfilePage({
                       />
                     </div>
                   </div>
-
-                  <RowPoster
-                    tmdbId={r.tmdb_id}
-                    mediaType={r.media_type}
-                    title={r.title ?? ""}
-                    posterPath={r.poster_path}
-                    added={myLibKeys.has(`${r.media_type}-${r.tmdb_id}`)}
-                    state={myState?.of(r.tmdb_id, r.media_type)}
-                    locale={locale}
-                  />
                 </article>
               );
             })
           )}
+        </div>
+      )}
+
+      {/* ٣) الملصقاتُ بنجومها («٤ب»): صفٌّ واحدٌ بأوّل عشرين، ورأسُه «التقييمات N» و«الكل» يفتحها شبكةً في مكانها (`&all=1`) —
+          رأسُ الرفوف نفسُه (`PosterRail`) لا رأسٌ ثانٍ. «★ ٩» بشارة التقييم إلّا حين تُحدَّد درجة (كلُّها الرقمُ نفسُه) */}
+      {onReviews && starRows.length > 0 && (
+        <div id="rated" className="scroll-mt-20">
+        <PosterRail
+          className={writtenRows.length > 0 ? "mt-6 border-t border-border/60 pt-5" : undefined}
+          icon="star"
+          title={t.reviewsRatingsOnly}
+          bare={showAll}
+          action={<span className="text-14 text-muted tabular-nums">{num(starCount, locale)}</span>}
+          seeAllDoor={
+            starRows.length > RATED_RAIL ? (
+              /* «أقل» يعود إلى رأس الصفّ (`#rated`): الشبكةُ تُطوى من مئتين إلى صفٍّ فيبقى سفاري في فراغٍ تحت المحتوى (مراجعةُ آيفون) */
+              <Link href={showAll ? `${allHref(false)}#rated` : allHref(true)} replace scroll={showAll} prefetch={false} className={seeAllClass}>
+                {showAll ? t.showLess : t.seeAll}
+              </Link>
+            ) : undefined
+          }
+        >
+          {showAll ? (
+            <PosterGrid>
+              {starRows.map((r) => (
+                <PosterCard
+                  key={`rg-${r.media_type}-${r.tmdb_id}`}
+                  href={`/${r.media_type === "tv" ? "show" : "movie"}/${r.tmdb_id}`}
+                  title={r.title ?? ""}
+                  posterPath={r.poster_path}
+                  badge={pickedGrade == null && r.rating != null ? `★ ${r.rating}` : undefined}
+                  badgeTone="rating"
+                />
+              ))}
+            </PosterGrid>
+          ) : (
+            starRows.slice(0, RATED_RAIL).map((r) => (
+              <RailItem key={`rr-${r.media_type}-${r.tmdb_id}`}>
+                <PosterCard
+                  href={`/${r.media_type === "tv" ? "show" : "movie"}/${r.tmdb_id}`}
+                  title={r.title ?? ""}
+                  posterPath={r.poster_path}
+                  badge={pickedGrade == null && r.rating != null ? `★ ${r.rating}` : undefined}
+                  badgeTone="rating"
+                />
+              </RailItem>
+            ))
+          )}
+        </PosterRail>
         </div>
       )}
 
