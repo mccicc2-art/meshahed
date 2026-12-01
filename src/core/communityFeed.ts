@@ -212,6 +212,50 @@ export function orderCommunityFeed<
   return shown;
 }
 
+/** يومُ الخبر بتوقيت الرياض — «أخبارُ اليوم الواحد» يومٌ يراه القارئ لا يومُ UTC */
+const riyadhDay = (iso: string) => new Date((Date.parse(iso) || 0) + 3 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * 🆕 T683 — **أخبارُ اليوم الواحد بطاقةٌ واحدة** (أحمد ١ ديسمبر «٣ ب»): أحدثُ خبرٍ في اليوم يمثّله، والبقيّةُ في `more` بترتيبها
+ * (الأحدثُ أوّلاً). المدخلُ مرتّبٌ أو لا — يُرتَّب هنا.
+ */
+export function groupNewsByDay<N extends { published_at: string }>(news: readonly N[]): (N & { more: N[] })[] {
+  const byDay = new Map<string, N[]>();
+  for (const n of [...news].sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0))) {
+    const d = riyadhDay(n.published_at);
+    const list = byDay.get(d);
+    if (list) list.push(n);
+    else byDay.set(d, [n]);
+  }
+  return [...byDay.values()].map(([head, ...more]) => ({ ...head, more }));
+}
+
+/**
+ * 🆕 T683 — **خبرٌ من لوبز بعد كلّ `gap` منشوراتٍ للأعضاء** (أحمد «٢ أ»: خمسة). الخبرُ الذي يصل قبل أوانه ينتظر حتى تكتمل الخمسة
+ * ثمّ يُدرج بترتيبه، وما لم يجد مكاناً في الصفحة لا يُرسل — يبقى في حساب لوبز. أوّلُ خبرٍ لا ينتظر: الخطُّ يبدأ بلا دَين.
+ */
+export function spaceNews<R extends { kind: string }>(rows: readonly R[], gap = 5): R[] {
+  const out: R[] = [];
+  const waiting: R[] = [];
+  let since = gap;
+  for (const r of rows) {
+    if (r.kind === "news") {
+      if (since >= gap) {
+        out.push(r);
+        since = 0;
+      } else waiting.push(r);
+      continue;
+    }
+    out.push(r);
+    since += 1;
+    if (since >= gap && waiting.length) {
+      out.push(waiting.shift() as R);
+      since = 0;
+    }
+  }
+  return out;
+}
+
 /**
  * 🔑 **جردُ أنواع البطاقات** (خطّة 11-M §٧: «نوعٌ يُنسى يختفي من الخطّ بلا خطأ»).
  * `FeedKind` في `lib/data` و`LoopzNewsItem.kind` — **والاختبارُ يقارن هذه القائمة بهما

@@ -120,6 +120,21 @@ export type CommunityFeedRow =
       lib: CommunityLibState;
       /** 🆕 D-1448 — كأخيه في صفّ الرأي */
       poster_dark?: boolean;
+      /**
+       * 🆕 T683 — **نصُّ المحرّر** بلغة القارئ (Gemini بضوابط `core/newsCopy`) — غائبٌ ⇒ `line` وحدَه كما كان. و`line` نفسُه صار
+       * العنوانَ الجديد حين يوجد، فنسخةٌ أقدم من التطبيق ترى الصياغةَ الأفضل بلا تحديث.
+       */
+      copy?: { h: string; k: string };
+      /** 🆕 T683 — نوعُ الخبر بكلمة (`renewed` · `canceled` · `season_date` · `theatrical` …) — شكلُ البطاقة يتبعه */
+      news_type?: string;
+      /** 🆕 T683 — حقائقُ الشكل: الموسم · التاريخ · الأيّامُ الباقية (يحسبها الخادم لا التطبيق) */
+      facts?: { season?: number; date?: string; days_until?: number; weekday_ar?: string; date_ar?: string; date_en?: string };
+      /** 🆕 T683 — صورةُ خلفية العمل حين تكون له — الخبرُ الذي يحتاج صورةً تكون معه */
+      backdrop_path?: string;
+      /** 🆕 T683 — خبرٌ كبير ⇒ ثلاثُ شرائح (أحمد «ج للأخبار الكبيرة») — بالعربيّة وحدَها في هذه الدفعة */
+      slides?: { h: string; k: string }[];
+      /** 🆕 T683 — بقيّةُ أخبار اليوم نفسِه (أحمد «٣ ب»): بطاقةٌ واحدةٌ لليوم */
+      more?: { key: string; tmdb_id: number; media_type: "tv" | "movie"; title: string; poster_path: string | null; line: string }[];
     }
   | {
       /** 🆕 R58 — يصل لمن طلبه وحدَه (`?talk=1` — نسخةٌ أقدم من التطبيق ترسم ما لا تعرفه رأياً فتنكسر) */

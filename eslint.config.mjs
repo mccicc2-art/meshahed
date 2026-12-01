@@ -39,6 +39,8 @@ const eslintConfig = defineConfig([
       "src/lib/omdb.ts",
       "src/lib/imdbChart.ts",
       "src/lib/loopzNews.ts",
+      /* 🆕 T683 — كاتبُ أخبار لوبز: طابورُ النصّ وكتابتُه لعميل الخدمة وحدَه (`news_copy_queue`/`set_news_copy`، الهجرة ٢٩٠) */
+      "src/lib/newsWriter.ts",
       "src/lib/titleMoves.ts", // 🆕 T675 — عملٌ حذفه TMDB: ربطُ `title_moves` (بلا سياسات) ونقلُ الصفوف بـ`move_title` (لـservice_role وحده)
       "src/lib/newsReports.ts",
       "src/lib/talkBulletins.ts",

@@ -74,7 +74,7 @@ type Attempt =
   /** `next`: جرّب النموذجَ التالي · `noThinking`: أعِد بلا حقل التفكير · `stop`: المفتاحُ نفسُه مرفوض */
   | { ok: false; then: "next" | "noThinking" | "stop" };
 
-async function askModel(model: string, key: string, prompt: string, thinking: boolean, timeoutMs: number): Promise<Attempt> {
+async function askModel(model: string, key: string, prompt: string, thinking: boolean, timeoutMs: number, temperature = 0.25): Promise<Attempt> {
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -87,7 +87,7 @@ async function askModel(model: string, key: string, prompt: string, thinking: bo
             responseMimeType: "application/json",
             /* حرارةٌ أدنى من السابق (0.4): الترشيح مهمّة دقّةٍ لا إنشاء،
                والارتفاع كان يولّد أسماءً قريبةً من الصحيح لا صحيحة */
-            temperature: 0.25,
+            temperature,
             /* كان 1600 يومَ لم يكن تفكير؛ السقفُ الآن يسع التفكيرَ والجواب معاً */
             maxOutputTokens: 4096,
             ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
@@ -235,4 +235,32 @@ function parseCandidates(text: string): AiCandidate[] {
     out.push({ title, original: original && original !== title ? original : undefined, year, type, reason: reason || undefined });
   }
   return out;
+}
+
+/**
+ * 🆕 T683 — **نداءُ كتابةٍ عامّ يُرجع JSON** (كاتبُ أخبار لوبز، `lib/newsWriter.ts`): السلسلةُ نفسُها والمهلُ نفسُها، وحرارةٌ أعلى
+ * لأنّ المطلوبَ هنا صياغةٌ متنوّعة لا أسماءٌ دقيقة — والدقّةُ يحرسها `core/newsCopy.checkCopy` بعده لا الحرارة.
+ * `null` = لا مفتاح · `undefined` = لم يُجب نموذج.
+ */
+export async function aiWriteJson(prompt: string, temperature = 0.8): Promise<unknown | null | undefined> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const custom = process.env.GEMINI_MODEL?.trim();
+  const models = [...new Set([...(custom ? [custom] : []), ...MODEL_CHAIN])];
+  for (const [i, model] of models.entries()) {
+    const ms = i < models.length - 1 ? FALLBACK_AFTER_MS + 4_000 : ATTEMPT_MS;
+    let got = await askModel(model, key, prompt, true, ms, temperature);
+    if (!got.ok && got.then === "noThinking") got = await askModel(model, key, prompt, false, ms, temperature);
+    if (got.ok) {
+      const cleaned = got.text.replace(/^\s*```(?:json)?/i, "").replace(/```\s*$/, "").trim();
+      try {
+        return JSON.parse(cleaned) as unknown;
+      } catch {
+        console.error("[ai]", model, "unparsed-json", got.text.length);
+        continue;
+      }
+    }
+    if (got.then === "stop") break;
+  }
+  return undefined;
 }

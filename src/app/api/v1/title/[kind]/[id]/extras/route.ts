@@ -34,7 +34,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
             .filter((g) => g.providers.length > 0)
         : [];
       const payload: TitleExtrasPayload = {
-        ratings: x.ratings ? { imdb: x.ratings.imdb ?? null, rt: x.ratings.rt ?? null, rated: x.ratings.rated ?? null } : null,
+        /* T684 — `tmdb` حقلٌ إضافيّ: التطبيقُ الأقدم يتجاهله، والتقييماتُ تُرسل ولو كان هو وحدَه */
+        ratings:
+          x.ratings || x.tmdb
+            ? { imdb: x.ratings?.imdb ?? null, rt: x.ratings?.rt ?? null, rated: x.ratings?.rated ?? null, tmdb: x.tmdb }
+            : null,
         pulse: x.pulse,
         watch: x.watch && groups.length ? { region: x.watch.region, groups } : null,
         cast: x.cast,

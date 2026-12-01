@@ -98,7 +98,7 @@ export function CommunityTab({
   }
   const reviews = g == null ? data.reviews : data.reviews.filter((r) => r.rating === g);
   const faces = g == null ? bare : bare.filter((r) => r.rating === g);
-  const empty = data.reviews.length === 0 && bare.length === 0 && data.bulletins.length === 0;
+  const empty = data.reviews.length === 0 && bare.length === 0;
   const rated = myRating != null;
   return (
     <View style={{ gap: 14 }}>
@@ -153,20 +153,8 @@ export function CommunityTab({
         <Text size={13} muted style={{ textAlign: "center", paddingVertical: 12 }}>{t.titleRevNoneAtGrade}</Text>
       ) : null}
 
-      {data.bulletins.length ? (
-        <View style={{ gap: 8 }}>
-          {data.bulletins.slice(0, 8).map((b, i) => (
-            <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-              <Icon name="sparkle-star" size={13} color={tokens.accent} />
-              <View style={{ flex: 1 }}>
-                <Text size={13} style={{ lineHeight: 19 }}>{b.line}</Text>
-                <Text size={11} muted>{b.at.slice(0, 10)}{b.replies ? ` · ${num(b.replies, locale)}` : ""}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
+      {/* 🗑️ T683 — نشراتُ لوبز وأخبارُه خرجت من تبويب المراجعات (أحمد ١ ديسمبر بلقطة «Ted Lasso»: «هذي احذفها» — «٢ أ»): ليست مراجعات
+          وتدفعها إلى الأسفل. النشراتُ باقيةٌ في «نقاش العمل»، والأخبارُ في حساب لوبز */}
       {empty ? (
         <Text size={13} muted style={{ textAlign: "center", paddingVertical: 12 }}>{ar ? "لا آراءَ بعد — كن أوّلَ من يكتب." : "No reviews yet — be the first."}</Text>
       ) : null}

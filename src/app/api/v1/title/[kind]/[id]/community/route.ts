@@ -1,9 +1,7 @@
 import type { NextRequest } from "next/server";
-import { getMyRating, getTitleReviews, getTitleReplies, getTitleThread, getTitleLoopzNews, getUserId } from "@/lib/data";
+import { getMyRating, getTitleReviews, getTitleReplies, getTitleThread, getUserId } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { displayNameOf } from "@/core/people";
-import { bulletinLine } from "@/core/bulletinLine";
-import { newsLine } from "@/core/newsLine";
 import { getDict } from "@/core/i18n";
 import { getLocale } from "@/lib/locale";
 import { handle, limited, fail, positiveInt, personasAware } from "@/lib/v1";
@@ -27,18 +25,16 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
     const lim = limited(`v1:title:community:${uid ?? ip}`, 60, 60_000);
     if (lim) return lim;
-    const [locale, my, reviews, replies, thread, news, personas, bins] = await Promise.all([
+    const [locale, my, reviews, replies, thread, personas, bins] = await Promise.all([
       getLocale(),
       uid ? getMyRating(tmdbId, kind).catch(() => null) : null,
       getTitleReviews(tmdbId, kind).catch(() => []),
       getTitleReplies(tmdbId, kind).catch(() => []),
       getTitleThread(tmdbId, kind).catch(() => []),
-      getTitleLoopzNews(tmdbId, kind).catch(() => []),
       personasAware(),
       ratingBins(tmdbId, kind),
     ]);
     const t = getDict(locale);
-    const loc = locale === "en" ? ("en" as const) : ("ar" as const);
     const replyCounts = new Map<string, number>();
     for (const r of replies) replyCounts.set(r.reviewUserId, (replyCounts.get(r.reviewUserId) ?? 0) + 1);
     const kids = new Map<string, number>();
@@ -87,13 +83,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
           updated_at: r.updated_at,
         }))
         .sort((a, b) => Number(b.mine) - Number(a.mine)),
-      bulletins: [
-        ...thread
-          .filter((p) => !p.parentId && p.kind)
-          .map((p) => ({ line: bulletinLine(p.kind, p.data, t, locale), at: p.createdAt, replies: kids.get(p.postId) ?? 0 }))
-          .filter((x): x is { line: string; at: string; replies: number } => !!x.line),
-        ...news.map((n) => ({ line: newsLine(n, t, loc), at: n.published_at, replies: 0 })).filter((x): x is { line: string; at: string; replies: number } => !!x.line),
-      ].sort((a, b) => b.at.localeCompare(a.at)),
+      /* 🗑️ T683 — أخبارُ لوبز ونشراتُه خرجت من تبويب المراجعات (أحمد ١ ديسمبر: «هذي احذفها»): فارغةٌ لكلّ نسخ التطبيق، والحقلُ باقٍ
+         لأنّ النسخَ الأقدم تنتظره. النشراتُ في «نقاش العمل»، والأخبارُ في حساب لوبز */
+      bulletins: [],
       talk_path: `/talk/${kind}/${tmdbId}`,
     };
     /* 🆕 T681 — الأعمدةُ من الدالّة (كلُّ التقييمات)، وإلّا من الصفوف المرئيّة — لا رسمَ أقلّ من رأس الصفحة متى وُجدت الدالّة */

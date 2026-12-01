@@ -449,6 +449,8 @@ export interface TvDetails {
   episode_run_time: number[];
   genres: { id: number; name: string }[];
   vote_average: number;
+  /** 🆕 T684 — عددُ المصوّتين: عتبةُ بديل TMDB في صفّ الأرقام (رقمٌ بصوتين لا يُعرض) */
+  vote_count?: number;
   status: string;
   seasons: Season[];
   next_episode_to_air: Episode | null;
@@ -479,6 +481,8 @@ export interface MovieDetails {
   runtime: number | null;
   genres: { id: number; name: string }[];
   vote_average: number;
+  /** 🆕 T684 — عددُ المصوّتين: عتبةُ بديل TMDB في صفّ الأرقام (رقمٌ بصوتين لا يُعرض) */
+  vote_count?: number;
   status: string;
   /** السلسلة التي ينتمي إليها الفيلم — مصدر «الأجزاء»، ويأتي في الاستجابة افتراضياً */
   belongs_to_collection?: {

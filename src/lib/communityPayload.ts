@@ -6,7 +6,8 @@ import { newsLine, newsSource } from "@/core/newsLine";
 import { bulletinLine, bulletinEpisodeShort } from "@/core/bulletinLine";
 import { roomAiring } from "@/core/talkEpisodes";
 import { toLibraryListCard } from "@/lib/listCard";
-import { groupBareRatings, orderCommunityFeed, type FeedSort, type RatingsGroup } from "@/core/communityFeed";
+import { groupBareRatings, groupNewsByDay, orderCommunityFeed, spaceNews, type FeedSort, type RatingsGroup } from "@/core/communityFeed";
+import { daysUntil, newsType } from "@/core/newsCopy";
 import { LOOPZ_ID } from "@/core/loopz";
 import type { CommunityData } from "@/lib/communityCore";
 import type {
@@ -22,6 +23,16 @@ import type {
  * (`orderCommunityFeed`)، والسطورُ بقوالب القاموس نفسِها (`newsLine` · `bulletinLine`).
  */
 
+/**
+ * 🆕 T683 — عنوانُ المحرّر قد يبدأ باسمٍ لاتينيّ («Ted Lasso» يعود…) والقوالبُ القديمةُ كانت تبدأ بكلمةٍ عربيّة: بطاقةٌ بلا اتّجاهٍ
+ * صريح (النسخُ الأقدم من التطبيق) تقرأ أوّلَ حرفٍ قويّ فترسم الجملةَ العربيّة من اليسار. علامةُ RLM في أوّلها تُصلحه للنسخ كلِّها.
+ */
+function rtlLead(line: string, locale: Locale): string {
+  if (locale === "en" || !line) return line;
+  const first = line.match(/[A-Za-z\u0600-\u06FF]/)?.[0];
+  return first && /[A-Za-z]/.test(first) ? `\u200F${line}` : line;
+}
+
 const NO_LIB: CommunityLibState = { added: false, watched: false, progress: 0, dropped: false };
 
 /** 🆕 D-1596 — ما يقرؤه `feedRows` من النواة وحدَه: صفحةُ «الأقدم» (`buildFeedPage`) تبني هذا القدرَ لا المجتمعَ كلَّه */
@@ -30,6 +41,7 @@ export type FeedCore = Pick<
   | "talkFeed"
   | "localized"
   | "newsForMe"
+  | "newsCopy"
   | "followingIds"
   | "reviewReplies"
   | "postLikes"
@@ -64,11 +76,12 @@ export function feedRows(
   /* 🆕 R58 — منشوراتُ النقاش بشكل `FeedTalkLike` (الشخصُ والوقتُ والعدّادان) */
   const talk = core.talkFeed.map((p) => ({ ...p, created_at: p.createdAt }));
   const ratings = o.ratings ? groupBareRatings(core.localized, { meId: o.meId, followingIds: core.followingIds }) : [];
-  const ordered = orderCommunityFeed<FeedItem, LoopzNewsItem, (typeof talk)[number], RatingsGroup<FeedItem>>({
+  const ordered = orderCommunityFeed<FeedItem, LoopzNewsItem & { more: LoopzNewsItem[] }, (typeof talk)[number], RatingsGroup<FeedItem>>({
     comments: core.localized,
     ratings,
     talk,
-    news: core.newsForMe.filter((n) => newsLine(n, o.t, o.locale) !== null),
+    /* 🆕 T683 — أخبارُ اليوم بطاقةٌ (`groupNewsByDay`) */
+    news: groupNewsByDay(core.newsForMe.filter((n) => newsLine(n, o.t, o.locale) !== null)),
     meId: o.meId,
     followingIds: core.followingIds,
     showStrangers: o.showStrangers,
@@ -78,7 +91,8 @@ export function feedRows(
     newsReplies: core.newsReplies,
     report: o.report,
   });
-  return ordered.map((r): CommunityFeedRow => {
+  /* 🆕 T683 — خبرٌ بعد كلِّ خمسة منشوراتٍ للأعضاء (أحمد «٢ أ») */
+  return spaceNews(ordered, 5).map((r): CommunityFeedRow => {
     if (r.kind === "ratings") {
       const g = r.item;
       return {
@@ -157,14 +171,37 @@ export function feedRows(
           : null,
       };
     }
-    const n = r.item;
+    const { more, ...n } = r.item;
     const vk = newsViewKey(n.key);
+    const ed = core.newsCopy.get(n.key);
+    /* الإنجليزيُّ بلا نصٍّ إنجليزيّ يرجع إلى `newsLine` الإنجليزيّ لا إلى العربيّ (مراجعتا الخادم والتطبيق) */
+    const text = ed ? (o.locale === "en" ? (ed.copy.en ?? null) : ed.copy.ar) : null;
+    const f = ed?.copy.facts;
     return {
       kind: "news",
-      key: `n-${n.key}`,
+      /* مفتاحُ البطاقة يومُها لا أحدثُ أخبارها — خبرٌ ثانٍ في اليوم نفسِه لا يعيد تركيبَ الصفّ */
+      key: `n-day-${new Date((Date.parse(n.published_at) || 0) + 3 * 3_600_000).toISOString().slice(0, 10)}`,
       view_key: vk,
       item: n,
-      line: newsLine(n, o.t, o.locale) ?? "",
+      line: rtlLead(text?.h ?? newsLine(n, o.t, o.locale) ?? "", o.locale),
+      ...(text ? { copy: { h: text.h, k: text.k } } : {}),
+      news_type: newsType(n.kind, n.data),
+      /* الأيّامُ الباقية تُحسب الآن لا يومَ كُتب الخبر (مراجعةُ الخادم ١) */
+      ...(f ? { facts: { season: f.season, date: f.date, days_until: daysUntil(f.date), weekday_ar: f.weekday_ar, date_ar: f.date_ar, date_en: f.date_en } } : {}),
+      ...(ed?.backdrop_path ? { backdrop_path: ed.backdrop_path } : {}),
+      ...(ed?.copy.big && ed.copy.slides?.length === 3 && o.locale !== "en" ? { slides: ed.copy.slides } : {}),
+      ...(more.length
+        ? {
+            more: more.map((m) => ({
+              key: m.key,
+              tmdb_id: m.tmdb_id,
+              media_type: m.media_type,
+              title: m.title,
+              poster_path: m.poster_path,
+              line: rtlLead((o.locale === "en" ? core.newsCopy.get(m.key)?.copy.en?.h : core.newsCopy.get(m.key)?.copy.ar.h) ?? newsLine(m, o.t, o.locale) ?? "", o.locale),
+            })),
+          }
+        : {}),
       source: newsSource(n),
       likes: core.postLikes.counts[mk] ?? 0,
       liked_by_me: core.postLikes.mine.has(mk),

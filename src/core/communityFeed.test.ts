@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { orderCommunityFeed, boardRows, groupBareRatings } from "./communityFeed.ts";
+import { orderCommunityFeed, boardRows, groupBareRatings, groupNewsByDay, spaceNews } from "./communityFeed.ts";
 import { commentViewKey } from "./postKeys.ts";
 import {
   asCommunityTab,
@@ -218,4 +218,19 @@ test("لك: الدفعةُ لا تتجاوز ستّ ساعات مهما كثر �
     sort: "foryou",
   });
   assert.deepEqual(ids(out), ["c:later", "c:tie", "c:viral"]);
+});
+
+test("T683: one Loopz news after every 5 member posts; early news waits, leftovers are dropped", () => {
+  const rows = ["n1", "c1", "n2", "c2", "c3", "c4", "c5", "n3", "c6"].map((k) => ({ kind: k[0] === "n" ? "news" : "comment", k }));
+  assert.deepEqual(spaceNews(rows, 5).map((r) => r.k), ["n1", "c1", "c2", "c3", "c4", "c5", "n2", "c6"]);
+});
+
+test("T683: news of one Riyadh day become one card, newest first", () => {
+  const g = groupNewsByDay([
+    { key: "a", published_at: "2026-12-01T05:00:00Z" },
+    { key: "b", published_at: "2026-12-01T20:30:00Z" }, // ٢٣:٣٠ بالرياض — اليومُ نفسُه
+    { key: "c", published_at: "2026-11-30T23:00:00Z" }, // ٠٢:٠٠ بالرياض — الأوّل من ديسمبر
+    { key: "d", published_at: "2026-11-29T10:00:00Z" },
+  ]);
+  assert.deepEqual(g.map((x) => [x.key, x.more.map((m) => m.key)]), [["b", ["a", "c"]], ["d", []]]);
 });

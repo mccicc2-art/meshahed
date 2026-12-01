@@ -485,10 +485,18 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
             </View>
           </View>
           <Pressable onPress={() => doors.onWeb(post)} style={{ marginTop: 8 }}>
-            <Text size={14} weight="600" numberOfLines={3} style={{ lineHeight: 21 }}>{row.line}</Text>
+            {/* T683 — العنوانُ والجملةُ صارا سطرين من الكاتب: أربعةُ أسطرٍ تتّسع لهما، واتّجاهُ اللغة صريحٌ
+                كي لا يقلب اسمٌ لاتينيٌّ في أوّل السطر العربيِّ اتّجاهَه */}
+            <Text size={14} weight="600" numberOfLines={4} style={{ lineHeight: 21, writingDirection: locale === "en" ? "ltr" : "rtl" }}>{row.line}</Text>
           </Pressable>
           {row.source ? (
             <Text size={12} muted style={{ marginTop: 4 }}>{t.newsPerSource(row.source.name)}</Text>
+          ) : null}
+          {/* T683 — أخبارُ اليوم الواحد بطاقةٌ واحدة: البقيّةُ سطرٌ يفتح حسابَ لوبز حيث تُقرأ كلُّها */}
+          {row.more && row.more.length > 0 ? (
+            <Pressable onPress={() => doors.onWeb(`/u/${LOOPZ_USERNAME}`)} accessibilityRole="link" hitSlop={8} style={{ marginTop: 6, alignSelf: "flex-start" }}>
+              <Text size={12} weight="700" color={tokens.accent}>{t.newsMoreToday(row.more.length)}</Text>
+            </Pressable>
           ) : null}
           <Tail row={row} acts={acts} share={{ path: `/${n.media_type === "tv" ? "show" : "movie"}/${n.tmdb_id}`, title: n.title }} />
         </View>

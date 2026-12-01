@@ -1,4 +1,4 @@
-import { getCredits, getCollection, relatedTitles, altTitles, tvImdbId, getWatchProviders, getMovie, getTv, getTrailerKeys, titleOf, yearOf, type WatchOptions, type TvDetails, type MovieDetails } from "@/lib/tmdb";
+import { getCredits, getCollection, relatedTitles, altTitles, tvImdbId, tvImdbIdStrict, getWatchProviders, getMovie, getTv, getTrailerKeys, titleOf, yearOf, type WatchOptions, type TvDetails, type MovieDetails } from "@/lib/tmdb";
 import { getLocale } from "@/lib/locale";
 import { getDict, type Locale } from "@/core/i18n";
 import { parseAwards, type Awards } from "@/core/omdbAwards";
@@ -41,8 +41,13 @@ export async function resolveImdbId(
   return iid;
 }
 
+/** 🆕 T684 — أقلُّ عدد مصوّتين يُعرض به تقييمُ TMDB بديلاً عن IMDb */
+export const TMDB_MIN_VOTES = 20;
+
 export type TitleExtrasResult = {
   ratings: ExternalRatings | null;
+  /** 🆕 T684 — تقييمُ TMDB («6.4») حين يُتيقَّن غيابُ IMDb وتكفي الأصوات — وإلّا `null` */
+  tmdb: string | null;
   pulse: { hearts: number; votes: number; avg: number; viewers?: number };
   watch: { region: string; options: WatchOptions; links: Record<number, string> } | null;
   cast: { id: number; name: string; character: string | null; profile_path: string | null }[];
@@ -155,8 +160,11 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
   const collectionId = base && "belongs_to_collection" in base ? (base.belongs_to_collection?.id ?? null) : null;
   const movieImdb = base && "imdb_id" in base ? (base.imdb_id ?? null) : null;
 
+  /* 🆕 T684 — **مصدرُ المعرّف أجاب أم تعذّر؟** `tvImdbId` يحوّل الفشلَ إلى `null` فيُقرأ «لا معرّف» يقيناً وهو ليس يقيناً
+     (المراجعتان). السؤالُ الصارمُ يُسأل مرّةً ويُمرَّر للمحلِّل، ونعرف منه هل أجاب TMDB. والفيلمُ معرّفُه في تفاصيله نفسِها */
+  const tvIdAsk = kind === "tv" ? tvImdbIdStrict(id).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: null })) : null;
   const [iid, pulse, watch, credits, collection, related, lists, containing, favs, vids, locale] = await Promise.all([
-    resolveImdbId(kind, id, name, year, movieImdb).catch(() => null),
+    resolveImdbId(kind, id, name, year, movieImdb, tvIdAsk ? tvIdAsk.then((r) => r.v) : undefined).catch(() => undefined),
     getTitlePulse(id, kind, true).catch(() => ({ hearts: 0, votes: 0, avg: 0, viewers: 0 })),
     getWatchProviders(kind, id).catch(() => null),
     getCredits(kind, id).catch(() => ({ cast: [], crew: [] })),
@@ -170,7 +178,7 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
     getLocale().catch(() => "ar" as Locale),
   ]);
   const [ratings, links] = await Promise.all([
-    externalRatings(iid).catch(() => null),
+    externalRatings(iid ?? null).catch(() => null),
     watch ? getProviderLinks(id, kind, watch.region).catch(() => ({}) as Record<number, string>) : Promise.resolve({} as Record<number, string>),
   ]);
   const favSet = favs instanceof Set ? favs : new Set<string>();
@@ -180,8 +188,16 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
   const crew = [...creators, ...credits.crew.map((c) => ({ id: c.id, name: c.name, job: c.job, profile_path: c.profile_path ?? null }))]
     .filter((c) => (seenCrew.has(c.id) ? false : (seenCrew.add(c.id), true)))
     .slice(0, 6);
+  /* 🆕 T684 — **بديلُ TMDB في صفّ الأرقام** (أحمد ١ ديسمبر «٢ب»): يُعرض **حين يُتيقَّن غيابُ IMDb** فقط —
+     لا معرّفَ له أصلاً، أو ردَّ OMDb ردّاً صحيحاً بلا تقييم — كشرط الويب (D-172) حرفاً: عرضُه عند كلِّ فشلٍ عابرٍ
+     هو ما أسقطه أوّلَ مرّة (D-132). **وعشرون صوتاً حدٌّ أدنى**: رقمٌ من صوتين يُقرأ حكماً وليس حكماً،
+     والعتبةُ منخفضةٌ عمداً لأنّ الأعمالَ العربيّة قليلةُ المصوّتين في TMDB */
+  const idSourceAnswered = kind === "tv" ? (await tvIdAsk!).ok : !!base;
+  const imdbAbsent = (iid === null && idSourceAnswered) || (!!iid && !!ratings && !ratings.imdb);
+  const tmdb = imdbAbsent && base && base.vote_average > 0 && (base.vote_count ?? 0) >= TMDB_MIN_VOTES ? base.vote_average.toFixed(1) : null;
   return {
     ratings: ratings && (ratings.imdb || ratings.rt || ratings.rated) ? ratings : null,
+    tmdb,
     pulse,
     watch: watch ? { region: watch.region, options: watch.options, links } : null,
     cast: credits.cast.slice(0, 20).map((c) => ({ id: c.id, name: c.name, character: c.character ?? null, profile_path: c.profile_path ?? null })),

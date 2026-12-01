@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
 import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
+import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-router";
 import { stackAboveRoots } from "../nativeStack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +12,7 @@ import { openThreadPath } from "../thread/route";
 import { shell, type NativeRoot } from "../shell";
 import { Button, Text, Toast, TopBar, TOP_BAR_H, toastReducer } from "../ui";
 import { Icon } from "../icons";
+import { useFontScale } from "../fontScale";
 import { Chip } from "../library/Chip";
 import { radius, statusBarStyleOf } from "../theme";
 import { StatusBar } from "expo-status-bar";
@@ -724,50 +726,14 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               {genresLine ? <Text size={15} weight="700" color={tokens.accent} numberOfLines={1} style={{ textAlign: "center" }}>{genresLine}</Text> : null}
             </View>
           </View>
-          {/* صفُّ الأرقام: الحاشيةُ وحدُّ صفّ الأفعال نفساهما (١٦ + ١) فتتوسّط كلُّ خانةٍ زرَّها */}
-          <View style={{ flexDirection: "row", height: 32, marginTop: 32, marginHorizontal: PAGE_PAD + 1 }}>
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              {d ? (
-                /* النجمةُ بابُ التقييم الدائم (D-1034): مفرَّغةٌ خافتةٌ حين لا مقيِّم، وممتلئةٌ لمن قيّم */
-                <Pressable onPress={openPulse} hitSlop={10} accessibilityRole="button" accessibilityLabel={x && x.pulse.votes > 0 ? `${t.rateTitle} · ${x.pulse.avg.toFixed(1)}` : t.rateTitle} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.7 : 1 })}>
-                  <Icon name={(x && x.pulse.votes > 0) || d.me.rating != null ? "star-filled" : "star"} size={18} color={(x && x.pulse.votes > 0) || d.me.rating != null ? tokens.accent : tokens.muted} />
-                  {x && x.pulse.votes > 0 ? <Text size={21} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.pulse.avg.toFixed(1)}</Text> : null}
-                </Pressable>
-              ) : null}
-            </View>
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              {x?.pulse.viewers ? (
-                <View accessible accessibilityLabel={t.heroViewersA11y(num(x.pulse.viewers, locale))} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
-                  <Icon name="eye" size={18} color={tokens.muted} />
-                  <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(x.pulse.viewers, locale)}</Text>
-                </View>
-              ) : null}
-            </View>
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              {runtime ? (
-                <View accessible accessibilityLabel={t.heroRuntimeA11y(num(runtime, locale))} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
-                  <Icon name="clock" size={18} color={tokens.muted} />
-                  <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(runtime, locale)}</Text>
-                  <Text size={13} muted>{locale === "en" ? "min" : "د"}</Text>
-                </View>
-              ) : null}
-            </View>
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              {x?.ratings?.imdb ? (
-                <View accessible accessibilityLabel={`IMDb ${x.ratings.imdb}`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  {/* D-1479 — شارةُ IMDb الصفراء بخطٍّ أسود */}
-                  <View style={{ backgroundColor: "#F5C518", borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 }}>
-                    <Text size={12} weight="800" color="#000">IMDb</Text>
-                  </View>
-                  <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.ratings.imdb}</Text>
-                </View>
-              ) : null}
-            </View>
-          </View>
+          {/* صفُّ الأرقام: الحاشيةُ وحدُّ صفّ الأفعال نفساهما (١٦ + ١) فتتوسّط كلُّ خانةٍ زرَّها.
+              🆕 T684 (أحمد ١ ديسمبر) — **تحت كلِّ رقمٍ سطرُ وصفٍ محجوزٌ (١٤)** يظهر فيه وصفُ الخانة الملموسة بالأصفر.
+              أُخذ من الهامش العلويّ (٣٢ → ٢٤) ومن فراغ الأزرار (١٢ → ٢): صفُّ الأفعال يرتفع ٤ نقاطٍ فقط ولا يقفز حين يظهر الوصف */}
+          <StatsRow kind={kind} d={d} x={x} runtime={runtime} srOn={srOn} openPulse={openPulse} />
           </View>
           {/* D-1014 — صفُّ الأفعال الأربعة في إطارٍ واحد (تصميمُ أحمد) بدل أربعة أزرارٍ في صفَّين */}
           {d ? (
-          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 12, paddingBottom: 16, gap: 10 }}>
+          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 2, paddingBottom: 16, gap: 10 }}>
             {/* D-1141 — حالتي لم تصل: الصفُّ يُرسم خافتاً ولا يُضغط (لا فعلَ على حالٍ لا نعرفها) */}
             <View pointerEvents={pending ? "none" : "auto"} style={{ opacity: pending ? 0.4 : 1 }}>
             <ActionRow
@@ -822,7 +788,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           ) : (
           /* D-1227 — صفُّ الأفعال حتى يصل العمل في مكانه. 🆕 D-1625 — **الصفُّ نفسُه خافتاً** لا مستطيلٌ بارتفاعٍ مقدَّر (٦٤ والصفُّ
              الحقيقيّ أقصر فيقفز ما تحته): المكوّنُ ذاتُه بمقاسه ذاته، ولا يُلمس حتى تصل الحالة */
-          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 12, paddingBottom: 16, gap: 10 }}>
+          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 2, paddingBottom: 16, gap: 10 }}>
             <View pointerEvents="none" style={{ opacity: 0.4 }}>
               <ActionRow inWatch={false} inList={false} favorite={false} watched={false} busy={null} onPress={() => undefined} />
             </View>
@@ -1135,6 +1101,171 @@ const VEIL = require("../../assets/poster-veil.png");
 /** T492 — نقاطُ ⋯ مرسومةٌ لا صورة: قطرُ ٤ بخطوة ٨ (🆕 T682 — صارت في الشريط العلويّ بلا مربّع، بلون الشريط) */
 const DOT = 4;
 const DOT_GAP = 4;
+
+/**
+ * 🆕 T684 — **صفُّ الأرقام مكوّناً وحده** كي لا تُعيد لمسةُ خانةٍ ومؤقّتُ وصفها رسمَ الشاشة كلِّها (مراجعةُ أندرويد).
+ * أيُّ خانةٍ لُمست ظهر وصفُها تحتها بالأصفر (أحمد ١ ديسمبر)، ويزول وحدَه بعد أربع ثوانٍ أو بلمسةٍ ثانية.
+ * والنوعُ من خاصّيّة الشاشة لا من البيانات: الخانةُ الثالثة لا تتبدّل من مدّةٍ إلى حلقاتٍ حين يصل العمل
+ */
+function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
+  kind: "tv" | "movie";
+  d: TitlePayload | undefined;
+  x: TitleExtrasPayload | undefined;
+  runtime: number | null;
+  srOn: boolean;
+  openPulse: () => void;
+}) {
+  const { t, tokens, locale } = useApp();
+  const [tip, setTip] = useState<StatKey | null>(null);
+  useEffect(() => {
+    if (!tip) return;
+    const id = setTimeout(() => setTip(null), 4000);
+    return () => clearTimeout(id);
+  }, [tip]);
+  const toggleTip = (k: StatKey) => setTip((cur) => (cur === k ? null : k));
+  const eps = d?.kind === "tv" ? d.aired_total : 0;
+  return (
+    <View style={{ flexDirection: "row", marginTop: 24, marginHorizontal: PAGE_PAD + 1 }}>
+      <StatCell caption={null} tip={null}
+        /* النجمةُ بابُ التقييم الدائم (D-1034): مفرَّغةٌ خافتةٌ حين لا مقيِّم، وممتلئةٌ لمن قيّم — ولمستُها تفتح الورقة كما كانت («٢أ») */
+        onPress={d ? openPulse : undefined}
+        label={!d ? undefined : x && x.pulse.votes > 0 ? `${t.rateTitle} · ${x.pulse.avg.toFixed(1)}` : t.rateTitle}>
+        {d ? (
+          <>
+            <Icon name={(x && x.pulse.votes > 0) || d.me.rating != null ? "star-filled" : "star"} size={18} color={(x && x.pulse.votes > 0) || d.me.rating != null ? tokens.accent : tokens.muted} />
+            {x && x.pulse.votes > 0 ? <Text size={21} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.pulse.avg.toFixed(1)}</Text> : null}
+          </>
+        ) : null}
+      </StatCell>
+      <StatCell caption={t.statViewers} tip={tip} k="viewers" srOn={srOn} onTip={x?.pulse.viewers ? toggleTip : undefined}
+        label={x?.pulse.viewers ? t.heroViewersA11y(num(x.pulse.viewers, locale)) : undefined}>
+        {x?.pulse.viewers ? (
+          <>
+            <Icon name="eye" size={18} color={tokens.muted} />
+            <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(x.pulse.viewers, locale)}</Text>
+          </>
+        ) : null}
+      </StatCell>
+      {/* 🆕 T684 — **المسلسلُ يعرض عددَ حلقاته المعروضة** بدل المدّة (أحمد «أيقونة فقط»)، والفيلمُ مدّتَه و«د» باقية («٤ يبقى»).
+          العددُ `aired_total` — نفسُ عدد شريحة «N حلقة» وحساب «أكملته»، فلا يختلف رقمان في صفحةٍ واحدة */}
+      {kind === "tv" ? (
+        <StatCell caption={t.statEpisodes} tip={tip} k="episodes" srOn={srOn} onTip={eps > 0 ? toggleTip : undefined}
+          label={eps > 0 ? t.heroEpisodesA11y(num(eps, locale)) : undefined}>
+          {eps > 0 ? (
+            <>
+              {/* أيقونةُ التشغيل لا التلفاز: التلفازُ زرُّ «أين أشاهده» في الشريط العلويّ نفسِه (أحمد «ب») */}
+              <Icon name="play" size={18} color={tokens.muted} />
+              <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(eps, locale)}</Text>
+            </>
+          ) : null}
+        </StatCell>
+      ) : (
+        <StatCell caption={t.statRuntime} tip={tip} k="runtime" srOn={srOn} onTip={runtime ? toggleTip : undefined}
+          label={runtime ? t.heroRuntimeA11y(num(runtime, locale)) : undefined}>
+          {runtime ? (
+            <>
+              <Icon name="clock" size={18} color={tokens.muted} />
+              <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(runtime, locale)}</Text>
+              <Text size={13} muted>{locale === "en" ? "min" : "د"}</Text>
+            </>
+          ) : null}
+        </StatCell>
+      )}
+      {x?.ratings?.imdb ? (
+        <StatCell caption={t.statImdb} tip={tip} k="imdb" srOn={srOn} onTip={toggleTip} label={`IMDb ${x.ratings.imdb}`}>
+          {/* D-1479 — شارةُ IMDb الصفراء بخطٍّ أسود */}
+          <View style={{ backgroundColor: "#F5C518", borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 }}>
+            <Text size={12} weight="800" color="#000">IMDb</Text>
+          </View>
+          <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{x.ratings.imdb}</Text>
+        </StatCell>
+      ) : x?.ratings?.tmdb ? (
+        /* 🆕 T684 — **بديلُ TMDB حين يُتيقَّن غيابُ IMDb** (أحمد «٢ب»؛ شرطُ الخادم D-172 وعشرون صوتاً) — بشارة TMDB
+           بألوانها كالويب (`TmdbMark`): الشكلُ نفسُه والألوانُ مختلفة، والوصفُ تحته يسمّي المصدر */
+        <StatCell caption={t.statTmdb} tip={tip} k="tmdb" srOn={srOn} onTip={toggleTip} label={t.heroTmdbA11y(x.ratings.tmdb)}>
+          <TmdbBadge />
+          <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{x.ratings.tmdb}</Text>
+        </StatCell>
+      ) : (
+        <StatCell caption={null} tip={null}>{null}</StatCell>
+      )}
+    </View>
+  );
+}
+
+type StatKey = "viewers" | "episodes" | "runtime" | "imdb" | "tmdb";
+
+/**
+ * 🆕 T684 — **خانةٌ من صفّ الأرقام**: الرقمُ في سطرٍ بارتفاع ٣٢، وتحته سطرُ وصفٍ **محجوزٌ دائماً** (١٤) يظهر فيه
+ * وصفُها بالأصفر حين تُلمس (أحمد ١ ديسمبر) — محجوزٌ كي لا يقفز صفُّ الأفعال تحته. ليست زرّاً ثانياً في النظام:
+ * تخطيطُ خانةٍ واحدةٍ في هذا الصفّ وحدَه. مع قارئ الشاشة لا يُرسم الوصف — `label` يقوله كاملاً
+ */
+function StatCell({ children, caption, tip, k, srOn = false, onTip, onPress, label }: {
+  children: React.ReactNode;
+  caption: string | null;
+  tip: StatKey | null;
+  k?: StatKey;
+  srOn?: boolean;
+  onTip?: (k: StatKey) => void;
+  onPress?: () => void;
+  label?: string;
+}) {
+  const { tokens } = useApp();
+  /* سطرُ الوصف يتّسع بمقياس خطّ التطبيق نفسِه، ولا يكبر بمقياس النظام فوقه (`maxFontSizeMultiplier` ١): ١٤ نقطةً
+     ثابتةً مع خطٍّ مضاعَفٍ كانت تُفيض على إطار الأزرار تحتها (مراجعةُ آيفون) */
+  const capH = Math.ceil(14 * useFontScale());
+  const shown = !!k && tip === k && !!caption && !srOn;
+  /* مع قارئ الشاشة لا لمسةَ وصفٍ («انقر مرّتين» بلا أثر)؛ والخانةُ بلا لمسةٍ عنصرٌ مقروءٌ لا زرٌّ «معطَّل» (مراجعةُ أندرويد) */
+  const press = onPress ?? (k && onTip && !srOn ? () => onTip(k) : undefined);
+  const cap = (
+    <View style={{ height: capH, alignSelf: "stretch", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {shown ? (
+        <Text size={12} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1} style={{ textAlign: "center" }}>
+          {caption}
+        </Text>
+      ) : null}
+    </View>
+  );
+  const top = <View style={{ height: 32, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, maxWidth: "100%" }}>{children}</View>;
+  if (!press) {
+    return (
+      <View accessible={!!label} accessibilityLabel={label} style={{ flex: 1, alignItems: "center" }}>
+        {top}
+        {cap}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      onPress={press}
+      hitSlop={6}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flex: 1, alignItems: "center", opacity: pressed ? 0.7 : 1 })}
+    >
+      {top}
+      {cap}
+    </Pressable>
+  );
+}
+
+/** 🆕 T684 — شارةُ TMDB بألوان العلامة كالويب (`TmdbMark`: `#0D253F` على تدرّج `#90CEA1→#01B4E4`) لا ألوانِ الثيم — كشارة IMDb */
+function TmdbBadge() {
+  return (
+    <View style={{ borderRadius: 5, overflow: "hidden", paddingHorizontal: 5, paddingVertical: 1 }}>
+      <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 1 1">
+        <Defs>
+          <SvgGradient id="tmdb" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#90CEA1" />
+            <Stop offset="1" stopColor="#01B4E4" />
+          </SvgGradient>
+        </Defs>
+        <Rect x="0" y="0" width="1" height="1" fill="url(#tmdb)" />
+      </Svg>
+      <Text size={12} weight="800" color="#0D253F">TMDB</Text>
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   /* 🆕 T682 — أرقامُ صفّ الأرقام بعرضٍ ثابت للخانة الرقميّة: «8.8» و«9.5» يأخذان العرضَ نفسَه فلا تتراقص الخانةُ حين يتغيّر الرقم */

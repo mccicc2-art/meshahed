@@ -9,6 +9,7 @@ import {
   getTalkBulletinStale,
   refreshTalkBulletins,
   getLoopzNews,
+  getNewsCopy,
   getCommunityFeed,
   getFollowedPersonaFeed,
   getTalkRooms,
@@ -38,6 +39,7 @@ import {
 import { getLibState } from "@/lib/libState";
 import { commentViewKey, newsViewKey } from "@/core/postKeys";
 import { isPersonaId } from "@/core/personas";
+import { LOOPZ_ID } from "@/core/loopz";
 import { mergeFeedStreams } from "@/core/feedMerge";
 import { localizeRows, localizeTalkRooms } from "@/lib/localize";
 import { getBatchTranslations } from "@/lib/translate";
@@ -92,7 +94,9 @@ export async function buildCommunity(o: {
      اثنتي عشرةَ رحلةً إلى القاعدة واحدةً بعد أخرى — قيس الردُّ ١٫٥–٣ث من المتصفّح، و`community.open` بلا كاشٍ ٣٫٤ث وسيطاً في
      الإنتاج. الأخبارُ ومكتبتي وحالتُها ومن أتابع ونقاشُ الأصدقاء لا تعرف الخطَّ، فتُطلق هنا وتُنتظر حيث كانت تُقرأ —
      **الترتيبُ والقيمُ كما كانت حرفاً، والتوقيتُ وحدَه تغيّر.** والفشلُ يبقى في مكانه: كلُّ وعدٍ يُنتظر حيث كان يُنتظر */
-  const genNewsP = getLoopzNews(12);
+  /* 🆕 T683 — ثلاثون لا اثنا عشر: الخطُّ صار يعرض أخبارَ أعمال المكتبة وحدَها (أحمد «٣ ب و ج»)، فالمرشَّحُ من نافذةٍ أوسع.
+     ونصُّ المحرّر يُطلب معها بمفاتيحها (`news_copy_of`) */
+  const genNewsP = getLoopzNews(30);
   const followsP = getFollows();
   const libStateP = getLibState().catch(() => undefined);
   const followingIdsP = getFollowingIds();
@@ -216,19 +220,12 @@ export async function buildCommunity(o: {
   /* 🆕 R58 — أحمد «٤ أ»: القلمُ دائماً، والغرفةُ إذا نشطت — للمسجَّل (الزائرُ لا يرى خطَّ الأصدقاء أصلاً) */
   const [talkFeed, generalRoom] = await talkWaveP;
 
-  /* نشرةُ لوبز لمن يهمّه خبرُها (D-360): مكتبتي ومن أتابعهم؛ ومن لا إشارةَ له يرى الكلّ */
-  const talkedByFriends = new Set(
-    localized
-      .filter((a) => a.tmdb_id && a.person?.id && followingIds.has(a.person.id))
-      .map((a) => `${a.media_type}-${a.tmdb_id}`),
-  );
-  const hasTasteSignal = followed.size > 0 || talkedByFriends.size > 0;
-  const newsForMe = hasTasteSignal
-    ? genNews.filter((n) => {
-        const key = `${n.media_type}-${n.tmdb_id}`;
-        return followed.has(key) || talkedByFriends.has(key);
-      })
-    : genNews;
+  /* 🆕 T683 — **أخبارُ لوبز في المجتمع لمن يتابع لوبز، وعن أعمال مكتبته وحدَها** (أحمد ١ ديسمبر: «تابِع» تُظهر أخبارَنا في صفحتك
+     «٢ أ»، ثمّ في المجتمع «٣ ب و ج»: أخبارُ أعمال قائمته فقط، متباعدةً بين منشورات الأعضاء ومجموعةً لليوم الواحد — `spaceNews`).
+     كان D-360 يُريها مكتبتي وما ناقشه أصدقائي، ومن لا إشارةَ له يرى الكلّ. الباقي في حساب لوبز */
+  const newsForMe = user && followingIds.has(LOOPZ_ID) ? genNews.filter((n) => followed.has(`${n.media_type}-${n.tmdb_id}`)) : [];
+  /* نصُّ المحرّر لما سيُعرض وحدَه — لا لثلاثين خبراً لكلّ زائر (مراجعةُ الخادم ١٠) */
+  const newsCopy = newsForMe.length ? await getNewsCopy(newsForMe.map((n) => n.key)) : new Map<string, never>();
 
   const [newsReplies, reviewReplies, listSocial, viewCounts] = await Promise.all([newsRepliesP, reviewRepliesP, listSocialP, viewCountsP]);
 
@@ -253,6 +250,7 @@ export async function buildCommunity(o: {
     peopleEmpty,
     genNews,
     newsForMe,
+    newsCopy,
     followed,
     libState,
     postLikes,
@@ -316,6 +314,7 @@ export async function buildFeedPage(o: {
       talkFeed: [],
       localized,
       newsForMe: [],
+      newsCopy: new Map<string, never>(),
       followingIds,
       reviewReplies,
       postLikes: { counts: {} as Record<string, number>, mine: new Set<string>() },

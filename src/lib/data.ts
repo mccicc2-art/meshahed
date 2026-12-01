@@ -7411,6 +7411,27 @@ export const getLoopzNews = cache(
   },
 );
 
+/**
+ * 🆕 T683 — **نصُّ المحرّر وصورةُ الخلفية** لأخبارٍ بمفاتيحها (`news_copy_of`، الهجرة ٢٩٠). دالّةٌ مستقلّةٌ لا عمودٌ في `loopz_news`
+ * (لها نسختان في الإنتاج) — وقبل الهجرة أو عند العطل خريطةٌ فارغة، فيبقى كلُّ خبرٍ بسطره القديم.
+ */
+export type NewsCopyRow = { copy: import("@/core/newsCopy").NewsCopy; backdrop_path: string | null };
+export async function getNewsCopy(keys: string[]): Promise<Map<string, NewsCopyRow>> {
+  const out = new Map<string, NewsCopyRow>();
+  if (!keys.length) return out;
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("news_copy_of", { p_keys: keys.slice(0, 100) });
+    if (error || !Array.isArray(data)) return out;
+    for (const r of data as { key: string; copy: NewsCopyRow["copy"] | null; backdrop_path: string | null }[]) {
+      if (r.copy?.ar?.h) out.set(r.key, { copy: r.copy, backdrop_path: r.backdrop_path ?? null });
+    }
+  } catch {
+    /* القديمُ يكفي */
+  }
+  return out;
+}
+
 /** «هل حان الرصدُ التالي؟» — يُسأل في القاعدة لا على ساعة الرسم */
 export async function getNewsGenStale(minutes = 30): Promise<boolean> {
   try {
@@ -7446,6 +7467,10 @@ export async function refreshLoopzNews(): Promise<number> {
     }
     /* **ودفعةُ الصحافة معها**: الحدثُ من عندهم والجملةُ من عندنا (D-213) */
     const rep = await runReportSlice().catch(() => ({ saved: 0 }));
+    /* 🆕 T683 — **ثمّ المحرّر**: خبران يُكتبان بصياغة كاتب (Gemini بضوابط `core/newsCopy`) — بعد الرصد لا قبله، فخبرُ هذه
+       الدورة يُكتب فيها. وفشلُه لا يمسّ الرصد */
+    const { runNewsCopySlice } = await import("@/lib/newsWriter");
+    await runNewsCopySlice(2).catch(() => 0);
     return posts + rep.saved;
   } catch {
     return 0;
