@@ -157,6 +157,16 @@ export type TitleExtrasPayload = {
   my_lists: { id: string; name: string }[];
   containing: string[];
   favorite: boolean;
+  /**
+   * 🆕 T680 — أقسامُ «معلومات» الجديدة (أحمد ١ ديسمبر). **كلُّها اختياريّة**: خادمٌ أقدم لا يرسلها، والغيابُ = لا قسم.
+   * لا نداءَ جديدَ لأيٍّ منها: الطاقمُ والتفاصيلُ والمقاطعُ من ردود TMDB المطلوبة أصلاً، والجوائزُ من ردّ OMDb المخبّأ.
+   */
+  crew?: { id: number; name: string; job: string; profile_path: string | null }[];
+  /** صفوفٌ جاهزةٌ بلغة القارئ؛ المفتاحُ يختار العنوان (`detail*` في القاموس) */
+  details?: { key: "status" | "network" | "aired" | "release" | "original" | "language" | "companies" | "budget" | "revenue"; value: string }[];
+  awards?: { wins: number; nominations: number; top: { award: "oscar" | "emmy" | "golden_globe" | "bafta"; won: number; nominated: number } | null } | null;
+  /** مقاطعُ يوتيوب بالترتيب: الرسميُّ ثمّ الإعلانُ ثمّ التشويقة… (حتى ٨) */
+  videos?: { key: string; name: string; type: string }[];
 };
 
 /** 🆕 المهمّة ٦٧٤ — `GET /api/v1/title/{kind}/{id}/trailer`: مقطعُ العمل وحدَه، لصفحةٍ جاءها `trailer_late` */

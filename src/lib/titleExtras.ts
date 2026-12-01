@@ -1,4 +1,7 @@
-import { getCredits, getCollection, relatedTitles, altTitles, tvImdbId, getWatchProviders, getMovie, getTv, titleOf, yearOf, type WatchOptions } from "@/lib/tmdb";
+import { getCredits, getCollection, relatedTitles, altTitles, tvImdbId, getWatchProviders, getMovie, getTv, getTrailerKeys, titleOf, yearOf, type WatchOptions, type TvDetails, type MovieDetails } from "@/lib/tmdb";
+import { getLocale } from "@/lib/locale";
+import { getDict, type Locale } from "@/core/i18n";
+import { parseAwards, type Awards } from "@/core/omdbAwards";
 
 import { externalRatings, imdbIdByName, type ExternalRatings } from "@/lib/omdb";
 import { imdbOverride } from "@/core/imdbOverrides";
@@ -48,7 +51,92 @@ export type TitleExtrasResult = {
   my_lists: { id: string; name: string }[];
   containing: string[];
   favorite: boolean;
+  /** 🆕 T680 — خلف الكاميرا: المبتكرون (`created_by`) ثمّ أهمُّ الوظائف — كان يصلنا ونرميه */
+  crew: { id: number; name: string; job: string; profile_path: string | null }[];
+  /** 🆕 T680 — صفوفُ «التفاصيل» مكتوبةً بلغة القارئ (التاريخُ والمالُ واللغةُ تُكتب هنا حيث `Intl` كامل) */
+  details: { key: DetailKey; value: string }[];
+  /** 🆕 T680 — الجوائزُ من سطر OMDb محلَّلةً */
+  awards: Awards | null;
+  /** 🆕 T680 — مقاطعُ يوتيوب (حتى ٨) من ردّ `/videos` نفسِه الذي يأتي منه المقطعُ الأوّل */
+  videos: { key: string; name: string; type: string }[];
 };
+
+export type DetailKey = "status" | "network" | "aired" | "release" | "original" | "language" | "companies" | "budget" | "revenue";
+
+/* حقولٌ يرسلها TMDB في ردّ التفاصيل نفسِه ولم تكتبها أنواعُ `tmdb.ts` — تُقرأ هنا وحدَها (T680) */
+type TvMore = TvDetails & {
+  created_by?: { id: number; name: string; profile_path: string | null }[];
+  production_companies?: { name: string }[];
+};
+type MovieMore = MovieDetails & {
+  production_companies?: { name: string }[];
+  budget?: number;
+  revenue?: number;
+};
+
+const STATUS_KEY: Record<string, "statusReturning" | "statusEnded" | "statusCanceled" | "statusInProduction" | "statusPlanned" | "statusReleased" | "statusUpcoming"> = {
+  "Returning Series": "statusReturning",
+  Ended: "statusEnded",
+  Canceled: "statusCanceled",
+  Cancelled: "statusCanceled",
+  "In Production": "statusInProduction",
+  Planned: "statusPlanned",
+  "Post Production": "statusUpcoming",
+  Rumored: "statusPlanned",
+  Released: "statusReleased",
+};
+
+/** 🆕 T680 — صفوفُ التفاصيل: ما لا قيمةَ له لا يُكتب، فلا صفَّ فارغاً */
+function titleDetails(kind: "tv" | "movie", base: TvDetails | MovieDetails | null, locale: Locale): { key: DetailKey; value: string }[] {
+  if (!base) return [];
+  const t = getDict(locale);
+  const tag = locale === "en" ? "en" : "ar";
+  /* فاصلُ القوائم بلغة القارئ: «، » عربيّةٌ لا تُكتب بين أسماءٍ إنجليزيّة (مراجعةُ وكيل الآيفون) */
+  const sep = locale === "en" ? ", " : "، ";
+  const rows: { key: DetailKey; value: string }[] = [];
+  const add = (key: DetailKey, value: string | null | undefined) => {
+    const v = (value ?? "").trim();
+    if (v) rows.push({ key, value: v });
+  };
+  const sk = STATUS_KEY[base.status ?? ""];
+  add("status", sk ? t[sk] : null);
+  const shown = "name" in base ? base.name : base.title;
+  const original = "name" in base ? base.original_name : base.original_title;
+  if (kind === "tv") {
+    const tv = base as TvMore;
+    add("network", (tv.networks ?? []).slice(0, 3).map((n) => n.name).join(sep));
+    const a = tv.first_air_date?.slice(0, 4);
+    const b = tv.last_air_date?.slice(0, 4);
+    const open = tv.status === "Returning Series" || tv.status === "In Production";
+    add("aired", a ? (open ? `${a} –` : b && b !== a ? `${a} – ${b}` : a) : null);
+  } else {
+    const mv = base as MovieMore;
+    if (mv.release_date) {
+      const d = new Date(`${mv.release_date}T00:00:00Z`);
+      if (!Number.isNaN(d.getTime())) add("release", new Intl.DateTimeFormat(tag, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC", numberingSystem: "latn" }).format(d));
+    }
+  }
+  if (original && original.trim() && original.trim() !== (shown ?? "").trim()) add("original", original);
+  if (base.original_language) {
+    try {
+      /* TMDB يكتب الكانتونيّة `cn` و«بلا لغة» `xx` — رمزان لا يعرفهما Intl فيعيدهما كما هما؛ الرمزُ الخامُ لا يُكتب للقارئ */
+      const code = base.original_language === "cn" ? "yue" : base.original_language;
+      const name = new Intl.DisplayNames([tag], { type: "language" }).of(code);
+      if (name && name !== code) add("language", name);
+    } catch {
+      /* لغةٌ لا يعرفها Intl — الصفُّ يغيب */
+    }
+  }
+  add("companies", ((base as TvMore | MovieMore).production_companies ?? []).slice(0, 3).map((c) => c.name).join(sep));
+  if (kind === "movie") {
+    const mv = base as MovieMore;
+    const money = (n: number | undefined) =>
+      n && n > 0 ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(n) : null;
+    add("budget", money(mv.budget));
+    add("revenue", money(mv.revenue));
+  }
+  return rows;
+}
 
 /**
  * كلُّ ما تجلبه الصفحةُ حول البطل، بالدوالِّ نفسِها (`show/[id]` · `movie/[id]` ·
@@ -67,7 +155,7 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
   const collectionId = base && "belongs_to_collection" in base ? (base.belongs_to_collection?.id ?? null) : null;
   const movieImdb = base && "imdb_id" in base ? (base.imdb_id ?? null) : null;
 
-  const [iid, pulse, watch, credits, collection, related, lists, containing, favs] = await Promise.all([
+  const [iid, pulse, watch, credits, collection, related, lists, containing, favs, vids, locale] = await Promise.all([
     resolveImdbId(kind, id, name, year, movieImdb).catch(() => null),
     getTitlePulse(id, kind).catch(() => ({ hearts: 0, votes: 0, avg: 0 })),
     getWatchProviders(kind, id).catch(() => null),
@@ -77,12 +165,21 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
     getMyLists().catch(() => []),
     getListsContaining(id, kind).catch(() => [] as string[]),
     getMyFavorites().catch(() => new Set<string>()),
+    /* T680 — ردُّ `/videos` مخبّأٌ ومقروءٌ أصلاً للمقطع الأوّل (`readVideosOnce`)، فلا رحلةَ جديدة */
+    getTrailerKeys(kind, id).catch(() => null),
+    getLocale().catch(() => "ar" as Locale),
   ]);
   const [ratings, links] = await Promise.all([
     externalRatings(iid).catch(() => null),
     watch ? getProviderLinks(id, kind, watch.region).catch(() => ({}) as Record<number, string>) : Promise.resolve({} as Record<number, string>),
   ]);
   const favSet = favs instanceof Set ? favs : new Set<string>();
+  /* المبتكرون أوّلاً (حقلُ `created_by` — طاقمُ `/credits` للمسلسل قلّما يحملهم) ثمّ وظائفُ `getCredits`، بلا تكرار، ستّةٌ كالويب */
+  const creators = kind === "tv" ? ((base as TvMore | null)?.created_by ?? []).map((c) => ({ id: c.id, name: c.name, job: "Creator", profile_path: c.profile_path ?? null })) : [];
+  const seenCrew = new Set<number>();
+  const crew = [...creators, ...credits.crew.map((c) => ({ id: c.id, name: c.name, job: c.job, profile_path: c.profile_path ?? null }))]
+    .filter((c) => (seenCrew.has(c.id) ? false : (seenCrew.add(c.id), true)))
+    .slice(0, 6);
   return {
     ratings: ratings && (ratings.imdb || ratings.rt || ratings.rated) ? ratings : null,
     pulse,
@@ -97,5 +194,9 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
     my_lists: lists.filter((l) => l.kind !== "smart").map((l) => ({ id: l.id, name: l.name })),
     containing,
     favorite: favSet.has(artKey(kind, id)),
+    crew,
+    details: titleDetails(kind, base, locale),
+    awards: parseAwards(ratings?.awards),
+    videos: (vids?.videos ?? []).map((v) => ({ key: v.key, name: v.name, type: v.type })),
   };
 }

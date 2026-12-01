@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance } from "react-native";
+import { BackHandler, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-router";
 import { stackAboveRoots } from "../nativeStack";
@@ -31,7 +31,7 @@ import { SendTitleSheet } from "../messages/SendSheets";
 import { ArtSheet } from "./ArtSheet";
 import { HomeLogo } from "../Logo";
 import { Clipboard } from "react-native";
-import { useExtras, RatingsLine, Pulse, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey } from "./TitleExtras";
+import { useExtras, RatingsLine, Pulse, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
 import { useCommunity, CommunityTab, ReviewSheet, RatersSheet, RATERS_WORDS, communityKey } from "./TitleCommunity";
 import { takeTitleTab } from "./tabAsk";
 import type { TitleTrailerPayload } from "@/core/contracts/title";
@@ -208,7 +208,12 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     enabled: !!d?.trailer_late,
     staleTime: 60 * 60_000,
   });
-  const trailerKey = d?.trailer_key ?? (d?.trailer_late ? (lateTrailer.data?.trailer_key ?? null) : null);
+  /* 🆕 T680 — مقطعٌ اختاره القارئُ من صفّ «المقاطع» يحلّ في المشغّل الواحد محلَّ الأوّل */
+  const [pickedVideo, setPickedVideo] = useState<string | null>(null);
+  const trailerKey = pickedVideo ?? d?.trailer_key ?? (d?.trailer_late ? (lateTrailer.data?.trailer_key ?? null) : null);
+  /* مصفوفةٌ ثابتةُ الهويّة: المشغّلُ يعيد الحياةَ لمقطعٍ رُفض كلّما تغيّرت (`setDead(false)`)، والشاشةُ تُرسم الآن مع كلِّ قسمٍ
+     يضيء — فمصفوفةٌ جديدةٌ في كلِّ رسمٍ كانت تُحيي المرفوضَ أثناء التمرير (مراجعةُ وكيل الأندرويد) */
+  const trailerKeys = useMemo(() => (trailerKey ? [trailerKey] : []), [trailerKey]);
   const upX = useGuestUpgrade(isGuest(x), extras.refetch);
   /* قوائمي ومفضّلتي من الإضافات، والباقي من العمل — أيُّهما زائرٌ يعطّل صفَّ الأفعال */
   const pending = guest || isGuest(x);
@@ -269,6 +274,67 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     },
     [community.data?.signed_in, router, qc, kind, id, fail],
   );
+  /* ====== 🆕 T680 — شريطُ أقسام «معلومات» (أحمد ١ ديسمبر: «إذا نزلت تحت هذي تتحرّك وينوّر اللي وصلت عنده، وأقدر أختار
+     وينزلني مباشرة») ======
+     القسمُ يُكتب في الشريط حين يكون له محتوى فقط (لا رقاقةَ لقسمٍ فارغ). المواضعُ تُقاس بـ`onLayout` وتُحدَّث كلّما تغيّر
+     ارتفاعُ قسمٍ وصل متأخّراً (المقطعُ والإضافات) — فالحسابُ يقرأ آخرَ قياسٍ دائماً لا قياساً قديماً. */
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const bodyY = useRef(0);
+  const secY = useRef<Partial<Record<InfoSection, number>>>({});
+  const stickyH = useRef(0);
+  const viewH = useRef(0);
+  const spyLock = useRef(0);
+  const [section, setSection] = useState<InfoSection>("story");
+  const sections = useMemo<InfoSection[]>(() => {
+    if (!d) return [];
+    const out: InfoSection[] = [];
+    if (d.overview) out.push("story");
+    if (trailerKey) out.push("videos");
+    if (x?.cast.length) out.push("cast");
+    if (x?.crew?.length) out.push("crew");
+    if (x?.details?.length) out.push("details");
+    if (x?.awards && (x.awards.top || x.awards.wins || x.awards.nominations)) out.push("awards");
+    if (x && (x.collection || x.related.length)) out.push("related");
+    return out;
+  }, [d, x, trailerKey]);
+  /* الشريطُ لقسمين فأكثر — قسمٌ واحدٌ لا يحتاج دليلاً. وما دامت الإضافاتُ في الطريق يُحجز مكانُه، وإلّا ظهر متأخّراً ودفع
+     ما يقرؤه القارئ ٥٦ نقطة (مراجعةُ وكيل الآيفون) */
+  const showBar = tab === "info" && !!d && (sections.length > 1 || extras.isPending);
+  /* «القصة» مضيئةٌ بالبداية — عملٌ بلا نبذةٍ يضيء أوّلَ ما عنده لا لا شيء */
+  const activeSec = sections.includes(section) ? section : (sections[0] ?? section);
+  const at = useCallback((k: InfoSection) => (e: { nativeEvent: { layout: { y: number } } }) => {
+    secY.current[k] = e.nativeEvent.layout.y;
+  }, []);
+  const spy = useCallback(
+    (y: number, contentH: number) => {
+      if (!showBar || Date.now() < spyLock.current) return;
+      const line = y + stickyH.current + 12;
+      let cur: InfoSection | null = sections[0] ?? null;
+      for (const k of sections) {
+        const top = secY.current[k];
+        if (top != null && bodyY.current + top <= line) cur = k;
+      }
+      /* القسمُ الأخيرُ القصير لا يبلغ أعلى الشاشة أبداً — آخرُ الصفحة يضيئه */
+      if (contentH > 0 && y + viewH.current >= contentH - 8) cur = sections[sections.length - 1] ?? cur;
+      if (cur) setSection((p) => (p === cur ? p : cur));
+    },
+    [showBar, sections],
+  );
+  const jump = useCallback((k: InfoSection) => {
+    const top = secY.current[k];
+    setSection(k);
+    if (top == null) return;
+    /* قفلٌ قصيرٌ بالوقت: النزولُ البرمجيّ يمرّ بالأقسام فيضيئها واحداً واحداً، والأندرويدُ لا يُطلق نهايةَ زخمٍ له دائماً */
+    spyLock.current = Date.now() + 500;
+    scrollRef.current?.scrollTo({ y: Math.max(0, bodyY.current + top - stickyH.current - 8), animated: true });
+  }, []);
+  /* عملٌ آخر (دفعٌ داخل الشاشة نفسِها) أو تبويبٌ آخر ⇒ الشريطُ يبدأ من أوّله والمقطعُ المختارُ يُنسى */
+  /* المواضعُ القديمةُ لا تُمحى: `onLayout` لا يُطلق لقسمٍ بقي في موضعه، والقديمُ لا يضرّ لأنّ الأقسامَ تُصفّى بما عند العمل */
+  useEffect(() => {
+    setSection("story");
+    setPickedVideo(null);
+  }, [kind, id]);
+
   /* D-959: تركُ تبويب «المعلومات» يهدم المشغّل — لا صوتَ خلف تبويبٍ آخر */
   useEffect(() => {
     if (tab !== "info") setTrailerOn(false);
@@ -489,7 +555,16 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         /* 🆕 D-1133 — **شريطُ التبويبات يلتصق تحت الترويسة** (أحمد بتسجيلين، ويبٌ وتطبيق: «وأنا نازل تحت تبقى
            الحلقات وعن وكومنتي فوق، لا يكون فيه فراغ أسود فوقها»): الابنُ الرابع (البطل · الملصق · الأفعال ·
            **التبويبات** · المحتوى) لاصق. الترويسةُ خارج `ScrollView` فيلتصق تحتها بلا فجوة — لا `top` يُحسب. */
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false} stickyHeaderIndices={[3]}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+          showsVerticalScrollIndicator={false}
+          stickyHeaderIndices={[3]}
+          onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
+          /* لا `scrollEventThrottle`: مع `stickyHeaderIndices` يفرض RN قيمةَ ١ (حدثٌ لكلّ إطار) — والحسابُ رخيص، و`setSection`
+             لا يرسم إلا حين يتغيّر القسم */
+          onScroll={showBar ? (e) => spy(e.nativeEvent.contentOffset.y, e.nativeEvent.contentSize.height) : undefined}
+        >
           {/* البطل — الخلفيّةُ ١٦:٩ والملصقُ يعلوها من الطرف كما في الصفحة (`-mt-16`) */}
           {/* 🆕 D-1506 — **البطلُ داكنٌ في كلِّ ثيم والكتابةُ فوقه بيضاء** (أحمد «١ أ»): في الثيم الفاتح كانت الصورةُ معتّمةً
               إلى لون الصفحة والحجابُ أسود — فيقع النصُّ الداكنُ على رماديٍّ غامق ولا يُقرأ. الصورةُ في أغلب الأعمال داكنة،
@@ -651,7 +726,9 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               (`cloneElement(child, { style: styles.fill })`) — فضاع `flexDirection: "row"` واصطفّت الخاناتُ عموداً.
               الابنُ اللاصقُ الآن غلافٌ خلفيّتُه لونُ الصفحة، والصفُّ داخله بنمطه كاملاً. */}
           {/* 🆕 D-1625 — الشريطُ من أوّل إطار: نوعُ العمل معروفٌ من الرابط (`kind`) فلا ينتظر العمل — كان مستطيلاً فارغاً بارتفاعٍ مقدَّر */}
-          <View style={{ backgroundColor: tokens.bg }}>
+          {/* 🆕 T680 — شريطُ الأقسام **داخل الابن اللاصق نفسِه** تحت التبويبات لا ابنٌ لاصقٌ ثانٍ: الثاني في RN يدفع الأوّلَ خارج
+              الشاشة فتضيع التبويبات؛ هكذا يلتصقان معاً وتبقى «الحلقات» و«المراجعات» في متناول الإصبع */}
+          <View style={{ backgroundColor: tokens.bg }} onLayout={(e) => (stickyH.current = e.nativeEvent.layout.height)}>
           <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingHorizontal: PAGE_PAD, backgroundColor: tokens.bg }}>
             {(kind === "tv" ? (["episodes", "info", "community"] as const) : (["info", "community"] as const)).map((k) => {
               const on = tab === k;
@@ -668,10 +745,15 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               );
             })}
           </View>
+          {showBar ? (
+            <View style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
+              <SectionBar sections={sections} active={activeSec} onPick={jump} />
+            </View>
+          ) : null}
           </View>
 
           {d ? (
-          <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 16, gap: 16 }}>
+          <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 16, gap: 16 }} onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)}>
             {tab === "community" ? (
               <CommunityTab data={community.data} myRating={d.me.rating} onEditReview={editReview} locked={unreleased} onOpenPerson={(u) => openProfile(router, u, from)} onOpenTalk={(p) => { const who = profileHandleOf(p); if (who) return openProfile(router, who, from); return openThreadPath(router, p, from) || openWeb("", p); }} onOpenReview={(user) => openThreadPath(router, `/review/${kind}/${id}/${user}`, from)} onLikeReview={likeReview} />
             ) : tab === "episodes" && d.kind === "tv" ? (
@@ -679,12 +761,17 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             ) : (
               <>
                 {/* 🆕 D-1501 — النبذةُ تبدأ من جهة لغتها (`autoDir`): عربيّةٌ يمينٌ في أيِّ واجهة — TMDB يعيدها أحياناً بلغةٍ غير لغة التطبيق */}
+                {/* 🆕 T680 — القسمُ «القصة» مقيسٌ للشريط؛ وعنوانُه يغيب حين يظهر الشريط (أحمد: «ما يحتاج تكتب القصة تحت لأنها مكتوبة فوق») */}
+                {d.overview || (d.kind === "tv" && d.aired_total > 0) ? (
+                <View onLayout={at("story")} style={{ gap: 16 }}>
                 {d.overview ? (
                   <View style={{ gap: 6 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Icon name="list" size={14} color={tokens.accent} />
-                      <Text size={15} weight="700">{t.storyTitle}</Text>
-                    </View>
+                    {showBar ? null : (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Icon name="list" size={14} color={tokens.accent} />
+                        <Text size={15} weight="700">{t.storyTitle}</Text>
+                      </View>
+                    )}
                     <Pressable onPress={() => setMore((v) => !v)}>
                       <Text size={14} muted autoDir numberOfLines={more ? undefined : 4} style={{ lineHeight: 22 }}>{d.overview}</Text>
                     </Pressable>
@@ -694,6 +781,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                   <View style={{ flexDirection: "row" }}>
                     <Chip label={t.episodesCount(d.aired_total)} active={false} onPress={() => setTab("episodes")} />
                   </View>
+                ) : null}
+                </View>
                 ) : null}
                 {/* ⚖️ D-959 — التريلرُ كان باباً ويبيّاً بقرار (خطّةُ 11-D §٢)، وصار
                     يعمل في مكانه بأمر أحمد: الزرُّ يفتح المشغّلَ الأصليَّ تحته
@@ -708,11 +797,12 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                     العمل. */}
                 {/* 🆕 المهمّة ٦٧٤ — مقطعٌ لم ينتظره ردُّ العمل يصل من طلبه الخاصّ (`lateTrailer` أعلاه) */}
                 {trailerKey ? (
+                  <View onLayout={at("videos")} style={{ gap: 10 }}>
                   <View style={{ borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface2 }}>
                     <TrailerPlayer
-                      videoKeys={[trailerKey]}
+                      videoKeys={trailerKeys}
                       width={width - PAGE_PAD * 2}
-                      poster={backdropUrl(d.backdrop_path, "w780")}
+                      poster={pickedVideo ? `https://i.ytimg.com/vi/${pickedVideo}/hqdefault.jpg` : backdropUrl(d.backdrop_path, "w780")}
                       label={d.name}
                       idle={!trailerOn}
                       onWake={() => {
@@ -725,14 +815,56 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                       onMuted={setTrailerMuted}
                       onExhausted={() => {
                         setTrailerOn(false);
+                        /* 🆕 T680 — مقطعٌ اخترتُه من الصفّ ورفض يوتيوب تضمينَه (اللقطاتُ الخاصّة كثيراً) ⇒ يعود الإعلانُ الأوّل بخبر،
+                           لا صفحةُ التريلرات كلُّها */
+                        if (pickedVideo) {
+                          setPickedVideo(null);
+                          setToast({ text: t.trailerUnavailable, tone: "info" });
+                          return;
+                        }
                         openWeb("", `/trailers?from=${encodeURIComponent(webPath)}&at=${kind}-${id}`);
                       }}
                     />
                   </View>
+                  {/* 🆕 T680 — بقيّةُ المقاطع صورٌ مصغّرة؛ المختارُ يدخل المشغّلَ خاملاً بثقبه ▶ (التشغيلُ بلمسةٍ فيه، D-1004) */}
+                  <VideoRail
+                    x={x}
+                    current={trailerKey}
+                    onPick={(k) => {
+                      setTrailerOn(false);
+                      setTrailerWant(true);
+                      setPickedVideo(k);
+                    }}
+                  />
+                  </View>
                 ) : null}
                 {/* D-983 — الممثّلُ شاشةٌ أصليّة؛ `from` يبقى شاشةَ البداية فتعود السلسلةُ كلُّها إليها */}
-                <CastRail x={x} onPerson={(pid) => router.push({ pathname: "/person/[id]", params: { id: String(pid), from } })} />
-                <RelatedRails x={x} onOpen={openTitle} />
+                {sections.includes("cast") ? (
+                  <View onLayout={at("cast")}>
+                    <CastRail x={x} onPerson={(pid) => router.push({ pathname: "/person/[id]", params: { id: String(pid), from } })} />
+                  </View>
+                ) : null}
+                {/* 🆕 T680 — «خلف الكاميرا» · «التفاصيل» · «الجوائز»: ما كان يصلنا ونرميه */}
+                {sections.includes("crew") ? (
+                  <View onLayout={at("crew")}>
+                    <CrewRail x={x} onPerson={(pid) => router.push({ pathname: "/person/[id]", params: { id: String(pid), from } })} />
+                  </View>
+                ) : null}
+                {sections.includes("details") ? (
+                  <View onLayout={at("details")}>
+                    <DetailsCard x={x} />
+                  </View>
+                ) : null}
+                {sections.includes("awards") ? (
+                  <View onLayout={at("awards")}>
+                    <AwardsCard x={x} />
+                  </View>
+                ) : null}
+                {sections.includes("related") ? (
+                  <View onLayout={at("related")} style={{ gap: 16 }}>
+                    <RelatedRails x={x} onOpen={openTitle} />
+                  </View>
+                ) : null}
               </>
             )}
           </View>

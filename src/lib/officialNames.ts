@@ -104,24 +104,54 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
  * ⚠️ **داخل `unstable_cache` آخر** (مثل `seasonParts.ts`) يتخطّى Next التخبئةَ المتداخلة فتصير قراءةً مباشرة،
  * والمدخلُ الخارجيُّ لا يحمل وسمَنا فلا يُبطله الحفظ — `FRESH_MS` يحمي الأولى، والثانيةُ تنتظر عمرَ ذلك المدخل.
  */
+let pending: Promise<ReadonlyMap<string, string>> | null = null;
+/** بعد حفظٍ على هذا الخادم: القراءةُ التالية تُنتظر ولا يُخدم المحفوظ (اقرأ ما كتبتَ) */
+let waitNext = false;
+
+/**
+ * قراءةٌ واحدةٌ مشتركة لكلِّ من يسأل في الوقت نفسه (T678، مراجعةٌ مستقلّة): `cache()` لا يعمل في مسارات الـAPI — طرقِ
+ * التطبيق كلِّها — فبدون هذا تسأل كلُّ نداءات `tmdb()` المتزامنة القاعدةَ وحدَها عند أوّل تشغيلٍ بعد النشر أو بعد حفظ.
+ * لا ترمي: الفشلُ يُسجَّل ويعيد المحفوظ أو الفارغ.
+ */
+function refresh(): Promise<ReadonlyMap<string, string>> {
+  pending ??= (async () => {
+    try {
+      const pairs = await within(load(), TOTAL_BUDGET_MS);
+      const map: ReadonlyMap<string, string> = pairs.length ? new Map(pairs) : EMPTY;
+      lastGood = map;
+      loadedAt = Date.now();
+      failedAt = 0;
+      return map;
+    } catch {
+      failedAt = Date.now();
+      return lastGood ?? EMPTY;
+    } finally {
+      pending = null;
+    }
+  })();
+  return pending;
+}
+
 export const getOfficialNames = cache(async (): Promise<ReadonlyMap<string, string>> => {
   const now = Date.now();
+  if (waitNext) {
+    waitNext = false;
+    return refresh();
+  }
   if (lastGood && now - loadedAt < FRESH_MS) return lastGood;
   if (failedAt && now - failedAt < RETRY_AFTER_MS) return lastGood ?? EMPTY;
-  try {
-    const pairs = await within(load(), TOTAL_BUDGET_MS);
-    const map: ReadonlyMap<string, string> = pairs.length ? new Map(pairs) : EMPTY;
-    lastGood = map;
-    loadedAt = Date.now();
-    failedAt = 0;
-    return map;
-  } catch {
-    failedAt = Date.now();
-    return lastGood ?? EMPTY;
+  /* المحفوظُ القديمُ يُخدم فوراً والتجديدُ في الخلفيّة — الصفحةُ لا تنتظر القاعدةَ لأجل اسمٍ لديها جوابٌ عنه.
+     أوّلُ قراءةٍ على خادمٍ جديدٍ وحدَها تُنتظر (بسقف `TOTAL_BUDGET_MS`) */
+  if (lastGood) {
+    void refresh();
+    return lastGood;
   }
+  return refresh();
 });
 
-/** بعد حفظٍ على هذا الخادم: لا تُخدم الخريطةُ المحفوظة — الطلبُ التالي يقرأ من جديد */
+/** بعد حفظٍ على هذا الخادم: الطلبُ التالي يقرأ من جديد وينتظر القراءة — حتى لو تعثّرت قراءةٌ قبل قليل */
 export async function forgetOfficialNames(): Promise<void> {
   loadedAt = 0;
+  failedAt = 0;
+  waitNext = true;
 }

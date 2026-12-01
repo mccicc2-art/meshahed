@@ -3,7 +3,7 @@
 
 import { exactByTitle, normTitle, pickByTitle } from "@/core/nameMatch";
 import { cache } from "react";
-import { applyLoopzNames, collectEnglish, missingEnglish, applyOriginalNames } from "@/core/loopzNames";
+import { applyLoopzNames, applyOfficialNames, collectEnglish, missingEnglish, applyOriginalNames } from "@/core/loopzNames";
 import { cookies } from "next/headers";
 import { normalizeTerm, type MediaType } from "@/core/media";
 import { REGION_COOKIE, DEFAULT_REGION, normalizeRegion, regionChain } from "@/core/region";
@@ -162,6 +162,20 @@ async function titleModeNow(): Promise<string> {
   }
 }
 
+/**
+ * 🆕 T678 — **الأسماءُ العربيّةُ الرسميّة** (قرارُ أحمد ١ ديسمبر ٢٠٢٦ «١ أ ٢ أ»، T677): تُقرأ كما يُقرأ وضعُ الأسماء — استيرادٌ
+ * متأخّر (الملفُّ `server-only` وهذا يُستورد من أماكن كثيرة)، وأيُّ فشلٍ خريطةٌ فارغة: الاسمُ الإنجليزيُّ جوابٌ صحيح.
+ * القراءةُ نفسُها مخبَّأةٌ في ذاكرة الخادم ٣٠ ثانية (`officialNames.ts`) — فعشراتُ نداءات `tmdb()` في الطلب لا تكلّف شيئاً.
+ */
+async function officialNow(): Promise<ReadonlyMap<string, string>> {
+  try {
+    const { getOfficialNames } = await import("@/lib/officialNames");
+    return await getOfficialNames();
+  } catch {
+    return new Map();
+  }
+}
+
 /* مساراتٌ لا صفوفَ أعمالٍ في ردِّها — لا تُسأل مرّتين ولا تُنسخ (D-1266). ما لم يُذكر هنا يُعامل كأنّ
    فيه أعمالاً: نداءٌ زائدٌ مخبَّأ ساعةً أهونُ من اسمٍ فات تصحيحُه. `combined_credits` ليست منها عمداً. */
 const NO_WORKS =
@@ -226,16 +240,26 @@ async function tmdb<T>(
   if (params.language || NO_WORKS.test(path)) return tmdbRaw<T>(path, params, rail);
   const mode = await titleModeNow();
   if (mode === "original") return applyOriginalNames(await tmdbRaw<T>(path, params, rail));
+  /* 🆕 T678 — «حسب لغة التطبيق» في الواجهة العربيّة: الاسمُ الرسميُّ يسبق ترجمةَ مساهمي TMDB. والصوتيّةُ تبقى كما هي */
+  if (mode === "localized" && (await tmdbLanguage()) !== "en-US") {
+    const [raw, official] = await Promise.all([tmdbRaw<T>(path, params, rail), officialNow()]);
+    return applyOfficialNames(raw, official);
+  }
   if (mode !== "loopz") return tmdbRaw<T>(path, params, rail);
   if ((await tmdbLanguage()) === "en-US") return applyLoopzNames(await tmdbRaw<T>(path, params, rail), null);
-  const [own, en] = await Promise.all([
+  /* 🆕 T678 — الخريطةُ تُقرأ مع النداءين بالتوازي — لا تزيد الانتظار */
+  const [own, en, official] = await Promise.all([
     tmdbRaw<T>(path, params, rail),
     tmdbRaw<unknown>(path, { ...params, language: "en-US" }, rail).catch(() => null),
+    officialNow(),
   ]);
   const english = en ? collectEnglish(en) : new Map<string, string>();
   /* 🔴 D-1267 — الردّان مخبَّآن كلٌّ على حدة، فقد يحمل العربيُّ عملاً ليس في الإنجليزيّ (قائمةٌ تغيّرت بين
-     التخبئتين): يُسأل عنه وحدَه. السقفُ يحمي حين يسقط النداءُ الإنجليزيُّ كلُّه؛ ما بعده يبقى باسمه. */
-  const missing = missingEnglish(own, english).slice(0, LOOPZ_FILL_LIMIT);
+     التخبئتين): يُسأل عنه وحدَه. السقفُ يحمي حين يسقط النداءُ الإنجليزيُّ كلُّه؛ ما بعده يبقى باسمه.
+     🆕 T678 — وما له اسمٌ رسميٌّ لا يُسأل عن إنجليزيّه: لن يُعرض */
+  const missing = missingEnglish(own, english)
+    .filter((w) => !official.has(w.key))
+    .slice(0, LOOPZ_FILL_LIMIT);
   if (missing.length)
     await Promise.all(
       missing.map(async (w) => {
@@ -248,7 +272,7 @@ async function tmdb<T>(
         }
       }),
     );
-  return applyLoopzNames(own, english);
+  return applyLoopzNames(own, english, official);
 }
 
 async function tmdbRaw<T>(

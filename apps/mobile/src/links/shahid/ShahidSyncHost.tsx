@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import { useApp } from "../../state";
 import { mark } from "../../perfMarks";
 import { afterOf, fetchLinks, syncDue, type SyncOutcome } from "../netflix/sync";
 import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { SHAHID_HOME, ShahidWeb, type ShahidWebRef } from "./bridge";
 import { shahidOf, readShahidLocal, runShahidSync, writeShahidLocal } from "./sync";
+import { afterOpen, queueAuto, trackJob } from "../syncGate";
 
 /**
  * ====== 🆕 مضيفُ مزامنة شاهد — مرّةً فوق المكدّس (المهمّة ٥٦٧) ======
@@ -95,16 +95,15 @@ export function ShahidSyncHost() {
     const p = shahidOf(await fetchLinks());
     const loc = readShahidLocal(uid);
     if (!syncDue(p) || loc.expired || loc.profile) return;
-    requestShahidSync("auto");
+    /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — تصطفّ خلف أيِّ مزامنةٍ جارية لمنصّةٍ أخرى (`../syncGate.ts`) */
+    queueAuto("shahid", () => requestShahidSync("auto"));
   }, [uid]);
 
-  useEffect(() => {
-    void check();
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") void check();
-    });
-    return () => sub.remove();
-  }, [check]);
+  /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
+  useEffect(() => afterOpen(() => void check()), [check]);
+  /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
+  const busyNow = !!st.job;
+  useEffect(() => trackJob("shahid", busyNow), [busyNow]);
 
   const finish = useCallback(
     (outcome: SyncOutcome) => {

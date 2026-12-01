@@ -10,7 +10,7 @@ import { haptic } from "../haptics";
  * ====== الرقاقةُ — عائلةُ `chipClass` (الويب) بالبكسل ======
  * (D-948)
  *
- * 🔑 **عائلةٌ واحدة** (القاعدة ٣): `rounded-full border font-semibold` —
+ * 🔑 **عائلةٌ واحدة** (القاعدة ٣): `rounded-control border font-semibold` (حبّةً `rounded-full` حتى T680) —
  * مختارةً `bg-accent text-on-accent border-accent`، وإلّا `bg-background
  * text-muted border-border` (كانت `bg-surface` حتى D-1082). المقاسان `sm` (`px-2.5 py-1 text-12`) و`md`
  * (`px-3.5 py-2 text-sm` ١٤). **رقاقةٌ بشكلٍ آخر عيبٌ يُبلَّغ.**
@@ -77,7 +77,9 @@ export function Chip({
         ...(size === "lg" ? { minHeight: 46 } : null),
         ...(block ? { alignSelf: "stretch" as const, justifyContent: "center" as const } : null),
         ...(shrink ? { flexShrink: 1, minWidth: 0 } : null),
-        borderRadius: radius.pill,
+        /* 🆕 T680 — **مستطيلٌ بزوايا ناعمة لا حبّة** (أحمد ١ ديسمبر «١أ»: شكلُ الرقاقة في التطبيق كلِّه، ومثلُه في الويب) —
+           العائلةُ واحدة، فالتغييرُ هنا يصل كلَّ رقاقة؛ نصفُ قطرِ عناصر التحكّم نفسُه (`radius.control`) */
+        borderRadius: radius.control,
         borderWidth: 1,
         borderColor: active ? tokens.accent : tokens.border,
         /* D-1082 — غيرُ المختارة بلون الصفحة (أسود) لا السطحِ الرماديّ، والمختارةُ صفراءُ كما هي —
@@ -99,7 +101,7 @@ export function Chip({
  * 🆕 **العدّاد − / +** (T467، أحمد «١ج»: نسبةُ الأنواع في القائمة الذكيّة) — نظيرُ `components/ui/Stepper.tsx` في الويب.
  *
  * ⚠️ **عنصرٌ جديدٌ قيل لأحمد قبل بنائه**: الرقاقةُ والمقطعُ لا يحملان قيمةً تزيد وتنقص. **فيسكن بيتَ الرقاقة ويلبس جسدَها**
- * (حدٌّ واحد · `radius.pill` · خلفيّةُ الصفحة · نصُّ `sm` بوزن ٦٠٠) — والفرقُ زرّان في طرفيه، **لكلٍّ منهما ٣٦ لمساً**
+ * (حدٌّ واحد · `radius.control` منذ T680 · خلفيّةُ الصفحة · نصُّ `sm` بوزن ٦٠٠) — والفرقُ زرّان في طرفيه، **لكلٍّ منهما ٣٦ لمساً**
  * (`hitSlop`) وإن رُسم الرمزُ ١٤. **والمطفأُ باهتٌ لا مخفيّ** فلا يتزحزح شيء.
  */
 export function Stepper({
@@ -144,7 +146,7 @@ export function Stepper({
         gap: 2,
         paddingHorizontal: 2,
         paddingVertical: 1,
-        borderRadius: radius.pill,
+        borderRadius: radius.control, // T680 — جسدُ الرقاقة نفسُه: مستطيلٌ بزوايا ناعمة
         borderWidth: 1,
         borderColor: tokens.border,
         backgroundColor: tokens.bg,

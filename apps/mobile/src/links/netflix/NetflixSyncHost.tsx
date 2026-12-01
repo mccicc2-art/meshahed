@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import { useApp } from "../../state";
 import { NETFLIX_SIGNOUT, NETFLIX_VIEWED, NetflixWeb, type NetflixWebRef, type NfxReady } from "./bridge";
 import { afterOf, fetchLinks, netflixOf, readLocal, runNetflixSync, syncDue, writeLocal, type SyncOutcome, type SyncPhase } from "./sync";
 import { mark } from "../../perfMarks";
+import { afterOpen, queueAuto, trackJob } from "../syncGate";
 
 /**
  * ====== 🆕 مضيفُ مزامنة نتفليكس — مرّةً فوق المكدّس (خطّة `PLAN-NETFLIX-SYNC.md`، أحمد «٢ب» و«٣ب») ======
@@ -109,16 +109,15 @@ export function NetflixSyncHost() {
     const loc = readLocal(uid);
     /* 🆕 T552 — ملفٌّ لم يُختر («مَن يشاهد؟») كانتهاء الجلسة: لا محاولةَ صامتةً حتى يختاره العضوُ بنفسه */
     if (!syncDue(p) || loc.expired || loc.profile) return;
-    requestNetflixSync("auto");
+    /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — تصطفّ خلف أيِّ مزامنةٍ جارية لمنصّةٍ أخرى (`../syncGate.ts`) */
+    queueAuto("netflix", () => requestNetflixSync("auto"));
   }, [uid]);
 
-  useEffect(() => {
-    void check();
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") void check();
-    });
-    return () => sub.remove();
-  }, [check]);
+  /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
+  useEffect(() => afterOpen(() => void check()), [check]);
+  /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
+  const busyNow = !!st.job;
+  useEffect(() => trackJob("netflix", busyNow), [busyNow]);
 
   /* ───── المهمّة: الحدُّ من الخادم أوّلاً، ثمّ يُركَّب المتصفّحُ المخفيّ ───── */
   const job = st.job;

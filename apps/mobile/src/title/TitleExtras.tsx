@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { FlatList, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,6 +13,7 @@ import { posterUrl, profileUrl } from "@/core/media";
 import { num } from "@/core/i18n";
 import { ageBadge, ageInfo, ageA11y, type AgeBadge } from "@/core/ageRating";
 import type { CreateListBody, FavoriteBody, ListToggleItemBody, TitleExtrasPayload } from "../contracts";
+import type { IconName } from "../icons";
 import { haptic } from "../haptics";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { SYSTEM_FONT_CAP } from "../fontScale";
@@ -528,5 +529,233 @@ function RelatedRail({ title, subtitle, items, onOpen }: { title: string; subtit
         style={{ marginHorizontal: -16 }}
       />
     </View>
+  );
+}
+
+
+/* ====== 🆕 T680 — أقسامُ «معلومات» الجديدة وشريطُها (أحمد ١ ديسمبر) ======
+   كلُّها من بياناتٍ كانت تصلنا ونرميها: الطاقمُ خلف الكاميرا، والتفاصيلُ، والجوائزُ (سطرُ OMDb)، والمقاطعُ. لا نداءَ جديد،
+   ولا صورَ ثقيلة (قرارُ أحمد: «أيُّ شيءٍ يثقل على الأداء لا تعمله») — معرضُ الصور والطاقمُ الكامل تُركا عمداً. */
+
+export type InfoSection = "story" | "videos" | "cast" | "crew" | "details" | "awards" | "related";
+
+const SECTION_ICON: Record<InfoSection, IconName> = {
+  story: "list",
+  videos: "play",
+  cast: "people",
+  crew: "film",
+  details: "info",
+  awards: "trophy",
+  related: "sparkle-star",
+};
+
+/**
+ * 🆕 T680 — **شريطُ الأقسام**: رقاقاتُ العائلة الواحدة (`Chip` بأيقونة) في صفٍّ أفقيّ، يلتصق مع التبويبات ويضيء القسمَ
+ * الذي وصله القارئ، والضغطُ ينزل إليه. القسمُ الفارغُ لا رقاقةَ له (لا رقاقةَ باهتة — الغيابُ أصدق). الصفُّ يتحرّك وحده
+ * ليبقى المضيءُ ظاهراً: `scrollToIndex` بمنتصفٍ (كالمحادثة) لأنّ إزاحةَ x تنقلب على الآيفون بالعربيّ.
+ */
+export function SectionBar({ sections, active, onPick }: { sections: InfoSection[]; active: InfoSection; onPick: (s: InfoSection) => void }) {
+  const { t, tokens } = useApp();
+  /* مرجعٌ خاصّ لا `useRtlRailPin`: الصفُّ قصيرٌ (≤٧) فيُرسم كلُّه، والتثبيتُ هنا هو `scrollToIndex` نفسُه — يضع المضيءَ في
+     الوسط، والأوّلُ يقف عند أوّل الصفّ (الآيفون بالعربيّ كان يبدأ الصفوفَ من غير أوّلها، D-1478). ما لمسه القارئُ لا يُعاد. */
+  const ref = useRef<FlatList<InfoSection>>(null);
+  const touched = useRef(false);
+  /* إعادةُ المحاولة مرّةً واحدةً وضمن طول الصفّ الحاليّ: صفٌّ قصُر في الخمسين جزءاً من الثانية كان يرمي خارجَ المدى في مؤقّتٍ
+     فيسقط التطبيق (مراجعةُ وكيل الأندرويد) */
+  const lenRef = useRef(sections.length);
+  lenRef.current = sections.length;
+  const retried = useRef(false);
+  const label: Record<InfoSection, string> = {
+    story: t.storyTitle,
+    videos: t.infoVideos,
+    cast: t.castTitle,
+    crew: t.crewTitle,
+    details: t.infoDetails,
+    awards: t.infoAwards,
+    related: t.relatedTitlesTitle,
+  };
+  const idx = sections.indexOf(active);
+  const last = useRef(idx);
+  useEffect(() => {
+    if (idx < 0 || idx === last.current) return;
+    last.current = idx;
+    touched.current = false;
+    if (idx === 0) ref.current?.scrollToOffset({ offset: 0, animated: true });
+    else ref.current?.scrollToIndex({ index: idx, viewPosition: 0.5, animated: true });
+  }, [idx]);
+  return (
+    <FlatList
+      ref={ref}
+      horizontal
+      data={sections}
+      keyExtractor={(k) => k}
+      showsHorizontalScrollIndicator={false}
+      onScrollBeginDrag={() => (touched.current = true)}
+      onMomentumScrollBegin={() => (touched.current = true)}
+      onContentSizeChange={() => {
+        if (touched.current) return;
+        /* الأوّلُ بالإزاحة صفراً لا بالفهرس: لا يحتاج قياسَ خانة، وقد يصل هذا قبل أن تُقاس (مراجعةُ وكيل الآيفون) */
+        if (idx <= 0) ref.current?.scrollToOffset({ offset: 0, animated: false });
+        else ref.current?.scrollToIndex({ index: idx, viewPosition: 0.5, animated: false });
+      }}
+      onScrollToIndexFailed={(info) => {
+        if (retried.current) return;
+        retried.current = true;
+        setTimeout(() => {
+          if (info.index < lenRef.current) ref.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: false });
+        }, 50);
+      }}
+      /* الحشوُ في الحاوية لا في القائمة: مساحةُ اللمس (`hitSlop`) خارجَ الحاوية لا تصلها اللمسةُ على الأندرويد */
+      contentContainerStyle={railGrow({ gap: 8, paddingHorizontal: 16, paddingVertical: 10 })}
+      renderItem={({ item }) => {
+        const on = item === active;
+        return (
+          <Chip
+            label={label[item]}
+            active={on}
+            size="md"
+            hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+            leading={<Icon name={SECTION_ICON[item]} size={14} color={on ? tokens.onAccent : tokens.muted} />}
+            onPress={() => onPick(item)}
+          />
+        );
+      }}
+    />
+  );
+}
+
+/** عنوانُ قسمٍ بأيقونته — كعنوان «طاقم العمل» حرفاً */
+function SectionHead({ icon, title }: { icon: IconName; title: string }) {
+  const { tokens } = useApp();
+  return (
+    <View accessibilityRole="header" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Icon name={icon} size={14} color={tokens.accent} />
+      <Text size={15} weight="700">{title}</Text>
+    </View>
+  );
+}
+
+/** «خلف الكاميرا» — بطاقاتُ الطاقم نفسُها (`CastRail`) والوظيفةُ مكانَ الشخصيّة؛ أسماءُ الوظائف كصفّ الويب (`jobName`) */
+export function CrewRail({ x, onPerson }: { x: TitleExtrasPayload | undefined; onPerson: (id: number) => void }) {
+  const { t, tokens } = useApp();
+  const { props: crewPin } = useRtlRailPin<NonNullable<TitleExtrasPayload["crew"]>[number]>();
+  const crew = x?.crew ?? [];
+  if (crew.length === 0) return null;
+  const job = (j: string) => (j === "Director" ? t.jobDirector : j === "Creator" ? t.jobCreator : j === "Writer" || j === "Screenplay" ? t.jobWriter : j === "Executive Producer" ? t.jobProducer : j);
+  return (
+    <View style={{ gap: 10 }}>
+      <SectionHead icon={SECTION_ICON.crew} title={t.crewTitle} />
+      <FlatList
+        {...crewPin}
+        horizontal
+        data={crew}
+        keyExtractor={(c) => `${c.id}-${c.job}`}
+        renderItem={({ item }) => (
+          <Pressable onPress={() => onPerson(item.id)} accessibilityRole="button" accessibilityLabel={`${item.name}، ${job(item.job)}`} style={{ width: 84, alignItems: "center", gap: 6 }}>
+            <View style={{ width: 64, height: 64, borderRadius: 32, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+              {item.profile_path ? <Image source={{ uri: profileUrl(item.profile_path, "w185") ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" /> : <Icon name="people" size={22} color={tokens.muted} />}
+            </View>
+            <Text size={12} weight="600" numberOfLines={2} style={{ textAlign: "center", lineHeight: 15 }}>{item.name}</Text>
+            <Text size={10} muted numberOfLines={1} style={{ textAlign: "center" }}>{job(item.job)}</Text>
+          </Pressable>
+        )}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, marginHorizontal: -16, paddingHorizontal: 16 }}
+        style={{ marginHorizontal: -16 }}
+      />
+    </View>
+  );
+}
+
+/** «التفاصيل» — صفوفٌ جاهزةٌ بلغة القارئ من الخادم؛ العنوانُ هنا والقيمةُ تبدأ من جهة لغتها (`autoDir`: اسمٌ أصليٌّ لاتينيّ) */
+export function DetailsCard({ x }: { x: TitleExtrasPayload | undefined }) {
+  const { t, tokens } = useApp();
+  const rows = x?.details ?? [];
+  if (rows.length === 0) return null;
+  const label: Record<NonNullable<TitleExtrasPayload["details"]>[number]["key"], string> = {
+    status: t.detailStatus,
+    network: t.detailNetwork,
+    aired: t.detailAired,
+    release: t.detailRelease,
+    original: t.detailOriginal,
+    language: t.detailLanguage,
+    companies: t.detailCompanies,
+    budget: t.detailBudget,
+    revenue: t.detailRevenue,
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <SectionHead icon={SECTION_ICON.details} title={t.infoDetails} />
+      <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, paddingHorizontal: 14 }}>
+        {rows.map((r, i) => (
+          <View key={r.key} style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: tokens.divider }}>
+            <Text size={13} muted style={{ width: 104 }}>{label[r.key] ?? r.key}</Text>
+            {/* `textAlign: left` = بدايةُ الواجهة في RN (تنقلب مع العربيّة)، و`autoDir` يبقى للاتّجاه داخل السطر — فلا تتشتّت القيمُ اللاتينيّة إلى الطرف الآخر */}
+            <Text size={13} weight="600" autoDir style={{ flex: 1, lineHeight: 19, textAlign: "left" }}>{r.value}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** «الجوائز» — خاناتٌ بأرقامٍ لا جملٌ تُصرَّف: الكبرى (أوسكار/إيمي…) ثمّ مجموعُ الفوز والترشيح؛ الصفرُ لا يُكتب */
+export function AwardsCard({ x }: { x: TitleExtrasPayload | undefined }) {
+  const { t, tokens, locale } = useApp();
+  const a = x?.awards;
+  if (!a) return null;
+  const major = { oscar: t.awardOscar, emmy: t.awardEmmy, golden_globe: t.awardGlobe, bafta: t.awardBafta } as const;
+  const tiles: { n: number; label: string; big?: boolean }[] = [];
+  if (a.top) tiles.push(a.top.won ? { n: a.top.won, label: `${major[a.top.award]} · ${t.awardWon}`, big: true } : { n: a.top.nominated, label: `${major[a.top.award]} · ${t.awardNominated}`, big: true });
+  if (a.wins) tiles.push({ n: a.wins, label: t.awardAllWins });
+  if (a.nominations) tiles.push({ n: a.nominations, label: t.awardAllNominations });
+  if (tiles.length === 0) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      <SectionHead icon={SECTION_ICON.awards} title={t.infoAwards} />
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {tiles.map((k) => (
+          <View key={k.label} accessible accessibilityLabel={`${num(k.n, locale)} ${k.label}`} style={{ flex: 1, borderRadius: radius.card, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, paddingVertical: 12, paddingHorizontal: 8, alignItems: "center", gap: 4 }}>
+            <Text size={20} weight="700" color={k.big ? tokens.accent : tokens.fg} style={{ fontVariant: ["tabular-nums"] }}>{num(k.n, locale)}</Text>
+            <Text size={11} muted numberOfLines={2} style={{ textAlign: "center" }}>{k.label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * «المقاطع» — صفُّ صورٍ مصغّرة (`mqdefault` ~١٥KB) تحت المشغّل الواحد؛ اللمسةُ تضع المقطعَ في المشغّل خاملاً بثقبه ▶ —
+ * التشغيلُ بلمسةٍ في الإطار نفسِه كما قرّر D-1004 (يوتيوب لا يشغّل برمجيّاً على الجوّال). مقطعٌ واحدٌ ⇒ لا صفّ.
+ */
+export function VideoRail({ x, current, onPick }: { x: TitleExtrasPayload | undefined; current: string | null; onPick: (key: string) => void }) {
+  const { t, tokens } = useApp();
+  const { props: vidPin } = useRtlRailPin<NonNullable<TitleExtrasPayload["videos"]>[number]>();
+  const vids = x?.videos ?? [];
+  if (vids.length < 2) return null;
+  const kind = (ty: string) =>
+    ty === "Trailer" ? t.videoTrailer : ty === "Teaser" ? t.videoTeaser : ty === "Featurette" ? t.videoFeaturette : ty === "Behind the Scenes" ? t.videoBehind : ty === "Bloopers" ? t.videoBloopers : t.videoClip;
+  return (
+    <FlatList
+      {...vidPin}
+      horizontal
+      data={vids}
+      keyExtractor={(v) => v.key}
+      renderItem={({ item }) => {
+        const on = item.key === current;
+        return (
+          <Pressable onPress={() => onPick(item.key)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${kind(item.type)} · ${item.name}`} style={{ width: 144, gap: 6 }}>
+            <View style={{ width: 144, height: 81, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: on ? 2 : 1, borderColor: on ? tokens.accent : tokens.border }}>
+              <Image source={{ uri: `https://i.ytimg.com/vi/${item.key}/mqdefault.jpg` }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+            </View>
+            <Text size={11} weight="600" color={on ? tokens.fg : tokens.muted} numberOfLines={1}>{kind(item.type)}</Text>
+          </Pressable>
+        );
+      }}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 8, marginHorizontal: -16, paddingHorizontal: 16 }}
+      style={{ marginHorizontal: -16 }}
+    />
   );
 }

@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import { useApp } from "../../state";
 import { mark } from "../../perfMarks";
 import { afterOf, fetchLinks, syncDue, type SyncOutcome } from "../netflix/sync";
 import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { OSN_HOME, OsnWeb, type OsnWebRef } from "./bridge";
 import { osnOf, readOsnLocal, runOsnSync, writeOsnLocal } from "./sync";
+import { afterOpen, queueAuto, trackJob } from "../syncGate";
 
 /**
  * ====== 🆕 مضيفُ مزامنة OSN+ — مرّةً فوق المكدّس (المهمّة ٥٥٧) ======
@@ -95,16 +95,15 @@ export function OsnSyncHost() {
     const p = osnOf(await fetchLinks());
     const loc = readOsnLocal(uid);
     if (!syncDue(p) || loc.expired || loc.profile) return;
-    requestOsnSync("auto");
+    /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — تصطفّ خلف أيِّ مزامنةٍ جارية لمنصّةٍ أخرى (`../syncGate.ts`) */
+    queueAuto("osn", () => requestOsnSync("auto"));
   }, [uid]);
 
-  useEffect(() => {
-    void check();
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") void check();
-    });
-    return () => sub.remove();
-  }, [check]);
+  /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
+  useEffect(() => afterOpen(() => void check()), [check]);
+  /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
+  const busyNow = !!st.job;
+  useEffect(() => trackJob("osn", busyNow), [busyNow]);
 
   const finish = useCallback(
     (outcome: SyncOutcome) => {

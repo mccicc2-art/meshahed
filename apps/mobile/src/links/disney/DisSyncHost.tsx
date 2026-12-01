@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import { useApp } from "../../state";
 import { mark } from "../../perfMarks";
 import { afterOf, fetchLinks, syncDue, type SyncOutcome } from "../netflix/sync";
 import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { DISNEY_HOME, DisWeb, type DisPageState, type DisSeen, type DisWebRef } from "./bridge";
 import { disOf, readDisLocal, runDisSync, takeDisRead, writeDisLocal, type DisRead } from "./sync";
+import { afterOpen, queueAuto, trackJob } from "../syncGate";
 
 /**
  * ====== 🆕 مضيفُ مزامنة Disney+ — مرّةً فوق المكدّس (المهمّة ٦٥٤، أخو مضيف برايم بحرفه) ======
@@ -110,16 +110,15 @@ export function DisSyncHost() {
     /* 🆕 T662 — علامةُ «انتهت الجلسة» من قبلُ تُرفع: لم تعد المزامنةُ تحكم بها، ومَن وُسم بها (مستخدمُ الآيفون) يبقى بلا «زامن الآن» (المراجعة) */
     if (loc.expired) loc = writeDisLocal(uid, { expired: false });
     if (!syncDue(p) || loc.profile) return;
-    requestDisSync("auto");
+    /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — تصطفّ خلف أيِّ مزامنةٍ جارية لمنصّةٍ أخرى (`../syncGate.ts`) */
+    queueAuto("disney", () => requestDisSync("auto"));
   }, [uid]);
 
-  useEffect(() => {
-    void check();
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") void check();
-    });
-    return () => sub.remove();
-  }, [check]);
+  /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
+  useEffect(() => afterOpen(() => void check()), [check]);
+  /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
+  const busyNow = !!st.job;
+  useEffect(() => trackJob("disney", busyNow), [busyNow]);
 
   const finish = useCallback(
     (outcome: SyncOutcome) => {

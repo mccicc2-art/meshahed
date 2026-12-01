@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import { useApp } from "../../state";
 import { mark } from "../../perfMarks";
 import { afterOf, fetchLinks, syncDue, type SyncOutcome } from "../netflix/sync";
 import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { ATV_HOME, AtvWeb, type AtvPageState, type AtvSeen, type AtvWebRef } from "./bridge";
 import { atvOf, readAtvLocal, runAtvSync, takeAtvRead, writeAtvLocal, type AtvReadOut } from "./sync";
+import { afterOpen, queueAuto, trackJob } from "../syncGate";
 
 /**
  * ====== 🆕 مضيفُ مزامنة Apple TV — مرّةً فوق المكدّس (المهمّة ٦٥٢، أخو مضيف برايم بحرفه) ======
@@ -101,16 +101,15 @@ export function AtvSyncHost() {
     const p = atvOf(await fetchLinks());
     const loc = readAtvLocal(uid);
     if (!syncDue(p) || loc.expired || loc.profile) return;
-    requestAtvSync("auto");
+    /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — تصطفّ خلف أيِّ مزامنةٍ جارية لمنصّةٍ أخرى (`../syncGate.ts`) */
+    queueAuto("appletv", () => requestAtvSync("auto"));
   }, [uid]);
 
-  useEffect(() => {
-    void check();
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") void check();
-    });
-    return () => sub.remove();
-  }, [check]);
+  /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
+  useEffect(() => afterOpen(() => void check()), [check]);
+  /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
+  const busyNow = !!st.job;
+  useEffect(() => trackJob("appletv", busyNow), [busyNow]);
 
   const finish = useCallback(
     (outcome: SyncOutcome) => {

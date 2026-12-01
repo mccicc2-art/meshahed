@@ -44,6 +44,11 @@ export interface ExternalRatings {
    * **والغيابُ أصدق من البديل** (D-063).
    */
   rated: string | null;
+  /**
+   * 🆕 T680 — **سطرُ الجوائز كما تكتبه OMDb** («Won 3 Oscars. 47 wins & 92 nominations total»). يصل في الردّ نفسِه
+   * وكنّا نرميه (سيرةُ `votes` و`rated`). يُحلَّل في `core/omdbAwards.ts`؛ اختياريٌّ لأنّ قيَماً مخبّأةً أقدم لا تحمله.
+   */
+  awards?: string | null;
 }
 
 /** ما تقوله OMDb حين لا تصنيفَ عندها — **يُقرأ غياباً لا قيمة** */
@@ -84,6 +89,7 @@ export async function externalRatings(imdbId: string | null | undefined): Promis
       imdbRating?: string;
       imdbVotes?: string;
       Rated?: string;
+      Awards?: string;
       Ratings?: { Source: string; Value: string }[];
     };
     if (j.Response === "False") return null;
@@ -93,12 +99,13 @@ export async function externalRatings(imdbId: string | null | undefined): Promis
     const vRaw = Number((j.imdbVotes ?? "").replace(/[^\d]/g, ""));
     const votes = Number.isFinite(vRaw) && vRaw > 0 ? vRaw : null;
     const rated = cleanRated(j.Rated);
+    const awards = j.Awards && j.Awards !== "N/A" ? j.Awards : null;
     /* لا يُردّ `null` هنا بعد اليوم (D-172): الردّ وصل وقُرئ، فغيابُ
        الرقم **خبرٌ لا فشل**. و`null` صارت تعني «لم نصل» وحدها.
        ⚠️ **والتصنيفُ يُحمل معه** (D-286): عملٌ بلا تقييم IMDb قد يكون
        له تصنيفٌ عمريّ، **وردُّ `NO_IMDB_RATING` عارياً كان يرميه.** */
-    if (!imdb && !rt) return { ...NO_IMDB_RATING, rated };
-    return { imdb, rt, votes, rated };
+    if (!imdb && !rt) return { ...NO_IMDB_RATING, rated, awards };
+    return { imdb, rt, votes, rated, awards };
   } catch {
     return null;
   }

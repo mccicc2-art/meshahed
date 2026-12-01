@@ -99,8 +99,9 @@ const CHIP_SIZE: Record<ChipSize, string> = {
   md: "px-3.5 py-2 text-sm",
 };
 
+/* 🆕 T680 — الرقاقةُ مستطيلٌ بزوايا ناعمة (`rounded-control`) لا حبّة، كالتطبيق (أحمد ١ ديسمبر «١أ» ثمّ «أ» للويب) */
 export function chipClass(active: boolean, size: ChipSize = "md", className = "") {
-  return `${CHIP_SIZE[size]} rounded-full border font-semibold whitespace-nowrap transition ${
+  return `${CHIP_SIZE[size]} rounded-control border font-semibold whitespace-nowrap transition ${
     active
       ? "bg-accent text-[color:var(--on-accent)] border-accent"
       : "bg-surface text-muted border-border hover:text-foreground hover:border-accent/50"
@@ -132,7 +133,7 @@ export function chipClass(active: boolean, size: ChipSize = "md", className = ""
  */
 export function chipTriClass(state: "more" | "less" | null, size: ChipSize = "md", className = "") {
   if (state !== "less") return chipClass(state === "more", size, className);
-  return `${CHIP_SIZE[size]} rounded-full border font-semibold whitespace-nowrap transition bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[color:var(--error)] border-[color-mix(in_srgb,var(--error)_60%,transparent)]${
+  return `${CHIP_SIZE[size]} rounded-control border font-semibold whitespace-nowrap transition bg-[color-mix(in_srgb,var(--error)_10%,transparent)] text-[color:var(--error)] border-[color-mix(in_srgb,var(--error)_60%,transparent)]${
     className ? ` ${className}` : ""
   }`;
 }

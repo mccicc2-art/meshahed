@@ -43,6 +43,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
         my_lists: x.my_lists,
         containing: x.containing,
         favorite: x.favorite,
+        crew: x.crew,
+        details: x.details,
+        awards: x.awards,
+        videos: x.videos,
       };
       return ok(payload);
     },
