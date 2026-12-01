@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyLoopzNames, applyOriginalNames, collectEnglish, missingEnglish } from "./loopzNames.ts";
+import { applyLoopzNames, applyOfficialNames, applyOriginalNames, collectEnglish, missingEnglish, workKey } from "./loopzNames.ts";
 import { parseTitleMode, resolveMediaTitle, sampleNames, TITLE_MODES, TITLE_SAMPLES } from "./titleMode.ts";
 
 const arList = {
@@ -116,3 +116,31 @@ test("original mode at the source: every work row takes its original name; other
   assert.equal(res.results[0].name, "هجوم العمالقة");
 });
 
+
+/* 🆕 الأسماءُ العربيّةُ الرسميّة (قرارُ أحمد ١ ديسمبر ٢٠٢٦ «١ أ ٢ أ») */
+test("official Arabic name wins over English for foreign works, never over an Arabic work's own name", () => {
+  const official = new Map([
+    ["t:3", "انتقام العمالقة"],
+    ["t:1", "صراع العروش الرسمي"],
+    ["t:2", "اسمٌ لا يُستعمل"],
+  ]);
+  const out = applyLoopzNames(arList, collectEnglish(enList), official);
+  assert.deepEqual(
+    out.results.map((r) => ("title" in r ? r.title : r.name)),
+    ["صراع العروش الرسمي", "عوالم خفية", "انتقام العمالقة", "Parasite", "الموسم 1"],
+  );
+});
+
+test("applyOfficialNames: movie and tv with the same id stay apart, input untouched, no hit returns the same object", () => {
+  const before = JSON.stringify(arList);
+  const out = applyOfficialNames(arList, new Map([["m:3", "طفيلي"]]));
+  assert.deepEqual(
+    out.results.map((r) => ("title" in r ? r.title : r.name)),
+    ["صراع العروش", "عوالم خفية", "هجوم العمالقة", "طفيلي", "الموسم 1"],
+  );
+  assert.equal(JSON.stringify(arList), before);
+  assert.equal(applyOfficialNames(arList, new Map([["m:99", "لا شيء"]])), arList);
+  assert.equal(applyOfficialNames(arList, new Map()), arList);
+  assert.equal(workKey("movie", 3), "m:3");
+  assert.equal(workKey("tv", 3), "t:3");
+});

@@ -143,6 +143,14 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   /* D-1141 — العملُ عامٌّ: لا ينتظر الرمز (كان ٦ث في تسجيل خالد). 🆕 D-1224 — الجالبُ في `seed.ts` لأنّ لمسَ البطاقة يبدؤه قبل الصفحة */
   const q = useQuery(titleQuery(kind, id));
   const d = q.data;
+  /* 🆕 T675 — **الخادمُ أعطى صفحةَ رقمٍ جديد**: عملٌ حذفه TMDB أو دمجه، ووجدنا رقمَه الجديد ونقلنا إليه صفوفَ الأعضاء
+     (`src/lib/titleMoves.ts`). الشاشةُ تنتقل إليه بصمتٍ ومعها ردُّه (فلا طلبَ ثانياً)، لأنّ كلَّ فعلٍ هنا — المتابعة والتقييم والمشاهدة —
+     يُكتب برقم الشاشة: لو بقيت على القديم لكتبت إلى رقمٍ لم يعد موجوداً. لا رسالةَ للعضو (أحمد ١ ديسمبر: «ما يطلع رسالة … ولا فشل») */
+  useEffect(() => {
+    if (!d || d.id === id || d.kind !== kind) return;
+    qc.setQueryData(qk.title(kind, d.id), d);
+    router.replace({ pathname: "/title/[kind]/[id]", params: { kind, id: String(d.id), from } });
+  }, [d, id, kind, from, qc, router]);
   /* 🆕 D-1221 — الاسمُ والملصقُ من البطاقة التي فُتحت منها الصفحة (كاشُ `react-query`)، يُرسمان فوراً بدل الهيكل الفارغ حتى يصل
      العمل؛ ويُحسب مرّةً عند الفتح وحده (`seed.ts`). ومسلسلٌ لم يُشاهَد منه شيءٌ يطلب حلقاتِ موسمه الأوّل الآن لا بعد الردّ. */
   const [seed] = useState(() => (q.data ? null : titleSeed(qc, kind, id)));

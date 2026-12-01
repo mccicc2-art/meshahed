@@ -1591,6 +1591,92 @@ export async function findByImdb(imdb: string, kind: "movie" | "tv"): Promise<nu
 }
 
 /**
+ * 🆕 T675 — **مرشّحو عملٍ حذفه TMDB أو دمجه برقمٍ جديد** (`src/lib/titleMoves.ts`): بحثٌ بالاسم مقيَّدٌ بالسنة، بلغةٍ ثابتة
+ * (`en-US`) لأنّ المطلوبَ رقمٌ لا اسمٌ معروض، و`original_title` يحمل الاسمَ الأصليَّ للمطابقة.
+ * ⚠️ **عطلُ الشبكة يُرمى لا يصير «لا نتائج»** (مراجعةُ T675): «لم نجد بديلاً» يوقف المحاولةَ أسبوعاً، فلا يُقال إلّا حين أجاب TMDB.
+ */
+export async function titleCandidates(
+  kind: "movie" | "tv",
+  query: string,
+  year: number,
+): Promise<{ id: number; title: string; original_title: string; year: number | null; lang: string | null }[]> {
+  const q = query.trim();
+  if (!q || !Number.isInteger(year)) return [];
+  const data = await tmdbRaw<{
+    results?: {
+      id?: number;
+      title?: string;
+      name?: string;
+      original_title?: string;
+      original_name?: string;
+      release_date?: string;
+      first_air_date?: string;
+      original_language?: string;
+    }[];
+  }>(`/search/${kind}`, {
+    query: q,
+    [kind === "movie" ? "primary_release_year" : "first_air_date_year"]: String(year),
+    include_adult: "false",
+    language: "en-US",
+  });
+  return (data.results ?? [])
+    .filter((r) => Number.isInteger(r.id) && (r.id as number) > 0)
+    .map((r) => {
+      const d = (kind === "movie" ? r.release_date : r.first_air_date) ?? "";
+      const y = Number(d.slice(0, 4));
+      return {
+        id: r.id as number,
+        title: (kind === "movie" ? r.title : r.name) ?? "",
+        original_title: (kind === "movie" ? r.original_title : r.original_name) ?? "",
+        year: Number.isInteger(y) && y > 0 ? y : null,
+        lang: r.original_language ?? null,
+      };
+    });
+}
+
+/**
+ * 🆕 T675 — **صانعُ العمل** بالقاعدة نفسِها التي كتبت `title_meta.director` (`/api/title-meta`): مخرجُ الفيلم من الطاقم، وصانعُ
+ * المسلسل من `created_by` — فالمقارنةُ تقارن الشيءَ بمثله. عطلُ الشبكة يُرمى (انظر `titleCandidates`).
+ */
+export async function titleMakers(kind: "movie" | "tv", id: number): Promise<string[] | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  if (kind === "tv") {
+    const d = await tmdbRaw<{ created_by?: { name?: string }[] }>(`/tv/${id}`, { language: "en-US" });
+    return (d.created_by ?? []).map((c) => c.name ?? "").filter(Boolean);
+  }
+  const c = await tmdbRaw<{ crew?: { job?: string; name?: string }[] }>(`/movie/${id}/credits`, { language: "en-US" });
+  return (c.crew ?? []).filter((x) => x.job === "Director").map((x) => x.name ?? "").filter(Boolean);
+}
+
+/**
+ * 🆕 T675 — **هدفُ النقل حيٌّ في TMDB؟ وسنتُه** (يُتحقَّق قبل أن تُنقل إليه صفوفُ أحد). `null` = TMDB قال «غير موجود»؛ وعطلُ الشبكة
+ * يُرمى (انظر `titleCandidates`).
+ */
+export async function titleProbe(kind: "movie" | "tv", id: number): Promise<{ year: number | null } | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  try {
+    const d = await tmdbRaw<{ id?: number; release_date?: string; first_air_date?: string }>(`/${kind}/${id}`, { language: "en-US" });
+    if (d.id !== id) return null;
+    const y = Number(((kind === "movie" ? d.release_date : d.first_air_date) ?? "").slice(0, 4));
+    return { year: Number.isInteger(y) && y > 0 ? y : null };
+  } catch (e) {
+    if (isTmdbNotFound(e)) return null;
+    throw e;
+  }
+}
+
+/** 🆕 T675 — `findByImdb` بلا ابتلاع العطل: `null` = TMDB أجاب ولا عملَ بهذا الرقم، والعطلُ يُرمى (انظر `titleCandidates`) */
+export async function imdbToTmdb(imdb: string, kind: "movie" | "tv"): Promise<number | null> {
+  if (!/^tt\d{5,10}$/.test(imdb)) return null;
+  const data = await tmdbRaw<{ movie_results?: { id?: number }[]; tv_results?: { id?: number }[] }>(`/find/${imdb}`, {
+    external_source: "imdb_id",
+    language: "en-US",
+  });
+  const id = (kind === "movie" ? data.movie_results : data.tv_results)?.[0]?.id;
+  return Number.isInteger(id) && (id as number) > 0 ? (id as number) : null;
+}
+
+/**
  * 🆕 **مواسمُ مسلسلٍ وعددُ حلقاتها** (Stremio · أنمي Kitsu، ٢٢ أكتوبر): ما يحتاجه `placeKitsuEpisode` ليضع حلقةَ Kitsu
  * في موسمها عند TMDB. النداءُ نفسُه المخبَّأُ لصفحة المسلسل (`/tv/{id}`)، والفشلُ قائمةٌ فارغة ⇐ لا إشارة.
  */

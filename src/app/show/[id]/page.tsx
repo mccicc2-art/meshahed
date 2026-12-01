@@ -4,7 +4,8 @@ import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
 import Link from "next/link";
 import { HeroRatings, HeroRatingsSkeleton } from "@/components/HeroRatings";
 import { Fragment, Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { movedTo } from "@/lib/titleMoves";
 import Image from "next/image";
 import {
   getFollowState,
@@ -151,6 +152,10 @@ export default async function ShowPage({ params }: { params: Promise<{ id: strin
     : {};
 
   if (!tv) {
+    /* 🆕 T675 — **عملٌ حذفه TMDB ونُقل إلى رقمه الجديد** (`title_moves`): الرابطُ القديمُ المحفوظُ أو المشارَك يفتح الصفحةَ الصحيحة
+       بدل «تعذّر التحميل». قراءةٌ واحدةٌ لا تحدث إلّا هنا؛ والبحثُ عن البديل نفسُه يجري في المرور اليوميّ ومسار التطبيق لا هنا */
+    const to = await movedTo("tv", tvId);
+    if (to) redirect(`/show/${to}`);
     return (
       <div className="text-center py-24">
         <p className="text-muted mb-4">{t.showLoadFailed}</p>

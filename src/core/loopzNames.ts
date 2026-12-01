@@ -80,14 +80,30 @@ export function missingEnglish(json: Json, english: Map<string, string>): { kind
  *   يكون الردُّ نفسُه بـ`en-US` (`english = null`)، واسمُ لغة الواجهة حين يسقط النداءُ الإنجليزيّ.
  *   (TMDB يعيد الأصليَّ مكانَ الإنجليزيِّ الغائب — فعملٌ بلا اسمٍ إنجليزيٍّ يبقى بأصله.)
  */
-export function applyLoopzNames<T>(json: T, english: Map<string, string> | null): T {
+export function applyLoopzNames<T>(
+  json: T,
+  english: Map<string, string> | null,
+  /** 🆕 الاسمُ العربيُّ الرسميّ من منصّة العمل (`officialNames`) — يُطبَّق في المرور نفسِه فلا نسخةَ ثانية */
+  official: ReadonlyMap<string, string> | null = null,
+): T {
   if (!json || typeof json !== "object") return json;
   const copy = structuredClone(json);
   walk(copy, (o, kind) => {
     const field = kind === "m" ? "title" : "name";
     const original = (kind === "m" ? o.original_title : o.original_name) as string;
     const lang = o.original_language as string;
-    if (lang === "ar" || lang === "en") {
+    if (lang === "ar") {
+      if (original && original.trim()) o[field] = original;
+      return;
+    }
+    /* 🆕 قرارُ أحمد ١ ديسمبر ٢٠٢٦ («١ أ ٢ أ»): العملُ الأجنبيُّ الذي سجّلنا اسمَه العربيَّ كما تكتبه منصّتُه
+       (ديزني+، نتفليكس…) يُعرض به في الواجهة العربيّة — يسبق الإنجليزيَّ ولا يسبق أصلَ العمل العربيّ */
+    const named = official?.get(keyOf(kind, o.id));
+    if (named) {
+      o[field] = named;
+      return;
+    }
+    if (lang === "en") {
       if (original && original.trim()) o[field] = original;
       return;
     }
@@ -95,6 +111,32 @@ export function applyLoopzNames<T>(json: T, english: Map<string, string> | null)
     if (en) o[field] = en;
   });
   return copy;
+}
+
+/**
+ * 🆕 **الأسماءُ العربيّةُ الرسميّة وحدَها** — لوضع «حسب لغة التطبيق» في الواجهة العربيّة: اسمُ TMDB العربيُّ
+ * يكتبه مساهموه فيأتي ترجمةً اجتهاديّة، والاسمُ الذي سجّلناه من منصّة العمل يسبقه. والعملُ العربيُّ لا يُمسّ.
+ * خريطةٌ فارغةٌ ⇒ الردُّ نفسُه بلا نسخ (الافتراضُ لا يدفع شيئاً).
+ */
+export function applyOfficialNames<T>(json: T, official: ReadonlyMap<string, string>): T {
+  if (!json || typeof json !== "object" || official.size === 0) return json;
+  let hit = false;
+  walk(json, (o, kind) => {
+    if (!hit && o.original_language !== "ar" && official.has(keyOf(kind, o.id))) hit = true;
+  });
+  if (!hit) return json;
+  const copy = structuredClone(json);
+  walk(copy, (o, kind) => {
+    if (o.original_language === "ar") return;
+    const named = official.get(keyOf(kind, o.id));
+    if (named) o[kind === "m" ? "title" : "name"] = named;
+  });
+  return copy;
+}
+
+/** مفتاحُ العمل في خرائط الأسماء — `m:<id>` للفيلم و`t:<id>` للمسلسل */
+export function workKey(media: "movie" | "tv", id: number): string {
+  return keyOf(media === "movie" ? "m" : "t", id);
 }
 
 /**

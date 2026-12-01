@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { resolveMoved } from "@/lib/titleMoves";
 
 /**
  * **أخبارُنا نحن** (D-211) — الخبرُ تغيّرٌ نرصده، لا مقالٌ نأخذه.
@@ -162,8 +163,12 @@ async function readTitle(
         providers,
       },
     };
-  } catch {
+  } catch (e) {
     /* عملٌ واحد سقط لا يُسقط الدفعة */
+    /* 🆕 T675 — **وعملٌ حذفه TMDB يُصلَح هنا قبل أن يفتحه أحد**: نجد رقمَه الجديد وننقل إليه صفوفَ الأعضاء (`resolveMoved`)،
+       فيخرج الرقمُ القديمُ من المكتبات ومن هذه الشريحة معاً. عطلُه صامتٌ ولا يوقف الدفعة */
+    const { isTmdbNotFound } = await import("@/lib/tmdb");
+    if (isTmdbNotFound(e)) await resolveMoved(mediaType, tmdbId).catch(() => null);
     return null;
   }
 }

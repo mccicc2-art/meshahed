@@ -1,5 +1,6 @@
 import { NextRequest, after } from "next/server";
 import { getTv, getMovie, getTrailer, isAnime, isTmdbNotFound } from "@/lib/tmdb";
+import { movedTo, resolveMoved, storedTitle } from "@/lib/titleMoves";
 import {
   getFollowState,
   getWatchedForShow,
@@ -56,8 +57,25 @@ export async function GET(
       try {
         payload = kind === "tv" ? await tvPayload(tmdbId, !!uid, tm, late) : await moviePayload(tmdbId, !!uid, tm, late);
       } catch (e) {
-        if (isTmdbNotFound(e)) return fail("not_found");
-        throw e;
+        if (!isTmdbNotFound(e)) throw e;
+        /* 🆕 T675 — **عملٌ حذفه TMDB أو دمجه برقمٍ جديد** (أحمد ١ ديسمبر: «خروج آمن» فتح ثمّ «غير موجود»، والطلب: لا رسالةَ ولا
+           فشلَ ولا بطء). ربطٌ محفوظٌ ⇒ صفحةُ الرقم الجديد مباشرةً (قراءةٌ واحدة، ولا تحدث إلّا بعد 404)؛ وإلّا نجده الآن مرّةً
+           (`resolveMoved` — المرورُ اليوميُّ يسبق الأعضاءَ إليه غالباً). والتطبيقُ يرى `id` الجديد فينتقل إليه بصمت.
+           لا بديلَ مؤكَّداً ⇒ رأسُ الصفحة ممّا عندنا وحالتي كاملة — العضوُ يرى عملَه، وإزالتُه من مكتبته تعمل (الكتابةُ بالرقم). */
+        const to = await movedTo(kind, tmdbId);
+        /* البحثُ عن البديل ونقلُ الصفوف بعد الردّ لا قبله (`after`): الفتحُ لا ينتظر TMDB ولا نقلَ آلاف الصفوف — هذه المرّة رأسُ
+           الصفحة ممّا عندنا، والمرّةُ التالية الرقمُ الجديد (مراجعةُ T675) */
+        if (!to) after(() => resolveMoved(kind, tmdbId).then(() => undefined));
+        if (to) {
+          try {
+            payload = kind === "tv" ? await tvPayload(to, !!uid, tm, late) : await moviePayload(to, !!uid, tm, late);
+            return ok(payload);
+          } catch (e2) {
+            if (!isTmdbNotFound(e2)) throw e2;
+          }
+        }
+        const stub = await stubPayload(kind, tmdbId, !!uid);
+        return stub ? ok(stub) : fail("not_found");
       }
       return ok(payload);
     },
@@ -241,6 +259,69 @@ async function moviePayload(movieId: number, signedIn: boolean, tm: Timing, late
       progress,
       rating: rating?.rating ?? null,
       art,
+    },
+  };
+}
+
+/**
+ * 🆕 T675 — **صفحةُ عملٍ لم نجد له بديلاً في TMDB**: الاسمُ والملصقُ وتاريخُ الصدور ممّا عندنا (`storedTitle`)، وحالتي كاملةً بالدوالّ
+ * نفسِها — فالعضوُ يرى عملَه وحالتَه ويزيله من مكتبته، لا «غير موجود». ما لا نملكه يأتي فارغاً بالشكل الذي يرسمه التطبيقُ لعملٍ بلا تفاصيل.
+ * `null` = عملٌ لا نعرفه أصلاً (رقمٌ عشوائيّ) ⇒ «غير موجود» كما كان.
+ */
+async function stubPayload(kind: "tv" | "movie", id: number, signedIn: boolean): Promise<TitlePayload | null> {
+  const known = await storedTitle(kind, id);
+  if (!known) return null;
+  const base = {
+    id,
+    name: known.name,
+    original_name: null,
+    overview: "",
+    poster_path: known.poster_path,
+    backdrop_path: null,
+    /* لقطةُ العمل اليوميّة؛ وإلّا «صدر» — هو في مكتبة عضوٍ أصلاً، وحالةٌ فارغةٌ تقول «لم يُعرض بعد» فتغلق التقييم (مراجعةُ T675) */
+    status: known.status ?? "Released",
+    genres: [],
+    vote_average: 0,
+    trailer_key: null,
+  };
+  if (kind === "movie") {
+    const [following, watched, progress, rating, art] = await Promise.all([
+      signedIn ? getFollowState(id, "movie") : { following: false, dropped: false },
+      signedIn ? isMovieWatched(id) : false,
+      signedIn ? getMovieProgress(id).catch(() => null) : null,
+      signedIn ? getMyRating(id, "movie") : null,
+      signedIn ? myArt(id, "movie") : null,
+    ]);
+    return {
+      ...base,
+      kind: "movie",
+      release_date: known.date,
+      runtime: null,
+      me: { following: following.following, dropped: following.dropped, watched, progress, rating: rating?.rating ?? null, art },
+    };
+  }
+  const [following, watched, rating, art] = await Promise.all([
+    signedIn ? getFollowState(id, "tv") : { following: false, dropped: false },
+    signedIn ? getWatchedForShow(id) : new Set<string>(),
+    signedIn ? getMyRating(id, "tv") : null,
+    signedIn ? myArt(id, "tv") : null,
+  ]);
+  return {
+    ...base,
+    kind: "tv",
+    first_air_date: known.date,
+    episode_run_time: null,
+    next_episode_to_air: null,
+    seasons: [],
+    aired_total: 0,
+    me: {
+      following: following.following,
+      dropped: following.dropped,
+      watched_count: watched.size,
+      watched: [...watched],
+      rating: rating?.rating ?? null,
+      art,
+      skip_mode: null,
     },
   };
 }

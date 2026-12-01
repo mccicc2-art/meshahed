@@ -364,6 +364,7 @@ export const AUDIT_AR: Record<string, string> = {
   decide_verification: "قرار توثيق",
   decide_partner: "قرار شراكة",
   set_provider_link: "تعديل رابط منصّة",
+  set_official_title_name: "اسمٌ عربيٌّ رسميٌّ لعمل",
   /* 🆕 المهمّة ٤٠١ — «امنح Loopz+» (الهجرة ٢٤٨) */
   grant_plus: "منح Loopz+",
   /* 🆕 الهجرة ٢٧٤ — أفعالٌ كانت تقع بلا أثر */
@@ -440,6 +441,10 @@ export async function getAdminKeyholders(): Promise<AdminKeyholder[]> {
  * **ولا يُضاف مفتاحٌ عامٌّ قصيرٌ في الرأس** — يبتلع ما بعده.
  */
 export const ADMIN_ERRORS: [string, string][] = [
+  /* 🆕 الأسماءُ العربيّةُ الرسميّة (الهجرة ٢٨٧) */
+  ["bad title", "الاسمُ يجب أن يكون عربيّاً (حرفٌ عربيٌّ واحدٌ على الأقلّ) ولا يتجاوز ٣٠٠ حرف."],
+  ["bad source", "اكتب اسمَ المنصّة التي أُخذ منها الاسم."],
+  ["arabic_work", "هذا عملٌ عربيُّ الأصل — يُعرض باسمه الأصليّ دائماً، فلا اسمَ رسميَّ له هنا."],
   ["cannot_suspend_admin", "لا يُوقَف حسابُ مديرٍ من هنا."],
   ["cannot_suspend_self", "لا توقف حسابك بنفسك."],
   ["cannot_change_self", "لا تغيّر صلاحيةَ نفسك — لا أحدَ يفتح البابَ بعدها."],

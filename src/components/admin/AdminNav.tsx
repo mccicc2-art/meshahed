@@ -72,6 +72,7 @@ const GROUPS: { key: string; label: string; sections: Section[] }[] = [
       /* D-1563 — شخصيات لوبز AI: الإيقافُ والطابور */
       { key: "personas", href: "/admin/personas", label: "الشخصيات" },
       { key: "links", href: "/admin/links", label: "الروابط" },
+      { key: "names", href: "/admin/names", label: "الأسماء الرسميّة" },
     ],
   },
   {

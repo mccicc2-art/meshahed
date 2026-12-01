@@ -39,6 +39,7 @@ const eslintConfig = defineConfig([
       "src/lib/omdb.ts",
       "src/lib/imdbChart.ts",
       "src/lib/loopzNews.ts",
+      "src/lib/titleMoves.ts", // 🆕 T675 — عملٌ حذفه TMDB: ربطُ `title_moves` (بلا سياسات) ونقلُ الصفوف بـ`move_title` (لـservice_role وحده)
       "src/lib/newsReports.ts",
       "src/lib/talkBulletins.ts",
       "src/lib/actions.ts",

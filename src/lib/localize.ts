@@ -3,6 +3,8 @@ import type { FollowRow } from "@/lib/data";
 import type { Locale } from "@/core/i18n";
 import { originalTitleOf, type MediaType } from "@/core/media";
 import { getTranslits } from "@/lib/titleAliases";
+import { getOfficialNames } from "@/lib/officialNames";
+import { workKey } from "@/core/loopzNames";
 import { getTitleMode } from "@/lib/locale";
 import {
   needsOriginal,
@@ -80,6 +82,8 @@ async function localizeCore<T extends LocalizableRow>(
   limit = LIMIT,
   /** 🆕 D-1266 — وضعُ «Loopz»: الاسمُ المطلوبُ إنجليزيٌّ (والعربيُّ بأصله) أيّاً كانت لغةُ الواجهة */
   loopz = false,
+  /** 🆕 الأسماءُ العربيّةُ الرسميّة (`officialNames`) — تُعطى في الواجهة العربيّة وحدَها */
+  official: ReadonlyMap<string, string> = new Map(),
 ): Promise<T[]> {
   if (rows.length === 0) return rows;
   /* في «Loopz» الاسمُ المخزَّنُ بحروفٍ لاتينيّة يُعدّ صحيحاً (هو الإنجليزيُّ غالباً)، والعربيُّ يُسأل عنه:
@@ -94,14 +98,27 @@ async function localizeCore<T extends LocalizableRow>(
      ملصقُها في كلِّ ما يُرسم من هذه الدالّة أيّاً كان من كتبها. والـ٤٦ القديمة مُلئت من بيانات القاعدة نفسِها في اليوم ذاته */
   const wanted = new Map<string, LocalizableRow>();
   for (const r of rows) {
-    const stale =
-      !r.title || !r.poster_path || ARABIC.test(r.title) !== wantsArabic || FOREIGN.test(r.title);
+    /* 🆕 عملٌ له اسمٌ رسميٌّ مسجَّل: اسمُه معروفٌ بلا TMDB — يُسأل عنه لملصقه الغائب وحدَه. بدون هذا يبدو اسمُه
+       العربيُّ «بائتاً» في وضع «Loopz» فيُسأل عنه في كلِّ فتحٍ ويأكل من السقف مكانَ عملٍ يحتاجه حقّاً */
+    const named = official.get(workKey(r.media_type, r.tmdb_id));
+    const stale = named
+      ? !r.poster_path
+      : !r.title || !r.poster_path || ARABIC.test(r.title) !== wantsArabic || FOREIGN.test(r.title);
     if (!stale) continue;
     const k = keyOf(r);
     if (!wanted.has(k)) wanted.set(k, r);
     if (wanted.size >= limit) break;
   }
-  if (wanted.size === 0) return rows;
+  /* الاسمُ الرسميُّ يُكتب فوق المخزَّن أوّلاً — يصل حتى حين لا يحتاج صفٌّ نداءً ولا يصل نداءٌ */
+  const withOfficial = (list: T[]): T[] =>
+    official.size === 0
+      ? list
+      : list.map((r) => {
+          const named = official.get(workKey(r.media_type, r.tmdb_id));
+          return named && named !== r.title ? ({ ...r, title: named } as T) : r;
+        });
+
+  if (wanted.size === 0) return withOfficial(rows);
 
   const fetchOne = async (r: LocalizableRow) => {
     try {
@@ -130,12 +147,14 @@ async function localizeCore<T extends LocalizableRow>(
   const byKey = new Map(
     fetched.filter((f): f is NonNullable<typeof f> => f !== null).map((f) => [f.key, f]),
   );
-  if (byKey.size === 0) return rows;
+  if (byKey.size === 0) return withOfficial(rows);
 
-  return rows.map((r) => {
-    const f = byKey.get(keyOf(r));
-    return f ? ({ ...r, title: f.title, poster_path: f.poster_path } as T) : r;
-  });
+  return withOfficial(
+    rows.map((r) => {
+      const f = byKey.get(keyOf(r));
+      return f ? ({ ...r, title: f.title, poster_path: f.poster_path } as T) : r;
+    }),
+  );
 }
 
 /** المتابعات — الاسم عندها غير قابلٍ للفراغ، وبقيّة السلوك واحد */
@@ -270,7 +289,11 @@ export async function resolveRows<T extends LocalizableRow>(
   limit = LIMIT,
 ): Promise<ResolvedRow<T>[]> {
   const loopz = mode === "loopz";
-  const localized = await localizeCore(rows, locale, loopz ? Math.max(limit, LOOPZ_LIMIT) : limit, loopz);
+  /* 🆕 قرارُ أحمد ١ ديسمبر ٢٠٢٦ («١ أ ٢ أ»): الاسمُ العربيُّ الرسميُّ في الواجهة العربيّة، في «Loopz» و«حسب لغة
+     التطبيق» — لا في «الأصليّ» ولا «الصوتيّة» (اختارهما صاحبُهما عمداً)، ولا في الواجهة الإنجليزيّة */
+  const official =
+    locale !== "en" && (loopz || mode === "localized") && rows.length ? await getOfficialNames() : new Map<string, string>();
+  const localized = await localizeCore(rows, locale, loopz ? Math.max(limit, LOOPZ_LIMIT) : limit, loopz, official);
 
   /* **«Loopz» (الافتراض) و«حسب لغة التطبيق» يخرجان من هنا** — بلا خريطةٍ ولا حلقةِ حلّ */
   if (!needsOriginal(mode)) {
