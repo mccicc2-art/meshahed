@@ -1282,23 +1282,30 @@ export async function getRatingsByGrade(
 export async function getTitlePulse(
   tmdbId: number,
   mediaType: "tv" | "movie",
-): Promise<{ hearts: number; votes: number; avg: number }> {
-  const empty = { hearts: 0, votes: 0, avg: 0 };
+  /** 🆕 T682 — صفحاتُ الويب لا تعرض العدد فلا تطلبه؛ ردُّ التطبيق (`titleExtras`) وحده يطلبه */
+  withViewers = false,
+): Promise<{ hearts: number; votes: number; avg: number; viewers: number }> {
+  const empty = { hearts: 0, votes: 0, avg: 0, viewers: 0 };
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("title_pulse", {
-      t_id: tmdbId,
-      m_type: mediaType,
-    });
-    if (error || !data) return empty;
+    /* 🆕 T682 — ومعه **من شاهده من الأعضاء** (`title_viewers`، الهجرة ٢٨٩) في الوقت نفسِه لا بعده. دالّةٌ مستقلّةٌ لا عمودٌ في
+       `title_pulse`: تُضاف وحدَها ولا تمسّ ما تقرؤه صفحاتُ الويب. قبل الهجرة يفشل نداؤها فيُقرأ صفراً — والصفرُ خانةٌ فارغة لا «٠» */
+    const [pulse, seen] = await Promise.all([
+      supabase.rpc("title_pulse", { t_id: tmdbId, m_type: mediaType }),
+      withViewers ? supabase.rpc("title_viewers", { t_id: tmdbId, m_type: mediaType }) : Promise.resolve(null),
+    ]);
+    const viewers = !seen || seen.error ? 0 : Number(seen.data) || 0;
+    const { data, error } = pulse;
+    if (error || !data) return { ...empty, viewers };
     const row = (
       data as { hearts: number; votes: number; avg_rating: number }[]
     )[0];
-    if (!row) return empty;
+    if (!row) return { ...empty, viewers };
     return {
       hearts: Number(row.hearts) || 0,
       votes: Number(row.votes) || 0,
       avg: Number(row.avg_rating) || 0,
+      viewers,
     };
   } catch {
     return empty;

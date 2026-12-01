@@ -43,7 +43,7 @@ export async function resolveImdbId(
 
 export type TitleExtrasResult = {
   ratings: ExternalRatings | null;
-  pulse: { hearts: number; votes: number; avg: number };
+  pulse: { hearts: number; votes: number; avg: number; viewers?: number };
   watch: { region: string; options: WatchOptions; links: Record<number, string> } | null;
   cast: { id: number; name: string; character: string | null; profile_path: string | null }[];
   collection: { id: number; name: string; parts: { id: number; title: string; poster_path: string | null; year: string | null }[] } | null;
@@ -157,7 +157,7 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
 
   const [iid, pulse, watch, credits, collection, related, lists, containing, favs, vids, locale] = await Promise.all([
     resolveImdbId(kind, id, name, year, movieImdb).catch(() => null),
-    getTitlePulse(id, kind).catch(() => ({ hearts: 0, votes: 0, avg: 0 })),
+    getTitlePulse(id, kind, true).catch(() => ({ hearts: 0, votes: 0, avg: 0, viewers: 0 })),
     getWatchProviders(kind, id).catch(() => null),
     getCredits(kind, id).catch(() => ({ cast: [], crew: [] })),
     collectionId ? getCollection(collectionId).catch(() => null) : Promise.resolve(null),

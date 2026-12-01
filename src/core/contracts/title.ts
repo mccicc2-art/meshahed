@@ -144,7 +144,9 @@ export type SeasonPayload = {
 /** `GET /api/v1/title/{kind}/{id}/extras` — كلُّ ما حول البطل في ردٍّ ثانٍ خفيف */
 export type TitleExtrasPayload = {
   ratings: { imdb: string | null; rt: string | null; rated: string | null } | null;
-  pulse: { hearts: number; votes: number; avg: number };
+  /** 🆕 T682 — `viewers`: كم عضواً في لوبز شاهده (فلماً مُعلَّماً أو حلقةً منه على الأقلّ) — عينُ صفّ الأرقام في التصميم ب.
+   *  اختياريٌّ: خادمٌ أقدم أو قاعدةٌ قبل الهجرة ٢٨٩ لا ترسله، والغيابُ = خانةٌ فارغة */
+  pulse: { hearts: number; votes: number; avg: number; viewers?: number };
   /** أين يُشاهَد — منطقةُ القارئ ومزوّدوها بروابطهم (إن وُجدت) */
   watch: {
     region: string;

@@ -128,6 +128,12 @@ function AgeTag({ b, big = false }: { b: AgeBadge; big?: boolean }) {
   );
 }
 
+/** 🆕 T682 — شارةُ العمر وحدَها (التصميم ب يضعها في طرف سطر «مسلسل · السنة · المواسم»): الشارةُ نفسُها وورقتُها نفسُها */
+export function AgeMark({ x }: { x: TitleExtrasPayload | undefined }) {
+  const b = ageBadge(x?.ratings?.rated);
+  return b ? <AgeChip b={b} /> : null;
+}
+
 function AgeChip({ b }: { b: AgeBadge }) {
   const { t, tokens, locale } = useApp();
   const [open, setOpen] = useState(false);
@@ -179,7 +185,7 @@ function AgeChip({ b }: { b: AgeBadge }) {
  * D-1020 — `icon`: صيغةُ الترويسة (أسفل يمين الصورة)؛ الضغطُ يفتح الورقةَ نفسَها.
  * D-1111 — صارت رقاقةَ شاشةٍ بكلمة بدل شعار المنصّة الأولى؛ ثمّ D-1119 — مربّعُ شاشةٍ بعدد منصّات الاشتراك.
  */
-export function WatchWhere({ x, icon = false }: { x: TitleExtrasPayload | undefined; icon?: boolean }) {
+export function WatchWhere({ x, icon = false, bar }: { x: TitleExtrasPayload | undefined; icon?: boolean; bar?: string }) {
   const { t, tokens, locale } = useApp();
   const [open, setOpen] = useState(false);
   if (!x?.watch) return null;
@@ -189,7 +195,30 @@ export function WatchWhere({ x, icon = false }: { x: TitleExtrasPayload | undefi
   const first = w.groups[0]?.providers.slice(0, 3) ?? [];
   return (
     <>
-      {icon ? (
+      {bar ? (
+        /* 🆕 T682 — **التصميم ب**: أيقونةُ الشاشة في الشريط العلويّ بلا مربّع (أحمد ١ ديسمبر: «بدون المربع والعدد فوقها»)،
+           والعددُ دائرةٌ صفراءُ صافيةٌ على زاويتها العليا من جهة الطرف — بلا حلقةٍ داكنة («بدون حدود»). لونُ الأيقونة لونُ الشريط
+           (`bar`): أبيضُ فوق الخلفيّة ولونُ النصّ حين يصير الشريطُ بلون الصفحة. العددُ منصّاتُ الاشتراك وحدَها كما في D-1119 */
+        (() => {
+          const subs = w.groups.find((g) => g.key === "flatrate")?.providers.length ?? 0;
+          return (
+            <Pressable
+              onPress={() => setOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={subs > 0 ? `${t.watchWhereTitle} · ${num(subs, locale)}` : t.watchWhereTitle}
+              hitSlop={{ top: 6, bottom: 6 }}
+              style={({ pressed }) => ({ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+            >
+              <Icon name="tv" size={22} color={bar} />
+              {subs > 0 ? (
+                <View style={{ position: "absolute", top: 2, end: 2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
+                  <Text size={11} weight="700" color="#111" style={{ lineHeight: 13 }}>{num(subs, locale)}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })()
+      ) : icon ? (
         /* D-1111 ⇒ 🆕 D-1119 — **مربّعُ شاشةٍ زجاجيٌّ بعدد المنصّات** (أحمد بدّل اختيارَه من «E» الرقاقة إلى
            «B»، ثمّ: «لا يحسب الإيجار والشراء — بس منصّات العرض الرسميّة باشتراك»). المربّعُ زجاجُ زرّي الرجوع
            والنقاط فوقه نفسُه (`rgba(0,0,0,.45)`) ومقاسُ الشعار القديم (٤٠ · D-1020) — لا شكلَ جديد في الترويسة.

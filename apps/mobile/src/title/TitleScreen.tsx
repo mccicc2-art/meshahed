@@ -9,10 +9,11 @@ import { api, qk, write, ApiError, isGuest, useGuestUpgrade } from "../api";
 import { useApp } from "../state";
 import { openThreadPath } from "../thread/route";
 import { shell, type NativeRoot } from "../shell";
-import { Button, Text, Toast, TopBar, toastReducer } from "../ui";
+import { Button, Text, Toast, TopBar, TOP_BAR_H, toastReducer } from "../ui";
 import { Icon } from "../icons";
 import { Chip } from "../library/Chip";
-import { radius } from "../theme";
+import { radius, statusBarStyleOf } from "../theme";
+import { StatusBar } from "expo-status-bar";
 import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
 import { backdropUrl, posterUrl } from "@/core/media";
@@ -29,9 +30,8 @@ import { Sheet } from "../library/Sheet";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { SendTitleSheet } from "../messages/SendSheets";
 import { ArtSheet } from "./ArtSheet";
-import { HomeLogo } from "../Logo";
 import { Clipboard } from "react-native";
-import { useExtras, RatingsLine, Pulse, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
+import { useExtras, AgeMark, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
 import { useCommunity, CommunityTab, ReviewSheet, RatersSheet, RATERS_WORDS, communityKey } from "./TitleCommunity";
 import { takeTitleTab } from "./tabAsk";
 import type { TitleTrailerPayload } from "@/core/contracts/title";
@@ -79,7 +79,7 @@ const PAGE_PAD = 16;
 
 /** D-1000 — `from="web"`: فُتحت من صفحةٍ ويبيّة؛ أبوابُها بلا `returnTo` والرجوعُ إلى تلك الصفحة */
 export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movie"; id: number; from?: NativeRoot | "web" }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, themeId } = useApp();
   const router = useRouter();
   const nav = useNavigationContainerRef();
   const insets = useSafeAreaInsets();
@@ -291,6 +291,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
      القسمُ يُكتب في الشريط حين يكون له محتوى فقط (لا رقاقةَ لقسمٍ فارغ). المواضعُ تُقاس بـ`onLayout` وتُحدَّث كلّما تغيّر
      ارتفاعُ قسمٍ وصل متأخّراً (المقطعُ والإضافات) — فالحسابُ يقرأ آخرَ قياسٍ دائماً لا قياساً قديماً. */
   const scrollRef = useRef<ScrollViewInstance>(null);
+  /* 🆕 T682 — الشريطُ العلويُّ يطفو فوق الصفحة الآن (التصميم ب): التبويباتُ اللاصقةُ تقف تحته، فكلُّ حسابٍ لـ«أعلى ما يُرى» يزيد بارتفاعه */
+  const barH = insets.top + TOP_BAR_H;
   const bodyY = useRef(0);
   const secY = useRef<Partial<Record<InfoSection, number>>>({});
   const stickyH = useRef(0);
@@ -320,7 +322,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const spy = useCallback(
     (y: number, contentH: number) => {
       if (!showBar || Date.now() < spyLock.current) return;
-      const line = y + stickyH.current + 12;
+      const line = y + barH + stickyH.current + 12;
       let cur: InfoSection | null = sections[0] ?? null;
       for (const k of sections) {
         const top = secY.current[k];
@@ -330,7 +332,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       if (contentH > 0 && y + viewH.current >= contentH - 8) cur = sections[sections.length - 1] ?? cur;
       if (cur) setSection((p) => (p === cur ? p : cur));
     },
-    [showBar, sections],
+    [showBar, sections, barH],
   );
   const jump = useCallback((k: InfoSection) => {
     const top = secY.current[k];
@@ -338,8 +340,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     if (top == null) return;
     /* قفلٌ قصيرٌ بالوقت: النزولُ البرمجيّ يمرّ بالأقسام فيضيئها واحداً واحداً، والأندرويدُ لا يُطلق نهايةَ زخمٍ له دائماً */
     spyLock.current = Date.now() + 500;
-    scrollRef.current?.scrollTo({ y: Math.max(0, bodyY.current + top - stickyH.current - 8), animated: true });
-  }, []);
+    scrollRef.current?.scrollTo({ y: Math.max(0, bodyY.current + top - barH - stickyH.current - 8), animated: true });
+  }, [barH]);
   /* عملٌ آخر (دفعٌ داخل الشاشة نفسِها) أو تبويبٌ آخر ⇒ الشريطُ يبدأ من أوّله والمقطعُ المختارُ يُنسى */
   /* المواضعُ القديمةُ لا تُمحى: `onLayout` لا يُطلق لقسمٍ بقي في موضعه، والقديمُ لا يضرّ لأنّ الأقسامَ تُصفّى بما عند العمل */
   useEffect(() => {
@@ -604,150 +606,168 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     },
   });
   const year = (d?.kind === "tv" ? d.first_air_date : d?.release_date)?.slice(0, 4) ?? "";
-  const heroH = Math.round(width * 9 / 16);
-  /* 🔴 D-1040 — **أسفلُ الملصق = أسفلُ الخلفيّة** (طلبُ أحمد بخطٍّ أحمر على لقطة 1.11.0: «اجعل أسفل البوستر = أسفل
-     الهيدر، ولا تنسَ ترفع البقيّة معها، اسمُ الفلم = أعلى البوستر»): الصفُّ كلُّه يصعد بارتفاع الملصق (١٦٨)، فيجلس
-     الملصقُ والاسمُ والتفاصيلُ والرقاقاتُ **داخل** الصورة، وصفُّ الأفعال يبدأ تحتها مباشرة.
-     ⚖️ **سقفٌ واحد**: على شاشةٍ ضيّقة (٣٦٠dp ⇒ خلفيّةٌ ٢٠٢) كان الملصقُ سيصعد تحت زرّ الرجوع (ينتهي عند ٤٤)؛
-     فالرفعُ `min(168, heroH − 52)` — يتطابق الأسفلان على هاتفه (٤١٢dp) وعلى كلِّ شاشةٍ تتّسع، وينزل الملصقُ
-     قليلاً عن الحافّة حيث لا تتّسع بدل أن يصطدم بالزرّ. */
-  /* 🆕 D-1479 — الملصقُ ١٢٨ عرضاً كالويب (`w-32`، D-501) ⇒ ١٩٢ ارتفاعاً؛ السقفُ نفسُه يحميه من زرّ الرجوع */
-  const POSTER_W = 128;
-  const POSTER_H = 192;
-  const lift = Math.min(POSTER_H, heroH - 52);
-  /* 🆕 D-1506 — **الخلفيّةُ تنزل إلى أسفل الملصق** (أحمد بلقطة Lost ٢١ أكتوبر: «الخلفية من تحت مطها خليها تغطي كامل البوستر»):
-     كانت تنتهي فوق أسفل الملصق فتقع الأنواعُ و«وين أشاهده» نصفُها على الصورة ونصفُها على الصفحة. تطول البطلُ بما بقي
-     من الملصق تحتها (+١٢)، ويصعد صفُّ الملصق بالقدر نفسِه فلا يتحرّك شيءٌ عن مكانه */
-  const below = Math.max(0, POSTER_H - lift) + 12;
+  /* ====== 🆕 T682 — **التصميم ب لرأس صفحة العمل** (أحمد ١ ديسمبر: «بنعتمد ذي» ثمّ «نفذ»؛ المواصفة في `DESIGN-B-title-hero`) ======
+     ⚖️ يحلّ محلَّ ترتيب D-1020/D-1040 (ملصقٌ في الطرف واسمٌ بجانبه فوق الصورة). من الأعلى:
+     - **الشريطُ فوق الخلفيّة** (موجزُ الجولة ٤: «مثل شريط صفحة القائمة — الخلفيّةُ تحته، بلا شعار لوبز، بلا تكرار الاسم، و⋯ مكانَ
+       المشاركة»): رجوعٌ في البداية، وفي الطرف أيقونةُ «وين أشاهده» بعددها ثمّ ⋯. شفّافٌ وأبيض، فإذا صعدت الخلفيّةُ تحته صار بلون
+       الصفحة واسمِ العمل (`ListScreen` نفسُه).
+     - **الملصقُ وسطاً بنسبة ٢:٣ تماماً** — «الحجمُ المتوسّط» الذي اختاره من ثلاثة (٢٦٪ من عرض الشاشة ≈ ١١٢ على آيفون ٤٣٠).
+     - **الاسمُ وسطاً بسطرٍ واحد** لا ينتهي بـ«…» («الاسم هنا المفروض يكون في سطر واحد»): يصغر خطُّه حتى يتّسع، وبُعدُه عن الملصق كبُعده
+       في لقطته (١٩ نقطة إلى رأس الحرف).
+     - سطرُ «مسلسل · السنة · المواسم» وشارةُ العمر الرسميّة في طرفه، ثمّ **سطرُ الجنسيّة والأنواع بالأصفر** (الجولة ٦).
+     - **صفُّ الأرقام بلا إطار ولا فواصل** (رفض الإطارَ والخانةَ المضيئة): ★ تقييمُ لوبز · 👁 من شاهده من أعضاء لوبز · 🕐 مدّةُ الحلقة أو
+       الفلم · IMDb — **كلُّ رقمٍ فوق زرّ صفّ الأفعال الذي تحته تماماً** («خلها مساوية للي تحتها»): أربعُ خاناتٍ متساوية بحاشية الصفّ
+       وحدِّه، فيقع المركزان على خطٍّ واحد في كلِّ عرض. بلا تسمياتٍ («الرموز تكفي»)، ولا عددَ مقيّمين بجانب النجمة.
+     الخلفيّةُ والملصقُ ما زالا عنصرين ثابتين من البذرة ثمّ العمل (D-1227)، وكلُّ سطرٍ بارتفاعٍ ثابت ولو غابت معلومتُه (D-1625). */
+  const POSTER_W = Math.round(Math.min(140, Math.max(96, width * 0.261)));
+  const POSTER_H = Math.round(POSTER_W * 1.5);
+  /* الملصقُ يبدأ تحت الشريط بسبع نقاط، والخلفيّةُ تنتهي تحته باثنتي عشرة ثمّ يبدأ الاسم */
+  const posterTop = barH + 7;
+  const heroH = posterTop + POSTER_H + 12;
   /* D-1227 — البطلُ والملصقُ من البذرة حتى يصل العمل، ثمّ منه — العنصران نفسُهما فلا يُعاد تحميلُهما */
-  /* 🆕 D-1498 — غلافي المختار (`me.art`) يسبق صورةَ TMDB في البطل كما في صفحة الويب (`getMyArtFor`)؛
+  /* 🆕 D-1498 — غلافي المختار (`me.art`) يسبق صورةَ TMDB في البطل كما في صفحة الويب (`getMyArtFor`);
      و`d.poster_path` نفسُه يبقى الأصليَّ لأنّ المتابعةَ والمفضّلةَ والمشاركةَ تكتبه */
   const heroBd = d ? (d.me.art?.backdrop ?? d.backdrop_path) : (seed?.backdrop_path ?? null);
   const heroPoster = d ? (d.me.art?.poster ?? d.poster_path) : (seed?.poster_path ?? null);
   const watchedSet = useMemo(() => new Set(d?.kind === "tv" ? d.me.watched : []), [d]);
+  /* الشريطُ يصير بلون الصفحة حين تصعد الخلفيّةُ كلُّها تحته (عتبةُ `ListScreen`). ⚖️ في الثيم الفاتح أبكر — حين يبلغ الشريطَ منتصفُ
+     الحجاب السفليّ (مراجعتا آيفون وأندرويد): الحجابُ يذوب إلى لون الصفحة الفاتح، فالأيقوناتُ البيضاء كانت تقع على أبيضَ تقريباً */
+  const light = statusBarStyleOf(themeId) === "dark";
+  const veilH = Math.round(heroH * 0.62);
+  const solidAt = light ? heroH - veilH / 2 - barH : heroH - barH - 8;
+  const [solid, setSolid] = useState(false);
+  const solidRef = useRef(false);
+  const barInk = solid ? tokens.fg : "#fff";
+  const onScroll = useCallback(
+    (e: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number } } }) => {
+      const y = e.nativeEvent.contentOffset.y;
+      const next = y > solidAt;
+      /* الحالةُ لا تُلمس إلّا حين تتغيّر — الحدثُ يصل كلَّ إطار (`stickyHeaderIndices`) */
+      if (next !== solidRef.current) {
+        solidRef.current = next;
+        setSolid(next);
+      }
+      if (showBar) spy(y, e.nativeEvent.contentSize.height);
+    },
+    [solidAt, showBar, spy],
+  );
+  /* 🆕 T682 — ساعةُ الجوال فوق الخلفيّة الداكنة بيضاءُ في كلِّ ثيم حتى يصير الشريطُ بلون الصفحة (مراجعتا آيفون وأندرويد: في الثيم الفاتح
+     كانت داكنةً على صورةٍ داكنة). مكوّنٌ لا نداءٌ مباشر: يدخل مكدّسَ شريط الحالة ويخرج منه فيعود لونُ الثيم وحدَه — ولا يُرسم إلّا والصفحةُ
+     في الواجهة، فشاشةٌ تُدفع فوقها (والصفحةُ باقيةٌ في المكدّس) لا ترث الأبيض */
+  const [focused, setFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  const name = d?.name ?? seed?.name ?? "";
+  const meta = d
+    ? [d.anime ? t.animeBadge : d.kind === "tv" ? t.typeSeries : t.typeMovie, year, d.kind === "tv" && d.seasons.length ? t.seasonsCount(d.seasons.filter((s) => s.season_number > 0).length) : null].filter(Boolean).join("  ·  ")
+    : "";
+  /* الجنسيّةُ أوّلاً ثمّ الأنواع (والأنمي لا يكرّر «رسوم متحركة» — D-1504) */
+  const genresLine = d ? [...(d.origins ?? []).slice(0, 1), ...(d.anime ? d.genres.filter((g) => g.id !== 16) : d.genres).slice(0, 3).map((g) => g.name)].join("  ·  ") : "";
+  const runtime = d ? (d.kind === "tv" ? d.episode_run_time : d.runtime) : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
-      {/* الترويسة — `DetailTopBar`: رجوعٌ · الاسمُ · مشاركة */}
-      {/* D-1022 — الشريطُ العلويّ: شعارُ Loopz، الاسمُ وسطاً، **والطرفُ الآخر فارغٌ عمداً**
-          (قرارُ أحمد: يُترك حتى تُنقل الرئيسيّةُ والإعداداتُ فيُوضع فيه بابُ الإعدادات). السهمُ
-          و⋯ على الخلفيّة (D-1020). */}
-      {/* 🆕 D-1624 — **الرجوعُ صعد إلى الشريط** (أحمد ٢ نوفمبر بلقطة Fargo: «كل مكان فيه سهم الرجوع يكون فوق في المنطقة السوداء»):
-          كان على صورة الخلفيّة وحدَه بين الصفحات. الآن الشريطُ الواحد (`TopBar`): الرجوعُ في البداية، الاسمُ وسطاً، و🆕 D-1569 الشعارُ
-          في الطرف كترويسات التبويبات. ⋯ بقي على الصورة («٢أ») */}
-      <TopBar title={d?.name ?? seed?.name ?? ""} onBack={back} onBackLong={home} backLabel={t.closeLabel} end={<HomeLogo size={28} />} />
-
-      {/* 🔴 D-1227 — **شجرةٌ واحدةٌ للبذرة وللعمل** (تسجيلُ أحمد: «رمشة إذا دخلت صفحة الفلم»): كانت البذرةُ (D-1221) شجرةً مستقلّةً
-          تُستبدل كلُّها حين يصل العمل، فتُركَّب صورتا الخلفيّة والملصق من جديد ويبقى مكانُهما فارغاً إطاراً أو اثنين ثمّ يعودان.
-          الآن صفحةٌ واحدة: البطلُ والملصقُ عنصران ثابتان مصدرُهما البذرةُ ثمّ العمل، وما يحتاج العملَ يُرسم هيكلاً في مكانه
-          حتى يصل — فلا شيءَ يُعاد تركيبه. */}
-      {/* 🆕 D-1627 — وبلا بذرةٍ أيضاً (رابطٌ من خارج التطبيق) الشجرةُ نفسُها بخاناتها الفارغة — كانت ثلاثةَ مستطيلاتٍ رماديّة */}
+    <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+      {/* 🔴 D-1227 — **شجرةٌ واحدةٌ للبذرة وللعمل** (تسجيلُ أحمد: «رمشة إذا دخلت صفحة الفلم»): البطلُ والملصقُ عنصران ثابتان مصدرُهما
+          البذرةُ ثمّ العمل، وما يحتاج العملَ يُرسم في مكانه حين يصل — فلا شيءَ يُعاد تركيبه. 🆕 D-1627 — وبلا بذرةٍ أيضاً */}
       {(
-        /* 🆕 D-1133 — **شريطُ التبويبات يلتصق تحت الترويسة** (أحمد بتسجيلين، ويبٌ وتطبيق: «وأنا نازل تحت تبقى
-           الحلقات وعن وكومنتي فوق، لا يكون فيه فراغ أسود فوقها»): الابنُ الرابع (البطل · الملصق · الأفعال ·
-           **التبويبات** · المحتوى) لاصق. الترويسةُ خارج `ScrollView` فيلتصق تحتها بلا فجوة — لا `top` يُحسب. */
+        /* 🆕 D-1133 — **شريطُ التبويبات يلتصق** (الابنُ الرابع: البطل · الاسم والأرقام · الأفعال · **التبويبات** · المحتوى).
+           🆕 T682 — الشريطُ العلويُّ صار فوق الصفحة لا فوقها خارجها، فالابنُ اللاصقُ يحمل فوقه حاشيةً شفّافةً بارتفاع الشريط وهامشاً
+           سالباً بقدرها (`box-none` فلا تحجب اللمس عمّا تحتها): يلتصق حين تبلغ الحاشيةُ أعلى الشاشة، فتقف التبويباتُ تحت الشريط تماماً */
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           showsVerticalScrollIndicator={false}
           stickyHeaderIndices={[3]}
           onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
-          /* لا `scrollEventThrottle`: مع `stickyHeaderIndices` يفرض RN قيمةَ ١ (حدثٌ لكلّ إطار) — والحسابُ رخيص، و`setSection`
-             لا يرسم إلا حين يتغيّر القسم */
-          onScroll={showBar ? (e) => spy(e.nativeEvent.contentOffset.y, e.nativeEvent.contentSize.height) : undefined}
+          /* لا `scrollEventThrottle`: مع `stickyHeaderIndices` يفرض RN قيمةَ ١ (حدثٌ لكلّ إطار) — والحسابُ رخيص، والحالتان لا ترسمان
+             إلّا حين تتغيّران */
+          onScroll={onScroll}
         >
-          {/* البطل — الخلفيّةُ ١٦:٩ والملصقُ يعلوها من الطرف كما في الصفحة (`-mt-16`) */}
-          {/* 🆕 D-1506 — **البطلُ داكنٌ في كلِّ ثيم والكتابةُ فوقه بيضاء** (أحمد «١ أ»): في الثيم الفاتح كانت الصورةُ معتّمةً
-              إلى لون الصفحة والحجابُ أسود — فيقع النصُّ الداكنُ على رماديٍّ غامق ولا يُقرأ. الصورةُ في أغلب الأعمال داكنة،
-              فرأسٌ داكنٌ ثابتٌ يُقرأ على كلِّ صورةٍ وكلِّ ثيم؛ والصفحةُ تحته تبقى بثيمها */}
-          <View style={{ height: heroH + below, backgroundColor: "#0b0b0b" }}>
-            {/* D-1226 — بلا تلاشٍ إن رسمتها البذرةُ قبلُ: الصورةُ نفسُها حاضرةٌ في الذاكرة، والتلاشي كان يضيف ٢٠٠ms */}
-            {/* 🆕 D-1479 — **الغلافُ معتَّمٌ كالويب** (`opacity-45` فوق لون الخلفية — لقطةُ أحمد من نسخة الجوال ١٩ أكتوبر): الاسمُ
-                والتفاصيلُ تُقرأ على أيِّ صورة، والثيمُ الفاتح يعتّم إلى لونه هو */}
+          {/* البطل — الخلفيّةُ من أعلى الشاشة إلى تحت الملصق، والملصقُ وسطاً */}
+          {/* 🆕 D-1506 — الخلفيّةُ داكنةٌ في كلِّ ثيم؛ و🆕 T682 — حجابُها الأسفلُ بلون الصفحة فتذوب فيها (النصُّ صار تحتها على لون الصفحة) */}
+          {/* بلا `overflow: hidden`: كان يقصّ ظلَّ الملصق بخطٍّ مستقيم ١٢ نقطةً تحته (مراجعةُ آيفون) — ولا شيءَ في البطل يحتاج القصّ */}
+          <View style={{ height: heroH, backgroundColor: "#0b0b0b" }}>
             {heroBd ? <Image source={{ uri: backdropUrl(heroBd, "w780") ?? undefined }} style={[StyleSheet.absoluteFill, { opacity: 0.7 }]} contentFit="cover" cachePolicy="memory-disk" transition={seed?.backdrop_path === heroBd ? 0 : 200} /> : null}
-            {/* D-1479 — ظلٌّ أعلى الصورة بدل دائرتَي الزرّين (الويب: `from-black/50` في أعلى الترويسة) */}
-            <Image source={VEIL} style={{ position: "absolute", left: 0, right: 0, top: 0, height: 96, opacity: 0.55, transform: [{ rotate: "180deg" }] }} contentFit="fill" />
-            {/* D-1040 → 🆕 D-1594 — **الحجابُ خلف الكتابة وحدَها**: الاسمُ نزل إلى فوق الأنواع، فالظلُّ يبدأ من أعلى كتلة الكتابة
-                لا من أعلى الملصق — والغلافُ فوقها يُرى (٧٠٪ بدل ٤٥٪، أحمد «٢ أ»). الكتابةُ تبقى على أغمق جزءٍ من التدرّج */}
-            <Image source={VEIL} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: Math.min(heroH + below, below + TEXT_VEIL) }} contentFit="fill" />
-            {/* D-1020/D-1022 — ⋯ في زاوية الخلفيّة. 🆕 D-1479 — **بلا دائرة** كالويب: الظلُّ أعلاه يكفيه. (الرجوعُ في الشريط — D-1624) */}
-            {/* 🆕 D-1625 — ⋯ في مكانه من أوّل إطار (معطَّلٌ حتى يصل العمل) — لا زرَّ يظهر فجأة */}
-            {/* 🆕 T492 — **مربّعُ ⋯ توأمُ مربّع «وين تشاهد»** (شكوى «النقاط مهي واضحة»، أحمد ٢٠ نوفمبر: «خل حجم المربع نفس حجم
-                المربع… وخله مساوي له فالموضع قيس بخط»): ٤٠ بزجاجه وحدِّه وزاويته (`WatchWhere`)، وعلى `PAGE_PAD` نفسِه فيقع الطرفان
-                على خطٍّ واحد. مركزُه حيث كان مركزُ الزرّ القديم (١٠ + ٣٤/٢ = ٢٧). النقاطُ مرسومةٌ لا صورة: قطرُ ٤ (≈١٠ بكسل على
-                جوال خالد) بخطوة ٨ — عرضُها ٢٠ وسطَ الأربعين فتبدأ على ١٠ من الحافّة، وهو `PULSE_INSET` فتبقى النجمةُ على خطّها */}
-            <Pressable ref={dotsRef} disabled={guest || !d} onPress={() => measureAnchor(dotsRef.current, setMenuOpen)} hitSlop={10} accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ position: "absolute", top: 27 - DOTS_BOX / 2, end: PAGE_PAD, width: DOTS_BOX, height: DOTS_BOX, borderRadius: radius.control, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: DOT_GAP, opacity: !d ? 0.5 : pressed ? 0.7 : 1 })}>
-              {[0, 1, 2].map((i) => (
-                <View key={i} style={{ width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "#fff" }} />
-              ))}
-            </Pressable>
-          </View>
-          {/* 🔴 D-1014 — **الملصقُ يعلو إلى حافّة الخلفيّة** (طلبُ أحمد بخطٍّ أحمر على لقطة الويب):
-              كان يهبط ٥٦ تحتها فتطول الترويسةُ بلا سبب؛ الآن يرتفع بقدر ارتفاعه تقريباً
-              (`-96`) فينتهي طرفُه العلويّ عند الخطّ، ويصعد ما تحته معه. */}
-          {/* 🔴 D-1020 — **الترويسةُ بترتيب الويب** (طلبُ أحمد بثلاث لقطات): الملصقُ والاسمُ يبدآن من
-              السطر نفسِه (لا الاسمُ في أسفل الملصق)، تحت الاسم سطرُ التفاصيل ثمّ IMDb، وفي أسفل
-              الملصق يمينَ العمود رقاقاتُ التصنيف والنوع، **وشعارُ المنصّة أيقونةً** في أقصى اليمين
-              بدل زرّ «أين تشاهد». الملصقُ يعلو إلى حافّة الخلفيّة (D-1014). */}
-          {/* 🔴 D-1031 — **الملصقُ والاسمُ يعلوان ٣٦ أخرى معاً** (طلبُ أحمد بخطٍّ أحمر على لقطة 1.10.0، ثمّ
-              حكمُه على المسوّدة: «ارفعها نفس سطر البوستر» — كنتُ رفعتُ الملصقَ وحدَه فسبق الاسمَ): السطرُ
-              الواحد عقدُ D-1020 ويبقى. **والحجابُ يطول معهما** (٩٦ ⇒ ١٤٤): الاسمُ صار أعلى من الحجاب القديم،
-              وبدونه يُقرأ على الصورة العارية فيضيع على خلفيّةٍ فاتحة. */}
-          <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: PAGE_PAD, marginTop: -(lift + below), alignItems: "flex-start" }}>
-            {/* D-1479 — ١٢٨ وظلٌّ تحته كالويب (`shadow-[0_18px_44px_rgba(0,0,0,0.55)]`) — الظلُّ على غلافٍ لا يقصّ، والقصُّ داخله */}
-            <View style={{ width: POSTER_W, borderRadius: radius.poster, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 22, shadowOffset: { width: 0, height: 18 }, elevation: 12 }}>
-              <View style={{ width: POSTER_W, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border }}>
+            {/* ظلٌّ أعلى الصورة تحت الشريط وساعة الجوال (`ListScreen`) */}
+            <Image source={VEIL} style={{ position: "absolute", left: 0, right: 0, top: 0, height: insets.top + 96, opacity: 0.55, transform: [{ rotate: "180deg" }] }} contentFit="fill" />
+            {/* آخرُ سطرٍ في صورة الحجاب ٩٠٪ لا ١٠٠٪ — فتحتها شريطٌ صلبٌ بلون الصفحة يُتمّه، وإلّا بقي خطٌّ رماديٌّ فوق الاسم في الثيم الفاتح */}
+            <Image source={VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, bottom: 10, height: veilH }} contentFit="fill" />
+            <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 10, backgroundColor: tokens.bg }} />
+            {/* D-1479 — ظلٌّ تحت الملصق كالويب — الظلُّ على غلافٍ لا يقصّ، والقصُّ داخله */}
+            <View style={{ position: "absolute", top: posterTop, alignSelf: "center", width: POSTER_W, borderRadius: radius.poster, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 22, shadowOffset: { width: 0, height: 18 }, elevation: 12 }}>
+              <View style={{ width: POSTER_W, height: POSTER_H, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" }}>
                 {heroPoster ? <Image source={{ uri: posterUrl(heroPoster, "w342") ?? undefined }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
-              </View>
-            </View>
-            {/* 🆕 D-1625 — **شجرةٌ واحدةٌ بخاناتٍ ثابتة** (أحمد ٢ نوفمبر بتسجيل A Knight of the Seven Kingdoms: «اسم الفلم اول ما افتحه
-                يظهر في النص بعدين يتغير مكانه… ابغا كل شي له مكان ثابت سواءا المعلومة موجودة او لا» — «١أ · ٢ب»). كانت الكتلةُ تُرسم ثلاثَ
-                مرّات: البذرةُ (الاسمُ وحدَه بعرضٍ كامل فوق ارتفاعٍ مقدَّر) ثمّ العملُ (شجرةٌ ثانية) ثمّ الإضافات (النجمةُ تأخذ من عرض الاسم
-                فينكسر سطرُه، وسطرُ IMDb يدفعه للأعلى). الآن الخاناتُ كلُّها من أوّل إطار بمقاساتٍ ثابتة: خانةُ النجمة بعرضها، سطرُ التفاصيل
-                سطرٌ واحد («…» إن طال)، سطرُ IMDb بارتفاعه ولو غاب، وصفُّ الأنواع سطرٌ واحد بجانب مربّع المشاهدة. ما لم يصل هيكلٌ رماديّ في
-                مكانه، وما لا معلومةَ له يبقى فارغاً بمقاسه — يتغيّر ما داخل الخانة لا مكانُها */}
-            <View style={{ flex: 1, minWidth: 0, gap: 10, alignSelf: "stretch", justifyContent: "flex-end" }}>
-              <View style={{ gap: 4 }}>
-                {/* D-1030 — نبضُ المجتمع في طرف سطر الاسم كما في الويب؛ الاسمُ يأخذ ما بقي ويلتفّ تحته — وخانتُه بعرضها دائماً */}
-                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-                  <Text size={22} weight="700" color="#fff" numberOfLines={2} style={[{ flex: 1, lineHeight: 28 }, styles.onArt]}>{d?.name ?? seed?.name ?? ""}</Text>
-                  {/* 🆕 D-1628 — **طرفُ النجمة على خطِّ ⋯ فوقها** (أحمد ٢ نوفمبر بلقطة: «خلها موازيه للثلاث نقاط» — «١أ»): كانت تلتصق
-                      بجهة الاسم فيتغيّر طرفُها بطول رقمها. الآن تلتصق بالحافّة الخارجيّة وتبتعد عنها `PULSE_INSET` — حيث يبدأ رسمُ النقاط
-                      (T492: مربّعٌ ٤٠ على `PAGE_PAD`، والنقاطُ تبدأ على ١٠ من حافّته — `PULSE_INSET` محسوبٌ منها) — فيبقى الخطُّ واحداً مهما طال العدد */}
-                  <View style={{ width: PULSE_W, height: 28, justifyContent: "center", alignItems: "flex-end", paddingEnd: PULSE_INSET }}>
-                    {d ? <Pulse x={x} mine={d.me.rating} onPress={openPulse} /> : null}
-                  </View>
-                </View>
-                <View style={{ height: 17, justifyContent: "center" }}>
-                  {d ? (
-                    <Text size={12} color="rgba(255,255,255,0.8)" numberOfLines={1} style={styles.onArt}>
-                      {/* ⚖️ D-1504 — النوعُ · السنة · المواسم · الدولة؛ الأنواعُ نزلت إلى إطاراتها تحت (أحمد بلقطةٍ ٢١ أكتوبر: «الازرق شيله خلاص موجوده تحت») */}
-                      {[d.anime ? t.animeBadge : d.kind === "tv" ? t.typeSeries : t.typeMovie, year, d.kind === "tv" && d.seasons.length ? t.seasonsCount(d.seasons.filter((s) => s.season_number > 0).length) : null, d.kind === "movie" && d.runtime ? `${num(d.runtime, locale)} ${locale === "en" ? "min" : "د"}` : null, ...(d.origins ?? []).slice(0, 1)].filter(Boolean).join("  ·  ")}
-                    </Text>
-                  ) : null}
-                </View>
-                <View style={{ height: RATINGS_H, justifyContent: "center" }}>
-                  {x ? <RatingsLine x={x} compact onArt /> : null}
-                </View>
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, height: GENRE_ROW_H }}>
-                {/* ⚖️ D-1504 — الأنواعُ رجعت هنا وحدَها (العمرُ يبقى بجانب IMDb في `RatingsLine`)، كلُّ نوعٍ في إطارٍ بحدود صفّ
-                    الأفعال وخلفيّة `surface2` (اختيارُ أحمد «أ»). الأسماءُ كما تأتي من TMDB («Action & Adventure» نوعٌ واحدٌ للمسلسلات) */}
-                {d ? (
-                  <GenreFrames genres={d.anime ? d.genres.filter((g) => g.id !== 16) : d.genres} />
-                ) : (
-                  <View style={{ flex: 1 }} />
-                )}
-                <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
-                  {x ? <WatchWhere x={x} icon /> : null}
-                </View>
               </View>
             </View>
           </View>
 
+          {/* الاسمُ والتفاصيلُ والأرقام — على لون الصفحة بثيمها. **ابنٌ واحد** ليبقى ترتيبُ الأبناء (التبويباتُ رابعُها — `stickyHeaderIndices`) */}
+          <View>
+          <View style={{ paddingHorizontal: PAGE_PAD, alignItems: "center" }}>
+            {/* خانةٌ بارتفاعٍ ثابت (D-1625): اسمٌ لم يصل لا يطوي السطر، والاسمُ الذي صغر خطُّه يبقى وسطَها */}
+            <View style={{ height: 34, justifyContent: "center", alignSelf: "stretch" }}>
+              <Text size={26} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={{ textAlign: "center" }}>{name}</Text>
+            </View>
+            <View style={{ minHeight: 22, marginTop: 4, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, maxWidth: "100%" }}>
+              {d ? (
+                <>
+                  <Text size={14} muted numberOfLines={1} style={{ flexShrink: 1 }}>{meta}</Text>
+                  {x?.ratings?.rated ? <AgeMark x={x} /> : null}
+                </>
+              ) : null}
+            </View>
+            <View style={{ minHeight: 24, marginTop: 6, justifyContent: "center", alignSelf: "stretch" }}>
+              {genresLine ? <Text size={15} weight="700" color={tokens.accent} numberOfLines={1} style={{ textAlign: "center" }}>{genresLine}</Text> : null}
+            </View>
+          </View>
+          {/* صفُّ الأرقام: الحاشيةُ وحدُّ صفّ الأفعال نفساهما (١٦ + ١) فتتوسّط كلُّ خانةٍ زرَّها */}
+          <View style={{ flexDirection: "row", height: 32, marginTop: 32, marginHorizontal: PAGE_PAD + 1 }}>
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              {d ? (
+                /* النجمةُ بابُ التقييم الدائم (D-1034): مفرَّغةٌ خافتةٌ حين لا مقيِّم، وممتلئةٌ لمن قيّم */
+                <Pressable onPress={openPulse} hitSlop={10} accessibilityRole="button" accessibilityLabel={x && x.pulse.votes > 0 ? `${t.rateTitle} · ${x.pulse.avg.toFixed(1)}` : t.rateTitle} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.7 : 1 })}>
+                  <Icon name={(x && x.pulse.votes > 0) || d.me.rating != null ? "star-filled" : "star"} size={18} color={(x && x.pulse.votes > 0) || d.me.rating != null ? tokens.accent : tokens.muted} />
+                  {x && x.pulse.votes > 0 ? <Text size={21} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.pulse.avg.toFixed(1)}</Text> : null}
+                </Pressable>
+              ) : null}
+            </View>
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              {x?.pulse.viewers ? (
+                <View accessible accessibilityLabel={t.heroViewersA11y(num(x.pulse.viewers, locale))} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                  <Icon name="eye" size={18} color={tokens.muted} />
+                  <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(x.pulse.viewers, locale)}</Text>
+                </View>
+              ) : null}
+            </View>
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              {runtime ? (
+                <View accessible accessibilityLabel={t.heroRuntimeA11y(num(runtime, locale))} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                  <Icon name="clock" size={18} color={tokens.muted} />
+                  <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(runtime, locale)}</Text>
+                  <Text size={13} muted>{locale === "en" ? "min" : "د"}</Text>
+                </View>
+              ) : null}
+            </View>
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              {x?.ratings?.imdb ? (
+                <View accessible accessibilityLabel={`IMDb ${x.ratings.imdb}`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {/* D-1479 — شارةُ IMDb الصفراء بخطٍّ أسود */}
+                  <View style={{ backgroundColor: "#F5C518", borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 }}>
+                    <Text size={12} weight="800" color="#000">IMDb</Text>
+                  </View>
+                  <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.ratings.imdb}</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+          </View>
           {/* D-1014 — صفُّ الأفعال الأربعة في إطارٍ واحد (تصميمُ أحمد) بدل أربعة أزرارٍ في صفَّين */}
           {d ? (
-          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 16, paddingBottom: 16, gap: 10 }}>
+          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 12, paddingBottom: 16, gap: 10 }}>
             {/* D-1141 — حالتي لم تصل: الصفُّ يُرسم خافتاً ولا يُضغط (لا فعلَ على حالٍ لا نعرفها) */}
             <View pointerEvents={pending ? "none" : "auto"} style={{ opacity: pending ? 0.4 : 1 }}>
             <ActionRow
@@ -802,7 +822,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           ) : (
           /* D-1227 — صفُّ الأفعال حتى يصل العمل في مكانه. 🆕 D-1625 — **الصفُّ نفسُه خافتاً** لا مستطيلٌ بارتفاعٍ مقدَّر (٦٤ والصفُّ
              الحقيقيّ أقصر فيقفز ما تحته): المكوّنُ ذاتُه بمقاسه ذاته، ولا يُلمس حتى تصل الحالة */
-          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 16, paddingBottom: 16, gap: 10 }}>
+          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 12, paddingBottom: 16, gap: 10 }}>
             <View pointerEvents="none" style={{ opacity: 0.4 }}>
               <ActionRow inWatch={false} inList={false} favorite={false} watched={false} busy={null} onPress={() => undefined} />
             </View>
@@ -819,6 +839,10 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           {/* 🆕 D-1625 — الشريطُ من أوّل إطار: نوعُ العمل معروفٌ من الرابط (`kind`) فلا ينتظر العمل — كان مستطيلاً فارغاً بارتفاعٍ مقدَّر */}
           {/* 🆕 T680 — شريطُ الأقسام **داخل الابن اللاصق نفسِه** تحت التبويبات لا ابنٌ لاصقٌ ثانٍ: الثاني في RN يدفع الأوّلَ خارج
               الشاشة فتضيع التبويبات؛ هكذا يلتصقان معاً وتبقى «الحلقات» و«المراجعات» في متناول الإصبع */}
+          {/* 🆕 T682 — حاشيةٌ شفّافةٌ بارتفاع الشريط العلويّ فوق التبويبات (انظر تعليقَ `ScrollView`) */}
+          {/* `pointerEvents` في النمط لا خاصّيّةً: RN ينقل نمطَ الابن اللاصق إلى غلافه هو (`ScrollViewStickyHeader`) ولا ينقل الخاصّيّة —
+              فبقي الغلافُ يأكل لمسَ صفّ الأفعال تحته (مراجعتا آيفون وأندرويد) */}
+          <View style={{ marginTop: -barH, paddingTop: barH, pointerEvents: "box-none" }}>
           <View style={{ backgroundColor: tokens.bg }} onLayout={(e) => (stickyH.current = e.nativeEvent.layout.height)}>
           <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingHorizontal: PAGE_PAD, backgroundColor: tokens.bg }}>
             {(kind === "tv" ? (["episodes", "info", "community"] as const) : (["info", "community"] as const)).map((k) => {
@@ -841,6 +865,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               <SectionBar sections={sections} active={activeSec} onPick={jump} />
             </View>
           ) : null}
+          </View>
           </View>
 
           {d ? (
@@ -963,6 +988,31 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         </ScrollView>
       )}
 
+      {/* 🆕 T682 — **الشريطُ الواحد فوق الخلفيّة** (التصميم ب · شريطُ `ListScreen`): رجوعٌ في البداية؛ وفي الطرف «وين أشاهده» ثمّ ⋯ في
+          أقصاه (لقطتُه المعتمدة). شفّافٌ وأبيض فوق الصورة، فإذا صعدت كلُّها صار بلون الصفحة واسمِ العمل. ⋯ معطَّلٌ حتى يصل العمل
+          (D-1625) والقائمةُ تنسدل منه (D-1626) */}
+      {focused && !solid ? <StatusBar style="light" /> : null}
+      {/* `box-none`: سحبٌ يبدأ على أعلى الخلفيّة يحرّك الصفحة (مراجعةُ أندرويد) — الأزرارُ وحدَها تلتقط اللمس */}
+      <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: insets.top, backgroundColor: solid ? tokens.bg : "transparent", borderBottomWidth: solid ? 1 : 0, borderBottomColor: tokens.border }}>
+        <TopBar
+          title={solid ? name : ""}
+          onBack={back}
+          onBackLong={home}
+          backLabel={t.closeLabel}
+          color={barInk}
+          end={
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <View style={{ width: 40, height: 40 }}>{x ? <WatchWhere x={x} bar={barInk} /> : null}</View>
+              <Pressable ref={dotsRef} disabled={guest || !d} onPress={() => measureAnchor(dotsRef.current, setMenuOpen)} hitSlop={{ top: 8, bottom: 8 }} accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ width: 40, height: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: DOT_GAP, opacity: guest || !d ? 0.5 : pressed ? 0.7 : 1 })}>
+                {[0, 1, 2].map((i) => (
+                  <View key={i} style={{ width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: barInk }} />
+                ))}
+              </Pressable>
+            </View>
+          }
+        />
+      </View>
+
       {askWhen && d && whenReady ? (
         <WhenSheet
           showTmdbId={d.id}
@@ -1082,62 +1132,11 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
 }
 
 const VEIL = require("../../assets/poster-veil.png");
-/* D-1594 — ارتفاعُ الحجاب فوق أسفل الملصق: يغطّي كتلةَ الكتابة (اسمٌ بسطرين + تفاصيل + IMDb + الأنواع ≈ ١٥٠) ويبدأ تدرّجُه فوقها */
-const TEXT_VEIL = 180;
-/* 🆕 D-1625 — مقاساتُ الخانات الثابتة في كتلة الاسم: عرضُ النجمة (★ 9.0 (999))، سطرُ IMDb، وصفُّ الأنواع بمربّع المشاهدة (٤٠) */
-/** T492 — مربّعُ ⋯ بمقاس مربّع «وين تشاهد»، ونقاطُه */
-const DOTS_BOX = 40;
+/** T492 — نقاطُ ⋯ مرسومةٌ لا صورة: قطرُ ٤ بخطوة ٨ (🆕 T682 — صارت في الشريط العلويّ بلا مربّع، بلون الشريط) */
 const DOT = 4;
 const DOT_GAP = 4;
-const PULSE_INSET = (DOTS_BOX - (DOT * 3 + DOT_GAP * 2)) / 2;
-const PULSE_W = 68 + PULSE_INSET;
-const RATINGS_H = 22;
-const GENRE_ROW_H = 40;
-/* 🆕 D-1627 — **لا رماديَّ ينتظر** (أحمد بلقطةٍ ٢ نوفمبر: «مو لازم شي رمادي يخليك تنتظر خلها بدون»): الخاناتُ تبقى
-   بمقاسها (D-1625 — لا شيءَ يتحرّك) لكنّها فارغةٌ حتى تصل معلومتُها، لا مستطيلاتٍ باهتة */
 
-
-/* D-1040 — الاسمُ وسطرُ التفاصيل فوق الصورة مباشرةً الآن: ظلٌّ خفيفٌ كظلِّ أسماء الملصقات (`PosterCard.shadow`)،
-   فيُقرآن على خلفيّةٍ فاتحة حيث يرقّ الحجابُ في أعلاه. لا لونَ ولا مقاسَ تغيّر. */
 const styles = StyleSheet.create({
-  onArt: { textShadowColor: "rgba(0,0,0,0.85)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  /* 🆕 T682 — أرقامُ صفّ الأرقام بعرضٍ ثابت للخانة الرقميّة: «8.8» و«9.5» يأخذان العرضَ نفسَه فلا تتراقص الخانةُ حين يتغيّر الرقم */
+  num: { fontVariant: ["tabular-nums"] },
 });
-
-/**
- * D-1504 — إطاراتُ الأنواع في رأس العمل: ثلاثةٌ إن اتّسعت في سطرٍ واحد، وإلّا اثنان (والثاني ينزل سطراً إن طال —
- * أحمد: «يظهر اثنين فقط دام ما يكفي»). القياسُ بصفٍّ خفيٍّ للثلاثة الأولى لأنّ عرضَ الاسم لا يُعرف قبل رسمه.
- * لا تُضغط: النوعُ هنا وصفٌ لا رابط. 🆕 D-1506 — على البطل الداكن دائماً: إطارٌ أبيضُ شفّافٌ ونصٌّ أبيض في كلِّ ثيم.
- */
-function GenreFrames({ genres }: { genres: { id: number; name: string }[] }) {
-  const GAP = 6;
-  const first = genres.slice(0, 3);
-  const [boxW, setBoxW] = useState(0);
-  const [widths, setWidths] = useState<Record<number, number>>({});
-  const measured = first.every((g) => widths[g.id] != null) && boxW > 0;
-  const allThree = first.length === 3 && measured && first.reduce((a, g) => a + widths[g.id], 0) + GAP * 2 <= boxW;
-  const shown = first.length === 3 ? (allThree ? first : first.slice(0, 2)) : first;
-  const frame = (g: { id: number; name: string }, onLayout?: (w: number) => void, shrink = false) => (
-    <View
-      key={g.id}
-      onLayout={onLayout ? (e) => onLayout(Math.ceil(e.nativeEvent.layout.width)) : undefined}
-      style={{ borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", backgroundColor: "rgba(255,255,255,0.12)", borderRadius: radius.card, paddingHorizontal: 10, paddingVertical: 6, flexShrink: shrink ? 1 : 0, minWidth: shrink ? 0 : undefined }}
-    >
-      <Text size={11} weight="600" color="#fff" numberOfLines={1}>{g.name}</Text>
-    </View>
-  );
-  return (
-    <View style={{ flex: 1, minWidth: 0 }} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
-      {/* صفُّ القياس: خفيٌّ ولا يأخذ مكاناً ولا يُلمس */}
-      <View pointerEvents="none" style={{ position: "absolute", opacity: 0, flexDirection: "row" }}>
-        {first.map((g) => frame(g, (w) => setWidths((m) => (m[g.id] === w ? m : { ...m, [g.id]: w }))))}
-      </View>
-      {/* قبل القياس لا نرسم شيئاً: لا يقفز صفٌّ من ثلاثةٍ إلى اثنين أمام العين */}
-      {first.length === 3 && !measured ? null : (
-        /* 🆕 D-1625 — **سطرٌ واحدٌ دائماً** («١أ»): كان الثاني ينزل سطراً إن طال فيطول الصفُّ ويصعد الاسم — الآن يضيق بـ«…» */
-        <View style={{ flexDirection: "row", flexWrap: "nowrap", gap: GAP, alignItems: "flex-end", overflow: "hidden" }}>
-          {shown.map((g) => frame(g, undefined, true))}
-        </View>
-      )}
-    </View>
-  );
-}
