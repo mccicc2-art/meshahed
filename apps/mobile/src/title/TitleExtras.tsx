@@ -696,11 +696,27 @@ export function CrewRail({ x, onPerson }: { x: TitleExtrasPayload | undefined; o
   );
 }
 
+/**
+ * 🆕 T695 — **صفوفُ السينما.كوم في «التفاصيل»** (أحمد ٢ ديسمبر «١ ج»: «اعرض في التطبيق التقييم و مدة الحلقة و منصه البث»):
+ * مدّةُ الحلقة للمسلسل (الفيلمُ مدّتُه في صفّ الأرقام)، وأسماءُ المنصّات، **وسطرُ المصدر يفتح صفحةَ العمل عندهم** — ما جاء
+ * منهم يُنسب إليهم في مكانه. تُحسب هنا لا في الخادم: مفاتيحُ `details` عقدٌ يقرؤه التطبيقُ الأقدمُ، ومفتاحٌ لا يعرفه صفٌّ بلا عنوان
+ */
+export function elcinemaRows(kind: "tv" | "movie", x: TitleExtrasPayload | undefined, t: ReturnType<typeof useApp>["t"], locale: ReturnType<typeof useApp>["locale"]): { key: string; label: string; value: string }[] {
+  const e = x?.elcinema;
+  if (!e) return [];
+  const rows: { key: string; label: string; value: string }[] = [];
+  if (kind === "tv" && e.minutes) rows.push({ key: "elc-minutes", label: t.detailEpisodeLength, value: t.elcinemaMinutes(num(e.minutes, locale)) });
+  if (e.platforms.length) rows.push({ key: "elc-platforms", label: t.detailPlatforms, value: e.platforms.join(" · ") });
+  return rows;
+}
+
 /** «التفاصيل» — صفوفٌ جاهزةٌ بلغة القارئ من الخادم؛ العنوانُ هنا والقيمةُ تبدأ من جهة لغتها (`autoDir`: اسمٌ أصليٌّ لاتينيّ) */
-export function DetailsCard({ x }: { x: TitleExtrasPayload | undefined }) {
-  const { t, tokens } = useApp();
+export function DetailsCard({ x, kind }: { x: TitleExtrasPayload | undefined; kind: "tv" | "movie" }) {
+  const { t, tokens, locale } = useApp();
   const rows = x?.details ?? [];
-  if (rows.length === 0) return null;
+  const elc = elcinemaRows(kind, x, t, locale);
+  if (rows.length === 0 && elc.length === 0) return null;
+  const elcUrl = x?.elcinema?.url && /^https:\/\/elcinema\.com\//.test(x.elcinema.url) ? x.elcinema.url : null;
   const label: Record<NonNullable<TitleExtrasPayload["details"]>[number]["key"], string> = {
     status: t.detailStatus,
     network: t.detailNetwork,
@@ -723,6 +739,24 @@ export function DetailsCard({ x }: { x: TitleExtrasPayload | undefined }) {
             <Text size={13} weight="600" autoDir style={{ flex: 1, lineHeight: 19, textAlign: "left" }}>{r.value}</Text>
           </View>
         ))}
+        {elc.map((r, i) => (
+          <View key={r.key} style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 11, borderTopWidth: rows.length + i ? 1 : 0, borderTopColor: tokens.divider }}>
+            <Text size={13} muted style={{ width: 104 }}>{r.label}</Text>
+            <Text size={13} weight="600" autoDir style={{ flex: 1, lineHeight: 19, textAlign: "left" }}>{r.value}</Text>
+          </View>
+        ))}
+        {elc.length && elcUrl ? (
+          <Pressable
+            onPress={() => void Linking.openURL(elcUrl)}
+            accessibilityRole="link"
+            accessibilityLabel={`${t.detailElcinema}: ${t.elcinemaName}`}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, borderTopWidth: 1, borderTopColor: tokens.divider, opacity: pressed ? 0.7 : 1 })}
+          >
+            <Text size={13} muted style={{ width: 104 }}>{t.detailElcinema}</Text>
+            <Text size={13} weight="700" color={tokens.accent} style={{ flex: 1, textAlign: "left" }}>{t.elcinemaName}</Text>
+            <Icon name="link" size={14} color={tokens.accent} />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

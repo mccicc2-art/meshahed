@@ -3,9 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateProfile, syncThemeCookie } from "@/lib/actions";
-import { CUSTOM_BASES, THEMES, customThemeId, guardAccent, parseCustomTheme, themeById, themeName, type CustomBase } from "@/core/themes";
+import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, THEMES, customBg, customThemeId, guardAccent, hslOf, parseCustomTheme, themeById, themeName } from "@/core/themes";
 import { Button } from "../ui/Button";
-import { segmentedItem, segmentedTrackFull } from "../ui/controls";
 import { getDict, type Locale } from "@/core/i18n";
 import { tap } from "@/lib/haptics";
 import { toast } from "@/lib/toast";
@@ -104,14 +103,24 @@ export function ThemeSection({
   }
 
   const current = themeById(theme);
-  /* 🆕 T690 — «صمّم لونك» (أحمد «٢أ»): الأرضيّةُ ثلاثٌ محدودة واللونُ حرّ — بمنتقي المتصفّح نفسِه (`input type=color`) */
+  /* 🆕 T690 — «صمّم لونك» (أحمد «٢أ»): اللونُ حرٌّ بمنتقي المتصفّح نفسِه (`input type=color`).
+     🆕 T695 — **والخلفيّةُ شريطان بدل الأرضيّات الثلاث** (أحمد: «الفحمي و الأسود احذف هذي الألوان و خلها شريط» — «٢ ب»: لونُها ودرجتُها)،
+     والخطُّ يُختار من الخلفيّة تلقائيّاً (`themes.ts`) — كالتطبيق حرفاً */
   const custom = parseCustomTheme(theme) ? current : null;
   const was = parseCustomTheme(theme);
+  const startBg = was?.bg ?? current.vars.background;
   const [making, setMaking] = useState(false);
-  const [base, setBase] = useState<CustomBase>(was?.base ?? "loopz");
+  const [bgHue, setBgHue] = useState(() => hslOf(startBg)[0]);
+  const [bgLevel, setBgLevel] = useState(() => Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, hslOf(startBg)[2])));
+  const [bgSat, setBgSat] = useState(() => Math.min(BG_SAT_MAX, hslOf(startBg)[1]));
+  const [bgTouched, setBgTouched] = useState(false);
+  const bg = bgTouched ? customBg(bgHue, bgLevel, bgSat) : startBg;
   const [raw, setRaw] = useState(was?.accent ?? "#5cc8ff");
-  const guarded = guardAccent(raw, base);
-  const made = customThemeId(base, raw);
+  const guarded = guardAccent(raw, bg);
+  const made = customThemeId(bg, raw);
+  const spectrum = [0, 60, 120, 180, 240, 300, 360].map((h) => customBg(h, 0.45, Math.max(bgSat, 0.25))).join(",");
+  const strengths = [customBg(bgHue, bgLevel, 0), customBg(bgHue, bgLevel, BG_SAT_MAX)].join(",");
+  const shades = [0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN), bgSat)).join(",");
   const mv = themeById(made).vars;
   const SW = ["#FFD400", "#FF8A00", "#FF6FA3", "#F472B6", "#A78BFA", "#7C83FF", "#3B82F6", "#5CC8FF", "#2DD4BF", "#5EE0B5", "#C6F432", "#E5E7EB"];
 
@@ -162,19 +171,21 @@ export function ThemeSection({
         type="button"
         aria-pressed={making}
         onClick={() => setMaking((v) => !v)}
-        className={`rounded-lg overflow-hidden text-start transition active:scale-[0.98] ${custom ? "ring-1 ring-accent" : "bg-surface-2"}`}
+        /* 🆕 T695 — **بعرض الصفّ وأطول** (أحمد: «خلها اكبر عشان تكون واضحه انها مختلفه عن البقية») — بابُ صنعٍ لا ثيمٌ تاسع */
+        className={`col-span-full rounded-lg overflow-hidden text-start transition active:scale-[0.98] ${custom ? "ring-1 ring-accent" : "bg-surface-2 ring-1 ring-border"}`}
       >
         <span
-          className="block h-8 w-full"
+          className="block h-14 w-full"
           style={{
             background: custom
               ? `linear-gradient(120deg, ${custom.vars.accent} 0%, ${custom.vars.accent} 38%, ${custom.vars["accent-2"]} 38%, ${custom.vars["accent-2"]} 62%, ${custom.vars.surface} 62%, ${custom.vars.background} 100%)`
               : "linear-gradient(90deg, #FF6FA3, #FFD400, #5EE0B5, #5CC8FF, #A78BFA)",
           }}
         />
-        <span className="flex items-center gap-1.5 px-2.5 min-h-10 text-12 font-semibold">
+        <span className="flex items-center gap-2 px-3 min-h-12 text-[calc(14px*var(--fs))] font-bold">
+          <Icon name="palette" size={18} className="shrink-0 text-accent" />
           <span className="min-w-0 flex-1 truncate">{t.themeMakeTile}</span>
-          <Icon name={custom ? "check" : "palette"} size={14} className={`shrink-0 ${custom ? "text-accent" : "text-muted"}`} />
+          {custom ? <Icon name="check" size={16} className="shrink-0 text-accent" /> : null}
         </span>
       </button>
     </div>
@@ -182,15 +193,36 @@ export function ThemeSection({
 
   const maker = making ? (
     <div className="mt-3 rounded-xl border border-border bg-surface p-3.5 space-y-3">
-      <div>
-        <p className="text-[calc(13px*var(--fs))] font-bold mb-1.5">{t.themeMakeBase}</p>
-        <div role="radiogroup" className={segmentedTrackFull}>
-          {CUSTOM_BASES.map((b) => (
-            <button key={b} type="button" role="radio" aria-checked={base === b} onClick={() => setBase(b)} className={segmentedItem(base === b, "flex-1")}>
-              {b === "loopz" ? t.themeBaseBlack : b === "charcoal" ? t.themeBaseCharcoal : t.themeBaseDay}
-            </button>
-          ))}
-        </div>
+      <div className="space-y-2.5">
+        <p className="text-[calc(13px*var(--fs))] font-bold">{t.themeMakeBase}</p>
+        {/* الشريطُ يُقرأ من اليسار دائماً: الطيفُ والتدرّجُ صورةٌ لا جملة */}
+        <label className="block text-12 text-muted">
+          {t.themeMakeBgHue}
+          <input
+            type="range" min={0} max={359} step={1} dir="ltr" value={Math.round(bgHue)}
+            onChange={(e) => { setBgTouched(true); setBgHue(Number(e.target.value)); }}
+            className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
+            style={{ background: `linear-gradient(90deg, ${spectrum})` }}
+          />
+        </label>
+        <label className="block text-12 text-muted">
+          {t.themeMakeBgSat}
+          <input
+            type="range" min={0} max={100} step={1} dir="ltr" value={Math.round((bgSat / BG_SAT_MAX) * 100)}
+            onChange={(e) => { setBgTouched(true); setBgSat((Number(e.target.value) / 100) * BG_SAT_MAX); }}
+            className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
+            style={{ background: `linear-gradient(90deg, ${strengths})` }}
+          />
+        </label>
+        <label className="block text-12 text-muted">
+          {t.themeMakeBgLevel}
+          <input
+            type="range" min={0} max={100} step={1} dir="ltr" value={Math.round(((bgLevel - BG_LEVEL_MIN) / (BG_LEVEL_MAX - BG_LEVEL_MIN)) * 100)}
+            onChange={(e) => { setBgTouched(true); setBgLevel(BG_LEVEL_MIN + (Number(e.target.value) / 100) * (BG_LEVEL_MAX - BG_LEVEL_MIN)); }}
+            className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
+            style={{ background: `linear-gradient(90deg, ${shades})` }}
+          />
+        </label>
       </div>
       <div>
         <p className="text-[calc(13px*var(--fs))] font-bold mb-2">{t.themeMakeColor}</p>

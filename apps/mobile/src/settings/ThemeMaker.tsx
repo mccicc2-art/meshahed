@@ -7,13 +7,14 @@ import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
-import { Segmented } from "../library/ToolsSheet";
 import { SYSTEM_FONT_CAP } from "../fontScale";
-import { CUSTOM_BASES, customThemeId, guardAccent, hslHex, parseCustomTheme, themeById, type CustomBase } from "@/core/themes";
+import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, customBg, customThemeId, guardAccent, hslHex, hslOf, parseCustomTheme, themeById } from "@/core/themes";
 
 /**
  * 🆕 T690 — **«صمّم لونك»** (أحمد ٢ ديسمبر: «الشخص يصمم اللون الي يعجبه … بعض الخيارات محدوده و بعضها مسموح اي لون» — «٢أ»).
- * الأرضيّةُ ثلاثٌ محدودة (Segmented — عائلةُ التحكّم الأولى)، واللونُ حرٌّ: اثنا عشرَ لوناً جاهزاً، وشريطُ درجاتٍ يُسحب، ورمزُ
+ * 🆕 T695 — **والأرضُ حرّةٌ بشريطين** (أحمد: «الفحمي و الأسود احذف هذي الألوان و خلها شريط يختار لون الخلفية» — «٢ ب»: لونُها
+ * ودرجتُها من الداكن إلى الفاتح)، والخطُّ أبيضُ أو أسودُ تلقائيّاً بأيِّهما أقرأ (`themes.ts`). ولونُ التمييز حرٌّ: اثنا عشرَ لوناً
+ * جاهزاً، وشريطُ درجاتٍ يُسحب، ورمزُ
  * لونٍ لمن يعرف لونَه. المعاينةُ تُرسم بالثيم المصنوع نفسِه (`ThemeScope`) فما يُرى هو ما يُعتمد — والحارسُ (`guardAccent`)
  * يعدّل الدرجةَ حين لا تُقرأ ويقول ذلك سطراً، لا يرفض اللون.
  */
@@ -34,52 +35,76 @@ function hueOf(hex: string): number {
 export function ThemeMaker({ current, onClose, onSave, busy }: { current: string | null; onClose: () => void; onSave: (id: string) => void; busy: boolean }) {
   const { t, tokens } = useApp();
   const was = parseCustomTheme(current);
-  const [base, setBase] = useState<CustomBase>(was?.base ?? (current === "daylight" ? "daylight" : current === "charcoal" ? "charcoal" : "loopz"));
+  /* الأرضُ تبدأ من أرض الثيم الحاليّ (مصنوعاً كان أو ثابتاً) — من كان على «النهاري» يبدأ فاتحاً */
+  const startBg = was?.bg ?? themeById(current).vars.background;
+  const [bgHue, setBgHue] = useState(() => hslOf(startBg)[0]);
+  const [bgLevel, setBgLevel] = useState(() => Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, hslOf(startBg)[2])));
+  /* 🆕 القوّة (الشريطُ الثالث): من أرض صاحبها، وأسودُ «لوبز» رماديٌّ خالصٌ فتبدأ من صفر */
+  const [bgSat, setBgSat] = useState(() => Math.min(BG_SAT_MAX, hslOf(startBg)[1]));
+  /* أرضُ صاحبها تبقى حرفاً ما لم يلمس أشرطتَها — التقريبُ إلى hex ثمّ العودةُ منه قد يحرّكها درجة */
+  const [bgTouched, setBgTouched] = useState(false);
+  const bg = bgTouched ? customBg(bgHue, bgLevel, bgSat) : startBg;
   const [raw, setRaw] = useState<string>(was?.accent ?? "#5CC8FF");
   const [hexText, setHexText] = useState<string>((was?.accent ?? "#5CC8FF").slice(1).toUpperCase());
-  const id = customThemeId(base, raw);
-  const guarded = guardAccent(raw, base);
+  const id = customThemeId(bg, raw);
+  const guarded = guardAccent(raw, bg);
   const nudged = guarded.toLowerCase() !== raw.toLowerCase();
+  const [hue, setHue] = useState(() => hueOf(was?.accent ?? "#5CC8FF"));
 
   const pick = (hex: string) => {
     setRaw(hex);
     setHexText(hex.slice(1).toUpperCase());
     setHue(hueOf(hex));
   };
-
-  /* شريطُ الدرجات — يُسحب أفقيّاً بـ`Gesture.Pan` (عائلةُ سحب الورقة نفسِها): السحبُ الأفقيُّ له، والعموديُّ يبقى لتمرير الورقة
-     (مراجعتا آيفون وأندرويد: `PanResponder` كان يُنتزع منه داخل ورقةٍ تتمرّر). اليسارُ أحمرُ دائماً: الطيفُ صورةٌ لا جملة */
-  const [hueW, setHueW] = useState(1);
-  const [hue, setHue] = useState(() => hueOf(was?.accent ?? "#5CC8FF"));
-  const wRef = useRef(1);
-  wRef.current = hueW;
-  const fromX = useCallback((x: number) => {
-    const h = Math.min(359, Math.max(0, (x / wRef.current) * 360));
+  const onAccentHue = (f: number) => {
+    const h = Math.min(359, f * 360);
     setHue(h);
     const hex = hslHex(h, 0.85, 0.6);
     setRaw(hex);
     setHexText(hex.slice(1).toUpperCase());
-  }, []);
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .runOnJS(true)
-        .activeOffsetX([-6, 6])
-        .failOffsetY([-14, 14])
-        .onBegin((e) => fromX(e.x))
-        .onUpdate((e) => fromX(e.x)),
-    [fromX],
-  );
-  const tapHue = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((e) => fromX(e.x)), [fromX]);
-  const nudgeHue = (d: number) => fromX((((hue + d + 360) % 360) / 360) * wRef.current);
+  };
 
-  const bases: { id: CustomBase; label: string }[] = CUSTOM_BASES.map((b) => ({ id: b, label: b === "loopz" ? t.themeBaseBlack : b === "charcoal" ? t.themeBaseCharcoal : t.themeBaseDay }));
   const preview = themeById(id).vars;
+  const SPECTRUM = [0, 60, 120, 180, 240, 300, 360];
 
   return (
     <Sheet title={t.themeMakeTile} onClose={onClose} scroll>
       <Text size={13} weight="700" style={{ marginBottom: 6 }}>{t.themeMakeBase}</Text>
-      <Segmented items={bases} value={base} onChange={(v) => setBase(v as CustomBase)} />
+      <HueBar
+        label={t.themeMakeBgHue}
+        stops={SPECTRUM.map((h) => customBg(h, 0.45, Math.max(bgSat, 0.25)))}
+        value={bgHue / 360}
+        knob={customBg(bgHue, 0.45, Math.max(bgSat, 0.25))}
+        step={15 / 360}
+        onChange={(f) => {
+          setBgTouched(true);
+          setBgHue(Math.min(359, f * 360));
+        }}
+      />
+      <View style={{ height: 12 }} />
+      <HueBar
+        label={t.themeMakeBgSat}
+        stops={[customBg(bgHue, bgLevel, 0), customBg(bgHue, bgLevel, BG_SAT_MAX)]}
+        value={bgSat / BG_SAT_MAX}
+        knob={bg}
+        step={0.05}
+        onChange={(f) => {
+          setBgTouched(true);
+          setBgSat(f * BG_SAT_MAX);
+        }}
+      />
+      <View style={{ height: 12 }} />
+      <HueBar
+        label={t.themeMakeBgLevel}
+        stops={[0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN), bgSat))}
+        value={(bgLevel - BG_LEVEL_MIN) / (BG_LEVEL_MAX - BG_LEVEL_MIN)}
+        knob={bg}
+        step={0.05}
+        onChange={(f) => {
+          setBgTouched(true);
+          setBgLevel(BG_LEVEL_MIN + f * (BG_LEVEL_MAX - BG_LEVEL_MIN));
+        }}
+      />
 
       <Text size={13} weight="700" style={{ marginTop: 16, marginBottom: 8 }}>{t.themeMakeColor}</Text>
       <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
@@ -93,31 +118,8 @@ export function ThemeMaker({ current, onClose, onSave, busy }: { current: string
         })}
       </View>
 
-      <Text size={12} muted style={{ marginTop: 14, marginBottom: 6 }}>{t.themeMakeHue}</Text>
-      <GestureDetector gesture={Gesture.Exclusive(pan, tapHue)}>
-      <View
-        onLayout={(e) => setHueW(Math.max(1, e.nativeEvent.layout.width))}
-        accessibilityRole="adjustable"
-        accessibilityLabel={t.themeMakeHue}
-        accessibilityValue={{ min: 0, max: 360, now: Math.round(hue) }}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={(e) => nudgeHue(e.nativeEvent.actionName === "increment" ? 15 : -15)}
-        style={{ height: HUE_H, borderRadius: HUE_H / 2, direction: "ltr" }}
-      >
-        <Svg width="100%" height={HUE_H} pointerEvents="none">
-          <Defs>
-            <LinearGradient id="tm-hue" x1="0" y1="0" x2="1" y2="0">
-              {[0, 60, 120, 180, 240, 300, 360].map((h) => (
-                <Stop key={h} offset={String(h / 360)} stopColor={hslHex(h % 360, 0.85, 0.6)} />
-              ))}
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height={HUE_H} rx={HUE_H / 2} fill="url(#tm-hue)" />
-        </Svg>
-        {/* المقبض: موضعُ درجتك على الطيف */}
-        <View pointerEvents="none" style={{ position: "absolute", top: -3, left: Math.min(hueW - HUE_H - 6, Math.max(0, (hue / 360) * hueW - (HUE_H + 6) / 2)), width: HUE_H + 6, height: HUE_H + 6, borderRadius: (HUE_H + 6) / 2, borderWidth: 3, borderColor: "#fff", backgroundColor: hslHex(hue, 0.85, 0.6) }} />
-      </View>
-      </GestureDetector>
+      <View style={{ height: 14 }} />
+      <HueBar label={t.themeMakeHue} stops={SPECTRUM.map((h) => hslHex(h % 360, 0.85, 0.6))} value={hue / 360} knob={hslHex(hue, 0.85, 0.6)} step={15 / 360} onChange={onAccentHue} />
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14 }}>
         <Text size={12} muted>{t.themeMakeHex}</Text>
@@ -157,6 +159,61 @@ export function ThemeMaker({ current, onClose, onSave, busy }: { current: string
 
       <Button style={{ marginTop: 18 }} label={t.themeMakeSave} busy={busy} onPress={() => onSave(id)} />
     </Sheet>
+  );
+}
+
+/**
+ * شريطٌ يُسحب — للصبغة ولدرجة الأرض معاً (مكوّنٌ واحدٌ لثلاثة أشرطة، لا ثلاثُ نسخ). يُسحب أفقيّاً بـ`Gesture.Pan` (عائلةُ سحب
+ * الورقة نفسِها): السحبُ الأفقيُّ له، والعموديُّ يبقى لتمرير الورقة (مراجعتا آيفون وأندرويد: `PanResponder` كان يُنتزع منه داخل
+ * ورقةٍ تتمرّر). اليسارُ أوّلُه دائماً: الطيفُ والتدرّجُ صورةٌ لا جملة. اسمُه يُكتب فوقه، ومع قارئ الشاشة يُعدَّل بخطوة
+ */
+function HueBar({ label, stops, value, knob, step, onChange }: { label: string; stops: string[]; value: number; knob: string; step: number; onChange: (f: number) => void }) {
+  const [w, setW] = useState(1);
+  const wRef = useRef(1);
+  wRef.current = w;
+  const cb = useRef(onChange);
+  cb.current = onChange;
+  const fromX = useCallback((x: number) => cb.current(Math.min(1, Math.max(0, x / wRef.current))), []);
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-6, 6])
+        .failOffsetY([-14, 14])
+        .onBegin((e) => fromX(e.x))
+        .onUpdate((e) => fromX(e.x)),
+    [fromX],
+  );
+  const tap = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((e) => fromX(e.x)), [fromX]);
+  const gid = useMemo(() => `tm-${Math.random().toString(36).slice(2, 8)}`, []);
+  return (
+    <>
+      <Text size={12} muted style={{ marginBottom: 6 }}>{label}</Text>
+      <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
+        <View
+          onLayout={(e) => setW(Math.max(1, e.nativeEvent.layout.width))}
+          accessibilityRole="adjustable"
+          accessibilityLabel={label}
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={(e) => onChange(Math.min(1, Math.max(0, value + (e.nativeEvent.actionName === "increment" ? step : -step))))}
+          style={{ height: HUE_H, borderRadius: HUE_H / 2, direction: "ltr" }}
+        >
+          <Svg width="100%" height={HUE_H} pointerEvents="none">
+            <Defs>
+              <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="0">
+                {stops.map((c, i) => (
+                  <Stop key={i} offset={String(i / (stops.length - 1))} stopColor={c} />
+                ))}
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height={HUE_H} rx={HUE_H / 2} fill={`url(#${gid})`} />
+          </Svg>
+          {/* المقبض: موضعُك على الشريط بلونك */}
+          <View pointerEvents="none" style={{ position: "absolute", top: -3, left: Math.min(w - HUE_H - 6, Math.max(0, value * w - (HUE_H + 6) / 2)), width: HUE_H + 6, height: HUE_H + 6, borderRadius: (HUE_H + 6) / 2, borderWidth: 3, borderColor: "#fff", backgroundColor: knob, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 3 }} />
+        </View>
+      </GestureDetector>
+    </>
   );
 }
 

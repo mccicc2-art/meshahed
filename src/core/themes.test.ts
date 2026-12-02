@@ -1,20 +1,47 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contrastOf, customThemeId, guardAccent, isLightTheme, isThemeId, parseCustomTheme, themeById, themeScheme } from "./themes.ts";
+import { contrastOf, customBg, customThemeId, guardAccent, isLightTheme, isThemeId, normalizeThemeId, parseCustomTheme, themeById, themeScheme } from "./themes.ts";
 
 /* 🆕 T690 — «صمّم لونك»: المعرّفُ والحارسُ والأرض */
 
 test("custom theme id round-trips and is accepted", () => {
   const id = customThemeId("charcoal", "#5CC8FF");
-  assert.match(id, /^custom:charcoal:[0-9a-f]{6}$/);
+  assert.match(id, /^custom:[0-9a-f]{6}:[0-9a-f]{6}$/);
   assert.equal(isThemeId(id), true);
-  assert.deepEqual(parseCustomTheme(id)?.base, "charcoal");
+  assert.equal(parseCustomTheme(id)?.bg, themeById("charcoal").vars.background.toLowerCase());
   assert.equal(themeById(id).id, id);
-  assert.equal(themeById(id).vars.background, themeById("charcoal").vars.background);
+  /* أرضُ ثيمٍ ثابتٍ حرفاً تأخذ لوحتَه كما هي */
+  assert.equal(themeById(id).vars.surface, themeById("charcoal").vars.surface);
+});
+
+test("the first id form (named base) still reads, and normalizes to the new form", () => {
+  const old = "custom:daylight:0066ff";
+  assert.equal(isThemeId(old), true);
+  assert.equal(isLightTheme(old), true);
+  assert.match(normalizeThemeId(old), /^custom:[0-9a-f]{6}:[0-9a-f]{6}$/);
+  assert.equal(themeById(old).vars.background, themeById("daylight").vars.background);
+});
+
+test("T695 — any background: ink, muted and accent all read on it", () => {
+  for (let hue = 0; hue < 360; hue += 30) {
+    for (const level of [0.03, 0.2, 0.35, 0.5, 0.65, 0.8, 0.97]) {
+     for (const sat of [0, 0.42, 0.6]) {
+      const bg = customBg(hue, level, sat);
+      const t = themeById(customThemeId(bg, "#5cc8ff"));
+      const v = t.vars;
+      assert.equal(v.background, bg);
+      assert.ok(contrastOf(v.foreground, bg) >= 4.5, `fg on ${bg}`);
+      assert.ok(contrastOf(v.muted, bg) >= 4.5, `muted on ${bg}`);
+      assert.ok(contrastOf(v.accent, bg) >= 4.5, `accent on ${bg}`);
+      assert.ok(contrastOf(v["on-accent"], v.accent) >= 4.5, `on-accent on ${v.accent}`);
+      assert.equal(themeScheme(t), contrastOf(bg, "#ffffff") >= contrastOf(bg, "#000000") ? "dark" : "light");
+     }
+    }
+  }
 });
 
 test("unknown or malformed ids fall back to the default", () => {
-  for (const bad of ["custom:ocean:5cc8ff", "custom:loopz:xyz", "custom:loopz:5cc8ff;x", "", null, "nope"]) {
+  for (const bad of ["custom:ocean:5cc8ff", "custom:loopz:xyz", "custom:loopz:5cc8ff;x", "custom:12345:5cc8ff", "custom:#050505:5cc8ff", "", null, "nope"]) {
     assert.equal(isThemeId(bad), false);
     assert.equal(themeById(bad as string).id, "loopz");
   }
@@ -59,8 +86,8 @@ test("text on the accent picks the readable ink", () => {
 });
 
 test("the guard is idempotent (app, server and device may each run it)", () => {
-  for (const base of ["loopz", "charcoal", "daylight"] as const) {
-    for (let i = 0; i < 4000; i++) {
+  for (const base of ["loopz", "charcoal", "daylight", customBg(210, 0.18), customBg(40, 0.55), customBg(300, 0.9)]) {
+    for (let i = 0; i < 2000; i++) {
       const hex = "#" + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0");
       const once = guardAccent(hex, base);
       assert.equal(guardAccent(once, base), once, `${hex} on ${base}`);
