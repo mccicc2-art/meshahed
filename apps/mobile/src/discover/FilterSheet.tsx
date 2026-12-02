@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
+import React, { useMemo, useState } from "react";
+import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import {
   BROWSE_COUNTRIES,
@@ -30,7 +30,9 @@ import { MY_ROWS_MAX, type MyRow } from "@/core/myRows";
 import { guardLastVisible, moveTab, toggleTab, type TabPref } from "@/core/tabPrefs";
 import { railsOf, railToken, railsHiddenFor, type RailTab } from "@/core/railPrefs";
 import { num } from "@/core/i18n";
-import { Arrow } from "../library/ToolsSheet";
+import { Arrow, Segmented } from "../library/ToolsSheet";
+import { Bubble, BubbleRow, BUBBLE, LANG_GLYPH, STATUS_ICON, initials } from "./FilterBubbles";
+import { posterFor } from "../poster";
 import { SwitchPill } from "../settings/ui";
 import { api } from "../api";
 import { useApp } from "../state";
@@ -39,9 +41,8 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
 import { OneTimeHint } from "../library/OneTimeHint";
-import { Chip } from "../library/Chip";
 import { axesForTab, axisValueLabel, browseActive, EMPTY_BROWSE, type AxisKey, type BrowseState } from "./browseState";
-import type { CuratedTab, ProvidersPayload, DiscoverViewPayload } from "../contracts";
+import type { CuratedTab, ProvidersPayload, DiscoverViewPayload, FilterArtPayload } from "../contracts";
 
 /**
  * ====== ورقةُ الفلاتر الأصليّة — Phase 11-C4 (D-992، ١٦ سبتمبر ٢٠٢٦) ======
@@ -99,10 +100,10 @@ export function FilterSheet({
   const { t, tokens, locale } = useApp();
   const lang = locale === "en" ? "en" : "ar";
   const [draft, setDraft] = useState<BrowseState>(value);
-  /* 🆕 D-1550 — المحورُ المفتوحةُ لوحتُه تحت صفّه (كان: قائمةً تحلّ محلَّ الورقة) */
-  const [open, setOpen] = useState<AxisKey | null>(null);
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const rowY = useRef<Record<number, number>>({});
+  /* 🆕 T722 — قامةُ الدوائر من الشاشة: الورقةُ لا تتجاوز ٨٨٪ منها، ورأسُها وتبويباها وزرّاها نحو ٢٦٠ — فما بقي للتمرير
+     وحدَه، فلا يُدفع «عرض النتائج» تحت الحافّة على الآيفون الصغير (مراجعةُ الوكيل) */
+  const winH = useWindowDimensions().height;
+  const listMax = Math.max(240, Math.min(560, Math.round(winH * 0.88 - 260)));
   /* D-997 — منتقي صفوفك: `{i, field}` — القائمةُ نفسُها (Radio) بخيارات النوع أو الموضوع */
   const [rowPick, setRowPick] = useState<{ i: number; field: "genre" | "tag" } | null>(null);
   const providers = useQuery({
@@ -113,6 +114,13 @@ export function FilterSheet({
   /* D-1049 — `?? []` كان يصنع مصفوفةً جديدةً كلَّ رسمة فيُعاد حسابُ ما يعتمد عليها بلا سبب (أوّلُ ما كشفه الفحص) */
   const provs = useMemo(() => providers.data?.providers ?? [], [providers.data]);
   const region = providers.data?.region ?? "SA";
+  /* 🆕 T722 — صورُ الدوائر: ملصقٌ لكلِّ تصنيفٍ (من مكتبتك أوّلاً) وموضوعٍ وبلدٍ وحقبة — تُطلب حين تُفتح الورقة على «التصفية» */
+  const art = useQuery({
+    queryKey: ["discover:filter-art", tab] as const,
+    queryFn: async () => (await api<FilterArtPayload>(`/api/v1/discover/filter-art?tab=${tab}`)).data,
+    staleTime: 60 * 60_000,
+    enabled: !viewOnly,
+  });
   const type = tab === "shows" ? "tv" : tab === "anime" ? "all" : "movie";
   const axes = axesForTab(tab);
 
@@ -214,7 +222,7 @@ export function FilterSheet({
         const on = pane === k;
         return (
           <Pressable key={k} onPress={() => setPane(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: "center", paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}>
-            <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{k === "tools" ? (lang === "ar" ? "الأدوات" : "Tools") : lang === "ar" ? "عرض" : "View"}</Text>
+            <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{k === "tools" ? t.filtersTab : lang === "ar" ? "عرض" : "View"}</Text>
           </Pressable>
         );
       })}
@@ -321,115 +329,79 @@ export function FilterSheet({
     );
   }
 
+  /* 🆕 T722 — **ترتيبُ أحمد** (٢ ديسمبر، بعد ثلاث مراجعات: «البلد أهمّ من التقييم وسنة الإصدار»، «الحالة قبل الأخير، والتقييم قبل عدد
+     المواسم»): ما يسأل عنه الباحثُ أوّلاً — أين أشاهد، ثمّ ماذا، ثمّ من أين — والأقلُّ استعمالاً آخراً. محاورُ التبويب وحدَها تُرسم
+     (الحالةُ والطولُ للمسلسلات، والجائزةُ لغير الأنمي، وموسمُ الأنمي واستوديوهه له) */
+  const ORDER: AxisKey[] = ["p", "g", "co", "tag", "era", "lang", "rate", "len", "se", "st", "award", "std"];
+  const rows = ORDER.filter((k) => axes.includes(k));
+  const img = (path: string | undefined | null) => (path ? posterFor(path, BUBBLE) : null);
+  const pick = (key: AxisKey, v: string | number) => set(key, String(valueOf(key)) === String(v) ? null : v);
+  const shown = (key: AxisKey) => {
+    const v = valueOf(key);
+    return v === null ? null : axisValueLabel(key, v as string | number, lang, provs, t);
+  };
+  const countries = (() => {
+    const { top, rest } = splitCountries();
+    return [...top, ...rest];
+  })();
+
+  const row = (key: AxisKey) => {
+    const cur = valueOf(key);
+    const isOn = (v: string | number) => cur !== null && String(cur) === String(v);
+    /* النصّيّةُ القصيرة: العائلةُ المقسّمة لا الدوائر */
+    if (key === "rate" || key === "len" || key === "se") {
+      return (
+        <View key={key} style={{ gap: 8 }}>
+          <Text size={15} weight="800">{groupLabel[key]}</Text>
+          <Segmented
+            scroll={key === "len"}
+            items={[{ id: "", label: anyLabel[key] }, ...options[key].map((o) => ({ id: String(o.value), label: o.label }))]}
+            value={cur === null ? "" : String(cur)}
+            onChange={(id) => {
+              const o = options[key].find((x) => String(x.value) === id);
+              set(key, o ? o.value : null);
+            }}
+          />
+        </View>
+      );
+    }
+    let bubbles: React.ReactNode[] = [];
+    if (key === "p") {
+      bubbles = provs.map((x) => (
+        <Bubble key={x.id} on={isOn(x.id)} label={x.name} image={x.logo_path ? `https://image.tmdb.org/t/p/w92${x.logo_path}` : null} glyph={x.logo_path ? undefined : initials(x.name)} onPress={() => pick("p", x.id)} />
+      ));
+    } else if (key === "co") {
+      bubbles = countries.map((c) => (
+        <Bubble key={c.code} on={isOn(c.code)} label={browseCountryName(c, lang)} image={img(art.data?.co[c.code])} onPress={() => pick("co", c.code)} />
+      ));
+    } else if (key === "lang") {
+      bubbles = options.lang.map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} glyph={LANG_GLYPH[String(o.value)] ?? String(o.value).toUpperCase()} onPress={() => pick("lang", o.value)} />);
+    } else if (key === "st") {
+      bubbles = options.st.map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} icon={STATUS_ICON[String(o.value)] ?? "clock"} onPress={() => pick("st", o.value)} />);
+    } else if (key === "award") {
+      bubbles = options.award.map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} icon="trophy" onPress={() => pick("award", o.value)} />);
+    } else if (key === "std") {
+      bubbles = BROWSE_STUDIOS.map((x) => <Bubble key={x.slug} on={isOn(x.slug)} label={browseStudioName(x, lang)} glyph={initials(x.name)} onPress={() => pick("std", x.slug)} />);
+    } else {
+      /* التصنيفُ والموضوعُ والحقبة: ملصقُ عملٍ منها */
+      const src = key === "g" ? art.data?.g : key === "tag" ? art.data?.tag : art.data?.era;
+      bubbles = options[key].map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} image={img(src?.[String(o.value)])} onPress={() => pick(key, o.value)} />);
+    }
+    return (
+      <BubbleRow key={key} title={groupLabel[key]} value={shown(key)} count={bubbles.length}>
+        {bubbles}
+      </BubbleRow>
+    );
+  };
+
   return (
     <Sheet title={t.discoverToolsTitle} onClose={onClose}>
       {seg}
       {rowsHint && !viewOnly ? <OneTimeHint id="discover-rows" text={t.hintMyRows} style={{ marginBottom: 12 }} /> : null}
-      {/* 🆕 D-1550 — **بطاقتان في الصفّ، والخياراتُ تنفتح تحت صفّها** (أحمد ٢٦ أكتوبر على لقطته: «مهي سهلة للمستخدم
-          الجديد وسريعة للوصول للي يبيه» — ثمّ «بطاقتين في الصف .. i1»). كانت المحاورُ صفوفاً بعرض الورقة، وكلُّ ضغطةٍ تُبدل
-          الورقةَ بقائمةٍ ثمّ تعود: **لا يرى القارئُ الخياراتِ قبل أن يفتح، ولا الفلاترَ الأخرى وهو يختار.** الآن الشبكةُ كلُّها
-          في شاشةٍ واحدة، واللوحةُ رقائقُ العائلة نفسِها (`Chip`) في الورقة نفسِها — ضغطةٌ تختار وتطوي. لوحةٌ واحدةٌ مفتوحةٌ في
-          كلِّ وقت، وفتحُ أخرى يطوي الأولى. **والحرّيّةُ كما هي**: المحاورُ والقيمُ والمسودّةُ و«عرض النتائج» لم تتغيّر. */}
-      <ScrollView ref={scrollRef} style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
-        <Text size={12} muted style={{ marginBottom: 4 }}>{t.browseFilters}</Text>
-        {pairs(axes).map((row, ri) => {
-          const col = open ? row.indexOf(open) : -1;
-          return (
-            <View key={row.join("-")} style={{ gap: 8 }} onLayout={(e) => (rowY.current[ri] = e.nativeEvent.layout.y)}>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {row.map((key) => {
-                  const v = valueOf(key);
-                  const on = v !== null;
-                  const isOpen = open === key;
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => {
-                        setOpen(isOpen ? null : key);
-                        /* اللوحةُ تحت صفٍّ أسفلَ الورقة قد تقع خارج النظر — يُمرَّر إلى صفّها */
-                        if (!isOpen) requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: Math.max(0, (rowY.current[ri] ?? 0) - 8), animated: true }));
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: isOpen }}
-                      style={({ pressed }) => ({
-                        /* 🔴 D-1551 — `flexBasis: 0` صريحاً: «الحالة» الوحيدةُ في صفّها كانت أعرضَ من أخواتها (لقطةُ أحمد) —
-                           الخانةُ الفارغةُ بجانبها تنكمش إلى محتواها الصفريّ فتتمدّد البطاقةُ في مكانها. القاعدةُ صفرٌ للاثنين */
-                        flexGrow: 1,
-                        flexShrink: 1,
-                        flexBasis: 0,
-                        minWidth: 0,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 6,
-                        borderWidth: 1,
-                        borderColor: on || isOpen ? tokens.accent : tokens.border,
-                        borderRadius: radius.control,
-                        backgroundColor: tokens.surface,
-                        paddingHorizontal: 12,
-                        paddingVertical: 10,
-                        opacity: pressed ? 0.75 : 1,
-                      })}
-                    >
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text size={11} muted numberOfLines={1}>{groupLabel[key]}</Text>
-                        <Text size={14} weight="600" numberOfLines={1} color={on ? tokens.accent : tokens.fg}>
-                          {on ? axisValueLabel(key, v as string | number, lang, provs, t) : anyLabel[key]}
-                        </Text>
-                      </View>
-                      <View style={isOpen ? { transform: [{ rotate: "180deg" }] } : undefined}>
-                        <Icon name="chevron-down" size={14} color={isOpen ? tokens.accent : tokens.muted} />
-                      </View>
-                    </Pressable>
-                  );
-                })}
-                {row.length === 1 ? <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 }} /> : null}
-              </View>
-              {open && col >= 0 ? (
-                <View style={{ borderWidth: 1, borderColor: tokens.border, borderRadius: radius.control, backgroundColor: tokens.surface, padding: 12, gap: 10, marginTop: 4 }}>
-                  {/* السهمُ الصغير يشير إلى بطاقته — مربّعٌ مُدار بحدّين فيُقرأ ذروةً متّصلةً بحدّ اللوحة */}
-                  <View
-                    pointerEvents="none"
-                    style={{ position: "absolute", top: -6, start: col === 0 ? "25%" : "75%", marginStart: -6, width: 12, height: 12, backgroundColor: tokens.surface, borderTopWidth: 1, borderLeftWidth: 1, borderColor: tokens.border, transform: [{ rotate: "45deg" }] }}
-                  />
-                  {open === "co" ? (
-                    <CountryPanel
-                      current={(valueOf("co") as string | null) ?? null}
-                      anyLabel={anyLabel.co}
-                      lang={lang}
-                      onPick={(v) => {
-                        set("co", v);
-                        setOpen(null);
-                      }}
-                    />
-                  ) : (
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                      {[{ value: "" as string | number, label: anyLabel[open] }, ...options[open]].map((o) => {
-                        const cur = valueOf(open);
-                        const sel = o.value === "" ? cur === null : String(cur) === String(o.value);
-                        return (
-                          <Chip
-                            key={String(o.value)}
-                            /* D-1551 — رقائقُ اللوحة أصغر (١٢ لا ١٤، أحمد: «النتائج صغر خطها»)، ولمسُها أوسعُ من شكلها */
-                            size="sm"
-                            hitSlop={6}
-                            active={sel}
-                            label={o.label}
-                            onPress={() => {
-                              set(open, o.value === "" ? null : o.value);
-                              setOpen(null);
-                            }}
-                          />
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
+      <ScrollView style={{ maxHeight: listMax }} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 22, paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+        {rows.map(row)}
       </ScrollView>
-      <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+      <View style={{ flexDirection: "row", gap: 10, alignItems: "center", marginTop: 8 }}>
         <Button label={t.browseClearAll} variant="ghost" style={{ flex: 1 }} onPress={() => setDraft(EMPTY_BROWSE)} disabled={!browseActive(draft)} />
         <Button label={t.browseApply} variant="primary" style={{ flex: 1.4 }} onPress={() => onApply(draft)} />
       </View>
@@ -437,50 +409,3 @@ export function FilterSheet({
   );
 }
 
-/** الشبكةُ صفوفٌ من اثنين — والأخيرُ قد يبقى وحيداً */
-function pairs<T>(xs: readonly T[]): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
-  return out;
-}
-
-/**
- * 🆕 D-1551 — **لوحةُ البلد: الأشهرُ ثمّ «+ المزيد»** (أحمد: «حط الاشهر اولا بعدين مور وتظهر الباقية») — ينقض بحثَ
- * D-1550: إحدى وثلاثون دولةً لا تحتاج حقلاً يُكتب فيه. **والمختارُ من الباقية يفتح اللوحةَ كاملةً** فلا يختفي اختيارُه.
- */
-function CountryPanel({
-  current,
-  anyLabel,
-  lang,
-  onPick,
-}: {
-  current: string | null;
-  anyLabel: string;
-  lang: "ar" | "en";
-  onPick: (code: string | null) => void;
-}) {
-  const { t, locale } = useApp();
-  const { top, rest } = useMemo(() => splitCountries(), []);
-  const [more, setMore] = useState(() => !!current && rest.some((c) => c.code === current));
-  return (
-    <>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Chip size="sm" hitSlop={6} active={current === null} label={anyLabel} onPress={() => onPick(null)} />
-        {top.map((c) => (
-          <Chip key={c.code} size="sm" hitSlop={6} active={current === c.code} label={browseCountryName(c, lang)} onPress={() => onPick(c.code)} />
-        ))}
-        {more ? null : <Chip size="sm" hitSlop={6} active={false} label={t.browseMoreCount(num(rest.length, locale))} onPress={() => setMore(true)} />}
-      </View>
-      {more ? (
-        <>
-          <Text size={11} muted>{t.browseAllCountries}</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {rest.map((c) => (
-              <Chip key={c.code} size="sm" hitSlop={6} active={current === c.code} label={browseCountryName(c, lang)} onPress={() => onPick(c.code)} />
-            ))}
-          </View>
-        </>
-      ) : null}
-    </>
-  );
-}

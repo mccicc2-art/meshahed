@@ -722,6 +722,22 @@ export async function airingTv(): Promise<SearchResult[]> {
   );
 }
 
+/**
+ * 🆕 T722 — **ملصقاتُ «الأشهر» لشرطٍ واحد**: صورُ دوائر ورقة «التصفية» في «اكتشف» (الموضوعُ والبلدُ والحقبة، والتصنيفُ لمن
+ * لم يشاهد منه شيئاً). نداءُ صفٍّ (`railTmdb`) فيُخبَّأ كأخواته، وبلغةٍ ثابتة (`en-US`) كي لا يمرّ بخرائط الأسماء — الحاجةُ
+ * صورةٌ لا اسم. حاجزُ أصواتٍ صغيرٌ يُسقط المجهولَ فتكون الصورةُ عملاً يعرفه الناس.
+ */
+export async function topPostersFor(kind: "tv" | "movie", params: Record<string, string>, n = 6): Promise<string[]> {
+  const data = await railTmdb<{ results?: SearchResult[] }>(`/discover/${kind}`, {
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    "vote_count.gte": "150",
+    language: "en-US",
+    ...params,
+  }).catch(() => ({ results: [] as SearchResult[] }));
+  return (data.results ?? []).map((r) => r.poster_path).filter((p): p is string => !!p).slice(0, n);
+}
+
 // اقتراحات حسب الأنواع المفضّلة في البروفايل
 export async function discoverByGenres(
   genreIds: number[],

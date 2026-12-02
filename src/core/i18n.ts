@@ -1017,6 +1017,10 @@ const ar = {
   browseAnyCountry: "كل البلدان",
   /* 🆕 D-1551 — لوحةُ البلد: الأشهرُ ثمّ «المزيد» (نقضَ بحثَ D-1550) */
   browseMoreCount: (n: string) => `+ المزيد (${n})`,
+  /* 🆕 T722 — ورقةُ «اكتشف»: لوحُ الفلاتر اسمُه «التصفية» (أحمد ٢ ديسمبر: «غيّر اسم الأدوات إلى تصفية»)، وصفُّ الدوائر يُفرد كلَّه بـ«الكل» */
+  filtersTab: "التصفية",
+  filterAll: "الكل",
+  filterLess: "أقل",
   browseAllCountries: "بقية البلدان",
   /* 🆕 D-1551 — طولُ العمل: مواسمُ المسلسلات، حلقاتُ الأنمي */
   browseSeasonsGroup: "عدد المواسم",
@@ -5088,6 +5092,9 @@ const en: Dict = {
   browseCountryGroup: "Country of origin",
   browseAnyCountry: "Any country",
   browseMoreCount: (n: string) => `+ More (${n})`,
+  filtersTab: "Filters",
+  filterAll: "All",
+  filterLess: "Less",
   browseAllCountries: "Other countries",
   browseSeasonsGroup: "Seasons",
   browseAnySeasons: "Any seasons",

@@ -122,6 +122,17 @@ export type TrailersRailPayload = {
 /** `GET /api/v1/discover/providers?tab=` — منصّاتُ الاشتراك لورقة الفلاتر الأصليّة (D-992) */
 export type ProvidersPayload = { region: string; providers: { id: number; name: string; logo_path: string | null }[] };
 
+/**
+ * 🆕 T722 — `GET /api/v1/discover/filter-art?tab=` — صورُ دوائر ورقة «التصفية»: مسارُ ملصقٍ لكلِّ خيار (المفتاحُ قيمةُ الخيار
+ * نفسُها في الرابط). التصنيفُ من أعمالك أوّلاً ثمّ الأشهر؛ والموضوعُ والبلدُ والحقبةُ من الأشهر. خيارٌ بلا صورةٍ غائبٌ من الخريطة.
+ */
+export type FilterArtPayload = {
+  g: Record<string, string>;
+  tag: Record<string, string>;
+  co: Record<string, string>;
+  era: Record<string, string>;
+};
+
 /** `POST /api/v1/me/prefs/saved-filters` — حفظُ فلترٍ أو حذفُه (D-993) */
 export type SavedFilterBody = { name?: string; section?: string; q?: string; remove?: string };
 export type SavedFilterResult = { ok: boolean; needsPlus?: true; filters: { id: string; name: string; section: string; q: string }[] };
