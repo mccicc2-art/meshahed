@@ -127,6 +127,8 @@ export type MyInvite = {
   person: { nickname: string | null; username: string | null; avatar_url: string | null; verified: boolean } | null;
   joined_at: string;
   status: "joined" | "in_progress" | "qualified" | "subscribed" | "rejected";
+  /** 🆕 T715 — لمن لم يُحتسب: أعمالُه حتى ٥ وأيّامُه النشطة حتى ٣ (شرطا الاحتساب). اختياريٌّ لخادمٍ أقدم */
+  progress?: { works: number; days: number } | null;
 };
 export type MyInvitesPayload = {
   /** رابطُ الدعوة كاملاً (`siteUrl`) — أو `null` إن تعذّر توليدُ الكود (الزيارةُ التاليةُ تولّده) */
@@ -137,7 +139,7 @@ export type MyInvitesPayload = {
   /**
    * 🆕 T715 — صفحةُ «المكافآت» تجمع طرقَ الكسب (أحمد ٢ ديسمبر «١أ ٢أ ٣أ»). اختياريّةٌ لخادمٍ أقدم:
    * - `earned_days`: مجموعُ ما كسبه من Plus بالدعوات وبجوائز أوائل الأسبوع معاً
-   * - `week_rank`: ترتيبُه في «الأكثر مشاركةً هذا الأسبوع» (أوّلُ عشرين)، أو `null` إن لم يدخله
+   * - `week_rank`: ترتيبُه بعدِّ جائزة أوائل الأسبوع للأسبوع الجاري (الهجرة ٢٩٥)، أو `null` إن لم يدخله
    * - `plus_until`: نهايةُ Plus حين يكون فعّالاً بتاريخ، وإلّا `null`
    */
   earned_days?: number;

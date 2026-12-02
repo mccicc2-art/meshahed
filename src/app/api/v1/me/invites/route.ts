@@ -1,6 +1,6 @@
 import { handle, limited, requireUser } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
-import { getMyReferralCode, getMyInviteStats, getMyInviteList, getPeopleLeaderboard, getProfile, getWeeklyRanks } from "@/lib/data";
+import { getMyReferralCode, getMyInviteStats, getMyInviteList, getMyInviteProgress, getMyWeekStanding, getProfile, getWeeklyRanks } from "@/lib/data";
 import { siteUrl } from "@/lib/site";
 import { isPlus, isVerified } from "@/core/plan";
 import type { MyInvitesPayload } from "@/core/contracts/profile";
@@ -20,23 +20,25 @@ export async function GET() {
     const lim = limited(`v1:invites:${auth.user.id}`, 30, 60_000);
     if (lim) return lim;
     const uid = auth.user.id;
-    const [code, stats, invites, board, ranks, me] = await Promise.all([
+    const [code, stats, invites, standing, progress, me] = await Promise.all([
       getMyReferralCode(),
       getMyInviteStats(),
       getMyInviteList(),
-      getPeopleLeaderboard(20),
-      getWeeklyRanks(uid),
+      getMyWeekStanding(),
+      getMyInviteProgress(),
       getProfile(),
     ]);
-    /* 🆕 T715 — **جوائزُ أوائل الأسبوع تُحسب هنا لا في الجهاز**: الأيّامُ بمرتبتها كما تمنحها `award_weekly_top` (الهجرة ١٦٦:
-       ٣٠ · ١٤ · ٧)، وتُجمع إلى أيّام الدعوات فيرى العضوُ ما كسبه كلَّه في رقمٍ واحد. والترتيبُ ترتيبُ لوحة «الأكثر مشاركةً
-       هذا الأسبوع» نفسِها — مقياسُ الجائزة (الهجرة ١٦٦: «لا مقياسَ ثانٍ للنشاط») */
-    const weeklyDays = ranks.reduce((sum, r) => sum + (r.rank === 1 ? 30 : r.rank === 2 ? 14 : r.rank === 3 ? 7 : 0), 0);
-    const at = board.findIndex((r) => r.id === uid);
+    /* 🆕 T715 — **ما كسبه كلُّه في رقمٍ واحد**: أيّامُ الدعوات + أيّامُ جوائز أوائل الأسبوع (`weekly_top.days` نفسُها). والترتيبُ
+       ترتيبُ الجائزة لا لوحةُ المجتمع (الهجرة ٢٩٥ — المراجعة). قبل تشغيل الهجرة: الأيّامُ بمرتبتها (٣٠ · ١٤ · ٧ كما تمنحها
+       `award_weekly_top`) **ولا ترتيبَ يُعرض** — رقمٌ قد يَعِد بجائزةٍ لا تأتي أسوأُ من غيابه */
+    const awardDays =
+      standing?.awardDays ??
+      (await getWeeklyRanks(uid)).reduce((sum, r) => sum + (r.rank === 1 ? 30 : r.rank === 2 ? 14 : r.rank === 3 ? 7 : 0), 0);
     const plusUntil = me && isPlus(me) && me.plus_until && Date.parse(me.plus_until) > Date.now() ? me.plus_until : null;
     return ok({
-      earned_days: stats.rewardDays + weeklyDays,
-      week_rank: at >= 0 && board[at].total > 0 ? at + 1 : null,
+      earned_days: stats.rewardDays + awardDays,
+      /* العشرةُ الأوائل وحدَهم: ترتيبٌ مؤقّتٌ يتبدّل حتى الجمعة، و«الثلاثمئة» لا يخبر بشيء (المراجعة) */
+      week_rank: standing?.rank != null && standing.rank <= 10 ? standing.rank : null,
       plus_until: plusUntil,
       url: code ? siteUrl(`/join/${code}`) : null,
       stats: { joined: stats.joined, qualified: stats.qualified, subscribed: stats.subscribed, reward_days: stats.rewardDays },
@@ -48,6 +50,12 @@ export async function GET() {
             : null,
         joined_at: r.joinedAt,
         status: r.status,
+        /* 🆕 T715 — كم بقي للصديق ليُحتسب: شرطا `qualify_referral` مسقوفَين (٥ أعمال · ٣ أيّام) — لا حجمُ مكتبته */
+        /* ومن فاتته مهلةُ الأيّام الثلاثة (أوّلُ ١٤ يوماً) لا يُعرض له تقدّمٌ لا يكتمل (المراجعة) */
+        progress: (() => {
+          const g = progress.get(r.id);
+          return g && (g.open || g.days >= 3) ? { works: g.works, days: g.days } : null;
+        })(),
       })),
     });
   });

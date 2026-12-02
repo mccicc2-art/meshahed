@@ -2255,6 +2255,7 @@ const ar = {
   rwStQualified: "احتُسبت",
   rwStSubscribed: "اشترك",
   rwStRejected: "لم تُحتسب",
+  rwProgress: (works: number, days: number) => `${works} من 5 أعمال · ${days} من 3 أيام`,
   rwFine:
     "يحصل صديقك على أسبوعين من Loopz Plus حين يصبح نشطاً، أي حين يتابع 5 أعمال ويستخدم التطبيق في 3 أيام مختلفة خلال أسبوعيه الأولين. وتكسب أسبوعين إضافيين إذا اشترك. ولا تتجاوز مكافآتك في العام الواحد مدة سنة.",
   /* 🆕 T715 (٣أ) — سطرُ الجائزة تحت «الأكثر مشاركةً هذا الأسبوع» في المجتمع: هو المقياسُ الذي تُمنح به (الهجرة ١٦٦) */
@@ -5896,6 +5897,7 @@ const en: Dict = {
   rwStQualified: "Counted",
   rwStSubscribed: "Subscribed",
   rwStRejected: "Not counted",
+  rwProgress: (works: number, days: number) => `${works} of 5 titles · ${days} of 3 days`,
   rwFine:
     "Your friend gets two weeks of Loopz Plus once active, that is after tracking 5 titles and using the app on 3 different days within their first two weeks. You earn two more weeks if they subscribe. Your rewards never exceed one year in a single year.",
   rwCommunityLine: "The top three earn Loopz Plus every week",

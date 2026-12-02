@@ -243,7 +243,8 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
                       {/* D-1142 — للآخرين التوثيقُ وحدَه في صفوف الناس (عُرفُ `PersonRow` في الخصوصيّة) */}
                       {r.person?.verified ? <IdentityBadges flags={{ partner: false, plus: false, founder: false, verified: true }} nameSize={14} /> : null}
                     </View>
-                    <Text size={12} muted numberOfLines={1}>{timeAgo(r.joined_at, t)}</Text>
+                    {/* 🆕 T715 — لمن لم يُحتسب: كم بقي له (شرطا الاحتساب) بدل متى انضمّ — هذا ما يحرّك الداعي */}
+                    <Text size={12} muted numberOfLines={1}>{r.progress && (r.status === "joined" || r.status === "in_progress") ? t.rwProgress(r.progress.works, r.progress.days) : timeAgo(r.joined_at, t)}</Text>
                   </View>
                   <Text size={13} weight="700" color={st.fg} numberOfLines={1}>{st.label}</Text>
                 </Pressable>

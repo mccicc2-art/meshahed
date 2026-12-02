@@ -2768,6 +2768,40 @@ export async function getMyInviteStats(): Promise<InviteStats> {
  *  `public_profiles` دفعةً واحدةً كنمط المحادثات */
 export type InviteStatus =
   "joined" | "in_progress" | "qualified" | "subscribed" | "rejected";
+/**
+ * 🆕 T715 — **ترتيبُ الجائزة وأيّامُها** (`my_week_standing`، الهجرة ٢٩٥): عدُّ `award_weekly_top` نفسُه للأسبوع الجاري، لا
+ * لوحةُ المجتمع (تلك تُسقط الموقوفين ومن حظرهم القارئ، والجائزةُ لا تُسقطهم — فكانت «الثالث» تُرى وجائزتُها صفر).
+ * `null` إن لم تُشغَّل الهجرةُ بعد أو فشلت القراءة: المسارُ يرجع حينها إلى ما كان.
+ */
+export async function getMyWeekStanding(): Promise<{ rank: number | null; awardDays: number } | null> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("my_week_standing");
+    if (error || !data?.length) return null;
+    const r = (data as { week_rank: number | null; award_days: number | null }[])[0];
+    return { rank: r.week_rank == null ? null : Number(r.week_rank), awardDays: Number(r.award_days ?? 0) };
+  } catch {
+    return null;
+  }
+}
+
+/** 🆕 T715 — تقدّمُ كلِّ صديقٍ لم يُحتسب بعد (`my_invite_progress`، الهجرة ٢٩٥): الأعمالُ حتى ٥ والأيّامُ حتى ٣ — مسقوفةٌ في القاعدة */
+export async function getMyInviteProgress(): Promise<Map<string, { works: number; days: number; open: boolean }>> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("my_invite_progress");
+    if (error || !data) return new Map();
+    return new Map(
+      (data as { person: string; works: number; days: number; window_open: boolean | null }[]).map((r) => [
+        String(r.person),
+        { works: Number(r.works), days: Number(r.days), open: r.window_open !== false },
+      ]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
 export interface InviteEntry {
   id: string;
   person: PersonLite | null;
