@@ -101,8 +101,9 @@ async function browseBase(b: BrowseQuery, region: string, anime: boolean): Promi
   const y = new Date().getUTCFullYear();
   const seasonR = anime && b.season ? seasonRange(b.season, eraR.to ? Number(eraR.to.slice(0, 4)) : y) : null;
   const base: DiscoverFilter = {
-    lang: orJoin(b.langs.map((l) => l.code)),
-    country: orJoin(b.countries.map((c) => c.code)),
+    /* 🔴 T724 — اللغةُ والبلدُ قيمةٌ واحدة: قِيس بعد R394 أنّ TMDB لا يقبل «|» فيهما (كوري|ياباني ⇒ عملٌ واحد) */
+    lang: b.lang?.code ?? null,
+    country: b.country?.code ?? null,
     provider: orJoin(b.providers),
     watchRegion: region,
     from: seasonR?.from ?? eraR.from,

@@ -130,8 +130,6 @@ const ar = {
   hintSwipeTabs: "اسحب يميناً ويساراً للتنقل بين التبويبات. والسحب نفسه يعمل في كل شاشة فيها تبويبات.",
   /* `hintLists` (ويب `/lists`) جملةٌ أخرى لصفحةٍ أخرى: هناك قوائمُ الآخرين في الصفحة نفسِها، وهنا في «اكتشف» */
   hintListsTab: "قوائمك هنا: خاصة وعامة وذكية. وقوائم الآخرين في تبويب «القوائم» في اكتشف.",
-  /* في لوح «الأدوات» من ورقة اكتشف — والصفوفُ في لوح «عرض» المجاور، لا في آخر الورقة */
-  hintMyRows: "في تبويب «عرض» أعلاه: «صفوفك الخاصة» تضيف صفوفاً باسمك إلى اكتشف.",
 
   // الجولة التعريفية — الخطوات في core/tour.ts، والنصوص هنا
   /* D-1318 — **العرضُ يقول طولَها**: يُعرَض الآن على الجميع لا على الجديد وحدَه، فـ«جديد هنا؟» لم
@@ -335,11 +333,7 @@ const ar = {
      وحلّ محلّ «التبويبات الظاهرة» من D-177 (حُذف): كان يصف نصفَ ما صار
      الصفُّ يفعله، والاسمُ الذي يصف نصفَ الأداة يُخفي نصفَها (D-155) */
   tabsPrefsGroup: "التبويبات — الترتيب والإظهار",
-  /* 🆕 **تبويبا الورقة** (D-292، طلبُ أحمد: «اعملها ٢ تبويب»).
-     **«أدوات» أفعالٌ تُفعل، و«عرض» تفضيلاتٌ تُضبط** — **وكلمتان لا
-     جملتان**: خانةُ المقسّم تُقرأ بنظرةٍ لا تُدرَس. */
-  communityToolsTabDo: "أدوات",
-  communityToolsTabSee: "عرض",
+  /* 🗑️ T724 — «أدوات | عرض» (D-292) سقطا: «عرض» خرج إلى «التخصيص» فصارت أوراقُ الأدوات لوحاً واحداً */
   tabsPrefsMoveUp: (name: string) => `قدِّم ${name}`,
   tabsPrefsMoveDown: (name: string) => `أخِّر ${name}`,
   /* عنوانُ ورقة اكتشف بعد أن صارت تحمل قسمين — «تصفية اكتشف» كانت تصف
@@ -1507,12 +1501,7 @@ const ar = {
   listReviewCount: (n: string) => `${n} رأي`,
   /** 🆕 قاعُ الآراء المطويّ (D-681) */
   listReviewsViewAll: (n: number) => `عرض كل الآراء (${n})`,
-  /* 🆕 D-337 — صفوفُك الخاصة في اكتشف */
-  myRowsTitle: "صفوفك الخاصة",
-  myRowsHint: "اختر نوعاً — ومعه موضوعاً إن شئت — يظهر صفٌّ باسمهما في اكتشف.",
-  myRowsRow: (n: string) => `الصف ${n}`,
-  myRowsGenreOff: "بدون — الصف مطفأ",
-  myRowsTagAny: "بدون موضوع",
+  /* 🗑️ T724 — مفاتيحُ محرّر «صفوفك الخاصة» سقطت: الصفوفُ دائمةٌ بلا محرّر (D-337 ⇒ `permanentMyRows`) */
   listReviewReport: "أبلغ",
   listReviewReported: "وصلنا بلاغُك",
   listReviewSpoilerNote: "حدَّده كاتبُه",
@@ -4378,7 +4367,6 @@ const en: Dict = {
     "Messages and notifications live in two tabs \u2014 the badge on each tab shows where the news is.",
   hintSwipeTabs: "Swipe left and right to move between tabs. The same swipe works on every screen with tabs.",
   hintListsTab: "Your lists live here: private, public and smart. Other people\u2019s lists are in the \u201cLists\u201d tab in Discover.",
-  hintMyRows: "Under \u201cView\u201d above: \u201cYour rows\u201d adds rows of your own to Discover.",
 
   // Site tour — steps live in core/tour.ts, copy lives here
   tourSuggestTitle: "A quick tour of Loopz \u2014 7 cards, one minute.",
@@ -4549,8 +4537,6 @@ const en: Dict = {
   communityToolsMessage: "Message a friend",
   tabsPrefsGroup: "Tabs — order and visibility",
   // Two words, not two phrases — a segmented slot is glanced at, not read
-  communityToolsTabDo: "Tools",
-  communityToolsTabSee: "View",
   tabsPrefsMoveUp: (name: string) => `Move ${name} earlier`,
   tabsPrefsMoveDown: (name: string) => `Move ${name} later`,
   discoverToolsTitle: "Discover tools",
@@ -5365,12 +5351,6 @@ const en: Dict = {
   listReviewCount: (n: string) => `${n} ratings`,
   /** 🆕 (D-681) */
   listReviewsViewAll: (n: number) => `View all ${n} reviews`,
-  myRowsTitle: "Your rows",
-  myRowsHint:
-    "Pick a genre — and a theme if you like — and a row with that name appears in Discover.",
-  myRowsRow: (n: string) => `Row ${n}`,
-  myRowsGenreOff: "None — row off",
-  myRowsTagAny: "No theme",
   listReviewReport: "Report",
   listReviewReported: "Report received",
   listReviewSpoilerNote: "marked by its author",

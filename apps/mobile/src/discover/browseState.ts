@@ -66,8 +66,9 @@ export function browseFromQuery(q: string): BrowseState {
   const num = (v: string | null) => (v && Number.isFinite(Number(v)) ? Number(v) : null);
   return {
     g: p.get("g"),
-    lang: p.get("lang"),
-    co: p.get("co"),
+    /* 🔴 T724 — اللغةُ والبلدُ واحدة: فلترٌ محفوظٌ بقيمتين (أيّامَ R394) يُقرأ بأولاهما، كما يقرؤه الخادم */
+    lang: p.get("lang")?.split(",")[0] || null,
+    co: p.get("co")?.split(",")[0] || null,
     /* 🆕 T723 — منصّاتٌ متعدّدة تبقى نصّاً بفاصلة؛ والواحدةُ رقمٌ كما كانت */
     p: p.get("p")?.includes(",") ? p.get("p") : num(p.get("p")),
     era: p.get("era"),
@@ -87,7 +88,9 @@ export type AxisKey = keyof BrowseState;
  * 🆕 T723 — **المحاورُ التي يُختار منها أكثرُ من خيار** (أحمد ٣ ديسمبر: «لازم أقدر أختار أكثر من خيار في نفس الصف»): القيمُ نصٌّ
  * بفاصلة في الحالة والرابط، ويطلبها الخادم بـ«أو» (`parseBrowse`). الحقبةُ والتقييمُ والطولُ والجائزةُ وموسمُ الأنمي واحدة: لا «أو» لها.
  */
-export const MULTI_AXES: readonly AxisKey[] = ["p", "g", "co", "tag", "lang", "st", "std"];
+/* 🔴 T724 — **البلدُ واللغةُ خرجا** (قِيس على الإنتاج بعد R394): TMDB لا يقبل «|» فيهما، فـ«كوري · ياباني» أعاد عملاً واحداً
+   بدل ستّين — اختيارٌ واحدٌ صادقٌ خيرٌ من «أو» تُفرغ الصفّ */
+export const MULTI_AXES: readonly AxisKey[] = ["p", "g", "tag", "st", "std"];
 
 /** قيمُ محورٍ كلُّها نصوصاً — الواحدةُ قائمةٌ من عنصر */
 export function axisValues(v: string | number | null): string[] {

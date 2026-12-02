@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import {
   BROWSE_COUNTRIES,
@@ -26,23 +26,15 @@ import {
 } from "@/core/browse";
 import { AWARDS, awardName } from "@/core/awards";
 import { regionName } from "@/core/region";
-import { MY_ROWS_MAX, type MyRow } from "@/core/myRows";
-import { guardLastVisible, moveTab, toggleTab, type TabPref } from "@/core/tabPrefs";
-import { railsOf, railToken, railsHiddenFor, type RailTab } from "@/core/railPrefs";
-import { num } from "@/core/i18n";
-import { Arrow, Segmented } from "../library/ToolsSheet";
+import { Segmented } from "../library/ToolsSheet";
 import { Bubble, BubbleRow, BUBBLE, LANG_GLYPH, STATUS_ICON, initials } from "./FilterBubbles";
 import { posterFor } from "../poster";
-import { SwitchPill } from "../settings/ui";
 import { api } from "../api";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
-import { Icon } from "../icons";
-import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
-import { OneTimeHint } from "../library/OneTimeHint";
 import { axesForTab, axisValueLabel, axisValues, browseActive, EMPTY_BROWSE, MULTI_AXES, toggleAxisValue, type AxisKey, type BrowseState } from "./browseState";
-import type { CuratedTab, ProvidersPayload, DiscoverViewPayload, FilterArtPayload } from "../contracts";
+import type { CuratedTab, ProvidersPayload, FilterArtPayload } from "../contracts";
 
 /**
  * ====== ورقةُ الفلاتر الأصليّة — Phase 11-C4 (D-992، ١٦ سبتمبر ٢٠٢٦) ======
@@ -61,51 +53,28 @@ import type { CuratedTab, ProvidersPayload, DiscoverViewPayload, FilterArtPayloa
  * دفعةً واحدة — الصفوفُ لا تُعاد بعد كلِّ لمسة.
  */
 /**
- * 🆕 D-997 — **لوحُ «عرض» في الورقة نفسِها** (بلاغُ أحمد بلقطتين: «وين الفيو؟»): تبويبا
- * «الأدوات» و«عرض» كالويب (`DiscoverFilterSheet`) — «عرض» يحمل صفوفَك (نوع + موضوع ×٢)،
- * التبويباتِ ترتيباً وإظهاراً، وصفوفَ هذا التبويب. **الحالةُ كوكيٌّ في الخادم** كما في الويب
- * (`/api/v1/discover/view` + `me/prefs/{tabs,hidden-rails,my-rows}`)، والمفاتيحُ (`Switch` ·
- * `Arrow` · `toggleTab` · `moveTab` · `railsOf`) هي مفاتيحُ `ToolsSheet` المكتبة — عائلةٌ واحدة.
+ * 🗑️ T724 — **لوحُ «عرض» خرج من الورقة** (أحمد ٣ ديسمبر: «احذف عرض من مكتبتي واكتشف والمجتمع» ثمّ «١أ»): ترتيبُ التبويبات
+ * وإظهارُها وصفوفُ كلِّ تبويبٍ صارت في الإعدادات › «تخصيص» (تبويبُ «اكتشف»)، و«صفوفك الخاصة» دائمةٌ بلا محرّر (`permanentMyRows`).
+ * الورقةُ للتصفية وحدَها: إعدادُ شكلِ الصفحة ليس فلتراً — كانا بابين في مكانٍ واحد.
  */
 export function FilterSheet({
   tab,
   value,
   onApply,
   onClose,
-  view,
-  onView,
-  initialPane = "tools",
-  viewOnly = false,
-  rowsHint = false,
 }: {
   tab: CuratedTab;
   value: BrowseState;
   onApply: (next: BrowseState) => void;
   onClose: () => void;
-  /** D-997 — تفضيلاتُ «عرض» الحاليّة (تصل من `/api/v1/discover/view`) */
-  view: DiscoverViewPayload | null;
-  /** كتابةٌ واحدة لكلِّ تغيير — الشاشةُ تحفظ وتحدّث */
-  onView: (patch: { tabs?: TabPref[]; hidden?: string[]; rows?: MyRow[]; rowsTab?: "shows" | "movies" | "anime" }) => void;
-  initialPane?: "tools" | "view";
-  /** من تبويب «القوائم»: لا فلاترَ ولا صفوفَ أعمال — «عرض» وحدَه (D-826) */
-  viewOnly?: boolean;
-  /**
-   * 🆕 D-1318 (T2) — تلميحُ «صفوفك الخاصة» لمرّةٍ واحدة (حكمُ أحمد: «تلميحه»، وموضعُه أعلى الورقة: «نعم»). **في لوح
-   * «الأدوات»** لأنّ الورقةَ تفتح عليه والصفوفُ في لوح «عرض» المجاور — ومن لم يقلب اللوحَ لا يعرف أنّها موجودة.
-   * تحت عنوانها هناك سطرُ شرحٍ دائم (`myRowsHint`)؛ هذا يدلّ على الباب لا يكرّر الشرح.
-   */
-  rowsHint?: boolean;
 }) {
-  const [pane, setPane] = useState<"tools" | "view">(viewOnly ? "view" : initialPane);
-  const { t, tokens, locale } = useApp();
+  const { t, locale } = useApp();
   const lang = locale === "en" ? "en" : "ar";
   const [draft, setDraft] = useState<BrowseState>(value);
-  /* 🆕 T722 — قامةُ الدوائر من الشاشة: الورقةُ لا تتجاوز ٨٨٪ منها، ورأسُها وتبويباها وزرّاها نحو ٢٦٠ — فما بقي للتمرير
-     وحدَه، فلا يُدفع «عرض النتائج» تحت الحافّة على الآيفون الصغير (مراجعةُ الوكيل) */
+  /* 🆕 T722 — قامةُ الدوائر من الشاشة: الورقةُ لا تتجاوز ٨٨٪ منها، ورأسُها وزرّاها نحو ٢١٠ (🆕 T724: بلا صفِّ التبويبين
+     الذي كان يأخذ ٥٠) — فما بقي للتمرير وحدَه، فلا يُدفع «عرض النتائج» تحت الحافّة على الآيفون الصغير (مراجعةُ الوكيل) */
   const winH = useWindowDimensions().height;
-  const listMax = Math.max(240, Math.min(560, Math.round(winH * 0.88 - 260)));
-  /* D-997 — منتقي صفوفك: `{i, field}` — القائمةُ نفسُها (Radio) بخيارات النوع أو الموضوع */
-  const [rowPick, setRowPick] = useState<{ i: number; field: "genre" | "tag" } | null>(null);
+  const listMax = Math.max(240, Math.min(600, Math.round(winH * 0.88 - 210)));
   const providers = useQuery({
     queryKey: ["discover:providers", tab] as const,
     queryFn: async () => (await api<ProvidersPayload>(`/api/v1/discover/providers?tab=${tab}`)).data,
@@ -119,7 +88,6 @@ export function FilterSheet({
     queryKey: ["discover:filter-art", tab] as const,
     queryFn: async () => (await api<FilterArtPayload>(`/api/v1/discover/filter-art?tab=${tab}`)).data,
     staleTime: 60 * 60_000,
-    enabled: !viewOnly,
   });
   const type = tab === "shows" ? "tv" : tab === "anime" ? "all" : "movie";
   const axes = axesForTab(tab);
@@ -171,163 +139,6 @@ export function FilterSheet({
 
   const set = (key: AxisKey, v: string | number | null) => setDraft((d) => ({ ...d, [key]: v }) as BrowseState);
   const valueOf = (key: AxisKey) => draft[key];
-
-  /* 🆕 D-1304 — **صفوفُ التبويب المفتوح وحدَه** (أحمد: «ابغى حتى الرو منفصله عن بعض»): تُقرأ وتُكتب لتبويبها.
-     حمولةٌ محفوظةٌ من قبل بلا `my_rows_by_tab` تسقط إلى القائمة القديمة حتى يصل الردُّ الجديد */
-  const myRows: MyRow[] = view?.my_rows_by_tab?.[tab] ?? view?.my_rows ?? [];
-
-  if (rowPick) {
-    const rows = myRows;
-    const row = rows[rowPick.i] ?? null;
-    const isGenre = rowPick.field === "genre";
-    const list = isGenre
-      ? /* D-1304 — ما يملك هذا التبويبُ منه شيئاً: نوعٌ بلا أعمالٍ هنا صفٌّ لا يظهر (الرعبُ للأفلام وحدَها) */
-        BROWSE_GENRES.filter((g) => (tab === "movies" ? g.movie.length > 0 : g.tv.length > 0) || g.slug === row?.genre).map((g) => ({ value: g.slug, label: browseGenreName(g, lang) }))
-      : BROWSE_TAGS.map((x) => ({ value: x.slug, label: browseTagName(x, lang) }));
-    const current = isGenre ? (row?.genre ?? null) : (row?.tag ?? null);
-    const pick = (v: string | null) => {
-      const next = [...rows];
-      if (isGenre) {
-        if (!v) next.splice(rowPick.i, 1);
-        else next[rowPick.i] = { genre: v, tag: row?.tag ?? null };
-      } else if (row) next[rowPick.i] = { genre: row.genre, tag: v };
-      onView({ rows: next.filter(Boolean).slice(0, MY_ROWS_MAX), rowsTab: tab });
-      setRowPick(null);
-    };
-    return (
-      <Sheet title={isGenre ? t.myRowsRow(num(rowPick.i + 1, locale)) : t.browseTagGroup} onClose={() => setRowPick(null)}>
-        <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
-          {[{ value: "", label: isGenre ? t.myRowsGenreOff : t.myRowsTagAny }, ...list].map((o) => {
-            const on = o.value === "" ? current === null : current === o.value;
-            return (
-              <Pressable key={o.value} onPress={() => pick(o.value || null)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}>
-                <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: on ? tokens.accent : tokens.border, alignItems: "center", justifyContent: "center" }}>
-                  {on ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
-                </View>
-                <Text size={14} weight={on ? "700" : "500"} style={{ flex: 1 }}>{o.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </Sheet>
-    );
-  }
-
-  const railTab: RailTab | null = viewOnly ? null : tab;
-  const tabLabel = (k: string) => (k === "shows" ? t.discoverTabShows : k === "movies" ? t.discoverTabMovies : k === "anime" ? t.discoverTabAnime : t.discoverTabLists);
-  const seg = viewOnly ? null : (
-    /* segmented — كتبويبَي الورقة الويبيّة */
-    <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: tokens.divider, marginBottom: 12 }}>
-      {(["tools", "view"] as const).map((k) => {
-        const on = pane === k;
-        return (
-          <Pressable key={k} onPress={() => setPane(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: "center", paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: on ? tokens.accent : "transparent" }}>
-            <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{k === "tools" ? t.filtersTab : lang === "ar" ? "عرض" : "View"}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
-  if (pane === "view") {
-    const tabs = view?.tabs ?? [];
-    const hiddenAll = new Set(view?.hidden_rails ?? []);
-    const hiddenHere = railTab ? railsHiddenFor(hiddenAll, railTab) : new Set<string>();
-    const shownCount = tabs.filter((p) => !p.hidden).length;
-    const rows = myRows;
-    const rowLabel = (r: MyRow | null, field: "genre" | "tag") => {
-      if (!r) return field === "genre" ? t.myRowsGenreOff : t.myRowsTagAny;
-      if (field === "genre") {
-        const g = BROWSE_GENRES.find((x) => x.slug === r.genre);
-        return g ? browseGenreName(g, lang) : r.genre;
-      }
-      const x = BROWSE_TAGS.find((y) => y.slug === r.tag);
-      return x ? browseTagName(x, lang) : t.myRowsTagAny;
-    };
-    return (
-      <Sheet title={t.discoverToolsTitle} onClose={onClose}>
-        {seg}
-        <ScrollView style={{ maxHeight: 520 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 18 }}>
-          {/* صفوفُك — نوعٌ وموضوعٌ لكلِّ صفّ (D-822/D-997)؛ 🆕 D-1304: لهذا التبويب وحدَه، وتغيب في «القوائم» */}
-          {viewOnly ? null : (
-          <View style={{ gap: 8 }}>
-            <Text size={12} weight="700" muted>{`${t.myRowsTitle} · ${tabLabel(tab)}`}</Text>
-            <Text size={12} muted>{t.myRowsHint}</Text>
-            {Array.from({ length: MY_ROWS_MAX }, (_, i) => {
-              const row = rows[i] ?? null;
-              return (
-                <View key={i} style={{ flexDirection: "row", gap: 8 }}>
-                  <Pressable onPress={() => setRowPick({ i, field: "genre" })} style={{ flex: 1, borderWidth: 1, borderColor: row ? tokens.accent : tokens.border, borderRadius: radius.control, backgroundColor: tokens.surface, paddingHorizontal: 12, paddingVertical: 10 }}>
-                    <Text size={11} muted>{t.myRowsRow(num(i + 1, locale))}</Text>
-                    <Text size={14} weight="600" numberOfLines={1} color={row ? tokens.fg : tokens.muted}>{rowLabel(row, "genre")}</Text>
-                  </Pressable>
-                  <Pressable disabled={!row} onPress={() => setRowPick({ i, field: "tag" })} style={{ flex: 1, opacity: row ? 1 : 0.5, borderWidth: 1, borderColor: row?.tag ? tokens.accent : tokens.border, borderRadius: radius.control, backgroundColor: tokens.surface, paddingHorizontal: 12, paddingVertical: 10 }}>
-                    <Text size={11} muted>{t.browseTagGroup}</Text>
-                    <Text size={14} weight="600" numberOfLines={1} color={row?.tag ? tokens.fg : tokens.muted}>{rowLabel(row, "tag")}</Text>
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-          )}
-          {/* التبويبات — الترتيبُ والإظهار (`ToolsSheet` المكتبة حرفاً، بلس في الخادم) */}
-          <View style={{ gap: 6 }}>
-            <Text size={12} weight="700" muted>{t.tabsPrefsGroup}</Text>
-            {tabs.map((pref, i) => {
-              const label = tabLabel(pref.key);
-              const lastVisible = !pref.hidden && shownCount <= 1;
-              return (
-                <View key={pref.key} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Pressable
-                    disabled={lastVisible}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: !pref.hidden }}
-                    accessibilityLabel={label}
-                    onPress={() => onView({ tabs: guardLastVisible(toggleTab(tabs, pref.key)) })}
-                    style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, opacity: lastVisible ? 0.5 : 1 }}
-                  >
-                    <Icon name={pref.hidden ? "eye-off" : "eye"} size={16} color={pref.hidden ? tokens.muted : tokens.fg} />
-                    <Text size={14} style={{ flex: 1 }} color={pref.hidden ? tokens.muted : tokens.fg}>{label}</Text>
-                    <SwitchPill checked={!pref.hidden} />
-                  </Pressable>
-                  <Arrow up disabled={i === 0} label={t.tabsPrefsMoveUp(label)} onPress={() => onView({ tabs: moveTab(tabs, pref.key, -1) })} />
-                  <Arrow disabled={i === tabs.length - 1} label={t.tabsPrefsMoveDown(label)} onPress={() => onView({ tabs: moveTab(tabs, pref.key, 1) })} />
-                </View>
-              );
-            })}
-          </View>
-          {/* صفوفُ هذا التبويب (D-826) — تغيب في «القوائم» */}
-          {railTab ? (
-            <View style={{ gap: 6 }}>
-              <Text size={12} weight="700" muted>{lang === "ar" ? "صفوف هذا التبويب" : "This tab's rows"}</Text>
-              {railsOf(railTab).map((r) => {
-                const off = hiddenHere.has(r.key);
-                const tok = railToken(railTab, r.key);
-                return (
-                  <Pressable
-                    key={r.key}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: !off }}
-                    onPress={() => {
-                      const next = new Set(hiddenAll);
-                      if (off) next.delete(tok);
-                      else next.add(tok);
-                      onView({ hidden: [...next] });
-                    }}
-                    style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}
-                  >
-                    <Icon name={off ? "eye-off" : "eye"} size={16} color={off ? tokens.muted : tokens.fg} />
-                    <Text size={14} style={{ flex: 1 }} color={off ? tokens.muted : tokens.fg}>{r.label(t, railTab)}</Text>
-                    <SwitchPill checked={!off} />
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </ScrollView>
-      </Sheet>
-    );
-  }
 
   /* 🆕 T722 — **ترتيبُ أحمد** (٢ ديسمبر، بعد ثلاث مراجعات: «البلد أهمّ من التقييم وسنة الإصدار»، «الحالة قبل الأخير، والتقييم قبل عدد
      المواسم»): ما يسأل عنه الباحثُ أوّلاً — أين أشاهد، ثمّ ماذا، ثمّ من أين — والأقلُّ استعمالاً آخراً. محاورُ التبويب وحدَها تُرسم
@@ -402,8 +213,6 @@ export function FilterSheet({
 
   return (
     <Sheet title={t.discoverToolsTitle} onClose={onClose}>
-      {seg}
-      {rowsHint && !viewOnly ? <OneTimeHint id="discover-rows" text={t.hintMyRows} style={{ marginBottom: 12 }} /> : null}
       <ScrollView style={{ maxHeight: listMax }} showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 22, paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
         {rows.map(row)}
       </ScrollView>

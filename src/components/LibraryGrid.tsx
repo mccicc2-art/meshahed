@@ -124,7 +124,7 @@ export function LibraryGrid({
   listStats,
   savedCount = 0,
   locale,
-  initialTab = "shows", tabPrefs, hiddenRails = [], smartEditing = null,
+  initialTab = "shows", tabPrefs, smartEditing = null,
   listsExtra,
   underTabs,
   favKeys,
@@ -160,7 +160,8 @@ export function LibraryGrid({
   savedCount?: number;
   locale: Locale;
   initialTab?: LibraryTab; /** ترتيبُ تبويبات المكتبة وإظهارها — من الكوكي (D-179) */ tabPrefs: TabPref[];
-  /** صفوفُ الصفحة المخفيّة — كاملةً بمفاتيح `tab:key` (D-874)؛ **اختياريّةٌ لأنّ قارئَها في الصفحة يصل في التزامٍ لاحق** (D-028) */
+  /** صفوفُ الصفحة المخفيّة — كاملةً بمفاتيح `tab:key` (D-874). 🗑️ T724 — **تُقبل ولا تُقرأ هنا** (D-028): كانت لورقة «عرض»
+      وقد خرجت إلى «التخصيص»؛ والصفحةُ تقرأ صفوفَها بنفسها، ونداؤها يُنظَّف حين تُلمس */
   hiddenRails?: string[];
   /** 🆕 D-876: قائمةُ مكتبةٍ ذكيّةٌ يُعدَّل شرطُها — **حضورُها يفتح الورقةَ من أوّل رسمة** */
   smartEditing?: { id: string; name: string; rule: Record<string, string> } | null;
@@ -392,7 +393,6 @@ export function LibraryGrid({
 
   /* الترتيب والإخفاء من الكوكي — والتبويب المفتوح لا يُخفى من نفسه */
   const shownTabs = applyTabPrefs(tabs, tabPrefs, tab);
-  const tabLabels = Object.fromEntries(tabs.map((x) => [x.key, x.label]));
 
   /* رفُّ الفنانين يُحسب على الخادم، والتفاؤل المحليّ يسبقه: بلا هذا
      العلم يومض «ما تتابع أي فنان» في الطريق — وهي كذبةٌ لا حالةٌ فارغة */
@@ -541,8 +541,7 @@ export function LibraryGrid({
           onSort={setSort}
           q={q}
           onQ={setQ}
-          showFilters={showSearchRow} tabPrefs={tabPrefs} tabLabels={tabLabels}
-          hiddenRails={hiddenRails}
+          showFilters={showSearchRow}
           libraryTab={tab}
           smartEditing={smartEditing}
         />

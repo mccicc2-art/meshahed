@@ -17,7 +17,7 @@ import {
 import { getLibState } from "@/lib/libState";
 import { CinemaSection } from "@/components/CinemaSection";
 import { cookies } from "next/headers";
-import { parseMyRowsByTab, isMyRowsTab, uniqueMyRows, MY_ROWS_COOKIE, type MyRow } from "@/core/myRows";
+import { permanentMyRows, isMyRowsTab, uniqueMyRows, type MyRow } from "@/core/myRows";
 import { BROWSE_GENRES, BROWSE_TAGS, browseGenreName, browseTagName, lengthSpecFor } from "@/core/browse";
 import { LOOPZ_PERSON } from "@/core/loopz";
 import { Avatar } from "@/components/Avatar";
@@ -172,8 +172,8 @@ export default async function NewsPage({
      صعدت من ورقة الفلاتر إلى الرأس، فتُفرض هنا على التصفح من التبويب
      (وروابط ?type القديمة يهديها parseDiscoverTab لتبويبها) */
   const tabPrefs = await getTabPrefs("discover");
-  /* 🆕 صفوفُك الخاصة (D-337) — كوكيزٌ كتفضيلات التبويبات */
-  const rowsByTab = parseMyRowsByTab((await cookies()).get(MY_ROWS_COOKIE)?.value);
+  /* 🆕 صفوفُك الخاصة (D-337) — 🆕 T724: دائمةٌ للجميع، ولا محرّرَ لها (`permanentMyRows`) */
+  const rowsByTab = permanentMyRows();
   /* الرابط الأعزل يعني «افتح على تبويبي الأوّل» لا «افتح على الأفلام»
      (D-179): الافتراضُ صار يخصّ صاحبه، فيُقرأ من الكوكي لا من الشيفرة */
   const tab =
@@ -280,10 +280,6 @@ export default async function NewsPage({
         openSheet={sp.filters === "1"}
         tabPrefs={tabPrefs}
         edit={editId}
-        /* 🆕 **المطفأُ يمرّ من الخادم** (D-826) — **فلا يومض مفتاحٌ ثمّ
-           يُصحَّح**، ولا نداءَ ثانٍ من العميل. */
-        hiddenRails={[...hiddenAll]}
-        myRows={myRows}
         type={browse.type}
         genre={browse.genre?.slug ?? null}
         lang={browse.lang?.code ?? null}

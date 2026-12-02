@@ -41,7 +41,6 @@ const DiscoverFilterSheet = dynamic(() => import("./DiscoverFilterSheet").then((
 import { PageTabs } from "./ui/PageTabs";
 import { ActiveFilterChips } from "./ui/ActiveFilterChips";
 import { applyTabPrefs, type TabPref } from "@/core/tabPrefs";
-import type { MyRow } from "@/core/myRows";
 
 /**
  * رأس «اكتشف».
@@ -95,16 +94,11 @@ export function DiscoverFilters({
   edit = null,
   listsFilters,
   tabPrefs,
-  hiddenRails = [],
-  myRows = [],
 }: {
   locale: Locale;
   /** ترتيبُ تبويبات اكتشف وإظهارها — من الكوكي على الخادم (D-014) */
   tabPrefs: TabPref[];
-  /** 🆕 **صفوفُ اكتشف المطفأة** (D-826) — تمرّ من الخادم إلى الورقة */
-  hiddenRails?: string[];
-  /** 🆕 صفوفُك الخاصة (D-337) — تمرّ إلى الورقة؛ اختياريّةٌ كي تُنشر الدفعات بترتيب D-028 */
-  myRows?: MyRow[];
+  /* 🗑️ T724 — `hiddenRails` و`myRows` سقطا: كانا يمرّان إلى لوح «عرض» في الورقة، وقد خرج إلى «التخصيص» */
   /** فلاتر تبويب القوائم — يرسم زرّها في خانة زرّ الأعمال نفسها
       (طلب أحمد: «مكان الفلتر مثل الأفلام والمسلسلات») */
   listsFilters?: ListsFiltersProps;
@@ -278,7 +272,6 @@ export function DiscoverFilters({
 
   /* الترتيب والإخفاء من الكوكي — والتبويب المفتوح لا يُخفى من نفسه */
   const shownTabs = applyTabPrefs(tabs, tabPrefs, tab);
-  const tabLabels = Object.fromEntries(tabs.map((x) => [x.key, x.label]));
 
   /* ما اختير، مكتوباً: كل رقاقةٍ تحمل اسم الخيار لا اسم المحور — «تركي»
      أوضح من «اللغة: تركي» في مساحةٍ ضيّقة، والمحور يُفهم من القيمة */
@@ -439,14 +432,10 @@ export function DiscoverFilters({
                نفسُه**، فلا تُطلب من الصفحة مرّةً ثانية */
             locale={locale}
             variant="button"
-            tabsPrefs={{
-              locale,
-              prefs: tabPrefs,
-              labels: tabLabels,
-              title: t.tabsPrefsGroup,
-            }}
+            /* 🗑️ T724 — قسمُ ترتيب التبويبات (`tabsPrefs`) خرج من ورقة القوائم مع «عرض» إلى «التخصيص» */
           />
-        ) : (
+        ) : tab === "lists" ? null : (
+          /* 🆕 T724 — في «القوائم» بلا ورقتها لا زرّ: ورقتُنا هناك كانت «عرض» وحدَه */
           <FilterIconButton
             onClick={() => setSheet(true)}
             label={t.discoverToolsTitle}
@@ -513,11 +502,6 @@ export function DiscoverFilters({
           providers={providers}
           region={region}
           axes={axes}
-          tabPrefs={tabPrefs}
-          hiddenRails={hiddenRails}
-          myRows={myRows}
-          rowsTab={tab === "shows" || tab === "movies" || tab === "anime" ? tab : null}
-          tabLabels={tabLabels}
           onClose={() => setSheet(false)}
           onApply={(next) => {
             setSheet(false);

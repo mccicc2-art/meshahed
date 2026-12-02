@@ -139,8 +139,25 @@ export async function getTranslateEnabled(): Promise<boolean> {
   }
 }
 
+/**
+ * 🆕 T724 — **ما ضبطه الحسابُ أوّلاً ثمّ الكوكيّ** (`ui_state.views`): نداءاتُ التطبيق بلا كوكيز (D-1409) فكان يُقرأ لها الافتراضُ
+ * أبداً، والكاتبان (`setTabPrefs` · `setHiddenRails`) يكتبان الاثنين الآن. والحسابُ يغلب لأنّه آخرُ ما كتبه صاحبُه من أيِّ جهاز؛
+ * ومن لم يكتب منذ اليوم (`null`) يُقرأ كوكيُّه كما كان. `getProfile` مخبّأٌ للطلب، واستيرادُه متأخّرٌ كي لا يدور `data` ↔ `locale`.
+ */
+async function accountViews(): Promise<import("@/lib/uiState").PageViews | null> {
+  try {
+    const [{ getProfile }, { sanitizeUiState }] = await Promise.all([import("@/lib/data"), import("@/lib/uiState")]);
+    const p = await getProfile();
+    return p ? sanitizeUiState(p.ui_state).views : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getTabPrefs(surface: TabSurface): Promise<TabPref[]> {
   const spec = TAB_SURFACES[surface];
+  const acc = (await accountViews())?.[surface];
+  if (acc != null) return parseTabPrefs(surface, acc);
   try {
     const store = await cookies();
     return parseTabPrefs(
@@ -162,6 +179,9 @@ export async function getTabPrefs(surface: TabSurface): Promise<TabPref[]> {
  * كما هي وتقصّ نطاقَها بـ`railsHiddenFor`.**
  */
 export async function getHiddenRails(): Promise<Set<string>> {
+  /* 🆕 T724 — الحسابُ أوّلاً (انظر `accountViews`) */
+  const acc = (await accountViews())?.rails;
+  if (acc != null) return parseHiddenRails(acc);
   try {
     return parseHiddenRails((await cookies()).get(RAILS_COOKIE)?.value);
   } catch {

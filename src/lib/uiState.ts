@@ -22,6 +22,33 @@ import { sanitizeChatBg, type ChatBg } from "@/core/chatBg";
 import { sanitizeStoredWidget } from "@/core/widgetFeedV2";
 import { sanitizeRateSkip, sanitizeRateCard } from "@/core/rateQueue";
 import { sanitizeWeekSuggest, type WeekSuggestPrefs } from "@/core/weekSuggest";
+import { parseTabPrefs, serializeTabPrefs } from "@/core/tabPrefs";
+import { parseHiddenRails, serializeHiddenRails } from "@/core/railPrefs";
+
+/**
+ * 🆕 T724 — **تبويباتُ الصفحات الثلاث وصفوفُها في الحساب** (`ui_state.views`). كانت كوكيّاتٍ وحدَها (`loopz_tabs_*` ·
+ * `loopz_rails`)، **ونداءاتُ التطبيق بلا كوكيز منذ ١٥ أكتوبر** (D-1409، `NO_COOKIES`) — فما يُضبط في التطبيق كان يُرمى،
+ * ويقرأ الخادمُ له الافتراضَ دائماً (كشفه وكيلُ المراجعة حين صار الضبطُ في «تخصيص» يُعاد قراءتُه بعد «حفظ»). القيمةُ نصُّ
+ * الكوكيّ نفسِه بعد تطهيره، و`null` = لم يُضبط من الحساب بعد (فيُقرأ الكوكيّ).
+ */
+export interface PageViews {
+  library: string | null;
+  discover: string | null;
+  community: string | null;
+  rails: string | null;
+}
+const NO_VIEWS: PageViews = { library: null, discover: null, community: null, rails: null };
+export function sanitizePageViews(value: unknown): PageViews {
+  if (!value || typeof value !== "object") return { ...NO_VIEWS };
+  const v = value as Record<string, unknown>;
+  const tabs = (k: "library" | "discover" | "community") => (typeof v[k] === "string" ? serializeTabPrefs(parseTabPrefs(k, v[k] as string)) : null);
+  return {
+    library: tabs("library"),
+    discover: tabs("discover"),
+    community: tabs("community"),
+    rails: typeof v.rails === "string" ? serializeHiddenRails(parseHiddenRails(v.rails)) : null,
+  };
+}
 
 /* 🆕 D-1318 — **شكلُ حالة الجولة وقواعدُها انتقلت إلى `core/tour.ts`**: التطبيقُ يقرؤها ويكتبها
    (T1) ولا يستورد من `lib`. وتُعاد تصديراً هنا فلا يتغيّر مستدعٍ واحد. */
@@ -74,6 +101,7 @@ export interface UiState {
   rateCard: string | null;
   /** 🆕 T606 — ما يظهر في «أسبوعك» حين يفرغ (السينما · لذوقك). 🔴 ويمرّ هنا كالودجت: مفتاحٌ لا يعرفه المطهِّرُ يسقط في أوّل كتابة */
   week: WeekSuggestPrefs;
+  views: PageViews;
 }
 
 /** معرّف تلميح صالح — يدخل مفاتيح localStorage وعمودَ jsonb فيُقيَّد شكله */
@@ -83,7 +111,7 @@ const HINTS_CAP = 100;
 
 /** قيمة العمود (أو أي مجهول) إلى شكلٍ مضمون — الفاسد يسقط صامتاً */
 export function sanitizeUiState(value: unknown): UiState {
-  const out: UiState = { hints: [], tour: null, filters: [], tpl: [], chatBg: sanitizeChatBg(null), widget: null, rateSkip: [], rateCard: null, week: sanitizeWeekSuggest(null) };
+  const out: UiState = { hints: [], tour: null, filters: [], tpl: [], chatBg: sanitizeChatBg(null), widget: null, rateSkip: [], rateCard: null, week: sanitizeWeekSuggest(null), views: { ...NO_VIEWS } };
   if (!value || typeof value !== "object") return out;
   const v = value as Record<string, unknown>;
   if (Array.isArray(v.hints)) {
@@ -100,6 +128,7 @@ export function sanitizeUiState(value: unknown): UiState {
   out.rateSkip = sanitizeRateSkip(v.rateSkip);
   out.rateCard = sanitizeRateCard(v.rateCard);
   out.week = sanitizeWeekSuggest(v.week);
+  out.views = sanitizePageViews(v.views);
   return out;
 }
 

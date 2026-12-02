@@ -8,12 +8,12 @@ import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon, iconOr } from "../icons";
 import { haptic } from "../haptics";
-import { api, queryClient, write } from "../api";
+import { api, qk, queryClient, write } from "../api";
 import { Sheet } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
 import { ArrangeList } from "../home/SectionOrderSheet";
 import type { ToastHostRef } from "../HoldHost";
-import type { CustomizePayload, CustomizeSaveBody, CustomizeSaveResult, HomePayload, SettingsPayload } from "../contracts";
+import type { CustomizePayload, CustomizeSaveBody, CustomizeSaveResult, HomePayload, PagesPrefs, SettingsPayload } from "../contracts";
 import { HOME_KEY } from "../home/useHome";
 import { profileKey } from "../member/profileData";
 import { radius } from "../theme";
@@ -45,6 +45,10 @@ import {
   type ProfileStatKey,
 } from "@/core/profilePrefs";
 import { DENSITIES, type Density } from "@/core/density";
+import { parseTabPrefs, type TabPref } from "@/core/tabPrefs";
+import { railsOf, railToken, type RailTab } from "@/core/railPrefs";
+import type { Dict } from "@/core/i18n";
+import { COMMUNITY_KEY } from "../community/CommunityScreen";
 
 /**
  * 🆕 D-1630 — **«التخصيص»: كلُّ خيارٍ صورةٌ تُرى** (أحمد ٦ نوفمبر، «ب»): شبكةُ الأرقام بترتيب اللمس (لا شيء = البطاقةُ مخفيّة)،
@@ -60,10 +64,18 @@ import { DENSITIES, type Density } from "@/core/density";
  *    — حين يمسّ حقلاً مدفوعاً، والخادمُ يحكم بالقاعدة نفسِها (`touchesPaid*` · `needsPlus`).
  * ٣) **التنقّلُ بين «الرئيسيّة» و«الملفّ» بالإيماء** — سحبٌ أفقيٌّ على الخيارات (`activeOffsetX` · `failOffsetY`: العموديُّ
  *    للتمرير، والمقبضُ ≡ يمسك قبله). الاتّجاهُ اتّجاهُ القراءة: في العربيّة «الملفّ» يسار «الرئيسيّة»، فالسحبُ يميناً يأتي به.
+ *
+ * 🆕 T724 — **ثلاثةُ تبويباتٍ جديدة: «مكتبتي» و«اكتشف» و«المجتمع»** (أحمد ٣ ديسمبر: «احذف عرض من مكتبتي واكتشف والمجتمع» ثمّ
+ * «١أ»): لوحُ «عرض» خرج من أوراق الأدوات الثلاث، وما كان فيه جاء هنا — ترتيبُ تبويبات الصفحة وإخفاؤها (`ArrangeList` كتبويبات
+ * الملفّ: عائلةٌ واحدة) وصفوفُها مفاتيحَ. تُكتب بالمسارين اللذين كانت الأوراقُ تكتب بهما (`me/prefs/tabs` · `hidden-rails`)
+ * عند «حفظ» مع الباقي، فالشاشةُ بقاعدةٍ واحدة. التبويباتُ مجّانيّة (T540)، والصفوفُ لبلس (حارسُ الخادم `needsPlus`).
  */
 const KEY = ["me:customize"] as const;
-type Tab = "home" | "profile";
-type Draft = { home: HomePrefs; profile: ProfilePrefs };
+type Tab = "home" | "profile" | PageTab;
+type PageTab = "library" | "discover" | "community";
+const TABS: Tab[] = ["home", "profile", "library", "discover", "community"];
+const isPageTab = (k: Tab): k is PageTab => k === "library" || k === "discover" || k === "community";
+type Draft = { home: HomePrefs; profile: ProfilePrefs; pages: PagesPrefs | null };
 /** طيُّ المعاينة اختيارُ جلسة — يبقى بين فتحتَين للشاشة ولا يُكتب في مكان */
 let previewChoice: boolean | null = null;
 /** دونه تبدأ المعاينةُ مطويّةً: الصندوقُ (٢٦٠) والترويسةُ والتبويبان لا يتركون للخيارات ما يكفي */
@@ -89,6 +101,10 @@ const WORDS = {
     resetHint: "يعيد هذا التبويب إلى الافتراضيّ",
     resetDone: "رجع للافتراضيّ — اضغط «حفظ» لتعتمده",
     undo: "تراجع",
+    pageTabs: "التبويبات",
+    pageTabsHint: "رتّبها بالسحب، والمخفيُّ يغيب عن شريط الصفحة",
+    rowsOf: (name: string) => `صفوف «${name}»`,
+    rowsHint: "المطفأُ يغيب بعنوانه",
   },
   en: {
     max: `${STATS_PICK_MAX} numbers at most`,
@@ -105,6 +121,10 @@ const WORDS = {
     resetHint: "Returns this tab to its defaults",
     resetDone: "Back to defaults — tap Save to keep it",
     undo: "Undo",
+    pageTabs: "Tabs",
+    pageTabsHint: "Drag to reorder; hidden ones leave the page's bar",
+    rowsOf: (name: string) => `${name} rows`,
+    rowsHint: "A row switched off goes with its heading",
   },
 } as const;
 
@@ -120,17 +140,22 @@ export function CustomizeScreen() {
 
   /* 🆕 D-1488 — بطاقةُ «خصّص ملفك» تفتح الشاشةَ على تبويب الملفّ (`?tab=profile`) */
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<Tab>(params.tab === "profile" ? "profile" : "home");
+  const [tab, setTab] = useState<Tab>(() => (TABS as string[]).includes(params.tab ?? "") ? (params.tab as Tab) : "home");
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const [base, setBase] = useState<Draft | null>(null);
   const [home, setHome] = useState<HomePrefs | null>(null);
   const [profile, setProfile] = useState<ProfilePrefs | null>(null);
+  /* 🆕 T724 — مسودّةُ الصفحات الثلاث؛ `null` من خادمٍ أقدم بلا الحقل، فتغيب تبويباتُها */
+  const [pages, setPages] = useState<PagesPrefs | null>(null);
   useEffect(() => {
     if (d && !base) {
-      setBase({ home: d.home, profile: d.profile });
+      setBase({ home: d.home, profile: d.profile, pages: d.pages ?? null });
       setHome(d.home);
       setProfile(d.profile);
+      setPages(d.pages ?? null);
+      /* خادمٌ أقدمُ بلا الصفحات و`?tab=library`: يعود إلى «الرئيسيّة» لا إلى لوحٍ فارغ (مراجعةُ الوكيل) */
+      if (!d.pages) setTab((x) => (isPageTab(x) ? "home" : x));
     }
   }, [d, base]);
 
@@ -142,15 +167,24 @@ export function CustomizeScreen() {
 
   const homeDirty = !!home && !!base && JSON.stringify(home) !== JSON.stringify(base.home);
   const profileDirty = !!profile && !!base && JSON.stringify(profile) !== JSON.stringify(base.profile);
-  const dirty = homeDirty || profileDirty;
+  const tabsDirty = (k: PageTab) => !!pages && !!base?.pages && JSON.stringify(pages[k]) !== JSON.stringify(base.pages[k]);
+  const railsDirty = !!pages && !!base?.pages && JSON.stringify([...pages.hidden_rails].sort()) !== JSON.stringify([...base.pages.hidden_rails].sort());
+  const pagesDirty = tabsDirty("library") || tabsDirty("discover") || tabsDirty("community") || railsDirty;
+  const dirty = homeDirty || profileDirty || pagesDirty;
+  const tabsShown: Tab[] = pages ? TABS : ["home", "profile"];
 
   /* السحبُ الأفقيّ يبدّل التبويب — إيماءةٌ واحدةٌ ثابتة (درسُ D-1094)، والقرارُ على خيط JS */
   const swipeTo = (forward: boolean) => {
-    const next: Tab = forward ? "profile" : "home";
-    if (next === tabRef.current) return;
+    const order = tabsRef.current;
+    const at = order.indexOf(tabRef.current);
+    const next = order[Math.max(0, Math.min(order.length - 1, at + (forward ? 1 : -1)))];
+    if (!next || next === tabRef.current) return;
     haptic.pick();
     setTab(next);
   };
+  /* 🆕 T724 — خمسةُ تبويباتٍ لا اثنان: السحبُ يمشي إلى الجار في الترتيب */
+  const tabsRef = useRef(tabsShown);
+  tabsRef.current = tabsShown;
   const swipeRef = useRef(swipeTo);
   swipeRef.current = swipeTo;
   const swipe = useMemo(() => {
@@ -161,7 +195,7 @@ export function CustomizeScreen() {
       .failOffsetY([-14, 14])
       .onEnd((e) => {
         if (Math.abs(e.translationX) < SWIPE_DIST && Math.abs(e.velocityX) < SWIPE_SPEED) return;
-        /* «الملفّ» بعد «الرئيسيّة» في اتّجاه القراءة: يسارها في العربيّة فيأتي بالسحب يميناً، ويمينها في الإنجليزيّة */
+        /* التالي في اتّجاه القراءة: يسارُ الحاليّ في العربيّة فيأتي بالسحب يميناً، ويمينُه في الإنجليزيّة */
         const forward = rtl ? e.translationX > 0 : e.translationX < 0;
         scheduleOnRN(go, forward);
       });
@@ -169,22 +203,40 @@ export function CustomizeScreen() {
 
   async function save() {
     if (!d || !home || !profile || !base || !dirty || saving) return;
-    /* D-1322 — البوّابةُ على الحقل المدفوع لا على الحفظ كلِّه؛ والخادمُ يحكم بالقاعدة نفسِها (`touchesPaid*`) */
-    const paid = (homeDirty && touchesPaidHomePrefs(base.home, home)) || (profileDirty && touchesPaidProfilePrefs(base.profile, profile));
+    /* D-1322 — البوّابةُ على الحقل المدفوع لا على الحفظ كلِّه؛ والخادمُ يحكم بالقاعدة نفسِها (`touchesPaid*`).
+       🆕 T724 — وإخفاءُ صفٍّ جديدٍ مدفوع (`setHiddenRails` يردّ `needsPlus`)، وإظهارُ المخفيّ وترتيبُ التبويبات مجّانيّان */
+    const paid = (homeDirty && touchesPaidHomePrefs(base.home, home)) || (profileDirty && touchesPaidProfilePrefs(base.profile, profile)) || (railsDirty && !!pages && !!base.pages && pages.hidden_rails.some((k) => !base.pages?.hidden_rails.includes(k)));
     if (!d.plus && paid) {
       haptic.pick();
       return openWeb("/plus");
     }
     setSaving(true);
     try {
+      /* 🆕 T724 — الصفحاتُ أوّلاً بكاتبَيها القديمين (الكوكيّاتُ التي تقرؤها الصفحاتُ والويب)، ثمّ الباقي؛ والردُّ الأخيرُ
+         يحمل الحالةَ كلَّها فتُبنى المسودّةُ منه */
+      if (pages && pagesDirty) {
+        /* الصفوفُ أوّلاً: وحدَها قد تردّ `needsPlus`، فلا يُكتب نصفُ الحفظ ثمّ يقف (مراجعةُ الوكيل) */
+        if (railsDirty) {
+          const r = await write<{ ok: boolean; needsPlus?: true }>("/api/v1/me/prefs/hidden-rails", { keys: pages.hidden_rails });
+          if (r.needsPlus) return openWeb("/plus");
+        }
+        for (const k of ["library", "discover", "community"] as const) {
+          if (tabsDirty(k)) await write<{ ok: boolean }>("/api/v1/me/prefs/tabs", { surface: k, prefs: pages[k] });
+        }
+        void queryClient.invalidateQueries({ queryKey: ["discover:view"] });
+        void queryClient.invalidateQueries({ queryKey: ["discover:personal"] });
+        void queryClient.invalidateQueries({ queryKey: qk.tag("me:library") });
+        void queryClient.invalidateQueries({ queryKey: COMMUNITY_KEY });
+      }
       const body: CustomizeSaveBody = { ...(homeDirty ? { home } : {}), ...(profileDirty ? { profile } : {}) };
-      const out = await write<CustomizeSaveResult>("/api/v1/me/customize", body);
+      const out = homeDirty || profileDirty ? await write<CustomizeSaveResult>("/api/v1/me/customize", body) : { data: (await api<CustomizePayload>("/api/v1/me/customize")).data };
       if (out.needsPlus || !out.data) return openWeb("/plus");
       queryClient.setQueryData(KEY, out.data);
       void queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
-      setBase({ home: out.data.home, profile: out.data.profile });
+      setBase({ home: out.data.home, profile: out.data.profile, pages: out.data.pages ?? null });
       setHome(out.data.home);
       setProfile(out.data.profile);
+      setPages(out.data.pages ?? null);
       /* D-1323 — الرئيسيّةُ ترسم المحفوظَ فوراً، ثمّ تُجلب لتأتي قيمُ الأرقام الجديدة المختارة */
       const saved = out.data.home;
       queryClient.setQueryData<HomePayload>(HOME_KEY, (prev) => (prev ? { ...prev, prefs: saved } : prev));
@@ -222,7 +274,7 @@ export function CustomizeScreen() {
   const statMeta = headerStatMeta(t);
   const values = new Map((head?.stats ?? []).map((s) => [s.key as string, s.value]));
   const visibleTabs = orderedProfileTabs(profile).filter((k) => !profile.hiddenTabs.includes(k));
-  const tabNames: Record<Tab, string> = { home: t.custTabHome, profile: t.custTabProfile };
+  const tabNames: Record<Tab, string> = { home: t.custTabHome, profile: t.custTabProfile, library: t.navLibrary, discover: t.navNews, community: t.navPeople };
   const who: PreviewWho = {
     name: head?.display_name ?? account?.nickname ?? account?.username ?? "",
     username,
@@ -298,7 +350,15 @@ export function CustomizeScreen() {
             setAskReset(false);
             haptic.pick();
             /* D-1487 — افتراضيُّ خطّته؛ مسودّةٌ لا حفظ، و«تراجع» يعيد ما كان قبلها */
-            if (tab === "home") {
+            if (isPageTab(tab)) {
+              /* 🆕 T724 — ترتيبُ الصفحة الافتراضيُّ، وصفوفُها كلُّها ظاهرة (رموزُ نطاقها وحدَها تُرفع) */
+              if (!pages) return;
+              const before = pages;
+              const scopes = railScopes(tab);
+              const next: PagesPrefs = { ...pages, [tab]: parseTabPrefs(tab, null), hidden_rails: pages.hidden_rails.filter((k) => !scopes.some((sc) => k.startsWith(`${sc}:`))) };
+              setPages(next);
+              toast.current?.say(w.resetDone, { label: w.undo, onPress: () => setPages(before) }, 4500, "info");
+            } else if (tab === "home") {
               const before = home;
               setHome(defaultHomePrefs(d.plus));
               toast.current?.say(w.resetDone, { label: w.undo, onPress: () => setHome(before) }, 4500, "info");
@@ -342,22 +402,29 @@ export function CustomizeScreen() {
       gestures={{ locked }}
       pinned={
         <>
-          <Segmented
-            items={[
-              { id: "home", label: t.custTabHome },
-              { id: "profile", label: t.custTabProfile },
-            ]}
-            value={tab}
-            onChange={(v) => setTab(v as Tab)}
-          />
-          <CustomizePreview kind={tab} who={who} home={home} profile={profile} open={previewOpen} onToggle={togglePreview} values={values} />
+          {/* 🆕 T724 — خمسةٌ تتمرّر بعرض كلماتها (`scroll` — الشكلُ نفسُه)، والمعاينةُ للرئيسيّة والملفّ وحدهما */}
+          <Segmented scroll={tabsShown.length > 2} items={tabsShown.map((k) => ({ id: k, label: tabNames[k] }))} value={tab} onChange={(v) => setTab(v as Tab)} />
+          {tab === "home" || tab === "profile" ? (
+            <CustomizePreview kind={tab} who={who} home={home} profile={profile} open={previewOpen} onToggle={togglePreview} values={values} />
+          ) : null}
         </>
       }
       overlay={overlay}
     >
       <GestureDetector gesture={swipe}>
         <View collapsable={false} style={{ gap: 16 }}>
-          {tab === "home" ? (
+          {isPageTab(tab) ? (
+            pages ? (
+              <PagePrefs
+                page={tab}
+                pages={pages}
+                onPages={setPages}
+                locks={locks}
+                onDragChange={setLocked}
+                words={w}
+              />
+            ) : null
+          ) : tab === "home" ? (
             <>
               {/* 🆕 T540 — أرقامُ ترويسة الرئيسيّة مجّانيّة (أحمد ٢٤ نوفمبر «٢ ب»): بلا شارة PLUS */}
               <Section label={t.custHeaderSection} hint={w.statsHint}>
@@ -437,6 +504,96 @@ export function CustomizeScreen() {
         </View>
       </GestureDetector>
     </SettingsScreen>
+  );
+}
+
+/** 🆕 T724 — نطاقاتُ الصفوف لكلِّ صفحة (`tab:key` في `loopz_rails`): «اكتشف» ثلاثةُ تبويبات، والصفحتان الأخريان نطاقٌ واحد */
+function railScopes(page: PageTab): RailTab[] {
+  return page === "discover" ? ["shows", "movies", "anime"] : [page];
+}
+
+/** اسمُ تبويب الصفحة ورمزُه — أسماءُ الشريط نفسُها التي ترسمها الصفحة (القاموسُ واحد) */
+function pageTabMeta(page: PageTab, t: Dict): Record<string, { icon: string; label: string }> {
+  if (page === "community") {
+    return { activity: { icon: "clock", label: t.communityTabMine }, talk: { icon: "chat", label: t.communityTabWorks }, people: { icon: "people", label: t.communityTabPeople } };
+  }
+  const base = { shows: { icon: "tv", label: t.shortShows }, movies: { icon: "film", label: t.shortMovies }, anime: { icon: "torii", label: t.discoverTabAnime } };
+  return page === "library"
+    ? { ...base, artists: { icon: "people", label: t.shortArtists }, lists: { icon: "list", label: t.listsTitle } }
+    : { shows: { icon: "tv", label: t.discoverTabShows }, movies: { icon: "film", label: t.discoverTabMovies }, anime: { icon: "torii", label: t.discoverTabAnime }, lists: { icon: "list", label: t.discoverTabLists } };
+}
+
+/**
+ * 🆕 T724 — **تبويبُ صفحةٍ في «تخصيص»**: ما كان في لوح «عرض» بورقتها — التبويباتُ (`ArrangeList` كتبويبات الملفّ: الظاهرُ بترتيبه،
+ * والمخفيُّ تحته بخطٍّ عليه، ولا يُخفى الأخير — `min` ١) ثمّ صفوفُ كلِّ نطاقٍ مفاتيحَ. مسودّةٌ تُحفظ بـ«حفظ» مع الباقي.
+ */
+function PagePrefs({
+  page,
+  pages,
+  onPages,
+  locks,
+  onDragChange,
+  words,
+}: {
+  page: PageTab;
+  pages: PagesPrefs;
+  onPages: (next: PagesPrefs) => void;
+  locks: boolean;
+  onDragChange: (dragging: boolean) => void;
+  words: (typeof WORDS)["ar"] | (typeof WORDS)["en"];
+}) {
+  const { t } = useApp();
+  const prefs: TabPref[] = pages[page];
+  const meta = pageTabMeta(page, t);
+  const all = prefs.map((p) => p.key).filter((k) => k in meta);
+  const picked = prefs.filter((p) => !p.hidden && p.key in meta).map((p) => p.key);
+  const hidden = new Set(pages.hidden_rails);
+  const scopeName = (sc: RailTab) =>
+    sc === "library" ? t.listsTitle : sc === "community" ? t.communityTabPeople : sc === "shows" ? t.discoverTabShows : sc === "movies" ? t.discoverTabMovies : t.discoverTabAnime;
+  return (
+    <>
+      <Section label={words.pageTabs} hint={words.pageTabsHint}>
+        <Card>
+          <ArrangeList
+            all={all}
+            picked={picked}
+            meta={meta}
+            thumbs
+            onDragChange={onDragChange}
+            onChange={(next) => {
+              /* الظاهرُ بترتيبه ثمّ المخفيُّ بترتيبه القديم — وصفةُ تبويبات الملفّ */
+              const rest = prefs.filter((p) => !next.includes(p.key)).map((p) => ({ key: p.key, hidden: true }));
+              onPages({ ...pages, [page]: [...next.map((k) => ({ key: k, hidden: false })), ...rest] });
+            }}
+          />
+        </Card>
+      </Section>
+      {railScopes(page).map((sc) => {
+        const rails = railsOf(sc);
+        if (!rails.length) return null;
+        return (
+          <Section key={sc} label={words.rowsOf(scopeName(sc))} hint={words.rowsHint} plus={locks}>
+            <Group>
+              {rails.map((r) => {
+                const tok = railToken(sc, r.key);
+                const off = hidden.has(tok);
+                return (
+                  <Toggle
+                    key={r.key}
+                    label={r.label(t, sc)}
+                    checked={!off}
+                    onChange={() => {
+                      haptic.pick();
+                      onPages({ ...pages, hidden_rails: off ? pages.hidden_rails.filter((k) => k !== tok) : [...pages.hidden_rails, tok] });
+                    }}
+                  />
+                );
+              })}
+            </Group>
+          </Section>
+        );
+      })}
+    </>
   );
 }
 

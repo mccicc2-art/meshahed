@@ -5,6 +5,7 @@ import type { PersonLite } from "@/core/people";
 import type { HomePrefs } from "@/core/homePrefs";
 import type { ProfilePrefs } from "@/core/profilePrefs";
 import type { PrefTemplate } from "@/core/prefTemplates";
+import type { TabPref } from "@/core/tabPrefs";
 import type { DmPolicy } from "../dmPolicy.ts";
 import type { ChatBg } from "../chatBg.ts";
 
@@ -168,7 +169,13 @@ export type VerifyBody = { kind: string; links: string[]; website: string; sourc
 /* ===== 🆕 D-1112 — تخصيصُ الرئيسيّة والملفّ (Phase 11-I · I3) =====
    بابُ `CustomizeScreen` الويبيّة: التنسيقان كما يقرؤهما الخادمُ مُصفّيين، والقوالبُ من `ui_state.tpl`،
    و`plus` حكمُ `isPlus` نفسُه — **لا حكمٌ ثانٍ في التطبيق**. */
-export type CustomizePayload = { home: HomePrefs; profile: ProfilePrefs; templates: PrefTemplate[]; plus: boolean };
+export type CustomizePayload = { home: HomePrefs; profile: ProfilePrefs; templates: PrefTemplate[]; plus: boolean; pages?: PagesPrefs };
+/**
+ * 🆕 T724 — **تبويباتُ «مكتبتي» و«اكتشف» و«المجتمع» وصفوفُها** (خرجت من لوح «عرض» في أوراق الأدوات إلى «تخصيص»): كوكيّاتُ
+ * الويب نفسُها (`loopz_tabs_*` · `loopz_rails`) مقروءةً كما ترسمها الصفحات، والصفوفُ المخفيّة كلُّها بمفاتيح `tab:key` لأنّ
+ * كاتبَها يستبدل القائمةَ كلَّها. اختياريٌّ في العقد: خادمٌ أقدمُ بلا الحقل يُخفي التبويباتِ الثلاثة في التطبيق ولا يكسره.
+ */
+export type PagesPrefs = { library: TabPref[]; discover: TabPref[]; community: TabPref[]; hidden_rails: string[] };
 /** الحفظُ يرسل ما تغيّر وحدَه — الغائبُ يُترك كما هو (عقدُ `updateProfile`) */
 export type CustomizeSaveBody = { home?: HomePrefs; profile?: ProfilePrefs };
 export type CustomizeSaveResult = { data: CustomizePayload | null; needsPlus?: true };

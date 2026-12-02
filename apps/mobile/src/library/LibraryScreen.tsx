@@ -37,8 +37,8 @@ import { useHintTurn } from "./useHintTurn";
 import { createRowSight, useRowSeen, type RowSight } from "./rowSight";
 import { Icon } from "../icons";
 import { byTitle, normalizeSearch } from "@/core/arabic";
-import { guardLastVisible, type TabPref } from "@/core/tabPrefs";
-import type { LibraryItem, LibraryPayload, LibraryStatus, LibraryTab, ShowRefBody, SetDroppedBody, ToggleMovieBody, HiddenRailsBody, WatchStateBody, FollowBody, UnfollowBody } from "../contracts";
+import type { TabPref } from "@/core/tabPrefs";
+import type { LibraryItem, LibraryPayload, LibraryStatus, LibraryTab, ShowRefBody, SetDroppedBody, ToggleMovieBody, WatchStateBody, FollowBody, UnfollowBody } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
 
 /**
@@ -424,7 +424,6 @@ export function LibraryScreen() {
   const tabs: { key: Tab; label: string; n: number | null }[] = tabPrefs
     .filter((p) => !p.hidden || p.key === activeTab)
     .map((p) => ({ key: p.key as Tab, label: labelOf(p.key as Tab), n: data.data ? nOf(p.key as Tab) : null }));
-  const tabLabels = Object.fromEntries(tabPrefs.map((p) => [p.key, labelOf(p.key as Tab)]));
   const coreTab = activeTab === "shows" || activeTab === "movies" || activeTab === "anime";
   /* 🆕 D-1318 (T2) — **تلميحُ المكتبة بدوره** (`useHintTurn`): الضغطُ المطوّل في الألواح الثلاثة (معرّفُه معرّفُ «اكتشف»
      — أيُّهما وصله أوّلاً)، وتلميحُ القوائم عند أوّل فتحٍ لتبويبها. والتبديلُ بينهما زيارةٌ جديدة (`scope`). */
@@ -462,21 +461,6 @@ export function LibraryScreen() {
     reveal();
   }, [activeTab, reveal]);
 
-  /* تفضيلاتُ العرض تُكتب في الخادم (كوكي) وتُبطل `me:library` فيعود الردُّ بها؛
-     والحارسُ (بلس) هناك — `needsPlus` يفتح بابَ «بلس» في الويب. */
-  const savePrefs = useCallback(
-    async (path: string, body: unknown) => {
-      try {
-        const r = await write<{ ok: boolean; needsPlus?: true }>(path, body);
-        if (r.needsPlus) leaveTo("/plus");
-      } catch (e) {
-        const key = e instanceof ApiError ? e.error.message_key : "apiInternal";
-        const msg = (t as unknown as Record<string, unknown>)[key];
-        say(typeof msg === "string" ? msg : t.apiInternal);
-      }
-    },
-    [leaveTo, t, say],
-  );
   const openWeb = leaveTo;
 
   /* تصنيفُ ما لم يُصنَّف — مرّةً، عند من فتح التبويب (D-182)، كما في `LibraryGrid` */
@@ -574,6 +558,8 @@ export function LibraryScreen() {
         })}
         {tabTrack.underline(tokens.accent)}
         </ReadingRow>
+        {/* 🆕 T724 — في «فنّانون» و«قوائم» كانت الورقةُ «عرض» وحدَه، وقد خرج إلى «تخصيص»: لا زرَّ لورقةٍ فارغة */}
+        {coreTab ? (
         <Pressable
           onPress={() => setTools(true)}
           accessibilityLabel={t.libraryToolsTitle}
@@ -588,6 +574,7 @@ export function LibraryScreen() {
             </View>
           ) : null}
         </Pressable>
+        ) : null}
       </View>
 
     </View>
@@ -654,7 +641,8 @@ export function LibraryScreen() {
           leaveTo(k === "home" ? "/" : "/people");
         }}
       />
-      {tools ? (
+      {/* 🆕 T724 — الورقةُ للبحث والترتيب وحدَهما، فلا تُفتح إلّا في تبويبات الأعمال */}
+      {tools && coreTab ? (
         <ToolsSheet
           q={q}
           onQ={(v) => {
@@ -665,19 +653,6 @@ export function LibraryScreen() {
           onSort={(v) => {
             if (v !== "smart") flatEnd.current = span("library.flatgrid");
             setSort(v);
-          }}
-          showFilters={coreTab}
-          tabs={tabPrefs}
-          tabLabels={tabLabels}
-          onTabs={(next) => {
-            const clean = guardLastVisible(next);
-            queryClient.setQueryData<LibraryPayload>(qk.tag("me:library"), (prev) => (prev ? { ...prev, tabs: clean as LibraryPayload["tabs"] } : prev));
-            void savePrefs("/api/v1/me/prefs/tabs", { surface: "library", prefs: clean });
-          }}
-          hiddenRails={hiddenRails}
-          onRails={(keys) => {
-            queryClient.setQueryData<LibraryPayload>(qk.tag("me:library"), (prev) => (prev ? { ...prev, hidden_rails: keys } : prev));
-            void savePrefs("/api/v1/me/prefs/hidden-rails", { keys } satisfies HiddenRailsBody);
           }}
           onClose={() => setTools(false)}
         />

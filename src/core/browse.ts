@@ -721,11 +721,13 @@ export function parseBrowse(params: {
   const genres = many(params.g, (v) => BROWSE_GENRES.find((g) => g.slug === v && genreFitsType(g, type)));
   const genre = genres[0] ?? null;
 
-  const langs = many(params.lang, (v) => BROWSE_LANGS.find((l) => l.code === v));
-  const lang = langs[0] ?? null;
+  /* 🔴 T724 — اللغةُ والبلدُ قيمةٌ واحدة (TMDB لا يقبل «|» فيهما — مقيسٌ على R394): الأولى وحدَها، فيتّفق كلُّ قارئ
+     (صفوفُ TMDB وتصفيةُ الصفوف الشخصيّة `matchesBrowse`) على ما يُطلب، ورابطٌ قديمٌ بقيمتين يُقرأ بأولاهما */
+  const lang = many(params.lang, (v) => BROWSE_LANGS.find((l) => l.code === v))[0] ?? null;
+  const langs = lang ? [lang] : [];
   // الجنسية محورٌ مستقلّ الآن — لا تتبع اللغة (طلب أحمد 9 Aug)
-  const countries = many(params.co, (v) => BROWSE_COUNTRIES.find((c) => c.code === v));
-  const country = countries[0] ?? null;
+  const country = many(params.co, (v) => BROWSE_COUNTRIES.find((c) => c.code === v))[0] ?? null;
+  const countries = country ? [country] : [];
   const providers = many(params.p, (v) => {
     const n = Number(v);
     return Number.isInteger(n) && n > 0 ? n : null;

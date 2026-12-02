@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { useApp } from "../state";
@@ -6,23 +6,16 @@ import { Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { Sheet } from "./Sheet";
-import { moveTab, toggleTab, type TabPref } from "@/core/tabPrefs";
-import { railsOf, railToken, type RailTab } from "@/core/railPrefs";
 import { SYSTEM_FONT_CAP } from "../fontScale";
-import { SwitchPill } from "../settings/ui";
 
 /**
  * ====== أدواتُ المكتبة — نسخةُ `LibraryToolsSheet.tsx` (الويب) ======
  * (Phase 11 · B4 — B0 §٣.١ V6 · 🆕 D-947: تبويبُ «عرض» كاملاً)
  *
- * تبويبان كالويب (D-325): **«أدوات»** — البحثُ (حقلٌ `min-h-11 bg-surface-2
- * border rounded-control ps-9`، الرمزُ في طرفه، **Enter يقول «تمّ»**) ثمّ
- * الترتيبُ **مقسّماً لا قائمةً** (D-076) — **ويغيبان في تبويبَي «فنّانون»
- * و«قوائم»** (`showFilters`: البحثُ لغةُ عناوين). **«عرض»** — ترتيبُ
- * التبويبات وإخفاؤها (`TabsPrefs`: مفتاحٌ وسهمان، والأخيرُ الظاهرُ لا يُخفى
- * — `guardLastVisible`) **وصفوفُ هذه الصفحة** (`RailsPrefs`، D-874: «تجتمع
- * عندك» و«المحفوظة»). **الكتابةُ بيد المستدعي** (`onTabs` · `onRails`) لأنّ
- * الحارسَ (بلس — D-819) يعيش في الخادم ويردّ `needsPlus`.
+ * البحثُ (حقلٌ `min-h-11 bg-surface-2 border rounded-control ps-9`، الرمزُ في طرفه، **Enter يقول «تمّ»**) ثمّ الترتيبُ
+ * **مقسّماً لا قائمةً** (D-076) — للأعمال وحدَها (البحثُ لغةُ عناوين)، فزرُّ الورقة يغيب في «فنّانون» و«قوائم».
+ * 🗑️ T724 — **لوحُ «عرض» خرج** (أحمد ٣ ديسمبر: «احذف عرض من مكتبتي واكتشف والمجتمع»، «١أ»): ترتيبُ التبويبات وإخفاؤها
+ * وصفوفُ الصفحة صارت في الإعدادات › «تخصيص» (تبويبُ «مكتبتي») — إعدادُ شكلٍ يُضبط مرّةً لا أداةٌ في كلِّ زيارة.
  *
  * ما لم يُنقل مُعلَن: تحريرُ شرط القائمة الذكيّة (`?edit=` — بابٌ في الويب).
  */
@@ -33,28 +26,15 @@ export function ToolsSheet({
   onQ,
   sort,
   onSort,
-  showFilters,
-  tabs,
-  tabLabels,
-  onTabs,
-  hiddenRails,
-  onRails,
   onClose,
 }: {
   q: string;
   onQ: (v: string) => void;
   sort: LibrarySort;
   onSort: (s: LibrarySort) => void;
-  showFilters: boolean;
-  tabs: TabPref[];
-  tabLabels: Record<string, string>;
-  onTabs: (next: TabPref[]) => void;
-  hiddenRails: string[];
-  onRails: (next: string[]) => void;
   onClose: () => void;
 }) {
-  const { t, tokens, locale } = useApp();
-  const [pane, setPane] = useState<"do" | "see">(showFilters ? "do" : "see");
+  const { t, tokens } = useApp();
   const sorts: { id: LibrarySort; label: string }[] = [
     { id: "smart", label: t.sortSmart },
     { id: "added", label: t.sortAdded },
@@ -63,156 +43,52 @@ export function ToolsSheet({
   ];
   return (
     <Sheet title={t.libraryToolsTitle} onClose={onClose}>
-      {showFilters ? (
-        <Segmented
-          items={[
-            { id: "do", label: t.communityToolsTabDo },
-            { id: "see", label: t.communityToolsTabSee },
-          ]}
-          value={pane}
-          onChange={(v) => setPane(v as "do" | "see")}
-        />
-      ) : null}
       <ScrollView style={{ maxHeight: 480 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {pane === "do" && showFilters ? (
-          <View style={{ gap: 20 }}>
-            <View>
-              <Text size={12} weight="700" muted style={{ marginBottom: 8 }}>{t.librarySearchGroup}</Text>
-              <View style={{ position: "relative", justifyContent: "center" }}>
-                <View pointerEvents="none" style={{ position: "absolute", start: 12, zIndex: 1 }}>
-                  <Icon name="search" size={16} color={tokens.muted} />
-                </View>
-                <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
-                  value={q}
-                  onChangeText={onQ}
-                  onSubmitEditing={onClose}
-                  returnKeyType="search"
-                  placeholder={t.searchLibrary}
-                  placeholderTextColor={tokens.muted}
-                  autoCorrect={false}
-                  style={{
-                    minHeight: 44,
-                    backgroundColor: tokens.surface2,
-                    borderWidth: 1,
-                    borderColor: tokens.border,
-                    borderRadius: radius.control,
-                    paddingStart: 36,
-                    paddingEnd: 12,
-                    paddingVertical: 10,
-                    fontSize: 16,
-                    color: tokens.fg,
-                    textAlign: "left",
-                  }}
-                />
+        <View style={{ gap: 20 }}>
+          <View>
+            <Text size={12} weight="700" muted style={{ marginBottom: 8 }}>{t.librarySearchGroup}</Text>
+            <View style={{ position: "relative", justifyContent: "center" }}>
+              <View pointerEvents="none" style={{ position: "absolute", start: 12, zIndex: 1 }}>
+                <Icon name="search" size={16} color={tokens.muted} />
               </View>
-            </View>
-            <View>
-              <Text size={12} weight="700" muted style={{ marginBottom: 8 }}>{t.librarySortGroup}</Text>
-              <Segmented
-                items={sorts.map((s) => ({ id: s.id, label: s.label }))}
-                value={sort}
-                onChange={(v) => {
-                  onSort(v as LibrarySort);
-                  onClose();
+              <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
+                value={q}
+                onChangeText={onQ}
+                onSubmitEditing={onClose}
+                returnKeyType="search"
+                placeholder={t.searchLibrary}
+                placeholderTextColor={tokens.muted}
+                autoCorrect={false}
+                style={{
+                  minHeight: 44,
+                  backgroundColor: tokens.surface2,
+                  borderWidth: 1,
+                  borderColor: tokens.border,
+                  borderRadius: radius.control,
+                  paddingStart: 36,
+                  paddingEnd: 12,
+                  paddingVertical: 10,
+                  fontSize: 16,
+                  color: tokens.fg,
+                  textAlign: "left",
                 }}
               />
             </View>
           </View>
-        ) : (
-          <ViewPrefsPane
-            tab="library"
-            tabs={tabs}
-            tabLabels={tabLabels}
-            onTabs={onTabs}
-            hiddenRails={hiddenRails}
-            onRails={onRails}
-            railsTitle={locale === "en" ? "This page's rows" : "صفوف هذه الصفحة"}
-          />
-        )}
+          <View>
+            <Text size={12} weight="700" muted style={{ marginBottom: 8 }}>{t.librarySortGroup}</Text>
+            <Segmented
+              items={sorts.map((s) => ({ id: s.id, label: s.label }))}
+              value={sort}
+              onChange={(v) => {
+                onSort(v as LibrarySort);
+                onClose();
+              }}
+            />
+          </View>
+        </View>
       </ScrollView>
     </Sheet>
-  );
-}
-
-/**
- * ====== تبويبُ «عرض» — ترتيبُ التبويبات وإخفاؤها وصفوفُ الصفحة (`TabsPrefs` + `RailsPrefs` في الويب) ======
- * 🆕 11-M · M2 — **خرج من ورقة المكتبة لأن «المجتمع» قارئُه الثاني** (D-376: الاستخراجُ عند القارئ الثاني) —
- * الويبُ يرسم المكوّنين أنفسَهما في الورقتين. `tab` نطاقُ الصفوف (`library:` · `community:`، D-874)،
- * والكتابةُ بيد المستدعي (الحارسُ — بلس — في الخادم).
- */
-export function ViewPrefsPane({
-  tab,
-  tabs,
-  tabLabels,
-  onTabs,
-  hiddenRails,
-  onRails,
-  railsTitle,
-}: {
-  tab: RailTab;
-  tabs: TabPref[];
-  tabLabels: Record<string, string>;
-  onTabs: (next: TabPref[]) => void;
-  hiddenRails: string[];
-  onRails: (next: string[]) => void;
-  railsTitle: string;
-}) {
-  const { t } = useApp();
-  const shownCount = tabs.filter((x) => !x.hidden).length;
-  const rails = railsOf(tab);
-  const hidden = new Set(hiddenRails);
-  return (
-    <View style={{ gap: 20 }}>
-      <View>
-        <Text size={12} weight="700" muted style={{ marginBottom: 4 }}>{t.tabsPrefsGroup}</Text>
-        {tabs.map((pref, i) => {
-          const label = tabLabels[pref.key] ?? pref.key;
-          const lastVisible = !pref.hidden && shownCount <= 1;
-          return (
-            <View key={pref.key} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: !pref.hidden }}
-                disabled={lastVisible}
-                onPress={() => onTabs(toggleTab(tabs, pref.key))}
-                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, paddingVertical: 8, opacity: lastVisible ? 0.45 : 1 }}
-              >
-                <Text size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{label}</Text>
-                <SwitchPill checked={!pref.hidden} />
-              </Pressable>
-              <Arrow up disabled={i === 0} label={t.tabsPrefsMoveUp(label)} onPress={() => onTabs(moveTab(tabs, pref.key, -1))} />
-              <Arrow disabled={i === tabs.length - 1} label={t.tabsPrefsMoveDown(label)} onPress={() => onTabs(moveTab(tabs, pref.key, 1))} />
-            </View>
-          );
-        })}
-      </View>
-      {rails.length ? (
-        <View>
-          <Text size={12} weight="700" muted style={{ marginBottom: 4 }}>{railsTitle}</Text>
-          {rails.map((r) => {
-            const tok = railToken(tab, r.key);
-            const off = hidden.has(tok);
-            return (
-              <Pressable
-                key={r.key}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: !off }}
-                onPress={() => {
-                  const next = new Set(hidden);
-                  if (off) next.delete(tok);
-                  else next.add(tok);
-                  onRails([...next]);
-                }}
-                style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, paddingVertical: 8 }}
-              >
-                <Text size={15} numberOfLines={1} style={{ flexShrink: 1 }}>{r.label(t, tab)}</Text>
-                <SwitchPill checked={!off} />
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-    </View>
   );
 }
 
@@ -301,18 +177,3 @@ export function Segmented({
 
 /* 🆕 T450 — **سقط `Switch` (٣٦×٢٠)**: كان مفتاحاً ثانياً بجانب `SwitchPill` الإعدادات (٤٤×٢٦) — عائلتان لشيءٍ واحد
    (القاعدة ٣). الأوراقُ الثلاث (الأدوات · فلاتر «اكتشف» · أدوات المجتمع) ترسم `SwitchPill` نفسَه الآن. */
-
-/** السهمان رأسيّان فلا ينقلبان مع الاتّجاه — «فوق» فوقٌ في اللغتين */
-export function Arrow({ up, disabled, label, onPress }: { up?: boolean; disabled: boolean; label: string; onPress: () => void }) {
-  const { tokens } = useApp();
-  return (
-    <Pressable
-      disabled={disabled}
-      onPress={onPress}
-      accessibilityLabel={label}
-      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.35 : 1, transform: [{ rotate: up ? "180deg" : "0deg" }] }}
-    >
-      <Icon name="chevron-down" size={18} color={tokens.fg} />
-    </Pressable>
-  );
-}

@@ -5,7 +5,7 @@ import {
   getFollowStats,
   getProfileViewCount,
 } from "@/lib/data";
-import { getT } from "@/lib/locale";
+import { getHiddenRails, getT, getTabPrefs } from "@/lib/locale";
 import { CustomizeScreen } from "@/components/settings/CustomizeScreen";
 import { hasPerks } from "@/core/plan";
 import { sanitizeHomePrefs } from "@/core/homePrefs";
@@ -28,9 +28,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const { locale } = await getT();
   const p = await getProfile();
 
-  const [follow, visits] = await Promise.all([
+  const [follow, visits, library, discover, community, hidden] = await Promise.all([
     getFollowStats(user.id),
     getProfileViewCount(user.id),
+    /* 🆕 T724 — تبويباتُ الصفحات الثلاث وصفوفُها (خرجت من لوح «عرض» إلى هنا) — كوكيّاتٌ لا نداءات */
+    getTabPrefs("library"),
+    getTabPrefs("discover"),
+    getTabPrefs("community"),
+    getHiddenRails(),
   ]);
 
   return (
@@ -53,7 +58,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       templates={sanitizeUiState(p?.ui_state).tpl}
       /* 🆕 D-633 — والحكمُ من `lib/plan.ts` وحدَه */
       plus={hasPerks(p)}
-      initialTab={tab === "profile" ? "profile" : "home"}
+      initialTab={tab === "profile" || tab === "library" || tab === "discover" || tab === "community" ? tab : "home"}
+      pages={{ library, discover, community, hidden: [...hidden] }}
     />
   );
 }

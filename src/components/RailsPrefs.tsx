@@ -35,6 +35,7 @@ export function RailsPrefs({
   tab,
   hidden,
   title,
+  shared,
 }: {
   locale: Locale;
   /** تبويبُ اكتشف الحاليّ — **صفوفُه وحدَها تُعرض** */
@@ -46,12 +47,19 @@ export function RailsPrefs({
    */
   hidden: string[];
   title?: string;
+  /**
+   * 🆕 T724 — **قائمةٌ يملكها الأب** حين تُرسم عدّةُ نسخٍ معاً («التخصيص» › «اكتشف»: مسلسلات · أفلام · أنمي): الفعلُ يستبدل
+   * المخفيَّ كلَّه، ونسخةٌ تحمل لقطتَها وحدها كانت تُعيد ما أطفأته أختُها (مراجعةُ الوكيل). غيابُه = الحالةُ المحلّيّة كما كانت.
+   */
+  shared?: { value: string[]; set: (next: string[]) => void };
 }) {
   const t = getDict(locale);
   const ar = locale !== "en";
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [local, setLocal] = useState<string[]>(hidden);
+  const [own, setOwn] = useState<string[]>(hidden);
+  const local = shared ? shared.value : own;
+  const setLocal = shared ? shared.set : setOwn;
 
   const rails = railsOf(tab);
 

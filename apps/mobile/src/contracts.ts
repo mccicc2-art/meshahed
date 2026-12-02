@@ -151,6 +151,7 @@ export type {
   CustomizePayload,
   CustomizeSaveBody,
   CustomizeSaveResult,
+  PagesPrefs,
   TemplatesBody,
 } from "@/core/contracts/settings";
 /* 🆕 11-M · M1 — «المجتمع» (`GET /api/v1/community` · `/community/people`) */

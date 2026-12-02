@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import { cookies } from "next/headers";
 import { matchesBrowse, personalRails, dateOfResult } from "@/lib/discoverRails";
 import { sectionHref } from "@/lib/sections";
 import { recoNote } from "@/lib/suggest";
@@ -7,7 +6,7 @@ import { getProfile } from "@/lib/data";
 import { sanitizeUiState } from "@/lib/uiState";
 import { filtersOf } from "@/core/savedFilters";
 import { genreIdsOf, parseBrowse, localAxesOnly } from "@/core/browse";
-import { parseMyRowsByTab, MY_ROWS_COOKIE } from "@/core/myRows";
+import { permanentMyRows } from "@/core/myRows";
 import { getLocale, getWatchRegion } from "@/lib/locale";
 import { handle, requireUser, limited } from "@/lib/v1";
 import { routeName } from "@/lib/reqTrace";
@@ -35,9 +34,9 @@ export async function GET(req: NextRequest) {
     if (lim) return lim;
     const tabRaw = req.nextUrl.searchParams.get("tab");
     const tab = tabRaw === "movies" ? "movies" : tabRaw === "anime" ? "anime" : "shows";
-    const [locale, region, store, profile] = await Promise.all([getLocale(), getWatchRegion(), cookies(), getProfile().catch(() => null)]);
-    /* D-1304 — صفوفُ هذا التبويب وحدَه */
-    const myRows = parseMyRowsByTab(store.get(MY_ROWS_COOKIE)?.value)[tab];
+    const [locale, region, profile] = await Promise.all([getLocale(), getWatchRegion(), getProfile().catch(() => null)]);
+    /* D-1304 — صفوفُ هذا التبويب وحدَه؛ 🆕 T724 — دائمةٌ للجميع (`permanentMyRows`) */
+    const myRows = permanentMyRows()[tab];
     const r = await personalRails(tab, { locale, region, myRows });
     /* 🆕 D-992 — الفلترُ النشط يرشّح الصفوفَ الشخصيّةَ في مكانها (كما `PersonalRails` في الصفحة):
        بمحاور محلّيّة فقط؛ وسمٌ أو جائزةٌ أو حالةٌ أو موسمٌ تُسكتها كلَّها */

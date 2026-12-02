@@ -39,8 +39,6 @@ import { usePullRefresh } from "../pullRefresh";
 import { scrollJank } from "../scrollJank";
 import { dismissed, useDismissed } from "./dismissed";
 import { railsHiddenFor, type RailKey } from "@/core/railPrefs";
-import type { TabPref } from "@/core/tabPrefs";
-import type { MyRow } from "@/core/myRows";
 import { sectionToRuleType } from "@/core/smartListKeys";
 import { axisValueLabel, browseActive, browseFromQuery, browseQuery, EMPTY_BROWSE, type AxisKey, type BrowseState } from "./browseState";
 import { takeDiscoverEdit, type SmartEdit } from "./aim";
@@ -55,7 +53,7 @@ import { libraryQuery } from "../library/LibraryScreen";
 import { navHeight } from "../BottomNav";
 import { DockLink } from "../navDock";
 import { regionName } from "@/core/region";
-import type { CuratedCard, CuratedRailKey, CuratedRailPayload, CuratedTab, LibraryPayload, PersonalRailsPayload, SavedFilterBody, SavedFilterResult, SmartListBody, SmartRuleBody, DiscoverViewPayload, MyRowsBody } from "../contracts";
+import type { CuratedCard, CuratedRailKey, CuratedRailPayload, CuratedTab, LibraryPayload, PersonalRailsPayload, SavedFilterBody, SavedFilterResult, SmartListBody, SmartRuleBody, DiscoverViewPayload } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
 
 /**
@@ -432,8 +430,8 @@ export function DiscoverScreen() {
   /**
    * 🆕 D-997 — **تفضيلاتُ «عرض»** من `/api/v1/discover/view` (كوكيُّ الويب نفسُه): ترتيبُ
    * التبويبات وإظهارُها يحكمان الشريطَ والانزلاق؛ الصفوفُ المخفيّة تُطوى في اللوح؛ صفوفُك
-   * تصل ضمن `personal.myrows` بعد الكتابة. الكتابةُ بالمسارات التي تكتب بها المكتبة
-   * (`me/prefs/tabs` · `hidden-rails`) + `my-rows`، وبلس حيث كان.
+   * تصل ضمن `personal.myrows`. 🆕 T724 — **القراءةُ هنا والكتابةُ في «تخصيص»** (تبويبُ «اكتشف»): خرج لوحُ «عرض» من ورقة
+   * التصفية، فهذه الشاشةُ لا تكتب تفضيلاً بعد اليوم — و«تخصيص» يُبطل هذا المفتاحَ بعد الحفظ.
    */
   const viewQ = useQuery({
     queryKey: ["discover:view"] as const,
@@ -453,30 +451,6 @@ export function DiscoverScreen() {
   useEffect(() => {
     if (!tabsOrder.includes(tab)) setTab(tabsOrder[0]);
   }, [tabsOrder, tab]);
-  const onView = useCallback(
-    async (patch: { tabs?: TabPref[]; hidden?: string[]; rows?: MyRow[]; rowsTab?: "shows" | "movies" | "anime" }) => {
-      /* تفاؤلٌ محلّيّ ثمّ الكتابة — و`needsPlus` يفتح بابَ بلس كما في المكتبة */
-      qc.setQueryData<DiscoverViewPayload>(["discover:view"], (prev) => (prev ? { ...prev, ...(patch.tabs ? { tabs: patch.tabs } : {}), ...(patch.hidden ? { hidden_rails: patch.hidden } : {}), ...(patch.rows ? (patch.rowsTab ? { my_rows_by_tab: { shows: prev.my_rows_by_tab?.shows ?? prev.my_rows, movies: prev.my_rows_by_tab?.movies ?? prev.my_rows, anime: prev.my_rows_by_tab?.anime ?? prev.my_rows, [patch.rowsTab]: patch.rows } } : { my_rows: patch.rows }) : {}) } : prev));
-      try {
-        let r: { ok: boolean; needsPlus?: true } = { ok: true };
-        if (patch.tabs) r = await write<{ ok: boolean; needsPlus?: true }>("/api/v1/me/prefs/tabs", { surface: "discover", prefs: patch.tabs });
-        if (patch.hidden) r = await write<{ ok: boolean; needsPlus?: true }>("/api/v1/me/prefs/hidden-rails", { keys: patch.hidden });
-        if (patch.rows) {
-          /* D-1304 — صفوفُ تبويبٍ بعينه: الخادمُ يستبدله وحدَه */
-          await write<{ ok: boolean }>("/api/v1/me/prefs/my-rows", { rows: patch.rows, ...(patch.rowsTab ? { tab: patch.rowsTab } : {}) } satisfies MyRowsBody);
-          void qc.invalidateQueries({ queryKey: ["discover:personal"] });
-        }
-        if (r.needsPlus) {
-          void qc.invalidateQueries({ queryKey: ["discover:view"] });
-          leaveTo("/plus");
-        }
-      } catch (e) {
-        void qc.invalidateQueries({ queryKey: ["discover:view"] });
-        onError(e);
-      }
-    },
-    [qc, leaveTo, onError],
-  );
   const goTab = useCallback((next: Tab) => setTab(next), []);
   /* 11-M · M1-fix — الخطُّ يُضيء وجهةَ السحب لحظةَ رفع الإصبع (`TabSlide.onAim`)، والقلبُ بعد الطيران */
   /* D-1541 — وجهةٌ أحدثُ لا يمسحها سحبٌ أقدمُ استقرّ بعدها (`useTabAim`) */
@@ -549,6 +523,8 @@ export function DiscoverScreen() {
             </Pressable>
           );
         })}
+        {/* 🆕 T724 — زرُّ الأدوات يغيب في «القوائم»: ورقتُها كانت «عرض» وحدَه، وقد صار في «تخصيص» */}
+        {tab === "lists" ? null : (
         <Pressable
           ref={filterAnchor}
           onPress={() => setSheet(true)}
@@ -558,6 +534,7 @@ export function DiscoverScreen() {
         >
           <Icon name="sliders" size={controlSize.filterIcon} color={browseActive(browse) ? tokens.onAccent : tokens.fg} />
         </Pressable>
+        )}
         {tabTrack.underline(tokens.accent)}
       </View>
       {/* تحت شريط التبويبات وفوق أوّل صفّ (موضعُ تلميح المكتبة) — داخل الرأس، فارتفاعُه يُقاس والألواحُ تُحشى به */}
@@ -634,15 +611,11 @@ export function DiscoverScreen() {
         }}
       />
       <ToastHost hostRef={toastHost} bottom={navH + 16} />
-      {sheet ? (
+      {/* 🆕 T724 — «القوائم» كانت تفتح الورقةَ على «عرض» وحدَه؛ بخروجه لا ورقةَ لها ولا زرّ */}
+      {sheet && tab !== "lists" ? (
         <FilterSheet
-          tab={tab === "lists" ? "shows" : tab}
-          viewOnly={tab === "lists"}
-          /* تُقرأ عند الفتح: والجولةُ على الشاشة (خطوتُها الأولى تشير إلى هذا الزرّ) لا تلميحَ معها */
-          rowsHint={!!hintsRead && !hintsRead.includes("discover-rows") && !tourStore.busy()}
+          tab={tab}
           value={browse}
-          view={view}
-          onView={(patch) => void onView(patch)}
           onApply={(next) => {
             setBrowse(next);
             setSheet(false);

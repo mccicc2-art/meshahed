@@ -1,7 +1,6 @@
 "use client";
 
-import { Fragment, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { Fragment, useState } from "react";
 import { getDict, num, type Locale } from "@/core/i18n";
 import {
   BROWSE_COUNTRIES,
@@ -32,16 +31,9 @@ import { AWARDS, awardName } from "@/core/awards";
 import { regionName } from "@/core/region";
 import { tap } from "@/lib/haptics";
 import { Icon } from "./Icon";
-import { Sheet, SheetHeader, SheetTabs } from "./ui/Sheet";
+import { Sheet, SheetHeader } from "./ui/Sheet";
 import { buttonClass } from "./ui/Button";
 import { chipClass, sheetScroll } from "./ui/controls";
-/* القسم الثاني في هذه الورقة — نفسُ المكوّن في المكتبة والمجتمع (D-179) */
-import { TabsPrefs } from "./TabsPrefs";
-import type { TabPref } from "@/core/tabPrefs";
-import { RailsPrefs } from "./RailsPrefs";
-import { type RailTab } from "@/core/railPrefs";
-import { setMyRows } from "@/lib/actions";
-import { serializeMyRows, MY_ROWS_MAX, type MyRow, type MyRowsTab } from "@/core/myRows";
 
 export interface FilterDraft {
   /** slug النوع الدرامي — انتقل من صفّ التبويبات إلى قائمةٍ هنا (طلب المالك).
@@ -88,7 +80,7 @@ export interface FilterDraft {
  * Simple/Advanced مقسّماً).
  *
  * 🆕 **D-1550 نقض المنسدلات**: الشبكةُ بعمودين باقية، **لكنّ الخليّةَ صارت بطاقةً تفتح رقائقَ خياراتها تحت صفّها**
- * (`AxisGrid`) — المنسدلةُ تُخفي ما يمكن اختيارُه حتى تُفتح. `SelectField` باقٍ لصفوفك في تبويب «عرض».
+ * (`AxisGrid`) — المنسدلةُ تُخفي ما يمكن اختيارُه حتى تُفتح. (🗑️ T724 — و`SelectField` سقط مع محرّر صفوفك في «عرض».)
  */
 export function DiscoverFilterSheet({
   locale,
@@ -97,11 +89,6 @@ export function DiscoverFilterSheet({
   providers,
   region,
   axes,
-  tabPrefs,
-  hiddenRails = [],
-  myRows: initialMyRows = [],
-  rowsTab = null,
-  tabLabels,
   onApply,
   onClose,
 }: {
@@ -129,15 +116,7 @@ export function DiscoverFilterSheet({
    * الثلاثة، وهو سببُ ظهور الرمز في التبويبات الأربعة.
    */
   axes: "full" | "anime" | "none";
-  /** تفضيلات تبويبات اكتشف — القسم الثاني في هذه الورقة */
-  tabPrefs: TabPref[];
-  /** 🆕 **صفوفُ اكتشف المطفأة** (D-826) — تأتي من الخادم فلا تومض */
-  hiddenRails?: string[];
-  /** 🆕 صفوفُك الخاصة (D-337) — القيمةُ الحاليّة من الكوكيز */
-  myRows?: MyRow[];
-  /** 🆕 D-1304 — التبويبُ الذي تُعرض صفوفُه وتُحفظ له؛ `null` («القوائم») يُخفي القسم */
-  rowsTab?: MyRowsTab | null;
-  tabLabels: Record<string, string>;
+  /* 🗑️ T724 — تفضيلاتُ التبويبات والصفوفُ المخفيّة وصفوفُك خرجت مع لوح «عرض» إلى «التخصيص» (وصفوفُك دائمة) */
   onApply: (next: FilterDraft) => void;
   onClose: () => void;
 }) {
@@ -145,42 +124,8 @@ export function DiscoverFilterSheet({
   const lang = locale === "en" ? "en" : "ar";
   const [draft, setDraft] = useState<FilterDraft>(initial);
   const showFilters = axes !== "none";
-  /* 🆕 **تبويبُ الصفوف يُشتقّ ولا يُمرَّر** (D-826): **الورقةُ تعرف
-     `axes` و`type` أصلاً** — **ومعاملٌ ثالثٌ يقول ما يقولانه معاً
-     يفترق عنهما يوماً** (D-462). **و«القوائم» (`none`) بلا صفوف.** */
-  const railTab: RailTab | null =
-    axes === "none" ? null : axes === "anime" ? "anime" : type === "tv" ? "shows" : "movies";
-  /**
-   * 🆕 **الورقةُ تبويبان كورقة المجتمع** (D-325، طلبُ أحمد: «الفلتر اعمله
-   * ٢ تبويب مثل ما عملنا في الكومينتي»).
-   *
-   * **وهي بالضبط حجّةُ D-292/D-306 في سطحٍ ثانٍ**: سؤالان مختلفان في
-   * ورقةٍ واحدة تبويبان لا فاصلٌ رمادي — **«بماذا أصفّي؟» و«كيف تُرتَّب
-   * تبويباتي؟» لا يُقرآن معاً**، وكان القارئ يمرّر تسعَ منسدلاتٍ ليبلغ
-   * ترتيبَ التبويبات.
-   *
-   * **والافتراضُ «أدوات»** — من فتح رمزَ الفلتر جاء يصفّي (D-152: الافتراضُ
-   * هو السلوكُ القائم). **وحيث لا فلاتر أصلاً** (تبويب القوائم،
-   * `axes === "none"`) **لا تبويبَ يُرسم**: شريطُ تبويبٍ أحدُ طرفيه فارغٌ
-   * أداةٌ تكذب (D-075).
-   */
-  const [tab, setTab] = useState<"do" | "see">("do");
-  /* 🆕 حالةُ صفوفك تفاؤليّةٌ محليّاً ثم كوكيز + تحديثُ الخادم (D-337) */
-  const router = useRouter();
-  const [myRows, setMyRowsState] = useState<MyRow[]>(initialMyRows);
-  const [, startRows] = useTransition();
-  function saveMyRow(i: number, genre: string | null, tagSlug: string | null) {
-    tap(8);
-    const next = [...myRows];
-    if (!genre) next.splice(i, 1);
-    else next[i] = { genre, tag: tagSlug };
-    const clean = next.filter(Boolean).slice(0, MY_ROWS_MAX);
-    setMyRowsState(clean);
-    startRows(async () => {
-      await setMyRows(serializeMyRows(clean), rowsTab ?? undefined).catch(() => {});
-      router.refresh();
-    });
-  }
+  /* 🗑️ T724 — **الورقةُ لوحٌ واحد** (أحمد ٣ ديسمبر: «احذف عرض من مكتبتي واكتشف والمجتمع»، «١أ»): تبويبا «أدوات | عرض» (D-325)
+     سقطا مع خروج «عرض» إلى «التخصيص» — ترتيبُ التبويبات وصفوفُها هناك، و«صفوفك الخاصة» دائمةٌ بلا محرّر (`permanentMyRows`). */
   /**
    * **اللغةُ والجنسيةُ والجائزةُ صارت في التبويبات الثلاثة — نقضٌ صريح
    * لـD-180** (مواصفةُ أحمد ١٢ أغسطس: التبويبات الثلاثة تحمل
@@ -303,35 +248,14 @@ export function DiscoverFilterSheet({
         closeLabel={t.closeLabel}
         onClose={onClose}
       >
-        {showFilters && tab === "do" && (
+        {showFilters && (
           <p className="text-xs text-muted mt-0.5">{t.browseFiltersHint}</p>
         )}
       </SheetHeader>
 
-      {/* **شريطُ التبويبين — وصفةُ `CommunityTools` حرفاً** (D-292):
-          `segmentedTrackFull` + `segmentedItem`، **ولا عائلةَ تحكّمٍ ثالثة.**
-          ⚠️ **والمفتاحان مُعادان من ورقة المجتمع عمداً**: الكلمتان هما
-          الكلمتان («أدوات» و«عرض»)، **ومفتاحان مختلفا الاسم متطابقا
-          المعنى ضجيجٌ لا يمسكه `tsc`** (D-254/D-300). */}
-      {showFilters && (
-        <SheetTabs
-          prefix="disc-tools"
-          label={t.discoverToolsTitle}
-          tab={tab}
-          onTab={setTab}
-          doLabel={t.communityToolsTabDo}
-          seeLabel={t.communityToolsTabSee}
-        />
-      )}
-
       <div className={`${sheetScroll} py-4 space-y-5`}>
-        {showFilters && tab === "do" && (
-        <div
-          className="px-5 space-y-4"
-          role="tabpanel"
-          id="disc-tools-panel-do"
-          aria-labelledby="disc-tools-tab-do"
-        >
+        {showFilters && (
+        <div className="px-5 space-y-4">
           <p className="text-12 font-bold text-muted">{t.browseFiltersGroup}</p>
         {/* نافذة الترتيب غادرت الورقة (D-099) والجهة لحقت بها (تبويبات
             الرأس — طلب أحمد 9 Aug): أداتان على نفس السؤال لبس */}
@@ -345,85 +269,6 @@ export function DiscoverFilterSheet({
       </div>
         )}
 
-        {/* **القسمُ الثاني صار تبويباً** (D-325) — `TabsPrefs` المشترك بلا
-            أصنافٍ جانبية: صفوفُه تمتدّ إلى حافّتَي الورقة كصفوف أوراق
-            «المزيد». **وحيث لا فلاتر يُعرض وحدَه بلا شريط تبويب.** */}
-        {(!showFilters || tab === "see") && (
-        <div role="tabpanel" id="disc-tools-panel-see" aria-labelledby="disc-tools-tab-see">
-        {/* 🆕 **صفوفُك الخاصة — فوق التبويبات** (D-337، طلبُ أحمد بنصّه:
-            «ميزة جديدة تحطها فوق التاب: يحدّد genre إجباريّاً ومعه ثيم
-            اختياريّاً فيطلع عنوان مثل Drama zombies»).
-            **القاموسان قاموسا الفلتر نفسُهما** (D-145) والحفظُ عند اللمس
-            كتفضيلات التبويبات — لا زرَّ تطبيق. */}
-        {/* 🆕 D-1304 — **صفوفُ التبويب المفتوح وحدَه** (أحمد: «ابغى حتى الرو منفصله عن بعض») — كقسم «صفوف هذا
-            التبويب» تحته. والأنواعُ المعروضةُ ما يملك هذا التبويبُ منه شيئاً: نوعٌ بلا أعمالٍ هنا صفٌّ لا يظهر. */}
-        {rowsTab && (
-        <section className="px-5 pb-5">
-          <h3 className="text-xs font-bold text-muted mb-1">{`${t.myRowsTitle} · ${tabLabels[rowsTab] ?? ""}`}</h3>
-          <p className="text-12 text-muted mb-3">{t.myRowsHint}</p>
-          <div className="space-y-3">
-            {Array.from({ length: MY_ROWS_MAX }, (_, i) => {
-              const row = myRows[i] ?? null;
-              return (
-                <div key={i} className="grid grid-cols-2 gap-3">
-                  <SelectField
-                    id={`myrow-genre-${i}`}
-                    label={t.myRowsRow(num(i + 1, locale))}
-                    active={!!row}
-                    value={row?.genre ?? ""}
-                    onChange={(v) => saveMyRow(i, v || null, row?.tag ?? null)}
-                  >
-                    <option value="">{t.myRowsGenreOff}</option>
-                    {BROWSE_GENRES.filter((g) => (rowsTab === "movies" ? g.movie.length > 0 : g.tv.length > 0) || g.slug === row?.genre).map((g) => (
-                      <option key={g.slug} value={g.slug}>
-                        {browseGenreName(g, lang)}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <SelectField
-                    id={`myrow-tag-${i}`}
-                    label={t.browseTagGroup}
-                    active={!!row?.tag}
-                    value={row?.tag ?? ""}
-                    onChange={(v) => row && saveMyRow(i, row.genre, v || null)}
-                  >
-                    <option value="">{t.myRowsTagAny}</option>
-                    {BROWSE_TAGS.map((x) => (
-                      <option key={x.slug} value={x.slug}>
-                        {browseTagName(x, lang)}
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-        )}
-        <TabsPrefs
-          locale={locale}
-          surface="discover"
-          prefs={tabPrefs}
-          labels={tabLabels}
-          title={t.tabsPrefsGroup}
-        />
-
-        {/* 🆕 **وصفوفُ التبويب تحت تبويباته** (D-826، حكمُ أحمد: «يخفي
-            أيَّ عنوانٍ من هذي العناوين، وتكون في فيو»): **«عرض» سؤالٌ
-            واحدٌ — ما الذي يبقى بعد أن تُغلق الورقة؟ — والتبويباتُ
-            والصفوفُ جوابان له.**
-            ⚠️ **وتغيب في تبويب «القوائم»**: **لا صفوفَ أعمالٍ فيه**،
-            **وقائمةٌ فارغةٌ تحت عنوانٍ تُقرأ عطلاً** (D-219/D-280). */}
-        {railTab && (
-          <RailsPrefs
-            locale={locale}
-            tab={railTab}
-            hidden={hiddenRails}
-            title={locale === "en" ? "This tab's rows" : "صفوف هذا التبويب"}
-          />
-        )}
-        </div>
-        )}
       </div>
       {/* ===== الأفعال =====
           ملتصقةٌ بأسفل الورقة لا في نهاية التمرير: الورقة قد تُمرَّر على
@@ -431,10 +276,7 @@ export function DiscoverFilterSheet({
       {/* **وتغيب مع الفلاتر:** «مسح الكل» و«عرض النتائج» فعلا فلترة،
           وتفضيلاتُ التبويبات تُحفظ عند اللمس بلا زرّ تطبيق — فشريطٌ
           يقول «عرض النتائج» في ورقةٍ بلا فلاتر يَعِد بفعلٍ لا يقع */}
-      {/* 🆕 **وتغيب في تبويب «عرض» أيضاً** (D-325): شريطٌ يقول «عرض
-          النتائج» فوق ترتيبِ تبويباتٍ يَعِد بفعلٍ لا يقع — **وهو نفسُ
-          الحكم الذي أغابه في ورقةٍ بلا فلاتر أصلاً.** */}
-      {showFilters && tab === "do" && (
+      {showFilters && (
       <div className="shrink-0 flex items-center gap-3 px-5 py-3 border-t border-[color:var(--divider)] bg-[color:var(--elevated)]">
         <button
           type="button"
@@ -463,55 +305,6 @@ export function DiscoverFilterSheet({
   );
 }
 
-/**
- * خليّة منسدلةٍ واحدة: عنوانٌ فوق `<select>` أصلية بسهمٍ مرسوم.
- *
- * مساعدٌ محليّ لا مكوّنُ نظامٍ جديد: يجمع الهندسة التي كانت مكرّرةً
- * لمنسدلتَي النوع والمنصّات ويعمّمها على الشبكة كلّها. الخط ١٦ (D-033)،
- * واللون يشتدّ حين تحمل المنسدلة اختياراً — نفس لغة الرقائق السابقة.
- */
-function SelectField({
-  id,
-  label,
-  active,
-  value,
-  onChange,
-  children,
-}: {
-  id: string;
-  label: string;
-  /** هل تحمل قيمةً غير الافتراضي؟ — يشدّ الحدّ واللون */
-  active: boolean;
-  value: string;
-  onChange: (value: string) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="block text-xs font-bold text-muted mb-2 truncate">
-        {label}
-      </label>
-      <div className="relative">
-        <select
-          id={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className={`w-full appearance-none rounded-control border bg-surface-2 ps-3.5 pe-9 py-3 text-base font-semibold outline-none transition focus:border-accent truncate ${
-            active ? "border-accent text-accent" : "border-border text-foreground"
-          }`}
-        >
-          {children}
-        </select>
-        <span
-          className="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-muted"
-          aria-hidden
-        >
-          <Icon name="chevron-down" size={16} strokeWidth={2.2} />
-        </span>
-      </div>
-    </div>
-  );
-}
 
 interface AxisSpec {
   id: string;

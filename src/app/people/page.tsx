@@ -721,8 +721,6 @@ export default async function PeoplePage({
           user ? (
             <CommunityTools
               locale={locale}
-              prefs={tabPrefs}
-              hiddenRails={[...hiddenAll]}
               labels={Object.fromEntries(tabs.map((x) => [x.key, x.label]))}
               activeTab={tab}
               strangers={showStrangers}

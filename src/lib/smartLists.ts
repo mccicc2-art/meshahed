@@ -154,8 +154,9 @@ export async function browseToFilter(
       : null;
 
   const base: DiscoverFilter = {
-    lang: orJoin(browse.langs.map((l) => l.code)),
-    country: orJoin(browse.countries.map((c) => c.code)),
+    /* 🔴 T724 — قيمةٌ واحدة (TMDB لا يقبل «|» في اللغة والبلد — مقيسٌ على R394) */
+    lang: browse.lang?.code ?? null,
+    country: browse.country?.code ?? null,
     provider: orJoin(browse.providers),
     watchRegion,
     from: seasonR?.from ?? eraR.from,

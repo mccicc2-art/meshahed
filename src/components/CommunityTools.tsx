@@ -6,9 +6,8 @@ import { useRouter } from "next/navigation";
 import { setTranslateEnabled, setFeedRatings } from "@/lib/actions";
 import { getDict, type Locale } from "@/core/i18n";
 import { tap } from "@/lib/haptics";
-import type { TabPref } from "@/core/tabPrefs";
 import { Icon, type IconName } from "./Icon";
-import { Sheet, SheetHeader, SheetTabs } from "./ui/Sheet";
+import { Sheet, SheetHeader } from "./ui/Sheet";
 import {
   sheetScroll,
   sheetMenuItem,
@@ -16,8 +15,6 @@ import {
 } from "./ui/controls";
 import { FilterIconButton } from "./ui/FilterIconButton";
 import { buttonClass } from "./ui/Button";
-import { TabsPrefs } from "./TabsPrefs";
-import { RailsPrefs } from "./RailsPrefs";
 
 /**
  * أدوات المجتمع خلف رمزٍ واحد (D-177 → D-292 → **D-306**).
@@ -56,7 +53,6 @@ import { RailsPrefs } from "./RailsPrefs";
  * الإدراج) يُعرض على أحمد قبل تشغيله** — تعديلُ سياسةٍ قائمةٍ خارج
  * الإذن الدائم.
  */
-type ToolsTab = "do" | "see";
 
 /**
  * **صفُّ مفتاحٍ واحدٌ للورقة كلِّها** (D-306) — كان مكتوباً مرّةً لمفتاح
@@ -107,18 +103,12 @@ function SwitchRow({
 
 export function CommunityTools({
   locale,
-  prefs,
-  hiddenRails = [],
   labels,
   activeTab: activeTabProp = "activity",
   translate: translateInitial = true,
   ratings: ratingsInitial = true,
 }: {
   locale: Locale;
-  /** تفضيلات التبويبات — تأتي من الخادم فلا يومض شيء */
-  prefs: TabPref[];
-  /** صفوفُ «الأعضاء» المخفيّة — كاملةً بمفاتيح `tab:key` (D-874)؛ اختياريّةٌ حتّى يصل قارئُها (D-028) */
-  hiddenRails?: string[];
   /** أسماء التبويبات كما تُعرض في الرأس — مصدرٌ واحد لا قاموسٌ ثانٍ */
   labels: Record<string, string>;
   /** 🆕 **التبويبُ المفتوح — سياقُ «أدوات»** (D-306).
@@ -139,8 +129,6 @@ export function CommunityTools({
   const t = getDict(locale);
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  /* **والافتراضُ «أدوات»** (D-292) — وهي الآن أدواتُ صفحتك بعينها */
-  const [tab, setTab] = useState<ToolsTab>("do");
   /* **تفاؤليٌّ بلا ارتداد**: كتابةُ كوكي لا تفشل عملياً، **والارتدادُ
      على مفتاحٍ في ورقةٍ مفتوحة يومض أكثر ممّا يُصلح** */
   const [translate, setTranslate] = useState(translateInitial);
@@ -151,7 +139,6 @@ export function CommunityTools({
     setOpen(false);
     /* **والتبويبُ يعود إلى «أدوات» مع الإغلاق** — **حالةُ ورقةٍ تُغلق
        ليست تفضيلاً يُحفظ** (D-152/D-278). */
-    setTab("do");
   }
 
   /** عنوانُ قسم الأدوات = اسمُ التبويب المفتوح في الرأس (D-292/D-306) */
@@ -275,20 +262,9 @@ export function CommunityTools({
             closeLabel={t.closeLabel}
             onClose={close}
           />
-          {/* 🆕 **الشريطُ من `SheetTabs`** (D-397) — كان مكتوباً هنا وفي
-              اكتشف بيدين، **والثالثةُ (المكتبة) كانت ستكون نسخةً ثالثة.** */}
-          <SheetTabs
-            prefix="comm-tools"
-            label={t.communityToolsTitle}
-            tab={tab}
-            onTab={setTab}
-            doLabel={t.communityToolsTabDo}
-            seeLabel={t.communityToolsTabSee}
-          />
-
+          {/* 🗑️ T724 — «عرض» خرج إلى «التخصيص» (تبويبُ «المجتمع»): الورقةُ لوحٌ واحدٌ بلا شريطِ تبويبين */}
           <div className={`${sheetScroll} pb-4`}>
-            {tab === "do" ? (
-              <div role="tabpanel" id="comm-tools-panel-do" aria-labelledby="comm-tools-tab-do">
+              <div>
                 {/* ===== أدواتُ التبويب المفتوح (D-306) ===== */}
                 {activeTab === "activity" && (
                   <>
@@ -388,43 +364,12 @@ export function CommunityTools({
                   <span>{t.communityToolsMessage}</span>
                 </button>
               </div>
-            ) : (
-              <div role="tabpanel" id="comm-tools-panel-see" aria-labelledby="comm-tools-tab-see">
-                {/* 🆕 **«عرض» صارت التبويباتِ وحدَها** (D-306): **هي
-                    الشيءُ الوحيدُ الثابتُ بين الصفحات الثلاث** — ومفتاحُ
-                    الغرباء رحل إلى أدوات «النشاط» لأنه خيارُ صفحةٍ لا
-                    خيارُ عرضٍ عامّ. */}
-                <TabsPrefs
-                  locale={locale}
-                  surface="community"
-                  prefs={prefs}
-                  labels={labels}
-                  title={t.tabsPrefsGroup}
-                />
-                {/* 🆕 **وصفوفُ «الأعضاء» تحت التبويبات** (D-874، حكمُ أحمد:
-                    «نعم، للاثنين») — **نفسُ مكوّن اكتشف والمكتبة**، والنطاقُ
-                    `community:`. **وهي صفوفُ تبويبٍ واحد** لأن «النشاط»
-                    خطٌّ لا صفوف، و«الأعمال» غرفٌ — **فلا يُعرض ما لا
-                    يُطفأ** (D-219). **واسمُ التبويب من مفتاحه** (D-703). */}
-                <RailsPrefs
-                  locale={locale}
-                  tab="community"
-                  hidden={hiddenRails}
-                  title={
-                    locale === "en"
-                      ? `${t.communityTabPeople} rows`
-                      : `صفوف «${t.communityTabPeople}»`
-                  }
-                />
-              </div>
-            )}
           </div>
           {/* **شريطُ المسح — نفسُ وصفة ورقة اكتشف بالبكسل** (D-457):
               حدٌّ علويّ وسطحٌ مرتفعٌ وزرٌّ شبحيّ. **ويغيب حين لا شيءَ
               يُمسح** — **وزرٌّ لا يفعل شيئاً يُقرأ معطّلاً** (D-044).
-              ⚠️ **وفي «أدوات» وحدَها**: تبويبُ «عرض» ترتيبُ تبويباتٍ لا
-              فلاتر، **و«مسح الكل» فوقه يَعِد بفعلٍ لا يقع** (D-325). */}
-          {tab === "do" && toolsOn > 0 && (
+              */}
+          {toolsOn > 0 && (
             <div className="shrink-0 flex items-center gap-3 px-5 py-3 border-t border-[color:var(--divider)] bg-[color:var(--elevated)]">
               <button
                 type="button"

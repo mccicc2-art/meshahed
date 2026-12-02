@@ -39,10 +39,9 @@ import { SortCycle } from "../library/SortCycle";
 import { lastSeen, rememberSeen } from "./feedSeen";
 import { FloatButton } from "../FloatButton";
 import { sortTalkRooms, talkQuiet, type TalkSort } from "@/core/talkSort";
-import { COMMUNITY_PAGER_TABS, type BoardSection, type CommunityPagerTab, type CommunityPrefsBody } from "@/core/communityParams";
-import { guardLastVisible, type TabPref } from "@/core/tabPrefs";
+import { type BoardSection, type CommunityPagerTab, type CommunityPrefsBody } from "@/core/communityParams";
 import { displayNameOf } from "@/core/people";
-import type { CommunityFeedPagePayload, CommunityFeedRow, CommunityPostRow, CommunityLeaderRow, CommunityListCard, CommunityPayload, CommunityPeopleAllPayload, CommunityPrefs, HiddenRailsBody } from "../contracts";
+import type { CommunityFeedPagePayload, CommunityFeedRow, CommunityPostRow, CommunityLeaderRow, CommunityListCard, CommunityPayload, CommunityPeopleAllPayload, CommunityPrefs } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
 import { shareLink } from "../shareSheet";
 
@@ -323,33 +322,6 @@ export function CommunityScreen() {
     },
     [d, patchPrefs, savePrefs],
   );
-  const onTabs = useCallback(
-    (next: TabPref[]) => {
-      const clean = guardLastVisible(next);
-      const undo = d?.prefs ?? null;
-      /* الشريطُ يتبع الترتيبَ فوراً — `visible` هي ما يرسمه الرأس (D-1171) */
-      patchPrefs(
-        (p) => ({ ...p, tabs: clean }),
-        (x) => ({
-          tabs: {
-            ...x.tabs,
-            visible: clean.filter((c) => !c.hidden).map((c) => c.key).filter((k): k is Tab => (COMMUNITY_PAGER_TABS as readonly string[]).includes(k)),
-          },
-        }),
-      );
-      void savePrefs("/api/v1/me/prefs/tabs", { surface: "community", prefs: clean }, undo, false);
-    },
-    [d, patchPrefs, savePrefs],
-  );
-  const onRails = useCallback(
-    (keys: string[]) => {
-      const undo = d?.prefs ?? null;
-      patchPrefs((p) => ({ ...p, hidden_rails: keys }));
-      /* الأقسامُ تُقصّ على الخادم (`null` = مطفأ، D-874) — فاللوحةُ تُعاد لا تُحسب هنا */
-      void savePrefs("/api/v1/me/prefs/hidden-rails", { keys } satisfies HiddenRailsBody, undo, true);
-    },
-    [d, patchPrefs, savePrefs],
-  );
   const toolsOn = toolsOnFor(lit, d?.prefs ?? null);
 
   return (
@@ -511,10 +483,7 @@ export function CommunityScreen() {
           tab={lit}
           tabTitle={label(lit)}
           prefs={d.prefs}
-          tabLabels={{ activity: t.communityTabMine, talk: t.communityTabWorks, people: t.communityTabPeople }}
           onPrefs={onPrefs}
-          onTabs={onTabs}
-          onRails={onRails}
           onMessage={() => {
             setTools(false);
             /* 🆕 11-M · M4 — «راسل صديقاً» يفتح «الرسائل» الأصليّة فوق المجتمع، والرجوعُ إليه */

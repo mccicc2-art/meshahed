@@ -85,6 +85,16 @@ export function parseMyRowsByTab(raw: string | undefined | null): MyRowsByTab {
   };
 }
 
+/**
+ * 🆕 T724 — **صفوفُك صارت دائمةً في «اكتشف»** (أحمد ٣ ديسمبر، بعد حذف لوح «عرض»: «نحولها إلى دائمة في اكتشف»): الافتراضُ
+ * نفسُه (`DEFAULT_SLUGS`) يُرسم للجميع في كلِّ تبويب، ولا محرّرَ لها بعد اليوم. ⚖️ **والكوكيُّ لا يُقرأ عمداً**: مَن غيّرها أمسِ
+ * أو شالها كلَّها كان سيبقى على اختيارٍ لا بابَ لتعديله — صفٌّ عالقٌ لا يُغيَّر أسوأُ من افتراضٍ يراه الجميع.
+ * القارئُ والكاتبُ القديمان (`parseMyRowsByTab` · `setMyRows`) باقيان لنُسخٍ لم يصلها التحديث، وكتابتُها لا يقرؤها أحد.
+ */
+export function permanentMyRows(): MyRowsByTab {
+  return { shows: defaultMyRows("shows"), movies: defaultMyRows("movies"), anime: defaultMyRows("anime") };
+}
+
 export function serializeMyRowsByTab(all: MyRowsByTab): string {
   return MY_ROWS_TABS.map((tab) => `${tab}:${serializeMyRows(all[tab] ?? [])}`).join("|");
 }

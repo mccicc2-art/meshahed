@@ -39,7 +39,7 @@ import { cleanHandle } from "@/core/socials";
 import { cleanUsername, isReservedUsername, usernameIssue } from "@/core/username";
 import { DEFAULT_THEME, isThemeId, normalizeThemeId } from "@/core/themes";
 import { sanitizePosterFx } from "@/core/posterFx";
-import { RAILS_COOKIE, serializeHiddenRails } from "@/core/railPrefs";
+import { RAILS_COOKIE, parseHiddenRails, serializeHiddenRails } from "@/core/railPrefs";
 import {
   keepPaidHomePrefs,
   markHomeCustom,
@@ -77,7 +77,7 @@ import {
   type TrailerItem,
 } from "@/lib/trailers";
 import { parseTrailerFilter } from "@/core/trailerFilter";
-import { getT } from "@/lib/locale";
+import { getHiddenRails, getT } from "@/lib/locale";
 import {
   FONT_UI_COOKIE,
   FONT_CONTENT_COOKIE,
@@ -87,6 +87,8 @@ import {
   mergeHints,
   sanitizeTourState,
   sanitizeUiState,
+  sanitizePageViews,
+  type PageViews,
   type TourState,
   type UiState,
 } from "@/lib/uiState";
@@ -765,6 +767,8 @@ export async function updateUiState(patch: {
   rateCard?: string;
   /** 🆕 T606 — ما يظهر في «أسبوعك» حين يفرغ — يستبدل المخزَّن بعد تطهيره */
   week?: unknown;
+  /** 🆕 T724 — تبويباتُ الصفحات وصفوفُها: الحاضرُ من المفاتيح يستبدل نظيرَه والغائبُ يبقى (كاتباها `setTabPrefs` · `setHiddenRails` وحدهما) */
+  views?: Partial<PageViews>;
 }): Promise<{ ok: boolean; needsPlus?: true }> {
   try {
     const { supabase, user } = await requireUser("uistate", 30, 60_000);
@@ -813,6 +817,7 @@ export async function updateUiState(patch: {
       rateSkip: patch.addRateSkip !== undefined ? addRateSkip(current.rateSkip, patch.addRateSkip) : current.rateSkip,
       rateCard: patch.rateCard !== undefined ? sanitizeRateCard(patch.rateCard) : current.rateCard,
       week: patch.week !== undefined ? sanitizeWeekSuggest(patch.week) : current.week,
+      views: patch.views !== undefined ? sanitizePageViews({ ...current.views, ...patch.views }) : current.views,
     };
     await supabase.from("profiles").update({ ui_state: next }).eq("id", user.id);
     return { ok: true };
@@ -841,7 +846,13 @@ export async function setHiddenRails(
   keys: string[],
 ): Promise<{ ok: boolean; needsPlus?: true }> {
   const clean = serializeHiddenRails(Array.isArray(keys) ? keys : []);
-  if (clean && !(await viewerHasPerks())) return { ok: false, needsPlus: true };
+  /* 🆕 T724 — **الحارسُ على الإخفاء الجديد لا على القائمة** (مراجعةُ الوكيل): من انتهى اشتراكُه وبقيت له صفوفٌ مطفأة كان
+     يُردّ إلى بلس حين يُعيد صفّاً واحداً — والإظهارُ لا يُباع. فما زاد على المخفيّ الحاليّ وحدَه يطلب بلس */
+  if (clean) {
+    const before = await getHiddenRails();
+    const adds = [...parseHiddenRails(clean)].some((k) => !before.has(k));
+    if (adds && !(await viewerHasPerks())) return { ok: false, needsPlus: true };
+  }
 
   const store = await cookies();
   store.set(RAILS_COOKIE, clean, {
@@ -849,6 +860,8 @@ export async function setHiddenRails(
     maxAge: clean ? 60 * 60 * 24 * 365 : 0,
     sameSite: "lax",
   });
+  /* 🆕 T724 — وفي الحساب: التطبيقُ لا يحمل كوكياً (D-1409)، فالحسابُ ما يقرؤه له الخادم (`getHiddenRails`) */
+  await updateUiState({ views: { rails: clean } });
   return { ok: true };
 }
 
@@ -1107,6 +1120,8 @@ export async function setTabPrefs(
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax",
   });
+  /* 🆕 T724 — وفي الحساب (`ui_state.views`): التطبيقُ بلا كوكيز (D-1409)، والحسابُ يتبع صاحبَه بين أجهزته */
+  await updateUiState({ views: { [surface]: serializeTabPrefs(clean) } as Partial<PageViews> });
   return { ok: true };
 }
 

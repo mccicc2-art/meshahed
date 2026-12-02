@@ -1,18 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { getDict, type Locale } from "@/core/i18n";
 import { tap } from "@/lib/haptics";
-import { Sheet, SheetHeader, SheetTabs } from "./ui/Sheet";
+import { Sheet, SheetHeader } from "./ui/Sheet";
 import { segmentedItem, segmentedTrackFull, sheetScroll } from "./ui/controls";
 import { buttonClass } from "./ui/Button";
 import { Icon } from "./Icon";
 import { NewListBar } from "./NewList/NewListBar";
-/* القسم الرابع في هذه الورقة — نفسُ المكوّن في اكتشف والمجتمع (D-179) */
-import { TabsPrefs } from "./TabsPrefs";
-import { RailsPrefs } from "./RailsPrefs";
 import { LibrarySmartForm } from "./LibrarySmartForm";
-import type { TabPref } from "@/core/tabPrefs";
 
 export type LibrarySort = "smart" | "title" | "progress" | "added";
 
@@ -46,6 +41,9 @@ export type LibrarySort = "smart" | "title" | "progress" | "added";
  * يصل البحثَ.** **صارت تُغلق عند Enter** («بحث» على مفتاح الجوّال) —
  * **والنيّةُ نفسُها**: تكتب فتُصفّى الشبكةُ خلفها حرفاً بحرف، ثم تنكشف
  * حين تقول «تمّ». (والبحث محليٌّ فوريّ، فلا انتظار.)
+ *
+ * 🗑️ T724 — **و«عرض» خرج من الورقة** (أحمد ٣ ديسمبر: «احذف عرض من مكتبتي واكتشف والمجتمع»، «١أ»): ترتيبُ التبويبات وإظهارُها
+ * وصفوفُ الصفحة صارت في «التخصيص» (تبويبُ «مكتبتي»)، فالورقةُ لوحٌ واحدٌ بلا تبويبين — ما تفعله الآن وحدَه.
  */
 export function LibraryToolsSheet({
   locale,
@@ -57,9 +55,6 @@ export function LibraryToolsSheet({
   onQ,
   /** هل لهذا التبويب ترتيبٌ وبحث؟ (الأعمال نعم، الفنانون والقوائم لا) */
   showFilters,
-  tabPrefs,
-  tabLabels,
-  hiddenRails = [],
   libraryTab = "shows",
   smartEditing = null,
 }: {
@@ -70,20 +65,12 @@ export function LibraryToolsSheet({
   q: string;
   onQ: (v: string) => void;
   showFilters: boolean;
-  /** القسم الرابع: ترتيبُ تبويبات المكتبة وإظهارها (D-179) */
-  tabPrefs: TabPref[];
-  tabLabels: Record<string, string>;
-  /** **المخفيُّ كلُّه بمفاتيح `tab:key`** (D-826/D-874) — يُمرَّر كاملاً لأن الفعلَ يستبدل القائمةَ كلَّها */
-  hiddenRails?: string[];
   /** 🆕 D-876: تبويبُ الشبكة الحاليّ — **نوعُ شرط قائمة المكتبة الذكيّة** */
   libraryTab?: string;
   /** 🆕 D-876: قائمةُ مكتبةٍ ذكيّةٌ يُعدَّل شرطُها (`/library?edit=<id>`) */
   smartEditing?: { id: string; name: string; rule: Record<string, string> } | null;
 }) {
   const t = getDict(locale);
-  /* **وتفتح على «أدوات» دائماً** — وهي التي جئتَ لأجلها؛ **و«عرض»
-     إعدادٌ يُضبط مرّةً ويُنسى** (نصُّ `CommunityTools` حرفاً). */
-  const [tab, setTab] = useState<"do" | "see">("do");
 
   /* 🆕 **أربعةٌ لا ثلاثة** (D-350): «الأحدث» رابعاً — **والمقسّمُ يحتمل
      الرابع** لأن `flex-1 basis-0` يقسّم العرضَ بالتساوي و`truncate` يمنع
@@ -109,23 +96,9 @@ export function LibraryToolsSheet({
         closeLabel={t.closeLabel}
         onClose={onClose}
       />
-      <SheetTabs
-        prefix="lib-tools"
-        label={t.libraryToolsTitle}
-        tab={tab}
-        onTab={setTab}
-        doLabel={t.communityToolsTabDo}
-        seeLabel={t.communityToolsTabSee}
-      />
 
       <div className={`${sheetScroll} px-4 pb-5 space-y-5`}>
-        {tab === "do" && (
-        <div
-          role="tabpanel"
-          id="lib-tools-panel-do"
-          aria-labelledby="lib-tools-tab-do"
-          className="space-y-5"
-        >
+        <div className="space-y-5">
         {showFilters && (
           <>
             <div>
@@ -215,46 +188,14 @@ export function LibraryToolsSheet({
           <NewListBar locale={locale} from="library" />
         )}
         </div>
-        )}
-
-        {/* **«عرض»: ما يبقى بعد أن تُغلق الورقة** — نفسُ `TabsPrefs`
-            التي في اكتشف والمجتمع (D-179). و`-mx-4` يردّ حشو الجسم:
-            صفوفُ القسم تحمل حشوها بنفسها فتصطفّ في الأوراق الثلاث عند
-            البكسل نفسِه. */}
-        {tab === "see" && (
-        <div
-          role="tabpanel"
-          id="lib-tools-panel-see"
-          aria-labelledby="lib-tools-tab-see"
-          className="-mx-4"
-        >
-          <TabsPrefs
-            locale={locale}
-            surface="library"
-            prefs={tabPrefs}
-            labels={tabLabels}
-            title={t.tabsPrefsGroup}
-          />
-          {/* 🆕 **وصفوفُ الصفحة تحت تبويباتها** (D-874، امتدادُ D-826 بحكم
-              أحمد: «نعم، للاثنين») — **نفسُ المكوّن ونفسُ الكوكي**، والنطاقُ
-              `library:`. **ولا يُرسم للزائر**: الورقةُ كلُّها للمسجَّل. */}
-          <RailsPrefs
-            locale={locale}
-            tab="library"
-            hidden={hiddenRails}
-            title={locale === "en" ? "This page's rows" : "صفوف هذه الصفحة"}
-          />
-        </div>
-        )}
       </div>
 
       {/* 🆕 **«مسح الكل» — نفسُ وصفة ورقة اكتشف بالبكسل** (D-457، توحيدُ
           المرحلة ٨). **ومحوراه هما اللذان يَعُدّهما الزرُّ فوقها**
           (D-452): بحثٌ وترتيب — **فما يقوله العدّادُ هو ما يمسحه الزرّ**،
           ولا رقمٌ يشير إلى ما لا يُمسح.
-          **ويغيب حين لا شيءَ يُمسح** (D-044)، **وفي «أدوات» وحدَها**:
-          تبويبُ «عرض» ترتيبُ تبويباتٍ لا فلاتر (D-325). */}
-      {showFilters && tab === "do" && (q.trim().length > 0 || sort !== "smart") && (
+          **ويغيب حين لا شيءَ يُمسح** (D-044). */}
+      {showFilters && (q.trim().length > 0 || sort !== "smart") && (
         <div className="shrink-0 flex items-center gap-3 px-5 py-3 border-t border-[color:var(--divider)] bg-[color:var(--elevated)]">
           <button
             type="button"
