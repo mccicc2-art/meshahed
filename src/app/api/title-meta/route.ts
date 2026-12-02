@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getUser } from "@/lib/data";
 import { allow, retryAfter } from "@/core/ratelimit";
-import { getTvIn, getMovieIn, getCredits } from "@/lib/tmdb";
+import { getTvIn, getMovieIn, getCredits, isTmdbNotFound } from "@/lib/tmdb";
 
 /** خمسةٌ وعشرون عملاً في الدفعة = خمسون نداءَ TMDB (تفاصيلُ + طاقمٌ لكلٍّ) */
 export const maxDuration = 60;
@@ -49,6 +49,7 @@ export async function GET(request: Request) {
 
   const rows: Record<string, unknown>[] = [];
   let failed = 0;
+  let gone = 0;
   for (const it of titles) {
     try {
       const tv = it.media_type === "tv";
@@ -95,8 +96,14 @@ export async function GET(request: Request) {
            يُزحزح المحاذاةَ فيُلبَس وجهُ فلانٍ اسمَ غيره.** */
         cast_profiles: cast.map((c) => c.profile_path ?? null),
       });
-    } catch {
-      /* عملٌ ميّتٌ في TMDB لا يوقف الدورةَ — يُعدّ ويُترك بلا صفّ (D-063) */
+    } catch (e) {
+      /* عملٌ ميّتٌ في TMDB لا يوقف الدورةَ (D-063). 🆕 T698 — **و«لا يوجد» يُكتب صفّاً فارغاً** (كلُّ حقوله فارغة): الباحثُ
+         يطلب الناقصَ بالأكثر تكراراً ثمّ بالرقم، فبقيت الأعمالُ الميّتةُ أوّلَ كلِّ دفعةٍ إلى الأبد وتوقّفت الدورةُ عند ألفٍ وأربعمئة
+         عملٍ حيٍّ خلفها لا تصلها. الصفُّ الفارغُ «فُحص ولا شيء» — والخطأُ العابرُ (مهلةٌ أو حدٌّ) لا يُكتب فيُعاد */
+      if (isTmdbNotFound(e)) {
+        rows.push({ media_type: it.media_type, tmdb_id: it.tmdb_id, release_year: null, original_language: null, origin_countries: [], director: null, director_profile: null, top_cast: [], cast_profiles: [] });
+        gone++;
+      }
       failed++;
     }
   }
@@ -110,5 +117,5 @@ export async function GET(request: Request) {
     wrote = Number(w ?? 0);
   }
 
-  return NextResponse.json({ titles: titles.length, rows: wrote, failed });
+  return NextResponse.json({ titles: titles.length, rows: wrote, failed, gone });
 }

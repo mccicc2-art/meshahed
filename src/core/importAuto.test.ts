@@ -108,3 +108,16 @@ test("12-hour clock times keep their afternoon", () => {
   assert.equal(parseDate("11/20/2024 12:05 AM", "mdy"), "2024-11-20T00:05:00.000Z");
   assert.equal(parseDate("20/11/2024 18:45", "dmy"), "2024-11-20T18:45:00.000Z");
 });
+
+/* 🆕 T698 — صفُّ حلقةٍ بعمود `tmdb` رقمُه رقمُ الحلقة: لا يصير مسلسلاً وحدَه، والمسلسلُ يُطابَق باسمه */
+test("an episode row's TMDB id is not taken as the show id unless its column says show", () => {
+  const { tables } = tablesOf([csv("eps.csv", "Show,Season,Episode,TMDB ID,Watched At\nSix Feet Under,1,1,59494,2024-01-05\nSix Feet Under,1,2,59496,2024-01-06")]);
+  const recs = autoRecords(tables, { media: "tv", status: "watched" }) as Extract<RawRecord, { kind: "auto" }>[];
+  assert.equal(recs.length, 2);
+  assert.ok(recs.every((r) => r.tmdb === undefined && r.media === "tv" && r.s === 1));
+  assert.deepEqual(groupForResolve(recs).requests, [{ kind: "name-tv", name: "Six Feet Under", year: undefined }]);
+
+  const named = tablesOf([csv("eps2.csv", "Show,Season,Episode,Show TMDB ID\nSix Feet Under,1,1,1274")]).tables;
+  const kept = autoRecords(named, { media: "tv", status: "watched" }) as Extract<RawRecord, { kind: "auto" }>[];
+  assert.equal(kept[0]?.tmdb, 1274);
+});

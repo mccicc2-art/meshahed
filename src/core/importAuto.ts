@@ -456,6 +456,13 @@ export function autoRecords(tables: AutoTable[], opts: AutoOptions): RawRecord[]
       review: col("review"),
     };
     const at = (r: string[], i: number) => (i < 0 ? "" : (r[i] ?? ""));
+    /* 🆕 T698 — **معرّفُ صفِّ الحلقة معرّفُ الحلقة** (مكتبةُ عضوٍ امتلأت بسبعمئة «مسلسل» بلا اسمٍ ولا صورة: ملفٌّ من صفٍّ لكلِّ
+       حلقة عمودُ `tmdb` فيه رقمُ الحلقة في TMDB، فدخل كلُّ رقمٍ مسلسلاً وحدَه). في صفٍّ له موسمٌ وحلقة لا يُؤخذ رقمُ TMDB أو TVDB
+       مسلسلاً إلّا إذا قال عنوانُ عموده ذلك («show tmdb» · «series id»…)؛ وإلّا يُطابَق بالاسم كأيِّ ملفّ. ومعرّفُ IMDb يبقى:
+       المطابقةُ تعرف حلقتَه وتعيد مسلسلَها وموسمَها ورقمَها (`resolveImportItems`) */
+    const showLevel = (i: number) => i >= 0 && /\b(show|series|tv show|tvshow|المسلسل)\b/.test(normHeader(t.headers[i] ?? "")) && !/episode|الحلقة/.test(normHeader(t.headers[i] ?? ""));
+    const tmdbShow = showLevel(c.tmdb);
+    const tvdbShow = showLevel(c.tvdb);
     /* تصديرُ Netflix يخلط الإعلاناتِ والمقاطعَ بالمشاهدات — عمودُها يقول ذلك، فتُترك */
     const extra = t.headers.findIndex((h) => normHeader(h) === "supplemental video type");
     const order = c.date < 0 ? "dmy" : dateOrder(t.rows.slice(0, 500).map((r) => r[c.date]));
@@ -486,6 +493,7 @@ export function autoRecords(tables: AutoTable[], opts: AutoOptions): RawRecord[]
       const kind = mediaOf(at(r, c.type));
       const ep = s != null && e != null;
       const media: "movie" | "tv" = kind === "movie" ? "movie" : kind === "tv" || kind === "episode" || ep || !!show ? "tv" : opts.media;
+      const epRow = ep && media === "tv";
       /* صفُّ حلقةٍ بلا حالة سجلُّ مشاهدة — هكذا تصدّر التطبيقاتُ حلقاتها؛ وحالُ العمل لصفِّ العمل. وحلقةٌ بلا رقم (عنوانٌ مقسوم)
          تعني أنه يشاهد المسلسل لا أنه أكمله */
       const status = statusOf(at(r, c.status)) ?? (ep ? "watched" : split ? "watching" : opts.status);
@@ -496,9 +504,9 @@ export function autoRecords(tables: AutoTable[], opts: AutoOptions): RawRecord[]
         media,
         name: name || imdb || String(tmdb ?? tvdb),
         year: yearOf(at(r, c.year)),
-        tmdb,
+        tmdb: epRow && !tmdbShow ? undefined : tmdb,
         imdb,
-        tvdb,
+        tvdb: epRow && !tvdbShow ? undefined : tvdb,
         s: ep && media === "tv" ? s : undefined,
         e: ep && media === "tv" ? e : undefined,
         status,
