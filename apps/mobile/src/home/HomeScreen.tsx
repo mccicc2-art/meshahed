@@ -12,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, write } from "../api";
 import { useApp } from "../state";
 import { shell } from "../shell";
-import { Loading, Text, type ToastTone } from "../ui";
+import { Loading, PageWash, Text, type ToastTone } from "../ui";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
 import { PosterCard, type CardAnchor, type CardItem } from "../library/PosterCard";
@@ -839,9 +839,13 @@ export function HomeScreen() {
     {/* 🆕 D-1506 — سحبةٌ نحو الداخل تفتح القائمةَ الجانبيّة (يمينٌ بالإنجليزيّة، يسارٌ بالعربيّة) — والجولةُ تُطفئها ما دامت على الشاشة */}
     <DrawerSwipe from="home" enabled={!!me && (!tourBusy || tourStep === "menu")}>
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+      {/* 🆕 T708 — تدرّجُ «صمّم لونك» خلف المحتوى (`PageWash`) */}
+      <PageWash />
       {/* 🆕 D-1433 — رأسُ الرئيسيّة ثابتٌ لا يصعد (أحمد ١٦ أكتوبر: «الهيدر في الهوم لا يطلع فوق، خلّه ثابت والباقي يكون
           تحته»): الصفحةُ تمرّ تحته وخلفيّتُه معتمة. الدوكُ وحده يتبع التمرير (حكمُه «١ أ») */}
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 2, paddingTop: insets.top, backgroundColor: tokens.bg }}>
+        {/* 🆕 T708 — والرأسُ يحمل التدرّجَ نفسَه مقصوصاً فلا يقطعه بلون الأرض */}
+        <PageWash clip />
         {/* 🆕 D-1429 — الصورةُ والاسمُ صعدا إلى هذا الصفّ مكانَ الشعار، فالرأسُ صفٌّ واحد */}
         <HomeTopBar
           h={d?.header ?? null}

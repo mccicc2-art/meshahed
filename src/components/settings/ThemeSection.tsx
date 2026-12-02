@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateProfile, syncThemeCookie } from "@/lib/actions";
-import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, THEMES, customBg, customThemeId, guardAccent, hslHex, hslOf, parseCustomTheme, themeById, themeName } from "@/core/themes";
+import { PLAIN_LOOK, THEMES, WASH_CHOICES, customThemeId, finishGlow, finishSheen, guardAccent, hslHex, hslOf, paletteBgOf, parseCustomTheme, pickBg, themeById, themeName, washCss, washTile, type ThemeFinish, type ThemeLook } from "@/core/themes";
+import { chipClass } from "../ui/controls";
 import { Button } from "../ui/Button";
 import { getDict, type Locale } from "@/core/i18n";
 import { tap } from "@/lib/haptics";
@@ -14,7 +15,7 @@ import { SettingsBlock } from "./SettingsBlock";
 import { themeNeedsPlus } from "@/core/plan";
 import { openPlusGate } from "@/lib/plusGate";
 
-/* شريطُ «صمّم لونك» — أربعةُ أشرطةٍ بصنفٍ واحد (الأرضُ ثلاثةٌ واللونُ واحد) لا أربعُ نسخٍ منه */
+/* شريطُ «صمّم لونك» — شريطان بصنفٍ واحد (لونُ الخلفية واللونُ الثاني) لا نسختان منه */
 const RANGE =
   "mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent";
 
@@ -114,22 +115,29 @@ export function ThemeSection({
   const was = parseCustomTheme(theme);
   const startBg = was?.bg ?? current.vars.background;
   const [making, setMaking] = useState(false);
+  /* 🆕 T708 — **شريطان فقط** (أحمد ٢ ديسمبر «ب» بلقطةٍ شطب فيها «قوّتها» و«درجتها»): الخلفيّةُ صبغةٌ وحدها بقوّةٍ ودرجةٍ ثابتتين
+     (`pickBg`)، والفاتحُ لمن أراده «تدرّجٌ إلى الأبيض». أرضُ صاحبها تبقى حرفاً ما لم يلمس شريطَها — كالتطبيق */
   const [bgHue, setBgHue] = useState(() => hslOf(startBg)[0]);
-  const [bgLevel, setBgLevel] = useState(() => Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, hslOf(startBg)[2])));
-  const [bgSat, setBgSat] = useState(() => Math.min(BG_SAT_MAX, hslOf(startBg)[1]));
   const [bgTouched, setBgTouched] = useState(false);
-  const bg = bgTouched ? customBg(bgHue, bgLevel, bgSat) : startBg;
+  const bg = bgTouched ? pickBg(bgHue) : startBg;
   const [raw, setRaw] = useState(was?.accent ?? "#5cc8ff");
-  const guarded = guardAccent(raw, bg);
-  const made = customThemeId(bg, raw);
-  const spectrum = [0, 60, 120, 180, 240, 300, 360].map((h) => customBg(h, 0.45, Math.max(bgSat, 0.25))).join(",");
-  const strengths = [customBg(bgHue, bgLevel, 0), customBg(bgHue, bgLevel, BG_SAT_MAX)].join(",");
-  const shades = [0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN), bgSat)).join(",");
-  const mv = themeById(made).vars;
+  const [look, setLook] = useState<ThemeLook>(was?.look ?? PLAIN_LOOK);
+  const guarded = guardAccent(raw, paletteBgOf(bg, look));
+  const made = customThemeId(bg, raw, look);
+  const spectrum = [0, 60, 120, 180, 240, 300, 360].map((h) => pickBg(h)).join(",");
+  const madeTheme = themeById(made);
+  const mv = madeTheme.vars;
   /* 🆕 T699 — **لونُ التمييز بشريط درجاتٍ كالتطبيق** بدل الدوائر الاثنتي عشرة (أحمد شطبها في التطبيق: «احذف الي عليها خط و قلل
      الهوامش») — شريطٌ واحدٌ يعطي كلَّ درجة، ومنتقي المتصفّح ورمزُ اللون باقيان لمن يعرف لونَه */
   const accentHue = Math.round(hslOf(raw)[0]);
   const accents = [0, 60, 120, 180, 240, 300, 360].map((h) => hslHex(h % 360, 0.85, 0.6)).join(",");
+  const finishes: { id: ThemeFinish; label: string }[] = [
+    { id: "flat", label: t.themeFinishFlat },
+    { id: "glow", label: t.themeFinishGlow },
+    { id: "gloss", label: t.themeFinishGloss },
+  ];
+  const glow = finishGlow(madeTheme) ?? undefined;
+  const sheen = finishSheen(madeTheme) ?? undefined;
 
   const grid = (
     <div
@@ -199,59 +207,84 @@ export function ThemeSection({
   );
 
   const maker = making ? (
-    <div className="mt-3 rounded-xl border border-border bg-surface p-3 space-y-2.5">
-      <div className="space-y-2">
-        <p className="text-[calc(13px*var(--fs))] font-bold">{t.themeMakeBase}</p>
-        {/* الشريطُ يُقرأ من اليسار دائماً: الطيفُ والتدرّجُ صورةٌ لا جملة */}
-        <label className="block text-12 text-muted">
-          {t.themeMakeBgHue}
-          <input
-            type="range" min={0} max={359} step={1} dir="ltr" value={Math.round(bgHue)}
-            onChange={(e) => { setBgTouched(true); setBgHue(Number(e.target.value)); }}
-            className={RANGE}
-            style={{ background: `linear-gradient(90deg, ${spectrum})` }}
-          />
-        </label>
-        <label className="block text-12 text-muted">
-          {t.themeMakeBgSat}
-          <input
-            type="range" min={0} max={100} step={1} dir="ltr" value={Math.round((bgSat / BG_SAT_MAX) * 100)}
-            onChange={(e) => { setBgTouched(true); setBgSat((Number(e.target.value) / 100) * BG_SAT_MAX); }}
-            className={RANGE}
-            style={{ background: `linear-gradient(90deg, ${strengths})` }}
-          />
-        </label>
-        <label className="block text-12 text-muted">
-          {t.themeMakeBgLevel}
-          <input
-            type="range" min={0} max={100} step={1} dir="ltr" value={Math.round(((bgLevel - BG_LEVEL_MIN) / (BG_LEVEL_MAX - BG_LEVEL_MIN)) * 100)}
-            onChange={(e) => { setBgTouched(true); setBgLevel(BG_LEVEL_MIN + (Number(e.target.value) / 100) * (BG_LEVEL_MAX - BG_LEVEL_MIN)); }}
-            className={RANGE}
-            style={{ background: `linear-gradient(90deg, ${shades})` }}
-          />
-        </label>
-      </div>
+    <div className="mt-3 rounded-xl border border-border bg-surface p-3 space-y-3">
+      <p className="text-[calc(13px*var(--fs))] font-bold">{t.themeMakeBase}</p>
+      {/* الشريطُ يُقرأ من اليسار دائماً: الطيفُ صورةٌ لا جملة */}
       <label className="block text-12 text-muted">
-        {t.themeMakeHue}
+        {t.themeMakeBgHue}
         <input
-          type="range" min={0} max={359} step={1} dir="ltr" value={accentHue}
+          type="range" min={0} max={359} step={1} dir="ltr" value={Math.round(bgHue)}
+          onChange={(e) => { setBgTouched(true); setBgHue(Number(e.target.value)); }}
+          className={RANGE}
+          style={{ background: `linear-gradient(90deg, ${spectrum})` }}
+        />
+      </label>
+      <div className="text-12 text-muted">
+        {/* رمزُ اللون صغيرٌ في سطر اسمه (أحمد «ب») — منتقي المتصفّح نفسُه لمن يعرف لونَه */}
+        <div className="flex items-center justify-between gap-2">
+          <span>{t.themeMakeHue}</span>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer" aria-label={t.themeMakeHex}>
+            <input type="color" value={raw} onChange={(e) => setRaw(e.target.value)} className="size-6 cursor-pointer rounded-full border border-border bg-transparent p-0" />
+            <span dir="ltr" className="font-mono text-foreground">{guarded.toUpperCase()}</span>
+          </label>
+        </div>
+        <input
+          type="range" min={0} max={359} step={1} dir="ltr" value={accentHue} aria-label={t.themeMakeHue}
           onChange={(e) => setRaw(hslHex(Number(e.target.value), 0.85, 0.6))}
           className={RANGE}
           style={{ background: `linear-gradient(90deg, ${accents})` }}
         />
-      </label>
-      <label className="flex items-center gap-2.5 text-12 text-muted">
-        {t.themeMakeHex}
-        <input type="color" value={raw} onChange={(e) => setRaw(e.target.value)} className="h-9 w-14 cursor-pointer rounded-md border border-border bg-surface-2" />
-        <span dir="ltr" className="font-mono text-foreground">{guarded.toUpperCase()}</span>
-      </label>
-      {guarded.toLowerCase() !== raw.toLowerCase() ? <p className="text-12 text-muted">{t.themeMakeGuard}</p> : null}
-      <div className="rounded-lg border p-3 space-y-2.5" style={{ background: mv.background, borderColor: mv.border, color: mv.foreground }}>
-        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: mv["surface-2"] }}>
-          <div className="h-full w-[62%]" style={{ background: mv.accent }} />
+      </div>
+      <div className="flex items-center gap-2" role="radiogroup" aria-label={t.themeMakeFinish}>
+        <span className="text-12 text-muted w-14 shrink-0">{t.themeMakeFinish}</span>
+        {finishes.map((f) => (
+          <button key={f.id} type="button" role="radio" aria-checked={look.finish === f.id} onClick={() => setLook((l) => ({ ...l, finish: f.id }))} className={chipClass(look.finish === f.id, "md", "flex-1")}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div role="radiogroup" aria-label={t.themeMakeWash}>
+        <div className="flex items-center justify-between text-12 text-muted mb-1.5">
+          <span>{t.themeMakeWash}</span>
+          <span className="text-[11px]">{t.themeWashHint}</span>
+        </div>
+        <div className="grid grid-cols-5 gap-1.5">
+          {WASH_CHOICES.map((w) => {
+            const on = look.to === w.to && (w.to === "none" || look.from === w.from);
+            const tile = washTile(bg, w.to);
+            const name = w.to === "none" ? t.themeWashNone : w.to === "black" ? t.themeWashBlack : t.themeWashWhite;
+            const arrow = w.to === "none" ? "" : w.from === "top" ? " ↓" : " ↑";
+            const spoken = w.to === "none" ? name : `${name}${t.themeWashSep}${w.from === "top" ? t.themeWashFromTop : t.themeWashFromBottom}`;
+            return (
+              <button key={`${w.to}-${w.from}`} type="button" role="radio" aria-checked={on} aria-label={spoken} onClick={() => setLook((l) => ({ ...l, to: w.to, from: w.from }))} className="flex flex-col items-center gap-1">
+                <span
+                  className={`block w-full aspect-square rounded-lg ${on ? "ring-2 ring-accent" : "border border-border"}`}
+                  style={{ background: `linear-gradient(${w.from === "top" ? "to bottom" : "to top"}, ${tile.band} 10%, ${tile.base})` }}
+                />
+                <span aria-hidden="true" className={`max-w-full truncate text-[11px] font-bold ${on ? "text-accent" : "text-muted"}`}>{name}{arrow}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {/* المعاينةُ بالثيم المصنوع نفسِه: تدرّجُه ولمستُه — تبويبٌ وبطاقةٌ وشريطُ تقدّمٍ وزرّ */}
+      <div
+        className="rounded-xl border p-3 space-y-2.5"
+        style={{ backgroundColor: mv.background, backgroundImage: washCss(madeTheme) ?? undefined, borderColor: mv.border, color: mv.foreground }}
+      >
+        <div className="flex gap-5 text-[calc(13px*var(--fs))] font-bold">
+          <span className="border-b-2 pb-1" style={{ borderColor: mv.accent }}>{t.loopzTabNews}</span>
+          <span style={{ color: mv.muted }}>{t.loopzTabLists}</span>
+        </div>
+        <div className="rounded-lg border px-3 py-2 flex justify-between text-12" style={{ backgroundColor: mv.surface, borderColor: mv.border }}>
+          <span><b className="text-[calc(16px*var(--fs))]">63</b> {t.shareEpisodes}</span>
+          <span style={{ color: mv.muted }}>{t.statWatchTime}</span>
+        </div>
+        <div className="h-1.5 rounded-full" style={{ background: mv["surface-2"] }}>
+          <div className="h-full w-[62%] rounded-full" style={{ background: mv.accent, boxShadow: glow }} />
         </div>
         <div className="flex items-center gap-2.5">
-          <span className="rounded-md px-3.5 h-9 inline-flex items-center text-[calc(13px*var(--fs))] font-bold" style={{ background: mv.accent, color: mv["on-accent"] }}>{t.themeMakeSave}</span>
+          <span className="rounded-md px-3.5 h-9 inline-flex items-center text-[calc(13px*var(--fs))] font-bold" style={{ backgroundColor: mv.accent, backgroundImage: sheen, color: mv["on-accent"], boxShadow: glow }}>{t.themeMakeSave}</span>
           <span className="text-12" style={{ color: mv.muted }}>{t.themeMakeSample}</span>
         </div>
       </div>

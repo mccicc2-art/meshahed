@@ -381,7 +381,15 @@ export async function buildSection(
              التي تبني «أفضل ٥٠» في هذه الصفحة، **فالتفاصيلُ مخبّأةٌ من
              ندائها ولا كلفةَ ثانية**. */
           wantMix && locale
-            ? topChartRail(media === "movie" ? "movie" : "tv", 60, locale).catch(
+            ? /* 🆕 PF-03 (وكيل الأداء ٢ ديسمبر) — **لا يُطلب من الكلاسيكيّات إلّا ما قد يُعرض**: يُؤخذ منها أوّلُ
+                 `keepClassics × 2` بعد إسقاط ما في الرائج، والرائجُ بعد `guard` لا يتجاوز `limit` — فأوّلُ
+                 `keepClassics × 2 + limit` صفّاً يعطي الناتجَ نفسَه حرفاً، والستّون سقفٌ كما كانت (صفحةُ القسم لا تتغيّر).
+                 للصفّ (٢٠): ٣٤ بدل ٦٠ ⇒ بِركةٌ من ٩٥ بدل ١٦٨ وترجمةُ ٣٤ بدل ٦٠. */
+              topChartRail(
+                media === "movie" ? "movie" : "tv",
+                Math.min(60, Math.round(limit / 3) * 2 + limit),
+                locale,
+              ).catch(
                 () => [] as SearchResult[],
               )
             : Promise.resolve([] as SearchResult[]),

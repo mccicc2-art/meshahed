@@ -59,6 +59,10 @@ export interface Theme {
   glowB: string;
   /** 🆕 T690 — «صمّم لونك»: الثيمُ المصنوع على أرضٍ فاتحة يعلن نفسَه هنا (الثابتةُ تُعرف بمعرّفها كما كانت) */
   scheme?: "light" | "dark";
+  /** 🆕 T708 — لمسةُ الثيم المصنوع: سادةٌ (الغياب) أو متوهّجٌ (هالةٌ من لون التمييز) أو لامعٌ (بريقٌ على الأسطح) */
+  finish?: ThemeFinish;
+  /** 🆕 T708 — تدرّجُ الصفحة: شريطُ لونٍ عند حافّةٍ يذوب في أرضٍ سوداءَ أو بيضاء (الغيابُ = أرضٌ واحدة) */
+  wash?: { band: string; from: WashFrom };
   /** ألوان تدرّج الشعار — ثابتة عبر الثيمات لأنها الهوية لا الواجهة */
   brand?: [string, string, string];
   /** 🆕 درجةُ الهويّة حين تُقرأ نصّاً (D-846) — الغيابُ يعني `brand` نفسَه */
@@ -478,7 +482,35 @@ export function themeScheme(t: Theme): "light" | "dark" {
    قريبٌ من «تمّ» (حجّةُ D-1388 في «الغابة») ولا أحمرَ قريبٌ من الخطأ (حجّتُه في «القرمزي»). */
 export const CUSTOM_BASES = ["loopz", "charcoal", "daylight"] as const;
 export type CustomBase = (typeof CUSTOM_BASES)[number];
-const CUSTOM_RE = /^custom:(loopz|charcoal|daylight|[0-9a-f]{6}):([0-9a-f]{6})$/;
+/* 🆕 T708 — **ومقطعٌ ثالثٌ اختياريّ لِلّمسة والتدرّج** (أحمد ٢ ديسمبر «ب»: «اكتفي بلون الخلفية و اللون الثاني و حط خيارات مثل جلوي
+   و لامع … تدرج على اسود او ابيض علوي او سفلي»): ثلاثةُ أحرف — اللمسةُ `f` سادة · `g` متوهّج · `s` لامع، ثمّ التدرّجُ `n` بلا ·
+   `k` إلى الأسود · `w` إلى الأبيض، ثمّ الحافّةُ `t` أعلى · `b` أسفل. **يُكتب فقط إن خالف «سادةً بلا تدرّج»**، فكلُّ معرّفٍ حُفظ قبله
+   هو نفسُه حرفاً ولا يتغيّر عند أحد */
+const CUSTOM_RE = /^custom:(loopz|charcoal|daylight|[0-9a-f]{6}):([0-9a-f]{6})(?::([fgs])([nkw])([tb]))?$/;
+export type ThemeFinish = "flat" | "glow" | "gloss";
+export type WashTo = "none" | "black" | "white";
+export type WashFrom = "top" | "bottom";
+/** ما يُختار في «صمّم لونك» فوق اللونين */
+export type ThemeLook = { finish: ThemeFinish; to: WashTo; from: WashFrom };
+export const PLAIN_LOOK: ThemeLook = { finish: "flat", to: "none", from: "top" };
+const FINISH_CODE: Record<ThemeFinish, string> = { flat: "f", glow: "g", gloss: "s" };
+const WASH_CODE: Record<WashTo, string> = { none: "n", black: "k", white: "w" };
+function lookOf(f?: string, w?: string, e?: string): ThemeLook {
+  if (!f) return PLAIN_LOOK;
+  const finish = (Object.keys(FINISH_CODE) as ThemeFinish[]).find((k) => FINISH_CODE[k] === f) ?? "flat";
+  const to = (Object.keys(WASH_CODE) as WashTo[]).find((k) => WASH_CODE[k] === w) ?? "none";
+  return { finish, to, from: e === "b" ? "bottom" : "top" };
+}
+function lookSuffix(l: ThemeLook): string {
+  /* الحافّةُ بلا معنى حين لا تدرّج — فتُكتب «أعلى» دائماً، كي لا يصير للون الواحد معرّفان */
+  if (l.finish === "flat" && l.to === "none") return "";
+  return `:${FINISH_CODE[l.finish]}${WASH_CODE[l.to]}${l.to === "none" ? "t" : l.from === "bottom" ? "b" : "t"}`;
+}
+/** أرضُ اللوحة حين يُختار تدرّج: الأسودُ أسودُ «لوبز» والأبيضُ أبيضُ «النهاري» — فيأخذ كلٌّ لوحتَه المصمَّمة كما هي */
+function washBase(to: WashTo): string | null {
+  if (to === "none") return null;
+  return THEMES.find((t) => t.id === (to === "black" ? "loopz" : "daylight"))!.vars.background.toLowerCase();
+}
 
 /** الأرضُ لوناً: اسمُ أرضٍ قديمة يصير لونَها، واللونُ يُكتب بحروفٍ صغيرة */
 function bgHexOf(bg: string): string {
@@ -488,15 +520,20 @@ function bgHexOf(bg: string): string {
 }
 
 /** ثيمٌ مصنوع؟ يُرجع أرضَه ولونَه كما حُفظا (اللونُ بعد الحارس) */
-export function parseCustomTheme(id: string | null | undefined): { bg: string; accent: string } | null {
+export function parseCustomTheme(id: string | null | undefined): { bg: string; accent: string; look: ThemeLook } | null {
   const m = typeof id === "string" ? CUSTOM_RE.exec(id.trim().toLowerCase()) : null;
-  return m ? { bg: bgHexOf(m[1]), accent: `#${m[2]}` } : null;
+  return m ? { bg: bgHexOf(m[1]), accent: `#${m[2]}`, look: lookOf(m[3], m[4], m[5]) } : null;
+}
+
+/** الأرضُ التي يُحرس عليها لونُ التمييز ويُقرأ عليها النصّ: أرضُ التدرّج إن وُجد، وإلّا اللونُ المختار نفسُه */
+export function paletteBgOf(bg: string, look: ThemeLook = PLAIN_LOOK): string {
+  return washBase(look.to) ?? bgHexOf(bg);
 }
 
 /** المعرّفُ المحفوظ — اللونُ يمرّ بالحارس على أرضه قبل أن يُكتب، فالمحفوظُ هو ما يُرسم */
-export function customThemeId(bg: string, hex: string): string {
+export function customThemeId(bg: string, hex: string, look: ThemeLook = PLAIN_LOOK): string {
   const b = bgHexOf(bg);
-  return `custom:${b.slice(1)}:${guardAccent(hex, b).slice(1)}`;
+  return `custom:${b.slice(1)}:${guardAccent(hex, paletteBgOf(b, look)).slice(1)}${lookSuffix(look)}`;
 }
 
 /** معرّفٌ يُقبل: أحدُ الثابتة أو مصنوعٌ صحيح — كاتبٌ واحدٌ للخادم والتطبيق */
@@ -507,7 +544,7 @@ export function isThemeId(id: unknown): id is string {
 /** الصيغةُ المحفوظة: الثابتُ كما هو، والمصنوعُ بصيغته الجديدة ولونٍ مرّ بالحارس */
 export function normalizeThemeId(id: string): string {
   const c = parseCustomTheme(id);
-  return c ? customThemeId(c.bg, c.accent) : id;
+  return c ? customThemeId(c.bg, c.accent, c.look) : id;
 }
 
 /** فاتحٌ؟ — للأماكن التي كانت تسأل `=== "daylight"` نصّاً (الثيمُ المصنوعُ على النهاريّ فاتحٌ مثله) */
@@ -639,10 +676,40 @@ function guardOnce(hex: string, bg: string): string {
   return out;
 }
 
+/** 🆕 T708 — **الأرضُ من شريطٍ واحد** (أحمد شطب «قوّتها» و«درجتها»): اللونُ وحدَه يُختار، بقوّةٍ ودرجةٍ ثابتتين داكنتين — أرضٌ
+    ملوّنةٌ يُقرأ عليها الأبيض. والفاتحُ لمن أراده صار «تدرّجاً إلى الأبيض» لا درجةً في شريط */
+export const PICK_SAT = 0.5;
+export const PICK_LEVEL = 0.2;
+export function pickBg(hue: number): string {
+  return customBg(hue, PICK_LEVEL, PICK_SAT);
+}
+
+/** شريطُ لون التدرّج: صبغةُ الأرض المختارة بدرجةٍ تُقرأ عليها حروفُ اللوحة — داكنةٌ فوق الأسود وفاتحةٌ فوق الأبيض */
+function washBand(bg: string, to: WashTo): string {
+  const [h, s] = hslOf(bg);
+  return customBg(h, to === "white" ? 0.86 : 0.22, Math.max(0.35, s));
+}
+
+/** بلاطاتُ التدرّج الخمس بترتيبها في الواجهتين (أحمد «ب»): بلا · أسودُ من الأعلى · من الأسفل · أبيضُ من الأعلى · من الأسفل */
+export const WASH_CHOICES: { to: WashTo; from: WashFrom }[] = [
+  { to: "none", from: "top" },
+  { to: "black", from: "top" },
+  { to: "black", from: "bottom" },
+  { to: "white", from: "top" },
+  { to: "white", from: "bottom" },
+];
+/** لونا البلاطة: شريطُ اللون وأرضُه — تُرسم بلونِ الخلفية المختار الآن، فيُرى كلُّ تدرّجٍ قبل لمسه */
+export function washTile(chosen: string, to: WashTo): { band: string; base: string } {
+  const c = bgHexOf(chosen);
+  return to === "none" ? { band: c, base: c } : { band: washBand(c, to), base: washBase(to)! };
+}
+
 const customCache = new Map<string, Theme>();
-function customTheme(bg: string, accentRaw: string, id: string): Theme {
+function customTheme(chosen: string, accentRaw: string, id: string, look: ThemeLook = PLAIN_LOOK): Theme {
   const hit = customCache.get(id);
   if (hit) return hit;
+  /* مع التدرّج تصير الأرضُ أسودَ «لوبز» أو أبيضَ «النهاري» بلوحتيهما، ولونُك شريطٌ عند الحافّة يذوب فيها */
+  const bg = paletteBgOf(chosen, look);
   const scheme = bgScheme(bg);
   /* أرضٌ هي أرضُ ثيمٍ ثابتٍ حرفاً (الصيغةُ الأولى، أو من اختار الأسودَ نفسَه) تأخذ لوحتَه المصمَّمة كما هي */
   const fixed = THEMES.find((t) => (CUSTOM_BASES as readonly string[]).includes(t.id) && t.vars.background.toLowerCase() === bg);
@@ -688,6 +755,8 @@ function customTheme(bg: string, accentRaw: string, id: string): Theme {
     /* الهويّةُ (الشعارُ وعنوانُ العلامة) أصفرُها كما هو؛ شريطُ التقدّم يتبع لونَك (D-887) */
     brand: undefined,
     scheme,
+    ...(look.finish !== "flat" ? { finish: look.finish } : {}),
+    ...(look.to !== "none" ? { wash: { band: washBand(chosen, look.to), from: look.from } } : {}),
   };
   /* السحبُ على الأشرطة يصنع معرّفاتٍ كثيرة — الذاكرةُ تُفرَغ قبل أن تكبر */
   if (customCache.size > 64) customCache.clear();
@@ -699,7 +768,7 @@ export function themeById(id: string | null | undefined): Theme {
   const fixed = THEMES.find((t) => t.id === id);
   if (fixed) return fixed;
   const c = parseCustomTheme(id);
-  return c ? customTheme(c.bg, c.accent, `custom:${c.bg.slice(1)}:${c.accent.slice(1)}`) : DEFAULT_THEME;
+  return c ? customTheme(c.bg, c.accent, `custom:${c.bg.slice(1)}:${c.accent.slice(1)}${lookSuffix(c.look)}`, c.look) : DEFAULT_THEME;
 }
 
 export function themeName(t: Theme, locale: "ar" | "en") {
@@ -717,6 +786,36 @@ export function themeName(t: Theme, locale: "ar" | "en") {
  * يعني قيمة globals.css فلا يُكتب المتغير أصلاً.
  */
 /** تصريحاتُ لوحةٍ واحدة — يقرؤها `:root` وجزيرةُ الحبر الداكن (D-1258) فلا تُكتب القائمةُ مرّتين */
+/**
+ * 🆕 T708 — **اللمسةُ والتدرّجُ متغيّراتٌ تُكتب دائماً** (لا تُترك للوراثة): جزيرةُ ثيمٍ داخل الصفحة (ملفُّ غيرك بثيمه) تعلن لمستَها
+ * هي، وإلّا ورثت هالةَ القارئ. `globals.css` يقرؤها في ثلاثة مواضع فقط: طبقةُ الصفحة خلف المحتوى، والرأسُ الثابتُ المعتم
+ * (`.lz-wash-top`)، وهالةُ وبريقُ ما يُضغط ولونُه لونُ التمييز (زرٌّ · رابطٌ · اختيارٌ مختار — كالتطبيق) — وكلُّها في طبقة الأساس،
+ * فما كتب ظلَّه أو صورتَه بيده يبقى كما هو.
+ */
+export function finishGlow(t: Theme): string | null {
+  if (t.finish !== "glow") return null;
+  const [r, g, b] = rgbOf(t.vars.accent)!;
+  /* ١٠ لا أكثر: هالةٌ أعرضُ تُقصّ مسطّحةً عند حافّة ورقةٍ تتمرّر أو صفِّ رقاقاتٍ بلا حشو (مراجعةُ الآيفون والأندرويد) */
+  return `0 0 10px rgba(${r}, ${g}, ${b}, 0.6), 0 0 3px rgba(${r}, ${g}, ${b}, 0.7)`;
+}
+export function finishSheen(t: Theme): string | null {
+  if (t.finish !== "gloss") return null;
+  return themeScheme(t) === "light"
+    ? "linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 58%)"
+    : "linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 58%)";
+}
+/** تدرّجُ الصفحة نصّاً — من حافّته إلى ٦٥٪ ثمّ الأرضُ وحدها (كرأس الملفّ في TV Time الذي أرسله أحمد) */
+export function washCss(t: Theme): string | null {
+  if (!t.wash) return null;
+  /* النهايةُ لونُ الشريط نفسُه بشفافيّةٍ تامّة لا `transparent` (أسودَ شفّافاً): فلا يمرّ التدرّجُ بظلٍّ رماديّ، والتطبيقُ يقرأ النصَّ نفسَه */
+  const [r, g, b] = rgbOf(t.wash.band)!;
+  return `linear-gradient(${t.wash.from === "bottom" ? "to top" : "to bottom"}, ${t.wash.band} 0%, rgba(${r}, ${g}, ${b}, 0) 65%)`;
+}
+function lookDecls(t: Theme): string {
+  const wash = washCss(t);
+  return `--finish-glow:${finishGlow(t) ?? "none"};--finish-sheen:${finishSheen(t) ?? "none"};--wash:${wash ?? "none"};--body-bg:${wash ? "transparent" : "var(--background)"};`;
+}
+
 function themeDecls(t: Theme) {
   const v = t.vars;
   // تدرّج الشعار يتبع الهوية لا الثيم: الثيمات تغيّر لون الواجهة، أما
@@ -737,7 +836,8 @@ function themeDecls(t: Theme) {
     /* 🆕 **وظلُّ الفنِّ كأخواته** (D-737): النهاريُّ وحدَه يقلبه أبيض */
     (v["art-shadow-color"] ? `--art-shadow-color:${v["art-shadow-color"]};` : "") +
     /* 🆕 **وحجابُ الفنِّ كأخيه** (D-738): النهاريُّ وحدَه يرفعه */
-    (v["art-veil"] ? `--art-veil:${v["art-veil"]};` : "");
+    (v["art-veil"] ? `--art-veil:${v["art-veil"]};` : "") +
+    lookDecls(t);
   return `--background:${v.background};--surface:${v.surface};--surface-2:${v["surface-2"]};--foreground:${v.foreground};--muted:${v.muted};--accent:${v.accent};--accent-2:${v["accent-2"]};--border:${v.border};--on-accent:${v["on-accent"]};--on-accent-2:${v["on-accent-2"]};--glow-a:${t.glowA};--glow-b:${t.glowB};--brand-1:${b[0]};--brand-2:${b[1]};--brand-3:${b[2]};--brand-text-1:${bt[0]};--brand-text-2:${bt[1]};--brand-text-3:${bt[2]};--progress-1:${pg[0]};--progress-2:${pg[1]};--progress-3:${pg[2]};--elevated:${v.elevated};--divider:${v.divider};--surface-inverse:${v["surface-inverse"]};--on-surface-inverse:${v["on-surface-inverse"]};${semantic}`;
 }
 

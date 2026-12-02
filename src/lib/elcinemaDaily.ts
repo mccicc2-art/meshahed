@@ -98,11 +98,12 @@ async function matchAndStore(sb: Sb, kind: ElcinemaKind, tmdbId: number, names: 
   }
   const html = await page(`/search/?q=${encodeURIComponent(names[0])}`);
   if (html == null) return "error";
-  for (const id of parseSearch(html, SEARCH_CANDIDATES)) {
+  for (const [rank, id] of parseSearch(html, SEARCH_CANDIDATES).entries()) {
     const w = await page(`/work/${id}/`);
     if (w == null) continue;
     const work = parseWork(w, id);
-    if (!acceptMatch(work, { kind, year, names })) continue;
+    /* T702 — الترتيبُ يُمرَّر: العملُ المسجَّلُ باسمٍ إنجليزيٍّ يُقبل أوّلَ نتيجةٍ فقط */
+    if (!acceptMatch(work, { kind, year, names }, rank)) continue;
     const up = await sb.from("elcinema_titles").upsert({
       media_type: kind,
       tmdb_id: tmdbId,

@@ -81,3 +81,21 @@ test("a numbered sequel is not the same work; a short subtitle is", () => {
   const f = { kind: "movie" as const, year: 2018, titleAr: "اطلعولي برة", rating: 5, minutes: 90, platforms: [] };
   assert.equal(acceptMatch(f, { kind: "movie", year: 2018, names: ["اطلعولي"] }), true);
 });
+
+test("T702 — a series the site splits into parts matches its first part, never a later one", () => {
+  const p1 = { kind: "tv" as const, year: 2010, titleAr: "الكبير أوي ج1", rating: 7, minutes: 30, platforms: [] };
+  const p8 = { kind: "tv" as const, year: 2024, titleAr: "الكبير أوي ج8", rating: 7, minutes: 30, platforms: [] };
+  assert.equal(acceptMatch(p1, { kind: "tv", year: 2010, names: ["الكبير أوي"] }), true);
+  assert.equal(acceptMatch(p8, { kind: "tv", year: 2010, names: ["الكبير أوي"] }), false);
+  /* الجزءُ في اسم TMDB لا في صفحة الموقع: لا يُقبل */
+  const plain = { kind: "tv" as const, year: 2010, titleAr: "الكبير أوي", rating: 7, minutes: 30, platforms: [] };
+  assert.equal(acceptMatch(plain, { kind: "tv", year: 2010, names: ["الكبير أوي ج2"] }), false);
+});
+
+test("T702 — a work filed under an English name matches only as the top result with the exact year", () => {
+  const w = { kind: "movie" as const, year: 2024, titleAr: "No Other Land", rating: 8, minutes: 95, platforms: [] };
+  assert.equal(acceptMatch(w, { kind: "movie", year: 2024, names: ["لا أرض أخرى"] }, 0), true);
+  assert.equal(acceptMatch(w, { kind: "movie", year: 2024, names: ["لا أرض أخرى"] }, 1), false);
+  assert.equal(acceptMatch(w, { kind: "movie", year: 2023, names: ["لا أرض أخرى"] }, 0), false);
+  assert.equal(acceptMatch(w, { kind: "tv", year: 2024, names: ["لا أرض أخرى"] }, 0), false);
+});

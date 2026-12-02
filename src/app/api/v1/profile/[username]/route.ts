@@ -80,7 +80,24 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
       const lim = limited(`v1:profile${part === "rest" ? ":rest" : ""}:${uid ?? ip}`, 60, 60_000);
       if (lim) return lim;
 
-      const c = await loadProfile(h, locale, { lap, recordView: part !== "rest" });
+      /* 🆕 PF-02 (وكيل الأداء ٢ ديسمبر) — **قراءاتُ علاقة القارئ تنطلق مع موجة الملفّ لا بعدها**: تحتاج معرّفَ القارئ ومعرّفَ
+         صاحب الملفّ فقط، والنواةُ تعطيهما قبل موجتها (`onWho`). كانت رحلةً متتاليةً خامسةً في ملفّ غيري. الحكمُ والشروطُ كما كانت */
+      type Tail = [Awaited<ReturnType<typeof getProfileByUsername>> | null, Awaited<ReturnType<typeof getIncomingFollowRequests>> | null, Awaited<ReturnType<typeof canMessage>> | null];
+      let tailP: Promise<Tail> = Promise.resolve([null, null, null]);
+      const c = await loadProfile(h, locale, {
+        lap,
+        recordView: part !== "rest",
+        onWho: ({ meId, profileId, isMe }) => {
+          const other = !!meId && !isMe;
+          tailP = Promise.all([
+            other ? getProfileByUsername(meId!) : null,
+            other ? getIncomingFollowRequests() : null,
+            other ? canMessage(profileId) : null,
+          ]);
+          /* إن سقطت النواةُ قبل انتظاره فلا رفضَ يتيم — الانتظارُ أدناه يرى الخطأ كما كان */
+          tailP.catch(() => {});
+        },
+      });
       if (!c) return fail("not_found");
       const { profile, prefs } = c;
       /* 🆕 N2-fix2 — **الحظرُ يُرى في الملفّ** (أحمد ٢٩ سبتمبر: «المفترض إذا دخل حسابي يبان إنّه محظور»): من حظرتُه يُعرض له رفعُ
@@ -129,12 +146,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
          · N1 — حجمُ الملصق حجمُ القارئ: ملفُّه هو إن كان هذا ملفَّ غيره (نداءٌ واحدٌ خفيفٌ للمسجَّل وحدَه)
          · N2-fix — هل طلب صاحبُ الملفّ متابعتي؟ (قائمةُ طلباتي الواردة — قصيرةٌ، للمسجَّل وحدَه)
          · D-1380 — دائرةُ الرسائل في ملفّ غيري: حكمُ البوّاب، للمسجَّل وحدَه */
-      const other = !!c.me && !c.isMe;
-      const [myProfile, incoming, canMsg] = await Promise.all([
-        other ? getProfileByUsername(c.me!.id) : null,
-        other ? getIncomingFollowRequests() : null,
-        other ? canMessage(profile.id) : null,
-      ]);
+      /* 🆕 PF-02 — أُطلقت في `onWho` مع الموجة؛ هنا تُنتظر فقط */
+      const [myProfile, incoming, canMsg] = await tailP;
       lap("tail");
       const density = c.isMe ? prefs.density : sanitizeProfilePrefs(myProfile?.profile_prefs ?? null).density;
       const requestedMe = incoming ? incoming.some((p) => p.id === profile.id) : false;

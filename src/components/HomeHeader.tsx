@@ -89,7 +89,7 @@ export function HomeHeader({
       {/* 🆕 D-1376 — **رأسُ الرئيسيّة على وصفة `Navbar`** (أحمد ١٢ أكتوبر): الرمزُ لا الكلمة، واسمُ الصفحة في المنتصف،
         وخطٌّ ثابتٌ تحته. ⚖️ ينقض قرارَ الكلمة للرئيسيّة (٢٢ سبتمبر). 🆕 D-1377 — **وسقط العنوانُ والخطّ** (أحمد على جهازه:
         «شيل كلمة هوم .. وشيل الخط») — فعاد D-224 قائماً: الرئيسيّةُ بلا اسم. */}
-      <header className="chrome-top md:hidden sticky top-0 z-30 -mx-4 px-4 -mt-6 pt-[calc(var(--safe-top)+0.625rem)] pb-2.5 bg-[color:var(--background)]">
+      <header className="chrome-top md:hidden sticky top-0 z-30 -mx-4 px-4 -mt-6 pt-[calc(var(--safe-top)+0.625rem)] pb-2.5 bg-[color:var(--background)] lz-wash-top">
         <div className="relative flex items-center gap-1">
           <Link
             href="/"

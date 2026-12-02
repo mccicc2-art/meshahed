@@ -1,5 +1,5 @@
 import * as SecureStore from "expo-secure-store";
-import { DEFAULT_THEME, isThemeId, normalizeThemeId, themeById, themeScheme, type Theme } from "@/core/themes";
+import { DEFAULT_THEME, finishGlow, finishSheen, isThemeId, normalizeThemeId, themeById, themeScheme, washCss, type Theme } from "@/core/themes";
 
 /**
  * ====== الثيمُ — tokens من النواة، لا NativeWind ======
@@ -36,6 +36,14 @@ export type Tokens = {
    * مشتقٌّ من `accent` لا رقمٌ ثابت: كلُّ ثيمٍ يختاره العضوُ يأخذ فقاعتَه من لونه، والنصُّ فوقها `onAccent` كما كان.
    */
   bubbleMine: string;
+  /**
+   * 🆕 T708 — لمسةُ «صمّم لونك» وتدرّجُه، نصوصُ CSS من النواة نفسِها (`finishGlow` · `finishSheen` · `washCss`) فلا يُكتب اللونُ
+   * مرّتين: `glow` ظلُّ `boxShadow` لما لونُه لونُ التمييز، و`sheen` بريقٌ فوق الأسطح، و`wash` طبقةُ الصفحة خلف المحتوى في الجذور
+   * الخمسة. الغيابُ = سادةٌ بلا تدرّج، كما كان كلُّ ثيم.
+   */
+  glow?: string;
+  sheen?: string;
+  wash?: string;
 };
 
 /** يمزج لونَ `#rrggbb` بالأسود بنسبة `k` — وما ليس بهذا الشكل يُعاد كما هو */
@@ -69,6 +77,9 @@ export function tokensOf(themeId: string | null | undefined): Tokens {
     disabled: v.disabled ?? v.muted,
     elevated: v.elevated,
     bubbleMine: darken(v.accent, 0.2),
+    glow: finishGlow(t) ?? undefined,
+    sheen: finishSheen(t) ?? undefined,
+    wash: washCss(t) ?? undefined,
   };
 }
 

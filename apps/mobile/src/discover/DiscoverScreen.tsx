@@ -17,7 +17,7 @@ import { prefetchCommunity } from "../community/CommunityScreen";
 import { useApp } from "../state";
 import { shell } from "../shell";
 import { nativeListId } from "../list/route";
-import { Text, type ToastTone } from "../ui";
+import { PageWash, Text, type ToastTone } from "../ui";
 import { Icon } from "../icons";
 import { RailCard, RAIL_CARD_W, type LibMark } from "./RailCard";
 import { CinemaRail, cinemaQuery } from "../cinema/CinemaRail";
@@ -511,6 +511,8 @@ export function DiscoverScreen() {
     /* D-1028 (F4) — المخزنُ ثابتُ المرجع: السياقُ يوصله ولا يعيد رسمَ أحد */
     <CardStoreContext.Provider value={store}>
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+    {/* 🆕 T708 — تدرّجُ «صمّم لونك» خلف المحتوى (`PageWash`) */}
+    <PageWash />
     {/* ⚖️ D-969 — الرأسُ وحدَه يتحرّك والمحتوى ثابت، كالويب (انظر `LibraryScreen`) */}
     <ChromeTop
       hidden={chrome.hidden}
@@ -526,6 +528,8 @@ export function DiscoverScreen() {
         backgroundColor: tokens.bg,
       }}
     >
+    {/* 🆕 T708 — والرأسُ يحمل التدرّجَ نفسَه مقصوصاً فلا يقطعه بلون الأرض */}
+    <PageWash clip />
     <View>
       <View style={{ height: HEADER_H, borderBottomWidth: 1, borderBottomColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
         {/* ⚖️ D-980 — بلا سهمِ رجوع (انظر `LibraryScreen`): الشريطُ السفليّ هو المخرج */}

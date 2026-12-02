@@ -11,7 +11,7 @@ import { nameIsRtl } from "../nameDir";
 import { Image } from "expo-image";
 import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from "expo-router";
 import { openStats } from "../statsDoor";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, write } from "../api";
 import type { FriendsPayload } from "../contracts";
@@ -23,7 +23,7 @@ import { PosterFxSheet } from "./PosterFxSheet";
 import { LoopzAccountScreen } from "./LoopzAccount";
 import { LOOPZ_USERNAME } from "@/core/loopz";
 import { listCardOf } from "./profileListCard";
-import { BackChevron, Button, Text, Toast, toastReducer } from "../ui";
+import { BackChevron, Button, PageWash, Text, Toast, toastReducer } from "../ui";
 import { Icon, iconOr } from "../icons";
 import { radius, statusBarStyleOf } from "../theme";
 import { StatusBar } from "expo-status-bar";
@@ -650,6 +650,10 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
      تستجيب.** بقي من D-1240 فصلُ ما تحت الشاشة عن أندرويد (عدّادُ خيط الواجهة أُزيل مع المسابير، D-1265). */
   /* D-1427 — الرأسُ العلويُّ (الصورة · الاسم · النبذة) يُقاس وحدَه: بعد طيِّه يبقى منه `topH - shrink`، والتبويباتُ تلتصق تحته */
   const [topH, setTopH] = useState(0);
+  /* 🆕 T708 — التدرّجُ خلف الملفّ بلا غلاف (انظر `PageWash` أسفل) — والحجابان يحملانه مثبّتاً بالشاشة فلا يصير الرأسُ المطويُّ لوناً مسطّحاً */
+  const washOn = !!tokens.wash && !d?.person.cover_url;
+  /* ارتفاعُ إطار التطبيق كـ`PageWash` نفسِه — فتتطابق نسختا الحجابين مع طبقة الصفحة */
+  const frameH = useSafeAreaFrame().height;
   /* 🆕 D-1607 — الغلافُ ينزل حتى أسفل سطر الاسم (تحت الحافّة الآمنة)، والذوبانُ يمرّ خلف الاسم — أطولُ في النهاريّ */
   /* 🆕 T492 — **صورةُ الغلاف بنسبة صندوق التعديل** (`COVER_RATIO` — بلاغُ خالد بلقطتين: «ابعاد الغلاف ف الملف غير عن ابعاد الغلاف ف
      التعديل»، وأحمد «بعد ١»): كانت تملأ الرأسَ كلَّه (~١٫٦ إلى ١ مع الحافّة الآمنة) فتُكبَّر ~١٫٧ مرّةً عمّا ضبطه صاحبُه. الآن
@@ -893,6 +897,9 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+      {/* 🆕 T708 — تدرّجُ «صمّم لونك» خلف الملفّ (أحمد: «و صفحة البروفايل») — **ما لم يكن للعضو غلاف**: الغلافُ هو رأسُ الملفّ ويذوب
+          في لون الصفحة، وتدرّجٌ تحته يصنع درجةً حيث ينتهي (مراجعةُ الآيفون والأندرويد) */}
+      {washOn ? <PageWash /> : null}
       {d ? <HomeCover url={d.person.cover_url} pos={d.person.cover_pos} height={coverArtH} fadeFrom={coverFadeFrom} extend={coverExt} fade={COVER_FADE} onExtent={setCoverBelow} /> : null}
       <View style={{ paddingTop: insets.top, height: insets.top + HEADER_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 8 }}>
         <RoundBtn icon="back" label={t.closeLabel} onPress={back} onLongPress={home} onArt={!!d?.person.cover_url} />
@@ -959,6 +966,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                   و يوح شوي مع الهيدر»): كان شريطُ الأزرار ينتهي بحدٍّ قاطعٍ فوق سوادٍ مسطّح. نسخةُ الغلاف مرسومةٌ في موضعه من الشاشة
                   (`coverY`)، وفوقها حجابُ الملصق بلون الصفحة يذوب في `VEIL_FADE` — والطبقةُ كلُّها معتمةٌ فلا يظهر ما ينزلق تحتها */}
               <Animated.View pointerEvents="none" style={{ position: "absolute", top: drop, left: 0, right: 0, height: topMin, overflow: "hidden", backgroundColor: tokens.bg, opacity: fold.veil }}>
+                {/* 🆕 T708 — التدرّجُ نفسُه بموضعه من الشاشة: يُعاد الحجابُ إلى أعلاها ويُلغى انزياحُه (`-fold.top`) كنسخة الغلاف تحته */}
+                {washOn ? <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + drop), height: frameH, experimental_backgroundImage: tokens.wash, transform: [{ translateY: Animated.multiply(fold.top, -1) }] }} /> : null}
                 {d.person.cover_url ? (
                   <>
                     <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + drop), height: insets.top + coverArtH, transform: [{ translateY: fold.coverY }] }}>
@@ -1105,9 +1114,17 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                 الطيّ). الغلافُ صار يمتدّ حتى النبذة (D-1607)، والطبقةُ العليا شفّافةٌ فيُرى من خلفها كما هو، والسفلى بلون الصفحة — فالتقاؤهما
                 خطّ. الآن يسبقها `UNDER_FADE` من حجاب الملصق نفسِه (`VEIL`) يذوب من الشفّاف إلى لون الصفحة: الغلافُ يعتم خلف النبذة شيئاً
                 فشيئاً ولا حدّ */}
-            <Animated.View pointerEvents="none" style={{ position: "absolute", top: -UNDER_FADE, bottom: 0, left: 0, right: 0, opacity: underVeil }}>
-              <Image source={COVER_VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: 0, height: UNDER_FADE }} contentFit="fill" />
-              <View style={{ position: "absolute", left: 0, right: 0, top: UNDER_FADE - 1, bottom: 0, backgroundColor: tokens.bg }} />
+            <Animated.View pointerEvents="none" style={{ position: "absolute", top: -UNDER_FADE, bottom: 0, left: 0, right: 0, opacity: underVeil, ...(washOn ? { overflow: "hidden" as const, backgroundColor: tokens.bg } : null) }}>
+              {washOn ? (
+                /* 🆕 T708 — بلا غلافٍ لا ذوبانَ يُحتاج: الحجابُ لونُ الصفحة بتدرّجها، والتدرّجُ مثبّتٌ بالشاشة — الطبقةُ السفلى تبدأ بعد العليا
+                   (`topH`) وتصعد بالطيّ (`-collapse`)، فيُعاد إلى أعلى الشاشة ويُلغى صعودُه */
+                <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + topH - UNDER_FADE), height: frameH, experimental_backgroundImage: tokens.wash, transform: [{ translateY: collapse }] }} />
+              ) : (
+                <>
+                  <Image source={COVER_VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: 0, height: UNDER_FADE }} contentFit="fill" />
+                  <View style={{ position: "absolute", left: 0, right: 0, top: UNDER_FADE - 1, bottom: 0, backgroundColor: tokens.bg }} />
+                </>
+              )}
             </Animated.View>
             <View pointerEvents="box-none">
             {/* 🆕 N2-fix — طلب متابعتي وطلبُه قائم: القرارُ هنا أيضاً (الإشعارُ يفتح هذا الملفّ) */}
@@ -1141,7 +1158,9 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
             ) : null}
           </View>
 
-            <View style={{ backgroundColor: tokens.bg }} onLayout={(e) => setBarH(Math.round(e.nativeEvent.layout.height))}>
+            {/* 🆕 T708 — مع التدرّج يكون شريطُ التبويبات شفّافاً: خلفه حجابُ الطبقة السفلى (`underVeil`) يحمل التدرّجَ ويعتم بقدر الطيّ —
+                فلا خطَّ عرضيّاً بلون الأرض مفكوكاً، ولا يُرى ما ينزلق تحته مطويّاً (المراجعة: يبلغ الحجابُ تمامَه قبل الالتصاق) */}
+            <View style={{ backgroundColor: washOn ? undefined : tokens.bg }} onLayout={(e) => setBarH(Math.round(e.nativeEvent.layout.height))}>
             {!d.locked && shown.length > 0 ? (
               /* 🔴 N1-fix3 — **التبويباتُ تملأ العرضَ حتى الحافّة** (أحمد بلقطة ٢٩ سبتمبر: «أماكنها لاصقة في بعض.. المفترض مالية المكان لين
                  أقصى اليمين»): كانت متلاصقةً في البداية وفراغٌ بعدها. الآن كلُّ تبويبٍ يأخذ نصيبَه من العرض (`flexGrow`) والخطُّ تحت

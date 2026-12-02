@@ -94,12 +94,20 @@ export function normName(s: string): string {
     .toLowerCase();
 }
 
+/** بقيّةُ اسمٍ تعني «الجزء الأوّل» — السينما.كوم يقسم المسلسلَ أجزاءً («الكبير أوي ج1» … «ج8») وTMDB يجمعه عملاً واحداً */
+const FIRST_PART = /^(ج ?1|ج ?١|الجزء الاول|الموسم الاول)$/;
+
 /** هل صفحةُ السينما.كوم هي العملُ نفسُه؟ النوعُ والسنةُ (±١) والاسمُ بعد التطبيع — متطابقٌ، أو أحدُهما يبدأ بالآخر
- *  ببقيّةٍ قصيرة («ليل البنفسج» و«ليل البنفسج 2» ليسا عملاً واحداً: الفرقُ رقمٌ لا يُقبل) */
-export function acceptMatch(work: ElcinemaWork, want: { kind: ElcinemaKind; year: number | null; names: string[] }): boolean {
+ *  ببقيّةٍ قصيرة («ليل البنفسج» و«ليل البنفسج 2» ليسا عملاً واحداً: الفرقُ رقمٌ لا يُقبل).
+ *  🆕 T702 (أوّلُ دفعةٍ على الإنتاج، ٢ ديسمبر — ٧ من ١١ لم تُطابَق): (١) **الجزءُ الأوّلُ يُقبل** لمسلسلٍ قسّمه الموقعُ أجزاءً،
+ *  وسنتُه سنةُ أوّل عرضٍ في TMDB فالأجزاءُ اللاحقةُ تسقط بالسنة؛ (٢) **عملٌ اسمُه في الموقع بالإنجليزيّة** («No Other Land» ·
+ *  «Mosul» — إنتاجٌ مشترك) لا يُقارن اسمُه بالعربيّ: يُقبل إن كان **أوّلَ نتيجةٍ** للبحث بالاسم العربيّ، بالنوع نفسِه **والسنةِ
+ *  نفسِها بلا فارق** — `rank` ترتيبُه في نتائج البحث */
+export function acceptMatch(work: ElcinemaWork, want: { kind: ElcinemaKind; year: number | null; names: string[] }, rank = 0): boolean {
   if (work.kind !== want.kind) return false;
   if (want.year != null && (work.year == null || Math.abs(work.year - want.year) > 1)) return false;
   if (!work.titleAr) return false;
+  if (!/[؀-ۿ]/.test(work.titleAr)) return rank === 0 && want.year != null && work.year === want.year;
   const got = normName(work.titleAr);
   if (!got) return false;
   return want.names.some((n) => {
@@ -109,6 +117,7 @@ export function acceptMatch(work: ElcinemaWork, want: { kind: ElcinemaKind; year
     const [long, short] = w.length > got.length ? [w, got] : [got, w];
     if (!long.startsWith(short + " ")) return false;
     const rest = long.slice(short.length + 1);
+    if (long === got && FIRST_PART.test(rest)) return true;
     return rest.length <= 12 && !/\d/.test(rest);
   });
 }

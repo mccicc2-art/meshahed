@@ -522,6 +522,34 @@ html[data-chrome="hidden"] .chrome-bottom {
   * {
     border-color: var(--border);
   }
+  /* 🆕 T708 — **لمسةُ «صمّم لونك»** (`lookDecls` في `themes.ts`): هالةٌ حول ما لونُه لونُ التمييز وبريقٌ على الأسطح. في طبقة الأساس
+     عمداً — ما كتب ظلَّه أو صورةَ خلفيّته بأداةٍ (`shadow-*` · `bg-[linear-gradient…]`) يغلبها ويبقى كما رُسم؛ وبلا لمسةٍ القيمتان
+     `none` فلا يتغيّر شيء */
+  /* على ما يفعله المستخدمُ وحدَه — زرٌّ أو رابطٌ أو اختيارٌ مختار — كالتطبيق (الزرُّ الأوّل والرقاقةُ المختارة): لا على كلِّ شارةٍ ونقطةٍ
+     وشريطِ تقدّمٍ ولونُها لونُ التمييز، ولا على كلِّ لوحٍ وبطاقة (مراجعة T708: المنصّتان كانتا ستبدوان مختلفتين) */
+  :is(button, a, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"]).bg-accent {
+    box-shadow: var(--finish-glow, none);
+    background-image: var(--finish-sheen, none);
+  }
+  /* رأسٌ ثابتٌ معتمٌ في أعلى الصفحة يحمل تدرّجَها بموضعه من الشاشة — فلا يقطعه بكتلةٍ بلون الأرض (كـ`PageWash clip` في التطبيق) */
+  .lz-wash-top {
+    background-image: var(--wash, none);
+    /* الارتفاعُ الحيُّ للشاشة (`dvh`) كطبقة الصفحة الثابتة نفسِها — فلا يختلفان حين تظهر أشرطةُ Safari */
+    background-size: 100% 100dvh;
+    background-repeat: no-repeat;
+  }
+}
+
+/* 🆕 T708 — **تدرّجُ الصفحة طبقةٌ ثابتةٌ بحجم الشاشة خلف المحتوى** (أحمد «ب»: تدرّجٌ على أسود أو أبيض، علويّ أو سفليّ). لا على
+   الجسم نفسِه: الصفحةُ الطويلةُ كانت تمطّه فينتهي اللونُ عند حدٍّ أفقيّ (سببُ إزالة التدرّجين القديمين — التعليقُ التالي)، و`fixed`
+   في الخلفيّة لا يعمل في Safari الآيفون. الجسمُ يصير شفّافاً معه (`--body-bg`) وأرضُ `html` تحته */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--wash, none);
 }
 
 /* لون واحد للصفحة كلها.
@@ -540,7 +568,8 @@ html {
 }
 
 body {
-  background-color: var(--background);
+  /* 🆕 T708 — شفّافٌ حين يكون للثيم تدرّج (`--body-bg`) فتظهر طبقتُه، وإلّا أرضُ الثيم كما كانت */
+  background-color: var(--body-bg, var(--background));
   color: var(--foreground);
   font-family: "Poppins", "Tajawal", "Poppins Fallback", "Tajawal Fallback", system-ui,
     -apple-system, "Segoe UI", sans-serif;

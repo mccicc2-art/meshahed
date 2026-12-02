@@ -1,14 +1,14 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { ThemeScope, useApp } from "../state";
 import { Button, Text } from "../ui";
-import { Icon } from "../icons";
+import { Chip } from "../library/Chip";
 import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
 import { SYSTEM_FONT_CAP } from "../fontScale";
-import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, customBg, customThemeId, guardAccent, hslHex, hslOf, parseCustomTheme, themeById } from "@/core/themes";
+import { PLAIN_LOOK, WASH_CHOICES, customThemeId, guardAccent, hslHex, hslOf, paletteBgOf, parseCustomTheme, pickBg, themeById, washTile, type ThemeFinish, type ThemeLook } from "@/core/themes";
 
 /**
  * 🆕 T690 — **«صمّم لونك»** (أحمد ٢ ديسمبر: «الشخص يصمم اللون الي يعجبه … بعض الخيارات محدوده و بعضها مسموح اي لون» — «٢أ»).
@@ -18,7 +18,10 @@ import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, customBg, customThemeId, guardA
  * 🆕 T699 — **الورقةُ كلُّها أمام العين بلا تمرير** (أحمد بلقطةٍ شطب فيها الدوائرَ و«هكذا يبدو»: «احذف الي عليها خط و قلل الهوامش
  * بحيث تظهر المعلومات كامله قدامي مايكون فيه شي تحت»): الدوائرُ الاثنتا عشرة كرّرت ما يعطيه شريطُ الدرجات ورمزُ اللون وأخذت
  * صفّين، وعنوانُ المعاينة يقول ما تقوله المعاينةُ نفسُها؛ والفراغاتُ بين الأشرطة ضاقت لتسع الورقةُ الشاشةَ. المعاينةُ تُرسم بالثيم المصنوع نفسِه (`ThemeScope`) فما يُرى هو ما يُعتمد — والحارسُ (`guardAccent`)
- * يعدّل الدرجةَ حين لا تُقرأ ويقول ذلك سطراً، لا يرفض اللون.
+ * يعدّل الدرجةَ حين لا تُقرأ، لا يرفض اللون.
+ * 🆕 T708 — **شريطان ولمسةٌ وتدرّج في صفحةٍ واحدة** (أحمد ٢ ديسمبر «ب» بلقطةٍ شطب فيها «قوّتها» و«درجتها» وسطرَ «عدّلنا درجته»):
+ * لونُ الخلفية صبغةٌ وحدها (`pickBg`)، واللونُ الثاني ورمزُه الصغيرُ في سطر اسمه، ثمّ «اللمسة» رقاقاتٌ ثلاث (سادة · متوهّج · لامع)،
+ * ثمّ «التدرّج» خمسُ بلاطاتٍ تُرسم بلونك فيُرى كلُّ تدرّجٍ قبل لمسه. الحارسُ يعمل صامتاً: المعاينةُ ورمزُ اللون يُظهران ما سيُحفظ.
  */
 const HUE_H = 28;
 
@@ -36,21 +39,20 @@ function hueOf(hex: string): number {
 export function ThemeMaker({ current, onClose, onSave, busy }: { current: string | null; onClose: () => void; onSave: (id: string) => void; busy: boolean }) {
   const { t, tokens } = useApp();
   const was = parseCustomTheme(current);
-  /* الأرضُ تبدأ من أرض الثيم الحاليّ (مصنوعاً كان أو ثابتاً) — من كان على «النهاري» يبدأ فاتحاً */
+  /* الأرضُ تبدأ من أرض الثيم الحاليّ (مصنوعاً كان أو ثابتاً) */
   const startBg = was?.bg ?? themeById(current).vars.background;
   const [bgHue, setBgHue] = useState(() => hslOf(startBg)[0]);
-  const [bgLevel, setBgLevel] = useState(() => Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, hslOf(startBg)[2])));
-  /* 🆕 القوّة (الشريطُ الثالث): من أرض صاحبها، وأسودُ «لوبز» رماديٌّ خالصٌ فتبدأ من صفر */
-  const [bgSat, setBgSat] = useState(() => Math.min(BG_SAT_MAX, hslOf(startBg)[1]));
-  /* أرضُ صاحبها تبقى حرفاً ما لم يلمس أشرطتَها — التقريبُ إلى hex ثمّ العودةُ منه قد يحرّكها درجة */
+  /* أرضُ صاحبها تبقى حرفاً ما لم يلمس شريطَها — التقريبُ إلى hex ثمّ العودةُ منه قد يحرّكها درجة */
   const [bgTouched, setBgTouched] = useState(false);
-  const bg = bgTouched ? customBg(bgHue, bgLevel, bgSat) : startBg;
+  const bg = bgTouched ? pickBg(bgHue) : startBg;
   const [raw, setRaw] = useState<string>(was?.accent ?? "#5CC8FF");
   const [hexText, setHexText] = useState<string>((was?.accent ?? "#5CC8FF").slice(1).toUpperCase());
-  const id = customThemeId(bg, raw);
-  const guarded = guardAccent(raw, bg);
-  const nudged = guarded.toLowerCase() !== raw.toLowerCase();
+  const [look, setLook] = useState<ThemeLook>(was?.look ?? PLAIN_LOOK);
+  const id = customThemeId(bg, raw, look);
+  const guarded = guardAccent(raw, paletteBgOf(bg, look));
   const [hue, setHue] = useState(() => hueOf(was?.accent ?? "#5CC8FF"));
+  /* رمزُ اللون يُظهر ما سيُحفظ (بعد الحارس) ما لم يكن صاحبُه يكتب فيه */
+  const [hexFocus, setHexFocus] = useState(false);
 
   const onAccentHue = (f: number) => {
     const h = Math.min(359, f * 360);
@@ -60,89 +62,119 @@ export function ThemeMaker({ current, onClose, onSave, busy }: { current: string
     setHexText(hex.slice(1).toUpperCase());
   };
 
-  const preview = themeById(id).vars;
   const SPECTRUM = [0, 60, 120, 180, 240, 300, 360];
+  const finishes: { id: ThemeFinish; label: string }[] = [
+    { id: "flat", label: t.themeFinishFlat },
+    { id: "glow", label: t.themeFinishGlow },
+    { id: "gloss", label: t.themeFinishGloss },
+  ];
+
+  /* رمزُ اللون صغيرٌ في سطر اسمه (أحمد «ب»): نقطةٌ بلونه بعد الحارس، ونصٌّ يُكتب لمن يعرف لونَه */
+  const hexField = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, direction: "ltr", minHeight: 32, paddingHorizontal: 10, borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2 }}>
+      <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: guarded }} />
+      <Text size={13} muted>#</Text>
+      <TextInput
+        maxFontSizeMultiplier={SYSTEM_FONT_CAP}
+        value={hexFocus ? hexText : guarded.slice(1).toUpperCase()}
+        onFocus={() => {
+          setHexFocus(true);
+          setHexText(guarded.slice(1).toUpperCase());
+        }}
+        onBlur={() => setHexFocus(false)}
+        hitSlop={8}
+        onChangeText={(v) => {
+          const clean = v.replace(/[^0-9a-f]/gi, "").slice(0, 6).toUpperCase();
+          setHexText(clean);
+          if (clean.length === 6) {
+            setRaw(`#${clean}`);
+            setHue(hueOf(clean));
+          }
+        }}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        accessibilityLabel={t.themeMakeHex}
+        style={{ minWidth: 64, minHeight: 30, color: tokens.fg, fontSize: 13, paddingVertical: 0, textAlign: "left", writingDirection: "ltr" }}
+      />
+    </View>
+  );
 
   return (
     <Sheet title={t.themeMakeTile} onClose={onClose} scroll>
+      {/* حاويةٌ واحدة: الورقةُ تفصل أبناءَها بـ٢٠، والفواصلُ هنا مقصودةٌ بأرقامها كي تسع الورقةُ الشاشةَ بلا تمرير (قاعدةُ T699) */}
+      <View>
       <Text size={13} weight="700" style={{ marginBottom: 6 }}>{t.themeMakeBase}</Text>
       <HueBar
         label={t.themeMakeBgHue}
-        stops={SPECTRUM.map((h) => customBg(h, 0.45, Math.max(bgSat, 0.25)))}
+        stops={SPECTRUM.map((h) => pickBg(h))}
         value={bgHue / 360}
-        knob={customBg(bgHue, 0.45, Math.max(bgSat, 0.25))}
+        knob={pickBg(bgHue)}
         step={15 / 360}
         onChange={(f) => {
           setBgTouched(true);
           setBgHue(Math.min(359, f * 360));
         }}
       />
-      <View style={{ height: 8 }} />
-      <HueBar
-        label={t.themeMakeBgSat}
-        stops={[customBg(bgHue, bgLevel, 0), customBg(bgHue, bgLevel, BG_SAT_MAX)]}
-        value={bgSat / BG_SAT_MAX}
-        knob={bg}
-        step={0.05}
-        onChange={(f) => {
-          setBgTouched(true);
-          setBgSat(f * BG_SAT_MAX);
-        }}
-      />
-      <View style={{ height: 8 }} />
-      <HueBar
-        label={t.themeMakeBgLevel}
-        stops={[0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN), bgSat))}
-        value={(bgLevel - BG_LEVEL_MIN) / (BG_LEVEL_MAX - BG_LEVEL_MIN)}
-        knob={bg}
-        step={0.05}
-        onChange={(f) => {
-          setBgTouched(true);
-          setBgLevel(BG_LEVEL_MIN + f * (BG_LEVEL_MAX - BG_LEVEL_MIN));
-        }}
-      />
-
-      {/* بين أشرطة الأرض وشريط اللون فسحةٌ أوسعُ قليلاً — هي ما يفصل المجموعتين بعد أن ذهب عنوانُ «لونك» */}
-      <View style={{ height: 14 }} />
-      <HueBar label={t.themeMakeHue} stops={SPECTRUM.map((h) => hslHex(h % 360, 0.85, 0.6))} value={hue / 360} knob={hslHex(hue, 0.85, 0.6)} step={15 / 360} onChange={onAccentHue} />
-
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
-        <Text size={12} muted>{t.themeMakeHex}</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", direction: "ltr", borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, borderRadius: radius.control, paddingHorizontal: 10, height: 38, flex: 1 }}>
-          <Text size={14} muted>#</Text>
-          <TextInput
-            maxFontSizeMultiplier={SYSTEM_FONT_CAP}
-            value={hexText}
-            onChangeText={(v) => {
-              const clean = v.replace(/[^0-9a-f]/gi, "").slice(0, 6).toUpperCase();
-              setHexText(clean);
-              if (clean.length === 6) {
-                setRaw(`#${clean}`);
-                setHue(hueOf(clean));
-              }
-            }}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            accessibilityLabel={t.themeMakeHex}
-            style={{ flex: 1, color: tokens.fg, fontSize: 15, paddingVertical: 0, textAlign: "left", writingDirection: "ltr" }}
-          />
-          <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: guarded }} />
-        </View>
-      </View>
-      {nudged ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
-          <Icon name="info" size={14} color={tokens.muted} />
-          <Text size={12} muted style={{ flex: 1 }}>{t.themeMakeGuard}</Text>
-        </View>
-      ) : null}
-
-      {/* المعاينةُ بالثيم المصنوع نفسِه — زرٌّ وشريطُ تقدّمٍ وتبويبٌ، أكثرُ ما يحمل اللون */}
       <View style={{ height: 12 }} />
+      <HueBar label={t.themeMakeHue} end={hexField} stops={SPECTRUM.map((h) => hslHex(h % 360, 0.85, 0.6))} value={hue / 360} knob={hslHex(hue, 0.85, 0.6)} step={15 / 360} onChange={onAccentHue} />
+
+      {/* اللمسة — رقاقاتُ العائلة الواحدة (`Chip`)، بعرضٍ متساوٍ في صفٍّ مع اسمها */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 }}>
+        <Text size={12} muted style={{ width: 52 }}>{t.themeMakeFinish}</Text>
+        {finishes.map((f) => (
+          <View key={f.id} style={{ flex: 1 }}>
+            <Chip label={f.label} size="md" block active={look.finish === f.id} onPress={() => setLook((l) => ({ ...l, finish: f.id }))} />
+          </View>
+        ))}
+      </View>
+
+      {/* التدرّج — خمسُ بلاطاتٍ بلون خلفيّتك الآن؛ السهمُ يشير إلى حيث يذوب اللون */}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 16, marginBottom: 8 }}>
+        <Text size={12} muted>{t.themeMakeWash}</Text>
+        <Text size={11} muted>{t.themeWashHint}</Text>
+      </View>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t.themeMakeWash} style={{ flexDirection: "row", gap: 6 }}>
+        {WASH_CHOICES.map((w) => {
+          const on = look.to === w.to && (w.to === "none" || look.from === w.from);
+          const tile = washTile(bg, w.to);
+          const name = w.to === "none" ? t.themeWashNone : w.to === "black" ? t.themeWashBlack : t.themeWashWhite;
+          const arrow = w.to === "none" ? "" : w.from === "top" ? " ↓" : " ↑";
+          /* القارئُ يسمع الجهةَ كلمةً لا «سهماً للأسفل» */
+          const spoken = w.to === "none" ? name : `${name}${t.themeWashSep}${w.from === "top" ? t.themeWashFromTop : t.themeWashFromBottom}`;
+          return (
+            <Pressable
+              key={`${w.to}-${w.from}`}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={spoken}
+              onPress={() => setLook((l) => ({ ...l, to: w.to, from: w.from }))}
+              style={{ flex: 1, alignItems: "center", gap: 5 }}
+            >
+              <View
+                style={{
+                  width: "100%",
+                  aspectRatio: 1,
+                  borderRadius: radius.md,
+                  borderWidth: on ? 2.5 : 1,
+                  borderColor: on ? tokens.accent : tokens.border,
+                  backgroundColor: tile.base,
+                  experimental_backgroundImage: `linear-gradient(${w.from === "top" ? "to bottom" : "to top"}, ${tile.band} 10%, ${tile.base})`,
+                }}
+              />
+              <Text size={11} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} color={on ? tokens.accent : tokens.muted}>{`${name}${arrow}`}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* المعاينةُ بالثيم المصنوع نفسِه (تدرّجُه ولمستُه) — ما يُرى هو ما يُعتمد */}
+      <View style={{ height: 14 }} />
       <ThemeScope themeId={id}>
-        <Preview label={t.themeMakeSample} bg={preview.background} />
+        <Preview label={t.themeMakeSample} />
       </ThemeScope>
 
       <Button style={{ marginTop: 12 }} label={t.themeMakeSave} busy={busy} onPress={() => onSave(id)} />
+      </View>
     </Sheet>
   );
 }
@@ -152,7 +184,7 @@ export function ThemeMaker({ current, onClose, onSave, busy }: { current: string
  * الورقة نفسِها): السحبُ الأفقيُّ له، والعموديُّ يبقى لتمرير الورقة (مراجعتا آيفون وأندرويد: `PanResponder` كان يُنتزع منه داخل
  * ورقةٍ تتمرّر). اليسارُ أوّلُه دائماً: الطيفُ والتدرّجُ صورةٌ لا جملة. اسمُه يُكتب فوقه، ومع قارئ الشاشة يُعدَّل بخطوة
  */
-function HueBar({ label, stops, value, knob, step, onChange }: { label: string; stops: string[]; value: number; knob: string; step: number; onChange: (f: number) => void }) {
+function HueBar({ label, end, stops, value, knob, step, onChange }: { label: string; /** 🆕 T708 — ما يقف في الطرف الآخر من سطر الاسم (رمزُ اللون) */ end?: React.ReactNode; stops: string[]; value: number; knob: string; step: number; onChange: (f: number) => void }) {
   const [w, setW] = useState(1);
   const wRef = useRef(1);
   wRef.current = w;
@@ -173,7 +205,10 @@ function HueBar({ label, stops, value, knob, step, onChange }: { label: string; 
   const gid = useMemo(() => `tm-${Math.random().toString(36).slice(2, 8)}`, []);
   return (
     <>
-      <Text size={12} muted style={{ marginBottom: 6 }}>{label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6, minHeight: 18 }}>
+        <Text size={12} muted>{label}</Text>
+        {end}
+      </View>
       <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
         <View
           onLayout={(e) => setW(Math.max(1, e.nativeEvent.layout.width))}
@@ -202,21 +237,26 @@ function HueBar({ label, stops, value, knob, step, onChange }: { label: string; 
   );
 }
 
-function Preview({ label, bg }: { label: string; bg: string }) {
+function Preview({ label }: { label: string }) {
   const { tokens, t } = useApp();
+  /* 🆕 T708 — بطاقةٌ كبطاقة الإحصاء في الملفّ، والهالةُ والبريقُ على الزرّ (كما تقعان في التطبيق) والتدرّجُ خلفها كلِّها */
   return (
-    <View style={{ backgroundColor: bg, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, padding: 12, gap: 10 }}>
+    <View style={{ backgroundColor: tokens.bg, experimental_backgroundImage: tokens.wash, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, padding: 14, gap: 12 }}>
       <View style={{ flexDirection: "row", gap: 18 }}>
         <View style={{ paddingBottom: 6, borderBottomWidth: 2, borderBottomColor: tokens.accent }}>
           <Text size={13} weight="700">{t.loopzTabNews}</Text>
         </View>
         <Text size={13} muted>{t.loopzTabLists}</Text>
       </View>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: tokens.surface2, overflow: "hidden" }}>
-        <View style={{ width: "62%", height: "100%", backgroundColor: tokens.accent }} />
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 }}>
+        <Text size={13} weight="700">{`63 ${t.shareEpisodes}`}</Text>
+        <Text size={12} muted>{t.statWatchTime}</Text>
+      </View>
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: tokens.surface2 }}>
+        <View style={{ width: "62%", height: "100%", borderRadius: 3, backgroundColor: tokens.accent, boxShadow: tokens.glow }} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <View style={{ backgroundColor: tokens.accent, borderRadius: radius.control, paddingHorizontal: 14, height: 36, justifyContent: "center" }}>
+        <View style={{ backgroundColor: tokens.accent, experimental_backgroundImage: tokens.sheen, boxShadow: tokens.glow, borderRadius: radius.control, paddingHorizontal: 14, height: 36, justifyContent: "center" }}>
           <Text size={13} weight="700" color={tokens.onAccent}>{t.themeMakeSave}</Text>
         </View>
         <Text size={12} muted style={{ flex: 1 }}>{label}</Text>

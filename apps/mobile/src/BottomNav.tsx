@@ -5,7 +5,7 @@ import { Platform, Pressable, View, type ViewInstance } from "react-native";
 import Reanimated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "./state";
-import { Text } from "./ui";
+import { PageWash, Text } from "./ui";
 import { Icon, type IconName } from "./icons";
 import { radius } from "./theme";
 import { dockOf, useDockVersion } from "./navDock";
@@ -109,6 +109,9 @@ export function BottomNav({ active, onGo, shell = false }: { active: NavKey; onG
            ⚠️ آخرُ النقاط على الآيفون فوق شريط العودة للشاشة الرئيسيّة: النظامُ قد يأخذ بعضَ ما يقع هناك مهما فعلنا */
       }}
     >
+      {/* 🆕 T708 — الدوكُ المعتمُ يحمل تدرّجَ «صمّم لونك» بموضعه من أسفل الشاشة: التدرّجُ من الأسفل أقوى ما يكون هنا، فلا يُخفيه
+          الدوكُ بلون الأرض ولا يظهر لونُه في زاويتيه (مراجعةُ الآيفون والأندرويد) */}
+      <PageWash clip bottom round={radius.sheet} />
       {TABS.map((tb) => {
         const on = tb.key === active;
         const color = on ? tokens.accent : tokens.disabled;

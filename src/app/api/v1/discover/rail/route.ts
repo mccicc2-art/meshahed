@@ -22,8 +22,18 @@ import type { CuratedRailPayload, CuratedCard } from "@/core/contracts/discover"
  * ⚠️ **`private`**: `buildSection` تطيع تفضيلاتِ المحتوى لكلِّ قارئ.
  */
 export async function GET(req: NextRequest) {
+  /* 🆕 PF-03 (وكيل الأداء ٢ ديسمبر) — **`Server-Timing`**: `pre` ما قبل بناء الصفّ (الختمُ والحدُّ والمعاملات) · `rail` بناؤه ·
+     `build` الردّ — كي يُقاس المعالجُ وحدَه بلا طرح مسافة الشبكة. أسماءُ مراحلَ ومددٌ فقط، كمسار الملفّ (T663). */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
   const filtered = ["g", "lang", "co", "p", "era", "rate", "tag", "award", "st", "se", "std"].some((k) => req.nextUrl.searchParams.has(k));
-  return handle(
+  const res = await handle(
     async () => {
       routeName("discover/rail");
       const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
@@ -95,7 +105,9 @@ export async function GET(req: NextRequest) {
        * **ذاكرةٌ لا ترى هويّةَ الطلب لا تصلح لردٍّ يعتمد عليها.** التسريعُ الباقي: رأسُ
        * `max-age=600` (كاشُ OkHttp، D-1003) وتسخينُ الشاشة قبل فتحها — وكلاهما يحترم اللغة.
        */
+      lap("pre");
       const { items, region: cinemaRegion } = await curatedRail(key, { type, locale, region, browse: browse.active ? browse : null });
+      lap("rail");
       const cards: CuratedCard[] = items
         .filter((r) => r.media_type === "tv" || r.media_type === "movie")
         .map((r) => ({
@@ -132,9 +144,15 @@ export async function GET(req: NextRequest) {
         title: null,
         items: cards,
       };
+      lap("build");
       return ok(payload);
     },
     /* بفلترٍ نشط الردُّ لا يُخزَّن — تركيبةٌ حرّة لا تستحقّ كاشاً وقد تحمل جائزةً تتبدّل */
     { cacheControl: filtered ? "private, no-store" : "private, max-age=600" },
   );
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

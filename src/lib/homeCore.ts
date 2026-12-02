@@ -229,6 +229,7 @@ export async function buildHomeHeader({
   profile,
   myRatings,
   t,
+  animeFlags: animeFlagsIn,
 }: {
   followRows: Awaited<ReturnType<typeof getFollows>>;
   summary: Awaited<ReturnType<typeof getWatchSummary>>;
@@ -236,6 +237,9 @@ export async function buildHomeHeader({
   profile: Awaited<ReturnType<typeof getProfile>>;
   myRatings: Awaited<ReturnType<typeof getMyRatings>>;
   t: T;
+  /* 🆕 PF-01 (وكيل الأداء ٢ ديسمبر) — مسارُ التطبيق يطلق العلَمَ مع موجته الأولى ويمرّر وعدَه هنا، فلا تكون له رحلةٌ وحدَه
+     بعد `freshenFollows`. لا نتّكل على `cache` لدمج الطلبين: نطاقُه في مسار API غيرُ مضمون. الصفحةُ لا تمرّره فتبقى كما كانت */
+  animeFlags?: Promise<Map<string, boolean | null>>;
 }) {
   /* احتياط ما قبل performance.sql — كان في الموجة الثانية وصعد هنا:
      أرقام الترويسة تُبنى من عدّاد المشاهدات، والترويسة (منذ D-087) تُرسم
@@ -244,7 +248,7 @@ export async function buildHomeHeader({
      المكتبة. والعلَمُ استعلامٌ منفصلٌ عن `getFollows` عمداً (D-182)، و`cache` يجعله رحلةً واحدةً في الطلب مهما سُئل. */
   const [fallbackEps, animeFlags] = await Promise.all([
     summary ? Promise.resolve(null) : getAllWatchedEpisodes(),
-    getMyAnimeFlags().catch(() => new Map<string, boolean | null>()),
+    (animeFlagsIn ?? getMyAnimeFlags()).catch(() => new Map<string, boolean | null>()),
   ]);
 
   // مجموعة المعرّفات للحالة، والدقائق الفعلية للوقت — من الصفوف نفسها

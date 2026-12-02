@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { DISNEY_ORIGIN } from "@/core/disney";
 import { DESKTOP_UA } from "../netflix/bridge";
+import { fromHost } from "../fromHost";
 
 /**
  * ====== 🆕 جسرُ Disney+ — متصفّحُ التطبيق على موقع Disney+ نفسِه (المهمّة ٦٥٤، الفحص S0 في ٣٠ نوفمبر) ======
@@ -401,6 +402,9 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
       let m: { t?: string; id?: number; doc?: string; status?: number; body?: string; state?: DisPageState; path?: string; profileId?: string; name?: string; d?: DisSeen | null };
+      /* A-94 (المدقّق ٢ ديسمبر) — كبقيّة متصفّحات الربط (A-84، A-89، A-92): ما يصل من صفحةٍ ليست على نطاقات Disney+ لا يُجيب طلباً
+         ولا يغيّر حالة الربط */
+      if (!fromHost(e, DISNEY_HOSTS)) return;
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {

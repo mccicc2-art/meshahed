@@ -12,7 +12,7 @@ import { Composer } from "../thread/Composer";
 import { openThreadPath } from "../thread/route";
 import { useApp } from "../state";
 import { shell } from "../shell";
-import { Button, Text, type ToastTone } from "../ui";
+import { Button, PageWash, Text, type ToastTone } from "../ui";
 import { Icon, type IconName } from "../icons";
 import { controlSize, radius } from "../theme";
 import { HeaderEdges } from "../HeaderEnd";
@@ -346,12 +346,16 @@ export function CommunityScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+      {/* 🆕 T708 — تدرّجُ «صمّم لونك» خلف المحتوى (`PageWash`) */}
+      <PageWash />
       <ChromeTop
         hidden={chrome.hidden}
         lift={topH}
         onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}
         style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 2, paddingTop: insets.top, backgroundColor: tokens.bg }}
       >
+        {/* 🆕 T708 — والرأسُ يحمل التدرّجَ نفسَه مقصوصاً فلا يقطعه بلون الأرض */}
+        <PageWash clip />
         <View style={{ height: HEADER_H, borderBottomWidth: 1, borderBottomColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
           <Text size={15} weight="700">{t.peopleTitle}</Text>
           {/* 🆕 D-1569 — صورةُ الحساب في البداية كالرئيسيّة، وشعارُ Loopz في الطرف، والجرسُ في الرئيسيّة وحدَها (أحمد ٢٩ أكتوبر)

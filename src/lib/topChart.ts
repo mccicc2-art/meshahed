@@ -347,10 +347,19 @@ const isExcluded = (id: number, media: string) =>
  * **و`localizeRows` تطلبها لهذه الصفوف نفسها بعد سطرين** — فما نُنفقه
  * فعلاً هو هامش الثلاثين الزائد لا الثمانون.
  */
+/** البِركةُ مصنَّفة؟ (الهجرة ٦٠) — دليلُه صفُّ أنميٍّ واحدٌ من جهة الأفلام؛ الشرحُ في `filterRail` */
+function isPoolClassified(): Promise<boolean> {
+  return getImdbChart("anime", 1, "movie")
+    .catch(() => [])
+    .then((r) => r.length > 0);
+}
+
 async function filterRail(
   rows: TopRow[],
   want: number,
   kind: "movie" | "tv" | "anime",
+  /** PF-03 — فحصُ «البِركة مصنَّفة؟» إن بدأه المستدعي مع قراءة البِركة (موجةٌ واحدة بدل اثنتين) */
+  classifiedP?: Promise<boolean>,
 ): Promise<TopRow[]> {
   /* **الأنمي يغادر رفَّي الأفلام والمسلسلات كليهما (D-170، طلب أحمد).** */
   const dropAnime = kind !== "anime";
@@ -362,12 +371,14 @@ async function filterRail(
      والدليلُ صفُّ أنميٍّ واحدٌ من جهة الأفلام: لا يكتبه إلا الشيفرةُ التي
      ترسل العلَمين. ولماذا دليلٌ لا افتراض: بين تشغيل الهجرة وشحن الشيفرة
      تحمل كلُّ الصفوف `is_doc = false` **كذباً لا نفياً**. */
-  const classified =
-    (await getImdbChart("anime", 1, "movie").catch(() => [])).length > 0;
+  const classified = await (classifiedP ?? isPoolClassified());
 
   const drop: boolean[] = [];
+  /* 🆕 PF-03 (وكيل الأداء ٢ ديسمبر) — **خروجٌ مبكّر**: الناتجُ أوّلُ `want` صفّاً لم يسقط بترتيبها، فما بعد دفعةٍ بلغ عندها
+     الباقي `want` لا يغيّر الناتجَ حرفاً — وكان صفُّ «الأكثر شعبية» يفحص ١٦٨ صفّاً في سبع دفعاتٍ متتالية ليعرض نحو سبعة. */
+  let kept = 0;
   /* خمسٌ وعشرون متوازيةً كما في `imdbChart.ts` — نفس الخادم ونفس السبب */
-  for (let i = 0; i < rows.length; i += 25) {
+  for (let i = 0; i < rows.length && kept < want; i += 25) {
     const got = await Promise.all(
       rows.slice(i, i + 25).map(async (r) => {
         if (isExcluded(r.id, r.media_type)) return true;
@@ -431,6 +442,7 @@ async function filterRail(
       }),
     );
     drop.push(...got);
+    kept += got.filter((d) => !d).length;
   }
 
   const out: TopRow[] = [];
@@ -461,9 +473,11 @@ export async function topChartRail(
 ): Promise<SearchResult[]> {
   /* نطلب أكثر ممّا نعرض ثم نُسقط الوثائقيات: التصفية بعد القصّ كانت
      ستُعيد ثمانيةً وثلاثين بطاقة وتسمّيها «أفضل خمسين» */
+  /* PF-03 — فحصُ التصنيف لا يعتمد على البِركة، فيبدأ معها لا بعدها */
+  const classifiedP = isPoolClassified();
   const pool = await topChartRows(kind, Math.round(want * DOC_MARGIN), media);
   if (pool.length === 0) return [];
-  const rows = await filterRail(pool, want, kind);
+  const rows = await filterRail(pool, want, kind, classifiedP);
   if (rows.length === 0) return [];
 
   const localized = await localizeRows(

@@ -86,6 +86,8 @@ export function Chip({
            بلاغُ أحمد على رقاقات «قوائم» في اكتشف. العائلةُ واحدة (القاعدة ٣)، فالتغييرُ في كلِّ رقاقة:
            رقاقتان بلونين لغير المختار عيبٌ لا خيار */
         backgroundColor: active ? tokens.accent : tokens.bg,
+        /* 🆕 T708 — المختارةُ تلبس لمسةَ «صمّم لونك» كالزرّ الأوّل (هالةٌ أو بريق) — العائلةُ واحدة فتصل كلَّ رقاقة */
+        ...(active && (tokens.glow || tokens.sheen) ? { boxShadow: tokens.glow, experimental_backgroundImage: tokens.sheen } : null),
       }}
     >
       {leading ? <View>{leading}</View> : null}

@@ -48,16 +48,29 @@ import { applySectionOrder, profileLayoutUntouched, sanitizeProfilePrefs, sectio
  * `handle` اسمُ المستخدم (أو معرّفُه) كما في الرابط بعد فكّ ترميزه. `null` ⇐ لا حساب.
  * ⚖️ `recordView: false` ⇐ لا تُسجَّل زيارة (للمعاينة؛ الصفحةُ والتطبيقُ يسجّلانها — كلٌّ لفتحه، فلا فتحَ يُعدّ مرّتين).
  */
-export async function loadProfile(handle: string, locale: Locale, opts: { recordView?: boolean; lap?: (stage: string) => void } = {}) {
+export async function loadProfile(
+  handle: string,
+  locale: Locale,
+  opts: {
+    recordView?: boolean;
+    lap?: (stage: string) => void;
+    /* 🆕 PF-02 — يُنادى مرّةً حين يُعرف القارئُ وصاحبُ الملفّ، **قبل** موجة القراءات: المسارُ يطلق فيه قراءاتِ علاقة القارئ
+       فتجري مع الموجة لا بعدها. الصفحةُ لا تمرّره */
+    onWho?: (who: { meId: string | null; profileId: string; isMe: boolean }) => void;
+  } = {},
+) {
   /* 🆕 T663 — `lap` يسمّي نهايةَ كلِّ مرحلة لترويسة `Server-Timing` (المسارُ يمرّرها؛ الصفحةُ لا) — قياسٌ لا يغيّر شيئاً */
   const lap = opts.lap ?? (() => {});
-  const me = await getUser();
+  /* 🆕 PF-02 (وكيل الأداء ٢ ديسمبر: فتحُ ملفٍّ باردٍ p75 ‏1.66ث) — **الهويّةُ وصاحبُ الملفّ معاً**: قراءةُ صاحب الملفّ لا تحتاج هويّةَ
+     القارئ، فكانتا رحلتين متتاليتين بلا سبب. `isMe` وكلُّ ما يتبع الهويّةَ يُحسب بعد وصول الاثنين كما كان.
+     المرحلةُ في `Server-Timing` صارت واحدةً باسم `auth` (تشمل `who`)، و`who` يبقى صفراً ليقرأ الوكيلُ الأسماءَ نفسَها */
+  const [me, profile] = await Promise.all([getUser(), getProfileByUsername(handle)]);
   lap("auth");
-  const profile = await getProfileByUsername(handle);
   lap("who");
   if (!profile) return null;
 
   const isMe = profile.id === me?.id;
+  opts.onWho?.({ meId: me?.id ?? null, profileId: profile.id, isMe });
 
   /* 🆕 11-N دَين — **الحظرُ يقفل صفحةَ الويب كما يقفل التطبيق** (D-1198؛ كانت الصفحةُ تعرض المحتوى لمن بينه وبين صاحبها حظر).
      `is_blocked` (definer) يعرف الاتّجاهين، و`blocks` بسياستها «read own blocks» تقول إن كنتُ أنا الحاظر — القراءتان اللتان كان

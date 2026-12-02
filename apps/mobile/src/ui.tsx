@@ -15,7 +15,7 @@ import {
   type TextStyle,
   type ViewProps,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "./state";
 import { radius, space } from "./theme";
 import { ARABIC_RE, familyOf, type Weight } from "./fonts";
@@ -43,6 +43,31 @@ export function Screen({ children, style, ...rest }: ViewProps) {
     >
       {children}
     </View>
+  );
+}
+
+/**
+ * 🆕 T708 — **تدرّجُ «صمّم لونك» خلف الجذور الخمسة** (أحمد ٢ ديسمبر «ب»، ثمّ «الصفحات الخمس الرئيسية»): طبقةٌ بطول الشاشة تحت
+ * المحتوى، نصُّها من النواة (`washCss`) كالويب حرفاً. ورأسُ الجذر الثابتُ فوق المحتوى يحمل الطبقةَ نفسَها مقصوصةً بحدوده (`clip`) —
+ * فيبدأ من أعلى الشاشة كالصفحة تحته ولا يقطع الشريطَ بلون الأرض. بلا تدرّجٍ لا يُرسم شيء.
+ */
+export function PageWash({ clip, bottom, round }: { clip?: boolean; /** 🆕 مثبّتٌ بأسفل الشاشة لا بأعلاها — للدوك */ bottom?: boolean; /** زاويتا الحاوية العلويّتان (الدوك) */ round?: number }) {
+  const { tokens } = useApp();
+  /* ارتفاعُ إطار التطبيق كلِّه لا النافذة: على أندرويد من الحافّة إلى الحافّة قد لا تشمل النافذةُ شريطَ التنقّل، فتختلف نسخُ الرأس
+     والدوك عن طبقة الصفحة التي تملأ الشاشة (مراجعةُ الأندرويد) */
+  const { height } = useSafeAreaFrame();
+  if (!tokens.wash) return null;
+  const layer = clip ? (
+    <View pointerEvents="none" style={{ position: "absolute", ...(bottom ? { bottom: 0 } : { top: 0 }), left: 0, right: 0, height, experimental_backgroundImage: tokens.wash }} />
+  ) : (
+    <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, experimental_backgroundImage: tokens.wash }} />
+  );
+  return clip ? (
+    <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden", ...(round ? { borderTopLeftRadius: round, borderTopRightRadius: round } : null) }}>
+      {layer}
+    </View>
+  ) : (
+    layer
   );
 }
 
@@ -287,6 +312,8 @@ export function Button({
           /* D-1324 — المعطَّلُ يبهت كالويب (`disabled:opacity-60`): كان يبدو فعّالاً فيُضغط ولا يحدث شيء */
           opacity: rest.disabled && !busy ? 0.6 : pressed || busy ? 0.7 : 1,
         },
+        /* 🆕 T708 — لمسةُ «صمّم لونك» على الفعل الأوّل وحدَه (كـ`.bg-accent` في الويب): هالةُ لونه أو بريقٌ فوقه */
+        variant === "primary" && (tokens.glow || tokens.sheen) ? { boxShadow: tokens.glow, experimental_backgroundImage: tokens.sheen } : null,
         typeof style === "function" ? undefined : style,
       ]}
     >

@@ -13,6 +13,7 @@ import {
   getFollowStats,
   getNewsGenStale,
   refreshLoopzNews,
+  getMyAnimeFlags,
 } from "@/lib/data";
 import { getT } from "@/lib/locale";
 import { CAL_EXPECTED } from "@/core/calendar";
@@ -61,9 +62,21 @@ export async function GET(req: NextRequest) {
   /* 🆕 D-1596 — `?lite=1` (نسخةُ التطبيق الجديدة): طابورُ «للمشاهدة» (`queues.towatch`) نسخةٌ ثانيةٌ من `sections.towatch.all`
      بالترتيب نفسِه — الجهازُ يشتقّه منها، فلا تُرسل القائمةُ مرّتين مع كلِّ فتحةٍ للرئيسيّة. بلا `lite` (نسخةٌ أقدم): الردُّ كما كان */
   const lite = req.nextUrl.searchParams.get("lite") === "1";
-  return handle(async () => {
+  /* 🆕 PF-01 (وكيل الأداء ٢ ديسمبر: الرئيسيّةُ الباردةُ p75 ‏3.6ث ولا رقمَ من داخل الخادم) — **مراحلُ الطلب في `Server-Timing`** كما
+     في مسار الملفّ (T663): `auth` · `wave1` القراءاتُ الأولى · `fresh` تحديثُ ما نزلت له حلقة · `head` الرأس · `wave2` الجسمُ وما معه ·
+     `week` مقترحاتُ الأسبوع · `build` بناءُ الردّ. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle(async () => {
     routeName("me/home");
     const auth = await requireUser();
+    lap("auth");
     if (!auth.ok) return auth;
     const lim = limited(`v1:home:${auth.user.id}`, 30, 60_000);
     if (lim) return lim;
@@ -72,6 +85,8 @@ export async function GET(req: NextRequest) {
     const { locale, t } = await getT();
     // وعدٌ يُطلق قبل الموجة الأولى ويُنتظر في الثانية — كالصفحة (جولة ٢٢ أغسطس)
     const movieProgressPromise = getAllMovieProgress();
+    /* 🆕 PF-01 — علَمُ الأنمي لا يحتاج شيئاً من الموجة الأولى: يُطلق معها ويُنتظر في الرأس، فتسقط رحلةٌ متتالية */
+    const animeFlagsPromise = getMyAnimeFlags();
     const [storedFollows, summary, watchedMovies, profile, myRatings] = await Promise.all([
       getFollows(),
       getWatchSummary(),
@@ -80,9 +95,12 @@ export async function GET(req: NextRequest) {
       getMyRatings(),
     ]);
     /* 🆕 D-1271 — ما نزلت له حلقةٌ ولم يعلم رقمُه المخزَّن يُقرأ قبل البناء، فالردُّ نفسُه صحيح */
+    lap("wave1");
     const { followRows, freshStats } = await freshenFollows(storedFollows, summary);
+    lap("fresh");
 
-    const head = await buildHomeHeader({ followRows, summary, watchedMovies, profile, myRatings, t });
+    const head = await buildHomeHeader({ followRows, summary, watchedMovies, profile, myRatings, t, animeFlags: animeFlagsPromise });
+    lap("head");
     const { watchedMovieIds, prefs, today, watchedByShow, lastWatchedOrder, rewatchSinceMap, headerStats } = head;
 
     /* 🆕 T606 (س٤٢ «ب» — مراجعةُ الوكيل) — **مقترحاتُ الأسبوع الفارغ تبدأ مع البناء لا بعده**: لا يُعرف أنّ الأسبوعَ فارغٌ إلّا بعد البناء،
@@ -119,10 +137,12 @@ export async function GET(req: NextRequest) {
       /* 🆕 T334 — الذهبيُّ بقارئه المستقلّ كما في `/me` (أحمد ٦ نوفمبر بلقطة خالد: الرأسُ يقول PARTNER والذهبيُّ ممنوح) */
       createClient().then((db) => goldUntilOf(db, user.id)),
     ]);
+    lap("wave2");
 
     /* 🆕 T625 (أحمد ٢٨ نوفمبر: «حتى لو عندها حلقات ضيف الخيار الجديد ويعرض القادم حسب ذوقه، وتقدر توقفه أو تخلّيه») — المقترحُ
        لا يُرمى حين يكون في الأسبوع حلقات: يبقى للأيّام الفارغة وحدَها (١أ) — يومٌ فيه حلقتُك لا يزاحمه شيء. ويُطفأ من ورقة ⚙ */
     const weekRaw = await weekP;
+    lap("week");
     const busyDays = new Set(body.weekEntries.map((e) => e.date));
     const week = weekRaw ? { ...weekRaw, items: weekRaw.items.filter((x) => !busyDays.has(x.date)).slice(0, WEEK_SUGGEST_MAX) } : null;
 
@@ -322,6 +342,12 @@ export async function GET(req: NextRequest) {
       hints: sanitizeUiState(profile?.ui_state).hints,
       tour: liveTour(sanitizeUiState(profile?.ui_state).tour),
     };
+    lap("build");
     return ok(payload);
   });
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

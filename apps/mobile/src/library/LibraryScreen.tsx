@@ -14,7 +14,7 @@ import { api, qk, queryClient, write, ApiError } from "../api";
 import { useApp } from "../state";
 import { shell } from "../shell";
 import { nativeListId, nativePersonId, nativeTitle } from "../list/route";
-import { Button, Text, type ToastTone } from "../ui";
+import { Button, PageWash, Text, type ToastTone } from "../ui";
 import { controlSize, radius, space } from "../theme";
 import { PosterCard, type CardAnchor, type CardItem } from "./PosterCard";
 import type { HoldAction } from "./HoldMenu";
@@ -508,6 +508,8 @@ export function LibraryScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+    {/* 🆕 T708 — تدرّجُ «صمّم لونك» خلف المحتوى (`PageWash`) */}
+    <PageWash />
     {/* ⚖️ D-969 — **الرأسُ وحدَه يتحرّك والمحتوى ثابت** (بلاغُ أحمد بتسجيل على 1.8.2: «في الهوم
         الدوك سلس… في اكتشف والمكتبة أبغى نفس السلاسة»): D-966 رفعت الورقةَ كلَّها بارتفاع الرأس
         فقفز المحتوى معه — **والويبُ يحرّك الكسوةَ فقط والمحتوى يظهر من تحتها** (`transform`
@@ -527,6 +529,8 @@ export function LibraryScreen() {
         backgroundColor: tokens.bg,
       }}
     >
+    {/* 🆕 T708 — والرأسُ يحمل التدرّجَ نفسَه مقصوصاً فلا يقطعه بلون الأرض */}
+    <PageWash clip />
     <View>
       {/* الترويسة: `header` ٦٤ بحدٍّ سفليّ `border-border`، الاسمُ في المنتصف `text-15 font-bold` */}
       <View

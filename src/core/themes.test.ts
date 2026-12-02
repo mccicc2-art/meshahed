@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contrastOf, customBg, customThemeId, guardAccent, isLightTheme, isThemeId, normalizeThemeId, parseCustomTheme, themeById, themeScheme } from "./themes.ts";
+import { WASH_CHOICES, contrastOf, customBg, customThemeId, finishGlow, finishSheen, guardAccent, isLightTheme, isThemeId, normalizeThemeId, parseCustomTheme, pickBg, themeById, themeCss, themeScheme, washCss, type ThemeLook } from "./themes.ts";
 
 /* 🆕 T690 — «صمّم لونك»: المعرّفُ والحارسُ والأرض */
 
@@ -92,5 +92,76 @@ test("the guard is idempotent (app, server and device may each run it)", () => {
       const once = guardAccent(hex, base);
       assert.equal(guardAccent(once, base), once, `${hex} on ${base}`);
     }
+  }
+});
+
+/* 🆕 T708 — اللمسةُ والتدرّج: مقطعٌ ثالثٌ اختياريٌّ في المعرّف */
+
+test("T708 — a plain look writes the same id as before (nothing saved changes)", () => {
+  const bg = pickBg(290);
+  assert.match(customThemeId(bg, "#42f098"), /^custom:[0-9a-f]{6}:[0-9a-f]{6}$/);
+  assert.equal(customThemeId(bg, "#42f098", { finish: "flat", to: "none", from: "bottom" }), customThemeId(bg, "#42f098"));
+  const saved = "custom:54175d:5cc8ff";
+  assert.equal(normalizeThemeId(saved), saved);
+  assert.deepEqual(parseCustomTheme(saved)?.look, { finish: "flat", to: "none", from: "top" });
+  assert.equal(themeById(saved).finish, undefined);
+  assert.equal(themeById(saved).wash, undefined);
+});
+
+test("T708 — every finish × gradient round-trips and stays stable", () => {
+  for (const finish of ["flat", "glow", "gloss"] as const) {
+    for (const w of WASH_CHOICES) {
+      const look: ThemeLook = { finish, ...w };
+      const id = customThemeId(pickBg(200), "#ff6fa3", look);
+      assert.equal(isThemeId(id), true, id);
+      assert.equal(normalizeThemeId(id), id, id);
+      assert.deepEqual(parseCustomTheme(id)?.look, look, id);
+      const t = themeById(id);
+      assert.equal(t.id, id);
+      assert.equal(t.finish, finish === "flat" ? undefined : finish);
+      assert.equal(!!t.wash, w.to !== "none");
+    }
+  }
+  for (const bad of ["custom:54175d:42f098:x", "custom:54175d:42f098:gkx", "custom:54175d:42f098:gk", "custom:54175d:42f098:", "custom:54175d:42f098:gkt:"]) {
+    assert.equal(isThemeId(bad), false, bad);
+  }
+});
+
+test("T708 — a gradient puts the page on Loopz black or Daylight white, and everything reads on band and base", () => {
+  for (let hue = 0; hue < 360; hue += 30) {
+    for (const to of ["black", "white"] as const) {
+      for (const from of ["top", "bottom"] as const) {
+        const t = themeById(customThemeId(pickBg(hue), "#5cc8ff", { finish: "glow", to, from }));
+        const v = t.vars;
+        assert.equal(v.background, themeById(to === "black" ? "loopz" : "daylight").vars.background);
+        assert.equal(themeScheme(t), to === "black" ? "dark" : "light");
+        assert.ok(contrastOf(v.accent, v.background) >= 4.5, `accent on base ${hue} ${to}`);
+        assert.ok(contrastOf(v.foreground, t.wash!.band) >= 4.5, `ink on band ${hue} ${to}`);
+        assert.equal(t.wash!.from, from);
+        assert.match(washCss(t)!, from === "top" ? /^linear-gradient\(to bottom, #[0-9a-f]{6} 0%, rgba\(/ : /^linear-gradient\(to top, /);
+      }
+    }
+  }
+});
+
+test("T708 — finish and gradient reach the page CSS, and a plain theme resets them", () => {
+  const made = themeById(customThemeId(pickBg(120), "#ffd400", { finish: "gloss", to: "black", from: "top" }));
+  const css = themeCss(made);
+  assert.match(css, /--finish-sheen:linear-gradient/);
+  assert.match(css, /--finish-glow:none/);
+  assert.match(css, /--wash:linear-gradient/);
+  assert.match(css, /--body-bg:transparent/);
+  assert.equal(finishSheen(made) !== null, true);
+  assert.equal(finishGlow(made), null);
+  const plain = themeCss(themeById("loopz"));
+  assert.match(plain, /--wash:none;--body-bg:var\(--background\)/);
+  assert.match(plain, /--finish-glow:none;--finish-sheen:none/);
+});
+
+test("T708 — the single background bar gives a dark tinted ground that white reads on", () => {
+  for (let hue = 0; hue < 360; hue += 15) {
+    const bg = pickBg(hue);
+    assert.ok(contrastOf("#ffffff", bg) >= 7, bg);
+    assert.equal(themeScheme(themeById(customThemeId(bg, "#5cc8ff"))), "dark");
   }
 });
