@@ -2197,7 +2197,7 @@ const ar = {
      ١٤ يوماً للمدعوّ عند الاحتساب لا التسجيل — حكمُه: «الاثنان معاً»)
      وLoopz Partners (طلبٌ → مراجعةٌ → لوحةُ شريكٍ **بلا قسمِ أموالٍ
      حتى يُفتح الدفع** — حكمُه: «بلا قسم الأموال مؤقتاً») */
-  setInvites: "الدعوات والمكافآت",
+  setInvites: "المكافآت",
   invTabFriends: "دعوة الأصدقاء",
   invTabPartners: "Loopz Partners",
   invYourLink: "رابط دعوتك",
@@ -3041,7 +3041,7 @@ const ar = {
   drawerReport: "إحصائياتك",
   drawerConnections: "ربط المنصّات",
   drawerCustomize: "التخصيص",
-  drawerInvite: "ادعُ صديقاً",
+  drawerInvite: "المكافآت",
   drawerSettings: "الإعدادات والخصوصية",
   drawerHelp: "مركز المساعدة",
   /* 🆕 T653 — ضغطةُ الصورة والتطبيقُ لم يستعد حسابَه بعد (رمزُ الدخول يتجدّد): تُقال بدل أن تموت الضغطةُ بصمت */
@@ -5843,7 +5843,7 @@ const en: Dict = {
   subPlusUnlocks: "What Loopz Plus unlocks",
   subUpgrade: "Upgrade to Loopz Plus",
   subExpired: "Ended — everything you wrote stays yours",
-  setInvites: "Invite & Earn",
+  setInvites: "Rewards",
   invTabFriends: "Invite friends",
   invTabPartners: "Loopz Partners",
   invYourLink: "Your invite link",
@@ -6567,7 +6567,7 @@ const en: Dict = {
   drawerReport: "Your stats",
   drawerConnections: "Connections",
   drawerCustomize: "Customize",
-  drawerInvite: "Invite a friend",
+  drawerInvite: "Rewards",
   drawerSettings: "Settings and privacy",
   drawerHelp: "Help center",
   drawerReconnecting: "Reconnecting to your account…",

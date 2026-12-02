@@ -11,6 +11,8 @@ import {
   getMyPartnerBalance,
   getMyPayoutRequests,
   getProfile,
+  getMyWeekStanding,
+  getMyInviteProgress,
   type InviteStatus,
   type PartnerDetails,
 } from "@/lib/data";
@@ -35,20 +37,10 @@ import { InviteLinkCard } from "@/components/settings/InviteLinkCard";
 export const dynamic = "force-dynamic";
 
 /**
- * 🆕 **«الدعوات والمكافآت» — على نموذجَي أحمد بالضبط** (D-770b، حكمُه
- * بلقطتين: «صممها مثل هذي بالضبط» — وهما نسخُ شكلِ D-770 الأول).
- *
- * **تبويبان حبّتان** (عائلةُ الرقاقة ممدودةً — لا عائلةَ ثالثة)، وتبويبُ
- * الأصدقاء: بطاقةُ «N من ٥» بخمس درجات، الرابطُ بزرَّي نسخٍ ومشاركة،
- * أربعةُ عدّادات، آخرُ الدعوات بحالة فارغةٍ مرسومة، و«كيف تعمل
- * المكافآت» ثلاثةَ أسطر كما في نموذجه — **وتفصيلُ الاحتساب والسقفِ
- * خلف «الشروط والأهلية»** (details أهليّ — فلا وعدَ مدفونٌ ولا صفحةَ
- * مزدحمة: D-217 بلا كسر نموذجه).
- *
- * **وتبويبُ الشركاء آلةُ الحالات الأربع نفسُها** (D-770)، وجهُ ما قبل
- * التقديم صار نموذجَه: بطاقةُ Share stories + شريطُ ١٥٪/٣/١٠٠ +
- * «كيف يعمل» + «من يمكنه التقديم؟» — **وApply يفتح النموذجَ**
- * (`?apply=1`) كما نصَّ. **ولا قسمَ أموالٍ حتى يُفتح الدفع** (حكمُه).
+ * 🆕 **«المكافآت»** (T717، أحمد ٢ ديسمبر «٣ب» ثمّ «نفذ وارفع») — كانت «الدعوات والمكافآت» بتبويبين حبّتين ودرجاتٍ خمسٍ وعدّاداتٍ
+ * أربعة (D-770b). صارت صفحةَ التطبيق نفسَها (`InvitesScreen`، T715): ما كسبه · «طرق الكسب» (الدعوة · أوائلُ الأسبوع · Partners صفّاً)
+ * · الرابط · دعواتُك حين تكون · الشروطُ سطران. **وصفحةُ الشركاء آلةُ الحالات الأربع نفسُها** (D-770) خلف `?tab=partners`، بسطرِ
+ * رجوعٍ إلى «المكافآت» فوقها. **ولا قسمَ أموالٍ حتى يُفتح الدفع** (حكمُه).
  */
 
 const BASE = "/profile/settings/invites";
@@ -116,21 +108,22 @@ async function saveDetails(formData: FormData) {
 
 /* ============ قطعُ العرض — دوالُّ ملفٍّ لا مكوّناتٌ متداخلة (درس D-769) ============ */
 
-const STATUS_CHIP: Record<InviteStatus, string> = {
-  joined: "bg-surface-2 text-muted",
-  in_progress: "bg-accent/15 text-accent",
-  qualified: "bg-[color:var(--success)]/15 text-[color:var(--success)]",
-  subscribed: "bg-[color:var(--success)]/15 text-[color:var(--success)]",
-  rejected: "bg-[color:var(--error)]/10 text-[color:var(--error)]",
+/* 🆕 T717 — الحالةُ نصٌّ بلونه لا حبّة (كالتطبيق) */
+const STATUS_TONE: Record<InviteStatus, string> = {
+  joined: "text-muted",
+  in_progress: "text-muted",
+  qualified: "text-[color:var(--success)]",
+  subscribed: "text-[color:var(--success)]",
+  rejected: "text-[color:var(--error)]",
 };
 
 function statusLabel(s: InviteStatus, t: Dict): string {
   switch (s) {
-    case "qualified": return t.invStQualified;
-    case "subscribed": return t.invStSubscribed;
-    case "rejected": return t.invStRejected;
-    case "in_progress": return t.invStProgress;
-    default: return t.invStJoined;
+    case "qualified": return t.rwStQualified;
+    case "subscribed": return t.rwStSubscribed;
+    case "rejected": return t.rwStRejected;
+    case "in_progress": return t.rwStProgress;
+    default: return t.rwStJoined;
   }
 }
 
@@ -203,33 +196,17 @@ export default async function Page({
   const tab = sp.tab === "partners" ? "partners" : "friends";
 
   return (
-    <SettingsPageLayout title={t.setInvites}>
-      {/* تبويبان حبّتان — عائلةُ الرقاقة ممدودةً على عرض الصفّ (نموذجه) */}
-      <nav className="grid grid-cols-2 gap-2" aria-label={t.setInvites}>
-        {(
-          [
-            ["friends", t.invTabFriends, BASE],
-            ["partners", t.invTabPartners, `${BASE}?tab=partners`],
-          ] as const
-        ).map(([key, label, href]) => (
-          <Link
-            key={key}
-            href={href}
-            replace
-            aria-current={tab === key ? "page" : undefined}
-            className={`rounded-full py-2.5 text-center text-14 font-bold transition ${
-              tab === key
-                ? "bg-accent text-[color:var(--on-accent)]"
-                : "bg-surface text-muted hover:text-foreground"
-            }`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+    <SettingsPageLayout title={tab === "partners" ? t.invTabPartners : t.setInvites}>
+      {/* 🆕 T717 — لا تبويبان: Partners صفٌّ في «طرق الكسب»، وصفحتُه ترجع إلى «المكافآت» بسطرٍ فوقها */}
+      {tab === "partners" ? (
+        <Link href={BASE} replace className="inline-flex items-center gap-1 text-14 font-bold text-muted hover:text-foreground">
+          <Icon name="chevron-down" size={16} className="rotate-90 rtl:-rotate-90" />
+          {t.rwTitle}
+        </Link>
+      ) : null}
 
       {tab === "friends" ? (
-        <FriendsTab t={t} locale={locale} all={sp.all === "1"} />
+        <RewardsTab t={t} locale={locale} all={sp.all === "1"} />
       ) : (
         <PartnersTab t={t} locale={locale} sp={sp} />
       )}
@@ -237,217 +214,181 @@ export default async function Page({
   );
 }
 
-/* ============================ الأصدقاء ============================ */
+/* ============================ المكافآت ============================ */
 
-async function FriendsTab({ t, locale, all }: { t: Dict; locale: Locale; all: boolean }) {
-  const [code, stats, invites] = await Promise.all([
+/**
+ * 🆕 T717 (أحمد ٢ ديسمبر «٣ب» ثمّ «نفذ وارفع») — **صفحةُ الويب كصفحة التطبيق** (`InvitesScreen`، T715): ما كسبه وحتى متى ·
+ * «طرق الكسب» بثلاثة صفوف (الدعوةُ بشريطٍ رفيع · أوائلُ الأسبوع بجوائزهم وترتيبِك · Loopz Partners صفّاً لا تبويباً) · الرابط ·
+ * دعواتُك حين تكون، بتقدّم كلِّ صديقٍ لم يُحتسب · والشروطُ سطران. حُذفت الدرجاتُ الخمس والعدّاداتُ الأربعة والحالةُ الفارغة.
+ */
+async function RewardsTab({ t, locale, all }: { t: Dict; locale: Locale; all: boolean }) {
+  const [code, stats, invites, standing, progress, me] = await Promise.all([
     getMyReferralCode(),
     getMyInviteStats(),
     getMyInviteList(),
+    getMyWeekStanding(),
+    getMyInviteProgress(),
+    getProfile(),
   ]);
   const url = code ? siteUrl(`/join/${code}`) : null;
   const toward = stats.qualified % 5;
   const shown = all ? invites : invites.slice(0, 6);
+  /* قبل الهجرة ٢٩٥: أيّامُ الدعوات وحدَها ولا ترتيب — كالتطبيق */
+  const earned = stats.rewardDays + (standing?.awardDays ?? 0);
+  const rank = standing?.rank != null && standing.rank <= 10 ? standing.rank : null;
+  /* `isPlus` يفحص النهايةَ نفسَها: تاريخٌ مضى لا يُعرض */
+  const until = me && isPlus(me) && me.plus_until ? formatDate(me.plus_until, t) : null;
+  const wayRow = (icon: "person-plus" | "trophy" | "sparkles", title: string, body: string, extra: React.ReactNode, href?: string) => {
+    const inner = (
+      <>
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent">
+          <Icon name={icon} size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-15 font-bold">{title}</span>
+          <span className="block mt-1 text-14 leading-relaxed text-muted">{body}</span>
+          {extra}
+        </span>
+        {href ? <Icon name="chevron-down" size={18} className="shrink-0 self-center text-muted -rotate-90 rtl:rotate-90" /> : null}
+      </>
+    );
+    return href ? (
+      <Link href={href} className="flex items-start gap-3 p-4 transition hover:bg-surface-2">{inner}</Link>
+    ) : (
+      <div className="flex items-start gap-3 p-4">{inner}</div>
+    );
+  };
 
-  /* 🆕 **عمودان على الحاسوب** (أحمد ١٩ نوفمبر): التقدّمُ والرابطُ في عمود، والأرقامُ وآخرُ الدعوات وطريقةُ المكافآت في الثاني —
-     كان كلُّ شيءٍ عموداً واحداً بعرض اللوحة، **والأرقامُ وآخرُ الدعوات تحت الطَّيّ**. والترتيبُ في الشجرة كما هو، فالجوّالُ
-     يقرأ الصفحةَ بالتسلسل نفسِه حرفاً */
   return (
     <div className="space-y-4 desk:grid desk:grid-cols-2 desk:items-start desk:gap-5 desk:space-y-0">
       <div className="space-y-4">
-      {/* «N من ٥» — الدرجاتُ الخمس تُرسم لا تُشرح (نموذجه حرفاً) */}
-      <div className={`${settingsCard} p-4`}>
-        <p className="text-12 font-semibold uppercase tracking-wide text-muted">
-          {t.invNextReward}
-        </p>
-        <p className="mt-1 flex items-baseline gap-1.5 text-3xl font-extrabold">
-          <span className="tabular-nums">{num(toward, locale)}</span>
-          <span className="text-accent text-22">{t.invOf}</span>
-          <span className="tabular-nums">{num(5, locale)}</span>
-        </p>
-        <p className="text-14 text-muted">{t.invQualified}</p>
-        <div className="mt-3.5 flex items-center" aria-hidden>
-          {Array.from({ length: 5 }, (_, i) => (
-            <span key={i} className="contents">
-              {i > 0 && <span className="h-px flex-1 bg-[color:var(--divider)] mx-1" />}
-              <span
-                className={`grid size-8 shrink-0 place-items-center rounded-full border text-12 font-bold tabular-nums ${
-                  i < toward
-                    ? "border-accent bg-accent text-[color:var(--on-accent)]"
-                    : "border-border text-muted"
-                }`}
-              >
-                {num(i + 1, locale)}
-              </span>
-            </span>
-          ))}
-        </div>
-        <p className="mt-3.5 text-14">
-          {t.invStepHintPre}{" "}
-          <span className="font-bold text-accent">{t.invStepHintReward}</span>
-        </p>
-      </div>
-
-      {/* الرابطُ — تسميةٌ صغيرةٌ فوقه كنموذجه، والبطاقةُ تحمل زرَّيها */}
-      <section>
-        <h2 className="px-1 mb-1.5 text-12 font-semibold uppercase tracking-wide text-muted">
-          {t.invYourLink}
-        </h2>
-        {url ? (
-          <InviteLinkCard url={url} locale={locale} />
+        {/* فوقُ: ما كسبه كلَّه — وللجديد طريقُ الكسب بلا صفر */}
+        {earned > 0 ? (
+          <div className={`${settingsCard} p-5`}>
+            <p className="text-14 font-bold text-muted">{t.rwEarned}</p>
+            <p className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-4xl font-extrabold tabular-nums" dir="ltr">{earned.toLocaleString("en-US")}</span>
+              <span className="text-20 font-bold text-accent">{t.invDayUnit}</span>
+            </p>
+            {until ? (
+              <p className="mt-3 flex items-center gap-1.5 text-14">
+                <Icon name="calendar" size={15} className="shrink-0 text-muted" />
+                {t.rwActiveUntil(until)}
+              </p>
+            ) : null}
+          </div>
         ) : (
-          /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا بطاقةَ ميتةً — الزيارةُ التاليةُ تولّده */
-          <p className={`${settingsCard} p-3.5 text-12 text-muted`}>{t.invEmpty}</p>
+          <div className={`${settingsCard} p-5`}>
+            <p className="text-22 font-extrabold leading-snug">{t.rwHeroTitle}</p>
+            <p className="mt-1.5 text-14 leading-relaxed text-muted">{t.rwHeroBody}</p>
+          </div>
         )}
-      </section>
 
+        <section className="space-y-3">
+          <SectionTitle>{t.rwWays}</SectionTitle>
+          <div className={settingsCardRows}>
+            {wayRow(
+              "person-plus",
+              t.rwInviteTitle,
+              t.rwInviteBody,
+              <>
+                <span
+                  className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-2"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={5}
+                  aria-valuenow={toward}
+                  aria-label={t.rwInviteTitle}
+                  aria-valuetext={t.rwInviteOf(toward)}
+                >
+                  <span className="block h-full rounded-full bg-accent" style={{ width: `${(toward / 5) * 100}%` }} />
+                </span>
+                <span className="mt-1.5 flex justify-between text-12 text-muted">
+                  <span className="tabular-nums">{t.rwInviteOf(toward)}</span>
+                  <span>{t.rwInviteLeft(5 - toward)}</span>
+                </span>
+              </>,
+            )}
+            {wayRow(
+              "trophy",
+              t.rwTopTitle,
+              t.rwTopBody,
+              rank ? (
+                <span className="mt-2 block text-12 font-bold text-accent">{t.rwTopRank(rank)}</span>
+              ) : (
+                <span className="mt-2 block text-12 leading-relaxed text-muted">{t.rwTopHow}</span>
+              ),
+              "/people?tab=people",
+            )}
+            {wayRow("sparkles", t.invTabPartners, t.rwPartnersBody, null, `${BASE}?tab=partners`)}
+          </div>
+        </section>
       </div>
 
       <div className="space-y-4">
-      {/* الأرقامُ الأربعة — انضمّوا · احتُسبوا · اشتركوا · مكافآتك */}
-      <div className={`${settingsCard} grid grid-cols-4 divide-x divide-[color:var(--divider)] rtl:divide-x-reverse text-center`}>
-        {(
-          [
-            [num(stats.joined, locale), t.invStatJoined, ""],
-            [num(stats.qualified, locale), t.invStatCounted, ""],
-            [num(stats.subscribed, locale), t.invStatSubscribed, ""],
-            [num(stats.rewardDays, locale), t.invStatRewards, t.invDayUnit],
-          ] as const
-        ).map(([n, label, unit]) => (
-          <div key={label} className="py-3.5 px-1">
-            <span className="block text-22 font-bold tabular-nums" dir="ltr">
-              {n}
-              {unit && <span className="ms-0.5 text-12 font-bold text-muted">{unit}</span>}
-            </span>
-            <span className="block text-12 text-muted mt-0.5">{label}</span>
-          </div>
-        ))}
-      </div>
+        {/* الرابطُ وزرُّ المشاركة — الأصفرُ الكبيرُ الوحيد */}
+        <section>
+          <h2 className="px-1 mb-1.5 text-15 font-bold">{t.invYourLink}</h2>
+          {url ? (
+            <InviteLinkCard url={url} locale={locale} />
+          ) : (
+            /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا بطاقةَ ميتةً — الزيارةُ التاليةُ تولّده */
+            <p className={`${settingsCard} p-3.5 text-12 text-muted`}>{t.invEmpty}</p>
+          )}
+        </section>
 
-      {/* آخرُ الدعوات — وحالةٌ فارغةٌ مرسومةٌ كنموذجه */}
-      <section className="space-y-3">
-        <SectionTitle
-          end={
-            invites.length > shown.length ? (
-              <Link href={`${BASE}?all=1`} replace className="text-14 font-semibold text-accent">
-                {t.invViewAll}
-              </Link>
-            ) : undefined
-          }
-        >
-          {t.invRecent}
-        </SectionTitle>
-        {invites.length === 0 ? (
-          <div className={`${settingsCard} p-6 text-center`}>
-            <span className="mx-auto grid size-14 place-items-center rounded-full bg-surface-2">
-              <Icon name="people" size={24} className="text-accent" />
-            </span>
-            <p className="mt-3 text-15 font-bold">{t.invEmptyTitle}</p>
-            <p className="mt-1 text-14 text-muted">{t.invEmptyBody}</p>
-          </div>
-        ) : (
-          <ul className={settingsCardRows}>
-            {shown.map((r) => {
-              const name = displayNameOf(r.person, t.anonymousUser);
-              const username = r.person?.hide_name ? null : r.person?.username ?? null;
-              /* 🆕 **والشارةُ لا تدخل الباب** (D-773ب): كان الصفُّ كلُّه
-                 رابطاً واحداً، **ورابطٌ داخل رابطٍ ترميزٌ باطل** — فصار
-                 **باباً للوجه وباباً للاسم** (عُرفُ D-281 نفسُه في
-                 `PersonRow`)، **والتظليلُ انتقل إلى الصفّ** فلا شيءَ
-                 يتغيّر في العين. */
-              const rowClass = "flex items-center gap-3 p-3.5";
-              const door = (children: React.ReactNode, cls: string) =>
-                username ? (
-                  <Link href={`/u/${username}`} className={cls}>
-                    {children}
+        {/* دعواتُك — حين تكون فقط */}
+        {invites.length > 0 ? (
+          <section className="space-y-3">
+            <SectionTitle
+              end={
+                invites.length > shown.length ? (
+                  <Link href={`${BASE}?all=1`} replace className="text-14 font-bold text-accent">
+                    {t.invViewAll}
                   </Link>
-                ) : (
-                  <span className={cls}>{children}</span>
+                ) : undefined
+              }
+            >
+              {t.rwInvites}
+            </SectionTitle>
+            <ul className={settingsCardRows}>
+              {shown.map((r) => {
+                const name = displayNameOf(r.person, t.anonymousUser);
+                const username = r.person?.hide_name ? null : r.person?.username ?? null;
+                /* بابٌ للوجه وبابٌ للاسم (D-773ب): رابطٌ داخل رابطٍ ترميزٌ باطل */
+                const rowClass = "flex items-center gap-3 p-3.5";
+                const door = (children: React.ReactNode, cls: string) =>
+                  username ? (
+                    <Link href={`/u/${username}`} className={cls}>
+                      {children}
+                    </Link>
+                  ) : (
+                    <span className={cls}>{children}</span>
+                  );
+                const g = progress.get(r.id);
+                const prog = g && (r.status === "joined" || r.status === "in_progress") && (g.open || g.days >= 3) ? g : null;
+                return (
+                  <li key={r.id} className={username ? `${rowClass} transition hover:bg-surface-2 active:opacity-80` : rowClass}>
+                    {door(<Avatar src={r.person?.hide_name ? null : r.person?.avatar_url ?? null} name={name} size={40} alt="" />, "shrink-0")}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center min-w-0" style={{ gap: 4 }}>
+                        {door(<span className="block truncate text-sm font-semibold">{name}</span>, "min-w-0")}
+                        {r.person?.hide_name ? null : <AccountBadges profile={r.person} t={t} />}
+                      </span>
+                      <span className="block text-12 text-muted truncate">
+                        {prog ? t.rwProgress(prog.works, prog.days) : timeAgo(r.joinedAt, t)}
+                      </span>
+                    </span>
+                    <span className={`shrink-0 text-14 font-bold ${STATUS_TONE[r.status]}`}>{statusLabel(r.status, t)}</span>
+                  </li>
                 );
-              return (
-                <li
-                  key={r.id}
-                  className={
-                    username
-                      ? `${rowClass} transition hover:bg-surface-2 active:opacity-80`
-                      : rowClass
-                  }
-                >
-                  {door(
-                    <Avatar
-                      src={r.person?.hide_name ? null : r.person?.avatar_url ?? null}
-                      name={name}
-                      size={40}
-                      alt=""
-                    />,
-                    "shrink-0",
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center min-w-0" style={{ gap: 4 }}>
-                      {door(
-                        <span className="block truncate text-sm font-semibold">{name}</span>,
-                        "min-w-0",
-                      )}
-                      {r.person?.hide_name ? null : (
-                        <AccountBadges profile={r.person} t={t} />
-                      )}
-                    </span>
-                    <span className="block text-12 text-muted truncate">
-                      {timeAgo(r.joinedAt, t)}
-                    </span>
-                  </span>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${STATUS_CHIP[r.status]}`}
-                  >
-                    {statusLabel(r.status, t)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+              })}
+            </ul>
+          </section>
+        ) : null}
 
-      {/* كيف تعمل المكافآت — ثلاثةُ أسطر نموذجه، والتفصيلُ خلف «الشروط» */}
-      <section className="space-y-3">
-        <SectionTitle>{t.invHowTitle}</SectionTitle>
-        <div className={settingsCardRows}>
-          {(
-            [
-              ["calendar", t.invHowFriend],
-              ["people", t.invHow7],
-              ["star", t.invHowSub],
-            ] as const
-          ).map(([icon, line]) => (
-            <p key={line} className="flex items-center gap-3 p-3.5 text-14 leading-relaxed">
-              <Icon name={icon} size={18} className="shrink-0 text-accent" />
-              {line}
-            </p>
-          ))}
-        </div>
-      </section>
-
-      <Disclosure label={t.invTermsLink}>
-        <p className={`${settingsCard} p-3.5 text-14 leading-relaxed text-muted`}>
-          {t.invFinePrint}
-        </p>
-      </Disclosure>
-
-      {/* بابُ الشركاء من تبويب الأصدقاء — «اعرف أكثر» كنموذجه */}
-      <div className={`${settingsCard} flex items-center gap-3 p-3.5`}>
-        <Icon name="people" size={22} className="shrink-0 text-accent" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-14 font-bold">{t.prtEntryTitle}</span>
-          <span className="block text-12 text-muted mt-0.5">{t.prtEntryBody}</span>
-        </span>
-        <Link
-          href={`${BASE}?tab=partners`}
-          replace
-          className="shrink-0 rounded-full border border-accent px-3.5 py-1.5 text-12 font-bold text-accent transition hover:bg-accent/10"
-        >
-          {t.prtLearnMore}
-        </Link>
-      </div>
+        {/* الشروطُ سطران في الذيل */}
+        <p className="px-1 text-12 leading-relaxed text-muted">{t.rwFine}</p>
       </div>
     </div>
   );
