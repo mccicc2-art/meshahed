@@ -25,7 +25,8 @@ test("the first id form (named base) still reads, and normalizes to the new form
 test("T695 — any background: ink, muted and accent all read on it", () => {
   for (let hue = 0; hue < 360; hue += 30) {
     for (const level of [0.03, 0.2, 0.35, 0.5, 0.65, 0.8, 0.97]) {
-      const bg = customBg(hue, level);
+     for (const sat of [0, 0.42, 0.6]) {
+      const bg = customBg(hue, level, sat);
       const t = themeById(customThemeId(bg, "#5cc8ff"));
       const v = t.vars;
       assert.equal(v.background, bg);
@@ -34,6 +35,7 @@ test("T695 — any background: ink, muted and accent all read on it", () => {
       assert.ok(contrastOf(v.accent, bg) >= 4.5, `accent on ${bg}`);
       assert.ok(contrastOf(v["on-accent"], v.accent) >= 4.5, `on-accent on ${v.accent}`);
       assert.equal(themeScheme(t), contrastOf(bg, "#ffffff") >= contrastOf(bg, "#000000") ? "dark" : "light");
+     }
     }
   }
 });

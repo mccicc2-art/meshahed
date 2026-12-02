@@ -8,7 +8,7 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
 import { SYSTEM_FONT_CAP } from "../fontScale";
-import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT, customBg, customThemeId, guardAccent, hslHex, hslOf, parseCustomTheme, themeById } from "@/core/themes";
+import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, customBg, customThemeId, guardAccent, hslHex, hslOf, parseCustomTheme, themeById } from "@/core/themes";
 
 /**
  * 🆕 T690 — **«صمّم لونك»** (أحمد ٢ ديسمبر: «الشخص يصمم اللون الي يعجبه … بعض الخيارات محدوده و بعضها مسموح اي لون» — «٢أ»).
@@ -39,9 +39,11 @@ export function ThemeMaker({ current, onClose, onSave, busy }: { current: string
   const startBg = was?.bg ?? themeById(current).vars.background;
   const [bgHue, setBgHue] = useState(() => hslOf(startBg)[0]);
   const [bgLevel, setBgLevel] = useState(() => Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, hslOf(startBg)[2])));
-  /* أرضُ صاحبها تبقى حرفاً ما لم يلمس شريطيها (أسودُ «لوبز» إشباعُه صفر — لا يعيده الشريطُ بإشباعه الثابت) */
+  /* 🆕 القوّة (الشريطُ الثالث): من أرض صاحبها، وأسودُ «لوبز» رماديٌّ خالصٌ فتبدأ من صفر */
+  const [bgSat, setBgSat] = useState(() => Math.min(BG_SAT_MAX, hslOf(startBg)[1]));
+  /* أرضُ صاحبها تبقى حرفاً ما لم يلمس أشرطتَها — التقريبُ إلى hex ثمّ العودةُ منه قد يحرّكها درجة */
   const [bgTouched, setBgTouched] = useState(false);
-  const bg = bgTouched ? customBg(bgHue, bgLevel) : startBg;
+  const bg = bgTouched ? customBg(bgHue, bgLevel, bgSat) : startBg;
   const [raw, setRaw] = useState<string>(was?.accent ?? "#5CC8FF");
   const [hexText, setHexText] = useState<string>((was?.accent ?? "#5CC8FF").slice(1).toUpperCase());
   const id = customThemeId(bg, raw);
@@ -70,9 +72,9 @@ export function ThemeMaker({ current, onClose, onSave, busy }: { current: string
       <Text size={13} weight="700" style={{ marginBottom: 6 }}>{t.themeMakeBase}</Text>
       <HueBar
         label={t.themeMakeBgHue}
-        stops={SPECTRUM.map((h) => hslHex(h % 360, BG_SAT, 0.45))}
+        stops={SPECTRUM.map((h) => customBg(h, 0.45, Math.max(bgSat, 0.25)))}
         value={bgHue / 360}
-        knob={customBg(bgHue, 0.45)}
+        knob={customBg(bgHue, 0.45, Math.max(bgSat, 0.25))}
         step={15 / 360}
         onChange={(f) => {
           setBgTouched(true);
@@ -81,8 +83,20 @@ export function ThemeMaker({ current, onClose, onSave, busy }: { current: string
       />
       <View style={{ height: 12 }} />
       <HueBar
+        label={t.themeMakeBgSat}
+        stops={[customBg(bgHue, bgLevel, 0), customBg(bgHue, bgLevel, BG_SAT_MAX)]}
+        value={bgSat / BG_SAT_MAX}
+        knob={bg}
+        step={0.05}
+        onChange={(f) => {
+          setBgTouched(true);
+          setBgSat(f * BG_SAT_MAX);
+        }}
+      />
+      <View style={{ height: 12 }} />
+      <HueBar
         label={t.themeMakeBgLevel}
-        stops={[0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN)))}
+        stops={[0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN), bgSat))}
         value={(bgLevel - BG_LEVEL_MIN) / (BG_LEVEL_MAX - BG_LEVEL_MIN)}
         knob={bg}
         step={0.05}

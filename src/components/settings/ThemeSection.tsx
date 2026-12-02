@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateProfile, syncThemeCookie } from "@/lib/actions";
-import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT, THEMES, customBg, customThemeId, guardAccent, hslHex, hslOf, parseCustomTheme, themeById, themeName } from "@/core/themes";
+import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, THEMES, customBg, customThemeId, guardAccent, hslOf, parseCustomTheme, themeById, themeName } from "@/core/themes";
 import { Button } from "../ui/Button";
 import { getDict, type Locale } from "@/core/i18n";
 import { tap } from "@/lib/haptics";
@@ -112,13 +112,15 @@ export function ThemeSection({
   const [making, setMaking] = useState(false);
   const [bgHue, setBgHue] = useState(() => hslOf(startBg)[0]);
   const [bgLevel, setBgLevel] = useState(() => Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, hslOf(startBg)[2])));
+  const [bgSat, setBgSat] = useState(() => Math.min(BG_SAT_MAX, hslOf(startBg)[1]));
   const [bgTouched, setBgTouched] = useState(false);
-  const bg = bgTouched ? customBg(bgHue, bgLevel) : startBg;
+  const bg = bgTouched ? customBg(bgHue, bgLevel, bgSat) : startBg;
   const [raw, setRaw] = useState(was?.accent ?? "#5cc8ff");
   const guarded = guardAccent(raw, bg);
   const made = customThemeId(bg, raw);
-  const spectrum = [0, 60, 120, 180, 240, 300, 360].map((h) => hslHex(h % 360, BG_SAT, 0.45)).join(",");
-  const shades = [0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN))).join(",");
+  const spectrum = [0, 60, 120, 180, 240, 300, 360].map((h) => customBg(h, 0.45, Math.max(bgSat, 0.25))).join(",");
+  const strengths = [customBg(bgHue, bgLevel, 0), customBg(bgHue, bgLevel, BG_SAT_MAX)].join(",");
+  const shades = [0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN), bgSat)).join(",");
   const mv = themeById(made).vars;
   const SW = ["#FFD400", "#FF8A00", "#FF6FA3", "#F472B6", "#A78BFA", "#7C83FF", "#3B82F6", "#5CC8FF", "#2DD4BF", "#5EE0B5", "#C6F432", "#E5E7EB"];
 
@@ -201,6 +203,15 @@ export function ThemeSection({
             onChange={(e) => { setBgTouched(true); setBgHue(Number(e.target.value)); }}
             className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
             style={{ background: `linear-gradient(90deg, ${spectrum})` }}
+          />
+        </label>
+        <label className="block text-12 text-muted">
+          {t.themeMakeBgSat}
+          <input
+            type="range" min={0} max={100} step={1} dir="ltr" value={Math.round((bgSat / BG_SAT_MAX) * 100)}
+            onChange={(e) => { setBgTouched(true); setBgSat((Number(e.target.value) / 100) * BG_SAT_MAX); }}
+            className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
+            style={{ background: `linear-gradient(90deg, ${strengths})` }}
           />
         </label>
         <label className="block text-12 text-muted">

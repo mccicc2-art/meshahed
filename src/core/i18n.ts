@@ -2854,6 +2854,7 @@ const ar = {
   themeMakeBase: "الخلفية",
   /** 🆕 T695 — شريطا الخلفية (أحمد «٢ ب») */
   themeMakeBgHue: "لونها",
+  themeMakeBgSat: "قوّتها — من الرمادي إلى الملوّن",
   themeMakeBgLevel: "درجتها — من الداكن إلى الفاتح",
   themeMakeColor: "لونك",
   themeMakeHex: "رمز اللون",
@@ -6348,6 +6349,7 @@ const en: Dict = {
   themeMakeTile: "Make your colour",
   themeMakeBase: "Background",
   themeMakeBgHue: "Colour",
+  themeMakeBgSat: "Strength — grey to colourful",
   themeMakeBgLevel: "Shade — dark to light",
   themeMakeColor: "Your colour",
   themeMakeHex: "Colour code",

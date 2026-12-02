@@ -562,12 +562,15 @@ export function hslOf(hex: string): [number, number, number] {
   return toHsl(rgbOf(hex) ?? rgbOf(DEFAULT_THEME.vars.background)!);
 }
 
-/** 🆕 T695 — **أرضُ «صمّم لونك» من شريطين**: الصبغةُ (٠–٣٦٠) والدرجةُ من الداكن إلى الفاتح، بإشباعٍ معتدلٍ ثابت — أرضٌ ملوّنةٌ لا صارخة */
+/** 🆕 T695 — **أرضُ «صمّم لونك» من ثلاثة أشرطة** (أحمد «٢ ب» ثمّ «ضيف شريط ثالث»): الصبغةُ (٠–٣٦٠)، وقوّتُها من الرماديّ الخالص
+    إلى `BG_SAT_MAX`، والدرجةُ من الداكن إلى الفاتح. **سقفُ القوّة ٦٠٪**: أرضٌ ملوّنةٌ لا صارخة — الصارخةُ تُتعب العينَ تحت النصّ.
+    والرماديُّ (صفر) يعيد «الفحمي» و«الأسود» و«الأبيض» لمن أرادها بعد أن خرجت أزرارُها */
 export const BG_SAT = 0.42;
+export const BG_SAT_MAX = 0.6;
 export const BG_LEVEL_MIN = 0.03;
 export const BG_LEVEL_MAX = 0.97;
-export function customBg(hue: number, level: number): string {
-  return hslHex(((hue % 360) + 360) % 360, BG_SAT, Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, level)));
+export function customBg(hue: number, level: number, sat: number = BG_SAT): string {
+  return hslHex(((hue % 360) + 360) % 360, Math.min(BG_SAT_MAX, Math.max(0, sat)), Math.min(BG_LEVEL_MAX, Math.max(BG_LEVEL_MIN, level)));
 }
 
 /** الأرضُ داكنةٌ أم فاتحة؟ — بأيِّ الحبرين أقرأ عليها (الأبيضُ عند التعادل: هويّةُ لوبز داكنة) */
