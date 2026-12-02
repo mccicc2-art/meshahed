@@ -679,12 +679,12 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
      الصورة نفسها إن كان فيها (`HomeCover.extend`). الصورةُ وموضعُها لا يتحرّكان (`drop` من الإطار كما في T629).
      ⚖️ T709 (أحمد ٢ ديسمبر بلقطتين: «ليه حساب mesh الهيدر مرتفع شوي؟» ثمّ «أ») — **والامتدادُ في الثيمات الفاتحة أيضاً**: كان «النهاري»
      وحده بلا امتداد (نصٌّ داكنٌ فوق صورةٍ تذوب إلى الأبيض لا يُقرأ)، ومع «صمّم لونك» (T695) صار كلُّ ملفٍّ أرضُه فاتحةٌ يظهر غلافُه أقصرَ من
-     غيره. فالامتدادُ واحدٌ في كلِّ الثيمات، وما يقف عليه في الفاتح (العددُ والأيقونتان) يُكتب أبيضَ بظلٍّ وغشاوة كالداكن، ويعود حبرَ
-     الصفحة مع الطيّ (`InkSwap`) حين يصير ما تحته لونَ الصفحة */
+     غيره. فالامتدادُ واحدٌ في كلِّ الثيمات. 🆕 T710 — وما يقف عليه في الفاتح (العددُ والأيقونتان) حبرُ الصفحة الداكنُ بإطارٍ أبيضَ خفيف
+     بلا غشاوة (أحمد: «خلها سودا و إطار ابيض خفيف ضل»)، ويسقط الإطارُ مع الطيّ (`InkSwap`) حين يصير ما تحته لونَ الصفحة */
   /* ما امتدّ فعلاً (من `HomeCover`): الظلُّ والغشاوةُ للعدد حين يقف على صورةٍ حقّاً — لا على غلافٍ لم تُعرف نسبتُه أو لا شيءَ تحت إطاره */
   const [coverBelow, setCoverBelow] = useState(0);
   const coverExt = d?.person.cover_url ? Math.max(0, HEADER_H + drop + Math.round(AV_MAX * 0.875) - coverArtH) : 0;
-  /** T709 — في الثيم الفاتح ما يقف على الغلاف الممتدّ يُكتب أبيض (في الداكن الحبرُ أبيضُ أصلاً فلا تبديل) */
+  /** T709/T710 — في الثيم الفاتح ما يقف على الغلاف الممتدّ يلبس إطاراً أبيض (في الداكن الحبرُ أبيضُ بغشاوته كما كان) */
   const artInk = lightTheme && coverExt > 0 && coverBelow > 0;
   /** ما يطويه الرأسُ العلويُّ من طوله: الفراغُ فوق الصورة + فرقُ قطرها */
   /* 🆕 T627 — وما تحت الاسم (الأعدادُ والنبذة) يطويه الرأسُ ويتلاشى: الرأسُ المطويُّ صورةٌ صغيرةٌ واسمٌ تحتها (التصميمُ المعتمد في q78) */
@@ -1354,26 +1354,45 @@ const BARE_W = 44;
 /* 🆕 T640 — ظلُّ نصٍّ فوق الغلاف وغشاوتُه (`assets/text-scrim.png`: أسودُ ٠٫٤٠ في الوسط يذوب إلى صفر) */
 const ART_SHADOW = { textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 } as const;
 const TEXT_SCRIM = require("../../assets/text-scrim.png");
+/* 🆕 T710 — **في الثيم الفاتح: حبرٌ داكنٌ بإطارٍ أبيضَ خفيف بدل الأبيض على غشاوةٍ داكنة** (أحمد ٢ ديسمبر بلقطة «12»: «خلها سودا و إطار
+   ابيض خفيف ضل» — «١أ» الفاتح وحده): الغلافُ في الفاتح يذوب إلى الأبيض تحت العدد تماماً، فالأبيضُ يختفي فيه والغشاوةُ الداكنةُ بقعةٌ
+   رماديّة. الظلُّ الأبيضُ يفصل الحرفَ الداكن عن أسفلِ غلافٍ داكن */
+const INK_HALO = { textShadowColor: "rgba(255,255,255,0.9)", textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 3 } as const;
+/** الأيقونةُ صورةٌ لا نصّ فلا ظلَّ لها: أربعُ نسخٍ بيضاءُ مزاحةٌ بنقطةٍ خلفها ترسم الإطار */
+function HaloIcon({ name, size, color }: { name: React.ComponentProps<typeof Icon>["name"]; size: number; color: string }) {
+  return (
+    <View style={{ width: size, height: size }}>
+      {[[-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, y]) => (
+        <View key={`${x}${y}`} pointerEvents="none" style={{ position: "absolute", left: x, top: y }}>
+          <Icon name={name} size={size} color="rgba(255,255,255,0.85)" />
+        </View>
+      ))}
+      <Icon name={name} size={size} color={color} />
+    </View>
+  );
+}
 /** T709 — عكسُ حجاب الطيّ: ١ والرأسُ مفكوك (الغلافُ تحته)، ٠ مطويّاً (لونُ الصفحة تحته) */
 function inkOut(fade?: Animated.AnimatedInterpolation<number>) {
   return fade ? fade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1;
 }
 
 /**
- * T709 — **حبران يتبادلان مع الطيّ** للثيم الفاتح: نسخةٌ بحبر الصفحة تظهر مطويّاً، وفوقها نسخةٌ بيضاءُ تظهر مفكوكاً فوق الغلاف.
- * لونٌ لا يُحرَّك على المحرّك الأصليّ، فالتبادلُ بالشفافيّة كالغشاوة (`artFade`). الطبقةُ العليا لا تلتقط لمساً.
+ * T709 — **نسختان تتبادلان مع الطيّ** للثيم الفاتح: نسخةٌ بحبر الصفحة تظهر مطويّاً، وفوقها نسخةُ الغلاف (🆕 T710: الحبرُ نفسُه بإطاره
+ * الأبيض) تظهر مفكوكاً. لونٌ لا يُحرَّك على المحرّك الأصليّ، فالتبادلُ بالشفافيّة كالغشاوة (`artFade`). الطبقةُ العليا لا تلتقط لمساً.
+ * 🆕 T710 — **السفلى ثابتةٌ لا تتلاشى** (مراجعةُ الآيفون والأندرويد): النسختان صارتا حبراً واحداً، وتلاشيهما معاً كان يُبهت العددَ في
+ * منتصف الطيّ (نصفٌ فوق نصفٍ ≈ ثلاثةُ أرباع). العليا تطابق السفلى مفكوكاً، فلا يتغيّر غيرُ ذلك.
  */
 function InkSwap({ fade, row = false, children }: { fade?: Animated.AnimatedInterpolation<number>; row?: boolean; children: (art: boolean) => React.ReactNode }) {
   const lay = row ? ({ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 } as const) : ({ alignItems: "center", justifyContent: "center" } as const);
   return (
     <View style={row ? { flexShrink: 1 } : null}>
-      <Animated.View style={[lay, { opacity: fade ?? 0 }]}>{children(false)}</Animated.View>
+      <Animated.View style={lay}>{children(false)}</Animated.View>
       <Animated.View pointerEvents="none" style={[lay, { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, opacity: inkOut(fade) }]}>{children(true)}</Animated.View>
     </View>
   );
 }
 
-function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false, ink = false, inkFade }: { icon: "mail" | "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean; /** T709 — فوق الغلاف الممتدّ في الثيم الفاتح: أبيضُ على غشاوة، ويعود حبرَ الصفحة مع الطيّ */ ink?: boolean; inkFade?: Animated.AnimatedInterpolation<number> }) {
+function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false, ink = false, inkFade }: { icon: "mail" | "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean; /** T709/T710 — فوق الغلاف الممتدّ في الثيم الفاتح: حبرُ الصفحة بإطارٍ أبيض، ويسقط الإطارُ مع الطيّ */ ink?: boolean; inkFade?: Animated.AnimatedInterpolation<number> }) {
   const { tokens } = useApp();
   const base = accent ? tokens.accent : dim ? tokens.muted : tokens.fg;
   return (
@@ -1386,12 +1405,8 @@ function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = f
       style={({ pressed }) => ({ width: BARE_W, height: BARE_W, alignItems: "center", justifyContent: "center", opacity: busy ? 0.6 : pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}
     >
       {ink ? (
-        <>
-          <Animated.View pointerEvents="none" style={{ position: "absolute", left: -6, right: -6, top: 2, bottom: 2, opacity: inkOut(inkFade) }}>
-            <Image source={TEXT_SCRIM} style={{ width: "100%", height: "100%" }} contentFit="fill" />
-          </Animated.View>
-          <InkSwap fade={inkFade}>{(art) => <Icon name={icon} size={20} color={art && !accent ? (dim ? "rgba(255,255,255,0.6)" : "#fff") : base} />}</InkSwap>
-        </>
+        /* 🆕 T710 — كجاره العدد: في الفاتح حبرُ الصفحة بإطارٍ أبيضَ فوق الغلاف بلا غشاوة، فلا يختلف طرفا الصورة */
+        <InkSwap fade={inkFade}>{(art) => (art ? <HaloIcon name={icon} size={20} color={base} /> : <Icon name={icon} size={20} color={base} />)}</InkSwap>
       ) : (
         <Icon name={icon} size={20} color={base} />
       )}
@@ -1411,21 +1426,22 @@ function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = f
  * `hitSlop` خارج أبيه — درسُ T627). يحلّ محلّ سطر الأعداد بكلماته (`CountBtn` — T502 · T625 · T630). القفلُ رمزٌ صغيرٌ على الرمز
  * (كالرسالة المقفلة)، والنقطةُ الصفراءُ طلباتٌ تنتظر صاحبَ الملفّ.
  */
-function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, ink = false, artFade }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** T709 — الثيمُ فاتح: العددُ أبيضُ فوق الغلاف ويعود حبرَ الصفحة مع الطيّ */ ink?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
+function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, ink = false, artFade }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** T709/T710 — الثيمُ فاتح: العددُ بإطارٍ أبيض فوق الغلاف، ويسقط الإطارُ مع الطيّ */ ink?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
   const { t, tokens, locale } = useApp();
   /* ⚖️ T644 (أحمد ٢٩ نوفمبر: «هذي العلامة رجعها بدال كلمة متابع») — نقضُ T636 «بلا أيقونة»: علامةُ الأشخاص ثمّ الرقم، بلا كلمة.
      القفلُ قبلهما لمن أخفى قوائمه، ونقطةُ الطلبات على طرف الرقم. السطرُ يُختصر ولا يخرج عن الحافّة (٣٢٠ مع «999K») */
   /* `art`: فوق الغلاف (علامةٌ بيضاءُ وظلّ) · `white`: والرقمُ أبيضُ أيضاً (الثيمُ الفاتح — في الداكن حبرُ الصفحة أبيضُ أصلاً) */
-  const body = (art: boolean, white: boolean) => (
+  /* `art`: فوق الغلاف في الداكن (علامةٌ بيضاءُ وظلّ) · 🆕 T710 `halo`: فوقه في الفاتح — حبرُ الصفحة الداكنُ بإطارٍ أبيض (`INK_HALO`) */
+  const body = (art: boolean, halo = false) => (
     <>
-      {locked ? <Icon name="lock" size={12} color={white ? "rgba(255,255,255,0.7)" : tokens.muted} /> : null}
+      {locked ? (halo ? <HaloIcon name="lock" size={12} color={tokens.muted} /> : <Icon name="lock" size={12} color={tokens.muted} />) : null}
       {/* 🆕 T644 (أحمد ٢٩ نوفمبر بلقطة «👥 17»: «هذي العلامة رجعها بدال كلمة متابع» ← «نفذ»): علامةُ الأشخاص في البداية بدل الكلمة —
           بلون الرقم نفسِه، والكلمةُ تبقى لقارئ الشاشة في `accessibilityLabel` */}
-      <Icon name="people" size={18} color={art ? "rgba(255,255,255,0.92)" : tokens.fg} />
+      {halo ? <HaloIcon name="people" size={18} color={tokens.fg} /> : <Icon name="people" size={18} color={art ? "rgba(255,255,255,0.92)" : tokens.fg} />}
       <View style={{ flexShrink: 1 }}>
-        <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} color={white ? "#fff" : undefined} style={[{ flexShrink: 1 }, art ? ART_SHADOW : null]}>
+        <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={[{ flexShrink: 1 }, halo ? INK_HALO : art ? ART_SHADOW : null]}>
           {/* السقفُ على الابنين أيضاً: `Text` يضع سقفَه الافتراضيّ على كلِّ ابنٍ فيغلب سقفَ الأب (مراجعةُ أندرويد) */}
-          <Text size={15} weight="700" maxFontSizeMultiplier={1.15} color={white ? "#fff" : undefined} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
+          <Text size={15} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
           {/* 🗑️ T644 — كلمةُ «متابع» بعد الرقم (T636/T640): العلامةُ قبله تقولها */}
         </Text>
         {dot ? <View style={{ position: "absolute", top: -1, end: -8, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
@@ -1443,12 +1459,13 @@ function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, ink =
     >
       {/* 🆕 T640 («النص تبع متابع يكون خلفه ظل» — «أ»): فوق الغلاف ظلُّ نصٍّ ناعم (0 1 3 · ٠٫٦) وغشاوةٌ بيضاويّةٌ داكنةٌ تذوب حوله —
           الظلُّ وحده لا يكفي فوق غلافٍ فاتح (مراجعةُ التصميم). بلا غلاف: حبرٌ عاديّ */}
-      {onArt ? (
+      {/* 🆕 T710 — الغشاوةُ الداكنةُ للداكن وحده: في الفاتح يقرأ الحبرُ الداكنُ بإطاره على ذوبان الغلاف الأبيض */}
+      {onArt && !ink ? (
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: -18, right: -18, top: -8, bottom: -8, opacity: artFade ? artFade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1 }}>
           <Image source={TEXT_SCRIM} style={{ width: "100%", height: "100%" }} contentFit="fill" />
         </Animated.View>
       ) : null}
-      {ink ? <InkSwap fade={artFade} row>{(art) => body(art, art)}</InkSwap> : body(onArt, false)}
+      {ink ? <InkSwap fade={artFade} row>{(art) => body(false, art)}</InkSwap> : body(onArt)}
     </Pressable>
   );
 }
