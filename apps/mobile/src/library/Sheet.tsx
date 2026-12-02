@@ -151,7 +151,9 @@ export function Sheet({
           }}
           style={[panel, {
             /* لوحةُ المفاتيح مفتوحة ⇒ ما فوقها كلُّه للورقة لا ٨٨٪ من الشاشة كلِّها (وإلّا قُصّ الأسفلُ تحت اللوحة) */
-            maxHeight: center ? "100%" : scroll && kb > 0 ? Math.max(240, winH - kb - insets.top - 8) : "88%",
+            /* 🆕 T721 — والحشوةُ السفليّةُ (أدناه) هي نفسُها ارتفاعُ اللوحة على أندرويد، فلا تُطرح اللوحةُ من الحدّ مرّةً ثانية: كانت تُحسب
+               مرّتين فتقف الورقةُ أسفلَ ما يتّسع لها بقامة اللوحة كلِّها (مراجعةُ الوكيل) — والحدُّ الآن أسفلُ شريط الحالة بثمانٍ */
+            maxHeight: center ? "100%" : scroll && kb > 0 ? Math.max(240, winH - insets.top - 8) : "88%",
             borderTopLeftRadius: center ? 20 : 22,
             borderTopRightRadius: center ? 20 : 22,
             borderBottomLeftRadius: center ? 20 : 0,

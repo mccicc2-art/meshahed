@@ -72,6 +72,8 @@ export function patchGradeRows(qc: QueryClient, username: string, patch: (r: Pro
 }
 
 const BAR_H = 92;
+/** 🆕 T721 — قامةُ عبارة الزاوية حين تنزل لها قمّةُ الرسم */
+const PHRASE_H = 18;
 /* T637 — غيرُ المحدَّد رماديٌّ خافت لا أصفرُ مخفَّف: الأصفرُ بشفافيةٍ فوق الأسود صار بنّيّاً داكناً (لقطةُ أحمد ٢٩ نوفمبر) */
 
 /**
@@ -88,6 +90,7 @@ export function GradesChart({
   bare = false,
   starAxis = false,
   countWord,
+  phraseAvg = true,
 }: {
   bins: ProfileGradesPayload["bins"] | undefined;
   grade: number | null;
@@ -101,16 +104,35 @@ export function GradesChart({
   starAxis?: boolean;
   /** 🆕 T681 — ما يعدّه العمود لقارئ الشاشة: «تقييمات» في صفحة العمل لا «أعمال» */
   countWord?: (n: number) => string;
+  /** 🆕 T721 — المتوسّطُ في عبارة الزاوية: الملفُّ نعم، وصفحةُ العمل لا (متوسّطُها في رأسها) */
+  phraseAvg?: boolean;
 }) {
   const { t, tokens, locale } = useApp();
   const h = gradeHistogram(bins);
   const skeleton = !h.show;
   const scrub = useScrub(h.bins, skeleton, onGrade, onPeek);
+  /* 🆕 T721 — عرضُ صفّ الأعمدة وعرضُ عبارة الزاوية: منهما تُعرف الأعمدةُ التي تحتها (قبل أيّ رجوعٍ مبكّر: قواعدُ الخطّافات) */
+  const [rowW, setRowW] = useState(0);
+  const [phraseW, setPhraseW] = useState(0);
   if (!h.show && !pending) return null;
   /* ما يُرسم مضاءً: العمودُ تحت الإصبع ما دام يمرّ، وإلّا المختار */
   const shown = scrub.grade ?? grade;
   const picked = shown != null ? h.bins[shown - 1] : null;
   const works = countWord ?? ((n: number) => t.gradesWorks(n, num(n, locale)));
+  /* 🆕 T721 (أحمد ٢ ديسمبر بلقطة: «يحتاج عبارة هنا»، ثمّ «٢ج … تدخل ضمن مساحة الشارت الحالية ما تاخذ سطر لحالها») — عبارةٌ رماديّةٌ في
+     زاوية الرسم فوق عمود ١ (أوّلَ الصفّ في الاتّجاهين): العددُ كلُّه ومعه المتوسّطُ في الملفّ، وبعد لمس عمودٍ «١٨ تقييماً بـ٩».
+     لا سطرَ لها: تطفو في فراغ أعلى الأعمدة الدنيا — وإن بلغ عمودٌ تحتها مكانَها (نادر) نزلت قمّةُ الرسم بقامتها تلك المرّةَ وحدها */
+  const total = h.bins.reduce((a, n) => a + n, 0);
+  const phrase = !bare || skeleton
+    ? ""
+    : shown != null && picked != null
+      ? t.gradesAt(works(picked), num(shown, locale))
+      : [works(total), phraseAvg && h.avg != null ? t.gradesAvg(num(h.avg, locale)) : null].filter(Boolean).join(" · ");
+  /* الأعمدةُ تحت العبارة: من عرضها وعرض العمود (الصفُّ عشرةٌ بينها ٦) */
+  const colW = rowW > 0 ? (rowW - 54) / 10 : 0;
+  const under = colW > 0 && phraseW > 0 ? Math.min(10, Math.ceil(phraseW / (colW + 6))) : 0;
+  /* عمودٌ تحتها يبلغها: قمّتُه (مع عدده فوقه ~١٨) أعلى من حدِّ العبارة السفليّ (~١٨ من أعلى الصفّ ذي ٢٠ فوق الأعمدة) */
+  const clash = phrase !== "" && h.bins.slice(0, under).some((n) => n > 0 && (n / Math.max(1, h.max)) * BAR_H + 18 > BAR_H + 2);
   return (
     <View style={{ paddingTop: 10, paddingBottom: 6 }}>
       {/* الرأس: الاسمُ ثمّ الرماديُّ في الطرف الآخر — قامتُه ثابتةٌ فلا يقفز الرسمُ حين يتبدّل المتوسّطُ بالعدد */}
@@ -133,11 +155,27 @@ export function GradesChart({
           عمودٍ إلى الرأس. والمعنى لا يضيع: كلُّ عمودٍ يُقرأ بقارئ الشاشة اسماً وعدداً */}
       {/* جذرُ الإيماءات للرسم نفسِه (D-R338-11): الملفُّ لا يكون داخل جذرٍ إلّا على طريق `TabSlideUI`، وأندرويد بلا جذرٍ لا يوصل لمسة */}
       {/* `style` صريحٌ: بلاه يأخذ الجذرُ `flex: 1` فيتمدّد في عمود الصفحة */}
+      <View style={{ paddingTop: clash ? PHRASE_H : 0 }}>
+      {phrase ? (
+        /* لا تأخذ لمسة: الإصبعُ يمرّ تحتها على الأعمدة كما يمرّ على غيرها */
+        <View pointerEvents="none" onLayout={(e) => {
+          /* الأعرضُ الذي رُئي: العبارةُ تتبدّل تحت الإصبع، فلا تتقلّب قمّةُ الرسم معها أثناء السحب (مراجعةُ الوكيل) */
+          const w = e.nativeEvent.layout.width;
+          setPhraseW((p) => Math.max(p, w));
+        }} style={{ position: "absolute", top: 0, start: 0, maxWidth: "70%", zIndex: 1 }}>
+          <Text size={12} muted numberOfLines={1} maxFontSizeMultiplier={1} accessibilityLiveRegion="polite" style={{ fontVariant: ["tabular-nums"] }}>
+            {phrase}
+          </Text>
+        </View>
+      ) : null}
       <GestureHandlerRootView style={{ alignSelf: "stretch" }}>
       <GestureDetector gesture={scrub.gesture}>
       <View
         collapsable={false}
-        onLayout={scrub.onRowLayout}
+        onLayout={(e) => {
+          scrub.onRowLayout(e);
+          setRowW(e.nativeEvent.layout.width);
+        }}
         style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: BAR_H + 20 }}
         accessibilityElementsHidden={skeleton}
         importantForAccessibility={skeleton ? "no-hide-descendants" : "auto"}
@@ -174,6 +212,7 @@ export function GradesChart({
       </View>
       </GestureDetector>
       </GestureHandlerRootView>
+      </View>
       {/* تحت الرسم: ١ و٥ و١٠ والمحدَّدةُ وحدَها — كلُّ خانةٍ بعرض عمودها فيقع الرقمُ تحته تماماً.
           🆕 T687 — **و٥ في المنتصف** (أحمد ١ ديسمبر: «تحت شريط الشارت بين ١ - ١٠ ضيف كذلك رقم ٥»): بين طرفين فقط كانت العينُ تعدّ
           الأعمدةَ لتعرف رقمَ ما في الوسط — في الرسمين معاً (العملُ والملفّ) فلا يختلف المحورُ بين صفحتين */}

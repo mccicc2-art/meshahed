@@ -2871,6 +2871,8 @@ const ar = {
   gradesHint: "المس درجةً لعرض أعمالها",
   /* 🆕 T681 — تبويبُ مراجعات العمل: الرسمُ يعدّ تقييماتٍ لا أعمالاً، وسطرُ «قيّمه» يحفظ من النجمة */
   gradeRaters: (n: number, shown: string) => (n === 1 ? "تقييم واحد" : n === 2 ? "تقييمان" : `${shown} ${n >= 3 && n <= 10 ? "تقييمات" : "تقييماً"}`),
+  /* 🆕 T721 — عبارةُ زاوية الرسم بعد لمس عمود: «١٨ تقييماً بـ٩» */
+  gradesAt: (count: string, grade: string) => `${count} بـ${grade}`,
   rateItRow: "قيّمه",
   /* 🆕 T682 — صفُّ أرقام رأس العمل بلا تسميات («الرموز تكفي»)؛ هذه لقارئ الشاشة وحده */
   heroViewersA11y: (n: string) => `شاهده ${n} من أعضاء لوبز`,
@@ -6421,6 +6423,7 @@ const en: Dict = {
   gradesWorks: (n: number, shown: string) => `${shown} ${n === 1 ? "title" : "titles"}`,
   gradesHint: "Tap a grade to see its titles",
   gradeRaters: (n: number, shown: string) => `${shown} ${n === 1 ? "rating" : "ratings"}`,
+  gradesAt: (count: string, grade: string) => `${count} at ${grade}`,
   rateItRow: "Rate it",
   heroViewersA11y: (n: string) => `Watched by ${n} Loopz members`,
   heroRuntimeA11y: (n: string) => `Runtime ${n} min`,

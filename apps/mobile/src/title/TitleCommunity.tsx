@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Keyboard, Pressable, TextInput, View, type TextInputInstance } from "react-native";
+import { Alert, FlatList, Keyboard, Pressable, TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { themeById, themeScheme } from "@/core/themes";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
@@ -105,7 +106,7 @@ export function CommunityTab({
   return (
     <View style={{ gap: 14 }}>
       {/* ١ — الرسمُ أوّلاً بلا عنوانٍ ولا متوسّط (الرأسُ فيه)، ونجمةٌ بجانب ١ و١٠ والمختار. أقلُّ من خمسٍ ⇒ لا رسم */}
-      <GradesChart bins={bins} grade={g} onGrade={setGrade} bare starAxis countWord={countWord} />
+      <GradesChart bins={bins} grade={g} onGrade={setGrade} bare starAxis countWord={countWord} phraseAvg={false} />
 
       {/* ٢ — «قيّمه»: عشرُ نجومٍ تحفظ بالضغط وقلمٌ للمراجعة (أحمد ١ ديسمبر «١أ») — بدل بطاقة «رأيي» (D-1601). والنجومُ هنا بعرض
           الصفّ لا ١٥ نقطة: كانت عرضاً لا اختياراً لأنّ النجمةَ الصغيرة هدفٌ يُخطئه الإصبع، والآن هي الاختيار */}
@@ -334,6 +335,9 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
  * - **سطرُ مجتمع لوبز في الأسفل** بابُ تبويب المراجعات — مكانَ «عرض جميع التقييمات» (سؤالُه: «ما الغاية منه؟ موجود في المراجعات»).
  * ⚖️ «فيه حرق» **رقاقةٌ لا مفتاحُ تبديل**: عائلتا التحكّم اثنتان (segmented · chip) ومفتاحٌ ثالثٌ عيبٌ يُبلَّغ.
  */
+/** 🆕 T721 — أدنى قامةٍ للحقل: ثلاثةُ أسطر (كما كان) */
+const FIELD_MIN = 3 * 22 + 24;
+
 export function ReviewSheet({
   initial,
   busy,
@@ -373,17 +377,75 @@ export function ReviewSheet({
   const ask = title ?? t.rateTitle;
   const poster = head?.posterPath ? posterFor(head.posterPath, 44) : null;
   const glow = head?.posterPath ? posterFor(head.posterPath, 92) : null;
-  /* وقتَ الكتابة يصغر الرقمُ ويغيب سطرُ المجتمع: الحفظُ يبقى فوق لوحة المفاتيح على أصغر هاتف (مراجعتا آيفون وأندرويد) */
-  const writing = open && focus;
-  /* لوحةُ المفاتيح تُغلق (رجوعُ أندرويد الأوّل · سحبُ آيفون) والحقلُ لا يفقد تركيزَه وحدَه ⇒ نُفقده إيّاه، فيعود الرقمُ الكبيرُ وسطرُ
-     المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
+  /* 🆕 T721 — ارتفاعُ لوحة المفاتيح بعد أن تستقرّ (أندرويد يحتاجه لحدّ الورقة، والقياسُ بعد الحركة لا أثناءها) */
+  const [kbH, setKbH] = useState(0);
   useEffect(() => {
     const sub = Keyboard.addListener("keyboardDidHide", () => {
       input.current?.blur();
       setFocus(false);
+      setKbH(0);
     });
-    return () => sub.remove();
+    const show = Keyboard.addListener("keyboardDidShow", (e) => setKbH(e.endCoordinates.height));
+    return () => {
+      sub.remove();
+      show.remove();
+    };
   }, []);
+  /* وقتَ الكتابة يصغر الرقمُ ويغيب سطرُ المجتمع: الحفظُ يبقى فوق لوحة المفاتيح على أصغر هاتف (مراجعتا آيفون وأندرويد) */
+  const writing = open && focus;
+  /**
+   * 🆕 T721 (أحمد ٢ ديسمبر بلقطة: «احتاج المربع يكبر وقت كتابة رد، ما أقدر آخذ راحتي»، ثمّ «١أ» و«المربع بعد ما يتمدد تختفي النجوم»):
+   * وقتَ الكتابة **يُطوى الرأسُ في سطرٍ** (الرقمُ وكلمتُه تحت الاسم بدل سطر النوع والسنة) **وتغيب النجومُ والرقمُ الكبير**، و**يملأ الحقلُ
+   * ما بقي** فوق لوحة المفاتيح — كان أربعةَ أسطرٍ ثابتة. القامةُ تُقاس لا تُخمَّن: أعلى الورقة (من موضع رأسها) فوق حدِّها بكم؟ الحقلُ يكبر
+   * بقدر ذلك فترتفع الورقةُ حتى حدّها (أسفلَ شريط الحالة بثمانٍ — حدُّ `Sheet` نفسُه)، فالحفظُ يبقى فوق اللوحة. القياسُ الثاني يجد الفرقَ صفراً فيقف.
+   */
+  const insets = useSafeAreaInsets();
+  const headRef = useRef<ViewInstance>(null);
+  const fieldNow = useRef(0);
+  const [fieldH, setFieldH] = useState<number | null>(null);
+  /* حارسُ الحدّ (مراجعةُ الوكيل): إن كبر الحقلُ بقدرٍ ولم يرتفع الرأسُ بمثله فالورقةُ بلغت حدَّها الآخر (٨٨٪ على آيفون الصغير) —
+     يُردّ الفرقُ ويقف القياس، وإلّا كبر الحقلُ بلا نهايةٍ ونزل الحفظُ تحت اللوحة */
+  const lastY = useRef<number | null>(null);
+  const lastGrow = useRef(0);
+  const settled = useRef(false);
+  const fit = useCallback(() => {
+    if (!writing || settled.current) return;
+    headRef.current?.measureInWindow((_x, y) => {
+      if (typeof y !== "number" || fieldNow.current <= 0) return;
+      if (lastGrow.current > 0 && lastY.current != null) {
+        const moved = lastY.current - y;
+        const grew = lastGrow.current;
+        lastGrow.current = 0;
+        if (moved < grew - 2) {
+          settled.current = true;
+          setFieldH((h) => (h == null ? h : Math.max(FIELD_MIN, h - (grew - Math.max(0, moved)))));
+          return;
+        }
+      }
+      /* أعلى الورقة = أعلى الرأس − حشوتُه (١٦) − المقبضُ (٤٤ − ١٦)؛ وحدُّها أسفلَ شريط الحالة بثمانٍ (حدُّ `Sheet`) */
+      const top = y - 44;
+      const next = Math.max(FIELD_MIN, Math.round(fieldNow.current + top - (insets.top + 8)));
+      const grow = next - fieldNow.current;
+      if (Math.abs(grow) < 3) return;
+      lastY.current = y;
+      lastGrow.current = Math.max(0, grow);
+      setFieldH(next);
+    });
+  }, [writing, insets.top]);
+  useEffect(() => {
+    /* كلُّ تبدّلٍ في الكتابة أو في قامة اللوحة (لوحةُ الرموز · لغةٌ أخرى) يبدأ من الحقل الأصليّ: الحارسُ يرى ارتفاعَ الرأس لا هبوطَه،
+       فحقلٌ قيس على حدٍّ أوسع (قبل أن تستقرّ اللوحة) يبقى كبيراً ويدفع الحفظَ تحتها (مراجعةُ الوكيل الثانية) */
+    setFieldH(null);
+    lastY.current = null;
+    lastGrow.current = 0;
+    settled.current = false;
+    /* ولا قياسَ قبل أن تستقرّ اللوحة: حدُّ الورقة على أندرويد يتبع ارتفاعَها */
+    if (!writing || kbH === 0) return;
+    const id = setTimeout(fit, 60);
+    return () => clearTimeout(id);
+  }, [writing, kbH, fit]);
+  /* لوحةُ المفاتيح تُغلق (رجوعُ أندرويد الأوّل · سحبُ آيفون) والحقلُ لا يفقد تركيزَه وحدَه ⇒ نُفقده إيّاه، فيعود الرقمُ الكبيرُ وسطرُ
+     المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
   /* ما كُتب لا يضيع بلمسةٍ خاطئة: الإغلاقُ (× · الرجوع · السحب · خارج الورقة) يسأل حين تغيّر النصّ */
   const close = () => {
     if (body.trim() === (initial.review ?? "").trim()) return onClose();
@@ -421,7 +483,7 @@ export function ReviewSheet({
       }
       header={
         head ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View ref={headRef} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             {head.posterPath === undefined ? null : (
               <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 9, overflow: "hidden", borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2 }}>
                 {poster ? <Image source={{ uri: poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
@@ -429,8 +491,14 @@ export function ReviewSheet({
             )}
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               {/* الاسمُ كاملاً على سطرين — لا «…» (قاعدةُ أحمد) */}
-              <Text size={16} weight="700" numberOfLines={2}>{head.name}</Text>
-              {prompt ? (
+              <Text size={16} weight="700" numberOfLines={writing ? 1 : 2}>{head.name}</Text>
+              {writing ? (
+                /* 🆕 T721 — وقتَ الكتابة: الرقمُ وكلمتُه هنا (النجومُ والرقمُ الكبيرُ غابا) */
+                <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }} accessible accessibilityLabel={rating ? `${num(rating, locale)}/${num(10, locale)} ${word}` : ask}>
+                  <Text size={16} weight="700" color={rating ? tokens.fg : tokens.muted} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{rating ? num(rating, locale) : "–"}</Text>
+                  <Text size={14} weight="800" color={rating ? tokens.accent : tokens.muted} maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ flexShrink: 1 }}>{rating ? word : ask}</Text>
+                </View>
+              ) : prompt ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Icon name="check-line" size={13} color={tokens.success} />
                   <Text size={12} color={tokens.success}>{t.watchedMarked}</Text>
@@ -444,13 +512,8 @@ export function ReviewSheet({
       }
     >
       <View>
-        {/* ١ — الرقمُ وكلمتُه: البطلُ، وهالتُه تقوى بالرقم؛ وقتَ الكتابة سطرٌ واحد */}
-        {writing ? (
-          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 8 }} accessible accessibilityLabel={rating ? `${num(rating, locale)}/${num(10, locale)} ${word}` : ask} accessibilityLiveRegion="polite">
-            <Text size={34} weight="700" color={rating ? tokens.fg : tokens.muted} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{rating ? num(rating, locale) : "–"}</Text>
-            <Text size={16} weight="800" color={rating ? tokens.accent : tokens.muted} maxFontSizeMultiplier={1.2}>{word}</Text>
-          </View>
-        ) : (
+        {/* ١ — الرقمُ وكلمتُه: البطلُ، وهالتُه تقوى بالرقم؛ 🆕 T721 — وقتَ الكتابة يغيب (انتقل سطراً تحت الاسم في الرأس) */}
+        {writing ? null : (
           /* الرقمُ وكلمتُه عنصرٌ مقروءٌ واحد يُعلَن حين يتبدّل (أندرويد) — كان مخفيّاً فلا يُعرف التقييمُ إلّا بالمرور على عشر نجوم */
           <View style={{ alignItems: "center", marginTop: 4 }} accessible accessibilityLabel={rating ? `${num(rating, locale)}/${num(10, locale)} ${word}` : ask} accessibilityLiveRegion="polite">
             {rating ? (
@@ -470,12 +533,14 @@ export function ReviewSheet({
             <Text size={rating ? 19 : 15} weight={rating ? "800" : "600"} color={rating ? tokens.accent : tokens.muted} maxFontSizeMultiplier={1.3} style={{ marginTop: 2 }}>{word}</Text>
           </View>
         )}
-        {/* ٢ — سطرُ النجوم العشر، والأولى يميناً بالعربيّة */}
-        <View style={{ marginTop: writing ? 8 : 14 }}>
-          <StarRow spread hero size={28} value={rating || null} onChange={(n) => setRating(n ?? 0)} />
-        </View>
+        {/* ٢ — سطرُ النجوم العشر، والأولى يميناً بالعربيّة؛ 🆕 T721 — يغيب وقتَ الكتابة («المربع بعد ما يتمدد تختفي النجوم») ويعود مع إغلاق اللوحة */}
+        {writing ? null : (
+          <View style={{ marginTop: 14 }}>
+            <StarRow spread hero size={28} value={rating || null} onChange={(n) => setRating(n ?? 0)} />
+          </View>
+        )}
         {/* ٣ — الرأيُ: سطرٌ مطويٌّ يتّسع حقلاً، و«فيه حرق» معه وحدَه */}
-        <View style={{ marginTop: writing ? 12 : 24, gap: 12 }}>
+        <View style={{ marginTop: writing ? 4 : 24, gap: 12 }}>
           {open ? (
             <>
               <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
@@ -490,8 +555,12 @@ export function ReviewSheet({
                 placeholder={t.reviewPlaceholder}
                 placeholderTextColor={tokens.muted}
                 textAlignVertical="top"
-                /* أربعةُ أسطرٍ حدّاً: ما زاد يُمرَّر داخل الحقل — زرُّ الحفظ لا يُدفع تحت لوحة المفاتيح */
-                style={{ minHeight: 3 * 22 + 24, maxHeight: 4 * 22 + 24, borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "auto" }}
+                onLayout={(e) => {
+                  fieldNow.current = e.nativeEvent.layout.height;
+                  if (writing && kbH > 0) fit();
+                }}
+                /* خارجَ الكتابة أربعةُ أسطرٍ حدّاً؛ 🆕 T721 — وقتَها قامةُ المساحة الباقية كلُّها (`fieldH`) وما زاد يُمرَّر داخله */
+                style={{ ...(writing && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "auto" }}
               />
               <View style={{ flexDirection: "row" }}>
                 <Chip label={t.rateSpoiler} active={spoiler} onPress={() => setSpoiler((v) => !v)} leading={<Icon name={spoiler ? "eye-off" : "eye"} size={14} color={spoiler ? tokens.onAccent : tokens.muted} />} />
