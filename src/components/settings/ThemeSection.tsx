@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateProfile, syncThemeCookie } from "@/lib/actions";
-import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, THEMES, customBg, customThemeId, guardAccent, hslOf, parseCustomTheme, themeById, themeName } from "@/core/themes";
+import { BG_LEVEL_MAX, BG_LEVEL_MIN, BG_SAT_MAX, THEMES, customBg, customThemeId, guardAccent, hslHex, hslOf, parseCustomTheme, themeById, themeName } from "@/core/themes";
 import { Button } from "../ui/Button";
 import { getDict, type Locale } from "@/core/i18n";
 import { tap } from "@/lib/haptics";
@@ -13,6 +13,10 @@ import { SettingsExpandRow } from "./SettingsExpandRow";
 import { SettingsBlock } from "./SettingsBlock";
 import { themeNeedsPlus } from "@/core/plan";
 import { openPlusGate } from "@/lib/plusGate";
+
+/* شريطُ «صمّم لونك» — أربعةُ أشرطةٍ بصنفٍ واحد (الأرضُ ثلاثةٌ واللونُ واحد) لا أربعُ نسخٍ منه */
+const RANGE =
+  "mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent";
 
 /**
  * الثيم — **شبكةٌ عمودان، وصحٌّ لا حلقة** (D-555، مواصفةُ أحمد).
@@ -122,7 +126,10 @@ export function ThemeSection({
   const strengths = [customBg(bgHue, bgLevel, 0), customBg(bgHue, bgLevel, BG_SAT_MAX)].join(",");
   const shades = [0, 0.25, 0.5, 0.75, 1].map((k) => customBg(bgHue, BG_LEVEL_MIN + k * (BG_LEVEL_MAX - BG_LEVEL_MIN), bgSat)).join(",");
   const mv = themeById(made).vars;
-  const SW = ["#FFD400", "#FF8A00", "#FF6FA3", "#F472B6", "#A78BFA", "#7C83FF", "#3B82F6", "#5CC8FF", "#2DD4BF", "#5EE0B5", "#C6F432", "#E5E7EB"];
+  /* 🆕 T699 — **لونُ التمييز بشريط درجاتٍ كالتطبيق** بدل الدوائر الاثنتي عشرة (أحمد شطبها في التطبيق: «احذف الي عليها خط و قلل
+     الهوامش») — شريطٌ واحدٌ يعطي كلَّ درجة، ومنتقي المتصفّح ورمزُ اللون باقيان لمن يعرف لونَه */
+  const accentHue = Math.round(hslOf(raw)[0]);
+  const accents = [0, 60, 120, 180, 240, 300, 360].map((h) => hslHex(h % 360, 0.85, 0.6)).join(",");
 
   const grid = (
     <div
@@ -192,8 +199,8 @@ export function ThemeSection({
   );
 
   const maker = making ? (
-    <div className="mt-3 rounded-xl border border-border bg-surface p-3.5 space-y-3">
-      <div className="space-y-2.5">
+    <div className="mt-3 rounded-xl border border-border bg-surface p-3 space-y-2.5">
+      <div className="space-y-2">
         <p className="text-[calc(13px*var(--fs))] font-bold">{t.themeMakeBase}</p>
         {/* الشريطُ يُقرأ من اليسار دائماً: الطيفُ والتدرّجُ صورةٌ لا جملة */}
         <label className="block text-12 text-muted">
@@ -201,7 +208,7 @@ export function ThemeSection({
           <input
             type="range" min={0} max={359} step={1} dir="ltr" value={Math.round(bgHue)}
             onChange={(e) => { setBgTouched(true); setBgHue(Number(e.target.value)); }}
-            className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
+            className={RANGE}
             style={{ background: `linear-gradient(90deg, ${spectrum})` }}
           />
         </label>
@@ -210,7 +217,7 @@ export function ThemeSection({
           <input
             type="range" min={0} max={100} step={1} dir="ltr" value={Math.round((bgSat / BG_SAT_MAX) * 100)}
             onChange={(e) => { setBgTouched(true); setBgSat((Number(e.target.value) / 100) * BG_SAT_MAX); }}
-            className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
+            className={RANGE}
             style={{ background: `linear-gradient(90deg, ${strengths})` }}
           />
         </label>
@@ -219,21 +226,20 @@ export function ThemeSection({
           <input
             type="range" min={0} max={100} step={1} dir="ltr" value={Math.round(((bgLevel - BG_LEVEL_MIN) / (BG_LEVEL_MAX - BG_LEVEL_MIN)) * 100)}
             onChange={(e) => { setBgTouched(true); setBgLevel(BG_LEVEL_MIN + (Number(e.target.value) / 100) * (BG_LEVEL_MAX - BG_LEVEL_MIN)); }}
-            className="mt-1.5 block w-full h-7 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-transparent [&::-webkit-slider-thumb]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&::-moz-range-thumb]:size-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-transparent"
+            className={RANGE}
             style={{ background: `linear-gradient(90deg, ${shades})` }}
           />
         </label>
       </div>
-      <div>
-        <p className="text-[calc(13px*var(--fs))] font-bold mb-2">{t.themeMakeColor}</p>
-        <div role="radiogroup" className="flex flex-wrap gap-2.5">
-          {SW.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={c.toLowerCase() === raw.toLowerCase()} aria-label={c} onClick={() => setRaw(c)} className={`size-8 rounded-full border-2 grid place-items-center ${c.toLowerCase() === raw.toLowerCase() ? "border-foreground" : "border-transparent"}`}>
-              <span className="size-6 rounded-full" style={{ background: c }} />
-            </button>
-          ))}
-        </div>
-      </div>
+      <label className="block text-12 text-muted">
+        {t.themeMakeHue}
+        <input
+          type="range" min={0} max={359} step={1} dir="ltr" value={accentHue}
+          onChange={(e) => setRaw(hslHex(Number(e.target.value), 0.85, 0.6))}
+          className={RANGE}
+          style={{ background: `linear-gradient(90deg, ${accents})` }}
+        />
+      </label>
       <label className="flex items-center gap-2.5 text-12 text-muted">
         {t.themeMakeHex}
         <input type="color" value={raw} onChange={(e) => setRaw(e.target.value)} className="h-9 w-14 cursor-pointer rounded-md border border-border bg-surface-2" />
