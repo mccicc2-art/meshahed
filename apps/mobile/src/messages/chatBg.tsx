@@ -71,6 +71,49 @@ export function ChatBackdrop({ bg, top = 0, bottom = 0 }: { bg: ChatBg; top?: nu
 }
 
 /**
+ * 🆕 T720 (أحمد ٢ ديسمبر: «خلفية المحادثة اعملها مثل الصورة»، و«٣أ») — **معاينةُ الخلفيّة بفقاعاتها** لمربّعات «المظهر»: الطبقةُ
+ * نفسُها التي في الخيط (الرسومُ بشدّة ورقتها، أو الملصقُ تحت غشاء الثيم) وفوقها ثلاثُ فقاعاتٍ — فيرى المرءُ المحادثةَ لا اسمَ الخيار.
+ * `path` غائبٌ في «من مفضّلاتك» قبل أن يُختار ملصق: يُكتب «اختر ملصقاً» مكانه.
+ */
+export function ChatBgPreview({ k, path }: { k: "loopz" | "plain" | "favs"; path?: string | null }) {
+  const { t, tokens, themeId } = useApp();
+  const light = themeScheme(themeById(themeId)) === "light";
+  /* مربّعٌ بعرض ثلث الشاشة: مقاسُ «w342» يكفيه — الأصليُّ (`CHAT_BG_TITLE_SIZE`) للخيط وحده */
+  const uri = k === "favs" && path ? posterUrl(path, "w342") : null;
+  const bubble = (mine: boolean, w: `${number}%`) => (
+    /* كما في الخيط: فقاعتُك في آخر السطر بلون `bubbleMine`، وفقاعةُ صاحبك في أوّله */
+    <View style={{ alignSelf: mine ? "flex-end" : "flex-start", width: w, height: 12, borderRadius: 6, backgroundColor: mine ? tokens.bubbleMine : tokens.surface2 }} />
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: tokens.bg, overflow: "hidden" }}>
+      {k === "loopz" ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: CHAT_BG_DOODLE_OPACITY * 2.5 }]}>
+          <RNImage source={light ? DOODLE_DARK_STROKES : DOODLE_LIGHT_STROKES} resizeMode="repeat" style={{ width: "100%", height: "100%" }} />
+        </View>
+      ) : k === "favs" ? (
+        uri ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Image source={{ uri }} contentFit="fill" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: tokens.bg, opacity: CHAT_BG_TITLE_VEIL }]} />
+          </View>
+        ) : (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tokens.surface, alignItems: "center", justifyContent: "flex-end", paddingBottom: 10 }]}>
+            <Text size={11} muted numberOfLines={1}>{t.chatBgPickPoster}</Text>
+          </View>
+        )
+      ) : null}
+      {k === "favs" && !uri ? null : (
+        <View pointerEvents="none" style={{ padding: 10, paddingTop: 16, gap: 9 }}>
+          {bubble(true, "62%")}
+          {bubble(false, "50%")}
+          {bubble(true, "40%")}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
  * 🆕 T711 — **حفظُ الخلفيّة في مكانٍ واحد**: الورقةُ وأزرارُ «المظهر» الظاهرة (Loopz · بلا رسوم) تكتبان به. الخيطُ يتبدّل فوراً
  * («ما يُرسم» هو المحفوظُ نفسُه)، و`needsPlus` يُعيد ويفتح البلس — **والحارسُ في الخادم** (لا يقبل الملصقَ إلّا من مشترك).
  */
