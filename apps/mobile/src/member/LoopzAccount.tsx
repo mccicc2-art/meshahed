@@ -128,6 +128,29 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
   const cardTitle = useCallback((r: LoopzNewsRow) => openTitle(r.item.media_type, r.item.tmdb_id), [openTitle]);
   const cardShare = useCallback((r: LoopzNewsRow) => void shareTitle(r.item.media_type, r.item.tmdb_id, r.copy?.h ?? r.item.title), [shareTitle]);
   const openCalendar = useCallback(() => router.push("/calendar"), [router]);
+  /* 🆕 T718 — «أضِف لقائمتي» على بطاقة الخبر: الحفظُ نفسُه في القصّة (`saveStory`)، والبطاقةُ تتبدّل فوراً إلى ما يناسب الحدث */
+  const addNews = useCallback(
+    (row: LoopzNewsRow) => {
+      if (!d?.viewer.signed_in) return router.push("/sign-in");
+      haptic.success();
+      const n = row.item;
+      /* كلُّ أخبار العمل وقصّتُه تتبدّل معاً — لا الصفُّ المضغوطُ وحدَه (المراجعة) */
+      const mark = (on: boolean) =>
+        qc.setQueryData<LoopzAccountPayload>(ACCOUNT_KEY, (p) =>
+          p
+            ? {
+                ...p,
+                news: p.news.map((r) => (r.item.tmdb_id === n.tmdb_id && r.item.media_type === n.media_type ? { ...r, mine: on, lib: { ...r.lib, added: on } } : r)),
+                stories: p.stories.map((x) => (x.tmdb_id === n.tmdb_id && x.media_type === n.media_type ? { ...x, lib: { ...x.lib, added: on } } : x)),
+              }
+            : p,
+        );
+      mark(true);
+      write<unknown>("/api/v1/track/follow", { tmdbId: n.tmdb_id, mediaType: n.media_type, title: n.title, posterPath: n.poster_path } satisfies FollowBody).catch(() => mark(false));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [d?.viewer.signed_in, router],
+  );
 
   const markSeen = useCallback((k: string) => {
     setSeen((s) => {
@@ -294,7 +317,7 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
     if (item.k === "news")
       return (
         <View style={{ paddingHorizontal: PAD }}>
-          <LoopzNewsCard row={item.row} onTitle={cardTitle} onThread={openThread} onLike={like} onShare={cardShare} onCalendar={openCalendar} />
+          <LoopzNewsCard row={item.row} onTitle={cardTitle} onThread={openThread} onLike={like} onShare={cardShare} onCalendar={openCalendar} onAdd={addNews} />
         </View>
       );
     if (item.k === "list") {

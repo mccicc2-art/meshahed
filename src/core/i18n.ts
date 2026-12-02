@@ -2937,6 +2937,8 @@ const ar = {
   loopzUpcoming: "قادم في التقويم",
   loopzAddToCal: "أضِف للتقويم",
   loopzInCal: "في تقويمك",
+  /* 🆕 T718 — زرُّ بطاقة الخبر لعملٍ خارج قائمتك */
+  newsAddList: "أضِف لقائمتي",
   loopzListsCount: (n: string) => `${n} قائمة مختارة`,
   loopzMineWatching: "تتابعه",
   loopzMineWatched: "شاهدته",
@@ -6476,6 +6478,7 @@ const en: Dict = {
   loopzUpcoming: "Coming up",
   loopzAddToCal: "Add to calendar",
   loopzInCal: "In your calendar",
+  newsAddList: "Add to my list",
   loopzListsCount: (n: string) => `${n} curated lists`,
   loopzMineWatching: "Watching",
   loopzMineWatched: "Watched",

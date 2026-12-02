@@ -5,7 +5,9 @@ import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-nati
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, write } from "../api";
+import { haptic } from "../haptics";
+import type { FollowBody } from "../contracts";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
@@ -143,8 +145,8 @@ function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardA
      ↪️ T610 (س٤٧ «ب» — أحمد: «اسمح للشخص يعمل إعجاب لنفسه»، الهجرة ٢٧٧): والرأيُ أيضاً — يُحسب كأيّ إعجاب. الزائرُ وحدَه رقمٌ بلا زرّ */
   const readOnly = !acts.signedIn;
   const replies = row.kind === "comment" && row.item.listId ? row.list_social?.replies ?? 0 : row.replies;
-  /* 🆕 T713b (أحمد «١أ») — ولا مشاهداتَ لخبر لوبز: رقمٌ لا يفيد العضوَ شيئاً على خبرٍ عامّ */
-  const views = row.kind === "talk" || row.kind === "news" || (row.kind === "comment" && row.item.listId) ? null : row.views;
+  /* ↪️ T718 (أحمد: «دائماً ضيف عدد المشاهدات ويبدأ من ١ من أوّل ما ينشر») — ينقض «١أ» في T713b: خبرُ لوبز يُعدّ كأخواته */
+  const views = row.kind === "talk" || (row.kind === "comment" && row.item.listId) ? null : row.kind === "news" ? row.views ?? 0 : row.views;
   const pad = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, paddingVertical: 8, paddingHorizontal: 10, minHeight: 36 };
   const heartColor = liked ? tokens.accent : tokens.muted;
   return (
@@ -179,14 +181,6 @@ function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardA
         <View style={[pad, { gap: 4 }]} accessibilityLabel={`${t.postViewsHint}: ${Math.max(1, views)}`}>
           <Icon name="chart" size={14} color={tokens.muted} />
           <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(Math.max(1, views), locale)}</Text>
-        </View>
-      ) : null}
-      {row.kind === "news" ? (
-        /* 🆕 T716 (أحمد بلقطة: «الشريط السفلي لازم يكون متناسق») — خبرُ Loopz بلا مشاهدات («١أ»)، فكانت ثلاثةُ أزرارٍ موزّعةٌ تقع
-           في غير مواضع الأربعة في البطاقات حولها. خانةُ المشاهدات تبقى فارغةً بمقاسها، فيقع التعليقُ والمشاركةُ حيث يقعان في كلِّ بطاقة */
-        <View style={[pad, { gap: 4, opacity: 0 }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <Icon name="chart" size={14} color={tokens.muted} />
-          <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>0</Text>
         </View>
       ) : null}
       {share ? (
@@ -476,6 +470,9 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const [reveal, setReveal] = useState(false);
+  /* 🆕 T718 — «أضِف لقائمتي» من خبر لوبز: يتبدّل الزرُّ في مكانه فوراً (الخطُّ نفسُه يُعاد بناؤه في الزيارة التالية) */
+  /* العملُ نفسُه لا البطاقة: مفتاحُ صفّ الخبر يومُه، وقد يحلّ فيه خبرٌ عن عملٍ آخر (المراجعة) */
+  const [addedId, setAddedId] = useState<number | null>(null);
   /* «النص الأصلي» ⇄ «الترجمة» (`FeedReviewText`، D-307) — حالةُ ضغطةٍ في البطاقة لا تفضيل */
   const [original, setOriginal] = useState(false);
   /* 🆕 D-1626 — ⋯ يُقاس لحظةَ الضغط فتنسدل القائمةُ منه */
@@ -536,7 +533,7 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
       ) : null;
     return (
       <LoopzNewsCard
-        row={{ ...row, mine: false, mine_line: null }}
+        row={{ ...row, lib: addedId === n.tmdb_id ? { ...row.lib, added: true } : row.lib, mine: false, mine_line: null }}
         head={head}
         foot={foot}
         inHead
@@ -546,7 +543,13 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
         /* الأفعالُ هنا في `tail` (ذيلُ المجتمع: الزائرُ يرى عددَ الإعجاب بلا زرّ، D-221) — وهذان لصفحة الحساب، يبقيان احتياطاً */
         onLike={() => (acts.signedIn ? acts.like(row) : router.push("/sign-in"))}
         onShare={() => acts.share(sharePath, n.title)}
-        onCalendar={() => undefined}
+        onCalendar={() => router.push("/calendar")}
+        onAdd={() => {
+          if (!acts.signedIn) return router.push("/sign-in");
+          haptic.success();
+          setAddedId(n.tmdb_id);
+          write<unknown>("/api/v1/track/follow", { tmdbId: n.tmdb_id, mediaType: n.media_type, title: n.title, posterPath: n.poster_path } satisfies FollowBody).catch(() => setAddedId(null));
+        }}
       />
     );
   }

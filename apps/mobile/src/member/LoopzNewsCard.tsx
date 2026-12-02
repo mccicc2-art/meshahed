@@ -1,5 +1,5 @@
 import React, { memo } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { useApp } from "../state";
 import { Text } from "../ui";
@@ -67,6 +67,15 @@ export function NewsTypeWord({ type }: { type: string }) {
   );
 }
 
+/**
+ * 🆕 T718 (أحمد ٢ ديسمبر بلقطتين ثمّ «فقط أضف لقائمتي بدون زرّ نقاش، وإذا كان في قائمتك يتحوّل إلى تذكيري أو أيّ شيءٍ يناسب
+ * الحدث أو بدون إذا ما يحتاج»، فرسمٌ ثمّ «نفذ وارفع») — **زرٌّ واحدٌ يناسب الحدث**: ليس في قائمتك ⇒ «أضِف لقائمتي» · في قائمتك وموعدٌ
+ * قادم ⇒ «في تقويمك» (إشعارُ الحلقة يصل يومَ عرضها لأنّ العملَ في قائمتك — التقويمُ هو «ذكّرني») · متاحٌ الآن أو منصّةٌ جديدة ⇒
+ * «أين أشاهده» · وما سواها خبرٌ يُعلم ولا يطلب شيئاً ⇒ بلا زرّ.
+ */
+const UPCOMING_TYPES = new Set(["date_set", "season_date", "season", "returning", "delayed", "date_moved"]);
+const WATCH_TYPES = new Set(["released", "provider"]);
+
 export const LoopzNewsCard = memo(function LoopzNewsCard({
   row,
   onTitle,
@@ -74,6 +83,7 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
   onLike,
   onShare,
   onCalendar,
+  onAdd,
   head,
   foot,
   tail,
@@ -93,12 +103,24 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
   onLike: (row: LoopzNewsRow) => void;
   onShare: (row: LoopzNewsRow) => void;
   onCalendar: (row: LoopzNewsRow) => void;
+  /** 🆕 T718 — «أضِف لقائمتي» (الحفظُ نفسُه في التطبيق كلِّه: `track/follow`) — بلاه لا زرَّ للعمل خارج القائمة */
+  onAdd?: (row: LoopzNewsRow) => void;
 }) {
   const { t, tokens, locale } = useApp();
   const n = row.item;
   const type = row.news_type ?? n.kind;
   const bg = row.backdrop_path ? backdropUrl(row.backdrop_path, "w780") : null;
-  const soon = row.mine && typeof row.facts?.days_until === "number" && row.facts.days_until >= 0;
+  const inList = row.mine || row.lib?.added === true;
+  const upcoming = typeof row.facts?.days_until === "number" && row.facts.days_until >= 0;
+  const act: { label: string; icon: "bookmark" | "calendar" | "tv"; primary: boolean; run: () => void } | null = !inList
+    ? onAdd
+      ? { label: t.newsAddList, icon: "bookmark", primary: true, run: () => onAdd(row) }
+      : null
+    : UPCOMING_TYPES.has(type) && upcoming
+      ? { label: t.loopzInCal, icon: "calendar", primary: false, run: () => onCalendar(row) }
+      : WATCH_TYPES.has(type)
+        ? { label: t.watchWhereTitle, icon: "tv", primary: false, run: () => onTitle(row) }
+        : null;
   /* 🆕 T714 — العمرُ انتقل إلى سطر النوع (هنا) أو إلى الرأس (المجتمع): تحت العنوان المصدرُ وحدَه */
   const meta = row.source ? t.newsPerSource(row.source.name) : "";
   const pad = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, paddingVertical: 8, paddingHorizontal: 10, minHeight: 36 };
@@ -123,6 +145,12 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
           )}
           {headline}
           {row.copy?.k && !bg ? <Text size={14} muted style={{ lineHeight: 21 }} numberOfLines={3}>{row.copy.k}</Text> : null}
+          {/* بلا صورةٍ عريضة: الزرُّ نفسُه رقاقةً تحت العنوان (عائلةُ الرقاقة لا زرٌّ ثالث) */}
+          {act && !bg ? (
+            <View style={{ flexDirection: "row" }}>
+              <Chip label={act.label} active={act.primary} onPress={act.run} leading={<Icon name={act.icon} size={14} color={act.primary ? tokens.onAccent : tokens.fg} />} />
+            </View>
+          ) : null}
           {foot ?? null}
         </View>
         {!bg ? (
@@ -134,19 +162,44 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
         ) : null}
       </View>
       {bg ? (
-        <Pressable onPress={() => onTitle(row)} accessibilityRole="link" accessibilityLabel={n.title} style={{ marginTop: 12, borderRadius: radius.card, overflow: "hidden", aspectRatio: 16 / 9, backgroundColor: tokens.surface2 }}>
-          <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
-        </Pressable>
+        /* الزرُّ أخو الصورة لا ابنُها: صورةٌ تُلمس عنصرٌ واحدٌ عند قارئ الشاشة في آيفون، فلا يُبلغ زرٌّ داخلها (المراجعة) */
+        <View style={{ marginTop: 12, borderRadius: radius.card, overflow: "hidden", aspectRatio: 16 / 9, backgroundColor: tokens.surface2 }}>
+          <Pressable onPress={() => onTitle(row)} accessibilityRole="link" accessibilityLabel={n.title} style={StyleSheet.absoluteFill}>
+            <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
+          </Pressable>
+          {/* على الصورة في جهة البداية — كأزرار شاشة القصّة (`LoopzStory`): الأصفرُ للحفظ، وزجاجٌ داكنٌ لما سواه فيُقرأ على أيّ صورة */}
+          {act ? (
+            <Pressable
+              onPress={act.run}
+              accessibilityRole="button"
+              accessibilityLabel={act.label}
+              hitSlop={6}
+              style={({ pressed }) => ({
+                position: "absolute",
+                bottom: 12,
+                start: 12,
+                height: 40,
+                paddingHorizontal: 16,
+                borderRadius: radius.md,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                backgroundColor: act.primary ? tokens.accent : "rgba(0,0,0,0.55)",
+                borderWidth: act.primary ? 0 : 1,
+                borderColor: "rgba(255,255,255,0.25)",
+                opacity: pressed ? 0.85 : 1,
+              })}
+            >
+              <Icon name={act.icon} size={17} color={act.primary ? tokens.onAccent : "#fff"} />
+              <Text size={15} weight="800" color={act.primary ? tokens.onAccent : "#fff"}>{act.label}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
       {row.mine_line ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 10 }}>
           <Icon name="bookmark-filled" size={13} color={tokens.accent} />
           <Text size={13} weight="700" color={tokens.accent}>{row.mine_line}</Text>
-        </View>
-      ) : null}
-      {soon ? (
-        <View style={{ flexDirection: "row", marginTop: 10 }}>
-          <Chip label={t.loopzInCal} active={false} onPress={() => onCalendar(row)} leading={<Icon name="calendar" size={14} color={tokens.fg} />} />
         </View>
       ) : null}
       {/* 🆕 T714 — شريطُ الأفعال كذيل بطاقات المجتمع (`Tail`): القلبُ فالتعليقُ فالمشاركة موزّعةً بعرض البطاقة، بالمقاسات نفسِها —
@@ -161,6 +214,11 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
             <Icon name="comment" size={15} color={tokens.muted} />
             {row.replies > 0 ? <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{compactNum(row.replies, locale)}</Text> : null}
           </Pressable>
+          {/* 🆕 T718 — المشاهداتُ دائماً، وأقلُّها واحدٌ من لحظة النشر (كأخواتها في المجتمع، T606) */}
+          <View style={[pad, { gap: 4 }]} accessible accessibilityLabel={`${t.postViewsHint}: ${Math.max(1, row.views ?? 0)}`}>
+            <Icon name="chart" size={14} color={tokens.muted} />
+            <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{compactNum(Math.max(1, row.views ?? 0), locale)}</Text>
+          </View>
           <Pressable onPress={() => onShare(row)} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={pad}>
             <Icon name="share" size={16} color={tokens.muted} />
           </Pressable>
