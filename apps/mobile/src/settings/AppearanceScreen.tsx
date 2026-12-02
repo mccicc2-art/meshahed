@@ -5,7 +5,11 @@ import { Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, RowsSkeleton, Pane, Choices } from "./ui";
+import { SettingsScreen, Group, RowsSkeleton, Pane, Choices, Row } from "./ui";
+import { useQuery } from "@tanstack/react-query";
+import { POSTER_FX_SUPPORTED } from "../posterFx";
+import { PosterFxSheet } from "../member/PosterFxSheet";
+import { fetchProfile, profileKey } from "../member/profileData";
 import { ChatBgSheet, saveChatBg, useChatBg } from "../messages/chatBg";
 import { useSettings, saveSetting, invalidateMe, useOpenWeb } from "./api";
 import { useAppearanceActs } from "./appearanceActs";
@@ -91,6 +95,19 @@ export function AppearanceScreen() {
   /* 🆕 T690 — «صمّم لونك»: المربّعُ الأخير، وورقتُه */
   const custom = parseCustomTheme(theme.id) ? theme : null;
   const [making, setMaking] = useState(false);
+  /* 🆕 T712 (أحمد ٢ ديسمبر: «هذي احذفها من البروفايل»، و«٢أ») — فلاترُ البوسترات انتقلت من رأس الملفّ إلى هنا. الورقةُ نفسُها، وتقرأ
+     ملفَّك من الكاش نفسِه (`profileKey`) فما تختاره يظهر في ملفّك فوراً؛ والطلبُ لا يجري إلّا حين تُفتح */
+  const [fxOpen, setFxOpen] = useState(false);
+  const me_ = me?.username ?? "";
+  const fxKey = profileKey(me_);
+  const fxQ = useQuery({ queryKey: fxKey, queryFn: () => fetchProfile(me_), staleTime: 60_000, enabled: fxOpen && !!me_ });
+  /* تعذّر جلبُ ملفّك: لا دوّارةَ بلا نهاية — يُغلق ويقول، ولمسةٌ ثانيةٌ تعيد الطلب */
+  useEffect(() => {
+    if (fxOpen && fxQ.isError && !fxQ.isFetching) {
+      setFxOpen(false);
+      toast.current?.say(t.apiInternal);
+    }
+  }, [fxOpen, fxQ.isError, fxQ.isFetching, t]);
   const plus = me?.plus ?? s?.account.plus ?? false;
 
   return (
@@ -178,6 +195,12 @@ export function AppearanceScreen() {
             </Pane>
           </Group>
 
+          {POSTER_FX_SUPPORTED && me_ ? (
+            <Group>
+              <Row icon="image" title={t.posterFxTitle} subtitle={t.posterFxHint} busy={fxOpen && !fxQ.data} onPress={() => setFxOpen(true)} />
+            </Group>
+          ) : null}
+
           <Group label={t.fontGroup}>
             <Pane title={t.fontUiShort}>
               <Choices items={FONT_SIZES.map((f) => ({ id: f, label: fontLabel[f] }))} value={s.appearance.font_ui} onChange={(f) => void pickFont("ui", f)} />
@@ -204,6 +227,7 @@ export function AppearanceScreen() {
           }}
         />
       ) : null}
+      {fxOpen && fxQ.data ? <PosterFxSheet d={fxQ.data} profileKeyOf={fxKey} onClose={() => setFxOpen(false)} onFail={fail} /> : null}
       {bgSheet ? (
         <ChatBgSheet
           onClose={() => setBgSheet(false)}

@@ -51,6 +51,16 @@ export function CoverArt({ url, pos }: { url: string; pos: number | null }) {
  * 🆕 D-1607 — `height`/`fadeFrom` (تحت الحافّة الآمنة): رأسُ الملفّ يمدّ الغلافَ حتى أسفل سطر الاسم ويبدأ الذوبانَ أبكر، فالاسمُ
  * يقف على تظليلٍ متوسّط يُقرأ عليه ويُرى الغلافُ خلفه، ويذوب بعده إلى لون الصفحة بلا حدٍّ قاطع. الغيابُ = المقاسُ القديم حرفاً.
  */
+/**
+ * 🆕 T712 — **حدّا ذوبان الغلاف على الشاشة** `[أوّلُه, آخرُه]`: حسابٌ واحدٌ يقرؤه `HomeCover` ورأسُ الملفّ (تدرّجُ السمة فوق الغلاف
+ * يبدأ حيث يبدأ الظلامُ وينتهي معه) — لا نسختان من الرقم نفسِه تفترقان.
+ */
+export function coverFadeSpan(top: number, height: number, fadeFrom: number, fade: number, below: number): [number, number] {
+  const h = top + height + below;
+  const solid = below > 0 ? Math.max(top + Math.min(fadeFrom, height - 1), h - Math.max(fade, 1)) : top + Math.min(fadeFrom, height - 1);
+  return [solid, h];
+}
+
 /* 🆕 T640 — نسبةُ كلِّ غلافٍ عُرف مرّةً (بالرابط): الزيارةُ التالية تُرسم ممتدّةً من أوّل إطار، بلا وميضٍ ولا قفزة */
 const COVER_AR = new Map<string, number>();
 
@@ -93,8 +103,7 @@ export function HomeCover({
     onExtent?.(below);
   }, [below, onExtent]);
   if (!url) return null;
-  const h = frame + below;
-  const solid = below > 0 ? Math.max(insets.top + Math.min(fadeFrom, height - 1), h - Math.max(fade, 1)) : insets.top + Math.min(fadeFrom, height - 1);
+  const [solid, h] = coverFadeSpan(insets.top, height, fadeFrom, fade, below);
   return (
     <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: h, overflow: "hidden" }}>
       {extend > 0 ? (

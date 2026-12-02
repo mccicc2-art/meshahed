@@ -44,6 +44,9 @@ export type Tokens = {
   glow?: string;
   sheen?: string;
   wash?: string;
+  /** 🆕 T712 — لونُ شريط التدرّج وجهتُه: ما يحتاج أن يحسب لونَ التدرّج في موضعٍ بعينه (إطارُ صورة الملفّ، والتدرّجُ تحت الغلاف) */
+  washBand?: string;
+  washFrom?: "top" | "bottom";
 };
 
 /** يمزج لونَ `#rrggbb` بالأسود بنسبة `k` — وما ليس بهذا الشكل يُعاد كما هو */
@@ -80,6 +83,8 @@ export function tokensOf(themeId: string | null | undefined): Tokens {
     glow: finishGlow(t) ?? undefined,
     sheen: finishSheen(t) ?? undefined,
     wash: washCss(t) ?? undefined,
+    washBand: t.wash?.band,
+    washFrom: t.wash?.from,
   };
 }
 

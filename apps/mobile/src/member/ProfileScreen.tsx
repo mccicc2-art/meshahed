@@ -18,8 +18,7 @@ import type { FriendsPayload } from "../contracts";
 import { StatusPill } from "../settings/ui";
 import { afterPaint, mark } from "../perfMarks";
 import { ThemeScope, useApp } from "../state";
-import { POSTER_FX_SUPPORTED, PosterFxScope } from "../posterFx";
-import { PosterFxSheet } from "./PosterFxSheet";
+import { PosterFxScope } from "../posterFx";
 import { LoopzAccountScreen } from "./LoopzAccount";
 import { LOOPZ_USERNAME } from "@/core/loopz";
 import { listCardOf } from "./profileListCard";
@@ -34,7 +33,7 @@ import { shell, type NativeRoot } from "../shell";
 import { stackAboveRoots } from "../nativeStack";
 import { usePullRefresh } from "../pullRefresh";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
-import { COVER_VEIL, CoverArt, HomeCover, StatsCard, type StatCell } from "../home/HomeHeader";
+import { COVER_VEIL, CoverArt, HomeCover, StatsCard, coverFadeSpan, type StatCell } from "../home/HomeHeader";
 import { PosterCard, type CardItem } from "../library/PosterCard";
 import { ListCard, PlayPill, useListCardW } from "../library/ListCard";
 import { ReorderSheet } from "../library/ReorderSheet";
@@ -103,6 +102,22 @@ const HEADER_H = 56;
  * عند التمرير تصغر إلى `AV_MIN` ويصعد الفراغُ فوقها، وتبقى هي والاسمُ والنبذةُ ثابتةً، وما تحتها (الحقائقُ وبطاقةُ الأرقام)
  * ينزلق تحتها حتى تلتصق التبويباتُ أسفلَها. كلُّه تحويلاتٌ (`transform`) لا تغييرُ مقاسات — فلا يُعاد التخطيطُ مع كلِّ إطار.
  */
+/** 🆕 T712 — حيث يبلغ تدرّجُ السمة الشفافية (٪ من ارتفاع الإطار) — `washCss` في النواة: الشريطُ ثمّ الشفّافُ عند ٦٥٪ */
+const WASH_REACH = 65;
+const hexRgb = (hex: string): [number, number, number] | null => {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+/** مزجُ لونين `#rrggbb` بنسبة `k` (٠ = الأوّل) — وما ليس بهذا الشكل يُعاد الأوّلُ كما هو */
+const mixHex = (a: string, b: string, k: number): string => {
+  const x = hexRgb(a);
+  const y = hexRgb(b);
+  if (!x || !y) return a;
+  const c = (i: number) => Math.round(x[i] + (y[i] - x[i]) * k).toString(16).padStart(2, "0");
+  return `#${c(0)}${c(1)}${c(2)}`;
+};
 const AV_MAX = 84;
 const AV_MIN = 40;
 /** بلا غلاف لا شيءَ يُكشف فوق الصورة: تنزل قليلاً عن شريط الأزرار فقط */
@@ -254,8 +269,6 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   const [leaving, setLeaving] = useState(false);
   /* 🆕 N2 — ورقةُ ⋯ ثمّ ورقتا البلاغ وتأكيد الحظر (الويبُ: قائمةٌ ثمّ ورقتان — `ProfileMenu`) */
   const [menu, setMenu] = useState<null | "menu" | "report" | "block" | "unfollow">(null);
-  /* 🆕 T690 — ورقةُ فلاتر البوسترات */
-  const [fxOpen, setFxOpen] = useState(false);
   /* 🆕 D-1626 — مكانُ ⋯ حين فُتحت القائمة */
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const dotsRef = useRef<ViewInstance>(null);
@@ -650,8 +663,16 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
      تستجيب.** بقي من D-1240 فصلُ ما تحت الشاشة عن أندرويد (عدّادُ خيط الواجهة أُزيل مع المسابير، D-1265). */
   /* D-1427 — الرأسُ العلويُّ (الصورة · الاسم · النبذة) يُقاس وحدَه: بعد طيِّه يبقى منه `topH - shrink`، والتبويباتُ تلتصق تحته */
   const [topH, setTopH] = useState(0);
-  /* 🆕 T708 — التدرّجُ خلف الملفّ بلا غلاف (انظر `PageWash` أسفل) — والحجابان يحملانه مثبّتاً بالشاشة فلا يصير الرأسُ المطويُّ لوناً مسطّحاً */
-  const washOn = !!tokens.wash && !d?.person.cover_url;
+  /* 🆕 T708 — التدرّجُ خلف الملفّ (انظر `PageWash` أسفل) — والحجابان يحملانه مثبّتاً بالشاشة فلا يصير الرأسُ المطويُّ لوناً مسطّحاً.
+     🆕 T712 (أحمد ٢ ديسمبر بلقطة: «اللون ليه ما وصل للبروفايل؟» ثمّ «لا يبدأ عادي لاكن حتى الضلام هذا ياخذ نفس اللون»، و«١أ») — كان
+     يغيب كلُّه حين يكون للعضو غلاف. الآن: تدرّجٌ من الأسفل لا يلتقي بالغلاف فيُرسم كما هو (`washOn`)؛ وتدرّجٌ من الأعلى يُرسم **فوق
+     الغلاف** (`coverWash`) شفّافاً حتى يبدأ ذوبانُه، ثمّ يعلو مع الذوبان حتى يبلغ عند آخره لونَ التدرّج في ذلك الموضع — فالظلامُ تحت
+     الغلاف يصير لونَ السمة لا سواداً ثمّ لوناً، وما تحته التدرّجُ نفسُه. `washPage` = في الصفحة تدرّجٌ بأيِّ الطريقين */
+  const hasCover = !!d?.person.cover_url;
+  const washTop = !!tokens.wash && tokens.washFrom !== "bottom";
+  const washOn = !!tokens.wash && (!hasCover || !washTop);
+  const coverWash = washTop && hasCover;
+  const washPage = washOn || coverWash;
   /* ارتفاعُ إطار التطبيق كـ`PageWash` نفسِه — فتتطابق نسختا الحجابين مع طبقة الصفحة */
   const frameH = useSafeAreaFrame().height;
   /* 🆕 D-1607 — الغلافُ ينزل حتى أسفل سطر الاسم (تحت الحافّة الآمنة)، والذوبانُ يمرّ خلف الاسم — أطولُ في النهاريّ */
@@ -686,6 +707,44 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   const coverExt = d?.person.cover_url ? Math.max(0, HEADER_H + drop + Math.round(AV_MAX * 0.875) - coverArtH) : 0;
   /** T709/T710 — في الثيم الفاتح ما يقف على الغلاف الممتدّ يلبس إطاراً أبيض (في الداكن الحبرُ أبيضُ بغشاوته كما كان) */
   const artInk = lightTheme && coverExt > 0 && coverBelow > 0;
+  /* 🆕 T712 — حدّا ذوبان الغلاف على الشاشة، بحساب `HomeCover` نفسِه (`coverFadeSpan`)، فيبدأ اللونُ حيث يبدأ الظلامُ وينتهي معه */
+  const [cvFadeTop, cvFadeEnd] = coverFadeSpan(insets.top, coverArtH, coverFadeFrom, COVER_FADE, coverBelow);
+  /** التدرّجُ فوق الغلاف: شفّافٌ حتى أوّل الذوبان، ثمّ يعلو خطّيّاً إلى قيمة التدرّج عند آخره، ثمّ التدرّجُ نفسُه إلى ٦٥٪ */
+  const coverWashCss = useMemo(() => {
+    if (!coverWash || !tokens.washBand) return null;
+    const rgb = hexRgb(tokens.washBand);
+    if (!rgb || frameH <= 0) return null;
+    const pct = (y: number) => Math.max(0, Math.min(100, (y / frameH) * 100));
+    const s0 = pct(cvFadeTop);
+    const e0 = Math.max(s0, pct(cvFadeEnd));
+    const aEnd = Math.max(0, 1 - e0 / WASH_REACH);
+    const c = (a: number) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`;
+    if (aEnd <= 0) return null;
+    return `linear-gradient(to bottom, ${c(0)} 0%, ${c(0)} ${s0.toFixed(2)}%, ${c(aEnd)} ${e0.toFixed(2)}%, ${c(0)} ${WASH_REACH}%)`;
+  }, [coverWash, tokens.washBand, frameH, cvFadeTop, cvFadeEnd]);
+  /** طبقةُ الصفحة الواحدة التي تنسخها الحجبُ: تدرّجُ السمة، أو هو فوق الغلاف */
+  const pageWash = coverWash ? coverWashCss ?? undefined : tokens.wash;
+  /**
+   * 🆕 T712 — **قوّةُ التدرّج المرسوم فعلاً عند سطرٍ من الشاشة** (٠ ⇠ ١): فوق الغلاف هو منحدرُ `coverWashCss` نفسُه (صفرٌ قبل الذوبان ثمّ
+   * يعلو إلى قيمته عند آخره)، وإلّا تدرّجُ السمة. منها لونُ إطار الصورة وحجابُ الطبقة السفلى — فلا يكونان أفتح ولا أغمق ممّا حولهما (المراجعة)
+   */
+  const washAlphaAt = useCallback(
+    (y: number) => {
+      if (!washPage || !tokens.washBand || frameH <= 0) return 0;
+      const reach = (WASH_REACH / 100) * frameH;
+      const plain = (yy: number) => Math.max(0, Math.min(1, 1 - (tokens.washFrom === "bottom" ? frameH - yy : yy) / reach));
+      if (!coverWash) return plain(y);
+      if (!coverWashCss) return 0;
+      const e = Math.max(cvFadeTop, cvFadeEnd);
+      if (y <= cvFadeTop) return 0;
+      if (y < e) return plain(e) * ((y - cvFadeTop) / Math.max(1, e - cvFadeTop));
+      return plain(y);
+    },
+    [washPage, tokens.washBand, tokens.washFrom, frameH, coverWash, coverWashCss, cvFadeTop, cvFadeEnd],
+  );
+  const washTint = (y: number) => (tokens.washBand ? mixHex(tokens.bg, tokens.washBand, washAlphaAt(y)) : tokens.bg);
+  /* 🆕 T712 (أحمد: «و إطار الصورة ياخذ نفس اللون كذلك») — إطارُ الصورة الشخصيّة لونُ التدرّج المرسوم عند مركزها من الشاشة لا لونُ الأرض */
+  const avatarRing = washTint(insets.top + HEADER_H + drop + AV_MAX / 2);
   /** ما يطويه الرأسُ العلويُّ من طوله: الفراغُ فوق الصورة + فرقُ قطرها */
   /* 🆕 T627 — وما تحت الاسم (الأعدادُ والنبذة) يطويه الرأسُ ويتلاشى: الرأسُ المطويُّ صورةٌ صغيرةٌ واسمٌ تحتها (التصميمُ المعتمد في q78) */
   const [belowH, setBelowH] = useState(0);
@@ -906,13 +965,13 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
           في لون الصفحة، وتدرّجٌ تحته يصنع درجةً حيث ينتهي (مراجعةُ الآيفون والأندرويد) */}
       {washOn ? <PageWash /> : null}
       {d ? <HomeCover url={d.person.cover_url} pos={d.person.cover_pos} height={coverArtH} fadeFrom={coverFadeFrom} extend={coverExt} fade={COVER_FADE} onExtent={setCoverBelow} /> : null}
+      {coverWashCss ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: frameH, experimental_backgroundImage: coverWashCss }} /> : null}
       <View style={{ paddingTop: insets.top, height: insets.top + HEADER_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 8 }}>
         <RoundBtn icon="back" label={t.closeLabel} onPress={back} onLongPress={home} onArt={!!d?.person.cover_url} />
         <View style={{ flex: 1 }} />
         {/* 🆕 T640 (أحمد ٢٩ نوفمبر بلقطة: «تعديل الملف تحذف والعلامة تحطه في الزاوية مكان المشاركة، والمشاركة تكون مكان الإعدادات وتحذف
             الإعدادات من هنا») — في ملفّي: القلمُ ثمّ المشاركةُ في الزاوية؛ الإعداداتُ في القائمة الجانبيّة وحدَها. ملفُّ غيري كما كان */}
-        {/* 🆕 T690 — فلاترُ البوسترات (أحمد بلقطةٍ محوَّطة: بين القلم وسهم الرجوع) — لصاحب الملفّ */}
-        {d?.viewer.is_me && POSTER_FX_SUPPORTED ? <RoundBtn icon="palette" label={t.posterFxTitle} onPress={() => setFxOpen(true)} onArt={!!d.person.cover_url} /> : null}
+        {/* 🆕 T712 (أحمد ٢ ديسمبر: «هذي احذفها من البروفايل»، و«٢أ») — ذهب زرُّ فلاتر البوسترات من هنا إلى «المظهر واللغة»: إعدادُ شكلٍ مكانُه مع السمة */}
         {d?.viewer.is_me ? <RoundBtn icon="edit" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} onArt={!!d.person.cover_url} /> : null}
         {d?.person.username ? <RoundBtn icon="share" label={t.shareLinkLabel} onPress={share} onArt={!!d.person.cover_url} /> : null}
         {/* 🆕 N2 — ⋯ ملفّ غيرك (`ProfileMenu`): رسالة · بلاغ · حظر */}
@@ -983,6 +1042,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                     <View style={{ position: "absolute", left: 0, right: 0, top: VEIL_FADE, bottom: 0, backgroundColor: tokens.bg }} />
                   </>
                 ) : null}
+                {/* 🆕 T712 — والتدرّجُ فوق الغلاف بموضعه من الشاشة كطبقة الصفحة — فوق نسخة الغلاف وذوبانها كما هو هناك */}
+                {coverWashCss ? <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + drop), height: frameH, experimental_backgroundImage: coverWashCss, transform: [{ translateY: Animated.multiply(fold.top, -1) }] }} /> : null}
               </Animated.View>
               {/* 🆕 T627 — **رأسُ «ج»: الصورةُ في الوسط** (أحمد ٢٨–٢٩ نوفمبر، الاستوديو q78 بستّ جولات ثمّ «اعتمد — والقاعدةُ في كلّ مكان»).
                   ثلاثُ خاناتٍ في صفٍّ واحد: [البداية] [الصورة] [النهاية] — الطرفان متساويان (`flex: 1`) فتبقى الصورةُ في المنتصف مهما طال
@@ -1032,7 +1093,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                     onPress={() => router.push("/settings/profile")}
                     accessibilityRole={d.viewer.is_me ? "button" : undefined}
                     accessibilityLabel={d.viewer.is_me ? t.setEditProfile : undefined}
-                    style={({ pressed }) => ({ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, overflow: "hidden", borderWidth: 3, borderColor: tokens.bg, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.95 : 1 }] })}
+                    style={({ pressed }) => ({ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, overflow: "hidden", borderWidth: 3, borderColor: avatarRing, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.95 : 1 }] })}
                   >
                     {!d.person.hide_name && d.person.avatar_url ? (
                       <Image source={avatarSource(d.person.avatar_url)} style={{ width: "100%", height: "100%" }} contentFit="cover" contentPosition={{ top: `${d.person.avatar_pos ?? 50}%`, left: "50%" }} cachePolicy="memory-disk" /* D-1243 — قبل ملصقات الصفوف: كانت تنتظر دورَها خلف ~٢٠ ملصقاً فتظهر دائرةً رماديّةً ~٠٫٣ث */ priority="high" />
@@ -1122,11 +1183,20 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                 الطيّ). الغلافُ صار يمتدّ حتى النبذة (D-1607)، والطبقةُ العليا شفّافةٌ فيُرى من خلفها كما هو، والسفلى بلون الصفحة — فالتقاؤهما
                 خطّ. الآن يسبقها `UNDER_FADE` من حجاب الملصق نفسِه (`VEIL`) يذوب من الشفّاف إلى لون الصفحة: الغلافُ يعتم خلف النبذة شيئاً
                 فشيئاً ولا حدّ */}
-            <Animated.View pointerEvents="none" style={{ position: "absolute", top: -UNDER_FADE, bottom: 0, left: 0, right: 0, opacity: underVeil, ...(washOn ? { overflow: "hidden" as const, backgroundColor: tokens.bg } : null) }}>
-              {washOn ? (
+            <Animated.View pointerEvents="none" style={{ position: "absolute", top: -UNDER_FADE, bottom: 0, left: 0, right: 0, opacity: underVeil, ...(washPage && !hasCover ? { overflow: "hidden" as const, backgroundColor: tokens.bg } : null) }}>
+              {washPage && hasCover ? (
+                /* 🆕 T712 — **مع غلافٍ يبقى رأسُ الحجاب ناعماً** (المراجعة: صندوقٌ معتمٌ بحافّةٍ قاطعة كان سيعود خلف النبذة في منتصف الطيّ —
+                   ما أصلحه D-1607b): الذوبانُ نفسُه ملوّناً بلون التدرّج حيث يبلغ الحجابُ تمامَه (`fadeEnd`) — أقربُ موضعٍ يُرى فيه —  ثمّ أرضُ الصفحة بتدرّجها المثبّت بالشاشة */
+                <>
+                  <Image source={COVER_VEIL} tintColor={washTint(insets.top + HEADER_H + topH - fadeEnd)} style={{ position: "absolute", left: 0, right: 0, top: 0, height: UNDER_FADE }} contentFit="fill" />
+                  <View style={{ position: "absolute", left: 0, right: 0, top: UNDER_FADE - 1, bottom: 0, overflow: "hidden", backgroundColor: tokens.bg }}>
+                    {pageWash ? <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + topH - 1), height: frameH, experimental_backgroundImage: pageWash, transform: [{ translateY: collapse }] }} /> : null}
+                  </View>
+                </>
+              ) : washPage ? (
                 /* 🆕 T708 — بلا غلافٍ لا ذوبانَ يُحتاج: الحجابُ لونُ الصفحة بتدرّجها، والتدرّجُ مثبّتٌ بالشاشة — الطبقةُ السفلى تبدأ بعد العليا
                    (`topH`) وتصعد بالطيّ (`-collapse`)، فيُعاد إلى أعلى الشاشة ويُلغى صعودُه */
-                <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + topH - UNDER_FADE), height: frameH, experimental_backgroundImage: tokens.wash, transform: [{ translateY: collapse }] }} />
+                <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -(insets.top + HEADER_H + topH - UNDER_FADE), height: frameH, experimental_backgroundImage: pageWash, transform: [{ translateY: collapse }] }} />
               ) : (
                 <>
                   <Image source={COVER_VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, top: 0, height: UNDER_FADE }} contentFit="fill" />
@@ -1168,7 +1238,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
 
             {/* 🆕 T708 — مع التدرّج يكون شريطُ التبويبات شفّافاً: خلفه حجابُ الطبقة السفلى (`underVeil`) يحمل التدرّجَ ويعتم بقدر الطيّ —
                 فلا خطَّ عرضيّاً بلون الأرض مفكوكاً، ولا يُرى ما ينزلق تحته مطويّاً (المراجعة: يبلغ الحجابُ تمامَه قبل الالتصاق) */}
-            <View style={{ backgroundColor: washOn ? undefined : tokens.bg }} onLayout={(e) => setBarH(Math.round(e.nativeEvent.layout.height))}>
+            <View style={{ backgroundColor: washPage ? undefined : tokens.bg }} onLayout={(e) => setBarH(Math.round(e.nativeEvent.layout.height))}>
             {!d.locked && shown.length > 0 ? (
               /* 🔴 N1-fix3 — **التبويباتُ تملأ العرضَ حتى الحافّة** (أحمد بلقطة ٢٩ سبتمبر: «أماكنها لاصقة في بعض.. المفترض مالية المكان لين
                  أقصى اليمين»): كانت متلاصقةً في البداية وفراغٌ بعدها. الآن كلُّ تبويبٍ يأخذ نصيبَه من العرض (`flexGrow`) والخطُّ تحت
@@ -1226,7 +1296,6 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       {sorting && d && sortItems.length > 1 ? (
         <ReorderSheet items={sortItems} onClose={() => setSorting(null)} onDone={(keys) => ("fav" in sorting ? saveFav(sorting.fav, keys) : saveSec(sorting.sec, keys))} />
       ) : null}
-      {fxOpen && d ? <PosterFxSheet d={d} profileKeyOf={key} onClose={() => setFxOpen(false)} onFail={() => setToast(t.errSaveShort)} /> : null}
       {menu === "unfollow" && d ? (
         <Sheet title={t.unfollowConfirm(name)} onClose={() => setMenu(null)}>
           <Button
