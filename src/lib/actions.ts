@@ -10,6 +10,8 @@ import { isPlatformKind } from "@/core/deviceLinks";
 import { movieOut } from "@/core/release";
 import { avatarStoragePath } from "@/core/avatarPath";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { warmFeedBackdrop } from "@/lib/feedBackdrop";
 import type { FixItem } from "@/core/importFix";
 import { cookies, headers } from "next/headers";
 import { PERSON_COLS } from "@/core/people";
@@ -1741,6 +1743,8 @@ export async function rateEpisode(input: {
     /* 🆕 R58 — **من قيّم حلقةً فقد شاهدها وما قبلها** (أحمد ٢١ أكتوبر «٢ أ»: «التقييم فقط للحلقة اللي قيّمها»): التقييمُ
        للحلقة وحدَها، والمشاهدةُ تُعلَّم حتى هي — في كلّ مكانٍ يُقيَّم منه (القلم وصفحة العمل، «٣ أ»). أثرٌ لا شرط. */
     await markWatchedUpTo(supabase, user.id, showTmdbId, season, episode).catch(() => undefined);
+    /* 🆕 T713 — وتقييمُ الحلقة لافتتُه خلفيّةُ مسلسلها: تُخبّأ بعد الردّ كأخيه `saveRating` */
+    after(() => warmFeedBackdrop("tv", showTmdbId));
   }
 
   revalidatePath("/");
@@ -2582,6 +2586,8 @@ export async function saveRating(input: {
   }
 
   if (!before) await watchedFromRating(supabase, user.id, input);
+  /* 🆕 T713 — خلفيّةُ العمل للافتة الرأي في المجتمع تُخبّأ الآن بعد الردّ، فيظهر أوّلُ ظهورٍ له بغلافه */
+  after(() => warmFeedBackdrop(input.mediaType, input.tmdbId));
 
   // التقييم يظهر في صفحة العمل وصفحتي العامة فقط — لا داعي لإبطال التطبيق كاملاً
   revalidatePath(`/${input.mediaType === "tv" ? "show" : "movie"}/${input.tmdbId}`);

@@ -59,3 +59,12 @@ export async function backdropFeed(all: CommunityFeedRow[]): Promise<void> {
   );
   if (pending.length) after(() => Promise.allSettled(pending));
 }
+
+/**
+ * 🆕 T713 (أحمد ٢ ديسمبر بلقطة «Toy Story 2»: «ليه مو ظاهر الغلاف؟»، و«١أ») — **الخلفيّةُ تُجلب لحظةَ كتابة الرأي** لا لحظةَ فتح
+ * المجتمع: أوّلُ ظهورٍ لعملٍ في الخطّ كان يتجاوز مهلةَ `BUDGET_MS` فيُرسَل بلا خلفيّة، ولا تظهر إلّا في فتحٍ تالٍ. يُنادى بعد الردّ
+ * (`after`) فلا يُبطئ الحفظ، والمخبّأُ نفسُه (`cached`) يقرؤه `backdropFeed` بعده. والفشلُ صامت: الخطُّ يعيد المحاولة كما كان.
+ */
+export async function warmFeedBackdrop(media: "tv" | "movie", id: number): Promise<void> {
+  await cached(media, id).catch(() => undefined);
+}

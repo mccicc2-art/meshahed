@@ -57,8 +57,14 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
   onLike,
   onShare,
   onCalendar,
+  head,
+  foot,
 }: {
   row: LoopzNewsRow;
+  /** 🆕 T713 — رأسٌ فوق البطاقة (في المجتمع: ختمُ Loopz واسمُه الموثَّق وعمرُ الخبر و⋯) — صفحةُ الحساب بلاه: هو صاحبُها */
+  head?: React.ReactNode;
+  /** 🆕 T713 — سطرٌ تحت العنوان (في المجتمع: «+ أخبار أخرى اليوم» — بطاقةُ اليوم الواحد، T683) */
+  foot?: React.ReactNode;
   onTitle: (row: LoopzNewsRow) => void;
   onThread: (row: LoopzNewsRow) => void;
   onLike: (row: LoopzNewsRow) => void;
@@ -79,6 +85,7 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
   );
   return (
     <View style={{ paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
+      {head ?? null}
       <View style={{ flexDirection: "row", gap: 12 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
           <View style={{ flexDirection: "row" }}>
@@ -86,6 +93,7 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
           </View>
           {headline}
           {row.copy?.k && !bg ? <Text size={14} muted style={{ lineHeight: 21 }} numberOfLines={3}>{row.copy.k}</Text> : null}
+          {foot ?? null}
         </View>
         {!bg ? (
           <Pressable onPress={() => onTitle(row)} accessibilityRole="link" accessibilityLabel={n.title}>

@@ -1,4 +1,5 @@
 import { isPersonaId } from "./personas.ts";
+import { isLoopz } from "./loopz.ts";
 
 /**
  * خطّةُ الحساب — **قاعدةٌ واحدةٌ لكلِّ قارئيها** (D-145، D-633).
@@ -119,6 +120,9 @@ export function isPartner(p: PlanBearer | null | undefined): boolean {
   return !!p && asPlan(p.plan) === "partner" && isPlus(p);
 }
 
+/* 🆕 T713 (أحمد ٢ ديسمبر: «علامة التوثيق جنب ايقونه لوبز تظهر في المجتمع و المتابعون») — **حسابُ Loopz النظاميّ موثَّقٌ بطبيعته**:
+   هو الحسابُ الرسميُّ نفسُه لا عضوٌ يقدّم طلباً، فلا يمرّ بباب الطلبات (الهجرة ١٥٧ — بابٌ لا ثالثَ له في القاعدة) ولا يُكتب ختمُه
+   في صفّه؛ الختمُ يُقرأ من معرّفه الثابت (`LOOPZ_ID`) في كلِّ مكانٍ تُرسم فيه شارةٌ — المجتمعُ وقوائمُ المتابعة والملفّ */
 /**
  * 🆕 **حسابٌ موثَّق** (D-773).
  *
@@ -134,7 +138,7 @@ export function isPartner(p: PlanBearer | null | undefined): boolean {
  * (تغيّرُ الاسم جذريّاً أو انتقالُ ملكيّة الحساب).
  */
 export function isVerified(p: PlanBearer | null | undefined): boolean {
-  return !!p && typeof p.verified_at === "string" && p.verified_at.length > 0;
+  return !!p && ((typeof p.verified_at === "string" && p.verified_at.length > 0) || isLoopz(p.id));
 }
 
 /** مؤسِّس: **صفةٌ لا خطّة** — تبقى بعد أيِّ تبدّلٍ في الاشتراك (D-633) */
