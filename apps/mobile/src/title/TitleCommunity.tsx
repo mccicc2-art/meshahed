@@ -464,7 +464,9 @@ export function ReviewSheet({
                 <Rect x="0" y="0" width="220" height="150" fill="url(#rateHalo)" />
               </Svg>
             ) : null}
-            <Text size={80} weight="700" color={rating ? tokens.fg : tokens.muted} maxFontSizeMultiplier={1} style={{ lineHeight: 86, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>{rating ? num(rating, locale) : "–"}</Text>
+            {/* 🔴 T716 (أحمد بلقطة ٢ ديسمبر: «الرقم مش مضبوط، رأسه مو كامل») — سطرُ ٨٦ أقصرُ من رأس أرقام Poppins بمقاس ٨٠ (نحو ١١٠)،
+                فقصّ آيفون أعلى الرقم. السطرُ ١٠٤ والزيادةُ كلُّها فوق الرقم، فيُستردّ بهامش −١٨ فوقه: الرقمُ كاملٌ في موضعه والصندوقُ ٨٦ كما كان فلا يتحرّك ما حوله */}
+            <Text size={80} weight="700" color={rating ? tokens.fg : tokens.muted} maxFontSizeMultiplier={1} style={{ lineHeight: 104, marginTop: -18, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>{rating ? num(rating, locale) : "–"}</Text>
             <Text size={rating ? 19 : 15} weight={rating ? "800" : "600"} color={rating ? tokens.accent : tokens.muted} maxFontSizeMultiplier={1.3} style={{ marginTop: 2 }}>{word}</Text>
           </View>
         )}

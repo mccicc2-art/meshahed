@@ -4,6 +4,8 @@ import { I18nManager, Pressable, StyleSheet, View, type ViewInstance } from "rea
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
@@ -177,6 +179,14 @@ function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardA
         <View style={[pad, { gap: 4 }]} accessibilityLabel={`${t.postViewsHint}: ${Math.max(1, views)}`}>
           <Icon name="chart" size={14} color={tokens.muted} />
           <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(Math.max(1, views), locale)}</Text>
+        </View>
+      ) : null}
+      {row.kind === "news" ? (
+        /* 🆕 T716 (أحمد بلقطة: «الشريط السفلي لازم يكون متناسق») — خبرُ Loopz بلا مشاهدات («١أ»)، فكانت ثلاثةُ أزرارٍ موزّعةٌ تقع
+           في غير مواضع الأربعة في البطاقات حولها. خانةُ المشاهدات تبقى فارغةً بمقاسها، فيقع التعليقُ والمشاركةُ حيث يقعان في كلِّ بطاقة */
+        <View style={[pad, { gap: 4, opacity: 0 }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Icon name="chart" size={14} color={tokens.muted} />
+          <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>0</Text>
         </View>
       ) : null}
       {share ? (
@@ -403,7 +413,18 @@ export const FeedCard = memo(function FeedCard({ row, doors, acts, hot = false }
 function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "comment" }>; onPress: () => void }) {
   const { t, tokens } = useApp();
   const a = row.item;
-  const bg = row.backdrop_path ? backdropUrl(row.backdrop_path, "w780") : null;
+  /* 🆕 T716 — **وصلت بلا خلفيّة؟ تسأل عنها مرّةً** (`/api/v1/feed-backdrop`): أوّلُ ظهورٍ لعملٍ يتجاوز مهلةَ الخطّ (مراجعاتُ الشخصيّات
+     تُكتب في القاعدة مباشرةً فلا يُسخَّن غلافُها عند الكتابة)، فتظهر صورتُه بعد لحظةٍ لا في فتحٍ تالٍ. بلا ضيفٍ ولا رمز (صورةٌ عامّة) */
+  const late = useQuery({
+    queryKey: ["feed-backdrop", a.media_type, a.tmdb_id],
+    queryFn: async () => (await api<{ path: string | null }>(`/api/v1/feed-backdrop?m=${a.media_type}&id=${a.tmdb_id}`, { auth: false })).data.path,
+    enabled: !row.backdrop_path,
+    /* صورةٌ وصلت تبقى؛ و«لا صورة بعد» يُسأل عنه ثانيةً بعد دقيقة — الجلبُ في الخادم قد يكون أكمل */
+    staleTime: (q) => (q.state.data ? Infinity : 60_000),
+    retry: false,
+  });
+  const path = row.backdrop_path ?? late.data ?? null;
+  const bg = path ? backdropUrl(path, "w780") : null;
   const isEp = a.kind === "ep_rate";
   const shadeId = `rv-shade-${row.key}`;
   return (

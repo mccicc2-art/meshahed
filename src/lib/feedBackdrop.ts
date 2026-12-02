@@ -68,3 +68,29 @@ export async function backdropFeed(all: CommunityFeedRow[]): Promise<void> {
 export async function warmFeedBackdrop(media: "tv" | "movie", id: number): Promise<void> {
   await cached(media, id).catch(() => undefined);
 }
+
+/**
+ * 🆕 T716 (أحمد بلقطة «Smile»: «الأوّل فيه صورة وراء والثاني ما فيه؟») — **البطاقةُ تطلب خلفيّتها حين تصل بلاها**. مراجعاتُ شخصيّات
+ * لوبز لا تمرّ بحفظٍ في Loopz (يكتبها الكاتبُ المجدولُ في القاعدة مباشرةً ليوم نشرها)، فلا يُسخَّن غلافُها عند الكتابة كما يُسخَّن
+ * رأيُ العضو (T713) — وأوّلُ ظهورٍ لها يتجاوز `BUDGET_MS`. هذا لكلِّ أوّلِ ظهور (شخصيّةٌ · مستوردٌ · مخبّأٌ انتهى): المهلةُ أطول
+ * (لا تؤخّر الخطّ: نداءٌ منفصلٌ من البطاقة)، والجوابُ من المخبّأ نفسِه فلا يُسأل TMDB مرّتين. `null` = لا خلفيّةَ أو لم تصل بعد.
+ */
+const LATE_BUDGET_MS = 4000;
+export async function feedBackdropOf(media: "tv" | "movie", id: number): Promise<string | null> {
+  const job = cached(media, id).catch(() => null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((res) => {
+    timer = setTimeout(() => res("late"), LATE_BUDGET_MS);
+  });
+  try {
+    const got = await Promise.race([job, late]);
+    /* فاتت المهلة: الجلبُ يُكمل بعد الردّ (`after`) فيُخبَّأ للسؤال التالي — لا تُجمَّد الدالّةُ قبله (المراجعة) */
+    if (got === "late") {
+      after(() => job);
+      return null;
+    }
+    return got;
+  } finally {
+    clearTimeout(timer);
+  }
+}
