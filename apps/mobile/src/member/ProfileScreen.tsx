@@ -676,11 +676,16 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   const drop = d?.person.cover_url ? Math.min(AV_DROP_MAX, Math.max(AV_DROP_BARE, Math.round(coverArtH - HEADER_H - AV_MAX / 2))) : AV_DROP_BARE;
   /* 🆕 T640 (أحمد ٢٩ نوفمبر بخطٍّ أزرق تحت الصورة الشخصية: «الظلام ينزل إلى الخط الأزرق»، ثمّ «أ») — **الغلافُ يمتدّ تحت إطاره إلى
      نحو سبعة أثمان الصورة الشخصية** (خطُّ أحمد الأزرق في لقطته — المقترحُ «أ» المرسوم) ويذوب على مسافته الطويلة (`COVER_FADE`): الإطارُ (ما ضبطه صاحبُه) لا يتغيّر ولا يتكبّر، وما تحته يظهر من
-     الصورة نفسها إن كان فيها (`HomeCover.extend`). الصورةُ وموضعُها لا يتحرّكان (`drop` من الإطار كما في T629). في «النهاري» لا امتداد:
-     نصٌّ داكنٌ فوق صورةٍ تذوب إلى الأبيض لا يُقرأ (مراجعةُ التصميم) */
+     الصورة نفسها إن كان فيها (`HomeCover.extend`). الصورةُ وموضعُها لا يتحرّكان (`drop` من الإطار كما في T629).
+     ⚖️ T709 (أحمد ٢ ديسمبر بلقطتين: «ليه حساب mesh الهيدر مرتفع شوي؟» ثمّ «أ») — **والامتدادُ في الثيمات الفاتحة أيضاً**: كان «النهاري»
+     وحده بلا امتداد (نصٌّ داكنٌ فوق صورةٍ تذوب إلى الأبيض لا يُقرأ)، ومع «صمّم لونك» (T695) صار كلُّ ملفٍّ أرضُه فاتحةٌ يظهر غلافُه أقصرَ من
+     غيره. فالامتدادُ واحدٌ في كلِّ الثيمات، وما يقف عليه في الفاتح (العددُ والأيقونتان) يُكتب أبيضَ بظلٍّ وغشاوة كالداكن، ويعود حبرَ
+     الصفحة مع الطيّ (`InkSwap`) حين يصير ما تحته لونَ الصفحة */
   /* ما امتدّ فعلاً (من `HomeCover`): الظلُّ والغشاوةُ للعدد حين يقف على صورةٍ حقّاً — لا على غلافٍ لم تُعرف نسبتُه أو لا شيءَ تحت إطاره */
   const [coverBelow, setCoverBelow] = useState(0);
-  const coverExt = d?.person.cover_url && !lightTheme ? Math.max(0, HEADER_H + drop + Math.round(AV_MAX * 0.875) - coverArtH) : 0;
+  const coverExt = d?.person.cover_url ? Math.max(0, HEADER_H + drop + Math.round(AV_MAX * 0.875) - coverArtH) : 0;
+  /** T709 — في الثيم الفاتح ما يقف على الغلاف الممتدّ يُكتب أبيض (في الداكن الحبرُ أبيضُ أصلاً فلا تبديل) */
+  const artInk = lightTheme && coverExt > 0 && coverBelow > 0;
   /** ما يطويه الرأسُ العلويُّ من طوله: الفراغُ فوق الصورة + فرقُ قطرها */
   /* 🆕 T627 — وما تحت الاسم (الأعدادُ والنبذة) يطويه الرأسُ ويتلاشى: الرأسُ المطويُّ صورةٌ صغيرةٌ واسمٌ تحتها (التصميمُ المعتمد في q78) */
   const [belowH, setBelowH] = useState(0);
@@ -1004,8 +1009,10 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                     /* 🆕 D-1380 → T627 — الرسالةُ ثمّ المتابعة، بلا دوائر: المتابعةُ صفراءُ قبلها وبيضاءُ بصحٍّ بعدها، وإلغاؤها يُسأل عنه.
                        خانةُ الأيقونة أعرضُ من رسمها (`BARE_W`): يُطرح نصفُ الفرق كي يبقى البُعدُ المرئيُّ `SIDE_GAP` */
                     <View style={{ flexDirection: "row", alignItems: "center", marginEnd: Math.max(0, SIDE_GAP - (BARE_W - 20) / 2) }}>
-                      <BareBtn icon="mail" label={t.msgOpenAria(name)} dim={d.viewer.can_message === false} locked={d.viewer.can_message === false} onPress={message} />
+                      <BareBtn icon="mail" label={t.msgOpenAria(name)} dim={d.viewer.can_message === false} locked={d.viewer.can_message === false} onPress={message} ink={artInk} inkFade={fold.veil} />
                       <BareBtn
+                        ink={artInk}
+                        inkFade={fold.veil}
                         icon={d.relation.following ? "person-check" : d.relation.requested ? "clock" : "person-plus"}
                         label={d.relation.following ? t.unfollowAria(name) : d.relation.requested ? t.followRequested : t.followAria(name)}
                         accent={!d.relation.following && !d.relation.requested}
@@ -1044,6 +1051,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                       تنتظرني طلبات؛ ومن أخفى قوائمَه: الرقمُ بقفلٍ ولا يُفتح (`hide_follow_lists` — وصاحبُ الملفّ يفتح قوائمَه دائماً) */}
                   <FollowersBtn
                     onArt={coverExt > 0 && coverBelow > 0}
+                    ink={artInk}
                     artFade={fold.veil}
                     value={d.counts.followers}
                     locked={d.person.hide_follow_lists && !d.viewer.is_me}
@@ -1346,8 +1354,28 @@ const BARE_W = 44;
 /* 🆕 T640 — ظلُّ نصٍّ فوق الغلاف وغشاوتُه (`assets/text-scrim.png`: أسودُ ٠٫٤٠ في الوسط يذوب إلى صفر) */
 const ART_SHADOW = { textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 } as const;
 const TEXT_SCRIM = require("../../assets/text-scrim.png");
-function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false }: { icon: "mail" | "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean }) {
+/** T709 — عكسُ حجاب الطيّ: ١ والرأسُ مفكوك (الغلافُ تحته)، ٠ مطويّاً (لونُ الصفحة تحته) */
+function inkOut(fade?: Animated.AnimatedInterpolation<number>) {
+  return fade ? fade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1;
+}
+
+/**
+ * T709 — **حبران يتبادلان مع الطيّ** للثيم الفاتح: نسخةٌ بحبر الصفحة تظهر مطويّاً، وفوقها نسخةٌ بيضاءُ تظهر مفكوكاً فوق الغلاف.
+ * لونٌ لا يُحرَّك على المحرّك الأصليّ، فالتبادلُ بالشفافيّة كالغشاوة (`artFade`). الطبقةُ العليا لا تلتقط لمساً.
+ */
+function InkSwap({ fade, row = false, children }: { fade?: Animated.AnimatedInterpolation<number>; row?: boolean; children: (art: boolean) => React.ReactNode }) {
+  const lay = row ? ({ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 } as const) : ({ alignItems: "center", justifyContent: "center" } as const);
+  return (
+    <View style={row ? { flexShrink: 1 } : null}>
+      <Animated.View style={[lay, { opacity: fade ?? 0 }]}>{children(false)}</Animated.View>
+      <Animated.View pointerEvents="none" style={[lay, { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, opacity: inkOut(fade) }]}>{children(true)}</Animated.View>
+    </View>
+  );
+}
+
+function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = false, busy = false, ink = false, inkFade }: { icon: "mail" | "chat" | "person-plus" | "person-check" | "clock"; label: string; onPress: () => void; accent?: boolean; dim?: boolean; locked?: boolean; busy?: boolean; /** T709 — فوق الغلاف الممتدّ في الثيم الفاتح: أبيضُ على غشاوة، ويعود حبرَ الصفحة مع الطيّ */ ink?: boolean; inkFade?: Animated.AnimatedInterpolation<number> }) {
   const { tokens } = useApp();
+  const base = accent ? tokens.accent : dim ? tokens.muted : tokens.fg;
   return (
     <Pressable
       onPress={onPress}
@@ -1357,7 +1385,16 @@ function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = f
       accessibilityState={{ busy, disabled: busy }}
       style={({ pressed }) => ({ width: BARE_W, height: BARE_W, alignItems: "center", justifyContent: "center", opacity: busy ? 0.6 : pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}
     >
-      <Icon name={icon} size={20} color={accent ? tokens.accent : dim ? tokens.muted : tokens.fg} />
+      {ink ? (
+        <>
+          <Animated.View pointerEvents="none" style={{ position: "absolute", left: -6, right: -6, top: 2, bottom: 2, opacity: inkOut(inkFade) }}>
+            <Image source={TEXT_SCRIM} style={{ width: "100%", height: "100%" }} contentFit="fill" />
+          </Animated.View>
+          <InkSwap fade={inkFade}>{(art) => <Icon name={icon} size={20} color={art && !accent ? (dim ? "rgba(255,255,255,0.6)" : "#fff") : base} />}</InkSwap>
+        </>
+      ) : (
+        <Icon name={icon} size={20} color={base} />
+      )}
       {locked ? (
         <View style={{ position: "absolute", bottom: 8, end: 7, width: 11, height: 11, borderRadius: 6, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
           <Icon name="lock" size={8} color={tokens.muted} />
@@ -1374,10 +1411,27 @@ function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = f
  * `hitSlop` خارج أبيه — درسُ T627). يحلّ محلّ سطر الأعداد بكلماته (`CountBtn` — T502 · T625 · T630). القفلُ رمزٌ صغيرٌ على الرمز
  * (كالرسالة المقفلة)، والنقطةُ الصفراءُ طلباتٌ تنتظر صاحبَ الملفّ.
  */
-function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, artFade }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
+function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, ink = false, artFade }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** T709 — الثيمُ فاتح: العددُ أبيضُ فوق الغلاف ويعود حبرَ الصفحة مع الطيّ */ ink?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
   const { t, tokens, locale } = useApp();
   /* ⚖️ T644 (أحمد ٢٩ نوفمبر: «هذي العلامة رجعها بدال كلمة متابع») — نقضُ T636 «بلا أيقونة»: علامةُ الأشخاص ثمّ الرقم، بلا كلمة.
      القفلُ قبلهما لمن أخفى قوائمه، ونقطةُ الطلبات على طرف الرقم. السطرُ يُختصر ولا يخرج عن الحافّة (٣٢٠ مع «999K») */
+  /* `art`: فوق الغلاف (علامةٌ بيضاءُ وظلّ) · `white`: والرقمُ أبيضُ أيضاً (الثيمُ الفاتح — في الداكن حبرُ الصفحة أبيضُ أصلاً) */
+  const body = (art: boolean, white: boolean) => (
+    <>
+      {locked ? <Icon name="lock" size={12} color={white ? "rgba(255,255,255,0.7)" : tokens.muted} /> : null}
+      {/* 🆕 T644 (أحمد ٢٩ نوفمبر بلقطة «👥 17»: «هذي العلامة رجعها بدال كلمة متابع» ← «نفذ»): علامةُ الأشخاص في البداية بدل الكلمة —
+          بلون الرقم نفسِه، والكلمةُ تبقى لقارئ الشاشة في `accessibilityLabel` */}
+      <Icon name="people" size={18} color={art ? "rgba(255,255,255,0.92)" : tokens.fg} />
+      <View style={{ flexShrink: 1 }}>
+        <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} color={white ? "#fff" : undefined} style={[{ flexShrink: 1 }, art ? ART_SHADOW : null]}>
+          {/* السقفُ على الابنين أيضاً: `Text` يضع سقفَه الافتراضيّ على كلِّ ابنٍ فيغلب سقفَ الأب (مراجعةُ أندرويد) */}
+          <Text size={15} weight="700" maxFontSizeMultiplier={1.15} color={white ? "#fff" : undefined} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
+          {/* 🗑️ T644 — كلمةُ «متابع» بعد الرقم (T636/T640): العلامةُ قبله تقولها */}
+        </Text>
+        {dot ? <View style={{ position: "absolute", top: -1, end: -8, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
+      </View>
+    </>
+  );
   return (
     <Pressable
       onPress={onPress}
@@ -1394,18 +1448,7 @@ function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, artFa
           <Image source={TEXT_SCRIM} style={{ width: "100%", height: "100%" }} contentFit="fill" />
         </Animated.View>
       ) : null}
-      {locked ? <Icon name="lock" size={12} color={tokens.muted} /> : null}
-      {/* 🆕 T644 (أحمد ٢٩ نوفمبر بلقطة «👥 17»: «هذي العلامة رجعها بدال كلمة متابع» ← «نفذ»): علامةُ الأشخاص في البداية بدل الكلمة —
-          بلون الرقم نفسِه، والكلمةُ تبقى لقارئ الشاشة في `accessibilityLabel` */}
-      <Icon name="people" size={18} color={onArt ? "rgba(255,255,255,0.92)" : tokens.fg} />
-      <View style={{ flexShrink: 1 }}>
-        <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={[{ flexShrink: 1 }, onArt ? ART_SHADOW : null]}>
-          {/* السقفُ على الابنين أيضاً: `Text` يضع سقفَه الافتراضيّ على كلِّ ابنٍ فيغلب سقفَ الأب (مراجعةُ أندرويد) */}
-          <Text size={15} weight="700" maxFontSizeMultiplier={1.15} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(value, locale)}</Text>
-          {/* 🗑️ T644 — كلمةُ «متابع» بعد الرقم (T636/T640): العلامةُ قبله تقولها */}
-        </Text>
-        {dot ? <View style={{ position: "absolute", top: -1, end: -8, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
-      </View>
+      {ink ? <InkSwap fade={artFade} row>{(art) => body(art, art)}</InkSwap> : body(onArt, false)}
     </Pressable>
   );
 }
