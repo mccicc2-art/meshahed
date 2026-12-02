@@ -74,7 +74,6 @@ export function AppearanceScreen() {
   /* 🆕 T690 — «صمّم لونك»: المربّعُ الأخير، وورقتُه */
   const custom = parseCustomTheme(theme.id) ? theme : null;
   const [making, setMaking] = useState(false);
-  const [gridW, setGridW] = useState(0);
   const plus = me?.plus ?? s?.account.plus ?? false;
 
   return (
@@ -93,7 +92,7 @@ export function AppearanceScreen() {
 
           <ExpandRow icon="palette" title={t.themeSection} value={themeName(theme, locale)} open={open === "theme"} onToggle={() => toggle("theme")}>
             {/* شبكةُ عمودين: شريطُ ألوانٍ (accent · accent-2 · surface → bg) واسمٌ تحته */}
-            <View accessibilityRole="radiogroup" onLayout={(e) => setGridW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, opacity: busy ? 0.7 : 1 }}>
+            <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, opacity: busy ? 0.7 : 1 }}>
               {THEMES.map((th) => {
                 const on = th.id === theme.id;
                 const locked = !plus && themeNeedsPlus(th.id);
@@ -124,10 +123,11 @@ export function AppearanceScreen() {
                 accessibilityState={{ selected: !!custom }}
                 accessibilityLabel={t.themeMakeTile}
                 onPress={() => setMaking(true)}
-                /* التاسعُ وحدَه في صفّه: بعرض أخيه لا بعرض الصفّ (مراجعةُ آيفون) */
-                style={({ pressed }) => [{ width: gridW ? (gridW - 10) / 2 : "48%", borderRadius: radius.md, overflow: "hidden", borderWidth: 1, borderColor: custom ? tokens.accent : "transparent", backgroundColor: tokens.surface2, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+                /* 🆕 T695 — **بعرض الصفّ كلِّه وأطول** (أحمد ٢ ديسمبر: «خلها اكبر عشان تكون واضحه انها مختلفه عن البقية»): ليست ثيماً تاسعاً
+                   بل بابُ صنعِ ثيم — فلا تقف في الشبكة بمقاس أخواتها (كان T690 يعطيها عرضَ أخيها) */
+                style={({ pressed }) => [{ width: "100%", borderRadius: radius.md, overflow: "hidden", borderWidth: 1, borderColor: custom ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
               >
-                <View style={{ height: 32, flexDirection: "row" }}>
+                <View style={{ height: 56, flexDirection: "row" }}>
                   {custom ? (
                     <>
                       <View style={{ flex: 38, backgroundColor: custom.vars.accent }} />
@@ -139,9 +139,10 @@ export function AppearanceScreen() {
                     ["#FF6FA3", "#FFD400", "#5EE0B5", "#5CC8FF", "#A78BFA"].map((c) => <View key={c} style={{ flex: 1, backgroundColor: c }} />)
                   )}
                 </View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, minHeight: 40 }}>
-                  <Text size={12} weight="600" numberOfLines={1} style={{ flex: 1 }}>{t.themeMakeTile}</Text>
-                  {custom ? <Icon name="check" size={14} color={tokens.accent} /> : <Icon name="palette" size={14} color={tokens.muted} />}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, minHeight: 48 }}>
+                  <Icon name="palette" size={18} color={tokens.accent} />
+                  <Text size={14} weight="700" numberOfLines={1} style={{ flex: 1 }}>{t.themeMakeTile}</Text>
+                  {custom ? <Icon name="check" size={16} color={tokens.accent} /> : null}
                 </View>
               </Pressable>
             </View>
