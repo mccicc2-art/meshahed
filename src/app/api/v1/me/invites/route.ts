@@ -1,8 +1,8 @@
 import { handle, limited, requireUser } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
-import { getMyReferralCode, getMyInviteStats, getMyInviteList } from "@/lib/data";
+import { getMyReferralCode, getMyInviteStats, getMyInviteList, getPeopleLeaderboard, getProfile, getWeeklyRanks } from "@/lib/data";
 import { siteUrl } from "@/lib/site";
-import { isVerified } from "@/core/plan";
+import { isPlus, isVerified } from "@/core/plan";
 import type { MyInvitesPayload } from "@/core/contracts/profile";
 
 /**
@@ -19,8 +19,25 @@ export async function GET() {
     if (!auth.ok) return auth;
     const lim = limited(`v1:invites:${auth.user.id}`, 30, 60_000);
     if (lim) return lim;
-    const [code, stats, invites] = await Promise.all([getMyReferralCode(), getMyInviteStats(), getMyInviteList()]);
+    const uid = auth.user.id;
+    const [code, stats, invites, board, ranks, me] = await Promise.all([
+      getMyReferralCode(),
+      getMyInviteStats(),
+      getMyInviteList(),
+      getPeopleLeaderboard(20),
+      getWeeklyRanks(uid),
+      getProfile(),
+    ]);
+    /* 🆕 T715 — **جوائزُ أوائل الأسبوع تُحسب هنا لا في الجهاز**: الأيّامُ بمرتبتها كما تمنحها `award_weekly_top` (الهجرة ١٦٦:
+       ٣٠ · ١٤ · ٧)، وتُجمع إلى أيّام الدعوات فيرى العضوُ ما كسبه كلَّه في رقمٍ واحد. والترتيبُ ترتيبُ لوحة «الأكثر مشاركةً
+       هذا الأسبوع» نفسِها — مقياسُ الجائزة (الهجرة ١٦٦: «لا مقياسَ ثانٍ للنشاط») */
+    const weeklyDays = ranks.reduce((sum, r) => sum + (r.rank === 1 ? 30 : r.rank === 2 ? 14 : r.rank === 3 ? 7 : 0), 0);
+    const at = board.findIndex((r) => r.id === uid);
+    const plusUntil = me && isPlus(me) && me.plus_until && Date.parse(me.plus_until) > Date.now() ? me.plus_until : null;
     return ok({
+      earned_days: stats.rewardDays + weeklyDays,
+      week_rank: at >= 0 && board[at].total > 0 ? at + 1 : null,
+      plus_until: plusUntil,
       url: code ? siteUrl(`/join/${code}`) : null,
       stats: { joined: stats.joined, qualified: stats.qualified, subscribed: stats.subscribed, reward_days: stats.rewardDays },
       items: invites.map((r) => ({

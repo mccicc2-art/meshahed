@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, queryClient, write } from "../api";
 import { CONFIG } from "../config";
@@ -162,6 +162,14 @@ export function CommunityScreen() {
     memory.tab = next;
     setTab(next);
   }, []);
+  /* 🆕 T715 — بابٌ إلى تبويبٍ بعينه (`/community?tab=people`): صفُّ «أوائل الأسبوع» في «المكافآت» يفتح الأعضاءَ حيث الترتيب */
+  const entry = useLocalSearchParams<{ tab?: string }>().tab;
+  useEffect(() => {
+    if (!entry) return;
+    if ((ALL_TABS as string[]).includes(entry)) goTab(entry as Tab);
+    /* يُمحى بعد قراءته فيعمل البابُ نفسُه في المرّة الثانية (المراجعة) */
+    router.setParams({ tab: undefined });
+  }, [entry, goTab, router]);
   /* M1-fix — الخطُّ يُضيء وجهةَ السحب لحظةَ رفع الإصبع (`onAim`)، والقلبُ بعد الطيران */
   /* D-1541 — وجهةٌ أحدثُ لا يمسحها سحبٌ أقدمُ استقرّ بعدها (`useTabAim`) */
   const [aim, setAim] = useTabAim<Tab>(tab);
@@ -1071,6 +1079,7 @@ function ListsRow({ cards, doors }: { cards: CommunityListCard[]; doors: CardDoo
 /** اللوحةُ بترتيب أحمد (T603 ثمّ D-289/D-291، و T619، و🆕 T625): مميّزون · الصاعدون · الأكثر · أعلى التعليقات · العملُ الذي يدور حوله الكلام · القوائم */
 function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoors; acts: CommunityActs; onAll: (s: BoardSection) => void }) {
   const { t, tokens, locale } = useApp();
+  const router = useRouter();
   const b = d.board;
   const gap = <View style={{ height: 26 }} />;
   /* 🆕 D-1608 — الشخصيّاتُ بشكل صفِّ اللوحة (`LeaderCard` نفسُها) — والسطران تحت الاسم عددُ مراجعاتها وأنواعُها («٣ أ») */
@@ -1102,6 +1111,12 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
       {b.top?.length ? (
         <>
           <SectionHead icon="chart" color={tokens.accent} title={t.peopleBoardTop} onAll={() => onAll("top")} />
+          {/* 🆕 T715 (أحمد «٣أ») — **الجائزةُ تُذكر حيث تُكسب**: هذا الترتيبُ نفسُه يمنح الثلاثةَ الأوائل Plus كلَّ أسبوع (الهجرة ١٦٦)،
+              وكان ذلك لا يُقال في التطبيق. السطرُ يفتح «المكافآت» */}
+          <Pressable onPress={() => router.push("/settings/invites")} accessibilityRole="button" hitSlop={12} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4, marginBottom: 10, alignSelf: "flex-start" }}>
+            <Icon name="trophy" size={14} color={tokens.accent} />
+            <Text size={12} weight="700" color={tokens.accent}>{t.rwCommunityLine}</Text>
+          </Pressable>
           <FaceRow rows={b.top} mode="top" doors={doors} />
           {gap}
         </>

@@ -134,6 +134,15 @@ export type MyInvitesPayload = {
   stats: { joined: number; qualified: number; subscribed: number; reward_days: number };
 
   items: MyInvite[];
+  /**
+   * 🆕 T715 — صفحةُ «المكافآت» تجمع طرقَ الكسب (أحمد ٢ ديسمبر «١أ ٢أ ٣أ»). اختياريّةٌ لخادمٍ أقدم:
+   * - `earned_days`: مجموعُ ما كسبه من Plus بالدعوات وبجوائز أوائل الأسبوع معاً
+   * - `week_rank`: ترتيبُه في «الأكثر مشاركةً هذا الأسبوع» (أوّلُ عشرين)، أو `null` إن لم يدخله
+   * - `plus_until`: نهايةُ Plus حين يكون فعّالاً بتاريخ، وإلّا `null`
+   */
+  earned_days?: number;
+  week_rank?: number | null;
+  plus_until?: string | null;
 };
 
 /**
