@@ -17,6 +17,8 @@ import { newsTone, type LoopzNewsRow, type NewsTone } from "@/core/contracts/loo
  * 🆕 T690 — **بطاقةُ خبر لوبز في صفحة الحساب** (التصميم «د»): رقاقةُ النوع بلونه، فالعنوانُ، فالمصدرُ والعمر، ثمّ الصورة —
  * خلفيّةُ العمل بعرض البطاقة حين تكون (الخبرُ الذي يحتاج صورةً تكون معه، T683)، وإلّا ملصقُه في طرف النهاية. وسطرُ حالتك منه
  * بالأصفر («تتابعه»)، و«في تقويمك» لموعدٍ قادمٍ لعملٍ في قائمتك، والذيلُ: قلبٌ وتعليقٌ ومشاركة.
+ * ↪️ T714 — النوعُ كلمةً بجوار العمر في سطرٍ فوق العنوان (لا رقاقة، والمصدرُ وحدَه تحته)، و«في تقويمك» في سطرٍ وحدَه، والذيلُ موزَّعٌ بعرض
+ * البطاقة كذيل المجتمع (`Tail`) — والمجتمعُ يمرّر رأسَه وذيلَه (`inHead` · `tail`).
  */
 export function toneColor(tone: NewsTone, tokens: ReturnType<typeof useApp>["tokens"], light = false): string {
   /* الثابتةُ تُعمَّق على الأرض الفاتحة كما عُمِّق الأصفرُ والأخضر (م٤): البرتقاليُّ والبنفسجيُّ والأزرقُ دون ٤٫٥ على #f5f5f3 */
@@ -52,7 +54,7 @@ export function NewsChip({ type, dark = false }: { type: string; dark?: boolean 
 
 /**
  * 🆕 T713b (أحمد ٢ ديسمبر: «كلمة موعد تأخذ نفس موقع كلمة الأبرز اليوم») — **نوعُ الخبر كلمةً بجوار الوقت** في رأس بطاقة المجتمع:
- * بحجم الوقت ولون النوع ونقطته، كما يقف «رائج» هناك — لا رقاقةٌ بإطارٍ في سطرٍ وحدَها فوق العنوان. صفحةُ الحساب تبقى برقاقتها
+ * بحجم الوقت ولون النوع ونقطته، كما يقف «رائج» هناك — لا رقاقةٌ بإطارٍ في سطرٍ وحدَها فوق العنوان. ومنذ T714 صفحةُ الحساب كذلك (سطرُ النوع والعمر)
  */
 export function NewsTypeWord({ type }: { type: string }) {
   const { t, tokens, themeId } = useApp();
@@ -97,7 +99,9 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
   const type = row.news_type ?? n.kind;
   const bg = row.backdrop_path ? backdropUrl(row.backdrop_path, "w780") : null;
   const soon = row.mine && typeof row.facts?.days_until === "number" && row.facts.days_until >= 0;
-  const meta = [row.source ? t.newsPerSource(row.source.name) : null, inHead ? null : timeAgoShort(n.published_at, t)].filter(Boolean).join(" · ");
+  /* 🆕 T714 — العمرُ انتقل إلى سطر النوع (هنا) أو إلى الرأس (المجتمع): تحت العنوان المصدرُ وحدَه */
+  const meta = row.source ? t.newsPerSource(row.source.name) : "";
+  const pad = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, paddingVertical: 8, paddingHorizontal: 10, minHeight: 36 };
   const headline = (
     <Pressable onPress={() => onThread(row)} accessibilityRole="link">
       <Text size={17} weight="800" style={{ lineHeight: 25, writingDirection: locale === "en" ? "ltr" : "rtl" }}>{row.line}</Text>
@@ -109,9 +113,12 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
       {head ?? null}
       <View style={{ flexDirection: "row", gap: 12 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+          {/* 🆕 T714 (أحمد «نفذ» — صفحةُ الحساب بتنسيق المجتمع) — النوعُ كلمةً فالعمرُ في سطرٍ واحد، بدل الرقاقة فوق العنوان والعمرِ تحته */}
           {inHead ? null : (
-            <View style={{ flexDirection: "row" }}>
-              <NewsChip type={type} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={[t.newsChip(type), timeAgoShort(n.published_at, t)].join(" · ")}>
+              <NewsTypeWord type={type} />
+              <Text size={12} muted>·</Text>
+              <Text size={12} muted numberOfLines={1}>{timeAgoShort(n.published_at, t)}</Text>
             </View>
           )}
           {headline}
@@ -137,22 +144,27 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
           <Text size={13} weight="700" color={tokens.accent}>{row.mine_line}</Text>
         </View>
       ) : null}
+      {soon ? (
+        <View style={{ flexDirection: "row", marginTop: 10 }}>
+          <Chip label={t.loopzInCal} active={false} onPress={() => onCalendar(row)} leading={<Icon name="calendar" size={14} color={tokens.fg} />} />
+        </View>
+      ) : null}
+      {/* 🆕 T714 — شريطُ الأفعال كذيل بطاقات المجتمع (`Tail`): القلبُ فالتعليقُ فالمشاركة موزّعةً بعرض البطاقة، بالمقاسات نفسِها —
+          لا مجموعةً في طرفٍ واحد. والمجتمعُ يمرّر ذيلَه نفسَه (`tail`) */}
       {tail ? <View style={{ marginTop: 6 }}>{tail}</View> : (
-      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10, gap: 18 }}>
-        {soon ? <Chip label={t.loopzInCal} active={false} onPress={() => onCalendar(row)} leading={<Icon name="calendar" size={14} color={tokens.fg} />} /> : null}
-        <View style={{ flex: 1 }} />
-        <Pressable onPress={() => onLike(row)} hitSlop={10} accessibilityRole="button" accessibilityState={{ selected: row.liked_by_me }} accessibilityLabel={t.likesLabel} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Icon name={row.liked_by_me ? "heart-filled" : "heart"} size={17} color={row.liked_by_me ? tokens.accent : tokens.muted} />
-          {row.likes > 0 ? <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{compactNum(row.likes, locale)}</Text> : null}
-        </Pressable>
-        <Pressable onPress={() => onThread(row)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.actionComment} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Icon name="comment" size={17} color={tokens.muted} />
-          {row.replies > 0 ? <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{compactNum(row.replies, locale)}</Text> : null}
-        </Pressable>
-        <Pressable onPress={() => onShare(row)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel}>
-          <Icon name="share" size={17} color={tokens.muted} />
-        </Pressable>
-      </View>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6, marginHorizontal: -10 }}>
+          <Pressable onPress={() => onLike(row)} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: row.liked_by_me }} accessibilityLabel={t.likesLabel} style={pad}>
+            <Icon name={row.liked_by_me ? "heart-filled" : "heart"} size={16} color={row.liked_by_me ? tokens.accent : tokens.muted} />
+            {row.likes > 0 ? <Text size={12} color={row.liked_by_me ? tokens.accent : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{compactNum(row.likes, locale)}</Text> : null}
+          </Pressable>
+          <Pressable onPress={() => onThread(row)} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.actionComment} style={pad}>
+            <Icon name="comment" size={15} color={tokens.muted} />
+            {row.replies > 0 ? <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{compactNum(row.replies, locale)}</Text> : null}
+          </Pressable>
+          <Pressable onPress={() => onShare(row)} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={pad}>
+            <Icon name="share" size={16} color={tokens.muted} />
+          </Pressable>
+        </View>
       )}
     </View>
   );
