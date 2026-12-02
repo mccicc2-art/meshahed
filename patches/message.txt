@@ -1,0 +1,1 @@
+[deploy] Release 384 (registry): T709 profile cover extends under the avatar in light themes too; count and icons white over it, page ink when folded. OTA only, no native build
