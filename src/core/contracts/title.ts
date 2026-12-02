@@ -169,7 +169,11 @@ export type TitleExtrasPayload = {
   details?: { key: "status" | "network" | "aired" | "release" | "original" | "language" | "companies" | "budget" | "revenue"; value: string }[];
   awards?: { wins: number; nominations: number; top: { award: "oscar" | "emmy" | "golden_globe" | "bafta"; won: number; nominated: number } | null } | null;
   /** مقاطعُ يوتيوب بالترتيب: الرسميُّ ثمّ الإعلانُ ثمّ التشويقة… (حتى ٨) */
-  videos?: { key: string; name: string; type: string }[];
+  videos?: { key: string; name: string; type: string }[];  /**
+   * 🆕 T695 — **من السينما.كوم للأعمال العربيّة** (أحمد ٢ ديسمبر «١ ج»): التقييمُ بديلاً حين يغيب IMDb (قبل TMDB)، ومدّةُ
+   * الحلقة أو الفيلم، وأسماءُ المنصّات جاهزةً للعرض. **يُعرض باسمهم ويقود إلى `url` دائماً.** اختياريٌّ: الخادمُ الأقدم لا يرسله
+   */
+  elcinema?: { url: string; rating: string | null; minutes: number | null; platforms: string[] } | null;
 };
 
 /** 🆕 المهمّة ٦٧٤ — `GET /api/v1/title/{kind}/{id}/trailer`: مقطعُ العمل وحدَه، لصفحةٍ جاءها `trailer_late` */

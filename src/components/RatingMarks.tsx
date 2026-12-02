@@ -58,6 +58,21 @@ export function TmdbMark({ className = "", muted = false }: { className?: string
   );
 }
 
+/**
+ * 🆕 T695 — **شارةُ السينما.كوم**: اسمُهم اللاتينيُّ بالأبيض على رماديِّ شريطهم (`#555`) — شكلُ أختيها وألوانُ موقعهم لا الثيم
+ * (كتطبيق الجوّال `ElcinemaBadge`). تظهر حين يغيب IMDb عن عملٍ عربيٍّ تقييمُه هناك.
+ */
+export function ElcinemaMark({ className = "" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`inline-block rounded-[0.27em] bg-[#555555] px-[0.32em] py-[0.18em] font-black leading-none tracking-tight text-white select-none ${className}`}
+    >
+      elCinema
+    </span>
+  );
+}
+
 /** شعار الطماطم: الثمرة الحمراء بورقتها — رسمٌ متجهيّ مبسّط يُقرأ في ١٤px */
 export function RtMark({ size = 14, className = "" }: { size?: number; className?: string }) {
   return (

@@ -2765,6 +2765,12 @@ const ar = {
   detailCompanies: "الإنتاج",
   detailBudget: "الميزانيّة",
   detailRevenue: "الإيرادات",
+  /** 🆕 T695 — صفوفُ السينما.كوم في «التفاصيل» (للأعمال العربيّة) */
+  detailEpisodeLength: "مدّة الحلقة",
+  detailPlatforms: "منصّة العرض",
+  detailElcinema: "المصدر",
+  elcinemaName: "السينما.كوم",
+  elcinemaMinutes: (n: string) => `${n} دقيقة`,
   statusReturning: "مستمرّ",
   statusEnded: "انتهى",
   statusCanceled: "أُلغي",
@@ -2830,9 +2836,9 @@ const ar = {
   statViewers: "شاهدوه في لوبز",
   statNone: "غير متوفّر",
   statEpisodes: "حلقة عُرضت",
-  statRuntime: "دقيقة",
-  statImdb: "تقييم IMDb",
-  statTmdb: "تقييم TMDB",
+  statRuntime: "مدة العرض",
+  statImdb: "تقييم",
+  statTmdb: "تقييم",
   /** 🆕 T690 — وصفُ نجمة المجتمع تحتها (أحمد ١ ديسمبر: «تطلع عبارة تقييم مجتمع لوبز تحته مثل الباقي») */
   statCommunity: "تقييم مجتمع لوبز",
   /** 🆕 T690 — لوحةُ التقييم الجديدة: الكلمةُ تحت الرقم، وزرٌّ واحد، وسطرُ المجتمع بابُ تبويب المراجعات */
@@ -2912,6 +2918,7 @@ const ar = {
   rateCommunityA11y: (avg: string, votes: string) => `تقييم مجتمع لوبز ${avg} من ${votes} — افتح المراجعات`,
   heroEpisodesA11y: (n: string) => `الحلقات المعروضة ${n}`,
   heroTmdbA11y: (n: string) => `تقييم TMDB ${n} من 10`,
+  heroElcinemaA11y: (n: string) => `تقييم السينما.كوم ${n} من 10`,
   myRatingRow: "تقييمك",
   quickRated: (n: string) => `قيّمته ${n}`,
   titleRevNoneAtGrade: "لا مراجعات ولا تقييمات ظاهرة بهذا الرقم",
@@ -3350,15 +3357,16 @@ const ar = {
   impossibleTitle: "يوم فيه أكثر من ٢٤ ساعة",
   impossibleBody:
     "علّمتَ عدداً كبيراً من الحلقات في يوم واحد، فحُسبت مدّتها كلّها على ذلك اليوم. نقدر ننقلها إلى مواعيد عرضها الأصلية فيصير تقريرك على حقيقته.",
-  impossibleCta: "رتّبها على مواعيد العرض",
+  impossibleCta: "نظّمها تلقائياً",
   impossibleDone: "نُقلت المشاهدات إلى مواعيد عرضها",
   impossibleMore: "بقيت أعمال — اضغط مرّة أخرى",
   impossibleStuck: "أعمال بلا تاريخ عرض معروف بقيت على يومها",
   /* 🆕 T649 (أحمد ٢٩ نوفمبر — «٢ ب») — **الدفعةُ ولو لم يستحل اليوم**: ستُّ حلقاتٍ فأكثر من عملٍ واحدٍ بختمٍ واحد (`core/watchBulk`).
      العددُ بلا تنوين، و١١ فأكثر بالمفرد (D-R344)؛ واسمُ العمل اللاتينيُّ معزولٌ (U+2068/U+2069) فلا يقلب ترتيبَ الجملة */
-  bulkTitle: "حلقات عُلّمت دفعة واحدة",
+  /* 🆕 T695 — العنوانُ يقول ما سيحدث لا ما حدث (أحمد ٢ ديسمبر: «عنوان يكون تنظيم وقت المشاهدة تلقائي») */
+  bulkTitle: "تنظيم وقت المشاهدة تلقائياً",
   bulkBody: (n: number, shown: string, title: string, more: boolean) =>
-    `علّمتَ ${shown} ${n <= 10 ? "حلقات" : "حلقة"} من ${title ? `\u2068${title}\u2069` : "عمل واحد"} في لحظة واحدة${more ? " (وغيرها)" : ""}، فحُسبت كلّها على يوم التعليم. ننقلها — ومعها كلّ ما عُلّم دفعة واحدة في سجلّك — إلى مواعيد عرضها الأصلية فيصير تقريرك على حقيقته.`,
+    `سجّلتَ ${shown} ${n <= 10 ? "حلقات" : "حلقة"} من ${title ? `\u2068${title}\u2069` : "عمل واحد"} دفعة واحدة${more ? " (وغيرها)" : ""}، فحُسبت كلّها على يوم التسجيل. نوزّعها مع كلّ ما سُجّل دفعة واحدة على مواعيد عرضها الأصلية، ليعكس تقريرك وقت مشاهدتك الفعلي.`,
   plusName: "Loopz Plus",
   plusGateTitle: "هذي من مزايا Loopz Plus",
   plusGateHint:
@@ -6270,6 +6278,11 @@ const en: Dict = {
   detailCompanies: "Production",
   detailBudget: "Budget",
   detailRevenue: "Box office",
+  detailEpisodeLength: "Episode length",
+  detailPlatforms: "Streaming on",
+  detailElcinema: "Source",
+  elcinemaName: "elCinema",
+  elcinemaMinutes: (n: string) => `${n} min`,
   statusReturning: "Returning",
   statusEnded: "Ended",
   statusCanceled: "Canceled",
@@ -6321,9 +6334,9 @@ const en: Dict = {
   statViewers: "Loopz viewers",
   statNone: "Not available",
   statEpisodes: "Episodes aired",
-  statRuntime: "Minutes",
-  statImdb: "IMDb rating",
-  statTmdb: "TMDB rating",
+  statRuntime: "Runtime",
+  statImdb: "Rating",
+  statTmdb: "Rating",
   statCommunity: "Loopz community rating",
   rateWords: (n: number) => ["Awful", "Bad", "Poor", "Below average", "Average", "Decent", "Good", "Very good", "Great", "Masterpiece"][Math.min(10, Math.max(1, Math.round(n))) - 1],
   rateSave: "Save my rating",
@@ -6398,6 +6411,7 @@ const en: Dict = {
   rateCommunityA11y: (avg: string, votes: string) => `Loopz community rating ${avg} from ${votes} — open reviews`,
   heroEpisodesA11y: (n: string) => `Episodes aired ${n}`,
   heroTmdbA11y: (n: string) => `TMDB rating ${n} out of 10`,
+  heroElcinemaA11y: (n: string) => `elCinema rating ${n} out of 10`,
   myRatingRow: "Your rating",
   quickRated: (n: string) => `Rated ${n}`,
   titleRevNoneAtGrade: "No visible reviews or ratings at this grade",
@@ -6714,13 +6728,13 @@ const en: Dict = {
   impossibleTitle: "A day with more than 24 hours in it",
   impossibleBody:
     "You marked a lot of episodes on a single day, so their whole runtime landed on that day. We can move them to their original air dates and your report becomes true.",
-  impossibleCta: "Move them to air dates",
+  impossibleCta: "Organize automatically",
   impossibleDone: "Watches moved to their air dates",
   impossibleMore: "More titles left — tap again",
   impossibleStuck: "Titles with no known air date stayed where they were",
-  bulkTitle: "Episodes marked all at once",
+  bulkTitle: "Organize watch times automatically",
   bulkBody: (n: number, shown: string, title: string, more: boolean) =>
-    `You marked ${shown} episodes of ${title || "one title"} at the same moment${more ? " (and more)" : ""}, so they all landed on the day you marked them. We can move them — and everything else in your history marked all at once — to their original air dates so your report tells the truth.`,
+    `You logged ${shown} episodes of ${title || "one title"} all at once${more ? " (and more)" : ""}, so they all landed on the day you logged them. We'll spread them, with everything else logged all at once, across their original air dates so your report reflects when you actually watched.`,
   plusName: "Loopz Plus",
   plusGateTitle: "This is a Loopz Plus feature",
   plusGateHint:

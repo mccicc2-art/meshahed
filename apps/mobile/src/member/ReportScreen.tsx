@@ -193,6 +193,10 @@ export function ReportBody({
     </>
   );
 
+  /* 🆕 T695 — **بطاقةُ تنظيم وقت المشاهدة أوّلَ الملخّص** (أحمد ٢ ديسمبر: «ارفع المربع فوق بالبداية لأن بيختفي» — تزول بعد لمسة،
+     وآخرَ الصفحة (T362) كانت لا تُرى). **خارجَ الحجاب**: الإصلاحُ لكلِّ عضو، وتحت المعاينة المقصوصة لا يُلمس. (D-801 · T649) */
+  const repairCard = s.impossible.days > 0 || (s.bulk?.groups ?? 0) > 0 ? <ImpossibleDayCard onDone={onRepaired} impossible={s.impossible.days > 0} bulk={s.bulk} /> : null;
+
   /* ———— ما تحت الافتتاح: للمشترك كاملاً، ولغيره معاينةٌ خلف الحجاب ———— */
   const lockedPart = (
     <>
@@ -232,11 +236,6 @@ export function ReportBody({
 
       {/* 🆕 D-1586 — شريطُ «ذوقك في هذه المدّة» خرج إلى قسم «الذوق» في الشاشة الواحدة: الأنواعُ نفسُها مرسومةٌ هناك بنسبها */}
 
-      {/* 🆕 T362 — «اليومُ المستحيل» آخرَ الملخّص (أحمد ١٠ نوفمبر: «خله تحت اخر شيء»): تنبيهٌ لإصلاح السجلّ لا جزءٌ من قراءة المدّة —
-          فوق المربّعات كان يدفع الأرقامَ كلَّها إلى الأسفل في كلِّ فتح. ولغير المشترك يخرج من المعاينة المقصوصة، وكان فيها زرّاً لا يُلمس */}
-      {/* 🆕 T649 (أحمد ٢٩ نوفمبر — «٢ ب»: إحدى عشرة حلقةً من «آل التنين» على يوم التعليم، ٧ س ٢٠ د، فلم تبلغ ٢٤ ساعة) — والبطاقةُ
-          نفسُها لحلقاتٍ عُلّمت دفعةً واحدة (`core/watchBulk`) ولو لم يستحل اليوم: نصُّها لها، والزرُّ نفسُه ينقلهما معاً */}
-      {s.impossible.days > 0 || (s.bulk?.groups ?? 0) > 0 ? <ImpossibleDayCard onDone={onRepaired} impossible={s.impossible.days > 0} bulk={s.bulk} /> : null}
 
     </>
   );
@@ -245,6 +244,7 @@ export function ReportBody({
     return (
       <>
         {openPart}
+        {repairCard}
         {lockedPart}
       </>
     );
@@ -252,6 +252,7 @@ export function ReportBody({
   return (
     <>
       {openPart}
+      {repairCard}
       <PlusLock onPlus={() => onWeb("/plus")}>{lockedPart}</PlusLock>
     </>
   );
@@ -474,12 +475,17 @@ export function TopThree({ titles, onTitle, fill, day }: { titles: ReportTitle[]
     const v = Math.round(e.nativeEvent.layout.height);
     if (Math.abs(v - h) > 1) setH(v);
   };
-  const pw = fill ? Math.round(Math.max(TOP_W, Math.min(TOP_MAX, col, (h - TOP_CAPTION) / 1.5))) : TOP_W;
+  /* 🆕 T695 — **الملصقُ يملأ ثلثَه** (أحمد ٢ ديسمبر بلقطة «الأكثر مشاهدة»: «فيه فراغ بوست»): القامةُ المقيسةُ داخل صفحةٍ تُسحب لا
+     تكبر أبداً (`flex: 1` بلا ارتفاعٍ ثابت) فبقي الملصقُ ٧٢ في خانةٍ ~١١١، وفراغٌ بعد كلِّ ملصق. أعمالُ يومٍ مختارٍ (`day`) باقيةٌ
+     متجاورةً بعرض القامة كما قرّر T602 */
+  const grow = !!fill && !!day;
+  const pw = !day ? Math.round(Math.max(TOP_W, Math.min(TOP_MAX, col))) : grow ? Math.round(Math.max(TOP_W, Math.min(TOP_MAX, col, (h - TOP_CAPTION) / 1.5))) : TOP_W;
   return (
     /* 🆕 D-1579 — الملصقُ فوق اسمه لا بجانبه: بعرض ٧٢ لا يبقى بجانبه في ثلثِ الصفّ مكانٌ لاسم */
     <View
-      onLayout={fill ? onLayout : undefined}
-      style={[{ flexDirection: "row", alignItems: "flex-start", gap: 12 }, fill ? { flex: 1, minHeight: TOP_W * 1.5 + TOP_CAPTION, maxHeight: TOP_MAX * 1.5 + TOP_CAPTION } : null]}
+      onLayout={grow ? onLayout : undefined}
+      /* T695 — والصفُّ بقامة ملصقاته حين تملأ أثلاثَها: `flex: 1` كان يحدّه بما بقي من اللوح فيركب الملصقُ ما تحته */
+      style={[{ flexDirection: "row", alignItems: "flex-start", gap: 12 }, grow ? { flex: 1, minHeight: TOP_W * 1.5 + TOP_CAPTION, maxHeight: TOP_MAX * 1.5 + TOP_CAPTION } : null]}
     >
       {titles.slice(0, 3).map((x, i) => {
         const uri = posterFor(x.poster, pw);

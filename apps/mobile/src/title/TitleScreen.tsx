@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-router";
@@ -33,7 +33,7 @@ import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { SendTitleSheet } from "../messages/SendSheets";
 import { ArtSheet } from "./ArtSheet";
 import { Clipboard } from "react-native";
-import { useExtras, AgeMark, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
+import { useExtras, AgeMark, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, elcinemaRows, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
 import { useCommunity, CommunityTab, ReviewSheet, communityKey } from "./TitleCommunity";
 import { takeTitleTab } from "./tabAsk";
 import type { TitleTrailerPayload } from "@/core/contracts/title";
@@ -307,11 +307,12 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     if (trailerKey) out.push("videos");
     if (x?.cast.length) out.push("cast");
     if (x?.crew?.length) out.push("crew");
-    if (x?.details?.length) out.push("details");
+    /* T695 — صفوفُ السينما.كوم وحدَها تكفي القسمَ (عملٌ عربيٌّ قليلُ التفاصيل في TMDB) */
+    if (x?.details?.length || elcinemaRows(kind, x, t, locale).length) out.push("details");
     if (x?.awards && (x.awards.top || x.awards.wins || x.awards.nominations)) out.push("awards");
     if (x && (x.collection || x.related.length)) out.push("related");
     return out;
-  }, [d, x, trailerKey]);
+  }, [d, x, trailerKey, kind, t, locale]);
   /* الشريطُ لقسمين فأكثر — قسمٌ واحدٌ لا يحتاج دليلاً. وما دامت الإضافاتُ في الطريق يُحجز مكانُه، وإلّا ظهر متأخّراً ودفع
      ما يقرؤه القارئ ٥٦ نقطة (مراجعةُ وكيل الآيفون) */
   const showBar = tab === "info" && !!d && (sections.length > 1 || extras.isPending);
@@ -933,7 +934,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                 ) : null}
                 {sections.includes("details") ? (
                   <View onLayout={at("details")}>
-                    <DetailsCard x={x} />
+                    <DetailsCard x={x} kind={kind} />
                   </View>
                 ) : null}
                 {sections.includes("awards") ? (
@@ -1110,13 +1111,18 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
   }, [tip]);
   const toggleTip = (k: StatKey) => setTip((cur) => (cur === k ? null : k));
   const eps = d?.kind === "tv" ? d.aired_total : 0;
+  /* 🆕 T695 — **مدّةُ الفيلم من السينما.كوم حين لا يعرفها TMDB** (أفلامٌ عربيّةٌ كثيرةٌ بمدّة صفر هناك) */
+  const mins = runtime || x?.elcinema?.minutes || null;
+  const elc = x?.elcinema?.rating ? x.elcinema : null;
+  const openElc = () => {
+    if (elc && /^https:\/\/elcinema\.com\//.test(elc.url)) void Linking.openURL(elc.url);
+  };
   return (
     <View style={{ flexDirection: "row", marginTop: 24, marginHorizontal: PAGE_PAD + 1 }}>
-      <StatCell caption={t.statCommunity} tip={tip} k="community" srOn={srOn}
-        /* 🆕 T690 — **النجمةُ لمستان** (أحمد ١ ديسمبر: «إذا ضغطت على النجمة تطلع عبارة تقييم مجتمع لوبز تحته مثل الباقي و إذا ضغطت مرّة
-           ثانية يفتح»): الأولى وصفُها كأخواتها، والثانيةُ ما دام الوصفُ ظاهراً تفتح لوحةَ التقييم. ومع قارئ الشاشة لا وصفَ يُرى —
-           فتفتح من أوّل لمسة كما كانت (D-1034) */
-        onPress={!d ? undefined : srOn ? openPulse : () => (tip === "community" ? (setTip(null), openPulse()) : setTip("community"))}
+      {/* 🆕 T695 — **النجمةُ لمسةٌ واحدةٌ تفتح التقييم ولا وصفَ تحتها** (أحمد ٢ ديسمبر بلقطة «☆ قيّمه»: «زر النجمه اي وقت شخص يضغط
+          يفتح له التقييم مايحتاج يضغط مرتين و العبارة الي تحت مايحتاج احذفها») — ينقض لمستَي T690: الرقمُ أو «قيّمه» يقول ما هي */}
+      <StatCell caption={null} tip={tip} srOn={srOn}
+        onPress={!d ? undefined : openPulse}
         label={!d ? undefined : x && x.pulse.votes > 0 ? `${t.statCommunity} ${x.pulse.avg.toFixed(1)} · ${t.rateTitle}` : t.rateTitle}>
         {!d || !x ? (
           /* ما زال يُحمَّل: نجمةٌ باهتةٌ وشرطة — لا دعوةَ «قيّمه» تنقلب رقماً بعد لحظة (مراجعةُ T693) */
@@ -1164,11 +1170,11 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
         </StatCell>
       ) : (
         <StatCell caption={t.statRuntime} tip={tip} k="runtime" srOn={srOn} onTip={toggleTip}
-          label={runtime ? t.heroRuntimeA11y(num(runtime, locale)) : `${t.statRuntime}: ${t.statNone}`}>
+          label={mins ? t.heroRuntimeA11y(num(mins, locale)) : `${t.statRuntime}: ${t.statNone}`}>
           <Icon name="clock" size={18} color={tokens.muted} />
-          {runtime ? (
+          {mins ? (
             <>
-              <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(runtime, locale)}</Text>
+              <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{num(mins, locale)}</Text>
               <Text size={13} muted>{locale === "en" ? "min" : "د"}</Text>
             </>
           ) : (
@@ -1184,6 +1190,15 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
           </View>
           <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{x.ratings.imdb}</Text>
         </StatCell>
+      ) : elc ? (
+        /* 🆕 T695 — **تقييمُ السينما.كوم قبل TMDB** (أحمد ٢ ديسمبر «١ ج»: «قسمة العدل» 6.9 هناك وصوتان في TMDB) — للعربيّ
+           يُعرف رقمُه هناك لا هنا. **باسمهم دائماً، واللمسةُ الثانيةُ تفتح صفحةَ العمل عندهم** (كالنجمة: الأولى وصفٌ) */
+        <StatCell caption={t.statImdb} tip={tip} k="elcinema" srOn={srOn}
+          onPress={srOn ? openElc : () => (tip === "elcinema" ? (setTip(null), openElc()) : setTip("elcinema"))}
+          label={t.heroElcinemaA11y(elc.rating!)}>
+          <ElcinemaBadge />
+          <Text size={21} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.num, { flexShrink: 1 }]}>{elc.rating}</Text>
+        </StatCell>
       ) : x?.ratings?.tmdb ? (
         /* 🆕 T684 — **بديلُ TMDB حين يُتيقَّن غيابُ IMDb** (أحمد «٢ب»؛ شرطُ الخادم D-172 وعشرون صوتاً) — بشارة TMDB
            بألوانها كالويب (`TmdbMark`): الشكلُ نفسُه والألوانُ مختلفة، والوصفُ تحته يسمّي المصدر */
@@ -1193,7 +1208,7 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
         </StatCell>
       ) : (
         /* 🆕 T693 — **ولا تقييمَ عالميّاً: الشارةُ مفرّغةً وشرطة** (لقطةُ أحمد) — الخانةُ في مكانها لا فراغ */
-        <StatCell caption={t.statImdb} tip={tip} k="imdb" srOn={srOn} onTip={toggleTip} label={`${t.statImdb}: ${t.statNone}`}>
+        <StatCell caption={t.statImdb} tip={tip} k="imdb" srOn={srOn} onTip={toggleTip} label={`IMDb: ${t.statNone}`}>
           <View style={{ borderWidth: 1, borderColor: tokens.muted, borderRadius: 5, paddingHorizontal: 4, paddingVertical: 0 }}>
             <Text size={12} weight="800" muted maxFontSizeMultiplier={1}>IMDb</Text>
           </View>
@@ -1213,7 +1228,7 @@ function Dash() {
   return <View accessibilityElementsHidden importantForAccessibility="no" style={{ width: 18, height: 3, borderRadius: 2, backgroundColor: tokens.muted, opacity: 0.8 }} />;
 }
 
-type StatKey = "community" | "viewers" | "episodes" | "runtime" | "imdb" | "tmdb";
+type StatKey = "community" | "viewers" | "episodes" | "runtime" | "imdb" | "elcinema" | "tmdb";
 
 /**
  * 🆕 T684 — **خانةٌ من صفّ الأرقام**: الرقمُ في سطرٍ بارتفاع ٣٢، وتحته سطرُ وصفٍ **محجوزٌ دائماً** (١٤) يظهر فيه
@@ -1266,6 +1281,18 @@ function StatCell({ children, caption, tip, k, srOn = false, onTip, onPress, lab
       {top}
       {cap}
     </Pressable>
+  );
+}
+
+/**
+ * 🆕 T695 — **شارةُ السينما.كوم**: اسمُهم اللاتينيُّ بالأبيض على رماديِّ شريطهم (`#555`) — الشكلُ شكلُ أختيها (IMDb · TMDB)
+ * والألوانُ ألوانُ الموقع لا الثيم، فتُقرأ مصدراً ثالثاً لا نسخةً منهما. ثابتةُ المقاس مع الخطّ الكبير (`maxFontSizeMultiplier` ١)
+ */
+function ElcinemaBadge() {
+  return (
+    <View style={{ backgroundColor: "#555555", borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 }}>
+      <Text size={12} weight="800" color="#FFFFFF" maxFontSizeMultiplier={1}>elCinema</Text>
+    </View>
   );
 }
 

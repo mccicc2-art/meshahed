@@ -1,5 +1,6 @@
 import { externalRatings } from "@/lib/omdb";
 import { resolveImdbId } from "@/lib/titleExtras";
+import { elcinemaOf } from "@/lib/elcinema";
 
 /**
  * سطر التقييمات في ترويسة العمل — IMDb وطماطم فقط، بشعاراتهما.
@@ -20,7 +21,7 @@ import { resolveImdbId } from "@/lib/titleExtras";
  * والبيت واحد (قاعدة ٦).
  */
 
-import { ImdbMark, RtMark } from "./RatingMarks";
+import { ImdbMark, RtMark, ElcinemaMark } from "./RatingMarks";
 import { ageBadge, ageInfo, ageA11y } from "@/core/ageRating";
 import { AgeMark } from "./AgeMark";
 import { getLocale } from "@/lib/locale";
@@ -90,7 +91,13 @@ export async function HeroRatings({
      صامتاً.** */
   /* T492 — الشرطُ على الشارة لا على الرمز: رمزٌ لا درجةَ له (Approved…) لا يستحقّ سطراً وحدَه */
   const age = ageBadge(ext?.rated);
-  if (!ext || (!ext.imdb && !ext.rt && !age)) return null;
+  /* 🆕 T695 — **وتقييمُ السينما.كوم حين يغيب IMDb** (أحمد ٢ ديسمبر «١ ج»): صفٌّ من قاعدتنا (`elcinema_titles`) لا نداءٌ للموقع،
+     ويُسأل فقط حين لا رقمَ من IMDb — فالعملُ الأجنبيُّ المقيَّمُ لا يدفع شيئاً. **بشارتهم ورابطٍ إلى صفحة العمل عندهم** */
+  const titleId = tvId ?? movieId;
+  const elc = !ext?.imdb && titleId ? await elcinemaOf(tvId ? "tv" : "movie", titleId) : null;
+  const elcRating = elc?.rating && /^https:\/\/elcinema\.com\//.test(elc.url) ? elc : null;
+  if (!elcRating && (!ext || (!ext.imdb && !ext.rt && !age))) return null;
+  const elcLabel = elcRating ? getDict(await getLocale()).heroElcinemaA11y(elcRating.rating!) : undefined;
 
   /**
    * 🆕 **والتصنيفُ نزل سطراً تحت التقييمات** (D-297، طلبُ أحمد: «يكون تحت
@@ -108,7 +115,7 @@ export async function HeroRatings({
      على لقطةٍ محوَّطة: «TV-MA تكون في سطر لوحدها»). **وهذا ما كتبه
      D-297 بنفسِه**: «وفي الغلاف وحدَه… **وحين تُطلب، السطرُ هو هو**» —
      **فطُلب، وسقط شرطُ `compact`** ولم يتغيّر شيءٌ آخر. */
-  const stacked = !!age && (!!ext.imdb || !!ext.rt);
+  const stacked = !!age && (!!ext?.imdb || !!ext?.rt || !!elcRating);
   /* T494 — الرمزُ وتعريفُه بلغة القارئ؛ الكوكي مقروءةٌ في الطلب أصلاً (`getLocale` مخبّأة) */
   const locale = age ? await getLocale() : "ar";
   const ageMark = age ? (
@@ -123,7 +130,7 @@ export async function HeroRatings({
           : "flex items-center gap-4 mt-2 text-sm"
       }
     >
-      {ext.imdb && (
+      {ext?.imdb && (
         <span className="inline-flex items-center gap-1.5" aria-label={`IMDb ${ext.imdb}`}>
           <ImdbMark className={compact ? "text-[9px]" : "text-[10px]"} />
           <span dir="ltr" className="font-bold tabular-nums">
@@ -131,7 +138,21 @@ export async function HeroRatings({
           </span>
         </span>
       )}
-      {ext.rt && (
+      {elcRating && (
+        <a
+          href={elcRating.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 hover:opacity-80"
+          aria-label={elcLabel}
+        >
+          <ElcinemaMark className={compact ? "text-[9px]" : "text-[10px]"} />
+          <span dir="ltr" className="font-bold tabular-nums">
+            {elcRating.rating}
+          </span>
+        </a>
+      )}
+      {ext?.rt && (
         <span className="inline-flex items-center gap-1.5" aria-label={`Rotten Tomatoes ${ext.rt}`}>
           <RtMark size={compact ? 13 : 15} />
           <span dir="ltr" className="font-bold tabular-nums">

@@ -51,6 +51,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
         details: x.details,
         awards: x.awards,
         videos: x.videos,
+        elcinema: x.elcinema,
       };
       return ok(payload);
     },

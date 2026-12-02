@@ -6,6 +6,7 @@ import { parseAwards, type Awards } from "@/core/omdbAwards";
 import { externalRatings, imdbIdByName, type ExternalRatings } from "@/lib/omdb";
 import { imdbOverride } from "@/core/imdbOverrides";
 import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
+import { elcinemaOf, elcinemaPlatformName } from "@/lib/elcinema";
 import { getMyLists, getListsContaining, getMyFavorites, getProviderLinks, artKey } from "@/lib/data";
 
 /**
@@ -64,7 +65,8 @@ export type TitleExtrasResult = {
   /** 🆕 T680 — الجوائزُ من سطر OMDb محلَّلةً */
   awards: Awards | null;
   /** 🆕 T680 — مقاطعُ يوتيوب (حتى ٨) من ردّ `/videos` نفسِه الذي يأتي منه المقطعُ الأوّل */
-  videos: { key: string; name: string; type: string }[];
+  videos: { key: string; name: string; type: string }[];  /** 🆕 T695 — من السينما.كوم للأعمال العربيّة: صفحتُه وتقييمُه ومدّتُه وأسماءُ منصّاته — أو `null` */
+  elcinema: { url: string; rating: string | null; minutes: number | null; platforms: string[] } | null;
 };
 
 export type DetailKey = "status" | "network" | "aired" | "release" | "original" | "language" | "companies" | "budget" | "revenue";
@@ -164,7 +166,7 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
   /* 🆕 T684 — **مصدرُ المعرّف أجاب أم تعذّر؟** `tvImdbId` يحوّل الفشلَ إلى `null` فيُقرأ «لا معرّف» يقيناً وهو ليس يقيناً
      (المراجعتان). السؤالُ الصارمُ يُسأل مرّةً ويُمرَّر للمحلِّل، ونعرف منه هل أجاب TMDB. والفيلمُ معرّفُه في تفاصيله نفسِها */
   const tvIdAsk = kind === "tv" ? tvImdbIdStrict(id).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: null })) : null;
-  const [iid, pulse, watch, credits, collection, related, lists, containing, favs, vids, locale] = await Promise.all([
+  const [iid, pulse, watch, credits, collection, related, lists, containing, favs, vids, locale, elc] = await Promise.all([
     resolveImdbId(kind, id, name, year, movieImdb, tvIdAsk ? tvIdAsk.then((r) => r.v) : undefined).catch(() => undefined),
     /* 🆕 T690 — درجاتُ شخصيّات لوبز داخل النبض (`personaPulse`) */
     getTitlePulseWithPersonas(id, kind, true).catch(() => ({ hearts: 0, votes: 0, avg: 0, viewers: 0 })),
@@ -178,6 +180,8 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
     /* T680 — ردُّ `/videos` مخبّأٌ ومقروءٌ أصلاً للمقطع الأوّل (`readVideosOnce`)، فلا رحلةَ جديدة */
     getTrailerKeys(kind, id).catch(() => null),
     getLocale().catch(() => "ar" as Locale),
+    /* T695 — صفٌّ من قاعدتنا لا نداءٌ للموقع؛ للعربيّ وحدَه (الجدولُ لا يحمل غيرَه، والسؤالُ عن غيره رحلةٌ بلا جواب) */
+    language === "ar" ? elcinemaOf(kind, id) : Promise.resolve(null),
   ]);
   const [ratings, links] = await Promise.all([
     externalRatings(iid ?? null).catch(() => null),
@@ -216,5 +220,6 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
     details: titleDetails(kind, base, locale),
     awards: parseAwards(ratings?.awards),
     videos: (vids?.videos ?? []).map((v) => ({ key: v.key, name: v.name, type: v.type })),
+    elcinema: elc ? { url: elc.url, rating: elc.rating, minutes: elc.minutes, platforms: elc.platforms.map(elcinemaPlatformName) } : null,
   };
 }
