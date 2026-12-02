@@ -9,6 +9,7 @@
  */
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import type { AdminSubscribers } from "@/core/adminSubscribers";
 
 export type AdminOverview = {
   generated_at: string;
@@ -879,6 +880,25 @@ export async function getAdminBilling(): Promise<AdminBilling | null> {
     const { data, error } = await supabase.rpc("admin_billing_summary");
     if (error || !data) return null;
     return data as AdminBilling;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 🆕 **المشتركون أنفسُهم** (المهمّة ٧١٨ · الهجرة ٢٩٦) — `admin_subscribers` وحدَها، والحارسُ `am_admin()` في جسمها.
+ * بلا بريدٍ ولا معرّفاتِ متجر: الاسمُ والحسابُ والصورة، والبريدُ يبقى خلف «أظهر البريد» المسجَّل في صفحة المستخدمين.
+ *
+ * ⚖️ **وقبل تشغيل الهجرة**: الدالّةُ غائبةٌ ⇒ `null` ⇒ الصفحةُ تقول إنّ الأسماءَ لم تُقرأ وتُبقي أعدادَها (D-063).
+ */
+export async function getAdminSubscribers(): Promise<AdminSubscribers | null> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("admin_subscribers");
+    const d = data as AdminSubscribers | null;
+    /* `at` ساعةُ العدّ كلِّه: إن لم تُقرأ تاريخاً كُتب «بعد NaN يوماً» على كلِّ بطاقة — فلا قائمةَ خيرٌ من قائمةٍ كاذبة */
+    if (error || !d || !Array.isArray(d.rows) || !Number.isFinite(Date.parse(d.at))) return null;
+    return { ...d, total: Number.isFinite(Number(d.total)) ? Number(d.total) : d.rows.length };
   } catch {
     return null;
   }
