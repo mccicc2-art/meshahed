@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect } from "react";
-import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, TextInput, View, type ViewInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { GestureHandlerRootView, ScrollView as GHScrollView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,12 +11,14 @@ import { haptic } from "../haptics";
 import { PAGE_PAD } from "../home/Section";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { SYSTEM_FONT_CAP } from "../fontScale";
+import { Chip } from "../library/Chip";
+import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
 
 /**
  * ====== الإعداداتُ أصليّاً — العائلاتُ الأربع (Phase 11-I) ======
  *
  * 🔑 **الشكلُ للتطبيق، والوظائفُ من الويب** (D-1067): هذه ترجمةُ
- * `SettingsPageLayout` · `SettingsGroup` · `SettingsRow` · `SettingsExpandRow` ·
+ * `SettingsPageLayout` · `SettingsGroup` · `SettingsRow` ·
  * `SettingsOptionRow` · `ToggleRow` بأرقام الويب نفسِها (صفٌّ ٥٦ · بطاقةٌ `surface`
  * بزاوية `card` · فواصلُ `divider` · عنوانُ مجموعةٍ ١٢ خافت) — **ولا عائلةَ
  * صفٍّ ثانية**: بطاقةُ الحساب صفٌّ رمزُه وجهُك (D-849).
@@ -25,6 +27,8 @@ import { SYSTEM_FONT_CAP } from "../fontScale";
  * في البداية) — ترويسةٌ واحدةٌ للشاشات المدفوعة لا اثنتان.
  */
 export const ROW_H = 56;
+/** 🆕 T711 — عرضُ عنوان الحقل الجانبيّ (`Field inline`): ثابتٌ فتبدأ الصناديقُ من خطٍّ واحد مهما طال الاسم */
+const INLINE_LABEL_W = 104;
 
 /** `toast` — مرجعُ مضيف الإشعار الواحد (القاعدة ٣) يُرسم فوق المحتوى لا داخل التمرير */
 export function SettingsScreen({
@@ -174,16 +178,6 @@ export function Chevron({ open, busy }: { open?: boolean; busy?: boolean }) {
   );
 }
 
-/** `SettingsExpandRow` — صفٌّ يطوي لوحَه تحته في المكان (D-569): الخياراتُ تغيّر ما حولها وأنت تنظر */
-export function ExpandRow({ icon, title, value, open, onToggle, children }: { icon?: IconName; title: string; value?: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
-  return (
-    <View>
-      <Row icon={icon} title={title} value={value} onPress={onToggle} trailing={<Chevron open={open} />} />
-      {open ? <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>{children}</View> : null}
-    </View>
-  );
-}
-
 /** `SettingsOptionRow` — قرصٌ حلقةٌ ونقطة لا يتبدّل مقاسُه بين الحالتين فلا يزحف النصّ */
 export function OptionRow({ selected, title, subtitle, onSelect, onReselect, disabled }: { selected: boolean; title: string; subtitle?: string; onSelect: () => void; /** 🆕 T649 — لمسُ المختار نفسِه (ورقةُ «متى شاهدتها؟»: «الآن» المختارةُ تُغلق) */ onReselect?: () => void; disabled?: boolean }) {
   const { tokens } = useApp();
@@ -277,9 +271,8 @@ export function Field({
   hint,
   editable = true,
   autoFocus,
-  icon,
   boxed,
-  after,
+  inline,
 }: {
   label: string;
   value: string;
@@ -296,45 +289,58 @@ export function Field({
   /** D-1324 — حقلٌ يُفتح لأجله اللوح (اسمُ التنسيق): لوحةُ المفاتيح تصعد معه */
   autoFocus?: boolean;
   /**
-   * 🆕 تصميمُ «تعديل الملف الشخصي» (أحمد، ١٩ أكتوبر) — **الحقلُ نفسُه في بطاقته**: رمزٌ بجانب العنوان، والإدخالُ في صندوقٍ
-   * بإطار، والتلميحُ والعدّادُ تحته. خيارٌ في `Field` لا حقلٌ ثانٍ: لونُ المثال وسقفُ الخطّ والاتّجاهُ قاعدةٌ واحدة.
+   * 🆕 T711 — **الإدخالُ في صندوقٍ بإطار** (أحمد ٢ ديسمبر: «حطها في مربع، ماهو واضح انه يقدر يكتب»): العنوانُ فوقه، والتلميحُ
+   * والعدّادُ تحته. خيارٌ في `Field` لا حقلٌ ثانٍ: لونُ المثال وسقفُ الخطّ والاتّجاهُ قاعدةٌ واحدة.
    */
-  icon?: IconName;
   boxed?: boolean;
-  /** ما يُرسم داخل الصندوق بعد الإدخال (زرّا النسخ والمشاركة في «رابط الملف») */
-  after?: React.ReactNode;
+  /** 🆕 T711 — والعنوانُ **بجانب** الصندوق في سطرٍ واحد (الاسمُ الظاهر واسمُ المستخدم): عرضُه ثابتٌ فتبدأ الصناديقُ من خطٍّ واحد */
+  inline?: boolean;
 }) {
   const { tokens } = useApp();
   const full = maxLength !== undefined && value.length >= maxLength;
-  if (boxed) {
-    return (
-      <FieldCard icon={icon} label={label}>
-        <View style={{ flexDirection: "row", alignItems: multiline ? "flex-start" : "center", gap: 8, borderRadius: radius.md, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg, paddingHorizontal: 12, paddingVertical: 10, direction: ltr ? "ltr" : undefined }}>
-          {prefix ? <Text size={16} muted={!value}>{prefix}</Text> : null}
-          <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
-            value={value}
-            onChangeText={onChange}
-            placeholder={placeholder}
-            placeholderTextColor={tokens.disabled}
-            maxLength={maxLength}
-            multiline={multiline}
-            editable={editable}
-            autoFocus={autoFocus}
-            autoCapitalize={ltr ? "none" : "sentences"}
-            autoCorrect={!ltr}
-            style={{ flex: 1, minWidth: 0, padding: 0, fontSize: 16, lineHeight: multiline ? 24 : undefined, minHeight: multiline ? lines * 24 : undefined, color: tokens.fg, textAlign: "left", writingDirection: ltr ? "ltr" : undefined, textAlignVertical: multiline ? "top" : "center" }}
-          />
-          {after}
-        </View>
-        {hint || (counter && maxLength !== undefined) ? (
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 6 }}>
-            {hint ? <Text size={12} muted style={{ flex: 1, writingDirection: ltr ? "ltr" : undefined }}>{hint}</Text> : <View style={{ flex: 1 }} />}
-            {counter && maxLength !== undefined ? (
-              <Text size={12} color={full ? tokens.error : tokens.muted} style={{ fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{`${value.length} / ${maxLength}`}</Text>
-            ) : null}
-          </View>
+  if (boxed || inline) {
+    const box = (
+      <View style={{ flex: inline ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: multiline ? "flex-start" : "center", gap: 4, minHeight: 46, borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg, paddingHorizontal: 12, paddingVertical: 10, direction: ltr ? "ltr" : undefined }}>
+        {prefix ? <Text size={16} muted>{prefix}</Text> : null}
+        <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor={tokens.disabled}
+          maxLength={maxLength}
+          multiline={multiline}
+          editable={editable}
+          autoFocus={autoFocus}
+          accessibilityLabel={label}
+          autoCapitalize={ltr ? "none" : "sentences"}
+          autoCorrect={!ltr}
+          style={{ flex: 1, minWidth: 0, padding: 0, fontSize: 16, lineHeight: multiline ? 24 : undefined, minHeight: multiline ? lines * 24 : undefined, color: tokens.fg, textAlign: "left", writingDirection: ltr ? "ltr" : undefined, textAlignVertical: multiline ? "top" : "center" }}
+        />
+      </View>
+    );
+    const below = hint || (counter && maxLength !== undefined) ? (
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 6, marginStart: inline ? INLINE_LABEL_W + 12 : 0 }}>
+        {hint ? <Text size={12} muted style={{ flex: 1, writingDirection: ltr ? "ltr" : undefined }}>{hint}</Text> : <View style={{ flex: 1 }} />}
+        {counter && maxLength !== undefined ? (
+          <Text size={12} color={full ? tokens.error : tokens.muted} style={{ fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{`${value.length} / ${maxLength}`}</Text>
         ) : null}
-      </FieldCard>
+      </View>
+    ) : null;
+    return (
+      <View>
+        {inline ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Text size={14} weight="600" color={tokens.muted} numberOfLines={2} style={{ width: INLINE_LABEL_W }}>{label}</Text>
+            {box}
+          </View>
+        ) : (
+          <>
+            <Text size={14} weight="600" color={tokens.muted} style={{ marginBottom: 8 }}>{label}</Text>
+            {box}
+          </>
+        )}
+        {below}
+      </View>
     );
   }
   return (
@@ -382,23 +388,6 @@ export function Field({
 }
 
 /**
- * 🆕 بطاقةُ حقلٍ (تصميمُ «تعديل الملف الشخصي»، ١٩ أكتوبر) — إطارٌ خفيفٌ داخل البطاقة الكبيرة، رمزٌ وعنوانٌ فوق المحتوى.
- * يلبسها `Field boxed` وصفّا «رابط الملف» و«خصوصية الملف» — فالبطاقاتُ الخمسُ بمقاسٍ واحد.
- */
-export function FieldCard({ icon, label, children }: { icon?: IconName; label: string; children: React.ReactNode }) {
-  const { tokens } = useApp();
-  return (
-    <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, padding: 12, gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {icon ? <Icon name={icon} size={18} color={tokens.muted} /> : null}
-        <Text size={13} weight="600" muted>{label}</Text>
-      </View>
-      {children}
-    </View>
-  );
-}
-
-/**
  * 🆕 وسمُ حالةٍ صغير (تصاميمُ الإعدادات، ١٩ أكتوبر) — «نشط» بجانب الاشتراك، ووسومُ «المميزات». **وسمٌ واحدٌ بلونٍ يُمرَّر**:
  * الإطارُ ٣٥٪ والخلفيّةُ ١٠٪ من اللون نفسِه (وصفةُ وسوم `/features` في الويب).
  */
@@ -434,5 +423,164 @@ export function LinkedRow({ leading, title, status, actionLabel, onPress, busy }
       <Button size="sm" variant="ghost" label={actionLabel} busy={busy} disabled={busy} onPress={onPress} />
       <Chevron />
     </Pressable>
+  );
+}
+
+/**
+ * ====== 🆕 T711 — صفحاتُ الإعدادات من الداخل (أحمد ٢ ديسمبر: «ابسط وواضحة وحسب العرف… كل شي ظاهر يختار او يكتب بس ما يحتاج يمدد ويقلص») ======
+ *
+ * 🔑 **قاعدةٌ واحدة** («القائمة المنسدلة لأي شي خياراته اكثر من ٤»): ما زاد على أربعة خيارات حقلٌ تنسدل منه قائمة (`SelectField`)
+ * والمختارُ مربّعاتٌ تحته (`Tags`)؛ وما كان أربعةً فأقلَّ أزرارٌ ظاهرة (`Choices`). **ولا صفَّ يطوي لوحَه** — ذهب `ExpandRow`.
+ * والقائمةُ هي `DropMenu` نفسُها (قوائمُ ⋯ في التطبيق كلِّه) بعرض الحقل — لا منسدلةٌ ثانية؛ والأزرارُ والمربّعاتُ `Chip` نفسُها.
+ */
+
+/** بطاقةُ إعدادٍ بلا صفّ: عنوانٌ صغيرٌ فوق ما يُختار، وتلميحٌ تحته — جزءٌ من `Group` يفصله فاصلُها */
+export function Pane({ title, hint, children }: { title?: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <View style={{ paddingHorizontal: 14, paddingVertical: 14, gap: 10 }}>
+      {title ? <Text size={14} weight="600">{title}</Text> : null}
+      {children}
+      {hint ? <Text size={12} muted style={{ lineHeight: 18 }}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/** أربعةُ خياراتٍ فأقلّ: أزرارٌ ظاهرةٌ يُلمس أحدُها — `block` يقسم السطرَ بينها بالتساوي (اللغتان) */
+export function Choices<K extends string>({ items, value, onChange, onReselect, block, disabled }: { items: { id: K; label: string }[]; value: K; onChange: (id: K) => void; /** لمسُ المختار نفسِه («من مفضّلاتك» تفتح ملصقاتها ثانيةً) */ onReselect?: (id: K) => void; block?: boolean; disabled?: boolean }) {
+  return (
+    <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: block ? "nowrap" : "wrap", gap: 8, opacity: disabled ? 0.6 : 1 }}>
+      {items.map((it) => (
+        <View key={it.id} style={block ? { flex: 1 } : undefined}>
+          <Chip
+            size="md"
+            block={block}
+            label={it.label}
+            active={it.id === value}
+            onPress={() => {
+              if (disabled) return;
+              if (it.id === value) return onReselect?.(it.id);
+              haptic.pick();
+              onChange(it.id);
+            }}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export type SelectOption = { key: string; label: string; disabled?: boolean; trail?: string };
+
+/**
+ * أكثرُ من أربعة خيارات: **حقلٌ تنسدل منه القائمة** بعرضه. الاختيارُ الواحدُ يُكتب في الحقل وتُغلق القائمة؛ والمتعدّدُ يبقى مفتوحاً
+ * لتُعلَّم أنواعٌ متتالية (✓ أمام المختار) ويُحفظ ما عُلِّم مرّةً عند الإغلاق — والحقلُ يبقى «اختر…» والمختارُ مربّعاتٌ تحته (`Tags`).
+ * `max` يُطفئ ما لم يُختر حين تمتلئ القائمة؛ و`trail` كلمةٌ باهتةٌ في آخر السطر («في «أقل»»).
+ */
+export function SelectField({
+  options,
+  value,
+  onPick,
+  onChange,
+  placeholder,
+  label,
+  multi,
+  max,
+  extra,
+}: {
+  options: SelectOption[];
+  value: string[];
+  /** الاختيارُ الواحد: يُحفظ لحظةَ اللمس وتُغلق القائمة */
+  onPick?: (key: string) => void;
+  /** المتعدّد: **يُحفظ مرّةً واحدةً عند إغلاق القائمة** بما عُلِّم فيها — لا طلبٌ لكلِّ علامة (المراجعة: علاماتٌ سريعةٌ كانت تتسابق
+   *  طلباتُها فتختفي وتعود، وقد يبقى الأقدمُ إن عاد ردُّه آخِراً) */
+  onChange?: (next: string[]) => void;
+  placeholder: string;
+  /** ما يقرؤه القارئُ الآليّ اسماً للحقل */
+  label: string;
+  multi?: boolean;
+  max?: number;
+  /** صفوفٌ بعد الخيارات (فاصلٌ قبلها): «+ تخطيط جديد» · «حذف…» */
+  extra?: DropRow[];
+}) {
+  const { tokens } = useApp();
+  const ref = useRef<ViewInstance>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  /* ما عُلِّم والقائمةُ مفتوحة (المتعدّد) — يُكتب عند الإغلاق */
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const picked = draft ?? value;
+  const full = max !== undefined && picked.length >= max;
+  const shown = multi ? "" : options.find((o) => o.key === value[0])?.label ?? "";
+  const open = () => measureAnchor(ref.current, (a) => {
+    if (multi) setDraft(value);
+    setAnchor(a);
+  });
+  const close = () => {
+    setAnchor(null);
+    if (multi && draft && onChange && (draft.length !== value.length || draft.some((k, i) => k !== value[i]))) onChange(draft);
+    setDraft(null);
+  };
+  const rows: DropRow[] = options.map((o) => {
+    const on = picked.includes(o.key);
+    const off = !!o.disabled || (!on && full);
+    return {
+      key: o.key,
+      label: o.label,
+      icon: on ? "check" : undefined,
+      tone: "accent",
+      selected: on,
+      disabled: off,
+      dim: off,
+      trail: o.trail,
+      onPress: () => {
+        haptic.pick();
+        if (multi) return setDraft((d) => {
+          const cur = d ?? value;
+          return cur.includes(o.key) ? cur.filter((k) => k !== o.key) : [...cur, o.key];
+        });
+        setAnchor(null);
+        onPick?.(o.key);
+      },
+    };
+  });
+  const all = extra?.length ? [...rows, ...extra.map((r, i) => ({ ...r, divider: i === 0 ? true : r.divider, onPress: () => { close(); r.onPress(); } }))] : rows;
+  return (
+    <>
+      <Pressable
+        ref={ref}
+        accessibilityRole="button"
+        accessibilityLabel={shown ? `${label}: ${shown}` : label}
+        accessibilityState={{ expanded: !!anchor }}
+        onPress={open}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, borderRadius: radius.control, borderWidth: 1, borderColor: anchor ? tokens.accent : tokens.border, backgroundColor: pressed ? tokens.surface2 : tokens.bg, paddingHorizontal: 12 })}
+      >
+        <Text size={15} weight={shown ? "600" : "500"} color={shown ? tokens.fg : tokens.disabled} numberOfLines={1} style={{ flex: 1 }}>{shown || placeholder}</Text>
+        <Icon name="chevron-down" size={18} color={tokens.muted} />
+      </Pressable>
+      {anchor ? <DropMenu anchor={anchor} width={anchor.width} rows={all} onClose={close} /> : null}
+    </>
+  );
+}
+
+/** المختارُ من منسدلةٍ متعدّدة: مربّعاتٌ (`Chip` غيرُ مختارة) عليها × — لمسةٌ تحذف */
+export function Tags({ items, onRemove, removeLabel }: { items: { key: string; label: string }[]; onRemove: (key: string) => void; removeLabel: (label: string) => string }) {
+  const { tokens } = useApp();
+  if (!items.length) return null;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {items.map((it) => (
+        <Chip
+            key={it.key}
+            size="md"
+            a11yLabel={removeLabel(it.label)}
+            label={it.label}
+            active={false}
+            trailing={<Icon name="close" size={12} color={tokens.muted} />}
+            onPress={() => {
+              haptic.pick();
+              onRemove(it.key);
+            }}
+          />
+      ))}
+    </View>
   );
 }

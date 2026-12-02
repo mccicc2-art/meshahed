@@ -7,11 +7,10 @@ import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { haptic } from "../haptics";
 import { api, queryClient, write } from "../api";
-import { Chip } from "../library/Chip";
 import { Sheet } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Chevron, RowsSkeleton } from "./ui";
+import { SettingsScreen, Chevron, RowsSkeleton, SelectField } from "./ui";
 import { messageOf, useOpenWeb } from "./api";
 import { WidgetPreview, previewSlotsFit } from "./WidgetPreview";
 import { SlotEditor, v3Summary } from "./WidgetSlots";
@@ -119,6 +118,8 @@ export function WidgetScreen() {
   const look = useMemo(() => sanitizeWidgetLook(writtenFeed()?.v2?.look), []);
   const [saving, setSaving] = useState(false);
   const [ask, setAsk] = useState(false);
+  /* 🆕 T711 — حذفُ تخطيطٍ من المنسدلة يُسأل عنه أوّلاً (المراجعة): صار سطراً ظاهراً بجانب الأسماء، وما حُذف بعد «حفظ» يُرجع ودجتَه إلى الرئيسيّ */
+  const [delAsk, setDelAsk] = useState<string | null>(null);
 
   useEffect(() => {
     if (d && !store) {
@@ -326,7 +327,28 @@ export function WidgetScreen() {
     </Pressable>
   );
 
-  const overlay = ask ? (
+  const delName = delAsk ? store?.layouts.find((x) => x.id === delAsk)?.name ?? "" : "";
+  const delSheet = delAsk && store ? (
+    <Sheet title={t.widgetDeleteLayout(delName)} placement="center" onClose={() => setDelAsk(null)}>
+      <Text size={14} muted style={{ lineHeight: 21 }}>{t.widgetDeleteLayoutBody}</Text>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <Button label={t.cancelLabel} variant="ghost" style={{ flex: 1 }} onPress={() => setDelAsk(null)} />
+        <Button
+          label={t.widgetDeleteLayout(delName)}
+          variant="danger"
+          style={{ flex: 1 }}
+          onPress={() => {
+            haptic.pick();
+            setStore({ ...store, layouts: store.layouts.filter((x) => x.id !== delAsk) });
+            setDelAsk(null);
+            setActive(MAIN_LAYOUT);
+            setNonce((x) => x + 1);
+          }}
+        />
+      </View>
+    </Sheet>
+  ) : null;
+  const overlay = delSheet ?? (ask ? (
     <Sheet title={t.setUnsavedTitle} placement="center" onClose={() => setAsk(false)}>
       <Text size={14} muted style={{ lineHeight: 21 }}>{t.setUnsavedBody}</Text>
       <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
@@ -349,7 +371,7 @@ export function WidgetScreen() {
         />
       </View>
     </Sheet>
-  ) : null;
+  ) : null);
 
   return (
     <SettingsScreen title={editorTitle} toast={toast} onBack={back} action={saveAction} pinned={pinned} overlay={overlay}>
@@ -374,23 +396,32 @@ export function WidgetScreen() {
       {ios ? (
         <View style={{ gap: 6 }}>
           <Text size={12} weight="600" muted style={{ paddingHorizontal: 4 }}>{t.widgetLayoutsTitle}</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {store.layouts.filter((l) => !isAndroidWidgetLayout(l.id)).map((l) => (
-              <Chip
-                key={l.id}
-                label={l.name}
-                active={l.id === active}
-                onPress={() => { if (l.id === active) return; haptic.pick(); setActive(l.id); setNonce((x) => x + 1); }}
-                /* D-993 — ضغطةٌ مطوّلةٌ تحذف (والرئيسيُّ لا يُحذف) */
-                onLongPress={l.id === MAIN_LAYOUT ? undefined : () => {
-                  haptic.pick();
-                  setStore({ ...store, layouts: store.layouts.filter((x) => x.id !== l.id) });
-                  if (active === l.id) { setActive(MAIN_LAYOUT); setNonce((x) => x + 1); }
-                }}
-              />
-            ))}
-            {store.layouts.length < WIDGET_LAYOUTS_CAP ? <Chip label={`+ ${t.widgetNewLayout}`} active={false} onPress={addLayout} /> : null}
-          </View>
+          {/* 🆕 T711 (أحمد ٢ ديسمبر: «القائمة المنسدلة لأي شي خياراته اكثر من ٤») — التخطيطاتُ حتى ١٢: حقلٌ تنسدل منه، و«+ تخطيط جديد»
+              آخرُ صفوفها، و«حذف…» تحته لغير الرئيسيّ — كان الحذفُ ضغطةً مطوّلةً على رقاقةٍ لا يعرفها أحد (D-993) */}
+          <SelectField
+            label={t.widgetLayoutsTitle}
+            placeholder={t.widgetLayoutsTitle}
+            options={store.layouts.filter((l) => !isAndroidWidgetLayout(l.id)).map((l) => ({ key: l.id, label: l.name }))}
+            value={[active]}
+            onPick={(id) => {
+              if (id === active) return;
+              setActive(id);
+              setNonce((x) => x + 1);
+            }}
+            extra={[
+              ...(store.layouts.length < WIDGET_LAYOUTS_CAP ? [{ key: "new", label: t.widgetNewLayout, icon: "plus" as const, tone: "accent" as const, onPress: addLayout }] : []),
+              ...(active !== MAIN_LAYOUT
+                ? [{
+                    key: "delete",
+                    label: t.widgetDeleteLayout(store.layouts.find((x) => x.id === active)?.name ?? ""),
+                    icon: "trash" as const,
+                    tone: "danger" as const,
+                    tint: true,
+                    onPress: () => setDelAsk(active),
+                  }]
+                : []),
+            ]}
+          />
         </View>
       ) : null}
 

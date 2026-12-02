@@ -32,6 +32,7 @@ export function Chip({
   hitSlop,
   palette,
   shrink,
+  a11yLabel,
 }: {
   label: string;
   active: boolean;
@@ -52,6 +53,8 @@ export function Chip({
   palette?: Tokens;
   /** 🆕 T624 — رقاقةٌ في عمودٍ ضيّق (بطاقةُ القائمة): تتقلّص ويُقصّ نصُّها بدل أن تخرج فوق الملصقات بالإنجليزيّة وخطٍّ مكبَّر */
   shrink?: boolean;
+  /** 🆕 T711 — ما يقرؤه القارئُ الآليّ حين يختلف الفعلُ عن الكلمة (مربّعُ المختار: «احذف دراما») */
+  a11yLabel?: string;
 }) {
   const app = useApp();
   const tokens = palette ?? app.tokens;
@@ -67,6 +70,7 @@ export function Chip({
       onLongPress={onLongPress}
       hitSlop={hitSlop}
       accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
       accessibilityState={{ selected: active }}
       style={{
         flexDirection: "row",

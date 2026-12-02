@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, Share, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import * as Clipboard from "expo-clipboard";
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
@@ -18,10 +17,9 @@ import { useImageCrop } from "../imageCrop";
 import { linkProvider } from "../linkGoogle";
 import type { ToastHostRef } from "../HoldHost";
 import type { ProfileEditPayload, ProfileImagePayload, ProfileSaveBody } from "../contracts";
-import { SettingsScreen, Row, Field, FieldCard, LinkedRow, Chevron, RowsSkeleton } from "./ui";
+import { SettingsScreen, Row, Field, LinkedRow, RowsSkeleton } from "./ui";
 import { radius } from "../theme";
 import { COVER_RATIO } from "@/core/coverRatio";
-import { shortPath } from "@/core/shareLink";
 import { SETTINGS_KEY, messageOf, useOpenWeb } from "./api";
 
 /**
@@ -30,7 +28,7 @@ import { SETTINGS_KEY, messageOf, useOpenWeb } from "./api";
  * 🔑 **ترجمةُ `EditProfileForm` لا إعادةُ تصميمه** (D-1067: الشكلُ للتطبيق، الوظائفُ من الويب):
  * بطاقةُ هويّةٍ واحدة (الغلافُ والصورةُ متراكبان كما يراهما الناس، ثمّ الاسمُ فالمعرّفُ فالنبذة —
  * D-641) · «حفظ» في الترويسة يستيقظ حين يوجد ما يُحفظ (D-217) · سحبٌ رأسيٌّ لتموضع الصورتين ·
- * رابطُ الملفّ ونسخُه · الظهورُ للقراءة وبابُه «الخصوصيّة» · حوارُ «تعديلاتٌ لم تُحفظ» عند الرجوع.
+ * حوارُ «تعديلاتٌ لم تُحفظ» عند الرجوع. (🆕 T711: ذهب رابطُ الملفّ ونسخُه، وذهب سطرُ الظهور وبابُه — «حساب خاص» في الخصوصيّة وحدَها.)
  *
  * **الرفعُ**: منتقي النظام (Photo Picker — بلا إذن معرضٍ ولا كاميرا) ثمّ تصغيرٌ إلى ١٩٢٠ بجودة ٠٫٨٥
  * (`fitForUpload` في الويب) ثمّ `POST /me/profile/image` — الرابطُ يعود ولا يُكتب حتى «حفظ».
@@ -54,7 +52,7 @@ const snapOf = (d: ProfileEditPayload): Snap => ({
 });
 
 export function ProfileScreen() {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens } = useApp();
   const router = useRouter();
   const openWeb = useOpenWeb();
   const toast = useRef<ToastHostRef>(null);
@@ -75,7 +73,6 @@ export function ProfileScreen() {
   const [uploading, setUploading] = useState<"avatar" | "cover" | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [ask, setAsk] = useState(false);
   /** رفعاتُ هذه الجلسة التي لم تُحفظ — تُسلَّم للخادم ليحذف ما استُبدل منها */
   const pendingUpload = useRef<{ avatar: string | null; cover: string | null }>({ avatar: null, cover: null });
@@ -246,8 +243,6 @@ export function ProfileScreen() {
     );
   }
 
-  /* «loopztv.com» بلا البروتوكول — يُقرأ كما يُكتب في المتصفّح */
-  const host = d.site_url.replace(/^https?:\/\//, "");
   const disc = (name: "image" | "trash", onPress: () => void, label: string, busy?: boolean) => (
     <Pressable onPress={onPress} disabled={!!uploading} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", opacity: uploading && !busy ? 0.6 : 1 }}>
       <Icon name={busy ? "hourglass" : name} size={16} color="#fff" />
@@ -262,8 +257,8 @@ export function ProfileScreen() {
         </View>
       ) : null}
 
-      {/* ===== 🆕 تصميمُ أحمد (١٩ أكتوبر) — بطاقةٌ واحدةٌ فيها الصورتان ثمّ خمسُ بطاقاتِ حقول ===== الغلافُ بزواياه داخل البطاقة،
-          والوجهُ أكبر (٨٨) بشارة كاميرا، و«معاينة الملف الشخصي» في الطرف الآخر. كلُّ حقلٍ في بطاقته برمزه (`Field boxed`) */}
+      {/* ===== 🆕 تصميمُ أحمد (١٩ أكتوبر) — بطاقةٌ واحدةٌ فيها الصورتان ثمّ الحقول ===== الغلافُ بزواياه داخل البطاقة،
+          والوجهُ أكبر (٨٨) بشارة كاميرا، و«معاينة الملف الشخصي» في الطرف الآخر. 🆕 T711 — الحقولُ صناديقُ كتابةٍ بلا بطاقاتٍ ولا رموز */}
       <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, padding: 10, gap: 12 }}>
         <GestureHandlerRootView>
           <GestureDetector gesture={cover.gesture}>
@@ -311,57 +306,26 @@ export function ProfileScreen() {
           {v.coverUrl || v.avatarUrl ? <Text size={12} muted style={{ paddingHorizontal: 6, paddingTop: 8, lineHeight: 18 }}>{t.repositionHint}</Text> : null}
         </GestureHandlerRootView>
 
-        <Field boxed icon="person" label={t.displayNameSection} value={v.nickname} onChange={(x) => set("nickname", x)} maxLength={40} placeholder={t.displayNamePlaceholder} />
-        <Field
-          boxed
-          icon="at"
-          label={t.usernameSection}
-          value={v.username}
-          onChange={(x) => set("username", x)}
-          maxLength={24}
-          placeholder="ahmed_92"
-          ltr
-          prefix="@"
-          hint={cleaned !== v.username.trim().toLowerCase() && v.username.trim() !== "" ? t.willSaveAs(cleaned || "—") : cleaned.length >= 3 ? `${host}/u/${cleaned}` : undefined}
-        />
-        <Field boxed icon="edit" label={t.bioSection} value={v.bio} onChange={(x) => set("bio", x.slice(0, BIO_MAX))} maxLength={BIO_MAX} counter multiline lines={2} placeholder={t.bioPlaceholder} />
-
-        {cleaned.length >= 3 ? (
-          <FieldCard icon="link" label={t.appProfileLink}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.md, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg, paddingStart: 12, paddingEnd: 4, minHeight: 46, direction: "ltr" }}>
-              {/* 🆕 T647 — الرابطُ الذي يُرى ويُنسخ ويُشارك هو رابطُ المشاركة القصير (`/s/ahmed`): يفتح الملفَّ نفسَه، وبطاقتُه تصل إلى واتساب الآيفون */}
-              <Text size={15} numberOfLines={1} style={{ flex: 1, writingDirection: "ltr", textAlign: "left" }}>{`${host}${shortPath(`/u/${cleaned}`)}`}</Text>
-              <Pressable
-                onPress={() => {
-                  void Clipboard.setStringAsync(`${d.site_url}${shortPath(`/u/${cleaned}`, { lang: locale })}`);
-                  haptic.pick();
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1600);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={copied ? t.setCopied : t.setCopyLink}
-                hitSlop={6}
-                style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}
-              >
-                <Icon name={copied ? "check" : "copy"} size={18} color={copied ? tokens.success : tokens.muted} />
-              </Pressable>
-              <Pressable onPress={() => void Share.share({ message: `${d.site_url}${shortPath(`/u/${cleaned}`, { lang: locale })}` }).catch(() => {})} accessibilityRole="button" accessibilityLabel={t.appShareLink} hitSlop={6} style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}>
-                <Icon name="share" size={18} color={tokens.muted} />
-              </Pressable>
-            </View>
-          </FieldCard>
-        ) : null}
-
-        <FieldCard icon="shield" label={t.appProfilePrivacy}>
-          <Pressable
-            onPress={() => router.push({ pathname: "/settings/[section]", params: { section: "privacy" } })}
-            accessibilityRole="button"
-            style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.md, borderWidth: 1, borderColor: tokens.border, backgroundColor: pressed ? tokens.surface2 : tokens.bg, paddingHorizontal: 12, minHeight: 46 }]}
-          >
-            <Text size={15} style={{ flex: 1 }}>{d.is_private ? t.setVisibilityPrivate : t.setVisibilityPublic}</Text>
-            <Chevron />
-          </Pressable>
-        </FieldCard>
+        {/* 🆕 T711 (أحمد ٢ ديسمبر: «حطها في مربع، ماهو واضح انه يقدر يكتب» · «احذف الرابط») — الاسمُ واسمُ المستخدم سطران: العنوانُ
+            بجانب صندوق الكتابة، والنبذةُ عنوانُها فوق صندوقها. **ذهب رابطُ الملفّ** (المشاركةُ في صفحة الملفّ نفسِها) **وذهب «خصوصيّة
+            الملف»** — «حساب خاص» في «الخصوصيّة والأمان» وحدَها، لا مكانان لإعدادٍ واحد */}
+        <View style={{ paddingHorizontal: 4, paddingBottom: 4 }}>
+          <Field inline label={t.displayNameSection} value={v.nickname} onChange={(x) => set("nickname", x)} maxLength={40} placeholder={t.displayNamePlaceholder} />
+          <View style={{ height: 1, backgroundColor: tokens.divider, marginVertical: 12 }} />
+          <Field
+            inline
+            label={t.usernameSection}
+            value={v.username}
+            onChange={(x) => set("username", x)}
+            maxLength={24}
+            placeholder="ahmed_92"
+            ltr
+            prefix="@"
+            hint={cleaned !== v.username.trim().toLowerCase() && v.username.trim() !== "" ? t.willSaveAs(cleaned || "—") : undefined}
+          />
+          <View style={{ height: 1, backgroundColor: tokens.divider, marginVertical: 12 }} />
+          <Field boxed label={t.bioSection} value={v.bio} onChange={(x) => set("bio", x.slice(0, BIO_MAX))} maxLength={BIO_MAX} counter multiline lines={2} placeholder={t.bioPlaceholder} />
+        </View>
       </View>
 
       {/* ===== الحساباتُ المرتبطة ===== يغيب مع مزوّده (D-217). 🆕 «لا ويب في التطبيق» ٣ — الربطُ من متصفّح النظام

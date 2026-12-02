@@ -11,7 +11,7 @@ import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
 import { api, queryClient, write } from "../api";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, Row, Toggle, RowsSkeleton, ExpandRow, OptionRow } from "./ui";
+import { SettingsScreen, Group, Row, Toggle, RowsSkeleton, Pane, Choices } from "./ui";
 import { DM_POLICIES, type DmPolicy } from "@/core/dmPolicy";
 import { useSettings, saveSetting, patchSettings, messageOf, useOpenWeb } from "./api";
 import { displayNameOf, type PersonLite } from "@/core/people";
@@ -33,7 +33,6 @@ export function PrivacyScreen() {
   const toast = useRef<ToastHostRef>(null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<"grants" | "blocked" | null>(null);
-  const [dmOpen, setDmOpen] = useState(false);
 
   async function commit(next: PrivacyBody) {
     if (!s || busy) return;
@@ -46,7 +45,6 @@ export function PrivacyScreen() {
   /* 🆕 D-1380 — «من يقدر يراسلني»: وصفةُ «حجم الواجهة» (صفٌّ يتوسّع بخياراته)، والحفظُ لحظةَ اللمس، والفشلُ يعيد القيمة */
   async function pickDm(next: DmPolicy) {
     if (!s || busy || s.privacy.dm_policy === next) return;
-    haptic.pick();
     setBusy(true);
     const out = await saveSetting<DmPolicyBody>("/api/v1/me/settings/messages", { dm_policy: next }, (x) => ({ ...x, privacy: { ...x.privacy, dm_policy: next } }));
     setBusy(false);
@@ -86,7 +84,7 @@ export function PrivacyScreen() {
             {mc.data?.ready ? (
               <Toggle
                 icon="sparkles"
-                label={en ? "Show my name on taste-match cards" : "اسمح بظهور اسمي في بطاقات التطابق"}
+                label={en ? "Show my name on taste-match cards" : "إظهار اسمي في بطاقات التطابق"}
                 hint={en ? "When someone shares how close your tastes are, your name and photo appear. Off: you show as «a friend»." : "حين يشارك أحدٌ نسبةَ تطابق ذوقه معك يظهر اسمُك وصورتُك. مطفأ: تظهر «صديقاً» بلا اسم."}
                 checked={mc.data.allow}
                 disabled={busy}
@@ -95,12 +93,10 @@ export function PrivacyScreen() {
             ) : null}
           </Group>
           <Group label={t.setGroupPeople}>
-            <ExpandRow icon="chat" title={t.dmPolicyLabel} value={dmLabel[pv.dm_policy ?? "everyone"]} open={dmOpen} onToggle={() => setDmOpen((v) => !v)}>
-              {DM_POLICIES.map((p) => (
-                <OptionRow key={p} selected={(pv.dm_policy ?? "everyone") === p} title={dmLabel[p]} disabled={busy} onSelect={() => void pickDm(p)} />
-              ))}
-              <Text size={12} muted style={{ marginTop: 8 }}>{t.dmPolicyHint}</Text>
-            </ExpandRow>
+            {/* 🆕 T711 — ثلاثةُ خياراتٍ ظاهرة لا صفٌّ يطوي لوحَه (القاعدة: ما زاد على أربعة ينسدل) */}
+            <Pane title={t.dmPolicyLabel} hint={t.dmPolicyHint}>
+              <Choices disabled={busy} items={DM_POLICIES.map((p) => ({ id: p, label: dmLabel[p] }))} value={pv.dm_policy ?? "everyone"} onChange={(p) => void pickDm(p)} />
+            </Pane>
             <Row icon="library" title={t.libraryAccessTitle} value={String(pv.library_grants)} onPress={() => setSheet("grants")} />
             <Row icon="shield" title={t.blockedListTitle} value={String(pv.blocked)} onPress={() => setSheet("blocked")} />
           </Group>

@@ -1,12 +1,12 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, ExpandRow, OptionRow, OptionList, RowsSkeleton, Row } from "./ui";
-import { ChatBgSheet, useChatBg } from "../messages/chatBg";
+import { SettingsScreen, Group, RowsSkeleton, Pane, Choices } from "./ui";
+import { ChatBgSheet, saveChatBg, useChatBg } from "../messages/chatBg";
 import { useSettings, saveSetting, invalidateMe, useOpenWeb } from "./api";
 import { useAppearanceActs } from "./appearanceActs";
 import { fontPrefs } from "../fontScale";
@@ -20,7 +20,9 @@ import type { FontBody } from "../contracts";
 /**
  * ====== المظهر — اللغة · الثيم · حجما الخطّ (Phase 11-I · I1) ======
  *
- * ترجمةُ `appearance/page.tsx`: ثلاثةُ صفوفٍ تطوي ألواحَها في المكان (D-569).
+ * ترجمةُ `appearance/page.tsx`. 🆕 T711 (أحمد ٢ ديسمبر: «كل شي ظاهر يختار… ما يحتاج يمدد ويقلص»، و«١أ»): **لا لوحَ يُطوى** —
+ * اللغةُ زرّان، والثيماتُ مربّعاتُها الملوّنةُ ظاهرةٌ (اللونُ هو ما يُختار فلا يُخبّأ في منسدلة)، وخلفيّةُ المحادثات ثلاثةُ أزرار،
+ * وحجما الخطّ أربعةُ أزرارٍ لكلٍّ ومعاينةُ كلام الناس بحجمه تحتهما. (القاعدة: ما زاد على أربعة ينسدل — ولا شيءَ هنا يزيد إلّا الثيمات.)
  * • اللغة: البابُ يكتب الكوكي والعمود، **والتطبيقُ يبدّل نفسَه بـ`webLocale.set`**
  *   (D-946 + 1.11.7: يعيد تحميلَ JS إن انقلب الاتّجاه) — فالصفحةُ تحت والشاشاتُ
  *   الأصليّةُ بلغةٍ واحدة.
@@ -36,14 +38,29 @@ export function AppearanceScreen() {
   const s = q.data;
   const toast = useRef<ToastHostRef>(null);
   const openWeb = useOpenWeb();
-  const [open, setOpen] = useState<"lang" | "theme" | "ui" | "content" | null>(null);
   /* 🆕 D-1505 — اللغةُ والثيمُ من الخطّاف الواحد (القائمةُ الجانبيّة تقرؤه أيضاً) */
   const { busy, pickLocale, pickTheme } = useAppearanceActs(() => toast.current?.say(t.errSaveShort));
   /* 🆕 D-1382 — خلفيّةُ المحادثات: بابُها الثاني هنا (الأوّلُ ⋯ داخل المحادثة) — المنتقي نفسُه */
   const chatBg = useChatBg();
   const [bgSheet, setBgSheet] = useState(false);
   const fail = () => toast.current?.say(t.errSaveShort);
-  const toggle = (k: typeof open) => setOpen((v) => (v === k ? null : k));
+  /* 🆕 T711 — الزرُّ يتبدّل لحظةَ اللمس (الحفظُ بعده)، ويعود إن فشل أو احتاج البلس */
+  const [bgPick, setBgPick] = useState<"loopz" | "plain" | "favs" | null>(null);
+  const bgNow: "loopz" | "plain" | "favs" = chatBg.k === "poster" ? "favs" : chatBg.k;
+  useEffect(() => setBgPick(null), [bgNow]);
+  async function pickBg(k: "loopz" | "plain" | "favs") {
+    if (k === "favs") return setBgSheet(true);
+    setBgPick(k);
+    let plus = false;
+    const ok = await saveChatBg({ k }, () => {
+      plus = true;
+      openWeb("/plus");
+    });
+    if (!ok) {
+      setBgPick(null);
+      if (!plus) fail();
+    }
+  }
 
   const langs: { id: Locale; label: string }[] = [
     { id: "ar", label: t.arabicLang },
@@ -81,18 +98,16 @@ export function AppearanceScreen() {
       {!s ? (
         <RowsSkeleton rows={4} />
       ) : (
-        <Group>
-          <ExpandRow icon="compass" title={t.languageSection} value={langs.find((l) => l.id === s.appearance.locale)?.label} open={open === "lang"} onToggle={() => toggle("lang")}>
-            <OptionList>
-              {langs.map((l) => (
-                <OptionRow key={l.id} selected={l.id === s.appearance.locale} title={l.label} onSelect={() => void pickLocale(l.id)} disabled={busy} />
-              ))}
-            </OptionList>
-          </ExpandRow>
+        <>
+          <Group label={t.languageSection}>
+            <Pane>
+              <Choices block disabled={busy} items={langs} value={s.appearance.locale} onChange={(id) => void pickLocale(id)} />
+            </Pane>
+          </Group>
 
-          <ExpandRow icon="palette" title={t.themeSection} value={themeName(theme, locale)} open={open === "theme"} onToggle={() => toggle("theme")}>
+          <Group label={t.themeSection}>
             {/* شبكةُ عمودين: شريطُ ألوانٍ (accent · accent-2 · surface → bg) واسمٌ تحته */}
-            <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, opacity: busy ? 0.7 : 1 }}>
+            <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, padding: 12, opacity: busy ? 0.7 : 1 }}>
               {THEMES.map((th) => {
                 const on = th.id === theme.id;
                 const locked = !plus && themeNeedsPlus(th.id);
@@ -146,30 +161,37 @@ export function AppearanceScreen() {
                 </View>
               </Pressable>
             </View>
-          </ExpandRow>
+          </Group>
 
-          <Row
-            icon="chat"
-            title={t.chatBgTitle}
-            value={chatBg.k === "loopz" ? t.chatBgLoopz : chatBg.k === "plain" ? t.chatBgPlain : t.chatBgFavs}
-            onPress={() => setBgSheet(true)}
-          />
+          <Group label={t.chatBgTitle}>
+            <Pane>
+              <Choices
+                items={[
+                  { id: "loopz", label: t.chatBgLoopz },
+                  { id: "plain", label: t.chatBgPlain },
+                  { id: "favs", label: t.chatBgFavs },
+                ]}
+                value={bgPick ?? bgNow}
+                onChange={(id) => void pickBg(id)}
+                onReselect={(id) => id === "favs" && setBgSheet(true)}
+              />
+            </Pane>
+          </Group>
 
-          <ExpandRow icon="sliders" title={t.fontUiLabel} value={fontLabel[s.appearance.font_ui]} open={open === "ui"} onToggle={() => toggle("ui")}>
-            <OptionList>
-              {FONT_SIZES.map((f) => (
-                <OptionRow key={f} selected={f === s.appearance.font_ui} title={fontLabel[f]} onSelect={() => void pickFont("ui", f)} />
-              ))}
-            </OptionList>
-          </ExpandRow>
-          <ExpandRow icon="comment" title={t.fontContentLabel} value={fontLabel[s.appearance.font_content]} open={open === "content"} onToggle={() => toggle("content")}>
-            <OptionList>
-              {FONT_SIZES.map((f) => (
-                <OptionRow key={f} selected={f === s.appearance.font_content} title={fontLabel[f]} onSelect={() => void pickFont("content", f)} />
-              ))}
-            </OptionList>
-          </ExpandRow>
-        </Group>
+          <Group label={t.fontGroup}>
+            <Pane title={t.fontUiShort}>
+              <Choices items={FONT_SIZES.map((f) => ({ id: f, label: fontLabel[f] }))} value={s.appearance.font_ui} onChange={(f) => void pickFont("ui", f)} />
+            </Pane>
+            <Pane title={t.fontContentShort}>
+              <Choices items={FONT_SIZES.map((f) => ({ id: f, label: fontLabel[f] }))} value={s.appearance.font_content} onChange={(f) => void pickFont("content", f)} />
+              {/* معاينةُ كلام الناس بحجمه — «المراجعات والتعليقات» لا تُرى في هذه الصفحة إلّا هنا */}
+              <View style={{ borderRadius: radius.md, backgroundColor: tokens.surface2, padding: 12, gap: 4 }}>
+                <Text size={12} muted>{t.cpPreview}</Text>
+                <Text size={14} content>{t.fontContentSample}</Text>
+              </View>
+            </Pane>
+          </Group>
+        </>
       )}
       {making ? (
         <ThemeMaker

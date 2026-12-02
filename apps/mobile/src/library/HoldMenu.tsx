@@ -1,6 +1,6 @@
 import { knownUpcoming } from "@/core/release";
 import React, { useState } from "react";
-import { I18nManager, Modal, Pressable, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
+import { I18nManager, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state";
 import { navHeight } from "../BottomNav";
@@ -193,7 +193,22 @@ export function measureAnchor(node: ViewInstance | null, cb: (a: Anchor) => void
   node.measureInWindow((x, y, width, height) => cb({ x, y, width, height }));
 }
 
-export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: DropRow[]; onClose: () => void }) {
+/**
+ * 🆕 T711 — `width`: لوحٌ بعرض الحقل الذي انسدل منه (منتقي الإعدادات «اختر نوعاً»)، و**قائمتُه تُمرَّر**: ارتفاعُه سقفُه الأوسعُ
+ * من الفراغين تحت الحقل وفوقه (حتى ٤٢٠)، فثلاثون لغةً لا تخرج من الشاشة. **وقوائمُ ⋯ بلا `width` كما كانت حرفاً** (المراجعة:
+ * لوحٌ يتّسع لأطول سطرٍ لا يُوضع فيه تمريرٌ لم يُجرَّب على الجهازين).
+ */
+/** تمريرٌ للوح الحقل وحدَه؛ غيرُه كما كان بلا وسيط */
+function MaybeScroll({ on, maxH, long, children }: { on: boolean; maxH: number; long: boolean; children: React.ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <ScrollView style={{ maxHeight: maxH }} bounces={false} showsVerticalScrollIndicator={long} keyboardShouldPersistTaps="handled">
+      {children}
+    </ScrollView>
+  );
+}
+
+export function DropMenu({ anchor, rows, onClose, width }: { anchor: Anchor; rows: DropRow[]; onClose: () => void; width?: number }) {
   const { t, tokens } = useApp();
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -207,12 +222,16 @@ export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: Drop
      سبتمبر: بطاقةٌ على الطرف والقائمةُ مقطوعةٌ من اليسار): العرضُ يُقاس (`onLayout`)
      ثمّ يُحسب اليسارُ ويُقصّ إلى `[8, W − عرض − 8]`، وأوّلُ إطارٍ قبل القياس غيرُ مرئيّ كي لا يقفز. */
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const pw = size?.w ?? PANEL_W;
-  const panelH = size?.h ?? rows.length * ROW_H + 8;
+  const pw = size?.w ?? width ?? PANEL_W;
+  const below = floor - (anchor.y + anchor.height + GAP);
+  const above = anchor.y - GAP - (insets.top + 8);
+  const scroll = width !== undefined;
+  const maxH = scroll ? Math.max(160, Math.min(420, Math.max(below, above))) : Infinity;
+  const panelH = Math.min(size?.h ?? rows.length * ROW_H + 8, maxH);
   let left = I18nManager.isRTL ? anchor.x : anchor.x + anchor.width - pw;
   left = Math.max(8, Math.min(left, W - pw - 8));
   let top = anchor.y + anchor.height + GAP;
-  if (top + panelH > floor) top = Math.max(insets.top + 8, anchor.y - panelH - GAP);
+  if (panelH > below) top = Math.max(insets.top + 8, anchor.y - panelH - GAP);
 
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose} statusBarTranslucent>
@@ -233,8 +252,9 @@ export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: Drop
           left,
           top,
           opacity: size === null ? 0 : 1,
-          minWidth: PANEL_W,
-          maxWidth: Math.min(W - 16, 320),
+          minWidth: width ?? PANEL_W,
+          maxWidth: width ?? Math.min(W - 16, 320),
+          ...(scroll ? { maxHeight: maxH } : null),
           paddingVertical: 4,
           borderRadius: 14,
           borderWidth: 1,
@@ -248,6 +268,7 @@ export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: Drop
         }}
       >
         {/* اتّجاهُ اللغة للصفوف داخل اللوح — لا على اللوح نفسِه: اتّجاهُ العقدة يقرّر معنى `left` فيها (Yoga) */}
+        <MaybeScroll on={scroll} maxH={maxH - 8} long={rows.length > 10}>
         <View style={{ direction: I18nManager.isRTL ? "rtl" : "ltr" }}>
         {rows.map((r) => {
           const color =
@@ -263,7 +284,7 @@ export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: Drop
                 disabled={disabled}
                 onPress={r.onPress}
                 accessibilityRole="menuitem"
-                accessibilityState={r.selected !== undefined ? { selected: r.selected } : undefined}
+                accessibilityState={r.selected !== undefined || disabled ? { selected: r.selected, disabled } : undefined}
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   alignItems: "center",
@@ -285,6 +306,7 @@ export function DropMenu({ anchor, rows, onClose }: { anchor: Anchor; rows: Drop
           );
         })}
         </View>
+        </MaybeScroll>
       </View>
       </View>
     </Modal>

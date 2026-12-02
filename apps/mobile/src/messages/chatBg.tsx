@@ -70,6 +70,26 @@ export function ChatBackdrop({ bg, top = 0, bottom = 0 }: { bg: ChatBg; top?: nu
   );
 }
 
+/**
+ * 🆕 T711 — **حفظُ الخلفيّة في مكانٍ واحد**: الورقةُ وأزرارُ «المظهر» الظاهرة (Loopz · بلا رسوم) تكتبان به. الخيطُ يتبدّل فوراً
+ * («ما يُرسم» هو المحفوظُ نفسُه)، و`needsPlus` يُعيد ويفتح البلس — **والحارسُ في الخادم** (لا يقبل الملصقَ إلّا من مشترك).
+ */
+export async function saveChatBg(next: ChatBg, onPlus: () => void): Promise<boolean> {
+  try {
+    const r = await write<ChatBgResult>("/api/v1/me/prefs/chat-bg", { bg: next } satisfies ChatBgBody);
+    if (r.needsPlus) {
+      onPlus();
+      return false;
+    }
+    if (!r.ok) return false;
+    queryClient.setQueryData<ChatBgPayload>(CHAT_BG_KEY, (old) => ({ bg: r.bg, shown: r.bg, plus: old?.plus ?? false, choices: null }));
+    queryClient.setQueryData<ChatBgPayload>(CHOICES_KEY, (old) => (old ? { ...old, bg: r.bg, shown: r.bg } : old));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function ChatBgSheet({ onClose, onPlus }: { onClose: () => void; onPlus: () => void }) {
   const { t, tokens, themeId, me } = useApp();
   const { height: winH } = useWindowDimensions();
@@ -92,21 +112,14 @@ export function ChatBgSheet({ onClose, onPlus }: { onClose: () => void; onPlus: 
       haptic.pick();
       const prev = bg;
       setLocal(next);
-      write<ChatBgResult>("/api/v1/me/prefs/chat-bg", { bg: next } satisfies ChatBgBody)
-        .then((r) => {
-          if (r.needsPlus) {
-            setLocal(prev);
-            onPlus();
-            return;
-          }
-          if (!r.ok) throw new Error("save");
-          /* الخيطُ تحت الورقة يتبدّل فوراً: «ما يُرسم» هو المحفوظُ نفسُه — والخادمُ لا يقبل الملصقَ إلّا من مشترك */
-          queryClient.setQueryData<ChatBgPayload>(CHAT_BG_KEY, (old) => ({ bg: r.bg, shown: r.bg, plus: old?.plus ?? plus, choices: null }));
-          queryClient.setQueryData<ChatBgPayload>(CHOICES_KEY, (old) => (old ? { ...old, bg: r.bg, shown: r.bg } : old));
-        })
-        .catch(() => setLocal(prev));
+      void saveChatBg(next, () => {
+        setLocal(prev);
+        onPlus();
+      }).then((ok) => {
+        if (!ok) setLocal(prev);
+      });
     },
-    [bg, onPlus, plus],
+    [bg, onPlus],
   );
 
   const row = (value: ChatBg, label: string, sub: string, thumb: React.ReactNode) => {

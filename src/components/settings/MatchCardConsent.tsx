@@ -59,7 +59,7 @@ export function MatchCardConsent({ locale }: { locale: Locale }) {
     <div className={`${settingsCardRows} ${busy ? "opacity-70" : ""}`}>
       <ToggleRow
         icon="sparkles"
-        label={en ? "Show my name on taste-match cards" : "اسمح بظهور اسمي في بطاقات التطابق"}
+        label={en ? "Show my name on taste-match cards" : "إظهار اسمي في بطاقات التطابق"}
         hint={
           en
             ? "When someone shares how close your tastes are, your name and photo appear. Off: you show as «a friend»."

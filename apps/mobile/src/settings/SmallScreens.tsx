@@ -65,15 +65,13 @@ export function NotificationsScreen() {
       toast.current?.say(t.apiInternal);
     });
   };
+  /* المفاتيحُ إعدادُ الحساب (يقرؤه الخادمُ لكلِّ أجهزتك): تُطفأ حين يُرفض الإذنُ هنا، لا حين يتعذّر تسجيلُ الجهاز (`unavailable`) */
   const off = perm === "denied" || perm === "undetermined";
   return (
     <SettingsScreen title={t.setNotifications} toast={toast}>
-      <Group>
-        <Row icon="bell" title={t.setNotifInApp} subtitle={t.setNotifInAppSub} value={t.setPlanActive} />
-        <Row icon="mail" title={t.setNotifEmail} value={t.settingsSoonShort} />
-      </Group>
-      {perm === "unavailable" ? null : (
-        <Group label={t.pushGroupLabel}>
+      {/* 🆕 T711 (أحمد ٢ ديسمبر) — ذهب سطرا «داخل التطبيق: مفعّل» و«البريد: قريباً»: لا يُلمسان ولا يغيّران شيئاً. فبقيت مفاتيحُ
+          الجهاز وحدَها — وحيث يتعذّر تسجيلُ الجهاز (`unavailable`) تبقى ظاهرةً تعمل لا صفحةً فارغة */}
+      <Group label={t.pushGroupLabel}>
           {[
             ...(off
               ? [
@@ -95,8 +93,7 @@ export function NotificationsScreen() {
               ? [<RowsSkeleton key="sk" rows={7} />]
               : PUSH_ROWS.map((r) => <Toggle key={r.group} icon={r.icon} label={t[r.label]} hint={t[r.hint]} checked={!muted.includes(r.group)} onChange={() => flip(r.group)} disabled={off} />)),
           ]}
-        </Group>
-      )}
+      </Group>
     </SettingsScreen>
   );
 }
@@ -276,11 +273,6 @@ export function AccountScreen() {
      **البريدُ «تم التحقق»** لأنّ الدخولَ بـ Google أو Apple وحدَهما: المزوّدُ هو من تحقّق منه. **«إدارة»** تفتح صفحةَ المزوّد
      نفسَه في متصفّح النظام — فكُّ الربط يُدار هناك. */
   const verifiedEmail = hasGoogle || hasApple;
-  const signOut = () => {
-    haptic.pick();
-    /* D-1371 — شاشةُ الخروج تُدفع فوق هذه، وهي من يرسل الطلبَ ويرفع شاشةَ الدخول */
-    router.push("/signing-out");
-  };
   return (
     <SettingsScreen title={t.appAccountSignIn} toast={toast}>
       {!s ? (
@@ -340,8 +332,8 @@ export function AccountScreen() {
           </Group>
 
           {/* 🆕 D-1358 — الحذفُ ورقةٌ مسلَّحة (ضغطتان) كما في الويب. والأيقونةُ سلّةٌ: الخروجُ بابٌ، وخطِران بشكلٍ واحدٍ يُخلطان */}
+          {/* 🆕 T711 — «تسجيل الخروج» في صفحة الإعدادات الأولى (T710) فذهب من هنا: لا مكانان لفعلٍ واحد */}
           <Group label={t.appManageAccount}>
-            <Row icon="logout" title={t.appSignOut} onPress={signOut} />
             <Row icon="trash" title={t.deleteAccountTitle} danger onPress={() => { haptic.pick(); setDeleting(true); }} />
           </Group>
         </>

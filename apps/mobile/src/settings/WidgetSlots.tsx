@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import { View } from "react-native";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { haptic } from "../haptics";
 import { Segmented } from "../library/ToolsSheet";
-import { Group, ExpandRow, OptionRow } from "./ui";
+import { Group, Pane, SelectField } from "./ui";
 import type { WidgetSectionKey, WidgetSize } from "@/core/widgetLayout";
 import { SLOT_SECTIONS, SMALL_SECTIONS, contOff, editorSlots, slotsFor, type SlotSection, type WidgetSlot, type WidgetV3 } from "@/core/widgetSlots";
 
@@ -14,9 +14,10 @@ import { SLOT_SECTIONS, SMALL_SECTIONS, contOff, editorSlots, slotsFor, type Slo
  * 🔑 **ما يقرّره الشخص فقط**: فوق (المتوسط وحده) · أكملُ المشاهدة بطاقتان أو ٣ بوسترات · كلُّ خانة «قسم كامل» أو «نصّين» (والثانيةُ
  * «بدون»). 🆕 v4 — «المعمل» (٣٠ أكتوبر): بوستراتٌ فقط فلا «قائمة/بوستر»، ولا سطرَ أخير. المقاساتُ في المحرّك (`widgetTiles.ts`).
  *
- * - **الاختيارُ ينفتح في مكانه** (`ExpandRow` — خالد ٢١:٤٣: «ما ابغى صفحة تنفك تحت ابغى نفس المكان تنفك»).
+ * - **الاختيارُ ينسدل من مكانه** (خالد ٢١:٤٣: «ما ابغى صفحة تنفك تحت ابغى نفس المكان تنفك»). 🆕 T711 (أحمد ٢ ديسمبر: «القائمة
+ *   المنسدلة لأي شي خياراته اكثر من ٤») — كان صفّاً يطوي لوحَه، وصار حقلاً تنسدل منه القائمة (`SelectField`) والقسمُ مكتوبٌ فيه.
  * - **المستخدمُ رماديٌّ ومكتوبٌ جنبه «مستخدم»** — لا قسمَ مرّتين في ودجتٍ واحد.
- * - **عائلتا التحكّم وحدَهما** (القاعدة ٣): مقطّعٌ (`Segmented`) وصفوفُ الاختيار (`OptionRow`).
+ * - **أدواتُ التحكّم من النظام**: المقطّعُ (`Segmented`) لشكل الخانة، والمنسدلةُ الواحدة (`SelectField` على `DropMenu`) لقسمها.
  */
 export function SlotEditor({
   v3,
@@ -36,9 +37,6 @@ export function SlotEditor({
   onChange: (next: WidgetV3) => void;
 }) {
   const { t } = useApp();
-  /* أيُّ اختيارٍ مفتوحٌ الآن — واحدٌ في كلِّ مرّة */
-  const [open, setOpen] = useState<string | null>(null);
-  const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
   /* 🆕 v4 — كلُّ تعديلٍ يعلّم الإعدادَ «معدَّلاً»: قبلها يأخذ ٤×٣ افتراضيَّه (أصدقاؤك ٣ بوسترات — خالد ٠١:٣٦) */
   const onChange = (next: WidgetV3) => commit({ ...next, edited: true });
   const seg = (items: { id: string; label: string }[], value: string, change: (v: string) => void) => (
@@ -48,9 +46,9 @@ export function SlotEditor({
   if (size === "small") {
     return (
       <Group label={t.widgetSmallShows}>
-        {SMALL_SECTIONS.map((k) => (
-          <OptionRow key={k} selected={v3.small === k} title={names[k]} onSelect={() => onChange({ ...v3, small: k })} />
-        ))}
+        <Pane>
+          <SelectField label={t.widgetSmallShows} placeholder={t.widgetSection} options={SMALL_SECTIONS.map((k) => ({ key: k, label: names[k] }))} value={[v3.small]} onPick={(k) => onChange({ ...v3, small: k as (typeof SMALL_SECTIONS)[number] })} />
+        </Pane>
       </Group>
     );
   }
@@ -106,24 +104,23 @@ export function SlotEditor({
     const taken = used(id);
     const keys: (SlotSection | "cont")[] = withCont ? ["cont", ...SLOT_SECTIONS] : [...SLOT_SECTIONS];
     return (
-      <ExpandRow key={id} title={label} value={names[current]} open={open === id} onToggle={() => toggle(id)}>
-        {keys.map((k) => {
-          const busy = k !== current && k !== "cont" && taken.includes(k);
-          return (
-            <OptionRow
-              key={k}
-              selected={k === current}
-              disabled={busy}
-              title={names[k]}
-              subtitle={busy ? t.widgetUsed : undefined}
-              onSelect={() => {
-                setOpen(null);
-                if (k !== current) pick(k);
-              }}
-            />
-          );
-        })}
-      </ExpandRow>
+      <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 10 }}>
+        <Text size={14} weight="600" muted numberOfLines={1} style={{ width: 64 }}>{label}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <SelectField
+            label={label}
+            placeholder={t.widgetSection}
+            options={keys.map((k) => {
+              const busy = k !== current && k !== "cont" && taken.includes(k);
+              return { key: k, label: names[k], disabled: busy, trail: busy ? t.widgetUsed : undefined };
+            })}
+            value={[current]}
+            onPick={(k) => {
+              if (k !== current) pick(k as SlotSection | "cont");
+            }}
+          />
+        </View>
+      </View>
     );
   };
 
