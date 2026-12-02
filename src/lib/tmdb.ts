@@ -2959,6 +2959,26 @@ export async function discoverForCalendar(
   return (data.results ?? []).map((r) => ({ ...r, media_type: mediaType }));
 }
 
+/**
+ * 🆕 T700 — **صفحةٌ من الأعمال العربيّة الأصل** لتحديث السينما.كوم اليوميّ (`lib/elcinemaDaily.ts`): بعدد الأصوات (ترتيبٌ ثابتٌ
+ * لا يتقلّب كالشعبيّة يوماً بيوم، فموضعُ القراءة المحفوظُ يبقى صحيحاً)، باللغة العربيّة صراحةً (الاسمُ العربيُّ للبحث). يرمي
+ * إن تعثّر النداء فلا يتقدّم موضعُ القراءة على صفحةٍ لم تُقرأ.
+ */
+export async function discoverArabicOriginals(
+  mediaType: MediaType,
+  page: number,
+): Promise<{ results: SearchResult[]; totalPages: number }> {
+  const params: Record<string, string> = {
+    include_adult: "false",
+    with_original_language: "ar",
+    sort_by: "vote_count.desc",
+    page: String(page),
+    language: "ar-SA",
+  };
+  const data = await tmdb<{ results?: SearchResult[]; total_pages?: number }>(`/discover/${mediaType}`, params);
+  return { results: (data.results ?? []).map((r) => ({ ...r, media_type: mediaType })), totalPages: Math.min(500, data.total_pages ?? 1) };
+}
+
 /** 🆕 T639 — **فيلمٌ واحدٌ بلغةٍ صريحة** لصفوف السينما في تقويم لوبز (الاسمُ والملصقُ باللغتين) — `null` إن تعثّر */
 export async function movieForCalendar(
   id: number,

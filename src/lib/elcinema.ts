@@ -69,6 +69,12 @@ const PLATFORM_NAMES: Record<string, string> = {
   aloula: "Aloula",
   maraya: "Maraya",
   shasha: "Shasha",
+  /* 🆕 T700 — منصّاتٌ ظهرت في صفحاتٍ قرأها التحديثُ اليوميّ */
+  sling_tv: "Sling TV",
+  dubai_plus: "Dubai+",
+  wide_khaliji: "Wide Khaliji",
+  awaan: "Awaan",
+  ofilm: "OFilm",
 };
 
 export function elcinemaPlatformName(key: string): string {

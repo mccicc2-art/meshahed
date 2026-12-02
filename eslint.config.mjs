@@ -61,6 +61,7 @@ const eslintConfig = defineConfig([
       "src/lib/linkTokens.ts", // 🆕 رموزُ الروابط الخاصّة (Stremio · سيرفراتُ البيت): `stremio_links` و`home_server_links` بلا سياسة، وتسجيلُ الإشارة (`record_watch_signal` للخادم وحده)
       "src/lib/referral.ts", // 🆕 المهمة ٣٧٠ — نسبةُ الدعوة من التطبيق: صاحبُ الكود (`referral_codes` · `partners`) ونسبتي ومتابعاتي تُقرأ عبر الحسابات (RLS لأصحابها)، وكودُ صديقٍ يُولَّد لمن اختاره المدعوّ بالاسم. النسبةُ نفسُها بجلسة المدعوّ
       "src/lib/elcinema.ts", // 🆕 T695 — تقييمُ السينما.كوم ومدّتُه ومنصّاتُه (`elcinema_titles`، هجرة ٢٩٣): جدولٌ بلا سياسةٍ ولا منح، يقرؤه الخادمُ وحده
+      "src/lib/elcinemaDaily.ts", // 🆕 T700 — تحديثُ السينما.كوم اليوميّ (`elcinema_titles` · `elcinema_runs`، هجرة ٢٩٤): جدولان بلا سياسةٍ ولا منح، يكتبهما الخادمُ وحده بعد ردِّ الرئيسيّة
       "src/lib/importRuns.ts", // 🆕 T507 — سجلُّ الاستيراد (`import_runs`، هجرة ٢٥٧): صاحبُه يقرؤه ولا يكتبه، والخادمُ يكتب سطرَه بعد تنقية الحصيلة
       "src/lib/cinemaTitles.ts", // 🆕 T512 — قسمُ السينما (`cinema_titles`، هجرة ٢٦٠): جدولٌ بلا سياسة (أسماءُ الصالات داخليّة)، يقرؤه الخادمُ ويكتب رقمَ TMDB للمطابَق
       "src/lib/loopzCalendar.ts", // 🆕 T639 — تقويمُ لوبز (`loopz_calendar` · `loopz_calendar_runs`، هجرة ٢٨٢): جدولان بلا سياسة يبنيهما الخادمُ مرّةً في اليوم للجميع ويقرأ منهما، ويقرأ `cinema_titles` كقسم السينما
