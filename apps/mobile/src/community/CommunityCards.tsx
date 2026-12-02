@@ -18,7 +18,7 @@ import { formatDateShort, timeAgo, timeAgoShort } from "@/core/when";
 import { displayNameOf, profileHref } from "@/core/people";
 import { curatedName } from "@/core/universes";
 import { LOOPZ_PERSON, LOOPZ_USERNAME } from "@/core/loopz";
-import { LoopzNewsCard } from "../member/LoopzNewsCard";
+import { LoopzNewsCard, NewsTypeWord } from "../member/LoopzNewsCard";
 import { likeOf, type CommunityActs, type FollowState } from "./communityActs";
 import type { CommunityFeedRow, CommunityPostRow, CommunityRatingsRow, CommunityLeaderRow, CommunityRoom, CommunityTopReview } from "../contracts";
 import { avatarSource } from "../avatarSource";
@@ -141,7 +141,8 @@ function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardA
      ↪️ T610 (س٤٧ «ب» — أحمد: «اسمح للشخص يعمل إعجاب لنفسه»، الهجرة ٢٧٧): والرأيُ أيضاً — يُحسب كأيّ إعجاب. الزائرُ وحدَه رقمٌ بلا زرّ */
   const readOnly = !acts.signedIn;
   const replies = row.kind === "comment" && row.item.listId ? row.list_social?.replies ?? 0 : row.replies;
-  const views = row.kind === "talk" || (row.kind === "comment" && row.item.listId) ? null : row.views;
+  /* 🆕 T713b (أحمد «١أ») — ولا مشاهداتَ لخبر لوبز: رقمٌ لا يفيد العضوَ شيئاً على خبرٍ عامّ */
+  const views = row.kind === "talk" || row.kind === "news" || (row.kind === "comment" && row.item.listId) ? null : row.views;
   const pad = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, paddingVertical: 8, paddingHorizontal: 10, minHeight: 36 };
   const heartColor = liked ? tokens.accent : tokens.muted;
   return (
@@ -225,7 +226,7 @@ function RowPoster({ path, kind, lib, dark = false, onPress, small = false }: { 
 function When({ at, hot }: { at: string; hot: boolean }) {
   const { t, tokens } = useApp();
   const ago = timeAgoShort(at, t);
-  if (!hot) return <Text size={12} muted>{ago}</Text>;
+  if (!hot) return <Text size={12} muted numberOfLines={1}>{ago}</Text>;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <Text size={12} color={tokens.accent} numberOfLines={1}>{t.feedTopToday}</Text>
@@ -468,28 +469,42 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
        بطاقةُ صفحة الحساب نفسُها** (`LoopzNewsCard`، التصميم «د»): رقاقةُ النوع · العنوانُ · المصدرُ والعمر · خلفيّةُ العمل بعرض البطاقة ·
        القلبُ والتعليقُ والمشاركة. بطاقةٌ واحدةٌ للخبر لا اثنتان. وفوقها هنا ما لا تحتاجه صفحةُ الحساب: ختمُ Loopz واسمُه **بختم التوثيق**
        (أحمد: «علامة التوثيق جنب ايقونه لوبز») وعمرُ الخبر و⋯ البلاغ — وتحت العنوان «+ أخبار أخرى اليوم» (T683) */
+    /* 🆕 T713b (أحمد ٢ ديسمبر بلقطة: «تأخذ نفس تنسيق المجتمع: الوقت فوق، والشريط السفلي يترتّب، وكلمة موعد تأخذ نفس موقع كلمة
+       الأبرز اليوم») — **رأسُ بطاقة الرأي نفسُه**: الختمُ ٤٠ والاسمُ الموثَّق، وفي طرف السطر نوعُ الخبر فـ«رائج» إن كان فالعمرُ فـ⋯ —
+       فلا رقاقةَ فوق العنوان ولا عمرَ تحته (`inHead`)، والذيلُ ذيلُ بطاقات المجتمع (`Tail`) بلا مشاهدات */
+    const ago = timeAgoShort(n.published_at, t);
     const head = (
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
-        <Pressable onPress={() => doors.onWeb(`/u/${LOOPZ_USERNAME}`)} accessibilityRole="link" accessibilityLabel="Loopz" style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
-          <View style={{ width: 28, height: 28, borderRadius: 14, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 }}>
+        <Pressable onPress={() => doors.onWeb(`/u/${LOOPZ_USERNAME}`)} accessibilityRole="link" accessibilityLabel="Loopz">
+          <View style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, overflow: "hidden", backgroundColor: tokens.surface2 }}>
             <Image source={require("../../assets/loopz-mark.png")} style={{ width: "100%", height: "100%" }} contentFit="cover" />
           </View>
-          <NameRow name="Loopz">
-            <Text size={14} weight="700" numberOfLines={1} style={{ writingDirection: "ltr" }}>Loopz</Text>
-            <IdentityBadges flags={identityFlags(LOOPZ_PERSON)} nameSize={14} />
-          </NameRow>
         </Pressable>
-        {/* العمرُ في سطر المصدر تحت العنوان (البطاقةُ المعتمدة) — هنا وسمُ «الأعلى اليوم» وحدَه حين يكون، لا العمرُ مرّتين (المراجعة) */}
-        <View style={{ marginStart: "auto" }}>
-          {hot ? (
-            <Pressable onPress={() => doors.onWeb(post)} hitSlop={6} accessibilityLabel={`${t.feedTopToday} · ${timeAgoShort(n.published_at, t)}`}>
-              <When at={n.published_at} hot />
-            </Pressable>
-          ) : null}
+        {/* سطرُ الرأي نفسُه (فجوةُ ٤ بين الاسم والوقت و⋯): الاسمُ علامةٌ قصيرةٌ لا تنضغط، والذي ينضغط عند ضيق السطر كلمةُ النوع */}
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Pressable onPress={() => doors.onWeb(`/u/${LOOPZ_USERNAME}`)} style={{ flexShrink: 0 }}>
+            <NameRow name="Loopz">
+              <Text size={14} weight="700" numberOfLines={1} style={{ writingDirection: "ltr" }}>Loopz</Text>
+              <IdentityBadges flags={identityFlags(LOOPZ_PERSON)} nameSize={14} />
+            </NameRow>
+          </Pressable>
+          <Pressable
+            onPress={() => doors.onWeb(post)}
+            hitSlop={6}
+            accessibilityRole="link"
+            accessibilityLabel={[t.newsChip(row.news_type ?? n.kind), hot ? t.feedTopToday : null, ago].filter(Boolean).join(" · ")}
+            style={{ marginStart: "auto", flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              <NewsTypeWord type={row.news_type ?? n.kind} />
+              <Text size={12} muted>·</Text>
+            </View>
+            <When at={n.published_at} hot={hot} />
+          </Pressable>
+          <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, (anc) => acts.menu(row, anc))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ width: 24, height: 18, marginEnd: -4, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+            <Icon name="dots" size={16} color={tokens.muted} />
+          </Pressable>
         </View>
-        <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, (anc) => acts.menu(row, anc))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ width: 24, height: 18, marginEnd: -4, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
-          <Icon name="dots" size={16} color={tokens.muted} />
-        </Pressable>
       </View>
     );
     const foot =
@@ -503,9 +518,11 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
         row={{ ...row, mine: false, mine_line: null }}
         head={head}
         foot={foot}
+        inHead
+        tail={<Tail row={row} acts={acts} share={{ path: sharePath, title: n.title ?? "" }} />}
         onTitle={() => doors.onTitle(n.media_type, n.tmdb_id)}
         onThread={() => doors.onWeb(post)}
-        /* الزائرُ لا يُعجب (D-221): القلبُ يفتح الدخول كما في صفحة الحساب، لا كتابةً تفشل وتعود (المراجعة) */
+        /* الأفعالُ هنا في `tail` (ذيلُ المجتمع: الزائرُ يرى عددَ الإعجاب بلا زرّ، D-221) — وهذان لصفحة الحساب، يبقيان احتياطاً */
         onLike={() => (acts.signedIn ? acts.like(row) : router.push("/sign-in"))}
         onShare={() => acts.share(sharePath, n.title)}
         onCalendar={() => undefined}

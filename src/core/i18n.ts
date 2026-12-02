@@ -1454,7 +1454,7 @@ const ar = {
   /** اسمُ التبويب حين «من أتابعهم» — قصيرٌ بالإنجليزيّة كي لا يُقصّ في ثلث الشريط */
   feedTabFollowing: "من أتابعهم",
   /* 🆕 T624 — رأسُ «لك» حين يُخفى الشريط، ومفتاحا الأدوات (أحمد ٢٨ نوفمبر): الشريطُ فوق النشاط، وبطاقةُ «النقاش العام» */
-  feedTopToday: "الأبرز اليوم",
+  feedTopToday: "رائج",
   feedBarHide: "إخفاء شريط الفلتر",
   talkGeneralHide: "إخفاء النقاش العام",
   /* 🆕 T623 (س٦٨ «ج») — اسمُ التبويب حين يُرى المجتمعُ كلُّه، وعنوانا قسمَي القائمة */
@@ -5299,7 +5299,7 @@ const en: Dict = {
   activeQuietHint: "No activity this month — showing latest first",
   feedScopeFollowing: "People I follow",
   feedTabFollowing: "Following",
-  feedTopToday: "Top today",
+  feedTopToday: "Trending",
   feedBarHide: "Hide the filter bar",
   talkGeneralHide: "Hide the general discussion",
   feedTabForYou: "For you",

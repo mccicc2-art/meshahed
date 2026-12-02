@@ -50,6 +50,21 @@ export function NewsChip({ type, dark = false }: { type: string; dark?: boolean 
   );
 }
 
+/**
+ * 🆕 T713b (أحمد ٢ ديسمبر: «كلمة موعد تأخذ نفس موقع كلمة الأبرز اليوم») — **نوعُ الخبر كلمةً بجوار الوقت** في رأس بطاقة المجتمع:
+ * بحجم الوقت ولون النوع ونقطته، كما يقف «رائج» هناك — لا رقاقةٌ بإطارٍ في سطرٍ وحدَها فوق العنوان. صفحةُ الحساب تبقى برقاقتها
+ */
+export function NewsTypeWord({ type }: { type: string }) {
+  const { t, tokens, themeId } = useApp();
+  const c = toneColor(newsTone(type), tokens, isLightTheme(themeId));
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c }} />
+      <Text size={12} weight="700" color={c} numberOfLines={1} style={{ flexShrink: 1 }}>{t.newsChip(type)}</Text>
+    </View>
+  );
+}
+
 export const LoopzNewsCard = memo(function LoopzNewsCard({
   row,
   onTitle,
@@ -59,12 +74,18 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
   onCalendar,
   head,
   foot,
+  tail,
+  inHead = false,
 }: {
   row: LoopzNewsRow;
   /** 🆕 T713 — رأسٌ فوق البطاقة (في المجتمع: ختمُ Loopz واسمُه الموثَّق وعمرُ الخبر و⋯) — صفحةُ الحساب بلاه: هو صاحبُها */
   head?: React.ReactNode;
   /** 🆕 T713 — سطرٌ تحت العنوان (في المجتمع: «+ أخبار أخرى اليوم» — بطاقةُ اليوم الواحد، T683) */
   foot?: React.ReactNode;
+  /** 🆕 T713b — شريطُ الأفعال بدلَ شريط البطاقة (في المجتمع: ذيلُ بطاقاته نفسُه، موزَّعاً بعرضها) */
+  tail?: React.ReactNode;
+  /** 🆕 T713b — النوعُ والعمرُ في الرأس (`head`) كما في بطاقات المجتمع: فلا رقاقةَ فوق العنوان ولا عمرَ تحته */
+  inHead?: boolean;
   onTitle: (row: LoopzNewsRow) => void;
   onThread: (row: LoopzNewsRow) => void;
   onLike: (row: LoopzNewsRow) => void;
@@ -76,11 +97,11 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
   const type = row.news_type ?? n.kind;
   const bg = row.backdrop_path ? backdropUrl(row.backdrop_path, "w780") : null;
   const soon = row.mine && typeof row.facts?.days_until === "number" && row.facts.days_until >= 0;
-  const meta = [row.source ? t.newsPerSource(row.source.name) : null, timeAgoShort(n.published_at, t)].filter(Boolean).join(" · ");
+  const meta = [row.source ? t.newsPerSource(row.source.name) : null, inHead ? null : timeAgoShort(n.published_at, t)].filter(Boolean).join(" · ");
   const headline = (
     <Pressable onPress={() => onThread(row)} accessibilityRole="link">
       <Text size={17} weight="800" style={{ lineHeight: 25, writingDirection: locale === "en" ? "ltr" : "rtl" }}>{row.line}</Text>
-      <Text size={12} muted style={{ marginTop: 4 }}>{meta}</Text>
+      {meta ? <Text size={12} muted style={{ marginTop: 4 }}>{meta}</Text> : null}
     </Pressable>
   );
   return (
@@ -88,9 +109,11 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
       {head ?? null}
       <View style={{ flexDirection: "row", gap: 12 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
-          <View style={{ flexDirection: "row" }}>
-            <NewsChip type={type} />
-          </View>
+          {inHead ? null : (
+            <View style={{ flexDirection: "row" }}>
+              <NewsChip type={type} />
+            </View>
+          )}
           {headline}
           {row.copy?.k && !bg ? <Text size={14} muted style={{ lineHeight: 21 }} numberOfLines={3}>{row.copy.k}</Text> : null}
           {foot ?? null}
@@ -114,6 +137,7 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
           <Text size={13} weight="700" color={tokens.accent}>{row.mine_line}</Text>
         </View>
       ) : null}
+      {tail ? <View style={{ marginTop: 6 }}>{tail}</View> : (
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10, gap: 18 }}>
         {soon ? <Chip label={t.loopzInCal} active={false} onPress={() => onCalendar(row)} leading={<Icon name="calendar" size={14} color={tokens.fg} />} /> : null}
         <View style={{ flex: 1 }} />
@@ -129,6 +153,7 @@ export const LoopzNewsCard = memo(function LoopzNewsCard({
           <Icon name="share" size={17} color={tokens.muted} />
         </Pressable>
       </View>
+      )}
     </View>
   );
 });
