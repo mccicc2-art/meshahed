@@ -18,7 +18,7 @@ import { railGuard, topChartRail, animeMovieRail } from "@/lib/topChart";
 import { localizeRows } from "@/lib/localize";
 import { getSuggestions, animePool, tabPool } from "@/lib/suggest";
 import { getLibState } from "@/lib/libState";
-import { BROWSE_GENRES, BROWSE_TAGS, browseGenreName, browseTagName, eraRange, lengthSpecFor, seasonRange, type BrowseQuery } from "@/core/browse";
+import { BROWSE_GENRES, BROWSE_TAGS, browseGenreName, browseTagName, eraRange, genreIdsOf, lengthSpecFor, orJoin, seasonRange, type BrowseQuery } from "@/core/browse";
 import { uniqueMyRows, type MyRow } from "@/core/myRows";
 import type { Locale } from "@/core/i18n";
 import type { RailWin } from "@/core/browse";
@@ -95,21 +95,22 @@ export type CuratedOpts = {
  */
 async function browseBase(b: BrowseQuery, region: string, anime: boolean): Promise<{ base: DiscoverFilter; upcoming: boolean; unmute: boolean }> {
   const eraR = eraRange(b.era);
-  const tagId = b.tag ? await keywordId(b.tag.q) : null;
-  const studioId = anime && b.studio ? await companyId(b.studio.name) : null;
+  /* 🆕 T723 — عدّةُ وسومٍ واستوديوهات بـ«أو»؛ والأنمي وسمٌ واحد (كلمتُه المفتاحيّة بـ«و» لا تُخلط بـ«أو») */
+  const tagIds = (await Promise.all((anime ? b.tags.slice(0, 1) : b.tags).map((t) => keywordId(t.q)))).filter((x): x is string => !!x);
+  const studioIds = anime ? (await Promise.all(b.studios.map((x) => companyId(x.name)))).filter((x): x is string => !!x) : [];
   const y = new Date().getUTCFullYear();
   const seasonR = anime && b.season ? seasonRange(b.season, eraR.to ? Number(eraR.to.slice(0, 4)) : y) : null;
   const base: DiscoverFilter = {
-    lang: b.lang?.code ?? null,
-    country: b.country?.code ?? null,
-    provider: b.provider,
+    lang: orJoin(b.langs.map((l) => l.code)),
+    country: orJoin(b.countries.map((c) => c.code)),
+    provider: orJoin(b.providers),
     watchRegion: region,
     from: seasonR?.from ?? eraR.from,
     to: seasonR?.to ?? eraR.to,
     minRate: b.rate,
-    keywords: anime ? [ANIME_KEYWORD, ...(tagId ? [tagId] : [])] : tagId ? [tagId] : undefined,
-    companies: studioId ? [studioId] : undefined,
-    ...(anime ? {} : { status: b.status?.code ?? null }),
+    keywords: anime ? [ANIME_KEYWORD, ...tagIds] : tagIds.length ? [tagIds.join("|")] : undefined,
+    companies: studioIds.length ? studioIds : undefined,
+    ...(anime ? {} : { status: orJoin(b.statuses.map((x) => x.code)) }),
     /* D-1551 — مواسمُ المسلسلات أو حلقاتُ الأنمي، تصفيةٌ بعد `/discover` (`tmdb.ts`) */
     length: lengthSpecFor(b, anime),
   };
@@ -136,7 +137,7 @@ export async function curatedRail(
   const unmute = bb?.unmute ?? false;
   const upcomingOnly = bb?.upcoming ?? false;
   const wantMovies = type !== "tv";
-  const genreIds = b?.genre ? (wantMovies ? b.genre.movie : b.genre.tv) : undefined;
+  const genreIds = b ? genreIdsOf(b, wantMovies ? "movie" : "tv") : undefined;
   const todayStr = new Date().toISOString().slice(0, 10);
   const back30 = new Date();
   back30.setUTCDate(back30.getUTCDate() - 30);
@@ -218,7 +219,7 @@ async function animeRail(
   const bb = b ? await browseBase(b, region, true) : null;
   const base: DiscoverFilter = bb?.base ?? { watchRegion: region, keywords: [ANIME_KEYWORD] };
   const active = !!b;
-  const genreIds = b?.genre ? b.genre.tv : undefined;
+  const genreIds = b ? genreIdsOf(b, "tv") : undefined;
   const none = { items: [] as SearchResult[] };
   const animeTop = (mt: "movie" | "tv") =>
     active
@@ -383,8 +384,9 @@ export async function personalRails(
  */
 export function matchesBrowse(r: SearchResult, b: BrowseQuery, ids?: number[]): boolean {
   if (b.genre && ids?.length && !(r.genre_ids ?? []).some((g) => ids.includes(g))) return false;
-  if (b.lang && r.original_language !== b.lang.code) return false;
-  if (b.country && !(r.origin_country ?? []).includes(b.country.code)) return false;
+  /* 🆕 T723 — أيُّ لغةٍ أو بلدٍ من المختار («أو») */
+  if (b.langs.length && !b.langs.some((l) => l.code === r.original_language)) return false;
+  if (b.countries.length && !b.countries.some((c) => (r.origin_country ?? []).includes(c.code))) return false;
   if (b.rate && (r.vote_average ?? 0) < b.rate) return false;
   const d = r.release_date || r.first_air_date || "";
   const era = eraRange(b.era);

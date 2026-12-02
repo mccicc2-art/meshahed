@@ -41,7 +41,7 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
 import { OneTimeHint } from "../library/OneTimeHint";
-import { axesForTab, axisValueLabel, browseActive, EMPTY_BROWSE, type AxisKey, type BrowseState } from "./browseState";
+import { axesForTab, axisValueLabel, axisValues, browseActive, EMPTY_BROWSE, MULTI_AXES, toggleAxisValue, type AxisKey, type BrowseState } from "./browseState";
 import type { CuratedTab, ProvidersPayload, DiscoverViewPayload, FilterArtPayload } from "../contracts";
 
 /**
@@ -335,7 +335,11 @@ export function FilterSheet({
   const ORDER: AxisKey[] = ["p", "g", "co", "tag", "era", "lang", "rate", "len", "se", "st", "award", "std"];
   const rows = ORDER.filter((k) => axes.includes(k));
   const img = (path: string | undefined | null) => (path ? posterFor(path, BUBBLE) : null);
-  const pick = (key: AxisKey, v: string | number) => set(key, String(valueOf(key)) === String(v) ? null : v);
+  /* 🆕 T723 — المتعدّدُ يضيف ويرفع (أكثرُ من دائرةٍ في السطر)، والواحدُ يختار ويُلغي كما كان */
+  /* وسمُ الأنمي واحد: كلمةُ الأنمي المفتاحيّة تُطلب معه بـ«و» ولا تُخلط بـ«أو» — فلا يُعرض اختيارٌ لا يعمل (مراجعةُ الوكيل) */
+  const multiAxis = (k: AxisKey) => MULTI_AXES.includes(k) && !(tab === "anime" && k === "tag");
+  const pick = (key: AxisKey, v: string | number) =>
+    multiAxis(key) ? set(key, toggleAxisValue(valueOf(key), v)) : set(key, String(valueOf(key)) === String(v) ? null : v);
   const shown = (key: AxisKey) => {
     const v = valueOf(key);
     return v === null ? null : axisValueLabel(key, v as string | number, lang, provs, t);
@@ -347,7 +351,7 @@ export function FilterSheet({
 
   const row = (key: AxisKey) => {
     const cur = valueOf(key);
-    const isOn = (v: string | number) => cur !== null && String(cur) === String(v);
+    const isOn = (v: string | number) => axisValues(cur).includes(String(v));
     /* النصّيّةُ القصيرة: العائلةُ المقسّمة لا الدوائر */
     if (key === "rate" || key === "len" || key === "se") {
       return (
@@ -367,25 +371,27 @@ export function FilterSheet({
     }
     let bubbles: React.ReactNode[] = [];
     if (key === "p") {
-      bubbles = provs.map((x) => (
-        <Bubble key={x.id} on={isOn(x.id)} label={x.name} image={x.logo_path ? `https://image.tmdb.org/t/p/w92${x.logo_path}` : null} glyph={x.logo_path ? undefined : initials(x.name)} onPress={() => pick("p", x.id)} />
+      /* منصّةٌ مختارةٌ من فلترٍ قديمٍ غابت من القائمة: تبقى دائرتُها لتُرفع، لا تُصفّي بصمت (مراجعةُ الوكيل) */
+      const lost = axisValues(cur).filter((id) => !provs.some((x) => String(x.id) === id));
+      bubbles = [...lost.map((id) => ({ id: Number(id), name: id, logo_path: null as string | null })), ...provs].map((x) => (
+        <Bubble multi={multiAxis(key)} key={x.id} on={isOn(x.id)} label={x.name} image={x.logo_path ? `https://image.tmdb.org/t/p/w92${x.logo_path}` : null} glyph={x.logo_path ? undefined : initials(x.name)} onPress={() => pick("p", x.id)} />
       ));
     } else if (key === "co") {
       bubbles = countries.map((c) => (
-        <Bubble key={c.code} on={isOn(c.code)} label={browseCountryName(c, lang)} image={img(art.data?.co[c.code])} onPress={() => pick("co", c.code)} />
+        <Bubble multi={multiAxis(key)} key={c.code} on={isOn(c.code)} label={browseCountryName(c, lang)} image={img(art.data?.co[c.code])} onPress={() => pick("co", c.code)} />
       ));
     } else if (key === "lang") {
-      bubbles = options.lang.map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} glyph={LANG_GLYPH[String(o.value)] ?? String(o.value).toUpperCase()} onPress={() => pick("lang", o.value)} />);
+      bubbles = options.lang.map((o) => <Bubble multi={multiAxis(key)} key={String(o.value)} on={isOn(o.value)} label={o.label} glyph={LANG_GLYPH[String(o.value)] ?? String(o.value).toUpperCase()} onPress={() => pick("lang", o.value)} />);
     } else if (key === "st") {
-      bubbles = options.st.map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} icon={STATUS_ICON[String(o.value)] ?? "clock"} onPress={() => pick("st", o.value)} />);
+      bubbles = options.st.map((o) => <Bubble multi={multiAxis(key)} key={String(o.value)} on={isOn(o.value)} label={o.label} icon={STATUS_ICON[String(o.value)] ?? "clock"} onPress={() => pick("st", o.value)} />);
     } else if (key === "award") {
-      bubbles = options.award.map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} icon="trophy" onPress={() => pick("award", o.value)} />);
+      bubbles = options.award.map((o) => <Bubble multi={multiAxis(key)} key={String(o.value)} on={isOn(o.value)} label={o.label} icon="trophy" onPress={() => pick("award", o.value)} />);
     } else if (key === "std") {
-      bubbles = BROWSE_STUDIOS.map((x) => <Bubble key={x.slug} on={isOn(x.slug)} label={browseStudioName(x, lang)} glyph={initials(x.name)} onPress={() => pick("std", x.slug)} />);
+      bubbles = BROWSE_STUDIOS.map((x) => <Bubble multi={multiAxis(key)} key={x.slug} on={isOn(x.slug)} label={browseStudioName(x, lang)} glyph={initials(x.name)} onPress={() => pick("std", x.slug)} />);
     } else {
       /* التصنيفُ والموضوعُ والحقبة: ملصقُ عملٍ منها */
       const src = key === "g" ? art.data?.g : key === "tag" ? art.data?.tag : art.data?.era;
-      bubbles = options[key].map((o) => <Bubble key={String(o.value)} on={isOn(o.value)} label={o.label} image={img(src?.[String(o.value)])} onPress={() => pick(key, o.value)} />);
+      bubbles = options[key].map((o) => <Bubble multi={multiAxis(key)} key={String(o.value)} on={isOn(o.value)} label={o.label} image={img(src?.[String(o.value)])} onPress={() => pick(key, o.value)} />);
     }
     return (
       <BubbleRow key={key} title={groupLabel[key]} value={shown(key)} count={bubbles.length}>

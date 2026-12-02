@@ -34,7 +34,8 @@ export type BrowseState = {
   g: string | null;
   lang: string | null;
   co: string | null;
-  p: number | null;
+  /** 🆕 T723 — رقمٌ لمنصّةٍ واحدة، أو نصٌّ بفاصلة لعدّة منصّات (`8,1715`) */
+  p: number | string | null;
   era: string | null;
   rate: number | null;
   tag: string | null;
@@ -67,7 +68,8 @@ export function browseFromQuery(q: string): BrowseState {
     g: p.get("g"),
     lang: p.get("lang"),
     co: p.get("co"),
-    p: num(p.get("p")),
+    /* 🆕 T723 — منصّاتٌ متعدّدة تبقى نصّاً بفاصلة؛ والواحدةُ رقمٌ كما كانت */
+    p: p.get("p")?.includes(",") ? p.get("p") : num(p.get("p")),
     era: p.get("era"),
     rate: num(p.get("rate")),
     tag: p.get("tag"),
@@ -81,6 +83,25 @@ export function browseFromQuery(q: string): BrowseState {
 
 export type AxisKey = keyof BrowseState;
 
+/**
+ * 🆕 T723 — **المحاورُ التي يُختار منها أكثرُ من خيار** (أحمد ٣ ديسمبر: «لازم أقدر أختار أكثر من خيار في نفس الصف»): القيمُ نصٌّ
+ * بفاصلة في الحالة والرابط، ويطلبها الخادم بـ«أو» (`parseBrowse`). الحقبةُ والتقييمُ والطولُ والجائزةُ وموسمُ الأنمي واحدة: لا «أو» لها.
+ */
+export const MULTI_AXES: readonly AxisKey[] = ["p", "g", "co", "tag", "lang", "st", "std"];
+
+/** قيمُ محورٍ كلُّها نصوصاً — الواحدةُ قائمةٌ من عنصر */
+export function axisValues(v: string | number | null): string[] {
+  return v === null ? [] : String(v).split(",").filter(Boolean);
+}
+
+/** يضيف القيمةَ أو يرفعها من المختار — وفارغٌ يعود `null` */
+export function toggleAxisValue(cur: string | number | null, v: string | number): string | null {
+  const xs = axisValues(cur);
+  const k = String(v);
+  const next = xs.includes(k) ? xs.filter((x) => x !== k) : [...xs, k];
+  return next.length ? next.join(",") : null;
+}
+
 /** أسماءُ القيم المختارة — للرقاقات النشطة وسطر «الأدوات» */
 export function axisValueLabel(
   key: AxisKey,
@@ -89,6 +110,12 @@ export function axisValueLabel(
   providers: { id: number; name: string }[],
   t: { browseRateFrom: (n: string) => string },
 ): string {
+  /* 🆕 T723 — عدّةُ قيمٍ: أسماؤها مفصولةً */
+  if (String(value).includes(",")) {
+    return axisValues(value)
+      .map((x) => axisValueLabel(key, x, locale, providers, t))
+      .join(locale === "en" ? ", " : "، ");
+  }
   const v = String(value);
   switch (key) {
     case "g": {

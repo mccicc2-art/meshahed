@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eraRange, lengthSpecFor, parseBrowse, seasonRange, type BrowseQuery } from "@/core/browse";
+import { eraRange, genreIdsOf, lengthSpecFor, orJoin, parseBrowse, seasonRange, type BrowseQuery } from "@/core/browse";
 /* 🔑 **ومفرداتُ الشرط هي `FILTER_KEYS` بعينها** (D-816/D-818) — **ولا
    قائمةَ سماحٍ ثانيةً تُكتب من الذاكرة** (درسُ D-816 الذي كاد يُسقط
    كلَّ فلترٍ يُحفظ). */
@@ -142,8 +142,9 @@ export async function browseToFilter(
   const { media, watchRegion } = opts;
   const anime = media === "anime";
   const eraR = eraRange(browse.era);
-  const tagId = browse.tag ? await keywordId(browse.tag.q) : null;
-  const studioId = anime && browse.studio ? await companyId(browse.studio.name) : null;
+  /* 🆕 T723 — الوسومُ والاستوديوهاتُ بـ«أو»؛ والأنمي وسمٌ واحد (كلمتُه المفتاحيّة تُضاف بـ«و» ولا تُخلط بـ«أو») */
+  const tagIds = (await Promise.all((anime ? browse.tags.slice(0, 1) : browse.tags).map((t) => keywordId(t.q)))).filter((x): x is string => !!x);
+  const studioIds = anime ? (await Promise.all(browse.studios.map((x) => companyId(x.name)))).filter((x): x is string => !!x) : [];
   const seasonR =
     anime && browse.season
       ? seasonRange(
@@ -153,30 +154,24 @@ export async function browseToFilter(
       : null;
 
   const base: DiscoverFilter = {
-    lang: browse.lang?.code ?? null,
-    country: browse.country?.code ?? null,
-    provider: browse.provider,
+    lang: orJoin(browse.langs.map((l) => l.code)),
+    country: orJoin(browse.countries.map((c) => c.code)),
+    provider: orJoin(browse.providers),
     watchRegion,
     from: seasonR?.from ?? eraR.from,
     to: seasonR?.to ?? eraR.to,
     minRate: browse.rate,
     keywords: anime
-      ? [ANIME_KEYWORD, ...(tagId ? [tagId] : [])]
-      : tagId
-        ? [tagId]
+      ? [ANIME_KEYWORD, ...tagIds]
+      : tagIds.length
+        ? [tagIds.join("|")]
         : undefined,
-    status: browse.status?.code ?? null,
-    companies: studioId ? [studioId] : undefined,
+    status: orJoin(browse.statuses.map((x) => x.code)),
+    companies: studioIds.length ? studioIds : undefined,
     length: lengthSpecFor(browse, anime),
   };
 
-  const genreIds = browse.genre
-    ? media === "tv"
-      ? browse.genre.tv
-      : media === "movie"
-        ? browse.genre.movie
-        : undefined
-    : undefined;
+  const genreIds = media === "tv" ? genreIdsOf(browse, "tv") : media === "movie" ? genreIdsOf(browse, "movie") : undefined;
 
   return { base, genreIds };
 }

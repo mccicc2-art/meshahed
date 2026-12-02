@@ -6,7 +6,7 @@ import { recoNote } from "@/lib/suggest";
 import { getProfile } from "@/lib/data";
 import { sanitizeUiState } from "@/lib/uiState";
 import { filtersOf } from "@/core/savedFilters";
-import { parseBrowse, localAxesOnly } from "@/core/browse";
+import { genreIdsOf, parseBrowse, localAxesOnly } from "@/core/browse";
 import { parseMyRowsByTab, MY_ROWS_COOKIE } from "@/core/myRows";
 import { getLocale, getWatchRegion } from "@/lib/locale";
 import { handle, requireUser, limited } from "@/lib/v1";
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
     });
     const b = browse.active ? browse : null;
     const silence = !!b && !localAxesOnly(b);
-    const ids = b?.genre ? (tab === "movies" ? b.genre.movie : b.genre.tv) : undefined;
+    const ids = b ? genreIdsOf(b, tab === "movies" ? "movie" : "tv") : undefined;
     const keep = (x: SearchResult) => !b || matchesBrowse(x, b, ids);
     if (silence) {
       r.foryou = [];

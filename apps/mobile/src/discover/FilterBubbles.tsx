@@ -29,7 +29,10 @@ export function Bubble({
   image,
   glyph,
   icon,
+  multi = false,
 }: {
+  /** 🆕 T723 — سطرٌ يُختار منه أكثرُ من خيار: مربّعُ اختيارٍ لقارئ الشاشة لا زرُّ اختيارٍ واحد */
+  multi?: boolean;
   on: boolean;
   label: string;
   onPress: () => void;
@@ -47,8 +50,8 @@ export function Bubble({
         haptic.pick();
         onPress();
       }}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
+      accessibilityRole={multi ? "checkbox" : "radio"}
+      accessibilityState={multi ? { checked: on } : { selected: on }}
       accessibilityLabel={label}
       style={({ pressed }) => ({ width: outer + 6, alignItems: "center", opacity: pressed ? 0.75 : 1 })}
     >
@@ -63,7 +66,8 @@ export function Bubble({
           ) : null}
         </View>
       </View>
-      <Text size={11} weight={on ? "800" : "600"} color={on ? tokens.fg : tokens.muted} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ marginTop: 6, textAlign: "center" }}>
+      {/* 🆕 T723 — سطران لا سطر (أحمد بلقطة «عالمٌ آخر (إيس…»): اسمٌ طويلٌ يُقرأ كاملاً بدل أن يُقصّ بنقاط */}
+      <Text size={11} weight={on ? "800" : "600"} color={on ? tokens.fg : tokens.muted} numberOfLines={2} maxFontSizeMultiplier={1.2} style={{ marginTop: 6, textAlign: "center", lineHeight: 14 }}>
         {label}
       </Text>
     </Pressable>

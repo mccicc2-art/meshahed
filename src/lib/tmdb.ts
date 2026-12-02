@@ -2467,8 +2467,8 @@ export interface DiscoverFilter {
   lang?: string | null;
   /** بلد الإنتاج (ISO 3166-1) — هو وحده ما يفصل السعوديّ عن المصريّ */
   country?: string | null;
-  /** معرّف منصّة اشتراك عند TMDB — يلزمه `watch_region` */
-  provider?: number | null;
+  /** معرّف منصّة اشتراك عند TMDB — يلزمه `watch_region`. 🆕 T723 — أو عدّةُ معرّفاتٍ بـ«أو» (`8|1715`) */
+  provider?: number | string | null;
   /** بلد المشاهدة الذي يُقاس عليه توفّر المنصّة */
   watchRegion?: string | null;
   /** أوّل تاريخ إصدارٍ مقبول (شامل) */
@@ -2581,6 +2581,45 @@ export interface ProviderOption {
 }
 
 /**
+ * 🆕 T723 — منصّاتُ السعوديّة بترتيب شهرتها، وما ليس هنا لا يُعرض في التصفية. **مطابقةٌ تامّةٌ بأسماءٍ بديلةٍ معدودة** لا بالبداية:
+ * «Apple TV Store» (شراءٌ لا اشتراك) كانت تأخذ مكانَ Apple TV+ ببادئة «appletv» (مراجعةُ الوكيل).
+ */
+const SAUDI_PROVIDER_ORDER: string[][] = [
+  ["netflix"],
+  ["shahidvip", "shahid"],
+  ["osn", "osnplus"],
+  ["amazonprimevideo", "primevideo"],
+  ["disneyplus"],
+  ["appletv", "appletvplus"],
+  ["starzplay"],
+  ["tod", "todtv"],
+  ["crunchyroll"],
+  ["mubi"],
+  ["rakutenviki", "viki"],
+  ["viu"],
+  ["weyyak"],
+  ["youtubepremium"],
+  ["paramountplus"],
+];
+const providerKey = (name: string) => name.toLowerCase().replace(/\+/g, "plus").replace(/[^a-z0-9]/g, "");
+function saudiProviders<T extends { provider_name: string }>(list: T[]): T[] {
+  const at = (p: T) => {
+    const k = providerKey(p.provider_name);
+    return SAUDI_PROVIDER_ORDER.findIndex((names) => names.includes(k));
+  };
+  const seen = new Set<number>();
+  return list
+    .filter((p) => at(p) >= 0)
+    .sort((a, b) => at(a) - at(b))
+    .filter((p) => {
+      const i = at(p);
+      if (seen.has(i)) return false;
+      seen.add(i);
+      return true;
+    });
+}
+
+/**
  * منصّات الاشتراك المتاحة في المنطقة، **كاملةً** ومرتّبةً بأولوية البلد.
  *
  * القائمة تُجلب من TMDB ولا تُكتب عندنا: معرّفات المنصّات تتغيّر وتُدمَج
@@ -2607,10 +2646,14 @@ export async function listWatchProviders(
     });
     const rank = (p: Provider) =>
       p.display_priorities?.[region] ?? p.display_priority ?? 9999;
-    return (data.results ?? [])
+    const sorted = (data.results ?? [])
       .slice()
-      .sort((a, b) => rank(a) - rank(b) || a.provider_name.localeCompare(b.provider_name))
-      .map((p) => ({ id: p.provider_id, name: p.provider_name, logo_path: p.logo_path }));
+      .sort((a, b) => rank(a) - rank(b) || a.provider_name.localeCompare(b.provider_name));
+    /* 🆕 T723 — **السعوديّة: الأشهرُ هنا أوّلاً، والنادرُ يُخفى** (أحمد ٣ ديسمبر: «ترتيب المنصّات حسب الأكثر شهرة» ثمّ «١ب»):
+       أولويّةُ TMDB للبلد ما زالت ترفع JustWatch TV Beta وFlixOlé فوق شاهد وOSN+. القائمةُ بالأسماء لا بالمعرّفات (المعرّفاتُ تتبدّل
+       بالدمج — أعلاه)، فإن غيّرت منصّةٌ اسمَها غابت من القائمة بدل أن تظهر في غير مكانها؛ ومنطقةٌ غيرُ السعوديّة تبقى كما كانت */
+    const out = region === "SA" ? saudiProviders(sorted) : sorted;
+    return out.map((p) => ({ id: p.provider_id, name: p.provider_name, logo_path: p.logo_path }));
   } catch {
     return [];
   }

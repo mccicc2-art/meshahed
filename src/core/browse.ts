@@ -663,6 +663,18 @@ export interface BrowseQuery {
   studio: BrowseStudio | null;
   /** 🆕 D-1551 — طولُ العمل: مواسمُ المسلسلات أو حلقاتُ الأنمي */
   length: BrowseLength | null;
+  /**
+   * 🆕 T723 — **أكثرُ من خيارٍ في السطر الواحد** (أحمد ٣ ديسمبر: «لازم أقدر أختار أكثر من خيار في نفس الصف»): الرابطُ يحمل القيمَ
+   * مفصولةً بفاصلة (`p=8,1715`)، وتُطلب من TMDB بـ«أو». **المفردُ أعلاه أوّلُها** — فكلُّ قارئٍ قديمٍ يرى خياراً واحداً كما كان، ولا
+   * يكتب المتعدّدَ إلّا ورقةُ التطبيق. الحقبةُ والتقييمُ والطولُ والجائزةُ وموسمُ الأنمي تبقى واحدةً: لا «أو» لها عند TMDB.
+   */
+  genres: BrowseGenre[];
+  langs: BrowseLang[];
+  countries: BrowseCountry[];
+  providers: number[];
+  tags: BrowseTag[];
+  statuses: BrowseStatus[];
+  studios: BrowseStudio[];
   /** هل المستخدم يتصفّح فعلاً؟ لو لا، تبقى صفحة اكتشف على صفوفها المنسّقة */
   active: boolean;
 }
@@ -697,28 +709,45 @@ export function parseBrowse(params: {
   // `win` القديم (محور الورقة قبل D-099) يُقرأ ويُتجاهل كـ`sort` —
   // الروابط المشارَكة لا تنكسر، والنوافذ صارت لكل صفٍّ في wm/ws/wa
 
-  const found = BROWSE_GENRES.find((g) => g.slug === params.g) ?? null;
-  const genre = found && genreFitsType(found, type) ? found : null;
+  /* 🆕 T723 — كلُّ محورٍ متعدّدٍ قائمةٌ بفاصلة؛ المجهولُ منها يسقط وحدَه، والمكرّرُ مرّةً */
+  const many = <T,>(raw: string | undefined, find: (v: string) => T | null | undefined): T[] => {
+    const out: T[] = [];
+    for (const v of (raw ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+      const hit = find(v);
+      if (hit != null && !out.includes(hit)) out.push(hit);
+    }
+    return out.slice(0, 12);
+  };
+  const genres = many(params.g, (v) => BROWSE_GENRES.find((g) => g.slug === v && genreFitsType(g, type)));
+  const genre = genres[0] ?? null;
 
-  const lang = BROWSE_LANGS.find((l) => l.code === params.lang) ?? null;
+  const langs = many(params.lang, (v) => BROWSE_LANGS.find((l) => l.code === v));
+  const lang = langs[0] ?? null;
   // الجنسية محورٌ مستقلّ الآن — لا تتبع اللغة (طلب أحمد 9 Aug)
-  const country = BROWSE_COUNTRIES.find((c) => c.code === params.co) ?? null;
-  const providerNum = Number(params.p);
-  const provider = Number.isInteger(providerNum) && providerNum > 0 ? providerNum : null;
+  const countries = many(params.co, (v) => BROWSE_COUNTRIES.find((c) => c.code === v));
+  const country = countries[0] ?? null;
+  const providers = many(params.p, (v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  });
+  const provider = providers[0] ?? null;
   const era = BROWSE_ERAS.find((e) => e.slug === params.era) ?? null;
   const rateNum = Number(params.rate);
   const rate = (BROWSE_RATES as readonly number[]).includes(rateNum)
     ? (rateNum as BrowseRate)
     : null;
-  const tag = BROWSE_TAGS.find((x) => x.slug === params.tag) ?? null;
+  const tags = many(params.tag, (v) => BROWSE_TAGS.find((x) => x.slug === v));
+  const tag = tags[0] ?? null;
   const award = AWARDS.some((a) => a.slug === params.award) ? params.award! : null;
   /* **الثلاثةُ الجديدة (D-196) تُقرأ بلا شرطِ تبويب** — كما تُقرأ الجنسية
      منذ D-174. **والشرطُ في الواجهة لا في القراءة:** الرابطُ المحفوظ
      `?st=ended` يجب أن يُقرأ ولو فُتح من تبويبٍ آخر، **وإلا ضاع بصمت**؛
      و`discoverParams` يحرس ما لا يقبله النوع (الحالة للمسلسلات وحدها). */
-  const status = BROWSE_STATUSES.find((x) => x.slug === params.st) ?? null;
+  const statuses = many(params.st, (v) => BROWSE_STATUSES.find((x) => x.slug === v));
+  const status = statuses[0] ?? null;
   const season = BROWSE_SEASONS.find((x) => x.slug === params.se) ?? null;
-  const studio = BROWSE_STUDIOS.find((x) => x.slug === params.std) ?? null;
+  const studios = many(params.std, (v) => BROWSE_STUDIOS.find((x) => x.slug === v));
+  const studio = studios[0] ?? null;
   const length = BROWSE_LENGTHS.find((x) => x.slug === params.len) ?? null;
 
   return {
@@ -735,6 +764,13 @@ export function parseBrowse(params: {
     season,
     studio,
     length,
+    genres,
+    langs,
+    countries,
+    providers,
+    tags,
+    statuses,
+    studios,
     // الجهة (type) لا تجعل التصفّح «نشطاً»: صارت تبويبَ رأسٍ (أفلام/
     // مسلسلات — طلب أحمد) لا فلتراً، وتبديلها يعيد ضبط الرفوف —
     // كالنافذة تماماً. الفلاتر الحقيقية وحدها تقلب الصفحة لوضع النتائج
@@ -886,4 +922,19 @@ export function browseKey(q: BrowseQuery, page = 1) {
 export function localAxesOnly(b: BrowseQuery): boolean {
   /* D-1551 — والطولُ ليس محلّيّاً: يحتاج تفاصيلَ كلِّ عملٍ من TMDB */
   return !b.tag && !b.award && !b.status && !b.season && !b.studio && !b.length;
+}
+
+
+/**
+ * 🆕 T723 — معرّفاتُ الأنواع المختارة كلِّها لجهةٍ واحدة (اتّحادُها — «أو»)، أو `undefined` بلا نوع.
+ */
+export function genreIdsOf(b: Pick<BrowseQuery, "genres">, kind: "tv" | "movie"): number[] | undefined {
+  if (!b.genres.length) return undefined;
+  const ids = [...new Set(b.genres.flatMap((g) => (kind === "tv" ? g.tv : g.movie)))];
+  return ids.length ? ids : undefined;
+}
+
+/** 🆕 T723 — قيمٌ متعدّدةٌ بـ«أو» عند TMDB (`|`)، أو `null` بلا قيمة */
+export function orJoin(xs: readonly (string | number)[]): string | null {
+  return xs.length ? xs.map(String).join("|") : null;
 }
