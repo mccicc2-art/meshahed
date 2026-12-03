@@ -148,8 +148,9 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
     if (!sync.last || sync.last.at === lastAt.current) return;
     lastAt.current = sync.last.at;
     if (uid) setLocal(drv.readLocal(uid));
-    if (sync.last.kind === "auto") return;
     const o = sync.last.outcome;
+    /* التلقائيّةُ صامتة (الخادمُ يُشعر بما أُضيف) — 🆕 المهمّة ٧٣٨: إلّا فشلاً والعضوُ في الصفحة يرى بطاقتَها تُطوى: يُقال له بالأحمر لا تختفي بصمت */
+    if (sync.last.kind === "auto" && o.ok) return;
     /* 🆕 المهمّة ٥٦١ — «زامن الآن» يسمّي ما وصل («أُضيفت من OSN+: Chernobyl · S1 E3») وزرُّ «عرض» يفتح «ما وصل» — ستُّ ثوانٍ كي يُضغط */
     if (o.ok && o.episodes + o.movies > 0) {
       const what = o.added ? linkWhat(o.added, t) : "";

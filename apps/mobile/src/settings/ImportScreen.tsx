@@ -20,6 +20,7 @@ import { ImportHistorySheet } from "./ImportHistorySheet";
 import { ImportFixSheet } from "./ImportFixSheet";
 import type { FixItem } from "@/core/importFix";
 import { importRecords, type ImportResult } from "./importPipeline";
+import { DONE_HOLD_MS, makeLine } from "../links/progressLine";
 import { importFromTrakt } from "./trakt";
 import { TraktPendingSheet, type TraktPending } from "./TraktPendingSheet";
 import { pickExportFiles, readExportFiles, SOURCES } from "./importSources";
@@ -42,6 +43,8 @@ import { pickExportFiles, readExportFiles, SOURCES } from "./importSources";
  */
 type SourceId = KnownSource;
 type Phase = "idle" | "reading" | "matching" | "writing" | "done";
+/** 🆕 المهمّة ٧٣٨ — حصصُ خطِّ الاستيراد: قراءةُ الملفّ · المطابقةُ في TMDB · الكتابةُ في المكتبة */
+const IMPORT_STAGES = { reading: [0, 12], matching: [12, 55], writing: [55, 97] } as const;
 type Result = ImportResult & { spoilerNote: boolean };
 
 /** ورقةٌ واحدةٌ مفتوحةٌ في كلِّ مرّة (iOS لا يقدّم نافذتين في آنٍ): دليلُ تطبيق، أو الرفعُ (تقدّمُه وحصيلتُه)، أو «استيراداتك» */
@@ -63,10 +66,18 @@ export function ImportScreen() {
   const [known, setKnown] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [pct, setPct] = useState(0);
+  /* 🆕 المهمّة ٧٣٨ (أحمد ٣ ديسمبر) — خطٌّ واحدٌ للاستيراد كلِّه: كانت القراءةُ تقف على صفر، والكتابةُ تعيد الخطَّ إلى صفرٍ بعد أن بلغت
+     المطابقةُ مئة. الآن القراءةُ ثمّ المطابقةُ ثمّ الكتابةُ حصصٌ من خطٍّ لا يرجع (`links/progressLine.ts`) */
+  const [line] = useState(() => makeLine<keyof typeof IMPORT_STAGES>(IMPORT_STAGES, "reading", setPct));
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [runs, setRuns] = useState<ImportRun[]>([]);
   const busy = phase === "reading" || phase === "matching" || phase === "writing";
+  /* توقّف (خطأٌ · إلغاء · خروجٌ من الشاشة) ⇒ الخطُّ يقف حيث هو */
+  useEffect(() => {
+    if (!busy) line.stop();
+  }, [busy, line]);
+  useEffect(() => line.stop, [line]);
 
   /* 🆕 T507 — «استيراداتك»: تُقرأ عند فتح الشاشة وبعد كلِّ استيراد. خادمٌ قبل T507 أو خطأ ⇐ لا صفّ */
   const refreshRuns = useCallback(() => {
@@ -119,6 +130,7 @@ export function ImportScreen() {
     setResult(null);
     setKnown(null);
     setPct(0);
+    line.start();
     setPhase("reading");
     /* خطأٌ قبل اكتمال القراءة ملفٌّ لم يُفهم؛ وبعدها شبكةٌ أو خادم — رسالتان لا واحدة تقول «لم نتعرّف» عن انقطاع الاتصال */
     let parsed = false;
@@ -170,6 +182,8 @@ export function ImportScreen() {
   async function guarded(fn: () => Promise<void>) {
     setError(null);
     setResult(null);
+    setPct(0);
+    line.start();
     setPhase("reading");
     try {
       await fn();
@@ -190,12 +204,22 @@ export function ImportScreen() {
     /* 🆕 المطابقةُ والتجميعُ والكتابةُ في `importPipeline.ts` — قارئُها الثاني استيرادُ Plex (هجرة ٢٣٥) */
     const done = await importRecords(
       records,
-      { stopped: () => stop.current, phase: setPhase, pct: setPct },
+      {
+        stopped: () => stop.current,
+        phase: (p) => {
+          line.stage(p);
+          setPhase(p);
+        },
+        pct: (n) => line.frac(n / 100),
+      },
       /* «ما في Loopz يبقى» لكلِّ ملفٍّ كما في الويب (أحمد ٢٠ نوفمبر «١ أ») · 🆕 T507 — المصدرُ وأعمدةُ الملفّ المجهول لـ«استيراداتك» */
       { keep: true, favoritesName: t.favListName, source, headers },
     );
     refreshRuns();
     if (!done) return void setPhase("idle");
+    /* اكتمل: الخطُّ يبلغ مئةً ويُرى لحظةً قبل أن تحلّ النتيجةُ مكانَه */
+    line.done();
+    await new Promise((r) => setTimeout(r, DONE_HOLD_MS));
     setResult({ ...done, spoilerNote: source === "letterboxd" && done.reviews > 0 });
     setPhase("done");
     haptic.success();

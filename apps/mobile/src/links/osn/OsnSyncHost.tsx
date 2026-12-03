@@ -6,6 +6,7 @@ import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { OSN_HOME, OsnWeb, type OsnWebRef } from "./bridge";
 import { osnOf, readOsnLocal, runOsnSync, writeOsnLocal } from "./sync";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
+import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
 
 /**
  * ====== 🆕 مضيفُ مزامنة OSN+ — مرّةً فوق المكدّس (المهمّة ٥٥٧) ======
@@ -24,6 +25,13 @@ const set = (patch: Partial<NfxSyncState>) => {
   state = { ...state, ...patch };
   for (const f of subs) f();
 };
+/* 🆕 المهمّة ٧٣٨ — خطُّ المهمّة كلِّها (`../syncRun.ts`): مراحلُ بحصصٍ لا طورٌ يعدّ من صفر. `opened`: عُرف حدُّ المزامنة وفُتحت الصفحة —
+   قبلها يستبدل طلبُ العضو تلقائيّةً لم تبدأ؛ `ending`: اكتملت والخطُّ على مئة لحظةً قبل أن تُطوى البطاقة */
+const line = makeSyncLine((pct) => {
+  if (state.job && state.job.kind !== "signout") set({ pct });
+});
+let opened = false;
+let ending = false;
 
 export function useOsnSync(): NfxSyncState {
   return useSyncExternalStore(
@@ -36,7 +44,10 @@ export function useOsnSync(): NfxSyncState {
 }
 
 export function requestOsnSync(kind: "auto" | "manual" | "import"): boolean {
-  if (state.job) return false;
+  /* 🆕 المهمّة ٧٣٨ (البند ٣) — «زامن الآن» وتلقائيّةٌ لم تفتح صفحتَها بعد: العضوُ ينتظر عينَه، فتُلغى وتبدأ مهمّتُه فوراً (كان يُتجاهل) */
+  if (state.job && (kind === "auto" || state.job.kind !== "auto" || opened)) return false;
+  opened = false;
+  line.start();
   set({ job: { kind }, phase: "reading", pct: 0 });
   return true;
 }
@@ -89,6 +100,9 @@ export function OsnSyncHost() {
 
   const check = useCallback(async () => {
     if (!uid || state.job) return;
+    /* 🆕 المهمّة ٧٣٨ (البند ١) — لا تلقائيّةَ قبل أن تجهز جلسةُ Loopz (دخولٌ أو تبديلُ حسابٍ للتوّ): تُعاد حين تصل */
+    if (!(await sessionReady("osn", () => void checkRef.current()))) return;
+    if (state.job) return;
     const now = Date.now();
     if (now - lastCheck.current < CHECK_GAP_MS) return;
     lastCheck.current = now;
@@ -101,6 +115,11 @@ export function OsnSyncHost() {
 
   /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
   useEffect(() => afterOpen(() => void check()), [check]);
+  /* من ينتظر الجلسةَ ينادي آخرَ `check` (صاحبُ الحساب قد تبدّل وهو ينتظر) */
+  const checkRef = useRef(check);
+  useEffect(() => {
+    checkRef.current = check;
+  }, [check]);
   /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
   const busyNow = !!st.job;
   useEffect(() => trackJob("osn", busyNow), [busyNow]);
@@ -108,7 +127,7 @@ export function OsnSyncHost() {
   const finish = useCallback(
     (outcome: SyncOutcome) => {
       const kind = state.job?.kind;
-      if (!kind) return;
+      if (!kind || ending) return;
       if (kind !== "signout") {
         const s = outcome.ok ? outcome.stats : undefined;
         /* قياسُ نتفليكس نفسُه بنوعٍ يسبقه `osn:` — لا اسمَ جديدَ في قائمة الخادم */
@@ -116,11 +135,25 @@ export function OsnSyncHost() {
           /* 🆕 المهمّة ٥٦٨ — نقطةٌ لا نقطتان: القياسُ يقبل `[\w.-]` وحدها، فكان النوعُ بنقطتين يسقط من الصفّ بصمت */
           kind: `osn.${kind}`,
           result: outcome.ok ? "ok" : outcome.reason,
+          /* 🆕 المهمّة ٧٣٨ — أين وقفت حين فشلت: الخادم · الصفحة · القراءة · المطابقة · الكتابة */
+          ...(outcome.ok ? {} : { stg: line.at() }),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
         });
       }
-      set({ job: null, phase: null, pct: 0, last: { at: Date.now(), kind, outcome } });
+      const end = () => {
+        ending = false;
+        set({ job: null, phase: null, pct: 0, last: { at: Date.now(), kind, outcome } });
+      };
+      /* 🆕 المهمّة ٧٣٨ — اكتملت: الخطُّ يبلغ مئةً ويُرى لحظةً ثمّ تُطوى البطاقة. فشلت: يقف حيث هو ولا يقفز */
+      if (outcome.ok && kind !== "signout") {
+        ending = true;
+        line.done();
+        setTimeout(end, DONE_HOLD_MS);
+      } else {
+        line.stop();
+        end();
+      }
       /* 🆕 المهمّة ٥٦١ — لا شريطَ لمزامنة الفتح: الخادمُ يرسل إشعارَ الجوال ويكتب سطرَ الجرس (أحمد «٢ب»: الاثنان في الثانية نفسِها تكرار) */
     },
     [],
@@ -131,14 +164,18 @@ export function OsnSyncHost() {
     if (!job || job.kind === "signout") return;
     startedAt.current = Date.now();
     let alive = true;
-    void fetchLinks().then((d) => {
-      if (!alive) return;
+    /* 🆕 المهمّة ٧٣٨ (البند ٢) — «من أين أكمل؟» يُعاد كلَّ ثانيتين حتى عشرين ثانية، ثمّ تنتهي المهمّةُ بسببها — لا انتظارَ ثلاث دقائق بلا صفحة */
+    void linksForJob(() => alive).then((d) => {
+      /* مهمّةٌ استُبدلت قبل أن يُنظَّف أثرُها لا تمسّ التي بعدها */
+      if (!alive || state.job !== job) return;
       const p = osnOf(d);
       if (!p || p.stopped) {
-        set({ job: null, phase: null, last: { at: Date.now(), kind: job.kind, outcome: { ok: false, reason: "server" } } });
+        finish({ ok: false, reason: "server" });
         return;
       }
       ask.current = p.auto_add === false;
+      opened = true;
+      line.stage("page");
       setAfter(afterOf(p));
     });
     const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), JOB_MS);
@@ -152,7 +189,7 @@ export function OsnSyncHost() {
   }, [job]);
 
   const onReady = useCallback(async () => {
-    if (!uid || busy.current || !state.job || after === undefined) return;
+    if (!uid || busy.current || ending || !state.job || after === undefined) return;
     if (state.job.kind === "signout") {
       setTimeout(() => set({ job: null, phase: null }), 300);
       return;
@@ -162,9 +199,12 @@ export function OsnSyncHost() {
       const outcome = await runOsnSync(web.current as OsnWebRef, uid, after, {
         auto: state.job?.kind === "auto",
         ask: ask.current,
-        stopped: () => !state.job,
-        phase: (phase) => set({ phase }),
-        pct: (pct) => set({ pct }),
+        stopped: () => !state.job || ending,
+        phase: (phase) => {
+          line.stage(phase);
+          set({ phase });
+        },
+        pct: (pct) => line.frac(pct / 100),
       });
       if (!outcome.ok && outcome.reason === "signed-out") writeOsnLocal(uid, { expired: true });
       finish(outcome);
@@ -177,7 +217,8 @@ export function OsnSyncHost() {
 
   const onPageState = useCallback(
     (s: string) => {
-      if (!state.job) return;
+      /* لحظةُ المئة: المهمّةُ اكتملت — ما تقوله الصفحةُ بعدها لا يعلّم الجهازَ «انتهت الجلسة» ولا يبدأ قراءةً ثانية */
+      if (!state.job || ending) return;
       if (state.job.kind === "signout") {
         set({ job: null, phase: null });
         return;

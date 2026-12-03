@@ -147,15 +147,17 @@ async function readSeason(web: NetflixWebRef, id: string, seasonId: number): Pro
   return season;
 }
 
-export async function readSeasons(web: NetflixWebRef, ready: NfxReady, items: NetflixViewing[], stopped: () => boolean): Promise<Map<number, NetflixSeason>> {
+export async function readSeasons(web: NetflixWebRef, ready: NfxReady, items: NetflixViewing[], stopped: () => boolean, onPart?: (done: number) => void): Promise<Map<number, NetflixSeason>> {
   const out = new Map<number, NetflixSeason>();
   if (!ready.seasonId) return out;
   const queue = seasonsToFetch(items);
+  const total = queue.length;
   const worker = async () => {
     while (queue.length && !stopped()) {
       const id = queue.shift() as number;
       const s = await readSeason(web, ready.seasonId as string, id);
       if (s) out.set(id, s);
+      onPart?.((total - queue.length) / total);
       await new Promise((r) => setTimeout(r, 120));
     }
   };
@@ -244,9 +246,13 @@ export async function runNetflixSync(
   hooks.pct(0);
   const items = await readHistory(web, ready, after);
   if (!items) return { ok: false, reason: "unreadable" };
+  /* 🆕 المهمّة ٧٣٨ — القراءةُ تبلغ أين وصلت (كانت صفراً حتى تنتهي): السجلُّ ثلثُها، ثمّ المواسمُ عملاً عملاً، ثمّ الأفلام */
+  hooks.pct(30);
   const fresh = after == null ? items : items.filter((i) => i.at > after);
-  const seasons = await readSeasons(web, ready, fresh, hooks.stopped);
+  const seasons = await readSeasons(web, ready, fresh, hooks.stopped, (f) => hooks.pct(30 + Math.round(f * 50)));
+  hooks.pct(80);
   const progress = await readMovies(web, ready, fresh, hooks.stopped);
+  hooks.pct(100);
   if (hooks.stopped()) return { ok: false, reason: "stopped" };
   const built = buildNetflixRecords(fresh, seasons, progress, { after });
   let episodes = 0;

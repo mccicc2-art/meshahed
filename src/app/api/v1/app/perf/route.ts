@@ -143,7 +143,7 @@ const NAMES = new Set([
       كاتبها في التطبيق؛ نسخةٌ قديمةٌ ما زالت ترسلها يُسقَط مفتاحُها هنا بصمتٍ والعلامةُ تُحفظ.
    🆕 D-1229 — `pre` (1: التبويبُ رُكّب مسبقاً في الخلفيّة قبل أوّل زيارة)
    🆕 D-1334 — `worst` (أطولُ فجوةٍ بين إطارين، ms) و`fps` (إطاراتٌ مرسومةٌ في الثانية) لـ`scroll.jank` */
-const EXTRA_KEYS = new Set(["count", "screen", "tab", "cached", "dur", "k2", "thread", "result", "ready", "guest", "why", "src", "from", "go", "focus", "drop", "pre", "worst", "fps", "live", "act", "ago", "mom", "band", "x", "y", "h", "hid", "cago", "dock", "jsd",
+const EXTRA_KEYS = new Set(["count", "screen", "tab", /* 🆕 المهمّة ٧٣٨ — `stg`: المرحلةُ التي وقفت عندها مزامنةُ منصّةٍ فشلت */ "stg", "cached", "dur", "k2", "thread", "result", "ready", "guest", "why", "src", "from", "go", "focus", "drop", "pre", "worst", "fps", "live", "act", "ago", "mom", "band", "x", "y", "h", "hid", "cago", "dock", "jsd",
   /* 🆕 المهمّة ٣١٩ (تقييمُ ٥ نوفمبر) — النقرةُ الميتة: `hit` ما تحت الإصبع (أسماءُ أهدافٍ مسجَّلة أو none) · `dy` موضعُها من حافّة الدوك ·
      `dh` ارتفاعُه · `dp` موضعُ القائمة الجانبيّة ٠..١٠٠. «اكتشف»: `away` كم كان التبويبُ غيرَ ظاهر. صفحةُ العمل من الشبكة: `rtt` الرحلة ·
      `srv` الخادم كلُّه · `stm` تفاصيلُ العمل · `strl` المقطع · `sme` حالتي · `sau` الهويّة · `spt` أجزاءُ الموسم */

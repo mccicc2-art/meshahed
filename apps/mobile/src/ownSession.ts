@@ -460,6 +460,10 @@ export const own = {
   enabled(): boolean {
     return flag("k4");
   },
+  /** 🆕 المهمّة ٧٣٨ — سكٌّ جارٍ الآن (دخولٌ أو تبديلُ حساب)؟ مَن لا يريد أن يبدأ قبل اكتماله ينتظره (`links/syncRun.ts`). لا يرمي */
+  settling(): Promise<void> | null {
+    return minting ? minting.catch(() => {}) : null;
+  },
   /** رمزُ الجلسة المملوكة إن كان صالحاً لثلاثين ثانيةً أخرى */
   get(): string | null {
     if (!own.enabled()) return null;

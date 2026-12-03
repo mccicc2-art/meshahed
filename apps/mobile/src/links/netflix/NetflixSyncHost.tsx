@@ -4,6 +4,7 @@ import { NETFLIX_SIGNOUT, NETFLIX_VIEWED, NetflixWeb, type NetflixWebRef, type N
 import { afterOf, fetchLinks, netflixOf, readLocal, runNetflixSync, syncDue, writeLocal, type SyncOutcome, type SyncPhase } from "./sync";
 import { mark } from "../../perfMarks";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
+import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
 
 /**
  * ====== 🆕 مضيفُ مزامنة نتفليكس — مرّةً فوق المكدّس (خطّة `PLAN-NETFLIX-SYNC.md`، أحمد «٢ب» و«٣ب») ======
@@ -30,6 +31,13 @@ const set = (patch: Partial<NfxSyncState>) => {
   state = { ...state, ...patch };
   for (const f of subs) f();
 };
+/* 🆕 المهمّة ٧٣٨ — خطُّ المهمّة كلِّها (`../syncRun.ts`): مراحلُ بحصصٍ لا طورٌ يعدّ من صفر. `opened`: عُرف حدُّ المزامنة وفُتحت الصفحة —
+   قبلها يستبدل طلبُ العضو تلقائيّةً لم تبدأ؛ `ending`: اكتملت والخطُّ على مئة لحظةً قبل أن تُطوى البطاقة */
+const line = makeSyncLine((pct) => {
+  if (state.job && state.job.kind !== "signout") set({ pct });
+});
+let opened = false;
+let ending = false;
 
 export function useNetflixSync(): NfxSyncState {
   return useSyncExternalStore(
@@ -43,7 +51,10 @@ export function useNetflixSync(): NfxSyncState {
 
 /** يطلب مزامنة — يعيد `false` إن كانت أخرى جارية */
 export function requestNetflixSync(kind: "auto" | "manual" | "import"): boolean {
-  if (state.job) return false;
+  /* 🆕 المهمّة ٧٣٨ (البند ٣) — «زامن الآن» وتلقائيّةٌ لم تفتح صفحتَها بعد: العضوُ ينتظر عينَه، فتُلغى وتبدأ مهمّتُه فوراً (كان يُتجاهل) */
+  if (state.job && (kind === "auto" || state.job.kind !== "auto" || opened)) return false;
+  opened = false;
+  line.start();
   set({ job: { kind }, phase: "reading", pct: 0 });
   return true;
 }
@@ -101,6 +112,9 @@ export function NetflixSyncHost() {
   /* ───── المزامنةُ الصامتة عند الفتح ───── */
   const check = useCallback(async () => {
     if (!uid || state.job) return;
+    /* 🆕 المهمّة ٧٣٨ (البند ١) — لا تلقائيّةَ قبل أن تجهز جلسةُ Loopz (دخولٌ أو تبديلُ حسابٍ للتوّ): تُعاد حين تصل */
+    if (!(await sessionReady("netflix", () => void checkRef.current()))) return;
+    if (state.job) return;
     const now = Date.now();
     if (now - lastCheck.current < CHECK_GAP_MS) return;
     lastCheck.current = now;
@@ -115,6 +129,11 @@ export function NetflixSyncHost() {
 
   /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
   useEffect(() => afterOpen(() => void check()), [check]);
+  /* من ينتظر الجلسةَ ينادي آخرَ `check` (صاحبُ الحساب قد تبدّل وهو ينتظر) */
+  const checkRef = useRef(check);
+  useEffect(() => {
+    checkRef.current = check;
+  }, [check]);
   /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
   const busyNow = !!st.job;
   useEffect(() => trackJob("netflix", busyNow), [busyNow]);
@@ -124,14 +143,18 @@ export function NetflixSyncHost() {
   useEffect(() => {
     if (!job || job.kind === "signout") return;
     let alive = true;
-    void fetchLinks().then((d) => {
-      if (!alive) return;
+    /* 🆕 المهمّة ٧٣٨ (البند ٢) — «من أين أكمل؟» يُعاد كلَّ ثانيتين حتى عشرين ثانية، ثمّ تنتهي المهمّةُ بسببها — لا انتظارَ ثلاث دقائق بلا صفحة */
+    void linksForJob(() => alive).then((d) => {
+      /* مهمّةٌ استُبدلت قبل أن يُنظَّف أثرُها لا تمسّ التي بعدها */
+      if (!alive || state.job !== job) return;
       const p = netflixOf(d);
       if (!p || p.stopped) {
-        set({ job: null, phase: null, last: { at: Date.now(), kind: job.kind, outcome: { ok: false, reason: "server" } } });
+        finish({ ok: false, reason: "server" });
         return;
       }
       ask.current = p.auto_add === false;
+      opened = true;
+      line.stage("page");
       setAfter(afterOf(p));
     });
     const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), JOB_MS);
@@ -152,18 +175,32 @@ export function NetflixSyncHost() {
   const finish = useCallback(
     (outcome: SyncOutcome) => {
       const kind = state.job?.kind;
-      if (!kind) return;
+      if (!kind || ending) return;
       /* 🆕 T552 — كلُّ مزامنةٍ تُقاس: نتيجتُها وسببُها وأعدادُها — فشلٌ صامتٌ (كاستيراد ٢٥ نوفمبر) يُقرأ لا يُخمَّن */
       if (kind !== "signout") {
         const s = outcome.ok ? outcome.stats : undefined;
         mark("nfx.sync", Math.max(0, Date.now() - startedAt.current), {
           kind,
           result: outcome.ok ? "ok" : outcome.reason,
+          /* 🆕 المهمّة ٧٣٨ — أين وقفت حين فشلت: الخادم · الصفحة · القراءة · المطابقة · الكتابة */
+          ...(outcome.ok ? {} : { stg: line.at() }),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
         });
       }
-      set({ job: null, phase: null, pct: 0, last: { at: Date.now(), kind, outcome } });
+      const end = () => {
+        ending = false;
+        set({ job: null, phase: null, pct: 0, last: { at: Date.now(), kind, outcome } });
+      };
+      /* 🆕 المهمّة ٧٣٨ — اكتملت: الخطُّ يبلغ مئةً ويُرى لحظةً ثمّ تُطوى البطاقة. فشلت: يقف حيث هو ولا يقفز */
+      if (outcome.ok && kind !== "signout") {
+        ending = true;
+        line.done();
+        setTimeout(end, DONE_HOLD_MS);
+      } else {
+        line.stop();
+        end();
+      }
       /* 🆕 المهمّة ٥٦١ — لا شريطَ لمزامنة الفتح: الخادمُ يرسل إشعارَ الجوال ويكتب سطرَ الجرس (أحمد «٢ب»: الاثنان في الثانية نفسِها تكرار) */
     },
     [],
@@ -171,15 +208,18 @@ export function NetflixSyncHost() {
 
   const onReady = useCallback(
     async (ready: NfxReady) => {
-      if (!uid || busy.current || !state.job || state.job.kind === "signout" || after === undefined) return;
+      if (!uid || busy.current || ending || !state.job || state.job.kind === "signout" || after === undefined) return;
       busy.current = true;
       try {
         const outcome = await runNetflixSync(web.current as NetflixWebRef, ready, uid, after, {
           auto: state.job?.kind === "auto",
           ask: ask.current,
-          stopped: () => !state.job,
-          phase: (phase) => set({ phase }),
-          pct: (pct) => set({ pct }),
+          stopped: () => !state.job || ending,
+          phase: (phase) => {
+          line.stage(phase);
+          set({ phase });
+        },
+          pct: (pct) => line.frac(pct / 100),
         });
         finish(outcome);
       } catch {
@@ -193,7 +233,8 @@ export function NetflixSyncHost() {
 
   const onPageState = useCallback(
     (s: string) => {
-      if (!state.job) return;
+      /* لحظةُ المئة: المهمّةُ اكتملت — ما تقوله الصفحةُ بعدها لا يعلّم الجهازَ «انتهت الجلسة» ولا يبدأ قراءةً ثانية */
+      if (!state.job || ending) return;
       if (state.job.kind === "signout") {
         set({ job: null, phase: null });
         return;
