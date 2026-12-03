@@ -6,6 +6,7 @@ import type { WelcomeSeasonsPayload, WelcomeSeedItem, WelcomeUpTo } from "@/core
 import { api } from "../api";
 import { haptic } from "../haptics";
 import { Sheet, useSheetWidth } from "../library/Sheet";
+import { useLayout } from "../layout";
 import { posterFor } from "../poster";
 import { useApp } from "../state";
 import { radius, space } from "../theme";
@@ -71,7 +72,10 @@ export function EpisodeSheet({
   }, [pick, seasons]);
 
   const cell = Math.floor((width - PAD * 2 - GAP * (COLS - 1)) / COLS);
-  const url = posterFor(seed.posterPath, 56);
+  /* 🆕 T749 — على الآيباد ملصقُ الرأس ٦٤×٩٦ بدل ٤٤×٦٦ (٢:٣ كلاهما — «كبّر البوستر وتأكد من أبعاده») */
+  const big = useLayout().tablet;
+  const pw = big ? 64 : 44;
+  const url = posterFor(seed.posterPath, big ? 64 : 56);
   const tint = withAlpha(tokens.accent, 0.16);
 
   return (
@@ -80,7 +84,7 @@ export function EpisodeSheet({
       onClose={onClose}
       header={
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-          <View style={{ width: 44, height: 66, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+          <View style={{ width: pw, height: pw * 1.5, borderRadius: big ? 8 : 6, overflow: "hidden", backgroundColor: tokens.surface2 }}>
             {url ? <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>

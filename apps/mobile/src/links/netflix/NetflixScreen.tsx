@@ -22,6 +22,7 @@ import type { DeviceLinksState, NetflixAddedList, PlatformKind } from "@/core/co
 import { NETFLIX_GATE, NETFLIX_LOGIN, NETFLIX_VIEWED, NetflixWeb, type NetflixWebRef, type NfxReady } from "./bridge";
 import { clearLocal, linkNetflix, readHistory, readLocal, setPlatformAutoAdd, unlinkNetflix, useNetflixAdded, writeLocal, type NfxLocal } from "./sync";
 import { requestNetflixSignOut, requestNetflixSync, useNetflixSync, type NfxSyncState } from "./NetflixSyncHost";
+import { useLayout } from "../../layout";
 
 /**
  * ====== 🆕 صفحةُ نتفليكس — الفكرةُ «ب»، لوحةُ الملخّص (التصاميمُ المعتمدة ٢٥ نوفمبر: «اعتمد») ======
@@ -113,6 +114,7 @@ export function NetflixScreen() {
 
 export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
   const { t, tokens, me } = useApp();
+  const lay = useLayout();
   const router = useRouter();
   /* 🆕 T731 — فُتحت من الصفحة الثانية في الترحيب («اربط منصّاتك»): بعد الربط تعود إليها — لا تبقى في لوحة المنصّة */
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -291,94 +293,135 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
       ? { label: t.nfxExpiredPill, color: tokens.accent2 }
       : { label: t.stremioLinked, color: tokens.success };
   const counts = nfx.counts ?? { shows: 0, episodes: 0, movies: 0 };
+  const wide = lay.tier === "tabletLandscape";
+
+  /* 🆕 T749 — **صفحةُ المنصّة أفقياً «ب»** (الاستوديو، الجولة ٢٥ — أحمد «ب»): الشعارُ والاسمُ والأرقامُ في بطاقةٍ واحدةٍ بعرض الصفحة،
+     والمزامنةُ تحتها بعرض الصفحة بخطٍّ أعرض ونسبةٍ كبيرة تُرى من بعيد، ثمّ «السجلّ» و«الربط» في عمودين. العموديُّ والجوالُ كما كانا */
+  const head = (
+    <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <PlatformMark platform={drv.platform} size={52} state={nfx.stopped || expired ? "idle" : "on"} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text size={20} weight="800" style={{ writingDirection: "ltr", textAlign: "left" }}>{drv.name}</Text>
+              {nfx.profile_label ? <Text size={13} muted numberOfLines={1}>{t.nfxProfile(nfx.profile_label)}</Text> : null}
+            </View>
+            <StatusPill label={pill.label} color={pill.color} />
+          </View>
+    </>
+  );
+  const stats = (
+    <>
+          <View style={{ flexDirection: "row", borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface }}>
+            {[
+              [counts.shows, t.nfxStatShows],
+              [counts.episodes, t.nfxStatEpisodes],
+              [counts.movies, t.nfxStatMovies],
+            ].map(([n, label], i) => (
+              <View key={String(label)} style={{ flex: 1, alignItems: "center", paddingVertical: 14, borderStartWidth: i ? 1 : 0, borderStartColor: tokens.border }}>
+                <Text size={24} weight="800">{String(n)}</Text>
+                <Text size={13} muted>{String(label)}</Text>
+              </View>
+            ))}
+          </View>
+    </>
+  );
+  const syncCard = (
+    <>
+          <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: wide ? 18 : 14, paddingHorizontal: wide ? 20 : 14, gap: 10 }}>
+            {running ? (
+              <>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text size={wide ? 17 : 15} weight="700">{sync.phase === "reading" ? t.nfxReading : t.nfxSyncing}</Text>
+                  <Text size={wide ? 22 : 13} weight={wide ? "800" : undefined} muted={!wide} style={wide ? { writingDirection: "ltr", fontVariant: ["tabular-nums"] } : { writingDirection: "ltr" }}>{`${sync.pct}%`}</Text>
+                </View>
+                <View style={{ height: wide ? 6 : 4, borderRadius: 4, backgroundColor: tokens.border, overflow: "hidden" }}>
+                  <View style={{ height: wide ? 6 : 4, width: `${Math.max(4, sync.pct)}%`, backgroundColor: tokens.accent }} />
+                </View>
+                <Text size={12} muted>{t.nfxSyncingSub}</Text>
+              </>
+            ) : needProfile ? (
+              <>
+                <Text size={15} weight="700">{t.nfxProfileTitle}</Text>
+                <Text size={13} muted style={{ lineHeight: 20 }}>{drv.str.profileSub}</Text>
+                <Button label={t.nfxPickProfile} onPress={() => openLogin("profile")} />
+              </>
+            ) : expired ? (
+              <>
+                <Text size={15} weight="700">{t.nfxStoppedTitle}</Text>
+                <Text size={13} muted style={{ lineHeight: 20 }}>{drv.str.stoppedSub}</Text>
+                <Button label={t.nfxRelogin} onPress={() => openLogin("relogin")} />
+              </>
+            ) : (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text size={15} weight="700">{nfx.synced_at ? t.nfxLastSync(timeAgo(nfx.synced_at, t)) : t.nfxNeverSynced}</Text>
+                  <Text size={13} muted style={{ marginTop: 3 }}>{t.nfxNextSync}</Text>
+                </View>
+                <Button size="sm" variant="ghost" label={t.nfxSyncNow} disabled={nfx.stopped} onPress={() => drv.requestSync("manual")} />
+              </View>
+            )}
+          </View>
+    </>
+  );
+  const history = (
+    <>
+          <Group label={t.nfxHistory}>
+            <Row icon="history" title={t.nfxShowImported} onPress={() => setOverlay("added")} />
+            <Row icon="search" title={t.nfxUnmatched} value={local.unmatched?.length ? String(local.unmatched.length) : undefined} onPress={() => setOverlay("unmatched")} />
+            <Row icon="pause" title={t.nfxPartial} value={local.partial?.length ? String(local.partial.length) : undefined} onPress={() => setOverlay("partial")} />
+            {nfx.since_at ? <Row icon="download" title={t.nfxImportPast} onPress={() => openLogin("profile")} /> : null}
+          </Group>
+    </>
+  );
+  const linkGroup = (
+    <>
+          <Group label={t.nfxLinkGroup}>
+            <Row icon="person" title={t.nfxChangeProfile} onPress={() => openLogin("profile")} />
+            <Row icon="trash" title={t.linksUnlink} danger onPress={() => setOverlay("unlink")} />
+          </Group>
+    </>
+  );
+  const autoGroup = (
+    <>
+          <Group label={t.nfxAutoAddGroup}>
+            <Toggle
+              icon="people"
+              label={t.nfxAutoAdd}
+              hint={t.nfxAutoAddHint}
+              checked={autoAdd ?? nfx.auto_add !== false}
+              onChange={() => void flipAuto(!(autoAdd ?? nfx.auto_add !== false))}
+            />
+          </Group>
+    </>
+  );
 
   return (
     <SettingsScreen title={drv.name} toast={toast} overlay={sheets}>
-      {/* ───── الرأس في سطر ───── */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <PlatformMark platform={drv.platform} size={52} state={nfx.stopped || expired ? "idle" : "on"} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text size={20} weight="800" style={{ writingDirection: "ltr", textAlign: "left" }}>{drv.name}</Text>
-          {nfx.profile_label ? <Text size={13} muted numberOfLines={1}>{t.nfxProfile(nfx.profile_label)}</Text> : null}
-        </View>
-        <StatusPill label={pill.label} color={pill.color} />
-      </View>
-
-      {/* ───── الأرقامُ الثلاثة ───── */}
-      <View style={{ flexDirection: "row", borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface }}>
-        {[
-          [counts.shows, t.nfxStatShows],
-          [counts.episodes, t.nfxStatEpisodes],
-          [counts.movies, t.nfxStatMovies],
-        ].map(([n, label], i) => (
-          <View key={String(label)} style={{ flex: 1, alignItems: "center", paddingVertical: 14, borderStartWidth: i ? 1 : 0, borderStartColor: tokens.border }}>
-            <Text size={24} weight="800">{String(n)}</Text>
-            <Text size={13} muted>{String(label)}</Text>
+      {wide ? (
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 24, paddingVertical: 16, paddingHorizontal: 20, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface }}>
+            <View style={{ flex: 1, minWidth: 0 }}>{head}</View>
+            <View style={{ width: 520 }}>{stats}</View>
           </View>
-        ))}
-      </View>
-
-      {/* ───── بطاقةُ المزامنة ───── */}
-      <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 14, gap: 10 }}>
-        {running ? (
-          <>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text size={15} weight="700">{sync.phase === "reading" ? t.nfxReading : t.nfxSyncing}</Text>
-              <Text size={13} muted style={{ writingDirection: "ltr" }}>{`${sync.pct}%`}</Text>
+          {syncCard}
+          <View style={{ flexDirection: "row", gap: 28, alignItems: "flex-start", marginTop: 8 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 16 }}>{history}</View>
+            <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+              {linkGroup}
+              {autoGroup}
             </View>
-            <View style={{ height: 4, borderRadius: 4, backgroundColor: tokens.border, overflow: "hidden" }}>
-              <View style={{ height: 4, width: `${Math.max(4, sync.pct)}%`, backgroundColor: tokens.accent }} />
-            </View>
-            <Text size={12} muted>{t.nfxSyncingSub}</Text>
-          </>
-        ) : needProfile ? (
-          <>
-            <Text size={15} weight="700">{t.nfxProfileTitle}</Text>
-            <Text size={13} muted style={{ lineHeight: 20 }}>{drv.str.profileSub}</Text>
-            <Button label={t.nfxPickProfile} onPress={() => openLogin("profile")} />
-          </>
-        ) : expired ? (
-          <>
-            <Text size={15} weight="700">{t.nfxStoppedTitle}</Text>
-            <Text size={13} muted style={{ lineHeight: 20 }}>{drv.str.stoppedSub}</Text>
-            <Button label={t.nfxRelogin} onPress={() => openLogin("relogin")} />
-          </>
-        ) : (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text size={15} weight="700">{nfx.synced_at ? t.nfxLastSync(timeAgo(nfx.synced_at, t)) : t.nfxNeverSynced}</Text>
-              <Text size={13} muted style={{ marginTop: 3 }}>{t.nfxNextSync}</Text>
-            </View>
-            <Button size="sm" variant="ghost" label={t.nfxSyncNow} disabled={nfx.stopped} onPress={() => drv.requestSync("manual")} />
           </View>
-        )}
-      </View>
-
-      {/* ───── السجلّ ───── */}
-      <Group label={t.nfxHistory}>
-        <Row icon="history" title={t.nfxShowImported} onPress={() => setOverlay("added")} />
-        <Row icon="search" title={t.nfxUnmatched} value={local.unmatched?.length ? String(local.unmatched.length) : undefined} onPress={() => setOverlay("unmatched")} />
-        <Row icon="pause" title={t.nfxPartial} value={local.partial?.length ? String(local.partial.length) : undefined} onPress={() => setOverlay("partial")} />
-        {nfx.since_at ? <Row icon="download" title={t.nfxImportPast} onPress={() => openLogin("profile")} /> : null}
-      </Group>
-
-      {/* ───── الربط ───── */}
-      <Group label={t.nfxLinkGroup}>
-        <Row icon="person" title={t.nfxChangeProfile} onPress={() => openLogin("profile")} />
-        <Row icon="trash" title={t.linksUnlink} danger onPress={() => setOverlay("unlink")} />
-      </Group>
-
-      {/* ───── 🆕 T579 — الإضافة إلى مكتبتك (أحمد «١أ»: آخرَ الصفحة، مفتاحُ الإعدادات نفسُه) ─────
-          ملفٌّ يشاهد منه اثنان: يُطفأ فيصير ما في السجلّ سؤالاً «شاهدتها؟» في الرئيسيّة والجرس — والإضافةُ بجواب صاحبه وحده */}
-      <Group label={t.nfxAutoAddGroup}>
-        <Toggle
-          icon="people"
-          label={t.nfxAutoAdd}
-          hint={t.nfxAutoAddHint}
-          checked={autoAdd ?? nfx.auto_add !== false}
-          onChange={() => void flipAuto(!(autoAdd ?? nfx.auto_add !== false))}
-        />
-      </Group>
+        </>
+      ) : (
+        <>
+          {head}
+          {stats}
+          {syncCard}
+          {history}
+          {linkGroup}
+          {autoGroup}
+        </>
+      )}
     </SettingsScreen>
   );
 }

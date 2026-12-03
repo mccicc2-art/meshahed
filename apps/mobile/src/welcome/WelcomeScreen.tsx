@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useQuery } from "@tanstack/react-query";
@@ -45,7 +45,7 @@ import { Field, Group } from "../settings/ui";
 import { messageOf } from "../settings/api";
 import { shell } from "../shell";
 import { useApp } from "../state";
-import { radius, space } from "../theme";
+import { radius, space, statusBarStyleOf } from "../theme";
 import { BackButton, Button, Loading, Text } from "../ui";
 import { useDebounced } from "../search/useSearch";
 import { SearchField } from "../search/SearchField";
@@ -61,6 +61,8 @@ import { Preparing, type PrepStage } from "./Preparing";
 import { homeReady } from "../home/useHome";
 import { WELCOME_KEY } from "../prime";
 import { opening } from "../opening/opening";
+import { useLayout } from "../layout";
+import { Logo } from "../Logo";
 
 /**
  * ====== الترحيبُ أصليّاً (D-1347) — 🆕 T731: سبعُ صفحات (أحمد ٣ ديسمبر) — 🆕 T735: بترتيبٍ جديد ======
@@ -102,6 +104,8 @@ const BAR = 7;
 const PAD = space.lg;
 const GRID_GAP = space.md;
 const COLS = 3;
+/** 🆕 T749 — لوحُ الخطوة في الترحيب على الآيباد أفقياً */
+const RAIL_W = 420;
 const KEY = WELCOME_KEY;
 
 /** المنصّاتُ الخمس بترتيب صفحة الربط (Apple TV مخفيّة) */
@@ -132,7 +136,7 @@ type Sel = { item: WelcomeSeedItem; state: WelcomeLibraryState; upTo: WelcomeUpT
 const keyOf = (it: { id: number; mediaType: string }) => `${it.mediaType}-${it.id}`;
 
 export function WelcomeScreen() {
-  const { t, tokens, locale, me } = useApp();
+  const { t, tokens, locale, me, themeId } = useApp();
   const ar = locale !== "en";
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -611,7 +615,20 @@ export function WelcomeScreen() {
     shell.post("/auth/signout");
   }, []);
 
-  const tile = Math.floor((width - PAD * 2 - GRID_GAP * (COLS - 1)) / COLS);
+  /* 🆕 T749 — **الترحيبُ على الآيباد لوحان** (الاستوديو، الجولات ٢٣–٢٦ «اعتمد»): أفقياً لوحُ الخطوة في البداية بعرض ٤٢٠ — خلفيّةٌ مموّهةٌ
+     واسمُ الخطوة والعنوانُ وقائمةُ الخطوات السبع — والمحتوى في الباقي حتى ٨٦٠؛ عموديّاً رأسٌ عالٍ فوق المحتوى (٧٦٠، والشبكةُ ٩٢٨).
+     الجوالُ وما دون ٧٠٠ (الشاشةُ المقسومة) كما كان تماماً: `tier` من عرض النافذة */
+  const lay = useLayout();
+  const wide = lay.tier === "tabletLandscape";
+  const tablet = lay.tablet;
+  /* مراجعةُ الوكيل: وضعُ «الاسم وحده» بلا لوح خطوة — فلا يُقتطع له عرضُه */
+  const railOn = wide && !nameOnly;
+  const mainW = railOn ? width - RAIL_W : width;
+  const cw = tablet ? Math.min(wide ? 860 : step === PICK ? 928 : 760, mainW - (wide ? 80 : 96)) : width - PAD * 2;
+  /* البوستراتُ أكبر («كبّر البوسترات»): حتى خمسةِ أعمدةٍ أفقياً وستّةٍ عموديّاً (~١٦٣ و~١٤٤) — وعددُها من العرض الفعليّ بحدٍّ أدنى ١٣٠
+     للبوستر، فآيبادٌ ١٣ عموديّاً (١٠٢٤ = شكلُ الأفقيّ) أو الميني لا تصغر بوستراتُه عن الجوال (مراجعةُ الوكيل) */
+  const cols = tablet ? Math.max(3, Math.min(wide ? 5 : 6, Math.floor((cw + GRID_GAP) / (130 + GRID_GAP)))) : COLS;
+  const tile = Math.floor((cw - GRID_GAP * (cols - 1)) / cols);
 
   if (already) return <Preparing label={t.obSaving} />;
   if (pending) {
@@ -734,10 +751,13 @@ export function WelcomeScreen() {
   /** العنوانُ وسطرُه، وخطأُ الصفحة إن كان — رأسُ كلِّ صفحة، داخل التمرير أو فوق شبكة «اختر أعمالك» */
   const head = (
     <>
-      <View style={{ alignItems: "center", marginBottom: space.lg }}>
-        <Text size={26} weight="800" style={{ textAlign: "center", lineHeight: 36 }}>{title}</Text>
-        <Text size={15} muted style={{ textAlign: "center", marginTop: space.sm, lineHeight: 23 }}>{hint}</Text>
-      </View>
+      {/* T749 — على الآيباد العنوانُ وسطرُه في لوح الخطوة (أفقياً) أو الرأس العالي (عموديّاً) لا فوق المحتوى */}
+      {tablet && !nameOnly ? null : (
+        <View style={{ alignItems: "center", marginBottom: space.lg }}>
+          <Text size={26} weight="800" style={{ textAlign: "center", lineHeight: 36 }}>{title}</Text>
+          <Text size={15} muted style={{ textAlign: "center", marginTop: space.sm, lineHeight: 23 }}>{hint}</Text>
+        </View>
+      )}
       {error ? (
         <View style={{ borderWidth: 1, borderColor: tokens.error, borderRadius: radius.card, paddingHorizontal: space.md, paddingVertical: space.md, marginBottom: space.lg }}>
           <Text size={13} color={tokens.error} style={{ textAlign: "center", lineHeight: 20 }}>{error}</Text>
@@ -746,10 +766,80 @@ export function WelcomeScreen() {
     </>
   );
 
-  return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
+  /* ===== T749 — قطعُ الآيباد: لوحُ الخطوة (أفقياً) والرأسُ العالي (عموديّاً) ===== */
+  const names = [t.obMeTitle, t.ob3ImportTitle, t.ob3PickTitle, t.ob3StatusTitle, t.obGenresTitle, t.ob2LinkTitle, t.ob2PeopleTitle];
+  /* خلفيّةُ اللوح ملصقٌ من أعمال الترحيب مموّهاً تحت غطاءٍ بلون الثيم — فالنصُّ فوقه يُقرأ في الداكن والنهاريّ معاً */
+  const backdrop = tablet ? posterFor(data.seeds.find((x) => x.posterPath)?.posterPath ?? null, 92) : null;
+  /* الغطاءُ أثقلُ في الثيمات الفاتحة: ٠٫٨ فوق ملصقٍ داكنٍ يُنزل تباينَ لون التمييز والخافت تحت الحدّ (مراجعةُ الوكيل) */
+  const shade = (
+    <>
+      {backdrop ? <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" /> : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tokens.bg, opacity: statusBarStyleOf(themeId) === "dark" ? 0.93 : 0.8 }]} />
+    </>
+  );
+  const backBtn = step > ME ? <BackButton onPress={() => go(prevOf(step))} label={t.obBack} /> : null;
+  const skipBtn = canSkip ? (
+    <Pressable onPress={skip} hitSlop={10} accessibilityRole="button" style={{ paddingHorizontal: space.sm, paddingVertical: 8 }}>
+      <Text size={14} muted>{t.obSkip}</Text>
+    </Pressable>
+  ) : null;
+  const rail = railOn ? (
+    <View style={{ width: RAIL_W, overflow: "hidden", borderEndWidth: 1, borderEndColor: tokens.divider }}>
+      {shade}
+      {/* يتمرّر: لوحةُ المفاتيح في الخطوة الأولى أو خطٌّ مكبَّرٌ لا يقصّان قائمةَ الخطوات (مراجعةُ الوكيل) */}
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: insets.top + space.sm, paddingHorizontal: 40, paddingBottom: insets.bottom + space.xl }}>
+        <View style={{ height: 44, justifyContent: "center", alignItems: "flex-start", marginStart: -8 }}>{backBtn}</View>
+        <View style={{ alignItems: "flex-start", marginTop: space.md }}>
+          <Logo size={36} />
+        </View>
+        <Text size={14} weight="700" color={tokens.accent} accessibilityElementsHidden importantForAccessibility="no" style={{ marginTop: space.xl }}>{t.obStep(step, BAR)}</Text>
+        <Text size={42} weight="800" style={{ lineHeight: 54, marginTop: 6 }}>{title}</Text>
+        <Text size={16} muted style={{ lineHeight: 25, marginTop: space.sm }}>{hint}</Text>
+        {/* قائمةُ الخطوات بدل الشريط: ما مضى بعلامة، والحاليّةُ بحدٍّ أصفر، والآتيةُ خافتة */}
+        <View accessible accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: BAR, now: step }} accessibilityLabel={t.obStep(step, BAR)} style={{ marginTop: 34 }}>
+          {names.map((n, i) => {
+            const k = i + 1;
+            const done = k < step;
+            const cur = k === step;
+            return (
+              <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 7 }}>
+                <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: done ? tokens.accent : "transparent", borderWidth: done ? 0 : cur ? 2 : 1, borderColor: cur ? tokens.accent : tokens.border }}>
+                  {done ? <Icon name="check-line" size={14} color={tokens.onAccent} /> : <Text size={12} weight="700" color={cur ? tokens.accent : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{num(k, locale)}</Text>}
+                </View>
+                <Text size={15} weight={cur ? "800" : "500"} color={cur || done ? tokens.fg : tokens.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{n}</Text>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </View>
+  ) : null;
+  const hero = tablet && !wide ? (
+    <View style={{ overflow: "hidden", paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
+      {shade}
+      <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: space.lg, gap: space.md }}>
+        <View style={{ width: 44, alignItems: "center" }}>{backBtn}</View>
+        <View accessible accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: BAR, now: step }} accessibilityLabel={t.obStep(step, BAR)} style={{ flex: 1, flexDirection: "row", gap: 6 }}>
+          {Array.from({ length: BAR }, (_, i) => (
+            <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < step ? tokens.accent : tokens.divider }} />
+          ))}
+        </View>
+        <View style={{ minWidth: 56, alignItems: "flex-end" }}>{skipBtn}</View>
+      </View>
+      <View style={{ alignItems: "center", paddingHorizontal: 48, paddingTop: space.xl, paddingBottom: 40 }}>
+        <Text size={14} weight="700" color={tokens.accent} accessibilityElementsHidden importantForAccessibility="no">{t.obStep(step, BAR)}</Text>
+        <Text size={36} weight="800" style={{ textAlign: "center", lineHeight: 48, marginTop: 6 }}>{title}</Text>
+        <Text size={16} muted style={{ textAlign: "center", lineHeight: 25, marginTop: space.sm, maxWidth: 640 }}>{hint}</Text>
+      </View>
+    </View>
+  ) : null;
+
+  const body = (
+    <>
       {/* الرأس: رجوعٌ في البداية · شريطُ الصفحات · «تخطّي» في النهاية — بخاناتٍ ثابتةٍ فلا يقفز الشريط */}
-      {nameOnly ? null : (
+      {nameOnly ? null : tablet ? (railOn ? (
+        <View style={{ height: 52, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 40 - space.sm }}>{skipBtn}</View>
+      ) : hero) : (
         <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm, gap: space.sm }}>
           <View style={{ width: 44, alignItems: "center" }}>{step > ME ? <BackButton onPress={() => go(prevOf(step))} label={t.obBack} /> : null}</View>
           <View accessible accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: BAR, now: step }} accessibilityLabel={t.obStep(step, BAR)} style={{ flex: 1, flexDirection: "row", gap: 6 }}>
@@ -770,9 +860,9 @@ export function WelcomeScreen() {
       {/* 🆕 T736 — «اختر أعمالك» تمرّر شبكتَها في داخلها (أحمد ٣ ديسمبر بلقطة: «اسمح بالتمرير داخل هذه الصفحة»): العنوانُ والبحثُ
           والتبويباتُ ثابتةٌ فوقها، فيبقى البحثُ وتبديلُ الرفّ في متناوله وهو في منتصف القائمة. بقيّةُ الصفحات تمرّ كلُّها كما كانت */}
       {step === PICK ? (
-        <View style={{ flex: 1, paddingHorizontal: PAD, paddingTop: space.md }}>
+        <View style={{ flex: 1, paddingHorizontal: tablet ? (mainW - cw) / 2 : PAD, paddingTop: space.md }}>
           {head}
-          <PickPage tile={tile} sel={sel} pinned={handPicked} onToggle={togglePick} fromLine={fromLine} fallback={data.seeds} />
+          <PickPage tile={tile} sel={sel} pinned={handPicked} onToggle={togglePick} fromLine={fromLine} fallback={data.seeds} paneW={tablet ? cw : undefined} />
         </View>
       ) : (
       <ScrollView
@@ -780,7 +870,7 @@ export function WelcomeScreen() {
         keyboardShouldPersistTaps="handled"
         alwaysBounceVertical={false}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: space.md, paddingBottom: space.xl }}
+        contentContainerStyle={{ paddingHorizontal: tablet ? (mainW - cw) / 2 : PAD, paddingTop: tablet ? space.lg : space.md, paddingBottom: space.xl }}
       >
         {head}
 
@@ -841,7 +931,7 @@ export function WelcomeScreen() {
         {step === STATUS ? (
           <View>
             {handPicked.map((x, i) => (
-              <StatusRow key={keyOf(x.item)} x={x} first={i === 0} onState={setStatus} onEpisodes={(it) => setSheet(it)} />
+              <StatusRow key={keyOf(x.item)} x={x} first={i === 0} big={tablet} onState={setStatus} onEpisodes={(it) => setSheet(it)} />
             ))}
             <Text size={12} muted style={{ textAlign: "center", marginTop: space.lg, lineHeight: 19 }}>{t.ob3PlanNote}</Text>
           </View>
@@ -849,19 +939,19 @@ export function WelcomeScreen() {
 
         {/* ٥ — ما الذي يعجبك؟ (🆕 T740): دوائرُ ورقة «التصفية» نفسُها (`Bubble`) بصورها الثابتة — أربعٌ في الصفّ، ولمسةٌ تختار وأخرى تُلغي */}
         {step === TASTE ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: space.lg }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: tablet ? space.xl : space.lg }}>
             {GENRES.map((g) => {
               const slug = BROWSE_GENRES.find((b) => b.tv.includes(g.id))?.slug;
               const art = slug ? FILTER_ART.shows.g[slug] : null;
-              const cell = Math.floor((width - PAD * 2) / 4);
+              const cell = Math.floor(cw / 4);
               return (
                 <View key={g.id} style={{ width: cell, alignItems: "center" }}>
                   <Bubble
                     multi
-                    size={Math.min(72, cell - 18)}
+                    size={Math.min(tablet ? (wide ? 150 : 164) : 72, cell - 18)}
                     on={genres.includes(g.id)}
                     label={ar ? g.ar : g.en}
-                    image={art ? posterFor(art, 72) : null}
+                    image={art ? posterFor(art, tablet ? 185 : 72) : null}
                     icon="tv"
                     onPress={() => {
                       tasteTouched.current = true;
@@ -930,8 +1020,8 @@ export function WelcomeScreen() {
                       {reason || match != null ? (
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
                           {(p.sharedPosters ?? []).map((pp) => {
-                            const url = posterFor(pp, 18);
-                            return url ? <Image key={pp} source={{ uri: url }} style={{ width: 18, height: 27, borderRadius: 3 }} contentFit="cover" cachePolicy="memory-disk" /> : null;
+                            const url = posterFor(pp, tablet ? 24 : 18);
+                            return url ? <Image key={pp} source={{ uri: url }} style={tablet ? { width: 24, height: 36, borderRadius: 4 } : { width: 18, height: 27, borderRadius: 3 }} contentFit="cover" cachePolicy="memory-disk" /> : null;
                           })}
                           {reason ? <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1, marginStart: (p.sharedPosters ?? []).length ? 4 : 0 }}>{reason}</Text> : null}
                           {/* 🆕 T731 (أحمد «اظهر نسبة تطابق الذائقة») — كلمتا رقاقة صفحة الإحصاءات نفسُهما («٨٢٪ تطابق»)، والرقمُ عريض */}
@@ -970,7 +1060,7 @@ export function WelcomeScreen() {
       )}
 
       {/* الشريطُ الثابت: سببُ التعطيل فوق الزرّ، والزرُّ، وتحت زرِّ الصفحة الأولى «ليس حسابك؟ · بدّل الحساب» */}
-      <View style={{ paddingHorizontal: PAD + 4, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.lg) + space.sm, borderTopWidth: 1, borderTopColor: tokens.divider, backgroundColor: tokens.bg }}>
+      <View style={{ paddingHorizontal: tablet ? Math.max(PAD, (mainW - (wide ? 480 : 520)) / 2) : PAD + 4, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.lg) + space.sm, borderTopWidth: 1, borderTopColor: tokens.divider, backgroundColor: tokens.bg }}>
         {why ? (
           <Text size={13} muted accessibilityLiveRegion="polite" style={{ textAlign: "center", marginBottom: space.sm, lineHeight: 20 }}>{why}</Text>
         ) : step === LINK && importing ? (
@@ -985,6 +1075,15 @@ export function WelcomeScreen() {
         ) : null}
       </View>
 
+    </>
+  );
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: tablet && !nameOnly ? 0 : insets.top }}>
+      <View style={{ flex: 1, flexDirection: railOn ? "row" : "column" }}>
+        {rail}
+        <View style={{ flex: 1, paddingTop: railOn ? insets.top : 0 }}>{body}</View>
+      </View>
       {sheet ? (
         <EpisodeSheet
           seed={sheet}
@@ -1020,6 +1119,7 @@ function PickPage({
   onToggle,
   fromLine,
   fallback,
+  paneW,
 }: {
   tile: number;
   sel: Record<string, Sel>;
@@ -1030,6 +1130,8 @@ function PickPage({
   fromLine: string | null;
   /** أعمالُ الترحيب من `GET /welcome` — إن لم يعرف الخادمُ مسارَ القوائم بعد (تحديثُ الجوال سبق الموقع) */
   fallback: WelcomeSeedItem[];
+  /** 🆕 T749 — عرضُ العمود على الآيباد: الألواحُ بعرضه لا بعرض الشاشة، ولا هامشَ سالب */
+  paneW?: number;
 }) {
   const { t } = useApp();
   const [tab, setTab] = useState<WelcomeTitlesTab>(TABS[0].id);
@@ -1066,8 +1168,9 @@ function PickPage({
         grid("q")
       ) : (
         /* الألواحُ بعرض الشاشة (`TabSlide` يقيس بها) — الهامشُ السالبُ يمدّها خارج حشوة الصفحة، وكلُّ لوحٍ يعيد حشوتَه في داخله */
-        <View style={{ flex: 1, marginHorizontal: -PAD }}>
+        <View style={paneW ? { flex: 1, overflow: "hidden" } : { flex: 1, marginHorizontal: -PAD }}>
           <TabSlide
+            paneWidth={paneW}
             order={TABS.map((x) => x.id)}
             tab={tab}
             onTab={(k) => {
@@ -1076,7 +1179,7 @@ function PickPage({
             }}
             onAim={setAim}
             keepVisited
-            render={(k) => <View style={{ flex: 1, paddingHorizontal: PAD }}>{grid(k)}</View>}
+            render={(k) => <View style={{ flex: 1, paddingHorizontal: paneW ? 0 : PAD }}>{grid(k)}</View>}
           />
         </View>
       )}
@@ -1172,18 +1275,22 @@ function PickGrid({
 function StatusRow({
   x,
   first,
+  big = false,
   onState,
   onEpisodes,
 }: {
   x: Sel;
   first: boolean;
+  /** 🆕 T749 — الآيباد: الملصقُ ٦٤×٩٦ بدل ٥٢×٧٨ (٢:٣ كلاهما — «كبّر البوسترات بشكل بسيط») والاسمُ ١٦ */
+  big?: boolean;
   onState: (it: WelcomeSeedItem, state: WelcomeLibraryState) => void;
   onEpisodes: (it: WelcomeSeedItem) => void;
 }) {
   const { t, tokens } = useApp();
   const it = x.item;
   const tv = it.mediaType === "tv";
-  const url = posterFor(it.posterPath, 52);
+  const pw = big ? 64 : 52;
+  const url = posterFor(it.posterPath, pw);
   const kind = it.shelf === "anime" ? t.ob3KindAnime : tv ? t.ob3KindShow : t.ob3KindMovie;
   const meta = it.year ? `${kind} · ${it.year}` : kind;
   const options: { state: WelcomeLibraryState; label: string }[] = tv
@@ -1200,11 +1307,11 @@ function StatusRow({
   const current = !tv && x.state === "some" ? "done" : x.state;
   return (
     <View style={{ flexDirection: "row", gap: space.md, paddingVertical: space.md, borderTopWidth: first ? 0 : 1, borderTopColor: tokens.divider }}>
-      <View style={{ width: 52, height: 78, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: pw, height: pw * 1.5, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
         {url ? <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="film" size={18} color={tokens.muted} />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text size={15} weight="700" numberOfLines={1}>{it.title}</Text>
+        <Text size={big ? 16 : 15} weight="700" numberOfLines={1}>{it.title}</Text>
         <Text size={12} muted style={{ marginTop: 1 }}>{meta}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm }}>
           {options.map((o) => (

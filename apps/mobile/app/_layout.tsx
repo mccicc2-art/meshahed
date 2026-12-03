@@ -40,7 +40,7 @@ import { rootTouch } from "../src/perfMarks";
 import "../src/flags";
 import { UpdateGate } from "../src/UpdateGate";
 import * as ScreenOrientation from "expo-screen-orientation";
-import { tabletUiAllowed } from "../src/layout";
+import { tabletDevice, tabletUiAllowed } from "../src/layout";
 import { identify as identifyBuyer } from "../src/billing/purchases";
 import { ObserveRoot } from "expo-observe";
 
@@ -200,7 +200,16 @@ function Shell() {
         <Stack.Screen name="section" options={{ headerShown: false }} />
         {/* Phase 11-I — الإعداداتُ أصليّاً: الفهرسُ وصفحةٌ لكلِّ قسم، تُدفع فوق الرئيسيّة */}
         <Stack.Screen name="settings/index" options={{ headerShown: false }} />
-        <Stack.Screen name="settings/[section]" options={{ headerShown: false }} />
+        {/* 🆕 T749 — «Loopz Plus» على الآيباد نافذةٌ في الوسط فوق ما فُتحت منه (المعتمد): تُرفع شفّافةً فيبقى ما خلفها ظاهراً، والحجابُ
+            والبطاقةُ في `PlusScreen`. بقيّةُ الأقسام وكلُّ جوالٍ كما كانت */}
+        <Stack.Screen
+          name="settings/[section]"
+          options={({ route }) =>
+            (route.params as { section?: string } | undefined)?.section === "plus" && tabletDevice()
+              ? { headerShown: false, presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }
+              : { headerShown: false }
+          }
+        />
         {/* 🆕 هجرة ٢٣٧ — «الربط»: مدارُ الأجهزة */}
         <Stack.Screen name="links" options={{ headerShown: false }} />
         {/* 🆕 «لا ويب في التطبيق» ٢ — الخصوصيّةُ والشروطُ أصليّتين (من شاشة الدخول ومن «عن Loopz») */}

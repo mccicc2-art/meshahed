@@ -12,6 +12,7 @@ import { PosterWall, useWallPosters } from "../PosterWall";
 import { DeviceLabel, DeviceMark } from "./DeviceMark";
 import { deviceName } from "./api";
 import { DEVICE_KINDS } from "@/core/deviceLinks";
+import { useLayout } from "../layout";
 
 /**
  * ====== 🆕 «اربط أجهزتك» — قبل الاشتراك (خطّةُ Loopz+ v2؛ أحمد: «اللي اول فالمعمل افضل» ثمّ «خلها على نفس الخط») ======
@@ -37,6 +38,10 @@ export function LinkIntroScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wall = useWallPosters();
+  /* 🆕 T749 — **تعريفُ الربط على الآيباد** (المعتمد «تعريف الربط»): المدارُ في الوسط كما هو، والعنوانُ والرقائقُ والزرّان عمودٌ بعرض ٤٨٠،
+     والكتلةُ كلُّها في منتصف الشاشة لا ملتصقةٌ بأعلاها */
+  const tablet = useLayout().tablet;
+  const col = tablet ? { width: "100%" as const, maxWidth: 480, alignSelf: "center" as const } : null;
   const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/links")), [router]);
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -67,13 +72,14 @@ export function LinkIntroScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
       {wall.data && wall.data.length >= 6 ? <PosterWall posters={wall.data} height={1} top /> : null}
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, paddingHorizontal: space.lg }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ flexGrow: tablet ? 1 : undefined, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, paddingHorizontal: space.lg }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
           <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.closeLabel} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: tokens.surface, alignItems: "center", justifyContent: "center" }}>
             <Icon name="close" size={16} color={tokens.fg} />
           </Pressable>
         </View>
 
+        <View style={tablet ? { flex: 1, justifyContent: "center", paddingBottom: 48 } : null}>
         {/* ───── الأجهزةُ في المدار ───── */}
         <View style={{ height: H, marginHorizontal: -space.lg }} accessible accessibilityLabel={DEVICE_KINDS.map(deviceName).join("، ")}>
           <Svg width={W} height={H} style={{ position: "absolute" }}>
@@ -94,7 +100,7 @@ export function LinkIntroScreen() {
         </View>
 
         {/* ───── العنوانُ والرقائق ───── */}
-        <View style={{ alignItems: "center", gap: 10, marginTop: 40 }}>
+        <View style={[{ alignItems: "center", gap: 10, marginTop: 40 }, col]}>
           <Text size={28} weight="800" style={{ textAlign: "center", lineHeight: 40 }}>{`${t.introTitle1}\n${t.introTitle2}`}</Text>
           <Text size={15} muted style={{ textAlign: "center", lineHeight: 23 }}>{t.introSub}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 10 }}>
@@ -107,9 +113,10 @@ export function LinkIntroScreen() {
           </View>
         </View>
 
-        <View style={{ gap: 6, marginTop: 36 }}>
+        <View style={[{ gap: 6, marginTop: 36 }, col]}>
           <Button label={t.introCta} onPress={() => router.push({ pathname: "/settings/[section]", params: { section: "features" } })} />
           <Button label={t.introLater} variant="ghost" onPress={close} style={{ borderColor: "transparent" }} />
+        </View>
         </View>
       </ScrollView>
     </View>

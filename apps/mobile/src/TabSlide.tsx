@@ -108,6 +108,11 @@ type Props<K extends string> = {
    * فيمشي الخطُّ تحت الإصبع كمنصّة X. في المسار القديم (`TabSlideJS`) يطير إلى التبويب الجديد بطيران اللوح نفسِه.
    */
   progress?: SharedValue<number>;
+  /**
+   * 🆕 T749 — **عرضُ اللوح حين لا يملأ الشاشة**: الترحيبُ على الآيباد يضع ألواحَ «اختر أعمالك» في عمودٍ بعرض ٨٦٠ بجانب لوح الخطوة،
+   * فعرضُ النافذة يضع اللوحَ الثاني خارج العمود. بلا هذه القيمة عرضُ النافذة كما كان في كلِّ مكان.
+   */
+  paneWidth?: number;
 };
 
 /**
@@ -147,8 +152,9 @@ export function TabSlide<K extends string>(props: Props<K>) {
 }
 
 /** المسارُ القائمُ منذ D-970/D-972: `PanResponder` على خيط JS — يبقى كما هو حتى تثبت K2 */
-function TabSlideJS<K extends string>({ order, tab, onTab, onAim, render, style, perfScreen, progress }: Props<K>) {
-  const { width } = useWindowDimensions();
+function TabSlideJS<K extends string>({ order, tab, onTab, onAim, render, style, perfScreen, progress, paneWidth }: Props<K>) {
+  const win = useWindowDimensions().width;
+  const width = paneWidth ?? win;
   /* الاتّجاهُ فيزيائيٌّ لا لغويّ: «التالي» في جهة النهاية — يساراً في LTR ويميناً في RTL */
   const phys = I18nManager.isRTL ? -1 : 1;
   /** موضعُ المسار الذي يُظهر لوحَ `k` — ثابتٌ لكلِّ لوح (D-970) */
@@ -392,8 +398,9 @@ function PaneBox({ veil, onLaid, style, children }: { veil: boolean; onLaid?: ()
   );
 }
 
-function TabSlideUI<K extends string>({ order, tab, onTab, onAim, onArm, render, style, perfScreen, warmAll = false, keepVisited = false, progress }: Props<K>) {
-  const { width } = useWindowDimensions();
+function TabSlideUI<K extends string>({ order, tab, onTab, onAim, onArm, render, style, perfScreen, warmAll = false, keepVisited = false, progress, paneWidth }: Props<K>) {
+  const win = useWindowDimensions().width;
+  const width = paneWidth ?? win;
   const phys = I18nManager.isRTL ? -1 : 1;
   const at = useCallback((k: K, w = width) => -Math.max(0, order.indexOf(k)) * w * phys, [order, width, phys]);
 

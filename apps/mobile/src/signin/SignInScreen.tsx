@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Platform, Pressable, StyleSheet, View } from "react-native";
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +20,7 @@ import { radius, space, statusBarStyleOf } from "../theme";
 import { Button, Text } from "../ui";
 import { Preparing } from "../welcome/Preparing";
 import { PosterWall, useWallPosters, withAlpha } from "../PosterWall";
+import { useLayout } from "../layout";
 
 /**
  * ====== شاشةُ الدخول الأصليّة (D-1344 · Phase 11-U · U1) ======
@@ -98,6 +99,11 @@ export function SignInScreen() {
     opening.ready();
   }, []);
   const [failed, setFailed] = useState(false);
+  /* 🆕 T749 — **الدخولُ على الآيباد** (المعتمد «شاشة الدخول»): جدارُ الملصقات بعرض الشاشة كما هو، والمحتوى عمودٌ بعرض ٤٨٠ في الوسط.
+     أفقياً الزرّان تحت النقاط الثلاث مباشرة (الشاشةُ قصيرةٌ فلا يبتعدان إلى القاع)؛ عموديّاً في القاع كالجوال */
+  const lay = useLayout();
+  const col = lay.tablet ? { width: "100%" as const, maxWidth: 480, alignSelf: "center" as const } : null;
+  const Scroller = lay.tier === "tabletLandscape" ? LandscapeScroll : React.Fragment;
 
   /* الجدارُ زينة: يُطلب بعد أن تُرسم الشاشة، ولا رمزَ معه (لا جلسةَ بعد)، وسقوطُه يتركها بلا خلفيّة (`PosterWall.tsx`) */
   const wall = useWallPosters();
@@ -197,43 +203,8 @@ export function SignInScreen() {
     webLocale.set(next);
   }, [locale]);
 
-  return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
-      {wall.data && wall.data.length >= 6 ? <PosterWall posters={wall.data} /> : null}
-
-      <View style={{ flexDirection: "row", paddingHorizontal: space.lg, paddingTop: space.md }}>
-        <Pressable
-          onPress={flipLang}
-          disabled={!!busy}
-          hitSlop={8}
-          accessibilityRole="button"
-          style={{ borderWidth: 1, borderColor: tokens.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6, backgroundColor: tokens.surface }}
-        >
-          <Text size={12} weight="600" muted>{t.signInOtherLang}</Text>
-        </Pressable>
-      </View>
-
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl }}>
-        <Logo size={84} />
-        <Text size={26} weight="800" style={{ textAlign: "center", marginTop: space.xl, lineHeight: 38 }}>{t.landingH1a}</Text>
-        <Text size={26} weight="800" color={tokens.accent} style={{ textAlign: "center", lineHeight: 38 }}>{t.landingH1b}</Text>
-
-        <View style={{ alignSelf: "stretch", marginTop: space.xl + space.sm, gap: space.md }}>
-          {POINTS.map((p) => (
-            <View
-              key={p.key}
-              style={{ flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, paddingHorizontal: space.md + 2, paddingVertical: space.md }}
-            >
-              <View style={{ width: 34, height: 34, borderRadius: radius.control, backgroundColor: withAlpha(tokens.accent, 0.14), alignItems: "center", justifyContent: "center" }}>
-                <Icon name={p.icon} size={18} color={tokens.accent} />
-              </View>
-              <Text size={15} weight="500" style={{ flex: 1 }}>{t[p.key]}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-
-      <View style={{ paddingHorizontal: space.lg + 4, paddingBottom: Math.max(insets.bottom, space.lg) + space.sm }}>
+  const actions = (
+    <>
         {failed ? (
           <Text size={13} color={tokens.error} style={{ textAlign: "center", marginBottom: space.md }}>{t.signInFailed}</Text>
         ) : null}
@@ -256,12 +227,68 @@ export function SignInScreen() {
           <Text size={12} muted>{t.signInConsentAnd}</Text>
           <Text size={12} style={{ textDecorationLine: "underline" }} onPress={() => openDoc("/privacy")}>{t.signInConsentPrivacy}</Text>
         </Text>
+    </>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
+      {wall.data && wall.data.length >= 6 ? <PosterWall posters={wall.data} /> : null}
+
+      <View style={{ flexDirection: "row", paddingHorizontal: space.lg, paddingTop: space.md }}>
+        <Pressable
+          onPress={flipLang}
+          disabled={!!busy}
+          hitSlop={8}
+          accessibilityRole="button"
+          style={{ borderWidth: 1, borderColor: tokens.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6, backgroundColor: tokens.surface }}
+        >
+          <Text size={12} weight="600" muted>{t.signInOtherLang}</Text>
+        </Pressable>
       </View>
+
+      {/* أفقياً العمودُ كلُّه (والزرّان فيه) يتمرّر إن طال — آيباد ميني بخطٍّ مكبَّر (مراجعةُ الوكيل)؛ الجوالُ والعموديُّ كما كانا */}
+      <Scroller>
+      <View style={[{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl }, lay.tablet ? { paddingHorizontal: 0 } : null]}>
+        <View style={[{ alignItems: "center", alignSelf: "stretch" }, col]}>
+        <Logo size={84} />
+        <Text size={26} weight="800" style={{ textAlign: "center", marginTop: space.xl, lineHeight: 38 }}>{t.landingH1a}</Text>
+        <Text size={26} weight="800" color={tokens.accent} style={{ textAlign: "center", lineHeight: 38 }}>{t.landingH1b}</Text>
+
+        <View style={{ alignSelf: "stretch", marginTop: space.xl + space.sm, gap: space.md }}>
+          {POINTS.map((p) => (
+            <View
+              key={p.key}
+              style={{ flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, paddingHorizontal: space.md + 2, paddingVertical: space.md }}
+            >
+              <View style={{ width: 34, height: 34, borderRadius: radius.control, backgroundColor: withAlpha(tokens.accent, 0.14), alignItems: "center", justifyContent: "center" }}>
+                <Icon name={p.icon} size={18} color={tokens.accent} />
+              </View>
+              <Text size={15} weight="500" style={{ flex: 1 }}>{t[p.key]}</Text>
+            </View>
+          ))}
+        </View>
+        {lay.tier === "tabletLandscape" ? <View style={{ alignSelf: "stretch", marginTop: 40 }}>{actions}</View> : null}
+        </View>
+      </View>
+      </Scroller>
+
+      {lay.tier === "tabletLandscape" ? <View style={{ height: Math.max(insets.bottom, space.lg) + space.sm }} /> : (
+      <View style={[{ paddingHorizontal: lay.tablet ? 0 : space.lg + 4, paddingBottom: Math.max(insets.bottom, space.lg) + space.sm }, col]}>{actions}</View>
+      )}
       {entering ? (
         <View style={StyleSheet.absoluteFill}>
           <Preparing label={t.obSaving} once onDrawn={() => drawn.current?.done()} />
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** 🆕 T749 — العمودُ الأوسط أفقياً على الآيباد يتمرّر إن طال (آيباد ميني بخطٍّ مكبَّر) — والجوالُ بلا غلافٍ أصلاً */
+function LandscapeScroll({ children }: { children?: React.ReactNode }) {
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
+      {children}
+    </ScrollView>
   );
 }

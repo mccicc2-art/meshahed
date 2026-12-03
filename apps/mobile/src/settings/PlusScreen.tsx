@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, View } from "react-native";
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useLayout } from "../layout";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state";
@@ -77,6 +78,8 @@ export function PlusScreen() {
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  /* T749 — نافذةٌ في الوسط على الآيباد (انظر العودة) */
+  const sheet = useLayout().tablet;
   const toast = useRef<ToastHostRef>(null);
   const q = useSettings();
   const a = q.data?.account;
@@ -189,8 +192,11 @@ export function PlusScreen() {
   const legal = !selected ? null : goldTab ? t.pwLegalYear(selected.price) : plusPlan === "yearly" ? (selected.intro ? t.pwLegalYearIntro(selected.price) : t.pwLegalYear(selected.price)) : t.pwLegalMonth(selected.price);
   const cta = goldTab ? (upgrade ? t.pwCtaUpgrade : t.pwCtaGold) : plusPlan === "yearly" ? t.pwCtaYearly : t.pwCtaMonthly;
 
-  return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
+  /* 🆕 T749 — **Loopz Plus على الآيباد نافذةٌ في الوسط** (المعتمد «Loopz Plus»): الصفحةُ تُرفع شفّافةً (`transparentModal` في
+     `app/_layout.tsx` — لهذا القسم على الآيباد وحده) فيبقى ما خلفها ظاهراً تحت حجابٍ داكن، والصفحةُ نفسُها بطاقةٌ بعرض ٥٦٠ في الوسط.
+     اللمسُ على الحجاب يغلقها كالزرّ. ونافذةٌ أضيقُ من ٧٠٠ (الشاشةُ المقسومة) تأخذ شكلَ الجوال ملءَ النافذة */
+  const page = (
+    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: sheet ? 8 : insets.top }}>
       {/* الشريطُ: الإغلاقُ في البداية والرموزُ الأربعةُ في الوسط على السطر نفسِه (الخطّة §٤، «Loopz+» يبقى للذهبيّ — ٥أ) */}
       <View style={{ height: 52, paddingHorizontal: 12, flexDirection: "row", alignItems: "center" }}>
         <Pressable onPress={close} accessibilityRole="button" accessibilityLabel={t.closeLabel} hitSlop={4} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1, zIndex: 1 })}>
@@ -380,12 +386,20 @@ export function PlusScreen() {
       </View>
 
       {/* الروابطُ الثلاثة تحت كلِّ حال — Apple تشترط الاسترجاعَ والشروطَ والخصوصيّة في شاشة الشراء */}
-      <View style={{ flexDirection: "row", justifyContent: "center", columnGap: 18, paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 10) }}>
+      <View style={{ flexDirection: "row", justifyContent: "center", columnGap: 18, paddingHorizontal: 16, paddingBottom: sheet ? 16 : Math.max(insets.bottom, 10) }}>
         <LinkText label={t.pwRestore} strong busy={busy === "restore"} onPress={() => void onRestore()} />
         <LinkText label={t.pwTerms} onPress={() => router.push("/legal/terms")} />
         <LinkText label={t.pwPrivacy} onPress={() => router.push("/legal/privacy")} />
       </View>
-      <ToastHost hostRef={toast} bottom={insets.bottom + 72} />
+      <ToastHost hostRef={toast} bottom={sheet ? 72 : insets.bottom + 72} />
+    </View>
+  );
+  /* بنيةٌ واحدةٌ في الحالين: نافذةٌ تعبر ٧٠٠ (الشاشةُ المقسومة) لا تعيد تركيبَ الصفحة فلا يضيع تمريرُها (مراجعةُ الوكيل). الحجابُ
+     للّمس وحده — زرُّ الإغلاق في البطاقة هو ما يقرؤه VoiceOver، والبطاقةُ نافذةٌ لا يخرج منها التنقّل */
+  return (
+    <View style={sheet ? { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 } : { flex: 1 }}>
+      {sheet ? <Pressable onPress={close} accessible={false} importantForAccessibility="no" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.6)" }]} /> : null}
+      <View accessibilityViewIsModal={sheet} style={sheet ? { width: 560, flex: 1, maxHeight: 980, borderRadius: radius.sheet, borderWidth: 1, borderColor: tokens.border, overflow: "hidden" } : { flex: 1 }}>{page}</View>
     </View>
   );
 }

@@ -19,6 +19,7 @@ import { formatDate, timeAgo } from "@/core/when";
 import { PartnersTab } from "./PartnersTab";
 import type { MyInvite, MyInvitesPayload, MyPartnerPayload } from "@/core/contracts/profile";
 import { avatarSource } from "../avatarSource";
+import { useLayout } from "../layout";
 
 /**
  * ====== «المكافآت» — كانت «الدعوات والمكافآت» (🆕 D-1360 · ١١ أكتوبر ٢٠٢٦، ثمّ 🆕 T715 · ٢ ديسمبر ٢٠٢٦) ======
@@ -182,6 +183,7 @@ function WayRow({ icon, title, body, children, onPress, first = false }: { icon:
 
 function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRef | null>; onPartners: () => void }) {
   const { t, tokens } = useApp();
+  const lay = useLayout();
   const router = useRouter();
   const [all, setAll] = useState(false);
   /* 🆕 T739 — شروطُ الاحتساب تُفتح تحت سؤالها (أحمد «ب») */
@@ -227,127 +229,171 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
         ? { label: t.rwStRejected, fg: tokens.error }
         : { label: s === "in_progress" ? t.rwStProgress : t.rwStJoined, fg: tokens.muted };
 
-  return (
+  /* 🆕 T749 — **«المكافآت» على الآيباد** (الاستوديو، الجولة ٢٤ «اعتمد»): أفقياً عمودان — في البداية ما كسبته وبطاقةُ الدعوة، وفي
+     النهاية «طرق أخرى» و«دعواتك»؛ عموديّاً عمودٌ واحدٌ بعرض ٧٦٠ في الوسط. الجوالُ كما كان */
+  const top = (
     <>
-      {/* فوقُ: ما كسبه كلَّه — وللجديد طريقُ الكسب في سطرٍ بلا صفر */}
-      {earned > 0 ? (
-        <Card style={{ padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text size={13} weight="700" muted>{t.rwEarned}</Text>
-            {/* «يوم» في وسط ارتفاع الرقم لا على خطّه (أحمد) */}
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
-              <Text size={40} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{earned.toLocaleString("en-US")}</Text>
-              <Text size={18} weight="700" color={tokens.accent}>{t.invDayUnit}</Text>
+        {/* فوقُ: ما كسبه كلَّه — وللجديد طريقُ الكسب في سطرٍ بلا صفر */}
+        {earned > 0 ? (
+          <Card style={{ padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text size={13} weight="700" muted>{t.rwEarned}</Text>
+              {/* «يوم» في وسط ارتفاع الرقم لا على خطّه (أحمد) */}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
+                <Text size={40} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{earned.toLocaleString("en-US")}</Text>
+                <Text size={18} weight="700" color={tokens.accent}>{t.invDayUnit}</Text>
+              </View>
+              {until ? (
+                <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, marginTop: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: `${tokens.success}1F` }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.success }} />
+                  <Text size={12.5} weight="600" color={tokens.success} numberOfLines={1} style={{ flexShrink: 1 }}>{t.rwPlusUntil(until)}</Text>
+                </View>
+              ) : null}
             </View>
-            {until ? (
-              <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, marginTop: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: `${tokens.success}1F` }}>
-                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.success }} />
-                <Text size={12.5} weight="600" color={tokens.success} numberOfLines={1} style={{ flexShrink: 1 }}>{t.rwPlusUntil(until)}</Text>
+            <PlusBadge height={40} />
+          </Card>
+        ) : (
+          <Card style={{ padding: 20 }}>
+            <Text size={22} weight="800" style={{ lineHeight: 30 }}>{t.rwHeroTitle}</Text>
+            <Text size={14} muted style={{ marginTop: 6, lineHeight: 22 }}>{t.rwHeroBody}</Text>
+          </Card>
+        )}
+    </>
+  );
+  const invite = (
+    <>
+        {/* ادعُ أصدقاءك — الدعوةُ كلُّها في بطاقةٍ واحدة: ما تكسبه، وأين وصلت، والرابطُ، والشروطُ تحت سؤالها */}
+        <View style={{ gap: 10 }}>
+          <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.rwInviteTitle}</Text>
+          <Card style={{ padding: 16 }}>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+              <WayIcon icon="person-plus" />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text size={15} weight="700">{t.rwInviteHead}</Text>
+                <Text size={13} muted style={{ marginTop: 4, lineHeight: 20 }}>{t.rwInviteSub}</Text>
+              </View>
+            </View>
+            {/* خمسُ خاناتٍ تُرى فارغةً قبل أن تمتلئ (الشريطُ الرفيعُ الفارغ كان لا يُرى) */}
+            <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: STEPS, now: toward }} style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
+              {Array.from({ length: STEPS }, (_, i) => (
+                <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < toward ? tokens.accent : tokens.surface2, borderWidth: 1, borderColor: i < toward ? tokens.accent : tokens.border }} />
+              ))}
+            </View>
+            <Text size={12} muted style={{ marginTop: 8 }}>
+              <Text size={12} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{t.rwInviteLine(toward)}</Text>
+              {` · ${t.rwInviteLeft(STEPS - toward)}`}
+            </Text>
+            <View style={{ gap: 10, marginTop: 14 }}>
+              {d.url ? (
+                <LinkCard url={d.url} toast={toast} inset />
+              ) : (
+                /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا خانةَ ميتةً — الزيارةُ التاليةُ تولّده */
+                <Text size={12} muted>{t.invEmpty}</Text>
+              )}
+            </View>
+            <Pressable onPress={() => setFine((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: fine }} style={{ alignSelf: "center", marginTop: 12 }}>
+              <Text size={12.5} weight="700" color={tokens.accent}>{t.rwWhenCounted}</Text>
+            </Pressable>
+            {fine ? (
+              <View style={{ marginTop: 10, padding: 12, borderRadius: radius.md, backgroundColor: tokens.surface2 }}>
+                <Text size={12.5} muted style={{ lineHeight: 20 }}>{t.rwFine}</Text>
               </View>
             ) : null}
-          </View>
-          <PlusBadge height={40} />
-        </Card>
-      ) : (
-        <Card style={{ padding: 20 }}>
-          <Text size={22} weight="800" style={{ lineHeight: 30 }}>{t.rwHeroTitle}</Text>
-          <Text size={14} muted style={{ marginTop: 6, lineHeight: 22 }}>{t.rwHeroBody}</Text>
-        </Card>
-      )}
-
-      {/* ادعُ أصدقاءك — الدعوةُ كلُّها في بطاقةٍ واحدة: ما تكسبه، وأين وصلت، والرابطُ، والشروطُ تحت سؤالها */}
-      <View style={{ gap: 10 }}>
-        <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.rwInviteTitle}</Text>
-        <Card style={{ padding: 16 }}>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-            <WayIcon icon="person-plus" />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text size={15} weight="700">{t.rwInviteHead}</Text>
-              <Text size={13} muted style={{ marginTop: 4, lineHeight: 20 }}>{t.rwInviteSub}</Text>
-            </View>
-          </View>
-          {/* خمسُ خاناتٍ تُرى فارغةً قبل أن تمتلئ (الشريطُ الرفيعُ الفارغ كان لا يُرى) */}
-          <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: STEPS, now: toward }} style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
-            {Array.from({ length: STEPS }, (_, i) => (
-              <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < toward ? tokens.accent : tokens.surface2, borderWidth: 1, borderColor: i < toward ? tokens.accent : tokens.border }} />
-            ))}
-          </View>
-          <Text size={12} muted style={{ marginTop: 8 }}>
-            <Text size={12} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{t.rwInviteLine(toward)}</Text>
-            {` · ${t.rwInviteLeft(STEPS - toward)}`}
-          </Text>
-          <View style={{ gap: 10, marginTop: 14 }}>
-            {d.url ? (
-              <LinkCard url={d.url} toast={toast} inset />
-            ) : (
-              /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا خانةَ ميتةً — الزيارةُ التاليةُ تولّده */
-              <Text size={12} muted>{t.invEmpty}</Text>
-            )}
-          </View>
-          <Pressable onPress={() => setFine((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: fine }} style={{ alignSelf: "center", marginTop: 12 }}>
-            <Text size={12.5} weight="700" color={tokens.accent}>{t.rwWhenCounted}</Text>
-          </Pressable>
-          {fine ? (
-            <View style={{ marginTop: 10, padding: 12, borderRadius: radius.md, backgroundColor: tokens.surface2 }}>
-              <Text size={12.5} muted style={{ lineHeight: 20 }}>{t.rwFine}</Text>
-            </View>
-          ) : null}
-        </Card>
-      </View>
-
-      {/* طرقٌ أخرى: أوائلُ الأسبوع منصّةً، وLoopz Partners صفّاً */}
-      <View style={{ gap: 10 }}>
-        <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.rwOtherWays}</Text>
-        <Card>
-          <Pressable onPress={openBoard} accessibilityRole="button" style={({ pressed }) => ({ padding: 16, paddingBottom: 14, opacity: pressed ? 0.7 : 1 })}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <WayIcon icon="trophy" />
-              <Text size={15} weight="700" style={{ flex: 1 }}>{t.rwTopTitle}</Text>
-              <Chevron />
-            </View>
-            <Podium rank={d.week_rank ?? null} />
-            {d.week_rank && d.week_rank > 3 ? <Text size={12} weight="700" color={tokens.accent} style={{ textAlign: "center", marginTop: 10 }}>{t.rwTopRank(d.week_rank)}</Text> : null}
-            <Text size={12} muted style={{ textAlign: "center", marginTop: 10, lineHeight: 18 }}>{t.rwTopHow}</Text>
-          </Pressable>
-          <WayRow icon="sparkles" title={t.invTabPartners} body={t.rwPartnersBody} onPress={onPartners} />
-        </Card>
-      </View>
-
-      {/* دعواتُك — حين تكون فقط */}
-      {d.items.length > 0 ? (
-        <View style={{ gap: 10 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4 }}>
-            <Text size={15} weight="700">{t.rwInvites}</Text>
-            {d.items.length > shown.length ? (
-              <Pressable onPress={() => setAll(true)} hitSlop={8}><Text size={13} weight="700" color={tokens.accent}>{t.invViewAll}</Text></Pressable>
-            ) : null}
-          </View>
-          <Card>
-            {shown.map((r, i) => {
-              const name = displayNameOf(r.person, t.anonymousUser);
-              const username = r.person?.username ?? null;
-              const st = statusOf(r.status);
-              return (
-                <Pressable key={r.id} disabled={!username} onPress={() => username && openProfile(router, username, "home")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: tokens.divider, opacity: pressed ? 0.7 : 1 })}>
-                  <View style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-                    {r.person?.avatar_url ? <Image source={avatarSource(r.person.avatar_url)} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Icon name="people" size={18} color={tokens.muted} />}
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                      <Text size={14} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
-                      {/* D-1142 — للآخرين التوثيقُ وحدَه في صفوف الناس (عُرفُ `PersonRow` في الخصوصيّة) */}
-                      {r.person?.verified ? <IdentityBadges flags={{ partner: false, plus: false, founder: false, verified: true }} nameSize={14} /> : null}
-                    </View>
-                    {/* 🆕 T715 — لمن لم يُحتسب: كم بقي له (شرطا الاحتساب) بدل متى انضمّ — هذا ما يحرّك الداعي */}
-                    <Text size={12} muted numberOfLines={1}>{r.progress && (r.status === "joined" || r.status === "in_progress") ? t.rwProgress(r.progress.works, r.progress.days) : timeAgo(r.joined_at, t)}</Text>
-                  </View>
-                  <Text size={13} weight="700" color={st.fg} numberOfLines={1}>{st.label}</Text>
-                </Pressable>
-              );
-            })}
           </Card>
         </View>
-      ) : null}
+    </>
+  );
+  const other = (
+    <>
+        {/* طرقٌ أخرى: أوائلُ الأسبوع منصّةً، وLoopz Partners صفّاً */}
+        <View style={{ gap: 10 }}>
+          <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.rwOtherWays}</Text>
+          <Card>
+            <Pressable onPress={openBoard} accessibilityRole="button" style={({ pressed }) => ({ padding: 16, paddingBottom: 14, opacity: pressed ? 0.7 : 1 })}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <WayIcon icon="trophy" />
+                <Text size={15} weight="700" style={{ flex: 1 }}>{t.rwTopTitle}</Text>
+                <Chevron />
+              </View>
+              <Podium rank={d.week_rank ?? null} />
+              {d.week_rank && d.week_rank > 3 ? <Text size={12} weight="700" color={tokens.accent} style={{ textAlign: "center", marginTop: 10 }}>{t.rwTopRank(d.week_rank)}</Text> : null}
+              <Text size={12} muted style={{ textAlign: "center", marginTop: 10, lineHeight: 18 }}>{t.rwTopHow}</Text>
+            </Pressable>
+            <WayRow icon="sparkles" title={t.invTabPartners} body={t.rwPartnersBody} onPress={onPartners} />
+          </Card>
+        </View>
+    </>
+  );
+  const list = (
+    <>
+        {/* دعواتُك — حين تكون فقط */}
+        {d.items.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4 }}>
+              <Text size={15} weight="700">{t.rwInvites}</Text>
+              {d.items.length > shown.length ? (
+                <Pressable onPress={() => setAll(true)} hitSlop={8}><Text size={13} weight="700" color={tokens.accent}>{t.invViewAll}</Text></Pressable>
+              ) : null}
+            </View>
+            <Card>
+              {shown.map((r, i) => {
+                const name = displayNameOf(r.person, t.anonymousUser);
+                const username = r.person?.username ?? null;
+                const st = statusOf(r.status);
+                return (
+                  <Pressable key={r.id} disabled={!username} onPress={() => username && openProfile(router, username, "home")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: tokens.divider, opacity: pressed ? 0.7 : 1 })}>
+                    <View style={{ width: 40, height: 40, borderRadius: 20, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+                      {r.person?.avatar_url ? <Image source={avatarSource(r.person.avatar_url)} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Icon name="people" size={18} color={tokens.muted} />}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <Text size={14} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
+                        {/* D-1142 — للآخرين التوثيقُ وحدَه في صفوف الناس (عُرفُ `PersonRow` في الخصوصيّة) */}
+                        {r.person?.verified ? <IdentityBadges flags={{ partner: false, plus: false, founder: false, verified: true }} nameSize={14} /> : null}
+                      </View>
+                      {/* 🆕 T715 — لمن لم يُحتسب: كم بقي له (شرطا الاحتساب) بدل متى انضمّ — هذا ما يحرّك الداعي */}
+                      <Text size={12} muted numberOfLines={1}>{r.progress && (r.status === "joined" || r.status === "in_progress") ? t.rwProgress(r.progress.works, r.progress.days) : timeAgo(r.joined_at, t)}</Text>
+                    </View>
+                    <Text size={13} weight="700" color={st.fg} numberOfLines={1}>{st.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </Card>
+          </View>
+        ) : null}
+    </>
+  );
+
+  if (lay.tier === "tabletLandscape") {
+    return (
+      <View style={{ flexDirection: "row", gap: 20, alignItems: "flex-start" }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+          {top}
+          {invite}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 16 }}>
+          {other}
+          {list}
+        </View>
+      </View>
+    );
+  }
+  if (lay.tablet) {
+    return (
+      <View style={{ width: "100%", maxWidth: 760, alignSelf: "center", gap: 16 }}>
+        {top}
+        {invite}
+        {other}
+        {list}
+      </View>
+    );
+  }
+  return (
+    <>
+      {top}
+      {invite}
+      {other}
+      {list}
     </>
   );
 }
