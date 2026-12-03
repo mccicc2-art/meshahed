@@ -21,6 +21,8 @@ import { primeLabel } from "@/core/statsFormat";
 import { profileUrl } from "@/core/media";
 import type { MyReportPayload, ReportPeriod, ReportStats } from "@/core/contracts/report";
 import { useHomeDoor } from "../homeDoor";
+import { Chip } from "../library/Chip";
+import { HARVEST_OFFSET, harvestMonth, harvestWorthy } from "../statsDoor";
 import { tp } from "../layout";
 
 /**
@@ -43,7 +45,7 @@ import { tp } from "../layout";
  *    و«بالأرقام» في المحتوى، و«أيّام الأسبوع» في العادات، وتقدّمُ فتح البصمة حين تكون البياناتُ قليلة.
  *  - 🆕 D-1586 — **«إحصائياتك»: شاشةٌ واحدةٌ بدل «تقريرك» و«الإحصائيات الكاملة»** (أحمد ٣٠ أكتوبر: «ليه ماتكون صفحة وحدة وما
  *    نشتت المستخدم؟» ثمّ «١ب ٢أ ٣أ»): خمسةُ أقسامٍ بالسحب — **ملخص** (جسمُ التقرير `ReportBody` كما هو) · **الاتجاه** («نظرة
- *    عامة» بلا خاناتها المكرّرة في الملخّص) · المحتوى · الذوق · العادات. المدّةُ من زرّ الأدوات («١ب») وتفتح على الشهر («٢أ»)،
+ *    عامة» بلا خاناتها المكرّرة في الملخّص) · المحتوى · الذوق · العادات. المدّةُ من زرّ الأدوات («١ب») وتفتح على السنة (T744 — كانت الشهرَ «٢أ»)،
  *    والمشاركةُ في الترويسة، و`/reports` و`/statistics` بابان لهذه الشاشة نفسِها. التطبيقُ وحدَه («٣أ»): الويبُ صفحتاه كما هما.
  */
 /* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
@@ -60,13 +62,21 @@ type Tab = "summary" | "trend" | "content" | "taste" | "habits";
 const TABS: Tab[] = ["summary", "trend", "content", "taste", "habits"];
 const n = (v: number) => v.toLocaleString("en-US");
 
-/* 🆕 D-1585 → D-1586 — `initial` لا يُقرأ: الشاشةُ الواحدةُ تفتح على الشهر («٢أ») أيّاً كان الباب — والمدّةُ من زرّ الأدوات */
+/* 🆕 D-1585 → D-1586 — `initial` لا يُقرأ: الشاشةُ الواحدةُ تفتح على مدّةٍ واحدةٍ أيّاً كان الباب — والمدّةُ من زرّ الأدوات.
+   T744 (أحمد ٣ ديسمبر: «اول افتحها تفتح على السنة») — **السنةُ لا الشهر**: أوّلُ الشهر يكاد يكون فارغاً فتبدو الصفحةُ بلا أرقام،
+   والسنةُ أوسعُ صورة؛ والشهرُ الماضي له «حصادُه» من الزرّ في الترويسة */
 export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: ReportPeriod }) {
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const en = locale === "en";
-  const [period, setPeriod] = useState<ReportPeriod>("month");
+  const [period, setPeriod] = useState<ReportPeriod>("year");
+  /* T744 — الشهرُ الماضي لرقاقة حصاده: يُجلب مرّةً ويُخبّأ بمفتاح التقرير نفسِه فتُفتح القصّةُ منه فوراً */
+  const harvest = useQuery({
+    queryKey: myReportKey("month", HARVEST_OFFSET),
+    queryFn: async () => (await api<MyReportPayload>(`/api/v1/me/report?p=month&o=${HARVEST_OFFSET}`)).data,
+    staleTime: REPORT_STALE,
+  });
   const [offset, setOffset] = useState(0);
   const [tab, setTab] = useState<Tab>("summary");
   /* 🆕 D-1583 — الأقسامُ تُسحب: النقطةُ تتبع الوجهةَ لحظةَ رفع الإصبع (`useTabAim`، وصفةُ التقرير) */
@@ -161,10 +171,19 @@ export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: 
           }
           end={
             <>
-              {/* 🆕 ت٤ «ج» — «شاهد قصّتك من جديد»: القصّةُ تُفتح وحدَها أوّلَ مرّةٍ في الأسبوع، وهذا بابُها متى شئت */}
-              <Pressable onPress={() => { haptic.pick(); router.push({ pathname: "/stats-story", params: { from, scope: period === "year" ? "year" : "all" } }); }} accessibilityRole="button" accessibilityLabel={en ? "Watch your story again" : "شاهد قصّتك من جديد"} hitSlop={4} style={({ pressed }) => ({ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-                <Icon name="play" size={20} color={tokens.fg} />
-              </Pressable>
+              {/* 🆕 ت٤ «ج» — بابُ القصّة متى شئت. T744 (أحمد ٣ ديسمبر بلقطةٍ على زرّ التشغيل: «هنا يكون حصاد الشهر كل بداية شهر ينعمل
+                  تبع الشهر اللي فات»): **رقاقةٌ باسمها «حصاد نوفمبر»** لا أيقونةُ تشغيلٍ لا تقول ما خلفها — وتغيب حين لا شيءَ في الشهر الماضي.
+                  الرقاقةُ من عائلة `Chip` (لا زرٌّ ثالث)، وأرقامُها من كاش الصفحة نفسِه (مفتاحُ الشهر بإزاحته) */}
+              {harvestWorthy(harvest.data?.stats) ? (
+                <Chip
+                  label={en ? `${harvestMonth(locale)} Wrapped` : `حصاد ${harvestMonth(locale)}`}
+                  active={false}
+                  ink="accent"
+                  hitSlop={6}
+                  leading={<Icon name="sparkles" size={14} color={tokens.accent} />}
+                  onPress={() => { haptic.pick(); router.push({ pathname: "/stats-story", params: { from, scope: "month" } }); }}
+                />
+              ) : null}
               {canShare ? (
                 <Pressable onPress={() => void sharing.share()} disabled={sharing.busy} accessibilityRole="button" accessibilityLabel={t.shareReportTitle} hitSlop={4} style={({ pressed }) => ({ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: sharing.busy ? 0.4 : pressed ? 0.7 : 1 })}>
                   <Icon name="share" size={20} color={tokens.fg} />

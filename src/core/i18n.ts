@@ -2654,6 +2654,8 @@ const ar = {
   setAboutBuild: "الإصدار",
   setAboutSources: "مصادر البيانات",
   setEditProfile: "تعديل الملف",
+  /* 🆕 T744 — صورةُ ملفِّ غيرك تُفتح بملء الشاشة */
+  profileViewPhoto: "عرض الصورة",
   setPlanFree: "Loopz مجّاني",
   setViewPlans: "الخطط",
   setDangerZone: "منطقة الخطر",
@@ -3058,8 +3060,9 @@ const ar = {
   drawerProfile: "الملف الشخصي",
   drawerHistory: "سجل المشاهدة",
   drawerCalendar: "التقويم",
-  /* 🆕 T731 (أحمد ٣ ديسمبر «٢أ») — اسمٌ غيرُ «الإحصائيات»: هذا البندُ يفتح التقريرَ والقصّة، وزرّا المكتبة والملفّ صفحتَك كما يراها الناس */
-  drawerReport: "تقرير المشاهدة",
+  /* 🆕 T731 (أحمد ٣ ديسمبر «٢أ») — اسمٌ غيرُ «الإحصائيات»: هذا البندُ يفتح التقريرَ والقصّة، وزرّا المكتبة والملفّ صفحتَك كما يراها الناس.
+     T744 (أحمد ٣ ديسمبر «١أ») — «التقارير»: الصفحةُ تختار مدّةً فترى تقريرَها، و«تقرير المشاهدة» كان ثقيلاً */
+  drawerReport: "التقارير",
   drawerConnections: "ربط المنصّات",
   drawerCustomize: "التخصيص",
   drawerInvite: "المكافآت",
@@ -6346,6 +6349,7 @@ const en: Dict = {
   setAboutBuild: "Version",
   setAboutSources: "Data sources",
   setEditProfile: "Edit profile",
+  profileViewPhoto: "View photo",
   setPlanFree: "Loopz Free",
   setViewPlans: "View plans",
   setDangerZone: "Danger zone",
@@ -6666,7 +6670,7 @@ const en: Dict = {
   drawerProfile: "Profile",
   drawerHistory: "Watch history",
   drawerCalendar: "Calendar",
-  drawerReport: "Watch report",
+  drawerReport: "Reports",
   drawerConnections: "Connections",
   drawerCustomize: "Customize",
   drawerInvite: "Rewards",

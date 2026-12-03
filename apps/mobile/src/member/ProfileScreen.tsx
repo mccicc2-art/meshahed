@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
 import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
+import { PhotoViewer } from "../messages/PhotoViewer";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
@@ -276,6 +277,9 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   const [leaving, setLeaving] = useState(false);
   /* 🆕 N2 — ورقةُ ⋯ ثمّ ورقتا البلاغ وتأكيد الحظر (الويبُ: قائمةٌ ثمّ ورقتان — `ProfileMenu`) */
   const [menu, setMenu] = useState<null | "menu" | "report" | "block" | "unfollow">(null);
+  /* 🆕 T744 (أحمد ٣ ديسمبر: «اقدر اضغط على صورة الشخص و أشوفه» ثمّ «٤أ») — صورةُ ملفِّ غيري تُفتح بملء الشاشة في عارض الرسائل
+     نفسِه (`PhotoViewer`: قرصٌ ولمستان وسحبٌ لتحت يقفل)، **عرضاً فقط** — لا حفظَ ولا مشاركة */
+  const [avatarOpen, setAvatarOpen] = useState(false);
   /* 🆕 D-1626 — مكانُ ⋯ حين فُتحت القائمة */
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const dotsRef = useRef<ViewInstance>(null);
@@ -593,6 +597,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
 
   const posterW = usePosterSizes(d?.viewer.density ?? "comfortable").posterW; /* D-1379 — مصدرُ الرئيسيّة نفسُه */
   const name = d ? displayNameOf(d.person, t.anonymousUser) : "";
+  /* T744 — تُفتح صورةُ غيري إن كانت صورةً حقيقيّة: لا اسمَ مخفيّاً (الصورةُ تُرسم دائرةً فارغة) ولا شعارَ لوبز المحلّيّ */
+  const avatarViewable = !!d && !d.viewer.is_me && !d.person.hide_name && !!d.person.avatar_url && !/(^|\/)loopz-mark\.png(\?|#|$)/.test(d.person.avatar_url);
 
   const stats: StatCell[] = useMemo(() => {
     if (!d || !d.display.stats || d.locked) return [];
@@ -604,7 +610,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       anime: d.counts.anime > 0 ? { key: "anime", icon: "torii", value: num(d.counts.anime, locale), label: t.discoverTabAnime, href: "#anime" } : null,
       /* 🆕 N3 — بابي أنا `/stats` بمداها الكامل، ولزائري سطحُ العضو (D-650: `/stats` تقرأ صاحبَ الجلسة)
          🆕 T731 (أحمد ٣ ديسمبر «١أ ٢أ») — **وبابي أنا صار صفحتي كما يراها الناس** باسمها نفسِه «الإحصائيات»؛ التقريرُ والقصّةُ
-         في القائمة الجانبية باسمٍ آخر («تقرير المشاهدة»). بلا اسمِ مستخدمٍ بعد ⇒ الباب القديم */
+         في القائمة الجانبية باسمٍ آخر («التقارير» — T744). بلا اسمِ مستخدمٍ بعد ⇒ الباب القديم */
       stats: d.viewer.is_me || d.person.username ? { key: "stats", icon: "chart", value: "", label: t.statsPageTitle, href: d.viewer.is_me && !d.person.username ? "/stats" : `/u/${d.person.username}/stats` } : null,
     };
     /* 🆕 D-1630 — الخاناتُ وترتيبُها اختيارُ صاحب الملفّ (`stats_pick`)؛ خادمٌ أقدم بلا الحقل ⇒ الترتيبُ القديمُ وبابُ الإحصائيات برايته */
@@ -1116,12 +1122,13 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                     T627 — تصغر من حافّتها العليا وهي في المنتصف: المركزُ يصعد بنصف ما نقص ثمّ تُصغَّر حوله (لا انزياحَ جانبيّ بعد اليوم) */}
                 <Animated.View pointerEvents="box-none" style={{ transform: [{ translateY: fold.avY }, { scale: fold.avScale }] }}>
                   <Pressable
-                    /* لزائري الصورةُ صورة: لا تحبس اللمس فيصل التمريرُ من فوقها إلى اللوح (كما كانت) */
-                    pointerEvents={d.viewer.is_me ? "auto" : "none"}
-                    disabled={!d.viewer.is_me}
-                    onPress={() => router.push("/settings/profile")}
-                    accessibilityRole={d.viewer.is_me ? "button" : undefined}
-                    accessibilityLabel={d.viewer.is_me ? t.setEditProfile : undefined}
+                    /* لزائري الصورةُ صورة: لا تحبس اللمس فيصل التمريرُ من فوقها إلى اللوح (كما كانت).
+                       T744 — إلّا أن تكون له صورةٌ تُعرض: عندها تُلمس فتُفتح (`Pressable` لا يمنع السحبَ الذي يبدأ عليه) */
+                    pointerEvents={d.viewer.is_me || avatarViewable ? "auto" : "none"}
+                    disabled={!d.viewer.is_me && !avatarViewable}
+                    onPress={() => (d.viewer.is_me ? router.push("/settings/profile") : setAvatarOpen(true))}
+                    accessibilityRole={d.viewer.is_me || avatarViewable ? "button" : undefined}
+                    accessibilityLabel={d.viewer.is_me ? t.setEditProfile : avatarViewable ? t.profileViewPhoto : undefined}
                     style={({ pressed }) => ({ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, overflow: "hidden", borderWidth: 3, borderColor: avatarRing, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.95 : 1 }] })}
                   >
                     {!d.person.hide_name && d.person.avatar_url ? (
@@ -1337,6 +1344,9 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
             }}
           />
         </Sheet>
+      ) : null}
+      {avatarOpen && d && avatarViewable && d.person.avatar_url ? (
+        <PhotoViewer image={{ url: d.person.avatar_url, key: d.person.avatar_url }} who={name} onClose={() => setAvatarOpen(false)} />
       ) : null}
       {menu === "menu" && menuAt && d ? (
         /* 🆕 D-1626 — تنسدل من ⋯ في الرأس (`DropMenu`) لا من أسفل الشاشة. «رسالة» خرجت من القائمة إلى دائرتها في صفِّ
@@ -2103,8 +2113,11 @@ function ReviewsPane({
                       ) : null}
                     </View>
                   )}
-                  {/* 🆕 N2 — القلبُ فعلٌ و«تعليق» يفتح خيطَ الرأي (`LikeButton` · `RowComment` في الويب) */}
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
+                  {/* 🆕 N2 — القلبُ فعلٌ و«تعليق» يفتح خيطَ الرأي (`LikeButton` · `RowComment` في الويب).
+                      T744 (أحمد ٣ ديسمبر: «الشريط السفلي … مرتب و فيه التاريخ أقصى اليسار … لا يرتفع يكون ثابت … مساوي البوستر»):
+                      **الشريطُ في قاع الصفّ** (`marginTop: "auto"` والعمودُ ممدودٌ بطول الملصق) فلا يصعد تحت مراجعةٍ من سطر، ويلي
+                      الكلامَ إن طال عن الملصق؛ **والتاريخُ في آخر السطر** كصفّ مراجعات العمل (`ReviewRow`) — شريطٌ واحدٌ في الصفحتين */}
+                  <View style={{ marginTop: "auto", flexDirection: "row", alignItems: "center", gap: 18 }}>
                     <Pressable onPress={onLike ? () => onLike(r) : undefined} disabled={!onLike} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.likesLabel} accessibilityState={{ selected: r.liked_by_me }} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                       <Icon name="heart" size={14} color={r.liked_by_me ? tokens.accent : tokens.muted} />
                       {r.likes > 0 ? <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(r.likes, locale)}</Text> : null}
@@ -2112,6 +2125,9 @@ function ReviewsPane({
                     <Pressable onPress={() => onComment(r)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.actionComment} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                       <Icon name="comment" size={14} color={tokens.muted} />
                     </Pressable>
+                    {r.updated_at ? (
+                      <Text size={12} muted style={{ marginStart: "auto", fontVariant: ["tabular-nums"] }}>{r.updated_at.slice(0, 10)}</Text>
+                    ) : null}
                   </View>
                 </View>
                 {/* 🆕 T731 — **الملصقُ آخرَ الصفّ** (يساراً بالعربيّة · أحمد ٣ ديسمبر: «البوستر يكون يسار لأن الكلام يبدأ من اليمين»):

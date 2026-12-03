@@ -35,20 +35,22 @@ export function PhotoViewer({
   image,
   who,
   at,
-  caption,
+  caption = "",
   onClose,
   onReply,
   onToast,
 }: {
   image: MsgImage;
   who: string;
-  at: string;
-  caption: string;
+  /** 🆕 T744 — غائبٌ ⇒ لا سطرَ وقتٍ تحت الاسم (صورةُ الملفّ لا يومَ إرسالٍ لها) */
+  at?: string;
+  caption?: string;
   onClose: () => void;
   /** غائبٌ ⇒ لا خانةَ «رد…» (رسالةٌ لم تصل الخادمَ بعد) */
   onReply?: () => void;
-  /** سطرُ الحالة في المحادثة: «انحفظت» أو سببُ الفشل */
-  onToast: (text: string) => void;
+  /** سطرُ الحالة في المحادثة: «انحفظت» أو سببُ الفشل.
+   *  🆕 T744 — **غائبٌ ⇒ عرضٌ فقط**: لا حفظَ ولا مشاركة. صورةُ ملفِّ غيرك (أحمد «٤أ»): اختارها لملفّه لا للنشر */
+  onToast?: (text: string) => void;
 }) {
   /* الألوانُ ثابتةٌ هنا لا من الرموز: العارضُ أسودُ في الثيمين كلّهما، كعارض الواتس والاستوديو */
   const { t } = useApp();
@@ -177,7 +179,7 @@ export function PhotoViewer({
       const Sharing = await import("expo-sharing");
       await Sharing.shareAsync(file.uri, { mimeType: "image/jpeg", UTI: "public.jpeg", dialogTitle: t.msgShareImage });
     } catch (e) {
-      onToast(e instanceof Error ? e.message.slice(0, 80) : t.apiInternal);
+      onToast?.(e instanceof Error ? e.message.slice(0, 80) : t.apiInternal);
     } finally {
       setSharing(false);
     }
@@ -195,15 +197,15 @@ export function PhotoViewer({
       const Media = await import("expo-media-library");
       const perm = await Media.requestPermissionsAsync(true);
       if (!perm.granted) {
-        onToast(t.msgSaveDenied);
+        onToast?.(t.msgSaveDenied);
         return;
       }
       const file = await download();
       await Media.Asset.create(file.uri);
       haptic.success();
-      onToast(t.msgSaved);
+      onToast?.(t.msgSaved);
     } catch (e) {
-      onToast(e instanceof Error ? e.message.slice(0, 80) : t.apiInternal);
+      onToast?.(e instanceof Error ? e.message.slice(0, 80) : t.apiInternal);
     } finally {
       setSaving(false);
     }
@@ -233,8 +235,10 @@ export function PhotoViewer({
               </Pressable>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text size={15} weight="700" color="#fff" numberOfLines={1}>{who}</Text>
-                <Text size={12} color="rgba(255,255,255,0.7)" numberOfLines={1}>{stampOf(at, t)}</Text>
+                {at ? <Text size={12} color="rgba(255,255,255,0.7)" numberOfLines={1}>{stampOf(at, t)}</Text> : null}
               </View>
+              {onToast ? (
+              <>
               <Pressable
                 onPress={() => void save()}
                 disabled={saving}
@@ -255,6 +259,8 @@ export function PhotoViewer({
               >
                 <Icon name="share" size={20} color="#fff" />
               </Pressable>
+              </>
+              ) : null}
             </View>
           </View>
         ) : null}

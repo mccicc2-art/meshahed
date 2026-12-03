@@ -42,7 +42,7 @@ import { asTimeZone } from "@/core/zone";
 import { yearCardElement, YEAR_CARD } from "@/lib/yearCard";
 import { yearPageElement, type YearPage } from "@/lib/yearPages";
 import { shareFooter } from "@/lib/shareFooter";
-import { countedUnit, yearPersona } from "@/core/yearPersona";
+import { countedUnit, monthName, yearPersona } from "@/core/yearPersona";
 import { historyCardElement, HISTORY_CARD, type HistoryCardWork } from "@/lib/historyCard";
 import { asHistoryPeriod, cardArt, historyTitles, myRatingsFor, parseHide, storyTitles, type HistoryPeriod } from "@/lib/historyShare";
 
@@ -83,7 +83,13 @@ export async function GET(request: Request) {
   /* 🆕 «حصاد 2026» (أحمد ٢٦ نوفمبر «ق٧أ»): بطاقةُ القصّة ١٠٨٠×١٩٢٠ — ومشاركةُ تقرير «السنة» تأتي إليها */
   if (q.get("kind") === "year") {
     /* 🆕 `p=all` ⇐ بطاقةُ قصّة «إحصائياتك» (كلُّ الأوقات — ت٤ «ج») بالراسم نفسِه */
-    return yearImage(locale, q.get("p") === "all" ? "all" : "year");
+    /* 🆕 T744 — `p=month&o=…` ⇐ بطاقةُ حصاد الشهر بالراسم نفسِه */
+    const p = q.get("p");
+    if (p === "month") {
+      const o = Number(q.get("o") ?? 0);
+      return yearImage(locale, "month", Number.isFinite(o) ? Math.max(-24, Math.min(0, Math.trunc(o))) : 0);
+    }
+    return yearImage(locale, p === "all" ? "all" : "year");
   }
   /* 🆕 حصاد 2026 — صورةُ صفحةٍ من القصّة («ن٦ · ق٧»: كلُّ صفحةٍ تُشارَك) */
   if (q.get("kind") === "yearpage") {
@@ -479,11 +485,11 @@ async function reportImage(rawPeriod: string | null, locale: Locale, rtl: boolea
  * 🆕 **«حصاد 2026»** — الأرقامُ من `buildPeriodStats("year")` نفسِه الذي ترسمه صفحةُ الإحصائيات بمدّة «السنة» (لا سطحان يقولان عن
  * السنة رقمين، D-797)، والبطاقةُ في `lib/yearCard`. سنةٌ فارغةٌ لا صورةَ لها (`409`) كالتقرير.
  */
-async function yearImage(locale: Locale, scope: "year" | "all" = "year") {
+async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year", offset = 0) {
   const profile = await getProfile();
   if (!hasFullStats(profile)) return new Response("plus required", { status: 403 });
   const tz = asTimeZone(profile?.timezone);
-  const stats = await buildPeriodStats(scope, 0, locale, tz);
+  const stats = await buildPeriodStats(scope, scope === "month" ? offset : 0, locale, tz);
   if (stats.empty) return new Response("nothing to share", { status: 409 });
 
   const top = stats.topTitles.filter((x) => x.poster).slice(0, 8);
@@ -510,6 +516,8 @@ async function yearImage(locale: Locale, scope: "year" | "all" = "year") {
   const el = await yearCardElement({
     locale,
     year: scope === "all" ? null : stats.range.from.getUTCFullYear(),
+    /* 🆕 T744 — حصادُ الشهر: الوسمُ وكلمةُ الذيل «حصاد نوفمبر» والجملةُ «شهري في لوبز» — البطاقةُ نفسُها بكلماتٍ أخرى */
+    month: scope === "month" ? monthName(stats.range.from.getUTCMonth(), locale) : undefined,
     name: profile?.hide_name ? (profile?.username ?? "Loopz") : profile?.nickname?.trim() || profile?.username || "Loopz",
     username: profile?.username ?? null,
     avatar,

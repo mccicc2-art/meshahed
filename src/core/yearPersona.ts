@@ -35,9 +35,10 @@ const ANIME_SHARE = 40;
 export function yearPersona(
   input: { genres: readonly { slug: string; pct: number }[]; animePct: number; thin: boolean },
   locale: Locale,
-  scope: "year" | "all" = "year",
+  scope: "year" | "all" | "month" = "year",
 ): string {
-  const pick = input.animePct >= ANIME_SHARE ? (scope === "all" ? ANIME_ALL : ANIME) : input.thin ? ANY : (BY_GENRE[input.genres[0]?.slug ?? ""] ?? ANY);
+  /* 🆕 T744 — حصادُ الشهر صفتُه بلا «السنة» ككلِّ الأوقات: «أوتاكو السنة» على بطاقة نوفمبر تكذب */
+  const pick = input.animePct >= ANIME_SHARE ? (scope === "year" ? ANIME : ANIME_ALL) : input.thin ? ANY : (BY_GENRE[input.genres[0]?.slug ?? ""] ?? ANY);
   return locale === "en" ? pick.en : pick.ar;
 }
 
@@ -66,4 +67,15 @@ export function countedUnit(
   const r = n % 100;
   if (r >= 3 && r <= 10) return { value: String(n), unit: w.few };
   return { value: String(n), unit: w.hundred };
+}
+
+/* 🆕 T744 — **اسمُ الشهر لحصاده** («حصاد نوفمبر»): أسماءُ الشهور الميلاديّة كما يقولها الخليج (لا «تشرين») — قائمةٌ لا `Intl`،
+   فـ`ar` يكتب أرقاماً هنديّةً ويختلف بين أندرويد وآيفون، والاسمُ هنا كلمةٌ لا تاريخ */
+const MONTHS = {
+  ar: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+};
+export function monthName(index: number, locale: Locale): string {
+  const i = ((index % 12) + 12) % 12;
+  return locale === "en" ? MONTHS.en[i] : MONTHS.ar[i];
 }

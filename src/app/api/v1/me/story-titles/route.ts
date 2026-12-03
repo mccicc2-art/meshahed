@@ -8,7 +8,7 @@ import { storyTitles } from "@/lib/historyShare";
 import type { StoryTitlesPayload } from "@/core/contracts/report";
 
 /**
- * `GET /api/v1/me/story-titles?p=year|all` — 🆕 أعمالُ القصّة (حصاد 2026 وقصّة «إحصائياتك»): «مسلسلُ سنتك» وتالياه، و«أكثرُ ما
+ * `GET /api/v1/me/story-titles?p=year|all|month[&o=-1]` — 🆕 أعمالُ القصّة (حصاد 2026 وقصّة «إحصائياتك»): «مسلسلُ سنتك» وتالياه، و«أكثرُ ما
  * أحببت». الأرقامُ نفسُها في التقرير (`/me/report`)؛ هنا ما لا يحمله التقرير: الاسمُ بقاعدة لوبز وتقييمُك.
  */
 export async function GET(req: NextRequest) {
@@ -17,8 +17,12 @@ export async function GET(req: NextRequest) {
     if (!auth.ok) return auth;
     const lim = limited(`v1:story-titles:${auth.user.id}`, 20, 60_000);
     if (lim) return lim;
-    const period = req.nextUrl.searchParams.get("p") === "all" ? "all" : "year";
+    const p = req.nextUrl.searchParams.get("p");
+    /* 🆕 T744 — `month` حصادُ الشهر: الإزاحةُ صفرٌ أو ما قبله فقط (لا شهرَ قادماً)، وبحدٍّ معقول */
+    const period = p === "all" ? "all" : p === "month" ? "month" : "year";
+    const o = Number(req.nextUrl.searchParams.get("o") ?? 0);
+    const offset = Number.isFinite(o) ? Math.max(-24, Math.min(0, Math.trunc(o))) : 0;
     const profile = await getProfile();
-    return ok(await storyTitles(period, await getLocale(), asTimeZone(profile?.timezone)));
+    return ok(await storyTitles(period, await getLocale(), asTimeZone(profile?.timezone), offset));
   });
 }

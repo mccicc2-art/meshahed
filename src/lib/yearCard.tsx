@@ -32,6 +32,8 @@ export type YearCardInput = {
   locale: Locale;
   /** 🆕 `null` ⇐ **كلُّ الأوقات** (بطاقةُ قصّة «إحصائياتك» — ت٤ «ج»): البطاقةُ نفسُها بوسمٍ وسطرٍ آخرين، لا بطاقةٌ ثانية */
   year: number | null;
+  /** 🆕 T744 — **حصادُ شهر**: اسمُه («نوفمبر») — يبدّل الوسمَ وكلمةَ الذيل («حصاد نوفمبر») والجملةَ («شهري في لوبز») */
+  month?: string;
   name: string;
   username: string | null;
   avatar: string | null;
@@ -43,26 +45,31 @@ export type YearCardInput = {
 };
 
 /** الرأسُ والذيلُ والضوءُ — 🆕 مشتركةٌ بين البطاقة وصور صفحات القصّة (`yearPages`): إطارٌ واحدٌ لا نسختان */
-export type YearFrameInput = Pick<YearCardInput, "locale" | "year" | "name" | "username" | "avatar">;
+export type YearFrameInput = Pick<YearCardInput, "locale" | "year" | "month" | "name" | "username" | "avatar">;
 
 export async function yearFrame(c: YearFrameInput) {
   const ar = c.locale !== "en";
   const dir = ar ? "rtl" : "ltr";
   const row = ar ? "row-reverse" : "row";
   const handle = c.username ? `@${c.username}` : "";
+  /* كلمةُ الحدث — في الذيل وفي الوسم: «حصاد 2026» · «كلّ الأوقات». 🆕 T744 — حصادُ الشهر (مراجعةُ خبير المحتوى): **الوسمُ مؤرَّخٌ**
+     «نوفمبر 2026» (البطاقةُ تُرى بعد شهورٍ خارج سياقها)، **والذيلُ دعوةٌ لمن استلمها** «اصنع حصادك» لا تكرارٌ للوسم */
+  const harvest = c.year === null ? null : ar ? `حصاد ${c.year}` : `${c.year} Wrapped`;
+  const tag = c.month ? `${c.month} ${c.year ?? ""}`.trim() : (harvest ?? (ar ? "كلّ الأوقات" : "All time"));
+  const cta = c.month ? (ar ? "اصنع حصادك" : "Make yours") : (harvest ?? (ar ? "إحصائياتي" : "My stats"));
   const [footer, nameT, handleT, tagT] = await Promise.all([
     /* 🆕 الذيلُ الواحد (أحمد ٢٧ نوفمبر): لا رابطَ شخصيّ، وكلمةُ الحدث مكانَ «Join now!» */
     shareFooter({
       width: INNER,
       height: 96,
-      cta: c.year === null ? (ar ? "إحصائياتي" : "My stats") : ar ? `حصاد ${c.year}` : `${c.year} Wrapped`,
-      icon: c.year === null ? "chart" : "sparkles",
+      cta,
+      icon: harvest ? "sparkles" : "chart",
       rtl: ar,
     }),
     shapedText(c.name, { width: 560, size: 40, lineHeight: 1.2, maxLines: 1, color: FG, dir, face: "app" }),
     /* اتّجاهُ الصفحة لا اتّجاهُ الكلمة: في العربيّة يلتصق المعرّفُ اللاتينيُّ بالصورة من اليمين كالاسم فوقه */
     handle ? shapedText(handle, { width: 560, size: 28, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular" }) : null,
-    shapedText(c.year === null ? (ar ? "كلّ الأوقات" : "All time") : ar ? `حصاد ${c.year}` : `${c.year} Wrapped`, { width: 230, size: 30, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular", align: "center" }),
+    shapedText(tag, { width: 230, size: 30, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular", align: "center" }),
   ]);
   return {
     /* ضوءٌ أصفرُ خافتٌ خلف الجملة — لونُ الهويّة يُقرأ في المصغَّرة */
@@ -122,7 +129,7 @@ export async function yearCardElement(c: YearCardInput) {
 
   const [frame, leadT, personaT, ...statT] = await Promise.all([
     yearFrame(c),
-    shapedText(c.year === null ? (ar ? "رحلتي في لوبز" : "My Loopz journey") : ar ? "سنتي في لوبز" : "My year on Loopz", { width: INNER, size: 34, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular", align: "center" }),
+    shapedText(c.month ? (ar ? "شهري في لوبز" : "My month on Loopz") : c.year === null ? (ar ? "رحلتي في لوبز" : "My Loopz journey") : ar ? "سنتي في لوبز" : "My year on Loopz", { width: INNER, size: 34, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular", align: "center" }),
     shapedText(c.persona, { width: INNER, size: 92, lineHeight: 1.15, maxLines: 2, color: Y, dir, face: "app", align: "center" }),
     ...c.stats.flatMap((s) => [
       s.value ? shapedText(s.value, { width: INNER / 3, size: 96, lineHeight: 1.1, maxLines: 1, color: Y, dir: "ltr", face: "app", align: "center" }) : Promise.resolve(null),

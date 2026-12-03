@@ -96,4 +96,13 @@ export type StoryTitle = {
   /** تقييمُك ١–١٠ أو `null` */
   rating: number | null;
 };
-export type StoryTitlesPayload = { top: StoryTitle[]; loved: StoryTitle[] };
+/** 🆕 T744 — عملٌ قيّمتَه في الشهر (حصادُ الشهر): بلا دقائق — التقييمُ قد يكون لعملٍ شاهدتَه قبل الشهر */
+export type StoryRated = { key: string; kind: "tv" | "movie"; id: number; title: string; poster_path: string | null; rating: number };
+export type StoryTitlesPayload = {
+  top: StoryTitle[];
+  loved: StoryTitle[];
+  /** 🆕 T744 — حصادُ الشهر وحده (`p=month`): أعلى ما قيّمتَه فيه (حتى ثلاثة) وأدناه. يغيب من خادمٍ أقدم */
+  rated?: { top: StoryRated[]; low: StoryRated | null };
+  /** 🆕 T744 — أكثرُ مراجعةٍ كتبتَها في الشهر تفاعلاً (إعجاباتٌ + ردود)؛ `null` ⇐ لا مراجعةَ تفاعل معها أحد */
+  review?: (StoryRated & { text: string; likes: number; replies: number }) | null;
+};

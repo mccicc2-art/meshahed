@@ -1,8 +1,10 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import { getUserId } from "@/lib/data";
-import { buildPeriodStats, type StatTitle } from "@/lib/periodStats";
+import { getReviewReplyCounts, getUserId } from "@/lib/data";
+import { buildPeriodStats, type StatTitle, type StatsRange } from "@/lib/periodStats";
+import { commentViewKey } from "@/core/postKeys";
+import type { StoryTitlesPayload } from "@/core/contracts/report";
 import { loopzArt } from "@/lib/curatedArt";
 import type { Locale } from "@/core/i18n";
 
@@ -65,10 +67,18 @@ export async function cardArt(t: StatTitle): Promise<{ title: string; poster: st
 /**
  * 🆕 **أعمالُ القصّة** (حصاد 2026 «ن٦ · ق٧» وقصّة «إحصائياتك»): الثلاثةُ الأوائل بالدقائق، و«أكثرُ ما أحببت» — أعلى أربعةٍ قيّمتَها
  * ممّا شاهدته في المدّة (التعادلُ بالدقائق). الاسمُ والملصقُ بقاعدة لوبز (`cardArt`) للسبعة وحدَها: نداءُ TMDB مخبّأ ولا يُدفع لغيرها.
+ *
+ * 🆕 T744 — **حصادُ الشهر** (`month` بإزاحة، أحمد ٣ ديسمبر: «حصاد الشهر كل بداية شهر ينعمل تبع الشهر اللي فات» ثمّ «من ضمن الصفحات
+ * … افضل مراجعه بناء على التفاعل · تقييماته اكثر شي أعجبه و اقل شي»): مع الشهر يعود أيضاً
+ *  - `rated` — **ما قيّمتَه في الشهر** (وقتُ التقييم في المدّة، لا وقتُ المشاهدة): أعلاه حتى ثلاثة و**أدناه** واحداً. أقلُّ من
+ *    تقييمين أو كلُّها درجةٌ واحدة ⇒ لا «أدنى» (لا معنى لأقلّ ما أعجبك بين متساويَين).
+ *  - `review` — **أكثرُ مراجعةٍ كتبتَها في الشهر تفاعلاً**: إعجاباتُها وردودُها (`feed_review_likes` و`review_reply_counts` —
+ *    الدالّتان اللتان يرسم بهما الموجزُ عدّادَيه، فلا رقمَ هنا غيرُ رقم الموجز). صفرُ تفاعل ⇒ لا صفحة: «الأفضل» بلا أحدٍ قرأها لا يُروى.
  */
-export async function storyTitles(period: "year" | "all", locale: Locale, tz: string) {
-  const stats = await buildPeriodStats(period, 0, locale, tz);
-  if (stats.empty) return { top: [], loved: [] };
+export async function storyTitles(period: "year" | "all" | "month", locale: Locale, tz: string, offset = 0): Promise<StoryTitlesPayload> {
+  const stats = await buildPeriodStats(period, period === "month" ? offset : 0, locale, tz);
+  const extra = period === "month" ? await monthExtras(stats.range) : null;
+  if (stats.empty) return { top: [], loved: [], ...(extra ?? {}) };
   const all = stats.allTitles;
   const rated = await myRatingsFor(all.map((x) => ({ tmdbId: x.tmdbId, mediaType: x.mediaType })));
   const top = all.slice(0, 3);
@@ -90,5 +100,69 @@ export async function storyTitles(period: "year" | "all", locale: Locale, tz: st
     };
   };
   const [t, l] = await Promise.all([Promise.all(top.map(shape)), Promise.all(loved.map(shape))]);
-  return { top: t, loved: l };
+  return { top: t, loved: l, ...(extra ?? {}) };
+}
+
+type MonthRow = { tmdb_id: number; media_type: "tv" | "movie"; rating: number; review: string | null; title: string | null; poster_path: string | null; updated_at: string; hidden: boolean | null; has_spoiler: boolean | null };
+
+/** T744 — تقييماتُ الشهر وأفضلُ مراجعاته. السقوطُ صامت: بلا تقييماتٍ خيرٌ من قصّةٍ لا تُفتح */
+async function monthExtras(range: StatsRange): Promise<Pick<StoryTitlesPayload, "rated" | "review">> {
+  const none = { rated: { top: [], low: null }, review: null };
+  try {
+    const uid = await getUserId();
+    if (!uid) return none;
+    const db = await createClient();
+    /* المدّةُ بساعة الحائط (`StatsRange`): اللحظةُ الحقيقيّةُ = الحدُّ ناقصَ الإزاحة، والنهايةُ آخرُ يومٍ كاملاً */
+    const from = new Date(range.from.getTime() - range.shift).toISOString();
+    const to = new Date(range.to.getTime() + 86_400_000 - range.shift).toISOString();
+    const { data } = await db
+      .from("ratings")
+      .select("tmdb_id, media_type, rating, review, title, poster_path, updated_at, hidden, has_spoiler")
+      .eq("user_id", uid)
+      .gte("updated_at", from)
+      .lt("updated_at", to)
+      .order("updated_at", { ascending: false })
+      .limit(500);
+    const rows = ((data ?? []) as MonthRow[]).filter((r) => r.rating > 0);
+    if (!rows.length) return none;
+    const art = async (r: MonthRow) => {
+      const a = await loopzArt({ tmdbId: r.tmdb_id, mediaType: r.media_type, title: r.title, posterPath: r.poster_path }).catch(() => null);
+      return { key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: a?.title || r.title || `#${r.tmdb_id}`, poster_path: a?.posterPath ?? r.poster_path, rating: r.rating };
+    };
+    /* الأعلى أوّلاً والأحدثُ عند التعادل (الصفوفُ مرتّبةٌ بالأحدث، والفرزُ ثابت) */
+    const byGrade = [...rows].sort((a, z) => z.rating - a.rating);
+    /* الأدنى يُروى إن نزل عن كلِّ ما فوقه — تعادلُه مع آخر الأعلى («9» تحت «الأقل» و«9» فوقه) يكذب على صاحبه */
+    const last = byGrade[byGrade.length - 1];
+    const above = byGrade.slice(0, Math.min(3, byGrade.length - 1));
+    const lowRow = byGrade.length >= 2 && above.every((r) => r.rating > last.rating) ? last : null;
+    const topRows = lowRow ? above : byGrade.slice(0, 3);
+
+    /* أفضلُ مراجعة: إعجاباتُها + ردودُها، والأحدثُ عند التعادل */
+    /* المراجعةُ المخفيّةُ بالإشراف (`hidden`) لا تُروى — لا يراها غيرُك فلا «أفضل» فيها. **ولا ذاتُ الحرق** (مراجعةُ خبير المحتوى):
+       الصفحةُ تُصوَّر وتُشارَك، ونصٌّ أعلن كاتبُه أنّه يحرق لا يخرج بلا ستار */
+    const written = rows.filter((r) => r.review?.trim() && !r.hidden && !r.has_spoiler);
+    let review: StoryTitlesPayload["review"] = null;
+    if (written.length) {
+      const [likesRes, replies] = await Promise.all([
+        db.rpc("feed_review_likes", { uids: [uid] }),
+        getReviewReplyCounts(written.map((r) => commentViewKey(uid, r.media_type, r.tmdb_id))),
+      ]);
+      const likes = new Map<string, number>();
+      for (const l of (likesRes.data ?? []) as { tmdb_id: number; media_type: string; likes: number }[]) likes.set(`${l.media_type}-${l.tmdb_id}`, Number(l.likes));
+      let best: { r: MonthRow; likes: number; replies: number } | null = null;
+      for (const r of written) {
+        const lk = likes.get(`${r.media_type}-${r.tmdb_id}`) ?? 0;
+        const rp = replies.get(commentViewKey(uid, r.media_type, r.tmdb_id)) ?? 0;
+        if (lk + rp > 0 && (!best || lk + rp > best.likes + best.replies)) best = { r, likes: lk, replies: rp };
+      }
+      if (best) {
+        const a = await art(best.r);
+        review = { ...a, text: (best.r.review ?? "").trim(), likes: best.likes, replies: best.replies };
+      }
+    }
+    const [top, low] = await Promise.all([Promise.all(topRows.map(art)), lowRow ? art(lowRow) : Promise.resolve(null)]);
+    return { rated: { top, low }, review };
+  } catch {
+    return none;
+  }
 }

@@ -297,7 +297,8 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
           </Pressable>
         )
       ) : null}
-      <View style={{ flexDirection: "row", gap: 12 }}>
+      {/* T744 (أحمد ٣ ديسمبر) — **سطرٌ مرتّب**: القلبُ والردودُ في أوّله والتاريخُ في آخره (يساراً بالعربيّة)، كشريط مراجعات الملفّ */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         {/* 🆕 D-1567 — **القلبُ زرٌّ هنا** حين يمرّر المستدعي `onLike` (تبويبُ مجتمع العمل؛ ومراجعتي عدٌّ لا زرّ) — قلبُ المراجعة
             نفسُه الذي يكتبه خيطُها (`community/like`)، ولونُه لونُ قلب الخيط */}
         {/* T610 (س٤٧ «ب») — ومراجعتي زرٌّ أيضاً منذ الهجرة ٢٧٧ */}
@@ -318,7 +319,7 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
             <Text size={11} muted>{num(r.replies, locale)}</Text>
           </View>
         ) : null}
-        <Text size={11} muted>{r.updated_at.slice(0, 10)}</Text>
+        <Text size={11} muted style={{ marginStart: "auto", fontVariant: ["tabular-nums"] }}>{r.updated_at.slice(0, 10)}</Text>
       </View>
     </Pressable>
   );

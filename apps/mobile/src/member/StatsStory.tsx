@@ -15,14 +15,14 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { profileUrl } from "@/core/media";
-import { markStorySeen } from "../statsDoor";
+import { HARVEST_OFFSET, harvestMonth, harvestWorthy, markStorySeen } from "../statsDoor";
 import type { NativeRoot } from "../shell";
-import { REPORT_STALE, SvgGuard, hm, myReportKey } from "./ReportScreen";
+import { REPORT_STALE, SvgGuard, bucketName, hm, myReportKey } from "./ReportScreen";
 import { rhythmLabel } from "./FullStatsScreen";
 import { countedUnit, yearPersona } from "@/core/yearPersona";
 import { primeLabel } from "@/core/statsFormat";
 import { num, type Locale } from "@/core/i18n";
-import type { MyReportPayload, ReportStats, ReportTitle, StoryTitle, StoryTitlesPayload } from "@/core/contracts/report";
+import type { MyReportPayload, ReportStats, ReportTitle, StoryRated, StoryTitle, StoryTitlesPayload } from "@/core/contracts/report";
 
 /**
  * ====== 🆕 قصّةُ «إحصائياتك» (ت٤ «ج» · أحمد ٢٦ نوفمبر ٢٠٢٦: «١أ ٢أ ٣ب») ======
@@ -40,14 +40,21 @@ import type { MyReportPayload, ReportStats, ReportTitle, StoryTitle, StoryTitles
  */
 /* 🆕 حصاد 2026 («ن٦ · ق٧»): ستُّ صفحاتٍ لسنتك — المدخلُ · وقتُك · مسلسلُ سنتك · بصمةُ ذائقتك · أكثرُ ما أحببت · البطاقة.
    و«أكثرُ ما أحببت» يسقط لمن لم يقيّم شيئاً شاهده هذه السنة — صفحةٌ فارغةٌ لا تُروى */
-type Page = "intro" | "time" | "top" | "taste" | "habits" | "loved" | "card";
+/* 🆕 T744 — **حصادُ الشهر** (أحمد ٣ ديسمبر: «حصاد الشهر كل بداية شهر ينعمل تبع الشهر اللي فات» · «من ضمن الصفحات … افضل مراجعه
+   بناء على التفاعل · تقييماته اكثر شي أعجبه و اقل شي»): المدخلُ · وقتُك · مسلسلُ شهرك · تقييماتُك (الأعلى والأدنى) · مراجعتُك الأبرز ·
+   بصمتُك · البطاقة. صفحتا التقييمات والمراجعة تسقطان حين لا شيءَ يُروى فيهما (أقلُّ من تقييمين · مراجعةٌ لم يتفاعل معها أحد) */
+type Page = "intro" | "time" | "top" | "taste" | "habits" | "loved" | "rated" | "review" | "card";
 const ALL_PAGES: Page[] = ["time", "top", "taste", "habits", "card"];
 const SHARE_PAGES: Partial<Record<Page, string>> = { time: "time", top: "top", taste: "taste", loved: "loved" };
-export type StoryScope = "all" | "year";
+export type StoryScope = "all" | "year" | "month";
+
 const PAD = 24;
 
 type Words = Parameters<typeof countedUnit>[1];
-const W: Record<"day" | "hour" | "minute" | "ep" | "tv" | "mv" | "streak", Words> = {
+const W: Record<"day" | "hour" | "minute" | "ep" | "tv" | "mv" | "streak" | "like" | "reply", Words> = {
+  /* 🆕 T744 — عدّادا المراجعة الأبرز */
+  like: { one: "إعجاب واحد", two: "إعجابان", few: "إعجابات", many: "إعجاباً", hundred: "إعجاب", en1: "like", enN: "likes" },
+  reply: { one: "ردّ واحد", two: "ردّان", few: "ردود", many: "ردّاً", hundred: "ردّ", en1: "reply", enN: "replies" },
   day: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", hundred: "يوم", en1: "day", enN: "days" },
   hour: { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعةً", hundred: "ساعة", en1: "hour", enN: "hours" },
   minute: { one: "دقيقة واحدة", two: "دقيقتان", few: "دقائق", many: "دقيقةً", hundred: "دقيقة", en1: "minute", enN: "minutes" },
@@ -65,23 +72,33 @@ export function StatsStory({ from, scope = "all" }: { from: NativeRoot | "web"; 
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
 
+  /* T744 — الشهرُ بإزاحته (الماضي) ومفتاحِه في كاش الصفحة نفسِه: «السابق» على مدّة الشهر يرسم من هنا فوراً */
+  const off = scope === "month" ? HARVEST_OFFSET : 0;
   const q = useQuery({
-    queryKey: myReportKey(scope, 0),
-    queryFn: async () => (await api<MyReportPayload>(`/api/v1/me/report?p=${scope}`)).data,
+    queryKey: myReportKey(scope, off),
+    queryFn: async () => (await api<MyReportPayload>(`/api/v1/me/report?p=${scope}${off ? `&o=${off}` : ""}`)).data,
     staleTime: REPORT_STALE,
   });
   const s = q.data?.stats ?? null;
   /* الأسماءُ بقاعدة لوبز وتقييماتُك — ما لا يحمله التقرير؛ وحتى تصل تُرسم صفحةُ «الأكثر» من التقرير */
   const tq = useQuery({
-    queryKey: ["me:story-titles", scope],
-    queryFn: async () => (await api<StoryTitlesPayload>(`/api/v1/me/story-titles?p=${scope}`)).data,
+    queryKey: ["me:story-titles", scope, off],
+    queryFn: async () => (await api<StoryTitlesPayload>(`/api/v1/me/story-titles?p=${scope}${off ? `&o=${off}` : ""}`)).data,
     staleTime: REPORT_STALE,
   });
   const titles = tq.data ?? null;
+  const hasRated = !!titles?.rated && (titles.rated.top.length >= 2 || !!titles.rated.low);
+  const hasReview = !!titles?.review;
   const PAGES: Page[] = useMemo(
-    () => (scope === "year" ? ["intro", "time", "top", "taste", ...(titles?.loved.length ? (["loved"] as Page[]) : []), "card"] : ALL_PAGES),
-    [scope, titles?.loved.length],
+    () =>
+      scope === "year"
+        ? ["intro", "time", "top", "taste", ...(titles?.loved.length ? (["loved"] as Page[]) : []), "card"]
+        : scope === "month"
+          ? ["intro", "time", "top", ...(hasRated ? (["rated"] as Page[]) : []), ...(hasReview ? (["review"] as Page[]) : []), "taste", "card"]
+          : ALL_PAGES,
+    [scope, titles?.loved.length, hasRated, hasReview],
   );
+  const month = harvestMonth(locale);
   const year = new Date().getFullYear();
 
   /* رآها هذا الأسبوع حين فُتحت — لا حين أُكملت: من أغلقها في الصفحة الأولى لا يريدها مرّةً ثانيةً اليوم */
@@ -101,9 +118,11 @@ export function StatsStory({ from, scope = "all" }: { from: NativeRoot | "web"; 
     return () => sub.remove();
   }, [close]);
   /* لا شيءَ يُروى ⇒ الصفحةُ نفسُها تقول فراغَها بنصّها */
+  /* T744 — وحصادُ شهرٍ خفيفٍ (دون خمس ساعاتٍ أو عملين) لا يُروى: الصفحةُ مباشرة */
+  const thin = scope === "month" && !!s && !s.empty && !harvestWorthy(s);
   useEffect(() => {
-    if (s?.empty) toPage();
-  }, [s?.empty, toPage]);
+    if (s?.empty || thin) toPage();
+  }, [s?.empty, thin, toPage]);
 
   const card = useStoryCard(!!s && !s.empty, scope);
   const last = PAGES.length - 1;
@@ -153,7 +172,7 @@ export function StatsStory({ from, scope = "all" }: { from: NativeRoot | "web"; 
             <Icon name="close" size={20} color={tokens.fg} />
           </Pressable>
           <Text size={13} weight="600" muted numberOfLines={1} style={{ flex: 1, textAlign: "center" }}>
-            {scope === "year" ? (en ? `${year} Wrapped` : `حصاد ${year}`) : en ? "Your stats · All time" : "إحصائياتك · كلّ الأوقات"}
+            {scope === "year" ? (en ? `${year} Wrapped` : `حصاد ${year}`) : scope === "month" ? (en ? `${month} Wrapped` : `حصاد ${month}`) : en ? "Your stats · All time" : "إحصائياتك · كلّ الأوقات"}
           </Text>
           {/* 🆕 الحصاد: كلُّ صفحةٍ تُشارَك صورتَها هي (وقتُك · مسلسلُ سنتك · بصمتُك · ما أحببت)، والمدخلُ والأخيرةُ البطاقة */}
           <Pressable onPress={() => void (scope === "year" && SHARE_PAGES[id] ? card.sharePage(SHARE_PAGES[id]!) : card.share())} disabled={!card.ready || card.busy} hitSlop={8} accessibilityRole="button" accessibilityLabel={en ? "Share" : "شارك"} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: card.ready ? 1 : 0.4 }}>
@@ -178,22 +197,27 @@ export function StatsStory({ from, scope = "all" }: { from: NativeRoot | "web"; 
           <CardPage card={card} onAll={toPage} />
         </Animated.View>
       ) : (
-        <Pressable onPress={tap} style={{ flex: 1 }} accessibilityHint={en ? "Tap for the next page" : "المس للتالي"}>
+        <Pressable onPress={tap} style={{ flex: 1 }} accessibilityHint={en ? "Tap to continue" : "اضغط للمتابعة"}>
           <Animated.View key={id} entering={FadeIn.duration(220)} style={{ flex: 1, paddingHorizontal: PAD, paddingBottom: insets.bottom + 16 }}>
             {id === "intro" ? (
-              <IntroPage name={me?.nickname || me?.username || ""} year={year} />
+              <IntroPage name={me?.nickname || me?.username || ""} year={year} month={scope === "month" ? month : null} />
             ) : id === "time" ? (
-              scope === "year" ? <YearTimePage s={s} /> : <TimePage s={s} />
+              scope === "year" ? <YearTimePage s={s} /> : scope === "month" ? <YearTimePage s={s} month /> : <TimePage s={s} />
             ) : id === "top" ? (
               <TopPage s={s} titles={titles} scope={scope} />
             ) : id === "taste" ? (
               <TastePage s={s} scope={scope} />
             ) : id === "loved" ? (
               <LovedPage items={titles?.loved ?? []} />
+            ) : id === "rated" && titles?.rated ? (
+              <RatedPage top={titles.rated.top} low={titles.rated.low} />
+            ) : id === "review" && titles?.review ? (
+              <ReviewPage r={titles.review} />
             ) : (
               <HabitsPage s={s} />
             )}
-            <Text size={12} muted style={{ textAlign: "center", marginTop: 12 }}>{en ? "Tap for next" : "المس للتالي"}</Text>
+            {/* T744 (مراجعةُ خبير المحتوى) — «اضغط» كما تقولها تطبيقاتُ الخليج، لا «المس» المترجَمة حرفاً */}
+            <Text size={12} muted style={{ textAlign: "center", marginTop: 12 }}>{en ? "Tap to continue" : "اضغط للمتابعة"}</Text>
           </Animated.View>
         </Pressable>
       )}
@@ -313,7 +337,13 @@ function TopPage({ s, titles, scope }: { s: ReportStats; titles: StoryTitlesPayl
   if (!box) return <View style={{ flex: 1 }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))} />;
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))}>
-      <Kicker>{scope === "year" ? (top.movie ? (en ? "Your movie of the year" : "فيلم سنتك") : en ? "Your show of the year" : "مسلسل سنتك") : en ? "Your most watched" : "أكثر عملٍ شاهدته"}</Kicker>
+      <Kicker>
+        {scope === "year"
+          ? top.movie ? (en ? "Your movie of the year" : "فيلم سنتك") : en ? "Your show of the year" : "مسلسل سنتك"
+          : scope === "month"
+            ? top.movie ? (en ? "Your movie of the month" : "فيلم شهرك") : en ? "Your show of the month" : "مسلسل شهرك"
+            : en ? "Your most watched" : "أكثر عملٍ شاهدته"}
+      </Kicker>
       <View style={{ width: heroW, aspectRatio: 2 / 3, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 2, borderColor: tokens.accent }}>
         {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
       </View>
@@ -476,9 +506,24 @@ function Stat({ label, value }: { label: string; value: string }) {
 /* ══════════════════════ صفحاتُ الحصاد ══════════════════════ */
 
 /** المدخل — «حصادك في 2026» على وهج التمييز */
-function IntroPage({ name, year }: { name: string; year: number }) {
+function IntroPage({ name, year, month }: { name: string; year: number; month: string | null }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
+  /* 🆕 T744 — حصادُ الشهر: اسمُ الشهر مكانَ السنة، **وبلا عددِ صفحات** (مراجعةُ خبير المحتوى): صفحتا التقييمات والمراجعة قد
+     تسقطان فيكذب «سبع صفحات» */
+  if (month) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6 }}>
+        {name ? <Text size={16} weight="700" muted>{name}</Text> : null}
+        <Text size={44} weight="800" style={{ textAlign: "center", lineHeight: 56 }}>{en ? "Your" : "حصادك في"}</Text>
+        <Text size={72} weight="800" color={tokens.accent} style={{ lineHeight: 88, textAlign: "center" }}>{month}</Text>
+        {en ? <Text size={44} weight="800" style={{ lineHeight: 56 }}>Wrapped</Text> : null}
+        <Text size={15} muted style={{ textAlign: "center", marginTop: 18 }}>
+          {en ? `Here's your ${month} on Loopz` : `هذا ما شاهدته في ${month}`}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6 }}>
       {name ? <Text size={16} weight="700" muted>{name}</Text> : null}
@@ -491,7 +536,7 @@ function IntroPage({ name, year }: { name: string; year: number }) {
 }
 
 /** وقتُ السنة — الساعاتُ كبيرةً وأيّامُها، ثمّ أعمدةُ الشهور وأعلاها بلون التمييز */
-function YearTimePage({ s }: { s: ReportStats }) {
+function YearTimePage({ s, month = false }: { s: ReportStats; month?: boolean }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
   const hours = Math.round(s.minutes / 60);
@@ -499,18 +544,35 @@ function YearTimePage({ s }: { s: ReportStats }) {
   const peak = Math.max(1, ...s.buckets.map((b) => b.minutes));
   const best = s.buckets.reduce((b, x, i) => (x.minutes > (s.buckets[b]?.minutes ?? -1) ? i : b), 0);
   const dayLine = en ? `That's ${days} full day${days === 1 ? "" : "s"}` : days === 1 ? "أي يومٌ كامل" : days === 2 ? "أي يومان كاملان" : `أي ${counted(days, W.day, locale)} كاملة`;
+  /* 🆕 T744 — الشهرُ (مراجعةُ خبير المحتوى): «شاهدت هذا الشهر» لا «قضيت مع الشاشة» (تُقرأ تقريرَ وقتِ شاشةٍ يلوم)، والأيّامُ **مقرَّبةً
+     بـ«نحو»** لا مقطوعة (٤٦ ساعة «نحو يومين» لا «يومٌ واحد») — وتحت يومٍ لا سطر */
+  const roundDays = Math.round(s.minutes / 1440);
+  const monthDays = en
+    ? `About ${roundDays} full day${roundDays === 1 ? "" : "s"}`
+    : roundDays === 1 ? "نحو يومٍ كامل" : roundDays === 2 ? "نحو يومين كاملين" : roundDays <= 10 ? `نحو ${num(roundDays, locale)} أيام كاملة` : `نحو ${num(roundDays, locale)} يوماً كاملاً`;
   return (
     <View style={{ flex: 1 }}>
-      <Kicker>{en ? "You spent with the screen" : "قضيت مع الشاشة"}</Kicker>
+      <Kicker>{month ? (en ? "You watched" : "شاهدت هذا الشهر") : en ? "You spent with the screen" : "قضيت مع الشاشة"}</Kicker>
       <Big n={Math.max(1, hours)} w={W.hour} />
-      {days > 0 ? <Text size={15} muted style={{ textAlign: "center", marginTop: 8 }}>{dayLine}</Text> : null}
-      <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", gap: 6, marginTop: 24, maxHeight: 220 }}>
+      {month ? (
+        hours >= 24 ? <Text size={15} muted style={{ textAlign: "center", marginTop: 8 }}>{monthDays}</Text> : null
+      ) : days > 0 ? (
+        <Text size={15} muted style={{ textAlign: "center", marginTop: 8 }}>{dayLine}</Text>
+      ) : null}
+      {/* T744 — الشهرُ ثلاثون عموداً لا اثنا عشر: الفجوةُ أضيق كي لا تصير الأعمدةُ خيوطاً */}
+      <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", gap: month ? 3 : 6, marginTop: 24, maxHeight: 220 }}>
         {s.buckets.map((b, i) => (
           <View key={i} style={{ flex: 1, height: `${Math.max(4, (b.minutes / peak) * 100)}%`, borderRadius: 5, backgroundColor: i === best ? tokens.accent : tokens.surface2 }} />
         ))}
       </View>
       {s.buckets[best]?.minutes ? (
-        <Text size={13} muted style={{ textAlign: "center", marginTop: 10 }}>{en ? `${s.buckets[best].label} was your peak` : `${s.buckets[best].label} شهرك الأعلى`}</Text>
+        <Text size={13} muted style={{ textAlign: "center", marginTop: 10 }}>
+          {month
+            ? en
+              ? `Your biggest day: ${bucketName(s.buckets[best], "month", locale)} · ${storyTime(s.buckets[best].minutes, locale)}`
+              : `أكثر أيامك مشاهدةً: ${bucketName(s.buckets[best], "month", locale)} · ${storyTime(s.buckets[best].minutes, locale)}`
+            : en ? `${s.buckets[best].label} was your peak` : `${s.buckets[best].label} شهرك الأعلى`}
+        </Text>
       ) : null}
     </View>
   );
@@ -536,6 +598,99 @@ function LovedPage({ items }: { items: StoryTitle[] }) {
             </View>
           </View>
         ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * 🆕 T744 — **تقييماتُك هذا الشهر**: أعلى ما قيّمتَه (حتى ثلاثة) ثمّ أدناه وحدَه تحت فاصل — «أكثر شي أعجبه و اقل شي». بمراجعة خبير
+ * المحتوى: **الأوّلُ قمّةُ الصفحة** (ملصقٌ أكبر ورقمٌ ٣٠ و«/10» خافتةٌ تقول المقياس)، والعنوانان الصغيران خافتان فتقود الصفوف،
+ * **والأدنى رقمُه وحدَه خافتٌ بنجمةٍ مفرَّغة** — الملصقُ والاسمُ كاملان: لا حكمَ على العمل ولا على ذوقك. واسمُه «لم يقنعك» حتى ٥،
+ * و«الأقل تقييماً» فوقها (٨ تحت «لم يقنعك» تكذب).
+ */
+function RatedPage({ top, low }: { top: StoryRated[]; low: StoryRated | null }) {
+  const { tokens, locale } = useApp();
+  const en = locale === "en";
+  const label = (text: string) => (
+    <Text size={13} weight="600" muted style={{ marginBottom: 12 }}>{text}</Text>
+  );
+  const row = (t: StoryRated, kind: "first" | "rest" | "low") => {
+    const big = kind === "first";
+    const w = big ? 72 : 56;
+    const tint = kind === "low" ? tokens.muted : tokens.accent;
+    return (
+      <View key={t.key} style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View style={{ width: w, aspectRatio: 2 / 3, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+          {t.poster_path ? <Image source={{ uri: posterFor(t.poster_path, w) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+        </View>
+        <Text size={big ? 19 : 17} weight="800" numberOfLines={2} autoDir style={{ flex: 1, minWidth: 0 }}>{t.title}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name={kind === "low" ? "star" : "star-filled"} size={big ? 20 : 16} color={tint} />
+          {/* «10/10» نصٌّ واحدٌ باتّجاهٍ لاتينيّ: صفٌّ من قطعتين ينقلب في العربيّة فيصير «/10 10» */}
+          <Text size={big ? 30 : 20} weight="800" color={tint} style={{ fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>
+            {num(t.rating, locale)}
+            {big ? <Text size={13} weight="600" muted>/10</Text> : null}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+  return (
+    <View style={{ flex: 1, justifyContent: "center" }}>
+      <Kicker>{en ? "Your ratings this month" : "تقييماتك هذا الشهر"}</Kicker>
+      {label(en ? "Your top rated" : "الأعلى تقييماً")}
+      <View style={{ gap: 14 }}>{top.map((t, i) => row(t, i === 0 ? "first" : "rest"))}</View>
+      {low ? (
+        <>
+          <View style={{ height: 1, backgroundColor: tokens.divider, marginVertical: 28 }} />
+          {label(low.rating <= 5 ? (en ? "Didn't win you over" : "لم يقنعك") : en ? "Lowest rated" : "الأقل تقييماً")}
+          {row(low, "low")}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * 🆕 T744 — **مراجعتُك الأبرز**: أكثرُ ما كتبتَه في الشهر تفاعلاً (إعجاباتٌ + ردود). بمراجعة خبير المحتوى: **نجمتُك تحت الاسم بكلمة
+ * «تقييمك»** (بجانبه تُقرأ عدّادَ إعجاب)، والكلامُ ١٧ بستّة أسطرٍ حدّاً، **والعدّادان كبيران** (٢٠) — هما سببُ اختيارها. الصفرُ لا يُكتب.
+ */
+function ReviewPage({ r }: { r: NonNullable<StoryTitlesPayload["review"]> }) {
+  const { tokens, locale } = useApp();
+  const en = locale === "en";
+  return (
+    <View style={{ flex: 1, justifyContent: "center" }}>
+      <Kicker>{en ? "Your top review" : "مراجعتك الأبرز"}</Kicker>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View style={{ width: 72, aspectRatio: 2 / 3, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+          {r.poster_path ? <Image source={{ uri: posterFor(r.poster_path, 72) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          <Text size={20} weight="800" numberOfLines={2} autoDir>{r.title}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text size={13} muted>{en ? "Your rating" : "تقييمك"}</Text>
+            <Icon name="star-filled" size={13} color={tokens.accent} />
+            <Text size={14} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
+          </View>
+        </View>
+      </View>
+      <View style={{ marginTop: 18, padding: 16, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface }}>
+        <Text size={17} content numberOfLines={6} style={{ lineHeight: 27 }}>{r.text}</Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 26, marginTop: 20 }}>
+        {r.likes > 0 ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Icon name="heart-filled" size={22} color={tokens.accent} />
+            <Text size={20} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{counted(r.likes, W.like, locale)}</Text>
+          </View>
+        ) : null}
+        {r.replies > 0 ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Icon name="comment" size={22} color={tokens.fg} />
+            <Text size={20} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{counted(r.replies, W.reply, locale)}</Text>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -588,7 +743,8 @@ function useStoryCard(enabled: boolean, scope: StoryScope): StoryCard {
           if (f instanceof File && f.name.startsWith("loopz-story-")) f.delete();
         }
         const file = new File(Paths.cache, `loopz-story-${Date.now()}.png`);
-        await downloadTo(`/api/v1/me/report/image?p=${scope}`, file);
+        /* T744 — حصادُ الشهر: بطاقةُ القصّة للشهر الماضي (`story=1`) لا صورةُ تقرير الشهر الجاري العريضة */
+        await downloadTo(scope === "month" ? `/api/v1/me/report/image?p=month&o=${HARVEST_OFFSET}&story=1` : `/api/v1/me/report/image?p=${scope}`, file);
         setUri(file.uri);
       } catch {
         setFailed(true);
