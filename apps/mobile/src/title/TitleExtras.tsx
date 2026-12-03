@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { FlatList, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +17,8 @@ import type { IconName } from "../icons";
 import { haptic } from "../haptics";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { SYSTEM_FONT_CAP } from "../fontScale";
+/* T727 — الصفوفُ الأفقيّةُ تنزف إلى حافّة الشاشة بحشوة الصفحة نفسِها (٣٦ على الآيباد) لا ١٦ صمّاء */
+import { PAGE_PAD } from "../layout";
 
 /**
  * ====== ملحقاتُ صفحة العمل أصليّةً — Phase 11-D · D2 (D-956) ======
@@ -190,8 +192,6 @@ export function WatchWhere({ x, icon = false, bar }: { x: TitleExtrasPayload | u
   const [open, setOpen] = useState(false);
   if (!x?.watch) return null;
   const w = x.watch;
-  const label = (k: "flatrate" | "free" | "rent" | "buy") =>
-    locale === "en" ? { flatrate: "Subscription", free: "Free", rent: "Rent", buy: "Buy" }[k] : { flatrate: "اشتراك", free: "مجّاني", rent: "إيجار", buy: "شراء" }[k];
   const first = w.groups[0]?.providers.slice(0, 3) ?? [];
   return (
     <>
@@ -261,36 +261,79 @@ export function WatchWhere({ x, icon = false, bar }: { x: TitleExtrasPayload | u
       {open ? (
         <Sheet title={t.watchWhereTitle} onClose={() => setOpen(false)}>
           <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
-            <View style={{ gap: 14 }}>
-              {w.groups.map((g) => (
-                <View key={g.key} style={{ gap: 6 }}>
-                  <Text size={12} weight="700" muted>{label(g.key)}</Text>
-                  {g.providers.map((p) => (
-                    <Pressable
-                      key={p.id}
-                      // A-39 (المدقّق ٣ نوفمبر) — رابطُ المنصّة يُدخله المشرف؛ لا يُفتح إلّا
-                      // إن كان https (رابطُ نتفليكس هذا نفسُه يفتح تطبيقها على صفحة العمل)،
-                      // وما سواه يرجع إلى البحث كأنّه لا رابط.
-                      onPress={() => void Linking.openURL(p.link && /^https:\/\//i.test(p.link) ? p.link : `https://www.google.com/search?q=${encodeURIComponent(p.name)}`)}
-                      style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 }}
-                    >
-                      <View style={{ width: 36, height: 36, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2 }}>
-                        {p.logo_path ? <Image source={{ uri: `https://image.tmdb.org/t/p/w92${p.logo_path}` }} style={{ width: "100%", height: "100%" }} /> : null}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text size={14} weight="600">{p.name}</Text>
-                        {!p.link ? <Text size={11} muted>{t.provSearchIn(p.name)}</Text> : null}
-                      </View>
-                    </Pressable>
-                  ))}
-                </View>
-              ))}
-              <Text size={11} muted>{t.provJustwatch}</Text>
-            </View>
+            <WatchList w={w} />
           </ScrollView>
         </Sheet>
       ) : null}
     </>
+  );
+}
+
+/** 🆕 T728 — **قائمةُ المنصّات الواحدة**: محتوى ورقة «أين أشاهده» نفسُه، تقرؤه الورقةُ وبطاقةُ العمود الجانبيّ في الآيباد — لا نسخةٌ ثانية */
+function WatchList({ w }: { w: NonNullable<TitleExtrasPayload["watch"]> }) {
+  const { t, tokens, locale } = useApp();
+  const label = (k: "flatrate" | "free" | "rent" | "buy") =>
+    locale === "en" ? { flatrate: "Subscription", free: "Free", rent: "Rent", buy: "Buy" }[k] : { flatrate: "اشتراك", free: "مجّاني", rent: "إيجار", buy: "شراء" }[k];
+  return (
+    <View style={{ gap: 14 }}>
+      {w.groups.map((g) => (
+        <View key={g.key} style={{ gap: 6 }}>
+          <Text size={12} weight="700" muted>{label(g.key)}</Text>
+          {g.providers.map((p) => (
+            <Pressable
+              key={p.id}
+              // A-39 (المدقّق ٣ نوفمبر) — رابطُ المنصّة يُدخله المشرف؛ لا يُفتح إلّا
+              // إن كان https (رابطُ نتفليكس هذا نفسُه يفتح تطبيقها على صفحة العمل)،
+              // وما سواه يرجع إلى البحث كأنّه لا رابط.
+              onPress={() => void Linking.openURL(p.link && /^https:\/\//i.test(p.link) ? p.link : `https://www.google.com/search?q=${encodeURIComponent(p.name)}`)}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 }}
+            >
+              <View style={{ width: 36, height: 36, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+                {p.logo_path ? <Image source={{ uri: `https://image.tmdb.org/t/p/w92${p.logo_path}` }} style={{ width: "100%", height: "100%" }} /> : null}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text size={14} weight="600">{p.name}</Text>
+                {!p.link ? <Text size={11} muted>{t.provSearchIn(p.name)}</Text> : null}
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ))}
+      <Text size={11} muted>{t.provJustwatch}</Text>
+    </View>
+  );
+}
+
+/**
+ * 🆕 T728 (صفحةُ العمل «أ» على الآيباد — أحمد في الاستوديو) — **بطاقاتُ العمود الجانبيّ**: إطارٌ واحدٌ بعنوانٍ وأيقونةٍ ذهبيّة، وفيه
+ * «أين أشاهده» مفتوحةً (لا ورقةً خلف زرّ: المساحةُ موجودة) ثمّ طاقمُ العمل والأعمالُ المرتبطة بصفوفها نفسِها.
+ */
+export function SideCard({ children }: { children: React.ReactNode }) {
+  const { tokens } = useApp();
+  return <View style={{ borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, backgroundColor: tokens.bg, padding: SIDE_PAD, gap: 12 }}>{children}</View>;
+}
+/**
+ * 🆕 T728 — **إلى أين تنزف صفوفُ عمود المحتوى من جهة النهاية**: حافّةُ الشاشة (حشوةُ الصفحة — الافتراض) أو لا نزفَ حين يجاورها العمودُ
+ * الجانبيّ في الآيباد — وإلّا مرّت الصفوفُ تحته وأخذ سحبُها لمسَه (مراجعةُ الوكيل). سياقٌ لا خاصّيّة: صفُّ المقيّمين في تبويب المراجعات عميق
+ */
+export const RailEndBleed = createContext<number | null>(null);
+function useEndBleed(): number {
+  return useContext(RailEndBleed) ?? PAGE_PAD;
+}
+/** حشوةُ بطاقة العمود الجانبيّ — والصفوفُ داخلها تنزف بقدرها إلى حافّة البطاقة لا حافّة الشاشة */
+export const SIDE_PAD = 16;
+
+export function WatchCard({ x }: { x: TitleExtrasPayload | undefined }) {
+  const { t, tokens } = useApp();
+  if (!x?.watch || x.watch.groups.length === 0) return null;
+  return (
+    <SideCard>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Icon name="tv" size={14} color={tokens.accent} />
+        <Text size={15} weight="700">{t.watchWhereTitle}</Text>
+      </View>
+      <WatchList w={x.watch} />
+    </SideCard>
   );
 }
 
@@ -481,7 +524,8 @@ export function AddToListButton({ kind, id, name, posterPath, x, onNewList }: { 
 }
 
 /** الطاقم — دوائرُ الوجوه، والوجهُ بابٌ إلى `/person/:id` */
-export function CastRail({ x, onPerson }: { x: TitleExtrasPayload | undefined; onPerson: (id: number) => void }) {
+/* T728 — `bleed`: إلى أين ينزف الصفّ — حشوةُ الصفحة (الافتراض)، أو حشوةُ بطاقة العمود الجانبيّ في الآيباد */
+export function CastRail({ x, onPerson, bleed = PAGE_PAD }: { x: TitleExtrasPayload | undefined; onPerson: (id: number) => void; bleed?: number }) {
   const { t, tokens } = useApp();
   /* D-1492 — صفٌّ أفقيٌّ افتراضيّ: العلاجُ المشترك على الآيفون بالعربيّ (D-1478) — قبل الرجوع المبكّر لأنه خطّاف */
   const { props: castPin } = useRtlRailPin<TitleExtrasPayload["cast"][number]>();
@@ -507,21 +551,21 @@ export function CastRail({ x, onPerson }: { x: TitleExtrasPayload | undefined; o
           </Pressable>
         )}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6, marginHorizontal: -16, paddingHorizontal: 16 }}
-        style={{ marginHorizontal: -16 }}
+        contentContainerStyle={{ gap: 6, marginHorizontal: -bleed, paddingHorizontal: bleed }}
+        style={{ marginHorizontal: -bleed }}
       />
     </View>
   );
 }
 
 /** السلسلةُ والمشابهات — ملصقاتٌ ١١٢ تدفع شاشةَ العمل نفسَها */
-export function RelatedRails({ x, onOpen }: { x: TitleExtrasPayload | undefined; onOpen: (kind: "tv" | "movie", id: number) => void }) {
+export function RelatedRails({ x, onOpen, bleed = PAGE_PAD }: { x: TitleExtrasPayload | undefined; onOpen: (kind: "tv" | "movie", id: number) => void; bleed?: number }) {
   const { t } = useApp();
   if (!x || (!x.collection && x.related.length === 0)) return null;
   return (
     <>
-      {x.collection ? <RelatedRail title={t.relatedPartsTitle} subtitle={x.collection.name} onOpen={onOpen} items={x.collection.parts.map((p) => ({ kind: "movie" as const, id: p.id, title: p.title, poster_path: p.poster_path, year: p.year }))} /> : null}
-      {x.related.length ? <RelatedRail title={t.relatedTitlesTitle} subtitle={null} onOpen={onOpen} items={x.related} /> : null}
+      {x.collection ? <RelatedRail title={t.relatedPartsTitle} subtitle={x.collection.name} onOpen={onOpen} bleed={bleed} items={x.collection.parts.map((p) => ({ kind: "movie" as const, id: p.id, title: p.title, poster_path: p.poster_path, year: p.year }))} /> : null}
+      {x.related.length ? <RelatedRail title={t.relatedTitlesTitle} subtitle={null} onOpen={onOpen} bleed={bleed} items={x.related} /> : null}
     </>
   );
 }
@@ -529,7 +573,7 @@ export function RelatedRails({ x, onOpen }: { x: TitleExtrasPayload | undefined;
 type RelatedItem = { kind: "tv" | "movie"; id: number; title: string; poster_path: string | null; year: string | null };
 
 /** صفٌّ واحدٌ من «السلسلة والمشابهات» — مكوّنٌ لا دالّة (D-1492): لكلِّ صفٍّ تثبيتُه الخاصّ (`useRtlRailPin`)، والخطّافُ لا يُنادى في دالّةٍ تُستدعى مرّتين */
-function RelatedRail({ title, subtitle, items, onOpen }: { title: string; subtitle: string | null; items: RelatedItem[]; onOpen: (kind: "tv" | "movie", id: number) => void }) {
+function RelatedRail({ title, subtitle, items, onOpen, bleed }: { title: string; subtitle: string | null; items: RelatedItem[]; onOpen: (kind: "tv" | "movie", id: number) => void; bleed: number }) {
   const { tokens } = useApp();
   const { props: pin } = useRtlRailPin<RelatedItem>();
   return (
@@ -554,8 +598,8 @@ function RelatedRail({ title, subtitle, items, onOpen }: { title: string; subtit
           </Pressable>
         )}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={railGrow({ gap: 12, paddingHorizontal: 16 })}
-        style={{ marginHorizontal: -16 }}
+        contentContainerStyle={railGrow({ gap: 12, paddingHorizontal: bleed })}
+        style={{ marginHorizontal: -bleed }}
       />
     </View>
   );
@@ -584,6 +628,7 @@ const SECTION_ICON: Record<InfoSection, IconName> = {
  * ليبقى المضيءُ ظاهراً: `scrollToIndex` بمنتصفٍ (كالمحادثة) لأنّ إزاحةَ x تنقلب على الآيفون بالعربيّ.
  */
 export function SectionBar({ sections, active, onPick }: { sections: InfoSection[]; active: InfoSection; onPick: (s: InfoSection) => void }) {
+  const endPad = useEndBleed();
   const { t, tokens } = useApp();
   /* مرجعٌ خاصّ لا `useRtlRailPin`: الصفُّ قصيرٌ (≤٧) فيُرسم كلُّه، والتثبيتُ هنا هو `scrollToIndex` نفسُه — يضع المضيءَ في
      الوسط، والأوّلُ يقف عند أوّل الصفّ (الآيفون بالعربيّ كان يبدأ الصفوفَ من غير أوّلها، D-1478). ما لمسه القارئُ لا يُعاد. */
@@ -635,7 +680,7 @@ export function SectionBar({ sections, active, onPick }: { sections: InfoSection
         }, 50);
       }}
       /* الحشوُ في الحاوية لا في القائمة: مساحةُ اللمس (`hitSlop`) خارجَ الحاوية لا تصلها اللمسةُ على الأندرويد */
-      contentContainerStyle={railGrow({ gap: 8, paddingHorizontal: 16, paddingVertical: 10 })}
+      contentContainerStyle={railGrow({ gap: 8, paddingStart: PAGE_PAD, paddingEnd: endPad, paddingVertical: 10 })}
       renderItem={({ item }) => {
         const on = item === active;
         return (
@@ -666,6 +711,7 @@ function SectionHead({ icon, title }: { icon: IconName; title: string }) {
 
 /** «خلف الكاميرا» — بطاقاتُ الطاقم نفسُها (`CastRail`) والوظيفةُ مكانَ الشخصيّة؛ أسماءُ الوظائف كصفّ الويب (`jobName`) */
 export function CrewRail({ x, onPerson }: { x: TitleExtrasPayload | undefined; onPerson: (id: number) => void }) {
+  const endPad = useEndBleed();
   const { t, tokens } = useApp();
   const { props: crewPin } = useRtlRailPin<NonNullable<TitleExtrasPayload["crew"]>[number]>();
   const crew = x?.crew ?? [];
@@ -689,8 +735,8 @@ export function CrewRail({ x, onPerson }: { x: TitleExtrasPayload | undefined; o
           </Pressable>
         )}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6, marginHorizontal: -16, paddingHorizontal: 16 }}
-        style={{ marginHorizontal: -16 }}
+        contentContainerStyle={{ gap: 6, marginStart: -PAGE_PAD, marginEnd: -endPad, paddingStart: PAGE_PAD, paddingEnd: endPad }}
+        style={{ marginStart: -PAGE_PAD, marginEnd: -endPad }}
       />
     </View>
   );
@@ -793,6 +839,7 @@ export function AwardsCard({ x }: { x: TitleExtrasPayload | undefined }) {
  * التشغيلُ بلمسةٍ في الإطار نفسِه كما قرّر D-1004 (يوتيوب لا يشغّل برمجيّاً على الجوّال). مقطعٌ واحدٌ ⇒ لا صفّ.
  */
 export function VideoRail({ x, current, onPick }: { x: TitleExtrasPayload | undefined; current: string | null; onPick: (key: string) => void }) {
+  const endPad = useEndBleed();
   const { t, tokens } = useApp();
   const { props: vidPin } = useRtlRailPin<NonNullable<TitleExtrasPayload["videos"]>[number]>();
   const vids = x?.videos ?? [];
@@ -817,8 +864,8 @@ export function VideoRail({ x, current, onPick }: { x: TitleExtrasPayload | unde
         );
       }}
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 8, marginHorizontal: -16, paddingHorizontal: 16 }}
-      style={{ marginHorizontal: -16 }}
+      contentContainerStyle={{ gap: 8, marginStart: -PAGE_PAD, marginEnd: -endPad, paddingStart: PAGE_PAD, paddingEnd: endPad }}
+      style={{ marginStart: -PAGE_PAD, marginEnd: -endPad }}
     />
   );
 }

@@ -28,6 +28,7 @@ import { Bubble, DayChip } from "./ConversationScreen";
 import { GroupAvatar, asBubbleEvent, nameIn, patchGroup, personIn, senderColor, sysLine, titleText } from "./groups";
 import { displayNameOf } from "@/core/people";
 import type { GroupMsgEvent, GroupSendBody, MsgEvent, MsgImage, MsgGroupConversation, SearchTitle } from "../contracts";
+import { tp } from "../layout";
 
 /**
  * ====== خيطُ القروب — الدردشةُ نفسُها بأسماء المرسِلين (الهجرة ٢٠٥، الصورُ المعتمدة ١٥ أكتوبر) ======
@@ -38,7 +39,8 @@ import type { GroupMsgEvent, GroupSendBody, MsgEvent, MsgImage, MsgGroupConversa
  * 🔑 **✓✓ = قرأها الكلّ**؛ وتحديدُ رسالتي يُظهر «ⓘ» فيه من قرأ ومن لم يقرأ بعد (كالواتس).
  * 🔑 **الترويسةُ بابُ معلومات القروب** (الأعضاء · الإضافة · الكتم · التعديل · الخروج).
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 type Row =
   | { type: "day"; key: string; label: string }
   | { type: "sys"; key: string; text: string }
@@ -501,7 +503,8 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
       )}
 
       {/* 🆕 D-1436 — `@` في آخر الحقل ⇒ أعضاءُ القروب المطابقون فوق الخانة؛ اللمسةُ تكمل الاسمَ ومسافةً بعده */}
-      {g ? <MentionList hits={mentionHits} onPick={pickMention} pad={PAGE_PAD} /> : null}
+      {/* T727 — بحشوة صندوق الكتابة تحته (١٦ في `chatDock`) لا حشوة الصفحة: يجلس فوقه مباشرةً فيُقرآن عموداً واحداً (مراجعةُ الوكيل) */}
+      {g ? <MentionList hits={mentionHits} onPick={pickMention} pad={16} /> : null}
 
       {g ? (
         <ChatDock

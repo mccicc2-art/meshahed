@@ -26,6 +26,7 @@ import { num } from "@/core/i18n";
 import { messageOf } from "../settings/api";
 import { RATE_DECKS, rateDeckOf, type RateDeckId, type RateQueueItem, type RateQueuePayload } from "@/core/rateQueue";
 import type { RateBody, UnrateBody } from "@/core/contracts/track";
+import { tp } from "../layout";
 
 /**
  * ====== 🆕 T530 — «بانتظار تقييمك» أصليّاً (أحمد ٢٣ نوفمبر: «١أ» قائمةٌ طويلة) ======
@@ -46,7 +47,8 @@ import type { RateBody, UnrateBody } from "@/core/contracts/track";
  *   ويُكتب بعد أن يختفي إشعارُ «تراجع» لا قبله — فالتراجعُ لا يحتاج فعلاً عكسيّاً في الخادم.
  * - **«لاحقاً»** يؤخّر العملَ إلى آخر رزمته في هذه الجلسة فقط — لا يُحفظ، لأنّه «ليس الآن» لا «أبداً».
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const SAVED_MS = 1100;
 /** بعد خروج صفٍّ لا تُقبل نجمةٌ هذه المدّة: ما تحته يصعد، وضغطةٌ قُصد بها صفٌّ قد تقع على الذي بعده (مراجعةُ الوكيل، البند ٢) */
 const SETTLE_MS = 450;

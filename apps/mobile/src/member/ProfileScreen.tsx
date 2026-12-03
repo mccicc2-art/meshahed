@@ -69,6 +69,7 @@ import { usePosterSizes } from "../posterSizes";
 import { useHomeDoor } from "../homeDoor";
 import { avatarSource } from "../avatarSource";
 import { shareLink } from "../shareSheet";
+import { tp } from "../layout";
 
 /**
  * ====== ملفُّ الشخص أصليّاً — Phase 11-N · N1 (٢٩ سبتمبر ٢٠٢٦) ======
@@ -143,7 +144,8 @@ const COUNTS_FADE = 0.3;
 const COVER_FADE = 100;
 /** 🆕 D-1607b — طولُ التدرّج الذي يسبق لونَ الصفحة فوق الطبقة السفلى في الطيّ */
 const UNDER_FADE = 72;
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 /* T637 — دفعةُ شبكة «التقييمات» */
 const GRID_PAGE = 60;
 /* 🆕 T687 («٤ب») — ملصقاتُ صفّ «التقييمات» في تبويب المراجعات قبل «الكل» */

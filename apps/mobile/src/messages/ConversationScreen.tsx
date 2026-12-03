@@ -33,6 +33,7 @@ import { ChatDock, useKeyboardInset, usePicUpload } from "./chatDock";
 import { DeleteSheet, canUnsend, deleteRemote } from "./DeleteSheet";
 import { richNodes } from "../richText";
 import { useHomeDoor } from "../homeDoor";
+import { tp } from "../layout";
 
 /**
  * ====== خيطُ المحادثة أصليّاً — كالدردشة · Phase 11-M · M4 (خطّة §٣) ======
@@ -54,7 +55,8 @@ import { useHomeDoor } from "../homeDoor";
  * ولمسةٌ على غيرها تضيفها · «رد» يقتبسها فوق خانة الكتابة، والاقتباسُ في الفقاعة ينزل إلى الأصل · الصورةُ تُفتح
  * بملء الشاشة (`PhotoViewer`).
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 /** مفتاحُ الحدث — نوعُه ومعرّفُه، فلا يتصادم ردٌّ ومشاركةٌ بمعرّفٍ واحد */
 const keyOf = (e: MsgEvent) => `${e.kind}-${e.id}`;
 /** 🆕 D-1441 — ما يُحذف فرادى: الرسالةُ المباشرةُ والبطاقتان؛ الردودُ القديمةُ في خيوط الأعمال لا */

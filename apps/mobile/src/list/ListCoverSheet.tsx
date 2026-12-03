@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
-import { Sheet } from "../library/Sheet";
+import { Sheet, useSheetWidth } from "../library/Sheet";
 import { posterFor } from "../poster";
 import { backdropUrl } from "@/core/media";
 import { radius } from "../theme";
@@ -30,7 +30,7 @@ export function ListCoverSheet({
   onClose: () => void;
 }) {
   const { t, tokens } = useApp();
-  const { width } = useWindowDimensions();
+  const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const [item, setItem] = useState<ListDetailItem | null>(null);
   const art = useQuery({
     queryKey: ["title:art", item?.kind, item?.id] as const,

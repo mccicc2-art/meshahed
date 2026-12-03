@@ -15,6 +15,7 @@ import { usePullRefresh } from "../pullRefresh";
 import type { MyRating, MyRatingsPayload } from "@/core/contracts/profile";
 import { useHomeDoor } from "../homeDoor";
 import { RATE_QUEUE_KEY, RateQueueEntry } from "./rateQueue";
+import { tp } from "../layout";
 
 /**
  * ====== «تقييماتي» أصليّاً (🆕 D-1357 · Phase 11-V · V-C · C1 — ١١ أكتوبر ٢٠٢٦) ======
@@ -26,7 +27,8 @@ import { RATE_QUEUE_KEY, RateQueueEntry } from "./rateQueue";
  *  - الرأسُ رأسُ «النشاط» و«الإحصائيات» (سهمٌ وعنوان) — شاشةٌ في المكدّس لا جذر، فلا شريطَ سفليّ.
  *  - **المفتاحُ وسمُ `me:ratings`**: `track/rate` و`track/unrate` يعيدانه، فتتجدّد القائمةُ بعد تقييمٍ من صفحة العمل بلا منطقٍ هنا.
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 export const myRatingsKey = ["me:ratings"] as const;
 /** 🆕 D-1596 — حجمُ الصفحة: ٣٠ (أحمد «١ أ») */
 const PAGE = 30;

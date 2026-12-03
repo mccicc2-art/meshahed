@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { WelcomeSeasonsPayload, WelcomeSeedItem, WelcomeUpTo } from "@/core/contracts/welcome";
 import { api } from "../api";
 import { haptic } from "../haptics";
-import { Sheet } from "../library/Sheet";
+import { Sheet, useSheetWidth } from "../library/Sheet";
 import { posterFor } from "../poster";
 import { useApp } from "../state";
 import { radius, space } from "../theme";
@@ -41,7 +41,8 @@ export function EpisodeSheet({
   onClose: () => void;
 }) {
   const { t, tokens } = useApp();
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const q = useQuery({
     queryKey: ["welcome", "seasons", seed.id],
     queryFn: async () => (await api<WelcomeSeasonsPayload>(`/api/v1/welcome/seasons?id=${seed.id}`)).data.seasons,

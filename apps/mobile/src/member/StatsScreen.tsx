@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions, type ViewInstance } from "react-native";
+import { BackHandler, Platform, Pressable, ScrollView, View, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -19,7 +19,7 @@ import { haptic } from "../haptics";
 import { span, afterPaint } from "../perfMarks";
 import { usePullRefresh } from "../pullRefresh";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
-import { Sheet } from "../library/Sheet";
+import { Sheet, useSheetWidth } from "../library/Sheet";
 import { PosterCard } from "../library/PosterCard";
 import { displayNameOf } from "@/core/people";
 import { num, worksParts } from "@/core/i18n";
@@ -33,6 +33,7 @@ import { posterFor } from "../poster";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { matchVerdict } from "@/core/matchVerdict";
 import { shareLink } from "../shareSheet";
+import { tp } from "../layout";
 
 /**
  * ====== إحصاءاتُ العضو أصليّةً — Phase 11-N · N4 (٣٠ سبتمبر ٢٠٢٦) ======
@@ -54,7 +55,8 @@ import { shareLink } from "../shareSheet";
  * `username` تقرأ الشاشةُ `GET /api/v1/me/stats` وتزيد ما تزيده صفحتُها — **المدى في قائمة ⋯** (D-682: الكلّ · السنة · الشهر)
  * واسمُه تحت وقت المشاهدة، **وبابُ «تقاريرك» في الذيل** (D-796، ويفتح صفحتَه الويبيّة طبقةً)، **و«ذوقك»** بضمير صاحبها.
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 
 export const memberStatsKey = (handle: string) => [`profile:${handle.toLowerCase()}:stats`] as const;
 
@@ -609,7 +611,7 @@ function TasteCards({ d, mine, onAll, onWorks }: { d: MemberStatsPayload; mine: 
 /** ورقةُ «الكل» — للناس شبكةُ وجوهٍ بترتيبها وتبويبا المخرجين والممثّلين («٣ب»)؛ ولغيرهم صفوفٌ بملصقين وشريط («٤أ» · ٢) */
 function AllSheet({ taste, start, onClose }: { taste: MemberTaste; start: keyof MemberTaste["all"]; onClose: () => void }) {
   const { t, tokens, locale } = useApp();
-  const { width } = useWindowDimensions();
+  const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const peopleKey = start === "directors" || start === "actors";
   const [tab, setTab] = useState<"directors" | "actors">(start === "actors" ? "actors" : "directors");
   const key = peopleKey ? tab : start;
@@ -689,7 +691,7 @@ function WorksSheet({
   onTitle: (k: "tv" | "movie", id: number) => void;
 }) {
   const { t, tokens, locale } = useApp();
-  const { width } = useWindowDimensions();
+  const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const cols = 3;
   const gap = 10;
   const w = Math.floor((width - 40 - gap * (cols - 1)) / cols);

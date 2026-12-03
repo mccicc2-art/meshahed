@@ -25,6 +25,7 @@ import { compactNum } from "@/core/i18n";
 import type { FollowsPayload, FollowUserResult, FriendsPayload, SignalsPayload } from "../contracts";
 import { avatarSource } from "../avatarSource";
 import type { NativeRoot } from "../shell";
+import { tp } from "../layout";
 
 /**
  * 🆕 T631 — **صفحةُ المتابعين الكاملة** (أحمد ٢٩ نوفمبر، س٨٢: «إذا ضغطت عليه تفتح لي صفحة فيها المتابعين والمتابعون وطلبات المتابعة ٣
@@ -40,7 +41,8 @@ import type { NativeRoot } from "../shell";
  */
 const AV = 40;
 const SEARCH_FROM = 20;
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 /** الأزرارُ بعرضٍ واحدٍ أدنى (مراجعةُ التصميم: عرضٌ يتبع الكلمةَ يجعل عمودَ الأزرار متعرّجاً) — أدنى لا ثابت: الخطُّ الكبير يكبّره
     بدل أن يكسر الكلمةَ في سطرين (مراجعةُ أندرويد) */
 const BTN_W = 100;

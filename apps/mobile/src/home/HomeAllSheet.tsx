@@ -10,7 +10,7 @@ import { useApp } from "../state";
 import { BackChevron, Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
-import { Sheet } from "../library/Sheet";
+import { Sheet, useSheetWidth } from "../library/Sheet";
 import { ReorderBody } from "../library/ReorderSheet";
 import { PosterCard, type CardItem } from "../library/PosterCard";
 import { ListCard } from "../library/ListCard";
@@ -84,7 +84,8 @@ export function HomeAllSheet({
   onQueue: () => void;
 }) {
   const { t, tokens } = useApp();
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const [mode, setMode] = useState<"grid" | "reorder">("grid");
   const [who, setWho] = useState<HomeFriendCard | null>(null);
   const s = d.sections;

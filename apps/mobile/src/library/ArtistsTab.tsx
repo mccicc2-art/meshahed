@@ -12,6 +12,7 @@ import { MarqueeText } from "./MarqueeText";
 import { profileUrl } from "@/core/media";
 import type { LibraryArtistsPayload, LibraryArtist } from "../contracts";
 import { scrollJank } from "../scrollJank";
+import { tp } from "../layout";
 
 /**
  * ====== تبويبُ «فنّانون» أصليّاً — نسخةُ `ArtistsGrid` (D-128) ======
@@ -26,7 +27,8 @@ import { scrollJank } from "../scrollJank";
  * 📐 الشبكةُ `posterGrid` نفسُها التي ترسمها `LibraryScreen`
  * (`auto-fill minmax(96px,1fr) gap-3`) — المعادلةُ لا رقمٌ ثابت (G1).
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const GAP = 12;
 const MIN_COL = 96;
 

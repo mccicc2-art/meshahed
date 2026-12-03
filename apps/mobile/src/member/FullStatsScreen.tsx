@@ -21,6 +21,7 @@ import { primeLabel } from "@/core/statsFormat";
 import { profileUrl } from "@/core/media";
 import type { MyReportPayload, ReportPeriod, ReportStats } from "@/core/contracts/report";
 import { useHomeDoor } from "../homeDoor";
+import { tp } from "../layout";
 
 /**
  * ====== «الإحصائيات الكاملة» أصليّاً (🆕 D-1367 · Phase 11-V · V-C · C5 · الدفعة ب — ١١ أكتوبر ٢٠٢٦) ======
@@ -45,7 +46,8 @@ import { useHomeDoor } from "../homeDoor";
  *    عامة» بلا خاناتها المكرّرة في الملخّص) · المحتوى · الذوق · العادات. المدّةُ من زرّ الأدوات («١ب») وتفتح على الشهر («٢أ»)،
  *    والمشاركةُ في الترويسة، و`/reports` و`/statistics` بابان لهذه الشاشة نفسِها. التطبيقُ وحدَه («٣أ»): الويبُ صفحتاه كما هما.
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 /* 🆕 D-1582 — حدّا قامة الاتّجاه حين يأخذ ما بقي، وما حوله من تسمياتٍ ومفتاح (والهيكلُ بالأدنى) */
 const CHART_MIN = 120;
 /* 🆕 D-1583 → D-1584 — ٢٠٠: بـ٣٨٠ صار الخطُّ أسناناً بطول نصف الشاشة (لقطةُ أحمد: «مكبرها بشكل غبي») — الفراغُ يُملأ بمعلومة

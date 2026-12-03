@@ -8,6 +8,7 @@ import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
+import { useLayout } from "../layout";
 
 /**
  * ====== الورقةُ السفليّة الواحدة — نسخةُ `ui/Sheet.tsx` (الويب، `anchor="bottom"`) ======
@@ -35,6 +36,16 @@ const SPRING_BACK = { stiffness: 342.1, damping: 30.49, mass: 1 } as const;
 /** الرأسُ يُسحب في الورقة السفليّة وحدَها — الوسطيّةُ لا تُسحب (D-1032) */
 function Grab({ on, gesture, children }: { on: boolean; gesture: ReturnType<typeof Gesture.Pan>; children: React.ReactElement }) {
   return on ? <GestureDetector gesture={gesture}>{children}</GestureDetector> : children;
+}
+
+/**
+ * 🆕 T727 — **عرضُ الورقة لمحتواها**: الشبكاتُ داخل الورقة كانت تُحسب من عرض النافذة، والورقةُ على الآيباد صارت ٦٤٠ (والوسطيّةُ ٤٤٠
+ * داخل حشوة ٢٠) — فتُقرأ من هنا. على الجوال عرضُ النافذة نفسُه كما كان حرفاً (مراجعةُ الوكيل)
+ */
+export function useSheetWidth(placement: "bottom" | "center" = "bottom"): number {
+  const { tablet, width } = useLayout();
+  if (!tablet) return width;
+  return placement === "center" ? Math.min(width - 40, 440) : Math.min(width, 640);
 }
 
 export function Sheet({
@@ -66,6 +77,9 @@ export function Sheet({
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
   const winH = useWindowDimensions().height;
+  /* 🆕 T727 (قاعدةُ النوافذ «أ» — أحمد في الاستوديو ٢ ديسمبر) — على الآيباد **الورقةُ السفليّةُ بعرض ٦٤٠ في الوسط والوسطيّةُ ٤٤٠**:
+     بعرض الشاشة كلِّها تصير لوحاً ممطوطاً تبعد أزرارُه عن الإصبع. والجوالُ كما هو (`tablet` كاذبةٌ عليه دائماً) */
+  const { tablet } = useLayout();
   /**
    * 🔴 D-1005 — **الورقةُ ترتفع فوق لوحة المفاتيح على أندرويد** (بلاغُ أحمد بتسجيل على 1.9.1:
    * «لوحة المفاتيح تغطّي فما أشوف وش أكتب»): `KeyboardAvoidingView` يعمل على iOS، أمّا على
@@ -149,7 +163,7 @@ export function Sheet({
           onLayout={(e) => {
             sheetH.value = e.nativeEvent.layout.height;
           }}
-          style={[panel, {
+          style={[panel, tablet ? { width: "100%", maxWidth: center ? 440 : 640, alignSelf: "center" } : null, {
             /* لوحةُ المفاتيح مفتوحة ⇒ ما فوقها كلُّه للورقة لا ٨٨٪ من الشاشة كلِّها (وإلّا قُصّ الأسفلُ تحت اللوحة) */
             /* 🆕 T721 — والحشوةُ السفليّةُ (أدناه) هي نفسُها ارتفاعُ اللوحة على أندرويد، فلا تُطرح اللوحةُ من الحدّ مرّةً ثانية: كانت تُحسب
                مرّتين فتقف الورقةُ أسفلَ ما يتّسع لها بقامة اللوحة كلِّها (مراجعةُ الوكيل) — والحدُّ الآن أسفلُ شريط الحالة بثمانٍ */

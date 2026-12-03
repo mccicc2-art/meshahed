@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FlatList, Pressable, View, useWindowDimensions } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, write } from "../api";
@@ -7,7 +7,7 @@ import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
-import { Sheet } from "../library/Sheet";
+import { Sheet, useSheetWidth } from "../library/Sheet";
 import { posterUrl, backdropUrl } from "@/core/media";
 import { extrasKey } from "./TitleExtras";
 import type { TitleArtBody, TitleArtChoice, TitleArtOptionsPayload, TitlePayload } from "../contracts";
@@ -29,7 +29,7 @@ import { qk } from "../api";
 export function ArtSheet({ kind, id, current, onPlus, onClose }: { kind: "tv" | "movie"; id: number; current: TitleArtChoice; onPlus: () => void; onClose: () => void }) {
   const { t, tokens } = useApp();
   const qc = useQueryClient();
-  const { width } = useWindowDimensions();
+  const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const [tab, setTab] = useState<"poster" | "backdrop">("poster");
   const q = useQuery({
     queryKey: ["title:art", kind, id] as const,

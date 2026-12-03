@@ -41,6 +41,7 @@ import type {
 import { openProfile, profileHandleOf } from "../member/open";
 import { profileHref } from "@/core/people";
 import { useHomeDoor } from "../homeDoor";
+import { tp } from "../layout";
 
 /**
  * ====== صفحةُ القائمة — شاشةٌ أصليّة (D-1036 · الشريحةُ الأولى: القراءة) ======
@@ -62,7 +63,8 @@ import { useHomeDoor } from "../homeDoor";
  * ⚖️ **ما بقي ويبيّاً ببابٍ ظاهر — ثلاثةٌ مربوطةٌ بشاشاتٍ لم تُنقل**: إضافةُ عمل (⇐ البحث) · المشاركةُ لصديق/
  * مجتمع وورقةُ الإعلان (⇐ شاشاتُ الناس) · محرّرُ شرط القائمة الذكيّة. تُغلق حين تُنقل شاشاتُها، لا قبلها.
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const GAP = 10;
 
 const asCard = (it: ListDetailItem): CuratedCard => ({ kind: it.kind, id: it.id, title: it.title, poster_path: it.poster_path, imdb_rating: null }) as CuratedCard;

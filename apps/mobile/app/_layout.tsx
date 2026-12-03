@@ -39,6 +39,8 @@ import { rootTouch } from "../src/perfMarks";
 /* D-1140 — مفاتيحُ الخادم تُسأل من الإقلاع (بعد ثوانٍ) لا من أوّل «مكتبة»: القيمةُ تصل قبل أن تُحتاج */
 import "../src/flags";
 import { UpdateGate } from "../src/UpdateGate";
+import * as ScreenOrientation from "expo-screen-orientation";
+import { tabletUiAllowed } from "../src/layout";
 import { identify as identifyBuyer } from "../src/billing/purchases";
 import { ObserveRoot } from "expo-observe";
 
@@ -83,6 +85,11 @@ function RootLayout() {
 
 function Shell() {
   const { loading } = useAuth();
+  /* 🆕 T727 (المرحلة الثالثة) — **الآيبادُ يدور من أوّل فتحة**: قاعدةُ التدوير «أ» والتصاميمُ الأفقيّة. يحتاج البناءَ 1.15.0 (يعلن
+     الاتّجاهاتِ الأربعَ للآيباد في Info.plist) — قبله `isPad` كاذبةٌ و`tabletUiAllowed` كاذبةٌ فلا نداء. والآيفونُ وأندرويد يبقيان عموديّين */
+  useEffect(() => {
+    if (tabletUiAllowed()) void ScreenOrientation.unlockAsync().catch(() => {});
+  }, []);
   const { tokens, themeId, me } = useApp();
   /* 🆕 بناء 1.14.0 — RevenueCat يعرف العضوَ بمعرّفه (`Purchases.logIn(uid)`) فيُنسب الشراءُ إليه في الويبهوك؛ والخروجُ يفكّه */
   const meId = me?.id ?? null;

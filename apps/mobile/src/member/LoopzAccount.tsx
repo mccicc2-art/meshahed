@@ -30,6 +30,7 @@ import { newsTone, type LoopzAccountPayload, type LoopzNewsRow, type LoopzStory 
 import type { FollowUserResult, LikeBody } from "@/core/communityActs";
 import type { ProfilePayload } from "@/core/contracts/profile";
 import type { FollowBody } from "../contracts";
+import { tp } from "../layout";
 
 /**
  * ====== 🆕 T690 — صفحةُ حساب لوبز (التصميم «د» المعتمد، أحمد ١ ديسمبر «١د» + «اعتمد شريط الأحداث و شاشة القصة») ======
@@ -44,7 +45,8 @@ const SEEN_KEY = "loopz.storySeen";
 /* أربعون مفتاحاً تكفي (القصصُ ثلاثةُ أيّام) وتبقى تحت حدّ SecureStore (٢٠٤٨ بايت) — مراجعتا آيفون وأندرويد */
 const SEEN_MAX = 40;
 const RING = 66;
-const PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAD = tp(16, 36);
 
 function readSeen(): string[] {
   try {

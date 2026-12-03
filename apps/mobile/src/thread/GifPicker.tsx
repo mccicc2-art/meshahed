@@ -9,7 +9,7 @@ import { useApp } from "../state";
 import { Text } from "../ui";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
-import { Sheet } from "../library/Sheet";
+import { Sheet, useSheetWidth } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
 import { span } from "../perfMarks";
 import { gifUrl, GIF_ID_RE } from "@/core/media";
@@ -136,7 +136,8 @@ export function useGifSearch(term: string, instant = false) {
 
 export function GifPicker({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
   const { t, tokens } = useApp();
-  const { height, width } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string | null>(null);
   const [recent] = useState(readRecent);

@@ -33,6 +33,7 @@ import type { MessagesPayload, MsgConversation, MsgEvent, MsgGroupConversation, 
 import { GroupAvatar, dropGroup, groupPreview } from "./groups";
 import { Sheet } from "../library/Sheet";
 import { isPlatformKind } from "@/core/deviceLinks";
+import { tp } from "../layout";
 
 /**
  * ====== «الرسائل» أصليّةً — سطحٌ واحدٌ بتبويبين · Phase 11-M · M4 (خطّة §٣) ======
@@ -47,7 +48,8 @@ import { isPlatformKind } from "@/core/deviceLinks";
  */
 type Tab = "inbox" | "alerts";
 const ORDER: readonly Tab[] = ["inbox", "alerts"];
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 export const SIGNALS_KEY = ["me:signals"] as const;
 
 export function MessagesScreen({ initialTab, from }: { initialTab: Tab; from: Origin }) {

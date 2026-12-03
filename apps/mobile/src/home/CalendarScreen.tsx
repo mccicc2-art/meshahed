@@ -24,6 +24,7 @@ import { Toggle } from "../settings/ui";
 import { HOME_KEY } from "./useHome";
 import { mark } from "../perfMarks";
 import type { UiStateBody } from "@/core/contracts/library";
+import { tp } from "../layout";
 
 /**
  * 🆕 **تقويمُ أعمالك شاشةً أصليّة** (D-1317، طلبُ أحمد: «حول التقويم لاصلية») — كانت بابَ ويبٍ يُفتح من عنوان
@@ -38,7 +39,8 @@ import type { UiStateBody } from "@/core/contracts/library";
  * ⚠️ **والشهرُ السابقُ يبقى مرسوماً حتى يصل التالي** (`keepPreviousData`): تقليبٌ يمحو الشبكةَ ثمّ يرسمها
  * يُقرأ رمشة.
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const GAP = 4;
 
 export const calendarKey = (month: string | null) => ["me:calendar", month ?? "now"] as const;

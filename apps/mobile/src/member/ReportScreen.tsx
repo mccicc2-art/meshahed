@@ -16,6 +16,7 @@ import { tabSwipeBlocksPress } from "../TabSlide";
 import { hm as hmFull, primeLabel } from "@/core/statsFormat";
 import { num, type Locale } from "@/core/i18n";
 import type { ReportBucket, ReportPeriod, ReportRepairPayload, ReportStats, ReportTitle } from "@/core/contracts/report";
+import { tp } from "../layout";
 
 /**
  * ====== «تقريرك» أصليّاً (🆕 D-1366 · Phase 11-V · V-C · C5 · الدفعة أ — ١١ أكتوبر ٢٠٢٦) ======
@@ -43,7 +44,8 @@ import type { ReportBucket, ReportPeriod, ReportRepairPayload, ReportStats, Repo
  *    الشاشةُ ذهبت (`FullStatsScreen` هي الشاشةُ الواحدة)، وهذا الملفُّ قطعُها المشتركة — `ReportBody` جسمُ الملخّص، والمشاركة.
  *  - 🆕 D-1368 (الدفعة ج) — **«شارك تقريرك»** (D-810): رمزٌ في الترويسة يشارك **صورةَ المدّة المعروضة** (`useShareReport`) — الصورةُ يرسمها الخادمُ براسم الويب، تُكتب على القرص ثمّ تُسلَّم لورقة المشاركة (وصفةُ C3).
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 /* 🆕 D-1390 — **لا أخضرَ ولا أحمرَ ثانيين**: كانا `#3DBE6B`/`#E5484D` مكتوبين هنا — درجتان غيرُ `success`/`error`
    (قاعدةُ «لونُ نجاحٍ واحد»)، وعلى «النهاري» تباينُ الأخضر ٢٫١٩ والأحمر ٣٫٥٩. الرمزان يعرفان درجتَهما في كلِّ ثيم. */
 

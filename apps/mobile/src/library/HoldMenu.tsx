@@ -1,5 +1,5 @@
 import { knownUpcoming } from "@/core/release";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { I18nManager, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state";
@@ -9,6 +9,7 @@ import { Text } from "../ui";
 import { radius } from "../theme";
 import type { CardItem } from "./PosterCard";
 import type { ToWatchState } from "../cardActs";
+import { tabletUiAllowed } from "../layout";
 
 /**
  * ====== قائمةُ الضغط المطوَّل — نسخةُ `HoldMenu` في `LibraryGrid.tsx` ======
@@ -212,6 +213,15 @@ export function DropMenu({ anchor, rows, onClose, width }: { anchor: Anchor; row
   const { t, tokens } = useApp();
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  /* 🆕 T727 (قاعدةُ التدوير «أ») — **القائمةُ المنبثقةُ تُغلق حين تدور الشاشةُ أو يتغيّر حجمُ النافذة** على الآيباد: مرساتُها قيست في
+     الوضع السابق فتقف في غير مكانها. الوسطيّةُ تبقى (`Sheet`)، والتمريرُ يبقى. والجوالُ لا يدور فلا يصله شيء */
+  const size0 = useRef({ W, H });
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!tabletUiAllowed()) return;
+    if (size0.current.W !== W || size0.current.H !== H) closeRef.current();
+  }, [W, H]);
   /* 🔴 D-977 — **أرضيّةُ القائمة فوق الشريط السفليّ، وعرضُها على قدر سطرها** (بلاغُ
      أحمد بتسجيل على 1.8.5): القائمةُ كانت تهبط فوق شريط التنقّل وتكسر «الحلقة
      التالية +1» سطرين — الشاشةُ كلُّها كانت أرضيّتَها، والعرضُ ٢٠٨ ثابتاً. الأرضيّةُ

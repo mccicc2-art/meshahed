@@ -8,7 +8,7 @@ import { useApp } from "../state";
 import { Button, Text, type ToastTone } from "../ui";
 import { radius } from "../theme";
 import { usePullRefresh } from "../pullRefresh";
-import { Sheet } from "./Sheet";
+import { Sheet, useSheetWidth } from "./Sheet";
 import { ListCard, type ListCardData } from "./ListCard";
 import { ListReviewSheet, type MyReview } from "./ListReviewSheet";
 import { ReorderSheet } from "./ReorderSheet";
@@ -21,6 +21,7 @@ import { OneTimeHint } from "./OneTimeHint";
 import type { LibraryListsPayload, LibraryListCard, LibraryAutoGroup, ListPlaylistBody, SaveListBody, ToWatchBody, QueueOrderBody } from "../contracts";
 import { scrollJank } from "../scrollJank";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
+import { tp } from "../layout";
 
 /**
  * ====== تبويبُ «قوائم» أصليّاً — نسخةُ `ListManager` + `listsExtra` (D-947) ======
@@ -45,12 +46,14 @@ import { railGrow, useRtlRailPin } from "../rtlRailPin";
  * 📐 الشبكةُ `grid-cols-1 sm:grid-cols-2` بفاصل `gap-2.5` ١٠ — عمودٌ على
  * الجوّال واثنان من ٦٤٠ (D-461).
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 
 export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 40, onScroll, hint = false }: { hiddenRails: string[]; onOpenWeb: (path: string) => void; say: (msg: string, tone?: ToastTone) => void; topPad?: number; bottomPad?: number; onScroll?: ScrollViewProps["onScroll"]; /** D-1318 (T2) — تلميحُ «قوائمك هنا» لمرّةٍ واحدة، بدوره (`useHintTurn` في المكتبة) */ hint?: boolean }) {
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const sheetW = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const ar = locale !== "en";
   const refreshControl = usePullRefresh([qk.tag("me:lists")], topPad);
   const data = useQuery({
@@ -341,7 +344,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
           <ScrollView style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               {group.items.map((x) => {
-                const w = Math.floor((width - 32 - 24) / 3);
+                const w = Math.floor((sheetW - 32 - 24) / 3);
                 const uri = posterFor(x.poster, w);
                 return (
                   <Pressable key={x.key} onPress={() => onOpenWeb(`/${x.media_type === "tv" ? "show" : "movie"}/${x.tmdb_id}`)} style={{ width: w }}>

@@ -33,7 +33,7 @@ import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { SendTitleSheet } from "../messages/SendSheets";
 import { ArtSheet } from "./ArtSheet";
 import { Clipboard } from "react-native";
-import { useExtras, AgeMark, WatchWhere, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, elcinemaRows, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
+import { useExtras, AgeMark, WatchWhere, WatchCard, SideCard, SIDE_PAD, RailEndBleed, ListSheet, CastRail, RelatedRails, extrasKey, SectionBar, CrewRail, DetailsCard, elcinemaRows, AwardsCard, VideoRail, type InfoSection } from "./TitleExtras";
 import { useCommunity, CommunityTab, ReviewSheet, communityKey } from "./TitleCommunity";
 import { takeTitleTab } from "./tabAsk";
 import type { TitleTrailerPayload } from "@/core/contracts/title";
@@ -55,6 +55,7 @@ import type {
 } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
 import { useHomeDoor } from "../homeDoor";
+import { tabletUiAllowed, tp, useLayout } from "../layout";
 
 /**
  * ====== صفحةُ العمل أصليّةً — Phase 11-D · D1 (D-956) ======
@@ -77,7 +78,8 @@ import { useHomeDoor } from "../homeDoor";
  * `me:stats` لا `title:*` — فالشاشةُ تعدّل كاشَها فوراً ثمّ تعيد الجلبَ لتأكيد
  * الخادم (كما `TitleActions` في الويب: التفاؤلُ ثمّ الارتداد عند الفشل).
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 
 /** D-1000 — `from="web"`: فُتحت من صفحةٍ ويبيّة؛ أبوابُها بلا `returnTo` والرجوعُ إلى تلك الصفحة */
 export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movie"; id: number; from?: NativeRoot | "web" }) {
@@ -87,6 +89,15 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const { width } = useWindowDimensions();
+  /* 🆕 T728 (صفحةُ العمل «أ» على الآيباد — أحمد في الاستوديو) — **عمودٌ جانبيٌّ في جهة النهاية** تحت صفّ الأفعال: «أين أشاهده» مفتوحةً
+     وطاقمُ العمل والأعمالُ المرتبطة، والتبويباتُ ومحتواها بجانبه. عرضُه ربعُ النافذة تقريباً (٢٨٠–٣٦٠)، والفاصلُ ٢٠. والنافذةُ الضيّقة
+     (الشاشةُ المقسومة تحت ٧٠٠) والجوالُ بلا عمود — كما هي */
+  const { tablet } = useLayout();
+  const sideW = tablet ? Math.round(Math.min(360, Math.max(280, width * 0.27))) : 0;
+  const SIDE_GAP = 20;
+  const sideRoom = sideW ? sideW + SIDE_GAP : 0;
+  const [sideTop, setSideTop] = useState(0);
+  const [sideH, setSideH] = useState(0);
   /* 🆕 T502 — صفُّ «المراجعات» في غرفة النقاش يطلب تبويبَها (`tabAsk.ts`): يُؤخذ عند التركيب إن دُفعت الصفحة، وعند عودة
      التركيز إن رجع إليها من الغرفة */
   const [tab, setTab] = useState<"episodes" | "info" | "community">(() => takeTitleTab(kind, id) ?? (kind === "tv" ? "episodes" : "info"));
@@ -305,14 +316,15 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     const out: InfoSection[] = [];
     if (d.overview) out.push("story");
     if (trailerKey) out.push("videos");
-    if (x?.cast.length) out.push("cast");
+    /* T728 — في الآيباد الطاقمُ والمرتبطةُ في العمود الجانبيّ، فلا قسمَ لهما في شريط الأقسام */
+    if (x?.cast.length && !sideW) out.push("cast");
     if (x?.crew?.length) out.push("crew");
     /* T695 — صفوفُ السينما.كوم وحدَها تكفي القسمَ (عملٌ عربيٌّ قليلُ التفاصيل في TMDB) */
     if (x?.details?.length || elcinemaRows(kind, x, t, locale).length) out.push("details");
     if (x?.awards && (x.awards.top || x.awards.wins || x.awards.nominations)) out.push("awards");
-    if (x && (x.collection || x.related.length)) out.push("related");
+    if (x && (x.collection || x.related.length) && !sideW) out.push("related");
     return out;
-  }, [d, x, trailerKey, kind, t, locale]);
+  }, [d, x, trailerKey, kind, t, locale, sideW]);
   /* الشريطُ لقسمين فأكثر — قسمٌ واحدٌ لا يحتاج دليلاً. وما دامت الإضافاتُ في الطريق يُحجز مكانُه، وإلّا ظهر متأخّراً ودفع
      ما يقرؤه القارئ ٥٦ نقطة (مراجعةُ وكيل الآيفون) */
   const showBar = tab === "info" && !!d && (sections.length > 1 || extras.isPending);
@@ -621,7 +633,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
        الفلم · IMDb — **كلُّ رقمٍ فوق زرّ صفّ الأفعال الذي تحته تماماً** («خلها مساوية للي تحتها»): أربعُ خاناتٍ متساوية بحاشية الصفّ
        وحدِّه، فيقع المركزان على خطٍّ واحد في كلِّ عرض. بلا تسمياتٍ («الرموز تكفي»)، ولا عددَ مقيّمين بجانب النجمة.
      الخلفيّةُ والملصقُ ما زالا عنصرين ثابتين من البذرة ثمّ العمل (D-1227)، وكلُّ سطرٍ بارتفاعٍ ثابت ولو غابت معلومتُه (D-1625). */
-  const POSTER_W = Math.round(Math.min(140, Math.max(96, width * 0.261)));
+  /* T728 — ملصقُ البطل ١٩٠ على الآيباد (التصميمُ المعتمد)؛ والجوالُ بقاعدته */
+  const POSTER_W = tablet ? 190 : Math.round(Math.min(140, Math.max(96, width * 0.261)));
   const POSTER_H = Math.round(POSTER_W * 1.5);
   /* الملصقُ يبدأ تحت الشريط بسبع نقاط، والخلفيّةُ تنتهي تحته باثنتي عشرة ثمّ يبدأ الاسم */
   const posterTop = barH + 7;
@@ -681,7 +694,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
            سالباً بقدرها (`box-none` فلا تحجب اللمس عمّا تحتها): يلتصق حين تبلغ الحاشيةُ أعلى الشاشة، فتقف التبويباتُ تحت الشريط تماماً */
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+          /* T728 — المحتوى لا يقصر عن العمود الجانبيّ (موضوعٌ مطلقاً فلا يمدّ التمريرَ بنفسه) */
+          contentContainerStyle={{ paddingBottom: insets.bottom + 32, minHeight: sideW && sideH ? sideTop + sideH + insets.bottom + 32 : undefined }}
           showsVerticalScrollIndicator={false}
           stickyHeaderIndices={[3]}
           onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
@@ -702,7 +716,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             {/* D-1479 — ظلٌّ تحت الملصق كالويب — الظلُّ على غلافٍ لا يقصّ، والقصُّ داخله */}
             <View style={{ position: "absolute", top: posterTop, alignSelf: "center", width: POSTER_W, borderRadius: radius.poster, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 22, shadowOffset: { width: 0, height: 18 }, elevation: 12 }}>
               <View style={{ width: POSTER_W, height: POSTER_H, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" }}>
-                {heroPoster ? <Image source={{ uri: posterUrl(heroPoster, "w342") ?? undefined }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
+                {heroPoster ? <Image source={{ uri: posterUrl(heroPoster, tablet ? "w500" : "w342") ?? undefined }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
               </View>
             </View>
           </View>
@@ -808,9 +822,10 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           {/* 🆕 T682 — حاشيةٌ شفّافةٌ بارتفاع الشريط العلويّ فوق التبويبات (انظر تعليقَ `ScrollView`) */}
           {/* `pointerEvents` في النمط لا خاصّيّةً: RN ينقل نمطَ الابن اللاصق إلى غلافه هو (`ScrollViewStickyHeader`) ولا ينقل الخاصّيّة —
               فبقي الغلافُ يأكل لمسَ صفّ الأفعال تحته (مراجعتا آيفون وأندرويد) */}
-          <View style={{ marginTop: -barH, paddingTop: barH, pointerEvents: "box-none" }}>
-          <View style={{ backgroundColor: tokens.bg }} onLayout={(e) => (stickyH.current = e.nativeEvent.layout.height)}>
-          <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingHorizontal: PAGE_PAD, backgroundColor: tokens.bg }}>
+          <View style={{ marginTop: -barH, paddingTop: barH, pointerEvents: "box-none" }} onLayout={tabletUiAllowed() ? (e) => setSideTop(e.nativeEvent.layout.y + barH) : undefined}>
+          {/* T728 — في الآيباد أرضيّةُ اللاصق بعرض عمود المحتوى وحدَه: لا تمرّ على العمود الجانبيّ حين تلتصق */}
+          <View style={{ backgroundColor: tokens.bg, marginEnd: sideRoom ? sideRoom + PAGE_PAD : 0 }} onLayout={(e) => (stickyH.current = e.nativeEvent.layout.height)}>
+          <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: tokens.divider, paddingStart: PAGE_PAD, paddingEnd: sideRoom ? 0 : PAGE_PAD, backgroundColor: tokens.bg }}>
             {(kind === "tv" ? (["episodes", "info", "community"] as const) : (["info", "community"] as const)).map((k) => {
               const on = tab === k;
               return (
@@ -828,14 +843,17 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           </View>
           {showBar ? (
             <View style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
-              <SectionBar sections={sections} active={activeSec} onPick={jump} />
+              <RailEndBleed.Provider value={sideRoom ? 0 : PAGE_PAD}>
+                <SectionBar sections={sections} active={activeSec} onPick={jump} />
+              </RailEndBleed.Provider>
             </View>
           ) : null}
           </View>
           </View>
 
           {d ? (
-          <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 16, gap: 16 }} onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)}>
+          <RailEndBleed.Provider value={sideRoom ? 0 : PAGE_PAD}>
+          <View style={{ paddingStart: PAGE_PAD, paddingEnd: PAGE_PAD + sideRoom, paddingTop: 16, gap: 16 }} onLayout={(e) => (bodyY.current = e.nativeEvent.layout.y)}>
             {tab === "community" ? (
               <CommunityTab key={`${kind}:${id}`} data={community.data} myRating={d.me.rating} onEditReview={editReview} onQuickRate={guest ? undefined : quickRate} locked={unreleased} onOpenPerson={(u) => openProfile(router, u, from)} onOpenTalk={(p) => { const who = profileHandleOf(p); if (who) return openProfile(router, who, from); return openThreadPath(router, p, from) || openWeb("", p); }} onOpenReview={(user) => openThreadPath(router, `/review/${kind}/${id}/${user}`, from)} onLikeReview={likeReview} />
             ) : tab === "episodes" && d.kind === "tv" ? (
@@ -883,7 +901,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                   <View style={{ borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface2 }}>
                     <TrailerPlayer
                       videoKeys={trailerKeys}
-                      width={width - PAGE_PAD * 2}
+                      width={width - PAGE_PAD * 2 - sideRoom}
                       poster={pickedVideo ? `https://i.ytimg.com/vi/${pickedVideo}/hqdefault.jpg` : backdropUrl(d.backdrop_path, "w780")}
                       label={d.name}
                       idle={!trailerOn}
@@ -950,6 +968,27 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               </>
             )}
           </View>
+          </RailEndBleed.Provider>
+          ) : null}
+          {/* 🆕 T728 — العمودُ الجانبيّ: آخرُ أبناء التمرير كي لا يتغيّر ترتيبُ اللاصق (`stickyHeaderIndices`)، موضوعٌ بقياس رأس التبويبات
+              فيبدأ معها، ويمرّ مع الصفحة. والمحتوى بجانبه لا يقصر عنه (`minHeight`) فلا يُقصّ آخرُه */}
+          {sideW && d ? (
+            <View
+              style={{ position: "absolute", top: sideTop, end: PAGE_PAD, width: sideW, gap: 16, opacity: sideTop ? 1 : 0 }}
+              onLayout={(e) => setSideH(e.nativeEvent.layout.height)}
+            >
+              <WatchCard x={x} />
+              {x?.cast.length ? (
+                <SideCard>
+                  <CastRail x={x} bleed={SIDE_PAD} onPerson={(pid) => router.push({ pathname: "/person/[id]", params: { id: String(pid), from } })} />
+                </SideCard>
+              ) : null}
+              {x && (x.collection || x.related.length) ? (
+                <SideCard>
+                  <RelatedRails x={x} bleed={SIDE_PAD} onOpen={openTitle} />
+                </SideCard>
+              ) : null}
+            </View>
           ) : null}
         </ScrollView>
       )}
@@ -968,7 +1007,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           color={barInk}
           end={
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <View style={{ width: 40, height: 40 }}>{x ? <WatchWhere x={x} bar={barInk} /> : null}</View>
+              {/* T728 — في الآيباد «أين أشاهده» بطاقةٌ مفتوحةٌ في العمود الجانبيّ، فلا زرَّ لها في الشريط (التصميمُ المعتمد: ⋯ والرجوع وحدَهما) */}
+              {sideW ? null : <View style={{ width: 40, height: 40 }}>{x ? <WatchWhere x={x} bar={barInk} /> : null}</View>}
               <Pressable ref={dotsRef} disabled={guest || !d} onPress={() => measureAnchor(dotsRef.current, setMenuOpen)} hitSlop={{ top: 8, bottom: 8 }} accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ width: 40, height: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: DOT_GAP, opacity: guest || !d ? 0.5 : pressed ? 0.7 : 1 })}>
                 {[0, 1, 2].map((i) => (
                   <View key={i} style={{ width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: barInk }} />

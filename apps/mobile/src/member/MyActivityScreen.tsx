@@ -20,6 +20,7 @@ import type { MyActivityPayload } from "@/core/contracts/profile";
 import { useHomeDoor } from "../homeDoor";
 import { HistoryShareSheet } from "./HistoryShareSheet";
 import { Icon } from "../icons";
+import { tp } from "../layout";
 
 /**
  * ====== «النشاط» أصليّاً — سجلُّك أنت (🆕 D-1213، ١ أكتوبر ٢٠٢٦) ======
@@ -30,7 +31,8 @@ import { Icon } from "../icons";
  * يفتح العملَ أصليّاً. **بلا سقفٍ ولا «المزيد»** كالصفحة (D-710: وجهةٌ قصدها صاحبُها ليقرأ سجلَّه كلَّه).
  * الرأسُ رأسُ «الإحصائيات» الأصليّة (سهمٌ وعنوان) — شاشةٌ في المكدّس لا جذر، فلا شريطَ سفليّ.
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 export const myActivityKey = ["me:activity"] as const;
 
 export function MyActivityScreen({ from, scope }: { from: NativeRoot | "web"; scope?: Scope }) {

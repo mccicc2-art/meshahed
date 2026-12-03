@@ -15,6 +15,7 @@ import { profileUrl } from "@/core/media";
 import { formatDate } from "@/core/when";
 import type { FollowArtistBody, LibraryPayload, ListFromPersonBody, ListFromPersonResult, PersonPayload, PersonWork, UnfollowArtistBody } from "../contracts";
 import { useHomeDoor } from "../homeDoor";
+import { tp } from "../layout";
 
 /**
  * ====== صفحةُ الشخص أصليّةً — Phase 11-E · E1 (D-983، ١٥ سبتمبر ٢٠٢٦) ======
@@ -36,7 +37,8 @@ import { useHomeDoor } from "../homeDoor";
  * (`createListFromPerson`) لا ورقة — فصار `POST /api/v1/lists/from-person` والتوستُ نفسُه.
  * الويبُ يبقى بديلَ الحارس فقط (D-974).
  */
-const PAGE_PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const GRID_GAP = 10;
 const BIO_LINES = 5;
 

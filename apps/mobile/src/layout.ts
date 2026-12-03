@@ -86,3 +86,6 @@ export function tabletDevice(): boolean {
 export function tp<T>(phone: T, tablet: T): T {
   return tabletDevice() ? tablet : phone;
 }
+
+/** 🆕 T727 — **حشوةُ الصفحة المشتركة** (١٦ · ٣٦ على الآيباد) لما لا يملك ثابتَه بعد — صفوفُ صفحة العمل أوّلاً (مراجعةُ الوكيل: نسخةٌ واحدة) */
+export const PAGE_PAD = tp(16, TABLET_PAGE_PAD);

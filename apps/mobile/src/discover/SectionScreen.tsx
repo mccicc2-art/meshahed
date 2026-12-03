@@ -16,6 +16,7 @@ import { dismissed, useDismissed } from "./dismissed";
 import type { CardAnchor, CardItem } from "../library/PosterCard";
 import type { CuratedCard, LibraryPayload, SectionPayload } from "../contracts";
 import { useHomeDoor } from "../homeDoor";
+import { tp } from "../layout";
 
 /**
  * ====== «الكلّ ←» شاشةٌ كاملة بتمريرٍ لا نهائيّ — D-1046 (Phase 11-F · F5) ======
@@ -30,7 +31,8 @@ import { useHomeDoor } from "../homeDoor";
  * «اكتشف») · `usePullRefresh`. والترويسةُ ترويسةُ صفحتَي الشخص والقائمة.
  * 🔑 **«غير مهتمّ» هنا يخفي البطاقةَ في «اكتشف» تحتها أيضاً، فوراً** — المخزنُ واحد (`dismissed` — D-1053).
  */
-const PAD = 16;
+/* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
+const PAD = tp(16, 36);
 const GAP = 10;
 const keyOf = (c: CuratedCard) => `${c.kind}-${c.id}`;
 

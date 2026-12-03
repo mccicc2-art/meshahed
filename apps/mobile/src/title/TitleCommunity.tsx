@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Keyboard, Pressable, TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { themeById, themeScheme } from "@/core/themes";
@@ -23,6 +23,9 @@ import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient, Rect, Stop } fr
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { PERSONA_READ_IN, personaLang, personaOf } from "@/core/personas";
 import { avatarSource } from "../avatarSource";
+/* T727 — الصفوفُ الأفقيّةُ تنزف إلى حافّة الشاشة بحشوة الصفحة نفسِها (٣٦ على الآيباد) لا ١٦ صمّاء */
+import { PAGE_PAD } from "../layout";
+import { RailEndBleed } from "./TitleExtras";
 
 /**
  * ====== تبويبُ المجتمع — نسخةُ `TitleCommunityTab` للقراءة (Phase 11-D · D3 · D-956) ======
@@ -184,6 +187,8 @@ type Rater = NonNullable<TitleCommunityPayload["raters"]>[number];
 const RaterFaces = React.memo(function RaterFaces({ raters, onOpen }: { raters: Rater[]; onOpen?: (username: string) => void }) {
   const { tokens, locale } = useApp();
   const { props: pin } = useRtlRailPin<Rater>();
+  /* T728 — بلا نزفٍ من جهة النهاية حين يجاوره عمودُ الآيباد الجانبيّ (`RailEndBleed`) */
+  const endPad = useContext(RailEndBleed) ?? PAGE_PAD;
   const sep = locale === "en" ? ", " : "، ";
   const renderItem = useCallback(
     ({ item: r }: { item: Rater }) => {
@@ -216,9 +221,9 @@ const RaterFaces = React.memo(function RaterFaces({ raters, onOpen }: { raters: 
       data={raters}
       keyExtractor={(r) => r.user_id}
       showsHorizontalScrollIndicator={false}
-      style={{ marginHorizontal: -16 }}
+      style={{ marginStart: -PAGE_PAD, marginEnd: -endPad }}
       /* `railGrow`: شريطٌ قصيرٌ (وجهٌ أو ثلاثة — الغالب) يبدأ من اليمين في آيفون العربيّة لا من اليسار (T606) */
-      contentContainerStyle={railGrow({ gap: 6, paddingHorizontal: 16 })}
+      contentContainerStyle={railGrow({ gap: 6, paddingStart: PAGE_PAD, paddingEnd: endPad })}
       renderItem={renderItem}
     />
   );
