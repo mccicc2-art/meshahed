@@ -1,0 +1,66 @@
+import { Dimensions, Platform, useWindowDimensions } from "react-native";
+import { flag } from "./flags";
+
+/**
+ * ====== 🆕 T725 — طبقاتُ العرض للآيباد (المرحلة الأولى: الأساس، مخفيٌّ) ======
+ *
+ * 🔑 **قاعدةُ المقاسات «أ»** (أحمد في الاستوديو، ٢ ديسمبر): عرضُ النافذة لا الجهاز يقرّر الشكل —
+ * ١٠٠٠ فأكثر بالتصميم الأفقي، و٧٠٠–٩٩٩ بالعمودي، وأقلُّ من ٧٠٠ بشكل الجوال. فالشاشةُ المقسومةُ
+ * وثلثُ الشاشة يأخذان الشكلَ الذي يسعه عرضُهما، لا شكلَ الآيباد كاملاً.
+ *
+ * ⚖️ **مخفيٌّ حتى البناء**: الطبقةُ لا تعمل إلّا على آيبادٍ حقيقيّ (`Platform.isPad`) **والمفتاحُ `ipad`
+ * مشغَّلٌ من الخادم**. اليومَ التطبيقُ لا يعلن دعمَ الآيباد (`supportsTablet: false`)، فيعمل عليه بوضع
+ * الآيفون و`isPad` كاذبة — فلا يرى أحدٌ شيئاً قبل البناء 1.15.0، ولا يتغيّر بصمةُ البناء الأصليّ.
+ * وأجهزةُ أندرويد اللوحيّة خارجها عمداً (قرارُ «أ»: تأخذ تصاميمَ الآيباد بعد أن نتأكّد منها على الآيباد) —
+ * وهي اليومَ بعرضها الكامل، فلو دخلت لتغيّر شكلُها بلا مراجعة.
+ */
+export type Tier = "phone" | "tabletPortrait" | "tabletLandscape";
+
+/** حدودُ القاعدة «أ» — بالنقاط، من عرض النافذة */
+export const TABLET_MIN_W = 700;
+export const TABLET_LANDSCAPE_MIN_W = 1000;
+/** حشوةُ الصفحة في تصاميم الآيباد المعتمدة (٣٦) — والجوالُ يبقى على حشوته */
+export const TABLET_PAGE_PAD = 36;
+
+/**
+ * هل يُسمح بشكل الآيباد على هذا الجهاز؟ — جهازٌ لوحيٌّ من آبل + المفتاح.
+ * ⚖️ **يُقرأ مرّةً في التشغيل ويثبت** (مراجعةُ الوكيل الثاني): لو تبعنا المفتاحَ لحظةً بلحظة لتغيّر حجمُ الملصقات تحت يد
+ * صاحبها حين يعود التطبيقُ من الخلفيّة ويجلب المفتاح، ولاختلف رابطُ الصورة المسخَّنة عن رابط المرسومة. فالقيمةُ الجديدةُ
+ * تعمل من الفتح التالي للتطبيق — كبقيّة المفاتيح.
+ */
+let allowed: boolean | null = null;
+export function tabletUiAllowed(): boolean {
+  if (allowed === null) allowed = Platform.OS === "ios" && Platform.isPad === true && flag("ipad");
+  return allowed;
+}
+
+export function tierFor(width: number, allowed: boolean = tabletUiAllowed()): Tier {
+  if (!allowed || width < TABLET_MIN_W) return "phone";
+  return width >= TABLET_LANDSCAPE_MIN_W ? "tabletLandscape" : "tabletPortrait";
+}
+
+export type Layout = {
+  tier: Tier;
+  /** أيُّ شكلٍ للآيباد (عموديّاً أو أفقيّاً) */
+  tablet: boolean;
+  width: number;
+  height: number;
+};
+
+/** للشيفرة خارج الشاشة (تسخينُ الصور، الحساباتُ قبل التركيب) — من النافذة لحظةَ النداء */
+export function currentLayout(): Layout {
+  const { width, height } = Dimensions.get("window");
+  const tier = tierFor(width);
+  return { tier, tablet: tier !== "phone", width, height };
+}
+
+/**
+ * الشاشةُ تسأل هنا وتتبع النافذة: التدويرُ وتغييرُ حجم النافذة في الشاشة المقسومة يعيدان الحساب.
+ * والسماحُ نفسُه ثابتٌ طوالَ التشغيل (`tabletUiAllowed`). ⚠️ للمرحلة الثانية: فكُّ قفل الاتّجاه عند الإقلاع على الآيباد —
+ * ولا يعمل إلّا بعد أن يعلن البناءُ 1.15.0 الاتّجاهاتِ الأربعَ للآيباد.
+ */
+export function useLayout(): Layout {
+  const { width, height } = useWindowDimensions();
+  const tier = tierFor(width);
+  return { tier, tablet: tier !== "phone", width, height };
+}

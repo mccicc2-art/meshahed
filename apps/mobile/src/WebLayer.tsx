@@ -29,6 +29,7 @@ import { BottomNav, type NavKey } from "./BottomNav";
 import { prefetchDiscover } from "./discover/DiscoverScreen";
 import { WEB_LAZY } from "./webLazy";
 import { touchTarget } from "./touchTargets";
+import { tabletUiAllowed } from "./layout";
 
 /**
  * ====== الغلافُ الهجين — الويبُ نفسُه داخل التطبيق (D-922) ======
@@ -1024,7 +1025,10 @@ export function WebLayer() {
     if (wide === wideWas.current) return;
     wideWas.current = wide;
     StatusBar.setHidden(wide, "fade");
-    void ScreenOrientation.lockAsync(wide ? ScreenOrientation.OrientationLock.LANDSCAPE : ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    /* 🆕 T725 — **على الآيباد يُفكّ القفلُ بعد المقطع لا يُعاد طوليّاً**: الآيبادُ يدور في الاتّجاهات الأربعة، وإعادتُه إلى الطوليّ كانت
+       ستحبسه فيه بعد أوّل مقطع. الجوالُ كما كان بحرفه */
+    if (!wide && tabletUiAllowed()) void ScreenOrientation.unlockAsync().catch(() => {});
+    else void ScreenOrientation.lockAsync(wide ? ScreenOrientation.OrientationLock.LANDSCAPE : ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
   }, [wide]);
   useEffect(() => {
     if (Platform.OS !== "android" || !visible) return;

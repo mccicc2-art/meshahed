@@ -48,9 +48,13 @@ const VD_MODELS: readonly string[] = ["SM-S928B"];
    **الرجوعُ إلى ما كان**: `false` هنا ثمّ رقعةُ ويب `[deploy]` — يعود السلوكُ السابقُ بحرفه عند الفتح التالي للتطبيق، بلا تحديثٍ له. */
 const TR_ALL = true;
 
+/* 🆕 T725 — `ipad`: شكلُ الآيباد (`apps/mobile/src/layout.ts`). **مطفأٌ** حتى ينزل البناء 1.15.0 بدعم الآيباد ونتأكّد منه على المحاكي
+   وجهازٍ حقيقيّ. التشغيل: `true` هنا ثمّ رقعةُ ويب `[deploy]` — يعمل من الفتح التالي للتطبيق، ولا يصل إلّا آيبادٍ حقيقيّاً. */
+const IPAD_ALL = false;
+
 export async function GET(req: Request) {
   const m = new URL(req.url).searchParams.get("m") ?? "";
   const k4 = K4_ALL || K4_MODELS.includes(m);
   const vd = VD_ALL || VD_MODELS.includes(m);
-  return handle(async () => ok({ ...FLAGS, k4, vd, tr: TR_ALL }, []), { cacheControl: "public, max-age=60, s-maxage=60", open: true });
+  return handle(async () => ok({ ...FLAGS, k4, vd, tr: TR_ALL, ipad: IPAD_ALL }, []), { cacheControl: "public, max-age=60, s-maxage=60", open: true });
 }
