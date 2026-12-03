@@ -1,7 +1,10 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
+import { seasonQuery } from "../title/SeasonAccordion";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { useApp } from "../state";
+import { useLayout } from "../layout";
 import { Button, Text } from "../ui";
 import { StarRow } from "../title/StarRow";
 import { write } from "../api";
@@ -80,6 +83,7 @@ export function StremioCard({
   onSkipRate?: (s: StremioSignal) => void;
 }) {
   const { t, tokens } = useApp();
+  const { tablet } = useLayout();
   const s = items[0];
   if (!s) return null;
   const ep = episodeLabel(s, t.stremioMovie);
@@ -169,7 +173,8 @@ export function StremioCard({
         seeAll={t.allWord}
         onSeeAll={onAll}
       />
-      <View style={{ marginHorizontal: PAGE_PAD, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 8, gap: 8 }}>
+      {/* 🆕 T753 — على الآيباد بطاقةٌ ~٦٢٠ في البداية (r15-stremio-card) لا بعرض الرئيسيّة كلِّها */}
+      <View style={{ marginHorizontal: PAGE_PAD, maxWidth: tablet ? 620 : undefined, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 8, gap: 8 }}>
         <Pressable
           onPress={() => onOpen(s)}
           accessibilityRole="button"
@@ -228,6 +233,7 @@ function DoneCard({
   onOpen: (s: StremioSignal) => void;
 }) {
   const { t, tokens } = useApp();
+  const { tablet } = useLayout();
   const [step, setStep] = useState(0);
   const [stars, setStars] = useState(0);
   const src = s.source ?? "stremio";
@@ -261,7 +267,7 @@ function DoneCard({
         seeAll={t.allWord}
         onSeeAll={onAll}
       />
-      <View style={{ marginHorizontal: PAGE_PAD, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 8, gap: 8 }}>
+      <View style={{ marginHorizontal: PAGE_PAD, maxWidth: tablet ? 620 : undefined, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 8, gap: 8 }}>
         <Pressable
           onPress={() => onOpen(s)}
           accessibilityRole="button"
@@ -351,8 +357,13 @@ function GroupCard({
   onOpen: (s: StremioSignal) => void;
 }) {
   const { t, tokens } = useApp();
+  const { tablet } = useLayout();
   const [picking, setPicking] = useState(false);
   const s = group[group.length - 1];
+  const seasons = useMemo(() => [...new Set(group.flatMap((x) => (x.season != null ? [x.season] : [])))], [group]);
+  const eps = useQueries({ queries: picking && s.kind === "tv" ? seasons.map((n) => seasonQuery(s.tmdb_id, n)) : [] });
+  const epName = (x: StremioSignal): string | null =>
+    x.season == null || x.episode == null ? null : eps.find((q) => q.data?.season_number === x.season)?.data?.episodes.find((e) => e.episode_number === x.episode)?.name?.trim() || null;
   const src = s.source ?? "stremio";
   const newest = group.reduce((m, x) => (x.seen_at > m ? x.seen_at : m), s.seen_at);
   const n = t.linkEpisodes(group.length);
@@ -366,7 +377,7 @@ function GroupCard({
         seeAll={t.allWord}
         onSeeAll={onAll}
       />
-      <View style={{ marginHorizontal: PAGE_PAD, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 8, gap: 8 }}>
+      <View style={{ marginHorizontal: PAGE_PAD, maxWidth: tablet ? 620 : undefined, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 8, gap: 8 }}>
         <Pressable
           onPress={() => onOpen(s)}
           accessibilityRole="button"
@@ -388,10 +399,19 @@ function GroupCard({
       </View>
       {picking ? (
         <Sheet title={t.askPickTitle} onClose={() => setPicking(false)}>
+          {/* 🆕 T753 — **«ب»** (r15-cov-stremio-b المعتمد — الجوّالُ والآيباد): لقطةُ الحلقة ٧٢ ثمّ اسمُها سطراً وتحته «الموسم ٥ · الحلقة ٥»
+              بمكان التاريخ في صفحة العمل — كان الصفُّ «S5 E5» وحده فلا يُعرف أيُّ حلقةٍ هي. الاسمُ من موسمها (`seasonQuery` نفسُه في
+              صفحة العمل — كاشٌ واحد)، وحتى يصل يبقى سطرُ الموسم والحلقة وحده */}
           <View style={{ gap: 4 }}>
             {group.map((x) => (
-              <View key={x.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 4 }}>
-                <Text size={15} weight="600" style={{ flex: 1 }}>{episodeLabel(x, t.stremioMovie)}</Text>
+              <View key={x.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 4 }}>
+                <SignalStill s={x} width={72} />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  {epName(x) ? <Text size={14} weight="600" numberOfLines={1} autoDir>{epName(x)}</Text> : null}
+                  <Text size={epName(x) ? 11 : 14} weight={epName(x) ? "400" : "600"} muted={!!epName(x)} numberOfLines={1}>
+                    {x.season != null && x.episode != null ? t.seasonEpLong(x.season, x.episode) : t.stremioMovie}
+                  </Text>
+                </View>
                 <AnswerCircles
                   label={`${x.title} ${episodeLabel(x, t.stremioMovie)}`}
                   movie={false}

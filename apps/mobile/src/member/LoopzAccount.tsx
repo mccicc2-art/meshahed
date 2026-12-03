@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { FlatList, I18nManager, Pressable, RefreshControl, View } from "react-native";
+import { FlatList, I18nManager, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import * as SecureStore from "expo-secure-store";
@@ -30,7 +30,7 @@ import { newsTone, type LoopzAccountPayload, type LoopzNewsRow, type LoopzStory 
 import type { FollowUserResult, LikeBody } from "@/core/communityActs";
 import type { ProfilePayload } from "@/core/contracts/profile";
 import type { FollowBody } from "../contracts";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== 🆕 T690 — صفحةُ حساب لوبز (التصميم «د» المعتمد، أحمد ١ ديسمبر «١د» + «اعتمد شريط الأحداث و شاشة القصة») ======
@@ -59,12 +59,17 @@ function readSeen(): string[] {
 }
 
 type Tab = "news" | "lists" | "about";
-type Row = { k: "news"; row: LoopzNewsRow } | { k: "list"; id: string } | { k: "about" } | { k: "empty"; text: string };
+/* 🆕 T753 — `pair`: خبران في سطرٍ واحد على الآيباد (شبكةُ عمودين — r15-loopz-L) */
+type Row = { k: "news"; row: LoopzNewsRow } | { k: "pair"; rows: LoopzNewsRow[] } | { k: "list"; id: string } | { k: "about" } | { k: "empty"; text: string };
 
 export function LoopzAccountScreen({ username, from }: { username: string; from: NativeRoot | "web" }) {
   const { t, tokens, locale, themeId } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  /* 🆕 T753 — الآيباد: الأخبارُ شبكةُ عمودين، وبالعرض تنتقل الهويّةُ و«تابِع» إلى عمودٍ جانبيّ (r15-loopz-L) */
+  const lay = useLayout();
+  const side = lay.tier === "tabletLandscape";
+  const cols = lay.tablet ? 2 : 1;
   const qc = useQueryClient();
   const key = useMemo(() => profileKey(username), [username]);
   const prof = useQuery({ queryKey: key, queryFn: () => fetchProfile(username), staleTime: 60_000 });
@@ -196,13 +201,19 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
       return ls.length ? ls.map((l) => ({ k: "list" as const, id: l.id })) : [{ k: "empty", text: t.profileEmptyLists }];
     }
     const ns = (a?.news ?? []).filter((r) => sc === "all" || r.mine);
-    return ns.length ? ns.map((row) => ({ k: "news" as const, row })) : a ? [{ k: "empty", text: sc === "mine" ? t.loopzEmptyMine : t.loopzEmptyAll }] : [];
-  }, [tab, sc, a, d, t]);
+    if (!ns.length) return a ? [{ k: "empty", text: sc === "mine" ? t.loopzEmptyMine : t.loopzEmptyAll }] : [];
+    if (cols === 2) {
+      const out: Row[] = [];
+      for (let i = 0; i < ns.length; i += 2) out.push({ k: "pair", rows: ns.slice(i, i + 2) });
+      return out;
+    }
+    return ns.map((row) => ({ k: "news" as const, row }));
+  }, [tab, sc, a, d, t, cols]);
 
   const listsById = useMemo(() => new Map((d?.lists.public ?? []).map((l) => [l.id, l])), [d]);
   const following = !!d?.relation.following;
 
-  const header = (
+  const identity = (
     <View>
       {/* الهويّة: الشعارُ ثمّ الاسمُ وختمُه ثمّ «@loopz · ٦٠ قائمة مختارة» */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: PAD, marginTop: 4 }}>
@@ -232,10 +243,16 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
           <Text size={12} muted style={{ marginTop: 8, lineHeight: 18 }}>{t.loopzFollowHint}</Text>
         </View>
       ) : null}
+    </View>
+  );
+
+  const header = (
+    <View>
+      {side ? null : identity}
 
       {/* «الأحدث» — قصصُ آخر ثلاثة أيّام */}
       {a && a.stories.length ? (
-        <View style={{ marginTop: 20 }}>
+        <View style={{ marginTop: side ? 4 : 20 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: PAD, marginBottom: 10 }}>
             <Text size={16} weight="800">{t.loopzLatest}</Text>
             <Text size={12} muted>{t.loopzLatestSub}</Text>
@@ -316,6 +333,18 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
   );
 
   const render = ({ item }: { item: Row }) => {
+    if (item.k === "pair")
+      return (
+        <View style={{ flexDirection: "row", gap: 14, paddingHorizontal: PAD }}>
+          {item.rows.map((row) => (
+            <View key={row.key} style={{ flex: 1, minWidth: 0 }}>
+              <LoopzNewsCard row={row} onTitle={cardTitle} onThread={openThread} onLike={like} onShare={cardShare} onCalendar={openCalendar} onAdd={addNews} />
+            </View>
+          ))}
+          {/* خبرٌ وحيدٌ في آخر سطر يبقى بعرض نصف — لا يتمدّد على السطر كلِّه */}
+          {item.rows.length === 1 ? <View style={{ flex: 1 }} /> : null}
+        </View>
+      );
     if (item.k === "news")
       return (
         <View style={{ paddingHorizontal: PAD }}>
@@ -368,9 +397,17 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
           <Icon name="share" size={20} color={tokens.fg} />
         </Pressable>
       </View>
+      <View style={{ flex: 1, flexDirection: side ? "row" : "column" }}>
+      {side ? (
+        /* العمودُ الجانبيّ: الهويّةُ ونبذتُها و«تابِع» ثابتةٌ وأنت تتصفّح الأخبار */
+        <ScrollView style={{ width: 340, flexGrow: 0, borderEndWidth: 1, borderEndColor: tokens.divider }} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
+          {identity}
+        </ScrollView>
+      ) : null}
       <FlatList
+        style={{ flex: 1 }}
         data={rows}
-        keyExtractor={(r, i) => (r.k === "news" ? r.row.key : r.k === "list" ? `l-${r.id}` : `${r.k}-${i}`)}
+        keyExtractor={(r, i) => (r.k === "news" ? r.row.key : r.k === "pair" ? `p-${r.rows[0].key}` : r.k === "list" ? `l-${r.id}` : `${r.k}-${i}`)}
         renderItem={render}
         ListHeaderComponent={header}
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
@@ -378,6 +415,7 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
         initialNumToRender={6}
         windowSize={7}
       />
+      </View>
       {story !== null && a ? (
         <LoopzStoryViewer
           stories={a.stories}

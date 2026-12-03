@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { PAGE_PAD, useLayout } from "../layout";
 import { I18nManager, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { Gesture, GestureDetector, ScrollView as GHScrollView } from "react-native-gesture-handler";
@@ -57,6 +58,15 @@ export function LinksScreen() {
   const { t, tokens } = useApp();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  /* 🆕 T753 — الآيباد (r15-links-P/L المعتمدة): المدارُ أكبر (نصفُ قطره ١٥٠ — `Orbit`)، وبالعرض صفٌّ: المدارُ وعدّادُه في عمود
+     والأجهزةُ والمنصّاتُ و«مع Loopz+» في الآخر. العرضُ يُقاس من الصفحة نفسِها (قد تكون لوحةَ الإعدادات بجانب القائمة) */
+  const lay = useLayout();
+  const [boxW, setBoxW] = useState<number | null>(null);
+  const contentW = boxW ?? width - PAGE_PAD * 2;
+  const row = lay.tier === "tabletLandscape" && contentW >= 760;
+  const orbitW = !lay.tablet ? width - 32 : row ? Math.floor((contentW - 32) * 0.46) : Math.min(contentW, 620);
+  /* عرضُ صفوف الأجهزة: الجوّالُ كما كان (الشاشةُ ناقص الحاشية)، والآيبادُ عمودُها */
+  const cw = !lay.tablet ? width - 32 : row ? contentW - orbitW - 32 : contentW;
   const toast = useRef<ToastHostRef>(null);
   const q = useLinks();
   const d = q.data;
@@ -108,7 +118,6 @@ export function LinksScreen() {
   const [addOpen, setAddOpen] = useState(false);
   /* 🆕 T655 — «+N» في المدار الفائض يفتح كلَّ المربوط */
   const [allOpen, setAllOpen] = useState(false);
-  const orbitW = width - 32;
   useEffect(() => {
     if (!d?.ready) return;
     const slots = slotsOf(d, orbitW);
@@ -286,9 +295,9 @@ export function LinksScreen() {
   const unlinked = DEVICE_KINDS.filter((k) => !d.devices.find((x) => x.kind === k)?.linked || d.devices.find((x) => x.kind === k)?.stopped);
   /* «١أ» — الصفُّ يمتدّ إلى حافّة الشاشة (كصفوف الرقاقات المتمرّرة) ويبدأ محاذياً للصفحة. إن فاض بعرضه الطبيعيّ (الشارةُ وهامشُها
      وفراغُ ١٤): كم خانةً تُرى كاملةً، ثمّ تُقسم المسافةُ على عددها ونصف فتظهر التاليةُ نصفاً عند حافّة الشاشة ويُفهم أنّ الصفَّ يتمرّر */
-  const rowW = width - 20;
-  const peek = 8 + unlinked.length * (LIST_TILE + 8) + (unlinked.length - 1) * 14 > width - 32;
-  const fit = Math.max(1, Math.floor((width - 36) / SLOT_MIN));
+  const rowW = cw + 12;
+  const peek = 8 + unlinked.length * (LIST_TILE + 8) + (unlinked.length - 1) * 14 > cw;
+  const fit = Math.max(1, Math.floor((cw - 4) / SLOT_MIN));
   /* الرابطُ القديمُ قبل أوّل إرسالٍ لا يُختار في الورقة (لا جهازَ معروفاً له) — صفُّه تحت «من أجهزتك» يفكّه */
   const stopped = d.devices.filter((x) => x.stopped).length;
   /* 🆕 الخانةُ الفارغةُ تفتح «أضف جهازاً» فيختار العضو (أحمد ٦ نوفمبر: «لا تقترح بلكس») — كانت تفتح أوّلَ ما لم يُربط */
@@ -359,8 +368,10 @@ export function LinksScreen() {
         </>
       }
     >
+      <View onLayout={(e) => setBoxW(Math.round(e.nativeEvent.layout.width))} style={row ? { flexDirection: "row", alignItems: "flex-start", gap: 32 } : { gap: 16 }}>
+      <View style={row ? { width: orbitW, gap: 16 } : { gap: 16 }}>
       {/* ───── المدار والعدّاد ───── */}
-      <Reanimated.View ref={orbitRef} collapsable={false}>
+      <Reanimated.View ref={orbitRef} collapsable={false} style={lay.tablet && !row ? { alignSelf: "center" } : undefined}>
         <Orbit d={d} width={orbitW} onSlot={onSlot} onHold={(k) => { haptic.pick(); setHold(k); }} onHoldPlatform={(p) => { haptic.pick(); setHoldP(p); }} hot={hot} hotSlot={hotSlot} />
       </Reanimated.View>
       <OrbitCounter d={d} />
@@ -369,7 +380,9 @@ export function LinksScreen() {
           <Row icon="pause" title={t.keepCard(stopped)} subtitle={d.limit != null ? t.keepSub(d.limit) : undefined} onPress={() => setKeepOpen(true)} />
         </Group>
       ) : null}
+      </View>
 
+      <View style={row ? { flex: 1, minWidth: 0, gap: 16 } : { gap: 16 }}>
       {/* ───── من أجهزتك ───── */}
       <View style={{ gap: 10 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4 }}>
@@ -472,6 +485,8 @@ export function LinksScreen() {
           <Toggle icon="repeat" label={t.autoMarkTitle} hint={t.autoMarkSub} checked={d.auto_mark} onChange={() => void setAuto(!d.auto_mark)} />
         )}
       </Group>
+      </View>
+      </View>
     </SettingsScreen>
   );
 }

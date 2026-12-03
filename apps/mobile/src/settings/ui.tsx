@@ -13,6 +13,7 @@ import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { Chip } from "../library/Chip";
 import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
+import { useLayout } from "../layout";
 
 /**
  * ====== الإعداداتُ أصليّاً — العائلاتُ الأربع (Phase 11-I) ======
@@ -144,6 +145,47 @@ export function SettingsScreen({
     </View>
   );
   return gestures ? <GestureHandlerRootView style={{ flex: 1 }}>{page}</GestureHandlerRootView> : page;
+}
+
+/**
+ * 🆕 T753 (الصورُ المعتمدة r15-appearance · -set-content · -set-profile · -set-widget · -set-import · -set-customize) — **عمودان في لوح القسم
+ * أفقياً على الآيباد**: القسمُ يمرّر قطعتيه (`start` · `end`) فتُرسمان جنباً إلى جنب حين يكون في لوح التقسيم والنافذةُ أفقيّة، ومكدّستين
+ * كما كانتا في كلِّ حالٍ أخرى (الجوال · العموديّ · الصفحةُ الكاملة) — الأبناءُ أنفسُهم بلا نسخة، والمسافةُ ١٦ كمسافة الصفحة.
+ */
+/** 🆕 T753 — هل تُقسَم لوحةُ التفاصيل عمودين؟ (الآيباد بالعرض فقط) — لشاشةٍ تنقل جزءًا مثبَّتًا (معاينة) إلى العمود الثاني */
+export function useSplitCols(): boolean {
+  const pane = useSettingsPane();
+  const { tier } = useLayout();
+  return pane?.role === "detail" && tier === "tabletLandscape";
+}
+
+export function SplitCols({ start, end, startFlex = 1, portraitMax }: { start: React.ReactNode; end: React.ReactNode; startFlex?: number; portraitMax?: number }) {
+  const two = useSplitCols();
+  const { tier } = useLayout();
+  // لا عمودَ فارغًا: إن غاب الطرفُ الثاني (مثلًا لا مزوّدَ X) بقي الأوّلُ وحده بعرض اللوحة
+  if (two && end != null && end !== false) {
+    return (
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 24 }}>
+        {/* نسبةُ العمودين من التصميم: الملفُّ الشخصيّ ٦٠/٤٠ لأنّ بطاقتَه الرئيسيّة أعرض محتوًى من حساباتها المرتبطة */}
+        <View style={{ flex: startFlex, minWidth: 0, gap: 16 }}>{start}</View>
+        <View style={{ flex: 1, minWidth: 0, gap: 16 }}>{end}</View>
+      </View>
+    );
+  }
+  /* 🆕 T753 — صفحاتُ الأجهزة بالطول عمودٌ واحدٌ بعرض ٧٢٠ في الوسط (r15-dev-*-P) — سطرٌ بعرض الآيباد كلِّه لا يُقرأ */
+  if (portraitMax && tier === "tabletPortrait")
+    return (
+      <View style={{ width: "100%", maxWidth: portraitMax, alignSelf: "center", gap: 16 }}>
+        {start}
+        {end}
+      </View>
+    );
+  return (
+    <>
+      {start}
+      {end}
+    </>
+  );
 }
 
 /** `SettingsGroup` — عنوانٌ خافتٌ فوق بطاقةٍ بفواصل؛ الأبناءُ صفوفٌ والفاصلُ بين كلِّ اثنين */

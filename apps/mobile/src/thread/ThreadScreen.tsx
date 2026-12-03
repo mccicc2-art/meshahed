@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMessagesPane } from "../messages/pane";
 import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { Image } from "expo-image";
@@ -118,7 +119,11 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   const router = useRouter();
   const nav = useNavigationContainerRef();
   const qc = useQueryClient();
-  const insets = useSafeAreaInsets();
+  const safe = useSafeAreaInsets();
+  /* 🆕 T753 — في لوحة الرسائل (وجهةُ إشعارٍ بجانب القائمة): الشريطُ العلويُّ للّوحتين فلا حاشيةَ ساعةٍ، والرجوعُ يطوي اللوحة */
+  const pane = useMessagesPane();
+  const inPane = pane?.role === "page";
+  const insets = useMemo(() => (inPane ? { ...safe, top: 0 } : safe), [inPane, safe]);
   const { tier } = useLayout();
   const key = useMemo(() => threadKey(route), [route]);
   const q = useQuery({ ...threadQuery(route), queryKey: key });
@@ -187,9 +192,10 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   /* 🆕 D-1611 — ضغطةٌ مطوّلةٌ على الرجوع ترجع إلى أوّل التبويب (`useHomeDoor`) */
   const home = useHomeDoor();
   const back = useCallback(() => {
+    if (inPane) return pane.closePage();
     if (router.canGoBack()) router.back();
     else router.replace("/web");
-  }, [router]);
+  }, [router, inPane, pane]);
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -795,7 +801,8 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   /* 🆕 T750 — **غرفةُ النقاش بلوحين على الآيباد أفقيّاً** (r15-room المعتمدة): الكلامُ وخانةُ الكتابة تحته في البداية، وفي جهة
      النهاية عمودٌ ٣٦٠ يتمرّر وحدَه بالغلاف والمراجعات و«عام | الحلقات» وآخر حلقة — وقائمةُ الحلقات فيه، والوسطُ ينتظر اختيارك.
      الرأسُ نفسُه (`Head`) مقسوماً بـ`part` لا نسخةٌ ثانية. المراجعةُ والخبرُ وصفحةُ الردّ بعمودٍ واحدٍ كما هي */
-  const split = tier === "tabletLandscape" && d?.head.kind === "talk" && !(focus && nested);
+  /* 🆕 T753 — والمراجعةُ والخبرُ كذلك بالعرض (r15-thread-L): بطاقةُ العمل (وصورةُ الخبر) في العمود الجانبيّ، والنصُّ والردودُ في الوسط */
+  const split = tier === "tabletLandscape" && !!d && !(focus && nested) && !inPane;
   const header = d && !(focus && nested) ? (
     <Head
       part={split ? "main" : undefined}
@@ -1202,6 +1209,27 @@ function Head({
           </View>
         </Pressable>
         )
+      ) : part === "main" ? null : part === "side" ? (
+        /* 🆕 T753 — بطاقةُ العمل في العمود الجانبيّ: الصورةُ العريضةُ فوق (صورةُ الخبر في الخبر) ثمّ الملصقُ والاسمُ والتقييم */
+        <Pressable onPress={onTitle} accessibilityRole="link" style={{ marginTop: 12, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, overflow: "hidden", backgroundColor: tokens.surface }}>
+          {bg ? <Image source={{ uri: bg }} style={{ width: "100%", aspectRatio: 16 / 9 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
+            <View style={{ width: 58, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }}>
+              {poster ? <Image source={{ uri: poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Text size={17} weight="700" numberOfLines={2}>{w.title}</Text>
+              <Text size={12} muted>{w.media_type === "tv" ? t.typeSeries : t.typeMovie}</Text>
+              {w.community.count > 0 ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Icon name="star-filled" size={13} color={tokens.accent} />
+                  <Text size={13} weight="700" color={tokens.accent}>{w.community.avg.toFixed(1)}</Text>
+                  <Text size={12} muted>· {t.communityRating} ({num(w.community.count, locale)})</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </Pressable>
       ) : (
       <Pressable onPress={onTitle} accessibilityRole="link" style={{ marginHorizontal: -16, flexDirection: "row", gap: 14, padding: 16, overflow: "hidden" }}>
         {bg ? <Image source={{ uri: bg }} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, opacity: 0.35 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
@@ -1267,7 +1295,7 @@ function Head({
             </View>
           ) : null}
         </View>
-      ) : h.kind === "post" ? (
+      ) : part === "side" ? null : h.kind === "post" ? (
         <View style={{ paddingTop: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={{ width: 44, height: 44, borderRadius: 22, overflow: "hidden", backgroundColor: tokens.surface2 }}>

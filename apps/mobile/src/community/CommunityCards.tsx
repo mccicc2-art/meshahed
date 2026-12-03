@@ -1,4 +1,5 @@
 import React, { memo, useRef, useState } from "react";
+import { useLayout } from "../layout";
 import { talkActivity } from "@/core/talkSort";
 import { I18nManager, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
@@ -66,8 +67,10 @@ export function textIsRtl(text: string): boolean {
 /** 🆕 T602 (q22 «أ») — `big`: نصُّ الرأي أكبرُ بتباعدٍ أوسع (الكلامُ هو البطل)؛ منشوراتُ النقاش تبقى ١٤.
  *  🆕 T625 (أحمد: «خطّ المراجعات في النشاط صغّره درجة») — ١٧/٢٧ ⇐ ١٦/٢٥ */
 function ClampedText({ text, onPress, big = false }: { text: string; onPress: () => void; big?: boolean }) {
-  const size = big ? 16 : 14;
-  const lh = big ? 25 : 21;
+  /* 🆕 T753 — قاعدةُ R15 في «لك» بالطول على الآيباد (r15-comm-lk-P): النصُّ ×١٫١٦ — البطاقةُ بعرض العمود فالسطرُ أطول من الجوّال */
+  const k = useLayout().tier === "tabletPortrait" ? 1.16 : 1;
+  const size = Math.round((big ? 16 : 14) * k);
+  const lh = Math.round((big ? 25 : 21) * k);
   const { t, tokens } = useApp();
   const [long, setLong] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
@@ -909,6 +912,7 @@ export const FACE_W = 72;
 /** أعلى التعليقات إعجاباً — `TopReviews` الويب: الغلافُ خلفها، والوجهُ في البداية، والملصقُ في النهاية */
 export function TopReviewCard({ r, doors }: { r: CommunityTopReview; doors: CardDoors }) {
   const { t, tokens } = useApp();
+  const bodyK = useLayout().tier === "tabletPortrait" ? 1.16 : 1;
   const [reveal, setReveal] = useState(false);
   const who = displayNameOf(r, t.anonymousUser);
   const bg = backdropUrl(r.backdropPath, "w780");
@@ -948,7 +952,7 @@ export function TopReviewCard({ r, doors }: { r: CommunityTopReview; doors: Card
           </Pressable>
         ) : (
           <Pressable onPress={() => doors.onWeb(reviewPath)} style={{ marginTop: 8 }}>
-            <Text size={14} content numberOfLines={3} style={{ lineHeight: 21 }}>{r.review}</Text>
+            <Text size={Math.round(14 * bodyK)} content numberOfLines={3} style={{ lineHeight: Math.round(21 * bodyK) }}>{r.review}</Text>
           </Pressable>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>

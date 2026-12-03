@@ -48,10 +48,9 @@ export function LoopzStoryViewer(p: Props) {
 function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare }: Props) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
-  /* iPad — القصّةُ عمودٌ بعرض ٦٠٠ في الوسط (صورتُها عموديّةٌ فلا تُمطّ على عرض الشاشة)، وحولها الصورةُ نفسُها مغبّشةً معتمة.
-     اللمسُ يُحسب من عرض العمود لا الشاشة */
-  const { tablet, width: winW } = useLayout();
-  const width = tablet ? Math.min(600, winW) : winW;
+  /* 🆕 T753 — على الآيباد الصورةُ بعرض الشاشة كلِّها (r15-loopz-story المعتمدة) لا عمودٌ ٦٠٠ فوق خلفيّةٍ مموّهة؛ النصُّ والأزرارُ
+     وحدها تقف عند ٦٠٠ — سطرٌ بعرض ألف نقطة لا يُقرأ */
+  const { tablet, width } = useLayout();
   const frames = useMemo<Frame[]>(
     () => stories.flatMap((s, i) => (s.slides?.length ? s.slides.map((sl, j) => ({ story: i, slide: j, h: sl.h, k: sl.k })) : [{ story: i, slide: 0, h: s.h, k: s.k }])),
     [stories],
@@ -172,7 +171,6 @@ function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare 
     <Modal visible animationType="fade" transparent={false} backdropColor="#000" statusBarTranslucent onRequestClose={onClose}>
       <StatusBar barStyle="light-content" />
       <Animated.View {...pan.panHandlers} style={{ flex: 1, backgroundColor: "#000", transform: [{ translateY: dy }] }}>
-        {tablet && img ? <Image source={{ uri: img }} style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" pointerEvents="none" /> : null}
         <View style={{ flex: 1, width, alignSelf: "center", overflow: "hidden" }}>
         {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} /> : null}
         <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100" pointerEvents="none">
@@ -228,7 +226,8 @@ function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare 
           </View>
         </View>
 
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: insets.bottom + 16 }}>
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: tablet ? 36 : 20, paddingBottom: insets.bottom + (tablet ? 28 : 16) }}>
+          <View pointerEvents="box-none" style={{ width: "100%", maxWidth: tablet ? 600 : undefined }}>
           <View pointerEvents="none">
             <View style={{ flexDirection: "row" }}>
               <NewsChip type={s.type} dark />
@@ -251,6 +250,7 @@ function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare 
             <Pressable onPress={share} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={({ pressed }) => ({ width: 52, height: 52, borderRadius: radius.lg, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
               <Icon name="share" size={20} color="#fff" />
             </Pressable>
+          </View>
           </View>
         </View>
         </View>

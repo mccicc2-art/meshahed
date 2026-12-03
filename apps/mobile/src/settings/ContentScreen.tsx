@@ -6,7 +6,7 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, OptionRow, OptionList, RowsSkeleton, Pane, SelectField, Tags } from "./ui";
+import { SettingsScreen, Group, OptionRow, OptionList, RowsSkeleton, Pane, SelectField, Tags, SplitCols } from "./ui";
 import { useSettings, saveSetting, patchSettings } from "./api";
 import { ALL_LANGS, BROWSE_GENRES, browseGenreName, langName, type BrowseGenre } from "@/core/browse";
 import { WATCH_REGIONS, regionName, regionFlag } from "@/core/region";
@@ -97,6 +97,10 @@ export function ContentScreen() {
   const p = s.content.prefs;
   return (
     <SettingsScreen title={t.setContent} toast={toast}>
+      {/* T753 — أفقياً في لوح الآيباد: الذوقُ واللغاتُ في البداية، وأسماءُ الأعمال والمنطقةُ في النهاية (الصورةُ المعتمدة r15-set-content) */}
+      <SplitCols
+        start={
+      <>
       <Group label={t.cpTaste}>
         <Pane title={t.cpShowMore}>
           <SelectField label={t.cpShowMore} placeholder={t.cpPickGenre} multi max={20} options={genreOptions(p.unwantedGenres, t.cpInShowLess)} value={p.genres.map(String)} onChange={(next) => setNums("genres", next.map(Number))} />
@@ -119,6 +123,10 @@ export function ContentScreen() {
         </Pane>
       </Group>
 
+      </>
+        }
+        end={
+      <>
       <Group label={t.titleNamesTitle}>
         <View style={{ padding: 10, gap: 10 }}>
           <OptionList>
@@ -154,6 +162,9 @@ export function ContentScreen() {
           />
         </Pane>
       </Group>
+      </>
+        }
+      />
 
       {/* إعادةُ الضبط — نصٌّ أحمرُ بلا بطاقة كما في `ContentPrefsReset` */}
       <Pressable onPress={() => void resetAll()} accessibilityRole="button" style={({ pressed }) => [{ minHeight: 56, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 }]}>

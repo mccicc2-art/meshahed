@@ -5,7 +5,7 @@ import { Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, RowsSkeleton, Pane, Choices, Chevron } from "./ui";
+import { SettingsScreen, Group, RowsSkeleton, Pane, Choices, Chevron, SplitCols } from "./ui";
 import { ChatBgPreview, ChatBgSheet, saveChatBg, useChatBg } from "../messages/chatBg";
 import { useSettings, saveSetting, invalidateMe, useOpenWeb } from "./api";
 import { useAppearanceActs } from "./appearanceActs";
@@ -102,6 +102,9 @@ export function AppearanceScreen() {
       {!s ? (
         <RowsSkeleton rows={4} />
       ) : (
+        /* T753 — أفقياً في لوح الآيباد: اللغةُ والثيمُ في البداية، وخلفيّةُ المحادثة وحجمُ الخطّ في النهاية (الصورةُ المعتمدة r15-appearance) */
+        <SplitCols
+          start={
         <>
           <Group label={t.languageSection}>
             <Pane>
@@ -159,6 +162,10 @@ export function AppearanceScreen() {
             </View>
           </Group>
 
+        </>
+          }
+          end={
+        <>
           <Group label={t.chatBgTitle}>
             {/* 🆕 T720 — ثلاثُ بطاقاتٍ بمعاينةٍ حيّة؛ «من مفضّلاتك» يفتح الورقةَ دائماً (اختيارُ الملصق فيها) */}
             <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 10, padding: 12 }}>
@@ -206,6 +213,8 @@ export function AppearanceScreen() {
             </Pane>
           </Group>
         </>
+          }
+        />
       )}
       {making ? (
         <ThemeMaker

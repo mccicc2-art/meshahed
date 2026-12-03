@@ -49,11 +49,30 @@ const ALL_PAGES: Page[] = ["time", "top", "taste", "habits", "card"];
 const SHARE_PAGES: Partial<Record<Page, string>> = { time: "time", top: "top", taste: "taste", loved: "loved" };
 export type StoryScope = "all" | "year" | "month";
 
-/* iPad — الحكايةُ عمودٌ في الوسط بعرض ٦٠٠ (كقصص الهاتف مكبَّرةً)، والوهجُ يبقى بعرض الشاشة. كلُّ ما يحسب من العرض يحسبه من العمود */
+/* iPad — الحكايةُ عمودٌ في الوسط، والوهجُ يبقى بعرض الشاشة. كلُّ ما يحسب من العرض يحسبه من العمود.
+   🆕 T753 (r28-story-m-* · r2-story-*2-L المعتمدة): بالطول العمودُ عرضُ الشاشة ناقص ٩٦ (كان ٦٠٠ يترك نصفَها فارغاً)، وبالعرض ٦٠٠ —
+   إلّا **حصادُ السنة** فصفحاتُه نصفان بعرض الشاشة (الرقمُ الكبيرُ في البداية والمروحةُ أو الأعمدةُ في النهاية، وحاشيةٌ ٧٠) */
 const STORY_COL_W = 600;
+const WIDE_PAD = 70;
+const WideCtx = React.createContext(false);
+/** صفحاتُ حصاد السنة بالعرض على الآيباد: نصفان */
+const useWide = () => React.useContext(WideCtx);
 function useStoryWidth(): number {
-  const { tablet, width } = useLayout();
-  return tablet ? Math.min(STORY_COL_W, width) : width;
+  const { tier, width } = useLayout();
+  const wide = useWide();
+  if (tier === "tabletPortrait") return Math.max(320, width - 96);
+  if (tier === "tabletLandscape") return wide ? width - WIDE_PAD * 2 : Math.min(STORY_COL_W, width);
+  return width;
+}
+
+/** 🆕 T753 — نصفا الصفحة العريضة: البدايةُ والنهايةُ متساويتان، وكلٌّ يتوسّط قامتَه */
+function Halves({ start, end }: { start: React.ReactNode; end: React.ReactNode }) {
+  return (
+    <View style={{ flex: 1, flexDirection: "row", alignItems: "stretch", gap: 48 }}>
+      <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>{start}</View>
+      <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>{end}</View>
+    </View>
+  );
 }
 
 const PAD = 24;
@@ -84,7 +103,9 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
   const en = locale === "en";
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const width = useStoryWidth();
+  const { tier, width: winW } = useLayout();
+  const wide = scope === "year" && tier === "tabletLandscape";
+  const width = wide ? winW - WIDE_PAD * 2 : tier === "tabletPortrait" ? Math.max(320, winW - 96) : tier === "tabletLandscape" ? Math.min(STORY_COL_W, winW) : winW;
   const [page, setPage] = useState(0);
 
   /* T744 — الشهرُ بإزاحته (الماضي) ومفتاحِه في كاش الصفحة نفسِه: «السابق» على مدّة الشهر يرسم من هنا فوراً */
@@ -184,8 +205,12 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
   );
 
   const id: Page = PAGES[Math.min(page, PAGES.length - 1)];
+  /* 🆕 T753 — في حصاد السنة العريض: ما لم يُبنَ نصفين (المدخلُ · ما أحببت · العادات · البطاقة) يبقى عموداً ٦٠٠ في الوسط — صفوفُه بعرض ١٢٠٠
+     كانت تتباعد (مراجعةُ الوكيل) */
+  const narrowIn = wide && id !== "time" && id !== "top" && id !== "taste" ? { width: "100%" as const, maxWidth: STORY_COL_W, alignSelf: "center" as const } : null;
   return (
     <ThemCtx.Provider value={them}>
+    <WideCtx.Provider value={wide}>
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
       {/* الوهجُ الأصفرُ أعلى الصفحة — لونُ التمييز بشفافيّته، فيصحّ في الثيمين */}
       <SvgGuard fallback={null}>
@@ -237,12 +262,12 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
           )}
         </View>
       ) : id === "card" ? (
-        <Animated.View key={id} entering={FadeIn.duration(220)} style={{ flex: 1 }}>
+        <Animated.View key={id} entering={FadeIn.duration(220)} style={[{ flex: 1 }, narrowIn]}>
           <CardPage card={card} onAll={toPage} />
         </Animated.View>
       ) : (
         <Pressable onPress={tap} style={{ flex: 1 }} accessibilityHint={en ? "Tap to continue" : "اضغط للمتابعة"}>
-          <Animated.View key={id} entering={FadeIn.duration(220)} style={{ flex: 1, paddingHorizontal: PAD, paddingBottom: insets.bottom + 16 }}>
+          <Animated.View key={id} entering={FadeIn.duration(220)} style={[{ flex: 1, paddingHorizontal: PAD, paddingBottom: insets.bottom + 16 }, narrowIn]}>
             {id === "intro" ? (
               <IntroPage name={them ? theirName : me?.nickname || me?.username || ""} year={year} month={scope === "month" ? month : null} />
             ) : id === "time" ? (
@@ -267,6 +292,7 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
       )}
       </View>
     </View>
+    </WideCtx.Provider>
     </ThemCtx.Provider>
   );
 }
@@ -360,6 +386,7 @@ function TimePage({ s }: { s: ReportStats }) {
 function TopPage({ s, titles, scope }: { s: ReportStats; titles: StoryTitlesPayload | null; scope: StoryScope }) {
   const { tokens, locale } = useApp();
   const them = useThem();
+  const wide = useWide();
   /* T602 — قامةُ الصفحة الفعليّة (بعد الشريط والتلميح والحوافّ الآمنة) لا قامةُ الشاشة: المقاساتُ منها كي لا تفيض المنصّة */
   const [box, setBox] = useState(0);
   const en = locale === "en";
@@ -375,45 +402,79 @@ function TopPage({ s, titles, scope }: { s: ReportStats; titles: StoryTitlesPayl
   const share = shareLine(top.minutes, s.minutes, s.titles, en, them);
   /* الثابتُ: العنوانُ الصغير ٥٦ · الاسمُ بسطرين ٦٨+١٦ · السطرُ تحته ٢٤ · سطرُ النصيب ٢٤ · المنصّةُ بلا ملصقيها (فراغٌ ورقمٌ واسمٌ وساعات) ٨١.
      الباقي يتقاسمه ملصقُ الأوّل (×١٫٥) وملصقا المنصّة (٠٫٤٨ من عرضه ×١٫٥) */
-  const fixed = 56 + 84 + 24 + (share ? 24 : 0) + (next.length ? 81 : 0);
+  /* 🆕 T753 — بالعرض الاسمُ وسطورُه في نصف البداية، فعمودُ الملصقات لا يحمل إلّا المنصّة */
+  const fixed = wide ? 24 + (next.length ? 81 + 22 : 0) : 56 + 84 + 24 + (share ? 24 : 0) + (next.length ? 81 : 0);
   const k = next.length ? 1.5 + 1.5 * 0.48 : 1.5;
-  const heroW = box ? Math.max(96, Math.min(200, Math.floor((box - fixed) / k))) : 0;
+  const heroW = box ? Math.max(96, Math.min(wide ? 260 : 200, Math.floor((box - fixed) / k))) : 0;
   const sideW = Math.round(heroW * 0.48);
   const uri = heroW ? posterFor(top.poster, heroW) : null;
   const sub = [top.episodes > 1 ? counted(top.episodes, W.ep, locale) : null, storyTime(top.minutes, locale)].filter(Boolean).join(" · ");
   if (!box) return <View style={{ flex: 1 }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))} />;
+  const kicker = (
+    <Kicker>
+      {scope === "year"
+        ? top.movie ? (en ? "Your movie of the year" : "فيلم سنتك") : en ? "Your show of the year" : "مسلسل سنتك"
+        : scope === "month"
+          ? them
+            ? top.movie ? (en ? "Movie of the month" : "فيلم الشهر") : en ? "Show of the month" : "مسلسل الشهر"
+            : top.movie ? (en ? "Your movie of the month" : "فيلم شهرك") : en ? "Your show of the month" : "مسلسل شهرك"
+          : en ? "Your most watched" : "أكثر عملٍ شاهدته"}
+    </Kicker>
+  );
+  const hero = (
+    <View style={{ width: heroW, aspectRatio: 2 / 3, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 2, borderColor: tokens.accent }}>
+      {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+    </View>
+  );
+  const words = (
+    <>
+    <Text size={26} weight="800" numberOfLines={2} autoDir style={{ textAlign: "center", marginTop: 16, lineHeight: 34 }}>{top.title}</Text>
+    <Text size={15} muted style={{ textAlign: "center", marginTop: 4, fontVariant: ["tabular-nums"] }}>{sub}</Text>
+    {share ? <Text size={13} weight="600" color={tokens.accent} style={{ textAlign: "center", marginTop: 6 }}>{share}</Text> : null}
+    </>
+  );
+  const podium = (
+    next.length ? (
+      <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 22 }}>
+        {next.map((t, i) => (
+          <View key={t.key} style={{ width: sideW + 22, alignItems: "center" }}>
+            <View style={{ width: sideW, aspectRatio: 2 / 3, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+              {t.poster ? <Image source={{ uri: posterFor(t.poster, sideW) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+            </View>
+            {/* رقمُ المنصّة تحت الملصق لا فوقه — لا كلامَ فوق صورة (q27) */}
+            <Text size={16} weight="800" color={tokens.accent} style={{ marginTop: 6 }}>{num(i + 2, locale)}</Text>
+            <Text size={12} weight="700" numberOfLines={1} autoDir style={{ textAlign: "center", alignSelf: "stretch" }}>{t.title}</Text>
+            <Text size={11} muted style={{ fontVariant: ["tabular-nums"] }}>{storyTime(t.minutes, locale)}</Text>
+          </View>
+        ))}
+      </View>
+    ) : null
+  );
+  if (wide)
+    return (
+      <View style={{ flex: 1 }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))}>
+        <Halves
+          start={
+            <>
+              {kicker}
+              {words}
+            </>
+          }
+          end={
+            <View style={{ alignItems: "center" }}>
+              {hero}
+              {podium}
+            </View>
+          }
+        />
+      </View>
+    );
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))}>
-      <Kicker>
-        {scope === "year"
-          ? top.movie ? (en ? "Your movie of the year" : "فيلم سنتك") : en ? "Your show of the year" : "مسلسل سنتك"
-          : scope === "month"
-            ? them
-              ? top.movie ? (en ? "Movie of the month" : "فيلم الشهر") : en ? "Show of the month" : "مسلسل الشهر"
-              : top.movie ? (en ? "Your movie of the month" : "فيلم شهرك") : en ? "Your show of the month" : "مسلسل شهرك"
-            : en ? "Your most watched" : "أكثر عملٍ شاهدته"}
-      </Kicker>
-      <View style={{ width: heroW, aspectRatio: 2 / 3, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 2, borderColor: tokens.accent }}>
-        {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
-      </View>
-      <Text size={26} weight="800" numberOfLines={2} autoDir style={{ textAlign: "center", marginTop: 16, lineHeight: 34 }}>{top.title}</Text>
-      <Text size={15} muted style={{ textAlign: "center", marginTop: 4, fontVariant: ["tabular-nums"] }}>{sub}</Text>
-      {share ? <Text size={13} weight="600" color={tokens.accent} style={{ textAlign: "center", marginTop: 6 }}>{share}</Text> : null}
-      {next.length ? (
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: 28, marginTop: 22 }}>
-          {next.map((t, i) => (
-            <View key={t.key} style={{ width: sideW + 22, alignItems: "center" }}>
-              <View style={{ width: sideW, aspectRatio: 2 / 3, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
-                {t.poster ? <Image source={{ uri: posterFor(t.poster, sideW) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
-              </View>
-              {/* رقمُ المنصّة تحت الملصق لا فوقه — لا كلامَ فوق صورة (q27) */}
-              <Text size={16} weight="800" color={tokens.accent} style={{ marginTop: 6 }}>{num(i + 2, locale)}</Text>
-              <Text size={12} weight="700" numberOfLines={1} autoDir style={{ textAlign: "center", alignSelf: "stretch" }}>{t.title}</Text>
-              <Text size={11} muted style={{ fontVariant: ["tabular-nums"] }}>{storyTime(t.minutes, locale)}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {kicker}
+      {hero}
+      {words}
+      {podium}
     </View>
   );
 }
@@ -438,6 +499,7 @@ function shareLine(topMin: number, totalMin: number, titles: number, en: boolean
 function TastePage({ s, scope }: { s: ReportStats; scope: StoryScope }) {
   const { tokens, locale } = useApp();
   const them = useThem();
+  const wide = useWide();
   const width = useStoryWidth();
   const en = locale === "en";
   const anime = s.mix.find((m) => m.key === "anime")?.pct ?? 0;
@@ -449,14 +511,20 @@ function TastePage({ s, scope }: { s: ReportStats; scope: StoryScope }) {
      قبلها فلا تتكرّر). أقلُّ من أربعة أعمال: لا قسم، ولا خانةَ فارغة */
   const [box, setBox] = useState(0);
   /* الملصقاتُ تأخذ ما بقي من قامة الصفحة بعد ما فوقها (نحو ٤٢٠ بشخصيّةٍ في سطرين)، وتحت ٦٤ لا قسم — لا فيضَ في iPhone SE */
-  const room = box ? Math.floor((box - 420) / 1.5) : 0;
-  const posterW = Math.min(108, Math.floor((width - PAD * 2 - 20) / 3), room);
+  /* 🆕 T753 — بالعرض: الشخصيّةُ وحدها في نصف البداية، فعمودُ النهاية يحمل المربّعاتِ والملصقاتِ بنصف العرض */
+  const room = box ? Math.floor((box - (wide ? 280 : 420)) / 1.5) : 0;
+  const colW = wide ? Math.floor((width - 48) / 2) : width - PAD * 2;
+  const posterW = Math.min(wide ? 140 : 108, Math.floor((colW - 20) / 3), room);
   const more = posterW >= 64 ? s.topTitles.slice(3, 6).filter((x) => !!x.poster) : [];
   const photo = artist ? profileUrl(artist.photo, "w185") : null;
-  return (
-    <View style={{ flex: 1, justifyContent: "center" }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))}>
+  const head = (
+    <>
       <Kicker>{them ? (en ? "Taste fingerprint" : "بصمة الذائقة") : en ? "Your taste fingerprint" : "بصمة ذائقتك"}</Kicker>
       <Text size={40} weight="800" color={tokens.accent} style={{ textAlign: "center", lineHeight: 52 }}>{persona}</Text>
+    </>
+  );
+  const body = (
+    <>
       {/* 🆕 T602 (q24 «أ») — الأنواعُ الثلاثة مربّعاتٌ كالتي تحتها بدل الأشرطة: الرقمُ يُقرأ من بعيد والاسمُ تحته بسطرين */}
       {genres.length ? (
         <View style={{ flexDirection: "row", gap: 10, marginTop: 28 }}>
@@ -492,6 +560,18 @@ function TastePage({ s, scope }: { s: ReportStats; scope: StoryScope }) {
           </View>
         </>
       ) : null}
+    </>
+  );
+  if (wide)
+    return (
+      <View style={{ flex: 1 }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))}>
+        <Halves start={head} end={body} />
+      </View>
+    );
+  return (
+    <View style={{ flex: 1, justifyContent: "center" }} onLayout={(e) => setBox(Math.round(e.nativeEvent.layout.height))}>
+      {head}
+      {body}
     </View>
   );
 }
@@ -593,6 +673,7 @@ function IntroPage({ name, year, month }: { name: string; year: number; month: s
 function YearTimePage({ s, month = false }: { s: ReportStats; month?: boolean }) {
   const { tokens, locale } = useApp();
   const them = useThem();
+  const wide = useWide();
   const en = locale === "en";
   const hours = Math.round(s.minutes / 60);
   const days = Math.floor(s.minutes / 1440);
@@ -605,6 +686,38 @@ function YearTimePage({ s, month = false }: { s: ReportStats; month?: boolean })
   const monthDays = en
     ? `About ${roundDays} full day${roundDays === 1 ? "" : "s"}`
     : roundDays === 1 ? "نحو يومٍ كامل" : roundDays === 2 ? "نحو يومين كاملين" : roundDays <= 10 ? `نحو ${num(roundDays, locale)} أيام كاملة` : `نحو ${num(roundDays, locale)} يوماً كاملاً`;
+  const peakLine = s.buckets[best]?.minutes ? (
+    <Text size={13} muted style={{ textAlign: "center", marginTop: 10 }}>
+      {month
+        ? en
+          ? `${them ? "Biggest day" : "Your biggest day"}: ${bucketName(s.buckets[best], "month", locale)} · ${storyTime(s.buckets[best].minutes, locale)}`
+          : `${them ? "أكثر الأيام مشاهدةً" : "أكثر أيامك مشاهدةً"}: ${bucketName(s.buckets[best], "month", locale)} · ${storyTime(s.buckets[best].minutes, locale)}`
+        : en ? `${s.buckets[best].label} was your peak` : `${s.buckets[best].label} شهرك الأعلى`}
+    </Text>
+  ) : null;
+  /* 🆕 T753 — حصادُ السنة بالعرض: الساعاتُ في البداية والأعمدةُ في النهاية */
+  if (wide && !month)
+    return (
+      <Halves
+        start={
+          <>
+            <Kicker>{en ? "You spent with the screen" : "قضيت مع الشاشة"}</Kicker>
+            <Big n={Math.max(1, hours)} w={W.hour} />
+            {days > 0 ? <Text size={15} muted style={{ textAlign: "center", marginTop: 8 }}>{dayLine}</Text> : null}
+          </>
+        }
+        end={
+          <>
+            <View style={{ height: 260, flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+              {s.buckets.map((b, i) => (
+                <View key={i} style={{ flex: 1, height: `${Math.max(4, (b.minutes / peak) * 100)}%`, borderRadius: 6, backgroundColor: i === best ? tokens.accent : tokens.surface2 }} />
+              ))}
+            </View>
+            {peakLine}
+          </>
+        }
+      />
+    );
   return (
     <View style={{ flex: 1 }}>
       <Kicker>{month ? (them ? (en ? "Watch time this month" : "وقت المشاهدة هذا الشهر") : en ? "You watched" : "شاهدت هذا الشهر") : en ? "You spent with the screen" : "قضيت مع الشاشة"}</Kicker>
@@ -620,15 +733,7 @@ function YearTimePage({ s, month = false }: { s: ReportStats; month?: boolean })
           <View key={i} style={{ flex: 1, height: `${Math.max(4, (b.minutes / peak) * 100)}%`, borderRadius: 5, backgroundColor: i === best ? tokens.accent : tokens.surface2 }} />
         ))}
       </View>
-      {s.buckets[best]?.minutes ? (
-        <Text size={13} muted style={{ textAlign: "center", marginTop: 10 }}>
-          {month
-            ? en
-              ? `${them ? "Biggest day" : "Your biggest day"}: ${bucketName(s.buckets[best], "month", locale)} · ${storyTime(s.buckets[best].minutes, locale)}`
-              : `${them ? "أكثر الأيام مشاهدةً" : "أكثر أيامك مشاهدةً"}: ${bucketName(s.buckets[best], "month", locale)} · ${storyTime(s.buckets[best].minutes, locale)}`
-            : en ? `${s.buckets[best].label} was your peak` : `${s.buckets[best].label} شهرك الأعلى`}
-        </Text>
-      ) : null}
+      {peakLine}
     </View>
   );
 }

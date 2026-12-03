@@ -15,7 +15,7 @@ import { usePullRefresh } from "../pullRefresh";
 import type { MyRating, MyRatingsPayload } from "@/core/contracts/profile";
 import { useHomeDoor } from "../homeDoor";
 import { RATE_QUEUE_KEY, RateQueueEntry } from "./rateQueue";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== «تقييماتي» أصليّاً (🆕 D-1357 · Phase 11-V · V-C · C1 — ١١ أكتوبر ٢٠٢٦) ======
@@ -37,6 +37,10 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
   const { t, tokens } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  /* 🆕 T753 — الآيباد بالعرض: بطاقتان في السطر (r15-ratings-L) — سطرُ التعليق يبقى ثلاثةَ أسطرٍ مقروءة بدل سطرٍ عرضُه ألفُ نقطة */
+  const lay = useLayout();
+  const cols = lay.tier === "tabletLandscape" ? 2 : 1;
+  const cellW = cols === 2 ? Math.floor((lay.width - PAGE_PAD * 2 - 12) / 2) : undefined;
   const [onlyComments, setOnlyComments] = useState(false);
   /* 🆕 D-1596 — **صفحةٌ صفحة** (أحمد ٣٠ أكتوبر «يعرض جزء وكلما نزل يعرض زيادة»): ٣٠ تقييماً، والتاليةُ تُطلب قبل القاع
      (`onEndReached` ٠٫٦). كلُّ رقاقةٍ قائمتُها من الخادم (`comments=1`) — الفرزُ في الجهاز كان يُخفي تعليقاتِ صفحاتٍ لم تصل.
@@ -99,7 +103,7 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
         <Pressable
           onPress={() => openTitle(r.kind, r.id)}
           accessibilityRole="link"
-          style={({ pressed }) => ({ flexDirection: "row", gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ width: cellW, flexDirection: "row", gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, opacity: pressed ? 0.7 : 1 })}
         >
           <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
             {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name={r.kind === "tv" ? "tv" : "film"} size={14} color={tokens.muted} />}
@@ -117,7 +121,7 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
         </Pressable>
       );
     },
-    [openTitle, tokens],
+    [openTitle, tokens, cellW],
   );
 
   return (
@@ -144,6 +148,9 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
         )
       ) : (
         <FlatList
+          key={`cols-${cols}`}
+          numColumns={cols}
+          columnWrapperStyle={cols === 2 ? { gap: 12 } : undefined}
           data={rows}
           keyExtractor={(r) => `${r.kind}-${r.id}`}
           renderItem={renderRow}

@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { ThreadRoute } from "../thread/ThreadScreen";
 
 /**
  * 🆕 T729 (الرسائلُ على الآيباد — التصميمُ المعتمد، المرحلة الثالثة «ج») — **اللوحتان**: صندوقُ الرسائل (`list`) والمحادثةُ (`chat`) جنباً
@@ -9,7 +10,13 @@ import { createContext, useContext } from "react";
 export type ChatRef = { kind: "peer" | "group"; id: string };
 /** 🆕 T750 — صفحةٌ تُفتح في لوحة المحادثة بجانب الصندوق (r15-new-chat · r15-new-group · r15-group-info المعتمدة) بدل أن تُدفع فوق
  *  اللوحتين: «محادثة جديدة»، وإنشاءُ القروب، وإضافةُ أعضاءٍ إليه، ومعلوماتُه */
-export type PanePage = { kind: "new" } | { kind: "create" } | { kind: "add"; id: string } | { kind: "info"; id: string };
+export type PanePage =
+  | { kind: "new" }
+  | { kind: "create" }
+  | { kind: "add"; id: string }
+  | { kind: "info"; id: string }
+  /** 🆕 T753 — وجهةُ إشعارٍ هي نقاشٌ (غرفةٌ · مراجعةٌ · خبر) تُفتح بجانب الإشعارات (r15-notif-L) لا فوق اللوحتين */
+  | { kind: "thread"; route: ThreadRoute; focus: string | null };
 export type MessagesPaneCtx = {
   /** `page` — «محادثة جديدة» أو معلوماتُ القروب داخل لوحة المحادثة (T750) */
   role: "list" | "chat" | "page";

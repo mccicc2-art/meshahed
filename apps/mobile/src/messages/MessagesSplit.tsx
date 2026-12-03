@@ -13,6 +13,7 @@ import { GroupScreen } from "./GroupScreen";
 import { MessagesPane, bindSplit, chatParam, type ChatRef, type MessagesPaneCtx, type PanePage } from "./pane";
 import { NewChatScreen } from "./NewChatScreen";
 import { GroupInfoScreen } from "./GroupInfoScreen";
+import { ThreadScreen, threadKey } from "../thread/ThreadScreen";
 import type { Origin } from "./common";
 
 /**
@@ -116,8 +117,13 @@ export function MessagesSplit({ initialTab, from, initialChat }: { initialTab: "
           {page ? (
             <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: tokens.bg }}>
               <MessagesPane.Provider value={paged}>
-                <ErrorBoundary key={page.kind === "info" || page.kind === "add" ? `${page.kind}:${page.id}` : page.kind} screen="messages">
-                  {page.kind === "info" ? (
+                <ErrorBoundary
+                  key={page.kind === "info" || page.kind === "add" ? `${page.kind}:${page.id}` : page.kind === "thread" ? `thread:${threadKey(page.route).join(":")}:${page.focus ?? ""}` : page.kind}
+                  screen={page.kind === "thread" ? "thread" : "messages"}
+                >
+                  {page.kind === "thread" ? (
+                    <ThreadScreen route={page.route} from={from} focus={page.focus} />
+                  ) : page.kind === "info" ? (
                     <GroupInfoScreen id={page.id} from={from} />
                   ) : page.kind === "add" ? (
                     <NewChatScreen mode="add" groupId={page.id} from={from} />

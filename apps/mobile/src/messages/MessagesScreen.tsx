@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { threadRouteOf, warm } from "../thread/route";
 import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -111,6 +112,20 @@ export function MessagesScreen({ initialTab, from }: { initialTab: Tab; from: Or
     },
     [router, from, pane],
   );
+  /* 🆕 T753 — على الآيباد: إشعارٌ وجهتُه نقاشٌ يُفتح في اللوحة المجاورة (r15-notif-L) فتبقى قائمةُ الإشعارات بجانبه؛
+     وما سواه (ملفٌّ · عملٌ · قائمة) يُدفع صفحةً كما كان */
+  const openPath = doors.openPath;
+  const openAlert = useCallback(
+    (path: string) => {
+      const hit = pane ? threadRouteOf(path) : null;
+      if (pane && hit) {
+        warm(hit.route);
+        return pane.openPage({ kind: "thread", route: hit.route, focus: hit.focus });
+      }
+      openPath(path);
+    },
+    [pane, openPath],
+  );
   /* 🆕 «✎ محادثة جديدة» (الصورُ المعتمدة ١٥ أكتوبر): «إنشاء قروب» أوّلاً ثمّ من تتابعهم — بدل قسم «ابدأ محادثة» */
   const newChat = useCallback(() => {
     haptic.pick();
@@ -163,7 +178,7 @@ export function MessagesScreen({ initialTab, from }: { initialTab: Tab; from: Or
             /* 🆕 D-1380 — «ابدأ محادثة» يفتح الخيطَ نفسَه بخانة كتابة (كان ورقةَ اختيار عمل — D-051 المنقوضة) */
             <InboxPane d={d} error={q.isError} onRetry={() => void q.refetch()} onOpen={openConv} onOpenGroup={openGroup} onNewChat={newChat} />
           ) : (
-            <AlertsPane live={active} onOpen={doors.openPath} toast={toastHost} />
+            <AlertsPane live={active} onOpen={openAlert} toast={toastHost} />
           )
         }
       />

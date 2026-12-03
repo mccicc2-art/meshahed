@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { currentLayout } from "../layout";
 import { Animated, Easing, I18nManager, Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Circle, Defs, Line, RadialGradient, Stop } from "react-native-svg";
@@ -29,11 +30,14 @@ const TILE = 56;
 const HUB = 78;
 /* 🆕 T655 — المدارُ يتّسع بعد الثماني (التصميم «أ»): نصفُ القطر من عدد الخانات وعرضِ المدار، والارتفاعُ منه —
    ولا يتجاوز العرضَ: الشارةُ ونصفُها حول الحلقة */
-const radiusOf = (n: number, width: number) => orbitRadius(n, R, (width - TILE) / 2 - 4);
+/* 🆕 T753 — المدارُ على الآيباد أوسع (r15-links-P/L): نصفُ القطر ١٥٠ حين يتّسع العرضُ لذلك — الشاراتُ بحجمها، فالحلقةُ وحدها تكبر */
+/* شكلُ الآيباد (الطبقةُ لا العرضُ وحده): الهاتفُ القابلُ للطيّ أعرضُ من ٥٢٠ وما زال شكلَ الجوال (مراجعةُ الوكيل) */
+const baseR = (width: number) => (width >= 520 && currentLayout().tablet ? 150 : R);
+const radiusOf = (n: number, width: number) => orbitRadius(n, baseR(width), (width - TILE) / 2 - 4);
 const heightOf = (r: number) => r * 2 + TILE + 4 + 40;
 /* أقلُّ مسافةٍ بين مركزَي شارتين متجاورتين: الشارةُ واسمُها تحتها (٦ + سطرٌ بـ١٢) وفراغٌ صغير — أقلُّ منها يفيض المدارُ أبكر */
 const MIN_GAP = TILE + 24;
-const ringMaxOf = (width: number) => orbitRingMax(R, (width - TILE) / 2 - 4, MIN_GAP);
+const ringMaxOf = (width: number) => orbitRingMax(baseR(width), (width - TILE) / 2 - 4, MIN_GAP);
 
 /**
  * 🆕 **المدارُ يُرسم بإحداثيّاتٍ فيزيائيّة** — الحلقةُ والخطوطُ في SVG لا تنقلب مع العربيّة، أمّا `left` فيقلبه React Native في

@@ -18,7 +18,7 @@ import { HOME_KEY } from "../home/useHome";
 import { profileKey } from "../member/profileData";
 import { radius } from "../theme";
 import { CustomizePreview, type PreviewWho } from "./CustomizePreview";
-import { SettingsScreen, Group, Row, Toggle, RowsSkeleton, StatusPill } from "./ui";
+import { SettingsScreen, Group, Row, Toggle, RowsSkeleton, StatusPill, SplitCols, useSplitCols } from "./ui";
 import { SETTINGS_KEY, messageOf, useOpenWeb } from "./api";
 import {
   defaultHomePrefs,
@@ -134,6 +134,7 @@ export function CustomizeScreen() {
   const router = useRouter();
   const openWeb = useOpenWeb();
   const toast = useRef<ToastHostRef>(null);
+  const two = useSplitCols();
   const { height: winH } = useWindowDimensions();
   const q = useQuery({ queryKey: KEY, queryFn: async () => (await api<CustomizePayload>("/api/v1/me/customize")).data, staleTime: 0 });
   const d = q.data;
@@ -426,6 +427,9 @@ export function CustomizeScreen() {
             ) : null
           ) : tab === "home" ? (
             <>
+              {/* 🆕 T753 — الآيباد بالعرض: الأرقامُ والعرضُ والملصقاتُ في عمود، وترتيبُ الأقسام (أطولُها) بجانبها؛ الجوّالُ بترتيبه */}
+              <SplitCols
+                start={<>
               {/* 🆕 T540 — أرقامُ ترويسة الرئيسيّة مجّانيّة (أحمد ٢٤ نوفمبر «٢ ب»): بلا شارة PLUS */}
               <Section label={t.custHeaderSection} hint={w.statsHint}>
                 {homePick.length === 0 ? (
@@ -436,12 +440,14 @@ export function CustomizeScreen() {
                 <PickGrid all={HEADER_STATS} picked={homePick} meta={statMeta} values={values} onTap={tapHomeStat} />
               </Section>
 
+                {two ? null : (<>
               <Section label={t.custSectionsTitle} hint={t.custSectionsHint} plus={locks}>
                 <Card>
                   <ArrangeList all={HOME_SECTIONS} picked={home.order} meta={homeSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setHome({ ...home, order })} />
                 </Card>
               </Section>
 
+                </>)}
               {/* 🆕 R266 — زرُّ عرض «أكمل المشاهدة» في رأس قسمه (أحمد ٢٠ نوفمبر: «يقدر يلغيها إذا عنده أكمل المشاهدة»). المفتاحُ
                   يظهر والقسمُ ظاهرٌ فقط — بغيابه يغيب الزرُّ وحدَه فلا معنى لمفتاحٍ لا أثرَ له (D-346). مجّانيٌّ كوضع العرض: بلا شارة PLUS */}
               {home.order.includes("continue") ? (
@@ -453,9 +459,22 @@ export function CustomizeScreen() {
               ) : null}
 
               {poster(home.density, (density) => setHome({ ...home, density }))}
+                </>}
+                end={two ? (<>
+              <Section label={t.custSectionsTitle} hint={t.custSectionsHint} plus={locks}>
+                <Card>
+                  <ArrangeList all={HOME_SECTIONS} picked={home.order} meta={homeSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setHome({ ...home, order })} />
+                </Card>
+              </Section>
+
+                </>) : null}
+              />
             </>
           ) : (
             <>
+              {/* 🆕 T753 — والملفُّ كذلك: الرأسُ والقوائمُ والملصقاتُ في عمود، وترتيبُ التبويبات والنظرة العامّة بجانبها */}
+              <SplitCols
+                start={<>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 4 }}>
                 <Text size={13} muted style={{ flex: 1 }}>{w.asOthers}</Text>
                 {username ? <Button label={w.openPage} size="sm" variant="ghost" onPress={() => router.push({ pathname: "/u/[username]", params: { username } })} /> : null}
@@ -465,6 +484,7 @@ export function CustomizeScreen() {
                 <PickGrid all={PROFILE_STATS} picked={profilePick} meta={profileStatMeta} columns={4} onTap={tapProfileStat} />
               </Section>
 
+                {two ? null : (<>
               <Section label={t.custTabsTitle} hint={t.custTabsHint} plus={locks}>
                 <Card>
                   <ArrangeList
@@ -488,6 +508,7 @@ export function CustomizeScreen() {
                 </Card>
               </Section>
 
+                </>)}
               <Section label={t.custListsTab} plus={locks}>
                 <Group>
                   <Toggle icon="bookmark" label={t.savedListsSection} hint={w.savedListsHint} checked={profile.savedLists} onChange={() => setProfile({ ...profile, savedLists: !profile.savedLists })} />
@@ -495,6 +516,33 @@ export function CustomizeScreen() {
               </Section>
 
               {poster(profile.density, (density) => setProfile({ ...profile, density }))}
+                </>}
+                end={two ? (<>
+              <Section label={t.custTabsTitle} hint={t.custTabsHint} plus={locks}>
+                <Card>
+                  <ArrangeList
+                    all={HIDEABLE_PROFILE_TABS}
+                    picked={visibleTabs}
+                    meta={profileTabMeta(t)}
+                    thumbs
+                    onDragChange={setLocked}
+                    onChange={(picked) => {
+                      /* وصفةُ `ProfileCustomize` حرفاً: الظاهرُ بترتيبه ثمّ المخفيُّ بترتيبه القديم */
+                      const hidden = orderedProfileTabs(profile).filter((k) => !picked.includes(k));
+                      setProfile({ ...profile, tabOrder: [...picked, ...hidden], hiddenTabs: HIDEABLE_PROFILE_TABS.filter((k): k is HideableProfileTab => hidden.includes(k)) });
+                    }}
+                  />
+                </Card>
+              </Section>
+
+              <Section label={t.custOverviewTab} hint={t.custProfileHint} plus={locks}>
+                <Card>
+                  <ArrangeList all={PROFILE_SECTIONS} picked={profile.order} meta={profileSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setProfile({ ...profile, order })} />
+                </Card>
+              </Section>
+
+                </>) : null}
+              />
             </>
           )}
 

@@ -21,6 +21,7 @@ import { DockLink } from "../navDock";
 import { haptic } from "../haptics";
 import { nativeListId } from "../list/route";
 import { profileHref } from "@/core/people";
+import { SearchStart } from "./SearchStart";
 import { ArtistRow, ArtistTile, Divided, MemberRow, MemberTile, RowsSkeleton, TileGrid, TilesSkeleton, TitleRow, type MemberFollow } from "./SearchRows";
 import { HeaderEdges } from "../HeaderEnd";
 import { MIN_QUERY, NO_FILTER, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending, type TitleFilter } from "./useSearch";
@@ -297,6 +298,9 @@ export function SearchScreen() {
     story.mutate(text);
   };
   const descItems: SearchStoryItem[] | null = story.data ? story.data.items : null;
+  /* 🆕 T753 (الصورتان المعتمدتان r15-search-ai و r15-search-ai-limit) — البحثُ بالوصف على الآيباد: الحقلُ في البداية وعمودُ الحدّ والزرّ (٢٢٠) بجانبه،
+     والنتائجُ بعمودين؛ وبطاقةُ «استخدمت بحثك اليوم كاملاً» في الوسط بعرض ٥٢٠ — كان كلُّه ممدوداً بعرض الشاشة */
+  const descTab = useLayout().tablet;
   const left = trials.data;
   /* من اشترك ورجع من صفحة الاشتراك يُفتح له فوراً — لا انتظارَ لإعادة فتح وضع الوصف (المراجعة المستقلّة) */
   const refetchTrials = trials.refetch;
@@ -365,7 +369,7 @@ export function SearchScreen() {
               /* 🆕 هجرة ٢٤٣ · T540 — **البطاقةُ مكانَ الحقل لا تحته**: حقلٌ يُكتب فيه وصفٌ لن يُبحث وعدٌ كاذب. الصورةُ التي اعتمدها
                  أحمد (٢٤ نوفمبر): ساعةٌ في دائرة · «استخدمت بحثك اليوم كاملاً» · الشرطاتُ الخمسُ منطفئة · متى يتجدّد · ومع PLUS بلا حدّ ·
                  زرّان. شكلُ بوّابة Plus نفسُها (نجمةٌ صارت ساعةً لأنّ المعنى «انتظر أو اشترك» لا «اشترك» وحدها) */
-              <View style={{ alignItems: "center", gap: 10, paddingVertical: 28, paddingHorizontal: 8 }}>
+              <View style={[{ alignItems: "center", gap: 10, paddingVertical: 28, paddingHorizontal: 8 }, descTab ? { width: "100%", maxWidth: 520, alignSelf: "center" } : null]}>
                 <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: tokens.accent + "1F", alignItems: "center", justifyContent: "center" }}>
                   <Icon name="clock" size={22} color={tokens.accent} />
                 </View>
@@ -381,6 +385,7 @@ export function SearchScreen() {
               </View>
             ) : (
             <>
+            <View style={descTab ? { flexDirection: "row", alignItems: "stretch", gap: 16 } : { gap: 16 }}>
             <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
               value={descText}
               onChangeText={(v) => setDescText(v.slice(0, DESC_MAX))}
@@ -389,8 +394,9 @@ export function SearchScreen() {
               multiline
               autoFocus
               textAlignVertical="top"
-              style={{ minHeight: 96, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 12, fontSize: 17, color: tokens.fg, textAlign: "left" }}
+              style={[{ minHeight: 96, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 12, fontSize: 17, color: tokens.fg, textAlign: "left" }, descTab ? { flex: 1, minHeight: 120 } : null]}
             />
+            <View style={descTab ? { width: 220, gap: 12, justifyContent: "flex-end" } : { gap: 16 }}>
             {/* 🆕 T540 — **الحدُّ ظاهرٌ من أوّل مرّة** (أحمد: «لازم يظهر له ان عنده حد»): سطرٌ وشرطاتٌ خمسٌ تنطفئ مع كلِّ بحثٍ وجد
                 نتائج — للمجانيّ وحدَه (`left` رقم)، والمشتركُ لا يرى شيئاً */}
             {typeof left === "number" ? (
@@ -406,6 +412,8 @@ export function SearchScreen() {
             ) : (
               <Button label={story.isPending ? t.peopleSearching : t.aiSearchRun} busy={story.isPending} disabled={descText.trim().length < DESC_MIN} onPress={runDesc} />
             )}
+            </View>
+            </View>
             {story.isPending ? (
               <Text size={15} muted style={{ textAlign: "center", paddingVertical: 32 }}>{t.peopleSearching}</Text>
             ) : descItems === null ? (
@@ -418,7 +426,7 @@ export function SearchScreen() {
               <>
                 {/* 🆕 D-1259 — المسارُ البديل (بلا نموذج) يُسمّى: نتائجُه أضعف، وعرضُها بلا كلمةٍ يُحسب على الذكاء */}
                 {story.data?.fallback ? <Text size={13} muted>{t.aiSearchFallback}</Text> : null}
-                <Divided>
+                <Divided cols={descTab ? 2 : 1}>
                   {descItems.map((r) => (
                     <TitleRow key={`${r.mediaType}-${r.id}`} r={r} note={r.reason} onPress={() => openTitle(r.mediaType, r.id)} />
                   ))}
@@ -668,7 +676,11 @@ function ScopePane({
     tier === "phone" || (k !== "artists" && k !== "members")
       ? 0
       : Math.max(4, Math.min(tier === "tabletLandscape" ? (k === "artists" ? 7 : 8) : 5, Math.floor((width - 2 * PAGE_PAD + 16) / ((k === "artists" ? 118 : 120) + 16))));
-  const memberFollow = useMemberFollow(gridCols > 0 && k === "members", say);
+  /* 🆕 T753 (الصورةُ المعتمدة r15-search-start) — «الكل» قبل الكتابة على الآيباد (`SearchStart`): شريطُ «الرائج اليوم» بأرقامه، وأعضاء
+     مميّزون بأزرار المتابعة، وبطاقةُ البحث بالوصف */
+  const allStart = tier !== "phone" && k === "all";
+  const featured = useScopedTrending("members", short && active && allStart);
+  const memberFollow = useMemberFollow((gridCols > 0 && k === "members") || allStart, say);
   const filtering = titlesPane && (!!filter.kind || filter.langs.length > 0);
   const search = useSearch(term, k, active, titlesPane ? filter : NO_FILTER);
   const scoped = useScopedTrending(k, short && active);
@@ -679,6 +691,38 @@ function ScopePane({
   const go = (f: () => void) => () => {
     if (!tabSwipeBlocksPress()) f();
   };
+  /* T753 — أقسامُ «الكل» بترتيبها (`sectionOrder`) قطعاً مسمّاة: يرسمها العمودُ الواحد، والعمودان على الآيباد (الأعمالُ وحدها في البداية) */
+  const allCols = tier !== "phone" && k === "all";
+  const allSections = data
+    ? sectionOrder(data, term)
+        .filter((sec) => sec !== "talk" && sec !== "lists")
+        .map((sec: SearchSection) => ({ sec, has: sec === "titles" ? data.titles.length > 0 : sec === "artists" ? data.artists.length > 0 : sec === "members" ? data.members.length > 0 : true, el: (
+          sec === "titles" ? (
+            <Section key={sec} title={t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll} cols={titleCols}>
+              {data.titles.map((r) => (
+                <TitleRow key={`${r.mediaType}-${r.id}`} r={r} onPress={go(() => openTitle(r.mediaType, r.id))} />
+              ))}
+            </Section>
+          ) : sec === "artists" ? (
+            <Section key={sec} title={t.searchTabArtists} show={data.artists.length > 0} seeAll={seeAll("artists")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
+              {data.artists.map((a) =>
+                gridCols ? <ArtistTile key={a.id} a={a} onPress={go(() => openPerson(a.id))} /> : <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />,
+              )}
+            </Section>
+          ) : sec === "members" ? (
+            <Section key={sec} title={t.searchTabMembers} show={data.members.length > 0} seeAll={seeAll("members")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
+              {data.members.map((m) => {
+                const href = profileHref(m);
+                return gridCols ? (
+                  <MemberTile key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} follow={memberFollow(m.id)} />
+                ) : (
+                  <MemberRow key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} />
+                );
+              })}
+            </Section>
+          ) : null
+        ) }))
+    : [];
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: PAGE_PAD, paddingTop: 14, paddingBottom: bottomPad, gap: 16 }} showsVerticalScrollIndicator={false}>
     {titlesPane ? <TitleFilterChips filter={filter} onFilter={onFilter} onLangs={onLangs} /> : null}
@@ -725,6 +769,16 @@ function ScopePane({
       ) : (
         <Text size={16} muted style={{ textAlign: "center", paddingVertical: 64 }}>{t.searchStart}</Text>
       )
+    ) : short && allStart ? (
+      <SearchStart
+        shown={shown ?? []}
+        pending={trendPending}
+        members={featured.data?.members ?? []}
+        follow={memberFollow}
+        onTitle={(r) => go(() => openTitle(r.mediaType, r.id))()}
+        onMember={(href) => go(() => leaveTo(href))()}
+        onDesc={go(openDesc)}
+      />
     ) : short ? (
       /* 🆕 الفراغُ قبل الكتابة = «رائج اليوم». الهيكلُ بإيقاع الصفّ ريثما تصل، ونصُّ «ابدأ» إن لم تصل */
       shown?.length ? (
@@ -757,31 +811,16 @@ function ScopePane({
       <View style={{ gap: 12, opacity: search.isPlaceholderData ? 0.6 : 1 }}>
         {/* 🆕 T636 — «نقاشات» حُذفت تبويباً وقسماً (أحمد ٢٩ نوفمبر: «تبويب النقاش احذفها» · «١أ» يُحذف مع التبويب) */}
         {/* ↪️ T751 — و«قوائم» حُذفت كذلك (أحمد: «القوائم احذفها من البحث») */}
-        {sectionOrder(data, term).filter((sec) => sec !== "talk" && sec !== "lists").map((sec: SearchSection) =>
-          sec === "titles" ? (
-            <Section key={sec} title={t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll} cols={titleCols}>
-              {data.titles.map((r) => (
-                <TitleRow key={`${r.mediaType}-${r.id}`} r={r} onPress={go(() => openTitle(r.mediaType, r.id))} />
-              ))}
-            </Section>
-          ) : sec === "artists" ? (
-            <Section key={sec} title={t.searchTabArtists} show={data.artists.length > 0} seeAll={seeAll("artists")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
-              {data.artists.map((a) =>
-                gridCols ? <ArtistTile key={a.id} a={a} onPress={go(() => openPerson(a.id))} /> : <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />,
-              )}
-            </Section>
-          ) : sec === "members" ? (
-            <Section key={sec} title={t.searchTabMembers} show={data.members.length > 0} seeAll={seeAll("members")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
-              {data.members.map((m) => {
-                const href = profileHref(m);
-                return gridCols ? (
-                  <MemberTile key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} follow={memberFollow(m.id)} />
-                ) : (
-                  <MemberRow key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} />
-                );
-              })}
-            </Section>
-          ) : null,
+        {allCols && allSections.some((x) => x.has && x.sec === "titles") && allSections.some((x) => x.has && x.sec !== "titles") ? (
+          /* 🆕 T753 (الصورةُ المعتمدة v2-search، أفقياً وعموديّاً) — «الكل» بعمودين على الآيباد: الأعمالُ في البداية، والفنانون والأعضاءُ في النهاية
+             (بترتيب `sectionOrder` بينهما) — كان عموداً واحداً بعرض ١٢٩٤. وإن غاب أحدُ الطرفين (بحثٌ عن عملٍ بلا أشخاص أو العكس)
+             فعمودٌ واحد — لا نصفٌ فارغ (مراجعةُ الوكيل) */
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 12 }}>{allSections.filter((x) => x.sec === "titles").map((x) => x.el)}</View>
+            <View style={{ flex: 1, minWidth: 0, gap: 12 }}>{allSections.filter((x) => x.sec !== "titles").map((x) => x.el)}</View>
+          </View>
+        ) : (
+          allSections.map((x) => x.el)
         )}
       </View>
     )}

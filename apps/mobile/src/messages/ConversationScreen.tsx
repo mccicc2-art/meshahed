@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLayout } from "../layout";
 import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
@@ -745,10 +746,10 @@ function tickOf(e: MsgEvent): "clock" | "check-line" | "check-double" | null {
  * الكلام، **ويُحجز له مكانٌ في آخر سطرٍ** بمسافاتٍ لا تنكسر (`NBSP`) فلا يركب على النصّ؛ وإن لم يتّسع السطرُ نزلت
  * الكلمةُ الأخيرةُ ومسافاتُها معاً فصار الوقتُ تحتها.
  */
-function Meta({ e, onDark, onAccent }: { e: MsgEvent; onDark?: boolean; onAccent: boolean }) {
+function Meta({ e, onDark }: { e: MsgEvent; onDark?: boolean }) {
   const { t, tokens } = useApp();
   const tick = tickOf(e);
-  const ink = onDark ? "#fff" : onAccent ? tokens.onAccent : tokens.fg;
+  const ink = onDark ? "#fff" : tokens.fg;
   const label = tick === "check-double" ? t.msgRead : tick === "check-line" ? t.msgDelivered : tick === "clock" ? t.msgSending : undefined;
   return (
     <View accessible accessibilityLabel={label ? `${clockOf(e.created_at, t)} · ${label}` : clockOf(e.created_at, t)} style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
@@ -824,7 +825,7 @@ export function Bubble({
      الآخرين، وفي فقاعتي الذهبيّة بلون نصّها مسطّراً («٣ أ» — الأزرقُ على الذهبيّ لا يُقرأ). 🆕 D-1443 — الرسمُ صار في
      `richText.tsx` يقرؤه النقاشُ أيضاً */
   const bodyOf = (str: string): React.ReactNode =>
-    richNodes(str, { size: MSG_SIZE, weight: "500", chat: true, color: e.mine ? tokens.onAccent : tokens.fg, linkColor: e.mine ? tokens.onAccent : tokens.info, mentions, onMention, onPath });
+    richNodes(str, { size: MSG_SIZE, weight: "500", chat: true, color: e.mine ? tokens.onBubbleMine : tokens.fg, linkColor: tokens.info, mentions, onMention, onPath });
   /* نسبةُ الصورة من الصورة نفسِها حين تُحمَّل — قبلها ٤:٣ */
   const [ratio, setRatio] = useState(4 / 3);
   /*
@@ -834,23 +835,25 @@ export function Bubble({
    */
   const [fails, setFails] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const side = { alignSelf: e.mine ? ("flex-end" as const) : ("flex-start" as const), maxWidth: "80%" as const, marginVertical: 3 };
+  /* 🆕 T753 — على الآيباد الفقاعةُ ٤٤٠ أقصاها (r2-msg-a): ٨٠٪ من لوح المحادثة بالعرض سطرٌ بنحو ٨٠٠ نقطة */
+  const { tablet } = useLayout();
+  const side = { alignSelf: e.mine ? ("flex-end" as const) : ("flex-start" as const), maxWidth: tablet ? 440 : ("80%" as const), marginVertical: 3 };
   /* 🆕 D-1401 — اللمسةُ في وضع التحديد تضيف/تزيل؛ والضغطةُ الطويلةُ تبدأ التحديد — على الفقاعة كلِّها وعلى بطاقاتها */
   const tap = (open: () => void) => () => (selecting ? onToggle(e) : open());
   const hold = () => onSelect(e);
   const quote =
     e.kind === "reply" && e.reply ? (
       <View style={{ marginBottom: 6 }}>
-        <ReplyQuote r={e.reply} onAccent={e.mine} peerName={peerName} onPress={tap(() => e.reply && e.reply.kind !== "gone" && onQuote(e.reply.id))} />
+        <ReplyQuote r={e.reply} peerName={peerName} onPress={tap(() => e.reply && e.reply.kind !== "gone" && onQuote(e.reply.id))} />
       </View>
     ) : null;
   const textBubble = (body: string, withMeta: boolean, withQuote = false) => (
     <View style={{ borderRadius: 18, paddingHorizontal: 14, paddingTop: withQuote ? 6 : 7, paddingBottom: 7, backgroundColor: e.mine ? tokens.bubbleMine : tokens.surface2, alignSelf: e.mine ? "flex-end" : "flex-start", minWidth: withQuote ? 180 : undefined }}>
       {withQuote ? quote : null}
-      <Text size={MSG_SIZE} weight="500" chat color={e.mine ? tokens.onAccent : tokens.fg} style={{ lineHeight: MSG_LINE }}>{bodyOf(withMeta ? body + metaPad(e, t) : body)}</Text>
+      <Text size={MSG_SIZE} weight="500" chat color={e.mine ? tokens.onBubbleMine : tokens.fg} style={{ lineHeight: MSG_LINE }}>{bodyOf(withMeta ? body + metaPad(e, t) : body)}</Text>
       {withMeta ? (
         <View style={[{ position: "absolute", bottom: 6 }, metaSide(body)]}>
-          <Meta e={e} onAccent={e.mine} />
+          <Meta e={e} />
         </View>
       ) : null}
     </View>
@@ -927,17 +930,17 @@ export function Bubble({
             {/* بلا تعليق: الوقتُ على الصورة نفسِها في شريطٍ غامقٍ صغير — لا يصغّرها سطرٌ تحتها */}
             {!e.body ? (
               <View style={{ position: "absolute", bottom: 7, end: 7, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9, backgroundColor: "rgba(0,0,0,0.5)" }}>
-                <Meta e={e} onDark onAccent={false} />
+                <Meta e={e} onDark />
               </View>
             ) : null}
           </View>
           {e.body ? (
             <View>
-              <Text size={MSG_SIZE} weight="500" chat color={e.mine ? tokens.onAccent : tokens.fg} style={{ lineHeight: MSG_LINE, paddingHorizontal: 11, paddingTop: 6, paddingBottom: 6, maxWidth: w }}>
+              <Text size={MSG_SIZE} weight="500" chat color={e.mine ? tokens.onBubbleMine : tokens.fg} style={{ lineHeight: MSG_LINE, paddingHorizontal: 11, paddingTop: 6, paddingBottom: 6, maxWidth: w }}>
                 {bodyOf(e.body + metaPad(e, t))}
               </Text>
               <View style={[{ position: "absolute", bottom: 6 }, metaSide(e.body)]}>
-                <Meta e={e} onAccent={e.mine} />
+                <Meta e={e} />
               </View>
             </View>
           ) : null}
@@ -976,7 +979,7 @@ export function Bubble({
       </Pressable>
     ) : (
       <View style={{ alignSelf: e.mine ? "flex-end" : "flex-start", paddingHorizontal: 6 }}>
-        <Meta e={e} onAccent={false} />
+        <Meta e={e} />
       </View>
     );
     if (e.kind === "list") {

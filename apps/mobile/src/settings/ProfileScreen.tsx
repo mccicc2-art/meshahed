@@ -17,7 +17,7 @@ import { useImageCrop } from "../imageCrop";
 import { linkProvider } from "../linkGoogle";
 import type { ToastHostRef } from "../HoldHost";
 import type { ProfileEditPayload, ProfileImagePayload, ProfileSaveBody } from "../contracts";
-import { SettingsScreen, Row, Field, LinkedRow, RowsSkeleton } from "./ui";
+import { SettingsScreen, Row, Field, LinkedRow, RowsSkeleton, SplitCols } from "./ui";
 import { radius } from "../theme";
 import { profileCoverRatio } from "../layout";
 import { SETTINGS_KEY, messageOf, useOpenWeb } from "./api";
@@ -254,6 +254,10 @@ export function ProfileScreen() {
 
   return (
     <SettingsScreen title={t.setEditProfile} toast={toast} onBack={back} unsaved={dirty} action={saveAction} overlay={overlay}>
+      {/* 🆕 T753 — الآيباد بالعرض: البطاقةُ الرئيسيّة في عمود (٦٠٪) والحساباتُ المرتبطة بجانبها؛ غيرُه عمودٌ واحد كما كان */}
+      <SplitCols
+        startFlex={1.5}
+        start={<>
       {error ? (
         <View style={{ borderRadius: 12, borderWidth: 1, borderColor: tokens.error, padding: 12 }}>
           <Text size={13} color={tokens.error}>{error}</Text>
@@ -331,9 +335,11 @@ export function ProfileScreen() {
         </View>
       </View>
 
-      {/* ===== الحساباتُ المرتبطة ===== يغيب مع مزوّده (D-217). 🆕 «لا ويب في التطبيق» ٣ — الربطُ من متصفّح النظام
-          (`linkProvider("x")`) ثمّ `sync`، والفكُّ بتأكيدٍ ثمّ `unlink` — فعلا الويب نفسُهما عبر `/api/v1/me/profile/x` */}
-      {d.x ? (
+        </>}
+        end={
+      /* ===== الحساباتُ المرتبطة ===== يغيب مع مزوّده (D-217). 🆕 «لا ويب في التطبيق» ٣ — الربطُ من متصفّح النظام
+          (`linkProvider("x")`) ثمّ `sync`، والفكُّ بتأكيدٍ ثمّ `unlink` — فعلا الويب نفسُهما عبر `/api/v1/me/profile/x` */
+      d.x ? (
         <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, paddingTop: 14, overflow: "hidden" }}>
           <Text size={15} weight="700" style={{ paddingHorizontal: 14, marginBottom: 4 }}>{t.appLinkedAccounts}</Text>
           {d.x.handle && d.x.verified ? (
@@ -355,7 +361,9 @@ export function ProfileScreen() {
             />
           )}
         </View>
-      ) : null}
+      ) : null
+        }
+      />
       {xAsk ? (
         <Sheet title={t.appXUnlinkTitle} placement="center" onClose={() => setXAsk(false)}>
           <Text size={14} muted style={{ lineHeight: 21 }}>{t.appXUnlinkBody}</Text>

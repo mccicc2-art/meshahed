@@ -16,6 +16,7 @@ import Reanimated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useApp } from "../state";
+import { useLayout } from "../layout";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { posterFor } from "../poster";
@@ -542,6 +543,7 @@ function FlyCard({
 const PAD = 8;
 function Scrub({ disabled, onValue, onCommit }: { disabled: boolean; onValue: (v: number) => void; onCommit: (v: number) => void }) {
   const { t, tokens } = useApp();
+  const { tablet } = useLayout();
   const [w, setW] = useState(0);
   const [v, setV] = useState(0);
   const [off, setOff] = useState(false);
@@ -626,7 +628,8 @@ function Scrub({ disabled, onValue, onCommit }: { disabled: boolean; onValue: (v
   const word = off ? t.rateQueueLetGo : v ? t.rateQueueWords[v] : "";
   const inner = Math.max(0, w - PAD * 2);
   return (
-    <View style={{ paddingHorizontal: 14, paddingTop: 4, opacity: disabled && !v ? 0.6 : 1 }}>
+    /* 🆕 T753 — على الآيباد الشريطُ ~٦٤٠ في الوسط (r15-rate-q) — بعرض الشاشة كلِّه تصير الدرجةُ الواحدةُ عشرات النقاط تحت الإصبع */
+    <View style={{ paddingHorizontal: 14, paddingTop: 4, opacity: disabled && !v ? 0.6 : 1, ...(tablet ? { width: "100%", maxWidth: 640, alignSelf: "center" as const } : null) }}>
       <Text size={15} weight="600" color={v ? tokens.accent : tokens.muted} style={{ textAlign: "center", height: 22 }}>{word}</Text>
       <GestureDetector gesture={g}>
         <View

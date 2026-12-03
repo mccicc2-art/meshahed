@@ -9,7 +9,7 @@ import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
 import { api, downloadTo, ApiError } from "../api";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, Row } from "./ui";
+import { SettingsScreen, Group, Row, SplitCols, useSplitCols } from "./ui";
 import { messageOf } from "./api";
 import { num } from "@/core/i18n";
 import type { RawRecord } from "@/core/importParse";
@@ -53,6 +53,7 @@ type Open = SourceId | "upload" | "history" | "fix" | null;
 export function ImportScreen() {
   const { t, tokens, locale } = useApp();
   const toast = useRef<ToastHostRef>(null);
+  const two = useSplitCols();
   const dict = t as unknown as Record<string, unknown>;
   const stop = useRef(false);
   /* من غادر الشاشةَ والاستيرادُ يعمل يوقفه: حلقةٌ تكتب في الخلفيّة بلا شريطٍ يُرى ولا زرِّ إيقاف أسوأُ من توقّفٍ يُعاد (وكلُّ كتابةٍ `upsert`) */
@@ -303,8 +304,18 @@ export function ImportScreen() {
   const last = runs[0] ?? null;
   const phaseLabel = phase === "reading" ? t.importReading : phase === "matching" ? t.importMatching : phase === "writing" ? t.importWriting : "";
 
+  /* الجوّالُ بترتيبه: الأدلّةُ ثمّ التصدير — وفي العمودين يلحق التصديرُ بالاستيراد */
+  const exportGroup = (
+    <Group>
+      <Row icon="download" title={t.dataExportTitle} value={exporting ? t.dataExportBusy : undefined} busy={exporting} onPress={() => void exportData()} />
+    </Group>
+  );
+
   return (
     <SettingsScreen title={t.setImport} toast={toast}>
+      {/* 🆕 T753 — الآيباد بالعرض: الاستيرادُ والتصديرُ في عمود، و«كيف أحصل على ملفي؟» (الأدلّة) بجانبه */}
+      <SplitCols
+        start={<>
       <View>
         <Group label={t.importSection}>
           {/* خانةُ الرفع الواحدة — 🆕 بطاقةٌ بزرٍّ أساسيّ لا صفٌّ بسهم (أحمد ٢٢ نوفمبر «١ أ»: هكذا اتّفقنا وهكذا هي في الويب؛
@@ -336,6 +347,9 @@ export function ImportScreen() {
           ) : null}
         </Group>
       </View>
+      {two ? exportGroup : null}
+        </>}
+        end={<>
       <View>
         <Group label={t.importGuidesLabel}>
           {guides.map((g) => (
@@ -345,9 +359,9 @@ export function ImportScreen() {
         </Group>
         <Text size={12} muted style={{ paddingHorizontal: 4, marginTop: 8, lineHeight: 19 }}>{t.importHint}</Text>
       </View>
-      <Group>
-        <Row icon="download" title={t.dataExportTitle} value={exporting ? t.dataExportBusy : undefined} busy={exporting} onPress={() => void exportData()} />
-      </Group>
+      {two ? null : exportGroup}
+        </>}
+      />
 
       {/* ===== 🆕 T516 — ورقةُ نجوم تعليقات Trakt ===== */}
       {pending.length ? (

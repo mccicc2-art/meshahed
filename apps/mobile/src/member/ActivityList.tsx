@@ -157,7 +157,7 @@ export function ActivityList({
   /* سطرُ «افتح المراجعة» في نشاط الملفّ وحدَه («في اكتفتي الملف يبقى أ»)؛ سجلُّك يكتفي بأنّ الصفَّ يُضغط («١ب») */
   const openHint = !onRemove && !bare;
   /* الصفُّ كما كان — الجوالُ في كلّ النطاقات، والآيبادُ في غير «مشاهدة» */
-  const row = (r: ActivityItem) => {
+  const row = (r: ActivityItem, withDay = false) => {
     const ep = episodeOf(r, t);
     /* «راجع» يقول ما كُتب، والضغطُ يفتح المراجعة نفسَها (T525 · «٣أ») */
     const written = r.kind === "review" && (r.review || r.spoiler) ? true : false;
@@ -195,7 +195,7 @@ export function ActivityList({
                 <Text size={12} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
               </View>
             ) : null}
-            <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{clock(r.at, locale, true)}</Text>
+            <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{withDay ? `${weekdayLong(dayKey(r.at, true), locale)} · ${clock(r.at, locale, true)}` : clock(r.at, locale, true)}</Text>
             {r.source ? <StatusPill label={sourceLabel(r.source, t)} color={r.source === "auto" ? tokens.accent : tokens.muted} /> : null}
           </View>
           {written && onReview && openHint && !r.spoiler ? <Text size={12} weight="700" color={tokens.accent}>{`${t.activityOpenReview} ›`}</Text> : null}
@@ -209,6 +209,17 @@ export function ActivityList({
       </Pressable>
     );
   };
+  /* 🆕 T753 (الجولة ٢٩ — r29-history-* المعتمدة) — **الصفوفُ في عمودين على الآيباد** بالعرض والطول: صفٌّ بعرض اللوح كلِّه كان سطراً
+     واحداً بنحو ألف نقطةٍ وفراغاً عن يمينه. البدايةُ ثمّ النهايةُ ثمّ السطرُ التالي (ترتيبُ القراءة) */
+  const grid = (list: ActivityItem[], withDay = false) => (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }}>
+      {list.map((r) => (
+        <View key={r.id} style={{ width: "48.5%" }}>
+          {row(r, withDay)}
+        </View>
+      ))}
+    </View>
+  );
   /**
    * 🆕 T732 — **بطاقةُ المشاهدة على الآيباد** (سجلُّ المشاهدة «أ» المعتمد): الملصقُ ١٥٠ وعليه الحلقاتُ أو «فيلم» في ركنه و⋯ في الركن
    * المقابل، والعنوانُ تحته ثمّ الوقتُ والمصدر. الضغطُ والضغطةُ المطوّلةُ والورقةُ هي هي (`row`) — شكلٌ آخرُ للصفّ نفسِه لا سلوكٌ آخر.
@@ -295,7 +306,18 @@ export function ActivityList({
                 <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{totalsLine(w.totals, t)}</Text>
               </View>
             )}
-            {w.days.map((day, di) =>
+            {tablet && !cards && scope !== "all" ? (
+              /* تقييماتٌ · آراءٌ · قوائم: الأسبوعُ كتلةٌ واحدة (عنوانُه وحصيلتُه فوق) واليومُ في سطر الوقت — كما رُسمت */
+              <View style={{ marginTop: 8 }}>{grid(w.days.flatMap((d) => d.rows), true)}</View>
+            ) : tablet && !cards ? (
+              /* «الكلّ»: عنوانُ اليوم ثمّ صفوفُه في عمودين */
+              w.days.map((day) => (
+                <View key={day.key} style={{ marginTop: 12 }}>
+                  <Text size={13} weight="600" muted style={{ marginBottom: 2 }}>{day.label}</Text>
+                  {grid(day.rows)}
+                </View>
+              ))
+            ) : w.days.map((day, di) =>
               tablet ? (
                 /* 🆕 T732 — يومُ الآيباد (سجلُّ المشاهدة «أ»): رقمُ اليوم كبيراً واسمُه في عمود البداية، وما شوهد بجانبه — وخطٌّ بين يومين
                    (أوّلُ يومٍ تحت خطِّ عنوان الأسبوع فلا خطَّ ثانياً) */
@@ -308,13 +330,13 @@ export function ActivityList({
                   {cards ? (
                     <View style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", gap: CARD_GAP, paddingBottom: 6 }}>{day.rows.map(watchCard)}</View>
                   ) : (
-                    <View style={{ flex: 1, minWidth: 0 }}>{day.rows.map(row)}</View>
+                    <View style={{ flex: 1, minWidth: 0 }}>{day.rows.map((r) => row(r))}</View>
                   )}
                 </View>
               ) : (
                 <View key={day.key} style={{ marginTop: 12 }}>
                   <Text size={13} weight="600" muted style={{ marginBottom: 2 }}>{day.label}</Text>
-                  {day.rows.map(row)}
+                  {day.rows.map((r) => row(r))}
                 </View>
               ),
             )}

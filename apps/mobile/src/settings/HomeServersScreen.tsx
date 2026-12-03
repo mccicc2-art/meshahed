@@ -10,7 +10,7 @@ import { Segmented } from "../library/ToolsSheet";
 import { timeAgo } from "@/core/when";
 import { JELLYFIN_TEMPLATE, type HomeServer } from "@/core/homeServer";
 import type { HomeServerLinkResult, HomeServerState, KodiResult } from "@/core/contracts/homeServer";
-import { SettingsScreen, Group, Row, RowsSkeleton, StatusPill } from "./ui";
+import { SettingsScreen, Group, Row, RowsSkeleton, StatusPill, SplitCols } from "./ui";
 import { messageOf, useOpenWeb } from "./api";
 import { PlexImportSheet } from "./PlexImport";
 
@@ -185,6 +185,10 @@ export function HomeServersScreen() {
     server === "plex" ? t.homeServerStepsPlex : server === "jellyfin" ? t.homeServerStepsJellyfin : server === "emby" ? t.homeServerStepsEmby : t.homeServerStepsKodi;
   return (
     <SettingsScreen title={t.homeServersTitle} toast={toast}>
+      {/* 🆕 T753 — كصفحات الأجهزة: بالعرض الرابطُ في عمود وخطواتُ السيرفر بجانبه، وبالطول عمودٌ ٧٢٠ */}
+      <SplitCols
+        portraitMax={720}
+        start={<>
       {how}
 
       {/* ───── الرابطُ الواحد ───── */}
@@ -213,6 +217,8 @@ export function HomeServersScreen() {
         <Button label={t.homeServerCreate} busy={busy === "issue"} onPress={() => void issue()} />
       )}
 
+        </>}
+        end={<>
       {/* ───── خطواتُ السيرفر المختار ───── */}
       <Segmented
         items={[
@@ -288,6 +294,8 @@ export function HomeServersScreen() {
       <Group>
         <Row icon="download" title={t.plexImportRow} subtitle={t.plexImportRowSub} onPress={() => setPlexOpen(true)} />
       </Group>
+        </>}
+      />
       {plexOpen ? <PlexImportSheet onClose={() => setPlexOpen(false)} /> : null}
     </SettingsScreen>
   );

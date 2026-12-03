@@ -70,7 +70,7 @@ import { usePosterSizes } from "../posterSizes";
 import { useHomeDoor } from "../homeDoor";
 import { avatarSource } from "../avatarSource";
 import { shareLink } from "../shareSheet";
-import { profileCoverRatio, tp } from "../layout";
+import { PROFILE_COVER_MAX, profileCoverMax, profileCoverRatio, tp } from "../layout";
 
 /**
  * ====== ملفُّ الشخص أصليّاً — Phase 11-N · N1 (٢٩ سبتمبر ٢٠٢٦) ======
@@ -724,7 +724,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
      الآن يُحسب من الغلاف نفسِه: مركزُ الصورة على آخر ذوبانه في كلِّ جهاز، والقصُّ كما يراه صاحبُه في التعديل لا يتغيّر.
      ولا يقلّ عن `AV_DROP_BARE` فلا تلتصق بشريط الأزرار تحت حافّةٍ آمنةٍ طويلة، ولا يزيد على `AV_DROP_MAX` فلا يطول الرأسُ في لوحٍ عريض
      (مراجعةُ أندرويد: ٨٠٠ نقطة كانت تُنزلها ٢١١) */
-  const drop = d?.person.cover_url ? Math.min(AV_DROP_MAX, Math.max(AV_DROP_BARE, Math.round(coverArtH - HEADER_H - AV_MAX / 2))) : AV_DROP_BARE;
+  const dropMax = AV_DROP_MAX + Math.max(0, profileCoverMax(width) - PROFILE_COVER_MAX);
+  const drop = d?.person.cover_url ? Math.min(dropMax, Math.max(AV_DROP_BARE, Math.round(coverArtH - HEADER_H - AV_MAX / 2))) : AV_DROP_BARE;
   /* 🆕 T640 (أحمد ٢٩ نوفمبر بخطٍّ أزرق تحت الصورة الشخصية: «الظلام ينزل إلى الخط الأزرق»، ثمّ «أ») — **الغلافُ يمتدّ تحت إطاره إلى
      نحو سبعة أثمان الصورة الشخصية** (خطُّ أحمد الأزرق في لقطته — المقترحُ «أ» المرسوم) ويذوب على مسافته الطويلة (`COVER_FADE`): الإطارُ (ما ضبطه صاحبُه) لا يتغيّر ولا يتكبّر، وما تحته يظهر من
      الصورة نفسها إن كان فيها (`HomeCover.extend`). الصورةُ وموضعُها لا يتحرّكان (`drop` من الإطار كما في T629).
@@ -1118,14 +1119,14 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                   {d.viewer.is_me || !d.viewer.signed_in || d.person.system || d.relation.blocked_by_me || d.relation.blocked_me ? null : (
                     /* 🆕 D-1380 → T627 — الرسالةُ ثمّ المتابعة، بلا دوائر: المتابعةُ صفراءُ قبلها وبيضاءُ بصحٍّ بعدها، وإلغاؤها يُسأل عنه.
                        خانةُ الأيقونة أعرضُ من رسمها (`BARE_W`): يُطرح نصفُ الفرق كي يبقى البُعدُ المرئيُّ `SIDE_GAP` */
-                    <View style={{ flexDirection: "row", alignItems: "center", marginEnd: Math.max(0, SIDE_GAP - (BARE_W - 20) / 2) }}>
+                    /* 🆕 T753 — **«متابعة» بنصّها** (r2-board-follow المعتمد — الجوّالُ والآيباد): زرٌّ أصفرُ «＋ متابعة»، وبعدها «✓ تتابعه»
+                       بإطار، ولحسابٍ خاصٍّ «طلبتَ» باهتة؛ والرسالةُ أيقونتُها بجانبه كما كانت. الأيقونةُ وحدها كانت لا تُقرأ فعلاً */
+                    <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", marginEnd: 8 }}>
                       <BareBtn icon="mail" label={t.msgOpenAria(name)} dim={d.viewer.can_message === false} locked={d.viewer.can_message === false} onPress={message} ink={artInk} inkFade={fold.veil} />
-                      <BareBtn
-                        ink={artInk}
-                        inkFade={fold.veil}
-                        icon={d.relation.following ? "person-check" : d.relation.requested ? "clock" : "person-plus"}
+                      <FollowPill
+                        room={Math.floor((width - PAGE_PAD * 2 - AV_MAX) / 2) - 8 - BARE_W}
+                        state={d.relation.following ? "following" : d.relation.requested ? "requested" : "none"}
                         label={d.relation.following ? t.unfollowAria(name) : d.relation.requested ? t.followRequested : t.followAria(name)}
-                        accent={!d.relation.following && !d.relation.requested}
                         busy={follow.isPending}
                         onPress={() => (d.relation.following ? setMenu("unfollow") : follow.mutate(!d.relation.requested))}
                       />
@@ -1545,6 +1546,50 @@ function BareBtn({ icon, label, onPress, accent = false, dim = false, locked = f
           <Icon name="lock" size={8} color={tokens.muted} />
         </View>
       ) : null}
+    </Pressable>
+  );
+}
+
+/**
+ * 🆕 T753 — زرُّ المتابعة بنصّه (r2-board-follow): ٣٦ ارتفاعاً لا ٤٤ كي يتّسع مع الرسالة في خانةٍ نصفُها عرضُ الشاشة بلا الصورة
+ * (٣٧٥ ⇐ ~١٣٠)، وبعد المتابعة رمزٌ وحده حين لا تتّسع الكلمة، وخلفيّةٌ معتمةٌ دائماً فيُقرأ فوق الغلاف في الثيمين. النصُّ بسطرٍ واحدٍ يُختصر ولا يدفع الصورةَ عن الوسط.
+ */
+function FollowPill({ state, label, busy, onPress, room }: { state: "none" | "following" | "requested"; label: string; busy: boolean; onPress: () => void; /** العرضُ المتاح للزرّ في خانته (بعد الرسالة والهامش) */ room: number }) {
+  const { t, tokens } = useApp();
+  const on = state === "none";
+  /* «تابِع» أقصرُ من «متابعة» (الكلمةُ نفسُها في بطاقات البحث). وبعد المتابعة أو الطلب في خانةٍ لا تتّسع لكلمتها (٣٧٥ — مراجعةُ الوكيل)
+     يبقى الرمزُ وحده (✓ · ساعة) واسمُه للقارئ الآليّ — الدعوةُ إلى المتابعة وحدها تُكتب دائماً */
+  const word = state === "following" ? t.followingPill : state === "requested" ? t.followRequestedPill : t.followPill;
+  const bare = !on && room < 82;
+  const ink = on ? tokens.onAccent : state === "requested" ? tokens.muted : tokens.fg;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy, selected: state === "following" }}
+      hitSlop={4}
+      style={({ pressed }) => ({
+        flexShrink: 1,
+        height: 36,
+        minWidth: 36,
+        paddingHorizontal: bare ? 0 : 10,
+        borderRadius: radius.md,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 4,
+        backgroundColor: on ? tokens.accent : tokens.surface,
+        borderWidth: on ? 0 : 1,
+        borderColor: tokens.border,
+        opacity: busy ? 0.6 : pressed ? 0.8 : 1,
+      })}
+    >
+      <Icon name={state === "following" ? "check" : state === "requested" ? "clock" : "plus"} size={14} color={ink} />
+      {bare ? null : (
+        <Text size={13} weight={on ? "800" : "700"} color={ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flexShrink: 1 }}>{word}</Text>
+      )}
     </Pressable>
   );
 }

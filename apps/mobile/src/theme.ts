@@ -36,6 +36,8 @@ export type Tokens = {
    * مشتقٌّ من `accent` لا رقمٌ ثابت: كلُّ ثيمٍ يختاره العضوُ يأخذ فقاعتَه من لونه، والنصُّ فوقها `onAccent` كما كان.
    */
   bubbleMine: string;
+  /** 🆕 T753 — الكتابةُ على فقاعتي: حبرُ الصفحة (الأبيضُ في الداكن) — الفقاعةُ صارت مسحةً من لون التمييز لا اللونَ نفسَه */
+  onBubbleMine: string;
   /**
    * 🆕 T708 — لمسةُ «صمّم لونك» وتدرّجُه، نصوصُ CSS من النواة نفسِها (`finishGlow` · `finishSheen` · `washCss`) فلا يُكتب اللونُ
    * مرّتين: `glow` ظلُّ `boxShadow` لما لونُه لونُ التمييز، و`sheen` بريقٌ فوق الأسطح، و`wash` طبقةُ الصفحة خلف المحتوى في الجذور
@@ -55,6 +57,17 @@ function darken(hex: string, k: number): string {
   if (!m) return hex;
   const n = parseInt(m[1], 16);
   const ch = (s: number) => Math.round(((n >> s) & 255) * (1 - k)).toString(16).padStart(2, "0");
+  return `#${ch(16)}${ch(8)}${ch(0)}`;
+}
+
+/** يمزج `#rrggbb` بآخر بنسبة `k` (٠ = الأوّل، ١ = الثاني) — وما ليس بهذا الشكل يُعيد الثاني مغمَّقاً كما كانت الفقاعة */
+function mixHex(a: string, b: string, k: number): string {
+  const ma = /^#([0-9a-f]{6})$/i.exec(a.trim());
+  const mb = /^#([0-9a-f]{6})$/i.exec(b.trim());
+  if (!ma || !mb) return darken(b, 0.2);
+  const na = parseInt(ma[1], 16);
+  const nb = parseInt(mb[1], 16);
+  const ch = (s: number) => Math.round(((na >> s) & 255) * (1 - k) + ((nb >> s) & 255) * k).toString(16).padStart(2, "0");
   return `#${ch(16)}${ch(8)}${ch(0)}`;
 }
 
@@ -79,7 +92,10 @@ export function tokensOf(themeId: string | null | undefined): Tokens {
     divider: v.divider,
     disabled: v.disabled ?? v.muted,
     elevated: v.elevated,
-    bubbleMine: darken(v.accent, 0.2),
+    /* 🆕 T753 — **فقاعتي «أ»** (r2-msg-a المعتمد — الجوّالُ والآيباد): مسحةٌ داكنةٌ من لون التمييز على أرض الصفحة (~١٦٪) والكتابةُ
+       بحبر الصفحة — الأصفرُ المصمَتُ كان أعلى ما في الشاشة صوتاً على سطرٍ طويل في الآيباد. ما زال مشتقّاً من الثيم: كلُّ لونٍ يأخذ مسحتَه */
+    bubbleMine: mixHex(v.background, v.accent, 0.16),
+    onBubbleMine: v.foreground,
     glow: finishGlow(t) ?? undefined,
     sheen: finishSheen(t) ?? undefined,
     wash: washCss(t) ?? undefined,

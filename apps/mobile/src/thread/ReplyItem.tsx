@@ -1,4 +1,5 @@
 import React, { memo, useRef, useState } from "react";
+import { useLayout } from "../layout";
 import { Pressable, View, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useApp } from "../state";
@@ -93,6 +94,12 @@ export const ReplyItem = memo(function ReplyItem({
   link = null,
 }: ReplyItemProps) {
   const { t, tokens, locale } = useApp();
+  /* 🆕 T753 — نصُّ الردّ أكبرُ على الآيباد (r15-room المعتمدة): ×١٫٢ بالعرض و×١٫١٦ بالطول — السطرُ الأعرضُ يحتاج حرفاً أكبر
+     ليبقى طولُه مقروءاً؛ الأسماءُ والأرقامُ كما هي */
+  const { tier } = useLayout();
+  const k = tier === "tabletLandscape" ? 1.2 : tier === "tabletPortrait" ? 1.16 : 1;
+  const bodySize = Math.round(BODY_SIZE * k);
+  const bodyLine = Math.round(BODY_LINE * k);
   const [revealOne, setReveal] = useState(false);
   /* 🆕 D-1495 — مفتاحُ «حرق الأحداث» في رأس الغرفة يكشف الحرقَ كلَّه؛ والكشفُ بالضغطة على سطرٍ واحدٍ باقٍ كما كان */
   const reveal = revealOne || revealAll;
@@ -197,13 +204,13 @@ export const ReplyItem = memo(function ReplyItem({
 
       {row.bulletin ? (
         <View style={{ marginTop: 6 }}>
-          <Text size={14} content style={{ lineHeight: 21 }}>
+          <Text size={bodySize} content style={{ lineHeight: bodyLine }}>
             {row.bulletin}
             {row.bulletin_vote ? `  ★ ${row.bulletin_vote}` : ""}
           </Text>
           {row.bulletin_spoiler ? (
             reveal ? (
-              <Text size={14} content style={{ lineHeight: 21, marginTop: 4 }}>{row.bulletin_spoiler}</Text>
+              <Text size={bodySize} content style={{ lineHeight: bodyLine, marginTop: 4 }}>{row.bulletin_spoiler}</Text>
             ) : (
               <Pressable onPress={() => setReveal(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: tokens.surface2 }}>
                 <Icon name="eye-off" size={14} color={tokens.muted} />
@@ -220,8 +227,8 @@ export const ReplyItem = memo(function ReplyItem({
       ) : (
         <>
           {text.trim() ? (
-            <Text size={BODY_SIZE} weight="500" chat style={{ lineHeight: BODY_LINE, marginTop: 6 }}>
-              {richNodes(text, { size: BODY_SIZE, weight: "500", chat: true, color: tokens.fg, linkColor: tokens.info, mentions, onMention, onPath })}
+            <Text size={bodySize} weight="500" chat style={{ lineHeight: bodyLine, marginTop: 6 }}>
+              {richNodes(text, { size: bodySize, weight: "500", chat: true, color: tokens.fg, linkColor: tokens.info, mentions, onMention, onPath })}
             </Text>
           ) : null}
           {row.translated && !row.has_spoiler ? (

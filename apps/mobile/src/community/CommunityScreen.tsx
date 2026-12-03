@@ -603,7 +603,8 @@ type PaneProps = {
  *  الألواحُ المركَّبةُ كلُّها (الخطُّ بقائمته معها) تُعاد معها والطيرانُ جارٍ. خصائصُه ثابتةٌ (`useMemo`/`useCallback`)، فلا يُعاد إلّا
  *  اللوحُ الذي تبدّل `live` له أو بياناتُه */
 const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPad, bottomPad, onScroll, all, onAll, onPrefs, barHidden, generalHidden, tabs, onTab, chromeHidden }: PaneProps) {
-  const side = useLayout().tier === "tabletLandscape" && k === "activity";
+  const lay = useLayout();
+  const side = lay.tier === "tabletLandscape" && k === "activity";
   const { t, tokens, locale } = useApp();
   const refresh = usePullRefresh([COMMUNITY_KEY], topPad);
   const views = useViewCounter(live && k === "activity" && acts.signedIn);
@@ -914,6 +915,74 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
     );
   }
 
+  if (k === "talk" && lay.tablet) {
+    /* 🆕 T753 (الصورةُ المعتمدة r14-talk، أفقياً وعموديّاً) — **«نقاش» بعمودين على الآيباد**: «النقاش العام» بعرض الصفحة أعلاها، ثمّ «يعرض الآن»
+       في جهة البداية و«مكتبتي» في النهاية بينهما فاصل — كانت بطاقاتُ الغرف بعرض ١٢٩٤. و«الرائجة» (بلا تقسيم) شبكةٌ بعمودين بالبطاقة نفسِها */
+    const roomOf = (item: Extract<TalkItem, { kind: "room" }>) => (
+      <RoomCard key={item.key} room={item.room} doors={doors} pin={item.general ? null : roomPin} activity={!item.general && talkActive && !talkIsQuiet} general={item.general} />
+    );
+    const general = talkItems.filter((x): x is Extract<TalkItem, { kind: "room" }> => x.kind === "room" && !!x.general);
+    const groups: { head: Extract<TalkItem, { kind: "head" }> | null; rooms: Extract<TalkItem, { kind: "room" }>[] }[] = [];
+    for (const x of talkItems) {
+      if (x.kind === "head") groups.push({ head: x, rooms: [] });
+      else if (!x.general) {
+        if (!groups.length) groups.push({ head: null, rooms: [] });
+        groups[groups.length - 1].rooms.push(x);
+      }
+    }
+    const headOf = (h: Extract<TalkItem, { kind: "head" }>) => (
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingTop: 6, paddingBottom: 2 }}>
+        <Text size={17} weight="700">{h.label}</Text>
+        <Text size={13} muted>{num(h.count, locale)}</Text>
+      </View>
+    );
+    const col = (g: (typeof groups)[number] | undefined) => (g ? <View style={{ gap: 10 }}>{g.head ? headOf(g.head) : null}{g.rooms.map(roomOf)}</View> : null);
+    const twoGroups = groups.length === 2 && groups.every((g) => g.head);
+    /* بلا عناوين (الرائجة): الغرفُ اثنتين اثنتين */
+    const flat = groups.flatMap((g) => g.rooms);
+    const pairs: (typeof flat)[] = [];
+    for (let i = 0; i < flat.length; i += 2) pairs.push(flat.slice(i, i + 2));
+    return (
+      <ScrollView
+        contentContainerStyle={{ paddingTop: topPad + 12, paddingBottom: bottomPad, paddingHorizontal: PAGE_PAD, gap: 16 }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={refresh}
+      >
+        {general.map(roomOf)}
+        {!talkItems.length ? (
+          empty(d.rooms.length ? t.talkMineEmpty : t.talkRoomsEmpty)
+        ) : twoGroups ? (
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 20 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>{col(groups[0])}</View>
+            <View style={{ width: 1, alignSelf: "stretch", backgroundColor: tokens.divider }} />
+            <View style={{ flex: 1, minWidth: 0 }}>{col(groups[1])}</View>
+          </View>
+        ) : groups.some((g) => g.head) ? (
+          /* قسمٌ واحدٌ بعنوانه (لا شيءَ يعرض الآن مثلاً): عنوانُه ثمّ غرفُه بعمودين */
+          groups.map((g, gi) => (
+            <View key={gi} style={{ gap: 10 }}>
+              {g.head ? headOf(g.head) : null}
+              {Array.from({ length: Math.ceil(g.rooms.length / 2) }, (_, i) => (
+                <View key={i} style={{ flexDirection: "row", gap: 16 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>{g.rooms[i * 2] ? roomOf(g.rooms[i * 2]) : null}</View>
+                  <View style={{ flex: 1, minWidth: 0 }}>{g.rooms[i * 2 + 1] ? roomOf(g.rooms[i * 2 + 1]) : null}</View>
+                </View>
+              ))}
+            </View>
+          ))
+        ) : (
+          pairs.map((pr, i) => (
+            <View key={i} style={{ flexDirection: "row", gap: 16 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>{pr[0] ? roomOf(pr[0]) : null}</View>
+              <View style={{ flex: 1, minWidth: 0 }}>{pr[1] ? roomOf(pr[1]) : null}</View>
+            </View>
+          ))
+        )}
+      </ScrollView>
+    );
+  }
+
   if (k === "talk") {
     return (
       <FlatList
@@ -1102,14 +1171,14 @@ function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode:
 }
 
 /** 🆕 T619 — صفُّ الوجوه (س٦١ «ب»): يلامس حافّتي الشاشة كصفّ القوائم، ويُرى منه خمسةٌ ونصف */
-function FaceRow({ rows, mode, doors }: { rows: CommunityLeaderRow[]; mode: "featured" | "rising" | "top"; doors: CardDoors }) {
+function FaceRow({ rows, mode, doors, inset = false }: { rows: CommunityLeaderRow[]; mode: "featured" | "rising" | "top"; doors: CardDoors; /** 🆕 T753 — داخل عمود (لوحةُ الأعضاء أفقياً على الآيباد): لا يلامس حافّتي الشاشة */ inset?: boolean }) {
   return (
-    <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -PAGE_PAD }}>
-      <View style={{ width: PAGE_PAD - 8 }} />
+    <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={inset ? undefined : { marginHorizontal: -PAGE_PAD }}>
+      <View style={{ width: inset ? 0 : PAGE_PAD - 8 }} />
       {rows.map((p) => (
         <FaceCell key={p.id} p={p} mode={mode} doors={doors} />
       ))}
-      <View style={{ width: PAGE_PAD - 8 }} />
+      <View style={{ width: inset ? 0 : PAGE_PAD - 8 }} />
     </ReadingRow>
   );
 }
@@ -1165,43 +1234,43 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
     [b.personas],
   );
   const lang = personaLang(locale);
-  return (
-    <View>
-      {/* 🆕 T625 (أحمد ٢٨ نوفمبر بلقطة: «شكل الأكثر مشاركة والصاعدين نفس شكل أعضاء مميّزون، والترتيب: مميّزون · صاعدون · أكثر
-          مشاركة») — ينقض «الأسبوعيُّ أوّلاً» من T603 بكلمته: الأقسامُ الثلاثةُ صفوفُ وجوهٍ واحدةُ الشكل (`FaceRow`)، و«الأكثر» لم يعد
-          بطاقةً كبيرةً بزرّ متابعة تترك نصفَ الصفّ فارغاً حين يكون فيه شخصٌ واحد. المتابعةُ من ملفّه أو من «الكل» */}
+  /* 🆕 T753 (الصورةُ المعتمدة r15-comm-members أفقياً) — **عمودان أفقياً على الآيباد**: صفوفُ الوجوه الثلاثة في جهة البداية، والمراجعاتُ الأعلى
+     والأكثرُ نقاشاً في النهاية؛ والقوائمُ والشخصيّاتُ بعرض الصفحة تحتهما. عموديّاً والجوالُ عمودٌ واحدٌ كما كان */
+  const cols = useLayout().tier === "tabletLandscape";
+  const faces = (
+    <>
       {b.featured?.length ? (
         <>
           <SectionHead icon="sparkle-star" color={TONE.featured} title={t.peopleBoardFeatured} onAll={() => onAll("featured")} />
-          <FaceRow rows={b.featured} mode="featured" doors={doors} />
+          <FaceRow rows={b.featured} mode="featured" doors={doors} inset={cols} />
           {gap}
         </>
       ) : null}
       {b.rising?.length ? (
         <>
           <SectionHead icon="trending" color={TONE.rising} title={t.peopleBoardRising} onAll={() => onAll("rising")} />
-          <FaceRow rows={b.rising} mode="rising" doors={doors} />
+          <FaceRow rows={b.rising} mode="rising" doors={doors} inset={cols} />
           {gap}
         </>
       ) : null}
       {b.top?.length ? (
         <>
           <SectionHead icon="chart" color={tokens.accent} title={t.peopleBoardTop} onAll={() => onAll("top")} />
-          {/* 🆕 T715 (أحمد «٣أ») — **الجائزةُ تُذكر حيث تُكسب**: هذا الترتيبُ نفسُه يمنح الثلاثةَ الأوائل Plus كلَّ أسبوع (الهجرة ١٦٦)،
-              وكان ذلك لا يُقال في التطبيق. السطرُ يفتح «المكافآت» */}
           <Pressable onPress={() => router.push("/settings/invites")} accessibilityRole="button" hitSlop={12} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4, marginBottom: 10, alignSelf: "flex-start" }}>
             <Icon name="trophy" size={14} color={tokens.accent} />
             <Text size={12} weight="700" color={tokens.accent}>{t.rwCommunityLine}</Text>
           </Pressable>
-          <FaceRow rows={b.top} mode="top" doors={doors} />
+          <FaceRow rows={b.top} mode="top" doors={doors} inset={cols} />
           {gap}
         </>
       ) : null}
+    </>
+  );
+  const talkSide = (
+    <>
       {b.reviews?.length ? (
         <>
           <SectionHead icon="heart-filled" color={TONE.reviews} title={t.peopleBoardTopReview} onAll={() => onAll("reviews")} />
-          {/* 🆕 T606 (q36 «أ» — أحمد ٢٨ نوفمبر: «المراجعات تظهر في الأعضاء بطريقة عموديّة مثل القديمة») — **عموديّةٌ: ثلاثٌ ثمّ «الكل»**.
-              الخادمُ يرسل عشراً للصفّ (T603)، والعشرُ العموديّةُ كانت تدفع ما بعدها شاشتين — فالصفحةُ تعرض ثلاثاً و«الكل» يفتح البقيّة */}
           <View style={{ gap: 10 }}>
             {b.reviews.slice(0, REVIEWS_PREVIEW).map((r) => (
               <TopReviewCard key={`${r.id}-${r.mediaType}-${r.tmdbId}`} r={r} doors={doors} />
@@ -1217,6 +1286,32 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
           {gap}
         </>
       ) : null}
+    </>
+  );
+  if (cols) {
+    return (
+      <View>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>{faces}</View>
+          <View style={{ flex: 1, minWidth: 0 }}>{talkSide}</View>
+        </View>
+        {b.lists?.length ? (
+          <>
+            <SectionHead icon="bookmark" color={TONE.lists} title={t.peopleBoardSavedLists} onAll={() => onAll("lists")} />
+            <ListsRow cards={b.lists} doors={doors} />
+            {gap}
+          </>
+        ) : null}
+        {personaRows.length ? <PersonaBoard rows={personaRows} doors={doors} acts={acts} ids={personaIds} asked={personaAsked} lang={lang} /> : null}
+      </View>
+    );
+  }
+  return (
+    <View>
+      {/* 🆕 T625 (أحمد ٢٨ نوفمبر): مميّزون · صاعدون · أكثرُ مشاركة صفوفُ وجوهٍ واحدةُ الشكل (`FaceRow`)؛ T715 «٣أ»: سطرُ الجائزة تحت «الأكثر»؛
+          T606 (q36 «أ»): المراجعاتُ عموديّةٌ ثلاثٌ ثمّ «الكل». ↪️ T753 — الأقسامُ قطعتان (`faces` · `talkSide`) يرسمهما العمودُ الواحد والعمودان */}
+      {faces}
+      {talkSide}
       {b.lists?.length ? (
         <>
           <SectionHead icon="bookmark" color={TONE.lists} title={t.peopleBoardSavedLists} onAll={() => onAll("lists")} />
@@ -1224,38 +1319,44 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
           {gap}
         </>
       ) : null}
-      {personaRows.length ? (
-        /* 🆕 D-1608 — **آخرُ قسم: شخصيات لوبز AI** (أحمد ٣١ أكتوبر: «الأعضاء فقط» ثمّ «في آخر قسم») — بابُ متابعتها، ومراجعاتُها
-           تظهر في «النشاط» بعدها (D-1605). **والمتابعةُ على حافّة الوجه هنا في اللوحة** خلافاً لأقسامها: القسمُ خمسةٌ لا «كلَّ» لها */
-        <>
-          <SectionHead icon="sparkle-star" color={tokens.accent} title={PERSONA_BOARD.title[lang]} />
-          <Text size={12} muted style={{ marginTop: -6, marginBottom: 10 }}>{PERSONA_BOARD.hint[lang]}</Text>
-          {/* 🆕 D-1608b — **صفٌّ واحدٌ يُمرَّر** (أحمد ٣١ أكتوبر: «خلها صف واحد و تمرر فيه») بدل شبكة ٣+٢: نصفُ الارتفاع ولا خانةَ
-              فارغة. الصفُّ الأفقيُّ نفسُه الذي تحمله القوائمُ في هذه اللوحة (`ListsRow`): يلامس حافّتي الشاشة، والبطاقةُ ١١٢ فتظهر
-              ثلاثٌ ونصف — النصفُ يقول إنّ وراءها المزيد */}
-          <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -PAGE_PAD }}>
-            <View style={{ width: PAGE_PAD - 10 }} />
-            {personaRows.map((p, i) => (
-              <View key={p.id} style={{ width: PERSONA_CARD_W, flexDirection: "row" }}>
-                <LeaderCard
-                  p={p}
-                  mode="featured"
-                  rank={i + 1}
-                  doors={doors}
-                  follow={
-                    acts.signedIn && acts.meId && p.id !== acts.meId
-                      ? { state: acts.followState(p.id, personaIds.has(p.id), personaAsked.has(p.id)), onPress: () => acts.follow(p.id, personaIds.has(p.id), personaAsked.has(p.id)) }
-                      : null
-                  }
-                  stats={{ main: personaReviewsLabel(p.reviews, locale), sub: personaOf(p.id)?.tastes[lang] ?? "" }}
-                />
-              </View>
-            ))}
-            <View style={{ width: PAGE_PAD - 10 }} />
-          </ReadingRow>
-        </>
-      ) : null}
+      {personaRows.length ? <PersonaBoard rows={personaRows} doors={doors} acts={acts} ids={personaIds} asked={personaAsked} lang={lang} /> : null}
     </View>
+  );
+}
+
+/** 🆕 T753 — قسمُ شخصيات لوبز AI خرج مكوّناً: تقرؤه اللوحةُ بعمودها الواحد وبعمودَيها (الآيباد أفقياً) — لا نسخةٌ ثانية */
+function PersonaBoard({ rows, doors, acts, ids, asked, lang }: { rows: CommunityLeaderRow[]; doors: CardDoors; acts: CommunityActs; ids: ReadonlySet<string>; asked: ReadonlySet<string>; lang: ReturnType<typeof personaLang> }) {
+  const { tokens, locale } = useApp();
+  return (
+    <>
+      {/* 🆕 D-1608 — **آخرُ قسم: شخصيات لوبز AI** (أحمد ٣١ أكتوبر: «الأعضاء فقط» ثمّ «في آخر قسم») — بابُ متابعتها، ومراجعاتُها
+         تظهر في «النشاط» بعدها (D-1605). **والمتابعةُ على حافّة الوجه هنا في اللوحة** خلافاً لأقسامها: القسمُ خمسةٌ لا «كلَّ» لها */}
+      <SectionHead icon="sparkle-star" color={tokens.accent} title={PERSONA_BOARD.title[lang]} />
+      <Text size={12} muted style={{ marginTop: -6, marginBottom: 10 }}>{PERSONA_BOARD.hint[lang]}</Text>
+      {/* 🆕 D-1608b — **صفٌّ واحدٌ يُمرَّر** (أحمد ٣١ أكتوبر: «خلها صف واحد و تمرر فيه») بدل شبكة ٣+٢: نصفُ الارتفاع ولا خانةَ
+          فارغة. الصفُّ الأفقيُّ نفسُه الذي تحمله القوائمُ في هذه اللوحة (`ListsRow`): يلامس حافّتي الشاشة، والبطاقةُ ١١٢ فتظهر
+          ثلاثٌ ونصف — النصفُ يقول إنّ وراءها المزيد */}
+      <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginHorizontal: -PAGE_PAD }}>
+        <View style={{ width: PAGE_PAD - 10 }} />
+        {rows.map((p, i) => (
+          <View key={p.id} style={{ width: PERSONA_CARD_W, flexDirection: "row" }}>
+            <LeaderCard
+              p={p}
+              mode="featured"
+              rank={i + 1}
+              doors={doors}
+              follow={
+                acts.signedIn && acts.meId && p.id !== acts.meId
+                  ? { state: acts.followState(p.id, ids.has(p.id), asked.has(p.id)), onPress: () => acts.follow(p.id, ids.has(p.id), asked.has(p.id)) }
+                  : null
+            }
+              stats={{ main: personaReviewsLabel(p.reviews, locale), sub: personaOf(p.id)?.tastes[lang] ?? "" }}
+            />
+          </View>
+        ))}
+        <View style={{ width: PAGE_PAD - 10 }} />
+      </ReadingRow>
+    </>
   );
 }
 

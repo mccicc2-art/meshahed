@@ -7,7 +7,7 @@ import { haptic } from "../haptics";
 import { write } from "../api";
 import { radius } from "../theme";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, Row, RowsSkeleton, StatusPill, Toggle } from "../settings/ui";
+import { SettingsScreen, Group, Row, RowsSkeleton, StatusPill, Toggle, SplitCols } from "../settings/ui";
 import { messageOf } from "../settings/api";
 import { PlexImportSheet } from "../settings/PlexImport";
 import { StremioScreen } from "../settings/StremioScreen";
@@ -213,9 +213,15 @@ export function HomeDeviceScreen({ kind }: { kind: HomeKind }) {
 
   return (
     <SettingsScreen title={name} toast={toast}>
+      {/* 🆕 T753 — الآيباد: بالعرض الرأسُ و«مع Loopz+» في عمود والخطواتُ بجانبها، وبالطول عمودٌ ٧٢٠ (r15-dev-*) */}
+      <SplitCols
+        portraitMax={720}
+        start={<>
       <DeviceHead kind={kind} d={d} intro={t.deviceHomeIntro(name)} needs={needs} />
       {!linked && !can ? <FullCard d={d} /> : null}
       <PlusGroup d={d} plex={kind === "plex"} onError={say} />
+        </>}
+        end={<>
       <Group label={t.deviceSteps}>
         {steps.map((line, i) => (
           <Step key={line} n={i + 1} text={line}>
@@ -237,6 +243,8 @@ export function HomeDeviceScreen({ kind }: { kind: HomeKind }) {
           <Text size={12} muted style={{ paddingHorizontal: 4, lineHeight: 18 }}>{info?.shared ? t.deviceSharedNote : t.deviceOwnLink(name)}</Text>
         </>
       ) : null}
+        </>}
+      />
       {confirm ? <UnlinkSheet kind={kind} works={info?.works ?? 0} onClose={() => setConfirm(false)} onConfirm={revoke} /> : null}
     </SettingsScreen>
   );
@@ -348,10 +356,15 @@ export function KodiDeviceScreen() {
 
   return (
     <SettingsScreen title="Kodi" toast={toast}>
+      <SplitCols
+        portraitMax={720}
+        start={<>
       <DeviceHead kind="kodi" d={d} intro={t.deviceKodiIntro} needs={t.deviceKodiNeeds} />
       {linked && d.kodi_device ? <Text size={13} muted style={{ textAlign: "center" }}>{t.kodiLinkedFrom(d.kodi_device, info?.used_at ? timeAgo(info.used_at, t) : null)}</Text> : null}
       {!linked && !can ? <FullCard d={d} /> : null}
       <PlusGroup d={d} onError={say} />
+        </>}
+        end={<>
       <Group label={t.deviceSteps}>
         {t.homeServerStepsKodi.map((line, i) => (
           /* T396 — التثبيتُ من مستودع Kodi الرسميّ: لا عنوانَ مصدرٍ يُكتب، والرمزُ تحت الخطوة الأخيرة أيّاً كان عددُ الخطوات */
@@ -367,6 +380,8 @@ export function KodiDeviceScreen() {
           <Row icon="trash" title={t.kodiRevoke} danger busy={busy === "revoke"} onPress={() => setConfirm(true)} />
         </Group>
       ) : null}
+        </>}
+      />
       {confirm ? <UnlinkSheet kind="kodi" works={info?.works ?? 0} onClose={() => setConfirm(false)} onConfirm={revoke} /> : null}
     </SettingsScreen>
   );
@@ -444,6 +459,9 @@ function AddonDeviceScreen({ client }: { client: AddonClient }) {
 
   return (
     <SettingsScreen title={title} toast={toast}>
+      <SplitCols
+        portraitMax={720}
+        start={<>
       <DeviceHead kind={client} d={d} intro={nuvio ? t.nuvioIntro : t.stremioIntro} needs={nuvio ? t.nuvioHow : t.stremioCoverage} />
       {fresh?.manifest_url ? (
         <>
@@ -463,6 +481,8 @@ function AddonDeviceScreen({ client }: { client: AddonClient }) {
       ) : !linked ? (
         <FullCard d={d} />
       ) : null}
+        </>}
+        end={<>
       {linked ? (
         <Group label={t.deviceAfter}>
           <Row icon="list" title={nuvio ? t.nuvioPendingRow : t.stremioPendingRow} subtitle={t.stremioPendingRowSub} onPress={() => router.push("/stremio")} />
@@ -471,6 +491,8 @@ function AddonDeviceScreen({ client }: { client: AddonClient }) {
         </Group>
       ) : null}
       <Text size={12} muted style={{ paddingHorizontal: 4, lineHeight: 18 }}>{nuvio ? t.nuvioAlwaysAsks : t.stremioAlwaysAsks}</Text>
+        </>}
+      />
       {confirm ? <UnlinkSheet kind={client} works={info?.works ?? 0} onClose={() => setConfirm(false)} onConfirm={revoke} /> : null}
     </SettingsScreen>
   );

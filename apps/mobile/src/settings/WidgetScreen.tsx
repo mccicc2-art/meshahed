@@ -10,7 +10,7 @@ import { api, queryClient, write } from "../api";
 import { Sheet } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Chevron, RowsSkeleton, SelectField } from "./ui";
+import { SettingsScreen, Chevron, RowsSkeleton, SelectField, SplitCols, useSplitCols } from "./ui";
 import { messageOf, useOpenWeb } from "./api";
 import { WidgetPreview, previewSlotsFit } from "./WidgetPreview";
 import { SlotEditor, v3Summary } from "./WidgetSlots";
@@ -60,6 +60,7 @@ export function WidgetScreen() {
   const router = useRouter();
   const openWeb = useOpenWeb();
   const toast = useRef<ToastHostRef>(null);
+  const two = useSplitCols();
   const ios = Platform.OS === "ios";
   /* 🔴 D-1503 — **الكبيرُ جداً للآيفون مؤجَّل** حتّى Expo SDK 58: لا يُبنى إلّا بـXcode 27، وتطبيقٌ مبنيٌّ به بلا دورة UIScene
      ينغلق عند الفتح على iOS 27 (كراشُ 1.12.7 (17) — D-1502). البناءُ عاد إلى Xcode 26.6 فالملحقُ لا يعلن المقاس — فلا تبويبَ له */
@@ -220,7 +221,9 @@ export function WidgetScreen() {
   /* ───────── غيرُ المشترك: الودجتُ شغّالٌ بالأساسيّ، والتخصيصُ بابُ الاشتراك (🆕 W49 — كان مقفولاً، W41) ───────── */
   if (!plus) {
     return (
-      <SettingsScreen title={t.widgetScreenTitle} pinned={pinned}>
+      <SettingsScreen title={t.widgetScreenTitle} pinned={two ? undefined : pinned}>
+        <SplitCols
+          start={<>
         <View style={{ borderRadius: 16, backgroundColor: tokens.surface, padding: 16, gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Icon name="sparkle-star" size={18} color={tokens.accent} />
@@ -230,6 +233,9 @@ export function WidgetScreen() {
           <Button label={d.lapsed ? t.widgetRenew : t.widgetSubscribe} onPress={() => openWeb("/plus")} style={{ marginTop: 6 }} />
         </View>
         <Text size={12} muted style={{ paddingHorizontal: 4, lineHeight: 18 }}>{ios ? t.widgetIosHow : t.widgetAndroidHow}</Text>
+          </>}
+          end={two ? pinned : null}
+        />
       </SettingsScreen>
     );
   }
@@ -374,7 +380,10 @@ export function WidgetScreen() {
   ) : null);
 
   return (
-    <SettingsScreen title={editorTitle} toast={toast} onBack={back} unsaved={dirty} action={saveAction} pinned={pinned} overlay={overlay}>
+    <SettingsScreen title={editorTitle} toast={toast} onBack={back} unsaved={dirty} action={saveAction} pinned={two ? undefined : pinned} overlay={overlay}>
+      {/* 🆕 T753 — الآيباد بالعرض: الإعدادُ في عمود والمعاينةُ بجانبه (بدل تثبيتها فوق القائمة) */}
+      <SplitCols
+        start={<>
       {ios && placedI.length ? (
         /* 🆕 W40 «١ أ» — ما على شاشتك بحجمه وتخطيطه؛ لمستُه تفتح تخطيطَه هنا */
         <View style={{ gap: 8 }}>
@@ -437,6 +446,9 @@ export function WidgetScreen() {
       />
 
       <Text size={12} muted style={{ paddingHorizontal: 4, lineHeight: 18 }}>{ios ? t.widgetIosHow : typeof editing === "number" ? t.widgetThisOnly : t.widgetAndroidHow}</Text>
+        </>}
+        end={two ? pinned : null}
+      />
     </SettingsScreen>
   );
 }

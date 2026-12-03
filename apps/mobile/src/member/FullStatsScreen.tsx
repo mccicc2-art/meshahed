@@ -23,7 +23,7 @@ import type { MyReportPayload, ReportPeriod, ReportStats } from "@/core/contract
 import { useHomeDoor } from "../homeDoor";
 import { Chip } from "../library/Chip";
 import { HARVEST_OFFSET, harvestMonth, harvestWorthy } from "../statsDoor";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== «الإحصائيات الكاملة» أصليّاً (🆕 D-1367 · Phase 11-V · V-C · C5 · الدفعة ب — ١١ أكتوبر ٢٠٢٦) ======
@@ -332,6 +332,8 @@ function TrendTab({ s }: { s: ReportStats }) {
   return (
     <>
 
+      <TwoCols
+        start={<>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
         <H3>{en ? "Watch-time trend" : "اتجاه وقت المشاهدة"}</H3>
         {s.deltaPct !== null ? <Text size={13} weight="700" color={s.deltaPct >= 0 ? tokens.success : tokens.muted /* T602 (q27) — النقصُ محايدٌ لا أحمر */} style={{ fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{`${s.deltaPct >= 0 ? "+" : ""}${n(s.deltaPct)}%`}</Text> : null}
@@ -352,6 +354,8 @@ function TrendTab({ s }: { s: ReportStats }) {
         </>
       ) : null}
 
+        </>}
+        end={<>
       <H3>{en ? "Content breakdown" : "توزيع المحتوى"}</H3>
       <View style={{ gap: 8 }}>
         {s.mix.map((m) => (
@@ -374,6 +378,8 @@ function TrendTab({ s }: { s: ReportStats }) {
           <StatCell center icon="repeat" value={n(s.status.rewatched)} label={en ? "Rewatched" : "أُعيدت"} />
         </View>
       </View>
+        </>}
+      />
     </>
   );
 }
@@ -390,6 +396,8 @@ function ContentTab({ s, onTitle }: { s: ReportStats; onTitle: (kind: "tv" | "mo
   const perDay = s.episodes > 0 && s.activeDays > 0 ? (Math.round((s.episodes / s.activeDays) * 10) / 10).toLocaleString("en-US") : null;
   return (
     <>
+      <TwoCols
+        start={<>
       <Tiles
         items={[
           { icon: "tv", value: n(s.titles), label: en ? "Titles" : "أعمال" },
@@ -423,6 +431,8 @@ function ContentTab({ s, onTitle }: { s: ReportStats; onTitle: (kind: "tv" | "mo
         <StatCell center stacked icon="calendar" value={perDay !== null ? perDay : "—"} label={en ? "Episodes a day" : "حلقة في اليوم"} />
       </View>
 
+        </>}
+        end={<>
       {/* 🆕 D-1582 — «أعلى الأعمال» هنا لا في «نظرة عامة» («٢أ»): ثلاثةُ ملصقاتٍ كالتقرير بدل قائمةٍ من خمسة.
           و«حالة المشاهدة» خرجت: أرقامُها في خانات هذا القسم وفي «الإكمال».
           🆕 D-1583 — والملصقاتُ تأخذ ما بقي من اللوح (`fill`): تكبر حتى ١٣٢ بدل فراغٍ أسود تحت القسم */}
@@ -456,6 +466,8 @@ function ContentTab({ s, onTitle }: { s: ReportStats; onTitle: (kind: "tv" | "mo
           </View>
         </>
       ) : null}
+        </>}
+      />
     </>
   );
 }
@@ -464,6 +476,7 @@ function ContentTab({ s, onTitle }: { s: ReportStats; onTitle: (kind: "tv" | "mo
 
 function TasteTab({ s }: { s: ReportStats }) {
   const { tokens, locale } = useApp();
+  const wideCols = useLayout().tier === "tabletLandscape";
   const { width } = useWindowDimensions();
   const en = locale === "en";
   const [rowH, setRowH] = useState(180);
@@ -476,10 +489,12 @@ function TasteTab({ s }: { s: ReportStats }) {
   if (s.taste.thin) return <TasteUnlock s={s} />;
   return (
     <>
+      <TwoCols
+        start={<>
       {/* 🆕 D-1582 — البصمةُ والأنواعُ متجاورتان: شاشةٌ واحدة لا بصمةٌ بعرضها ثمّ قائمة */}
       <H3>{en ? "Your taste fingerprint" : "بصمة ذوقك"}</H3>
       {/* 🆕 D-1583 — الصفُّ يأخذ ما بقي (١٨٠–٢٨٠) والبصمةُ تكبر معه حتى نصفِ العرض */}
-      <View onLayout={onRow} style={{ flex: 1, minHeight: 180, maxHeight: 280, flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View onLayout={onRow} style={[wideCols ? { height: 260 } : { flex: 1, minHeight: 180, maxHeight: 280 }, { flexDirection: "row", alignItems: "center", gap: 8 }]}>
         <Radar axes={s.taste.radar} size={radar} />
         <View style={{ flex: 1, gap: 8, minWidth: 0 }}>
           {s.taste.genres.map((g, i) => (
@@ -496,6 +511,8 @@ function TasteTab({ s }: { s: ReportStats }) {
         </View>
       </View>
 
+        </>}
+        end={<>
       <View style={{ flexDirection: "row", gap: 20, marginTop: 4 }}>
         <PctList title={en ? "Languages" : "اللغات"} rows={s.taste.languages.slice(0, 3)} />
         <PctList title={en ? "Countries" : "الدول"} rows={s.taste.countries.slice(0, 3)} />
@@ -534,6 +551,8 @@ function TasteTab({ s }: { s: ReportStats }) {
           </View>
         </>
       ) : null}
+        </>}
+      />
     </>
   );
 }
@@ -564,6 +583,8 @@ function dayNames(en: boolean): string[] {
 
 function HabitsTab({ s }: { s: ReportStats }) {
   const { tokens, locale } = useApp();
+  /* 🆕 T753 — بعمودَي الآيباد الخريطةُ والأعمدةُ بقامتها القصوى: العمودُ بقامة محتواه فلا «ما بقي» يُملأ */
+  const wideCols = useLayout().tier === "tabletLandscape";
   const en = locale === "en";
   if (s.habits.timedRows === 0) {
     return <Note>{en ? "No watch hours in this period — titles you dated to their air date carry no time of day, and hour habits are built from marking as you watch." : "لا ساعات مشاهدة في هذه المدّة — الأعمال التي أرّختها بتاريخ عرضها لا تحمل ساعة، وعاداتُ الساعة تُبنى من التعليم وقتَ المشاهدة."}</Note>;
@@ -586,6 +607,8 @@ function HabitsTab({ s }: { s: ReportStats }) {
   }, null);
   return (
     <>
+      <TwoCols
+        start={<>
       <View style={{ marginTop: 12 }}>
         <Text size={12} muted>{en ? "Your rhythm" : "إيقاعك"}</Text>
         <Text size={24} weight="700" style={{ marginTop: 2, lineHeight: 32 }}>{rhythmLabel(s.habits.rhythm, en)}</Text>
@@ -599,7 +622,7 @@ function HabitsTab({ s }: { s: ReportStats }) {
 
       <H3>{en ? "Viewing heatmap" : "خريطة المشاهدة"}</H3>
       {/* 🆕 D-1582 — الخريطةُ تأخذ ما بقي من الشاشة: صفوفُها `flex: 1` بين ٢٤ و٤٤ (🆕 D-1584 — ٥٦ كانت مربّعاتٍ كبيرةً بلا داعٍ) */}
-      <View style={{ flex: 1, minHeight: 14 + 4 * 24 + 16, maxHeight: 14 + 4 * 44 + 16, gap: 4 }}>
+      <View style={wideCols ? { height: 14 + 4 * 44 + 16, gap: 4 } : { flex: 1, minHeight: 14 + 4 * 24 + 16, maxHeight: 14 + 4 * 44 + 16, gap: 4 }}>
         <View style={{ flexDirection: "row", gap: 4 }}>
           <View style={{ width: 64 }} />
           {names.map((d, i) => (
@@ -635,6 +658,8 @@ function HabitsTab({ s }: { s: ReportStats }) {
         <Tile icon="pause" label={en ? "Days off" : "أيام بلا مشاهدة"} value={n(Math.max(0, s.elapsedDays - s.activeDays))} small />
       </View>
 
+        </>}
+        end={<>
       <H3>{en ? "Time of day" : "أوقات اليوم"}</H3>
       <View style={{ flexDirection: "row", height: 26, borderRadius: 6, overflow: "hidden" }}>
         {bands.map((b) => {
@@ -656,7 +681,7 @@ function HabitsTab({ s }: { s: ReportStats }) {
           اللوح (٩٦–٢٠٠)، والأعلى بلون التمييز ووقتُه فوقه */}
       <H3>{en ? "Days of the week" : "أيام الأسبوع"}</H3>
       {/* 🆕 D-1584 — ٦٤–٩٦ (كانت حتى ٢٠٠: أعمدةٌ بطول نصف الشاشة) */}
-      <View style={{ flex: 1, minHeight: 64, maxHeight: 96, flexDirection: "row", gap: 6 }}>
+      <View style={[wideCols ? { height: 96 } : { flex: 1, minHeight: 64, maxHeight: 96 }, { flexDirection: "row", gap: 6 }]}>
         {dayTotals.map((v, i) => {
           const on = v > 0 && v === dayPeak;
           return (
@@ -670,11 +695,34 @@ function HabitsTab({ s }: { s: ReportStats }) {
           );
         })}
       </View>
+        </>}
+      />
     </>
   );
 }
 
 /* ══════════════════════ قطعٌ مشتركة ══════════════════════ */
+
+/**
+ * 🆕 T753 (الجولة ٢٩ — r29-report-* المعتمدة) — **أقسامُ التقرير بعمودين أفقياً على الآيباد**: الاتجاه · المحتوى · الذوق · العادات،
+ * كلٌّ بنصفيه (ما يُقرأ أوّلاً في البداية وتفصيلُه في النهاية) — كان الرسمُ بعرض ١٢٩٤ نقطة. عموديّاً وعلى الجوّال عمودٌ واحدٌ كما كان.
+ */
+function TwoCols({ start, end }: { start: React.ReactNode; end: React.ReactNode }) {
+  const { tier } = useLayout();
+  if (tier !== "tabletLandscape")
+    return (
+      <>
+        {start}
+        {end}
+      </>
+    );
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 32 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>{start}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>{end}</View>
+    </View>
+  );
+}
 
 export function rhythmLabel(r: ReportStats["habits"]["rhythm"], en: boolean): string {
   if (r === "weekend") return en ? "Weekend watcher" : "مشاهد نهاية الأسبوع";
@@ -770,12 +818,17 @@ function TrendChart({ s }: { s: ReportStats }) {
   const { tokens, locale } = useApp();
   const { width } = useWindowDimensions();
   const en = locale === "en";
-  const w = Math.max(120, width - PAGE_PAD * 2);
+  const wideCols = useLayout().tier === "tabletLandscape";
+  /* 🆕 T753 — العرضُ يُقاس من الغلاف: في عمودَي الآيباد الرسمُ بعرض نصفه لا الشاشة */
+  const [boxW, setBoxW] = useState(0);
+  const w = Math.max(120, boxW || width - PAGE_PAD * 2);
   /* 🆕 D-1582 — **القامةُ ما بقي من الشاشة** (١٢٠–٢٢٠): الغلافُ `flex: 1` يُقاس، والرسمُ يُرسم بقامته */
   const [box, setBox] = useState(CHART_MIN + CHART_CHROME);
   const onLayout = (e: LayoutChangeEvent) => {
     const h = Math.round(e.nativeEvent.layout.height);
+    const lw = Math.round(e.nativeEvent.layout.width);
     if (Math.abs(h - box) > 1) setBox(h);
+    if (Math.abs(lw - boxW) > 1) setBoxW(lw);
   };
   const CH = Math.max(CHART_MIN, Math.min(CHART_MAX, box - CHART_CHROME));
   const count = s.buckets.length;
@@ -814,7 +867,8 @@ function TrendChart({ s }: { s: ReportStats }) {
   const area = count > 1 ? `${path("minutes")} L${x(count - 1).toFixed(1)},${base.toFixed(1)} L${x(0).toFixed(1)},${base.toFixed(1)} Z` : "";
   const hasPrev = s.buckets.some((b) => b.prevMinutes > 0);
   return (
-    <View onLayout={onLayout} style={{ flex: 1, minHeight: CHART_MIN + CHART_CHROME, maxHeight: CHART_MAX + CHART_CHROME }}>
+    /* 🆕 T753 — في عمودَي الآيباد لا «ما بقي من الشاشة» (العمودُ بقامة محتواه) فالرسمُ بقامته القصوى لا الدنيا (مراجعةُ الوكيل) */
+    <View onLayout={onLayout} style={wideCols ? { height: CHART_MAX + CHART_CHROME } : { flex: 1, minHeight: CHART_MIN + CHART_CHROME, maxHeight: CHART_MAX + CHART_CHROME }}>
       <View style={{ width: w, height: CH }}>
       <SvgGuard fallback={<View style={{ height: CH, borderRadius: 12, backgroundColor: tokens.surface2, opacity: 0.4 }} />}>
         <Svg width={w} height={CH}>

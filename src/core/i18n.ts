@@ -776,6 +776,8 @@ const ar = {
   epRateRemove: "اسحب تقييمي",
   epReviewPlaceholder: "مراجعتك لهذه الحلقة… (اختياري)",
   epLabel: (s: number, e: number) => `م${s} · ح${e}`,
+  /** 🆕 T753 — سطرُ الحلقة الطويل تحت اسمها (صفوفُ «أيّها شاهدت؟» — «ب») */
+  seasonEpLong: (s: number, e: number) => `الموسم ${s} · الحلقة ${e}`,
   epRateAria: (s: number, e: number) => `قيّم الحلقة ${e} من الموسم ${s}`,
   reviewPlaceholder: "اكتب مراجعتك… (اختياري)",
   saveRating: "حفظ التقييم",
@@ -1854,6 +1856,8 @@ const ar = {
   dropTitle: "بطاقة حمراء — أوقفه",
   leftEps: (n: number) => `باقي ${n}`,
   finishedShowTitle: (title: string) => `أنهيت «${title}» 🏁`,
+  /** 🆕 T753 — سطرُ «أنهيت» الصغير فوق اسم العمل في ورقة الاحتفال «ج» */
+  finishedKicker: "🏁 أنهيت",
   finishedShowSub: (n: number) => `رحلة ${n} حلقة اكتملت — تستاهل!`,
   rateQuestion: "ما تقييمك له؟",
   ratedThanks: "انحفظ تقييمك ✓",
@@ -4987,6 +4991,7 @@ const en: Dict = {
   epRateRemove: "Remove my rating",
   epReviewPlaceholder: "What did you think of this one? (optional)",
   epLabel: (s: number, e: number) => `S${s} · E${e}`,
+  seasonEpLong: (s: number, e: number) => `Season ${s} · Episode ${e}`,
   epRateAria: (s: number, e: number) => `Rate season ${s} episode ${e}`,
   reviewPlaceholder: "Write your thoughts… (optional)",
   saveRating: "Save rating",
@@ -5683,6 +5688,7 @@ const en: Dict = {
   dropTitle: "Red card — drop it",
   leftEps: (n: number) => `${n} left`,
   finishedShowTitle: (title: string) => `You finished "${title}" 🏁`,
+  finishedKicker: "🏁 You finished",
   finishedShowSub: (n: number) =>
     `A ${n}-episode journey, complete. Well done!`,
   rateQuestion: "How would you rate it?",

@@ -26,7 +26,7 @@ import { num } from "@/core/i18n";
 import { messageOf } from "../settings/api";
 import { RATE_DECKS, rateDeckOf, type RateDeckId, type RateQueueItem, type RateQueuePayload } from "@/core/rateQueue";
 import type { RateBody, UnrateBody } from "@/core/contracts/track";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== 🆕 T530 — «بانتظار تقييمك» أصليّاً (أحمد ٢٣ نوفمبر: «١أ» قائمةٌ طويلة) ======
@@ -62,6 +62,9 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const lay = useLayout();
+  const cols = lay.tablet ? 2 : 1;
+  const cellW = cols === 2 ? Math.floor((lay.width - PAGE_PAD * 2 - 24) / 2) : undefined;
   const qc = useQueryClient();
   const toast = useRef<ToastHostRef>(null);
   const [mode, setMode] = useState<Mode>("cards");
@@ -296,7 +299,7 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
       const now = busy.get(k);
       const uri = posterFor(r.poster_path, 54);
       return (
-        <View style={{ flexDirection: "row", gap: 12, paddingVertical: 10, paddingHorizontal: PAGE_PAD, borderBottomWidth: 1, borderBottomColor: tokens.divider, opacity: done ? 0.55 : 1 }}>
+        <View style={{ width: cellW, flexDirection: "row", gap: 12, paddingVertical: 10, paddingHorizontal: cellW ? 0 : PAGE_PAD, borderBottomWidth: 1, borderBottomColor: tokens.divider, opacity: done ? 0.55 : 1 }}>
           <Pressable onPress={() => openTitle(r)} accessibilityRole="link" accessibilityLabel={r.title}>
             <View style={{ width: 56, aspectRatio: 2 / 3, borderRadius: 10, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
               {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name={r.kind === "tv" ? "tv" : "film"} size={16} color={tokens.muted} />}
@@ -322,7 +325,7 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
         </View>
       );
     },
-    [saved, busy, tokens, t, locale, openTitle, rateRow, metaOf],
+    [saved, busy, tokens, t, locale, openTitle, rateRow, metaOf, cellW],
   );
 
   const total = rated + open.reduce((a, b) => a + b, 0);
@@ -397,6 +400,11 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
         </View>
       ) : (
         <FlatList
+          /* 🆕 T753 (الجولة ٢٩ — r29-rate-list المعتمد «ب») — عرضُ القائمة عمودان على الآيباد بالعرض والطول: النجومُ العشرُ بعرض نصف اللوح
+             لا بعرضه كلِّه (كلُّ نجمةٍ كانت ١٢٠ نقطة) */
+          key={`cols-${cols}`}
+          numColumns={cols}
+          columnWrapperStyle={cols === 2 ? { gap: 24, paddingHorizontal: PAGE_PAD } : undefined}
           data={rows}
           keyExtractor={keyOf}
           renderItem={renderRow}

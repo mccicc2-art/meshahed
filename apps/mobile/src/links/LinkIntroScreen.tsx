@@ -41,7 +41,7 @@ export function LinkIntroScreen() {
   /* 🆕 T749 — **تعريفُ الربط على الآيباد** (المعتمد «تعريف الربط»): المدارُ في الوسط كما هو، والعنوانُ والرقائقُ والزرّان عمودٌ بعرض ٤٨٠،
      والكتلةُ كلُّها في منتصف الشاشة لا ملتصقةٌ بأعلاها */
   const tablet = useLayout().tablet;
-  const col = tablet ? { width: "100%" as const, maxWidth: 480, alignSelf: "center" as const } : null;
+  const col = tablet ? { width: "100%" as const, maxWidth: 520, alignSelf: "center" as const } : null;
   const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/links")), [router]);
   useEffect(() => {
     if (Platform.OS !== "android") return;

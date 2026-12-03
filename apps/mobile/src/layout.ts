@@ -103,5 +103,11 @@ export const PROFILE_COVER_MAX = 232;
  */
 export function profileCoverRatio(winW: number): number {
   if (tierFor(winW) === "phone") return COVER_RATIO;
-  return Math.max(COVER_RATIO, winW / PROFILE_COVER_MAX);
+  return Math.max(COVER_RATIO, winW / profileCoverMax(winW));
+}
+
+/** 🆕 T753 — بالطول الغلافُ ٢٦٠ كما رُسم (r15-profile-P)، وبالعرض ٢٣٢ — وأقصى نزول الصورة يزيد بالفرق نفسِه (`ProfileScreen`)
+ *  فيبقى مركزُها على آخر الغلاف (قاعدةُ T629) */
+export function profileCoverMax(winW: number): number {
+  return tierFor(winW) === "tabletPortrait" ? 260 : PROFILE_COVER_MAX;
 }

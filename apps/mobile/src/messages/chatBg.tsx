@@ -81,8 +81,9 @@ export function ChatBgPreview({ k, path }: { k: "loopz" | "plain" | "favs"; path
   /* مربّعٌ بعرض ثلث الشاشة: مقاسُ «w342» يكفيه — الأصليُّ (`CHAT_BG_TITLE_SIZE`) للخيط وحده */
   const uri = k === "favs" && path ? posterUrl(path, "w342") : null;
   const bubble = (mine: boolean, w: `${number}%`) => (
-    /* كما في الخيط: فقاعتُك في آخر السطر بلون `bubbleMine`، وفقاعةُ صاحبك في أوّله */
-    <View style={{ alignSelf: mine ? "flex-end" : "flex-start", width: w, height: 12, borderRadius: 6, backgroundColor: mine ? tokens.bubbleMine : tokens.surface2 }} />
+    /* كما في الخيط: فقاعتُك في آخر السطر، وفقاعةُ صاحبك في أوّله. ↪️ T753 — شريطُ المعاينة الصغير بلون التمييز الشفيف لا `bubbleMine`:
+       المسحةُ الداكنة (١٦٪) لا تُرى في شريطٍ بقامة ١٢ فوق خلفيّةٍ داكنة (مراجعةُ الوكيل) */
+    <View style={{ alignSelf: mine ? "flex-end" : "flex-start", width: w, height: 12, borderRadius: 6, backgroundColor: mine ? tokens.accent + "55" : tokens.surface2 }} />
   );
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg, overflow: "hidden" }}>

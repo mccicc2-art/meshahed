@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, View } from "react-native";
 import { useApp } from "../state";
 import { Text } from "../ui";
+import { Image } from "expo-image";
+import { radius } from "../theme";
+import { posterFor } from "../poster";
 import { Sheet } from "../library/Sheet";
 import { StarRow } from "../title/StarRow";
 import { haptic } from "../haptics";
@@ -42,13 +45,23 @@ export function CelebrateSheet({ tmdbId, title, posterPath, aired, onClose, onEr
     }
   };
 
+  const poster = posterFor(posterPath, 128);
   return (
-    <Sheet title={t.finishedShowTitle(title)} onClose={onClose} placement="center">
-      <View style={{ alignItems: "center", gap: 6 }}>
+    /* 🆕 T753 — **«ج»** (r15-celebrate-c المعتمد — الجوّالُ والآيباد): الرأسُ فيه ✕ وحده، والملصقُ في الوسط، و«🏁 أنهيت» سطرٌ أصفرُ
+       صغيرٌ تحته، واسمُ العمل كبيراً تحت ذلك، ثمّ الرحلةُ والتقييم. كان الاسمُ في رأس الورقة و🎉 وحدها في جسمها */
+    /* الرأسُ فارغٌ بجوار ✕ (`header`)، والعنوانُ الكاملُ اسمُ الورقة للقارئ الآليّ (مراجعةُ الوكيل) */
+    <Sheet title={t.finishedShowTitle(title)} header={<View />} onClose={onClose} placement="center">
+      <View style={{ alignItems: "center", gap: 4 }}>
         <Confetti />
-        <Text size={30} style={{ lineHeight: 36 }} accessible={false}>🎉</Text>
-        <Text size={12} muted style={{ textAlign: "center" }}>{t.finishedShowSub(aired)}</Text>
-        <Text size={14} weight="700" color={rated ? tokens.success : tokens.fg} style={{ marginTop: 14 }} accessibilityLiveRegion="polite">
+        <View style={{ width: 128, height: 192, borderRadius: radius.poster, overflow: "hidden", borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, shadowColor: tokens.accent, shadowOpacity: 0.22, shadowRadius: 20, shadowOffset: { width: 0, height: 14 }, elevation: 8 }}>
+          {poster ? <Image source={{ uri: poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+        </View>
+        <Text size={13} weight="700" color={tokens.accent} style={{ marginTop: 12 }}>{t.finishedKicker}</Text>
+        <Text size={24} weight="800" numberOfLines={2} autoDir style={{ textAlign: "center", lineHeight: 31 }}>{title}</Text>
+        <Text size={12} muted style={{ textAlign: "center", marginTop: 2 }}>{t.finishedShowSub(aired)}</Text>
+      </View>
+      <View style={{ alignItems: "center" }}>
+        <Text size={14} weight="700" color={rated ? tokens.success : tokens.fg} style={{ marginTop: 18 }} accessibilityLiveRegion="polite">
           {rated ? t.ratedThanks : t.rateQuestion}
         </Text>
         <View style={{ marginTop: 6, alignSelf: "stretch", paddingHorizontal: 8, opacity: rated ? 0.7 : 1 }} pointerEvents={rated ? "none" : "auto"}>

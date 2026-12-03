@@ -4,6 +4,7 @@ import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useApp } from "../state";
+import { useLayout } from "../layout";
 import { Sheet } from "../library/Sheet";
 import { posterFor } from "../poster";
 import { haptic } from "../haptics";
@@ -59,6 +60,10 @@ export function WeekStrip({
   onSuggestPrefs?: (next: WeekSuggestPrefs) => void;
 }) {
   const { t, tokens } = useApp();
+  /* 🆕 T753 — بالعرض على الآيباد الملصقُ ٦٢ (v2-home المعتمدة) — عمودُ اليوم أعرضُ فيتّسع له؛ بالطول والجوّالِ ٥٦ كما كان */
+  const { tier } = useLayout();
+  const posterW = tier === "tabletLandscape" ? 62 : POSTER_W;
+  const posterH = Math.round((posterW * POSTER_H) / POSTER_W);
   const [sheetDay, setSheetDay] = useState<HomeWeekDay | null>(null);
   /* الورقةُ تعمل على مسوّدة، والحفظُ (ومعه إعادةُ جلب الرئيسيّة) مرّةً واحدة عند إغلاقها — لا مع كلِّ لمسة (مراجعةُ الوكيل) */
   const [draft, setDraft] = useState<WeekSuggestPrefs | null>(null);
@@ -84,7 +89,7 @@ export function WeekStrip({
     if (!byDay.has(e.date)) byDay.set(e.date, []);
     byDay.get(e.date)!.push(e);
   }
-  const tile = { width: POSTER_W, height: POSTER_H, borderRadius: 8, overflow: "hidden" as const, backgroundColor: tokens.surface2, alignItems: "center" as const, justifyContent: "center" as const };
+  const tile = { width: posterW, height: posterH, borderRadius: 8, overflow: "hidden" as const, backgroundColor: tokens.surface2, alignItems: "center" as const, justifyContent: "center" as const };
   return (
     <View>
       <View style={{ paddingHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -122,7 +127,7 @@ export function WeekStrip({
                 </View>
                 <View style={{ flexDirection: "row", gap: 6 }}>
                   {sug.slice(0, 2).map((x) => {
-                    const url = posterFor(x.poster_path, POSTER_W);
+                    const url = posterFor(x.poster_path, posterW);
                     return (
                       <Pressable
                         key={`${x.kind}-${x.id}`}
@@ -162,7 +167,7 @@ export function WeekStrip({
               </View>
               <View style={{ flexDirection: "row", gap: 6 }}>
                 {shown.map((e, k) => {
-                  const url = posterFor(e.poster_path ?? null, POSTER_W);
+                  const url = posterFor(e.poster_path ?? null, posterW);
                   return (
                     <Pressable
                       key={`${e.show_id}-${k}`}
@@ -173,7 +178,7 @@ export function WeekStrip({
                     >
                       {url ? <Image source={{ uri: url }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : <Icon name="tv" size={18} color={tokens.muted} />}
                       {/* الاسمُ على أسفل الملصق — تدرّجٌ داكنٌ ثابتٌ في السمتين لأنّ النصَّ فوق صورةٍ لا فوق السطح */}
-                      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: POSTER_H * 0.55 }}>
+                      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: posterH * 0.55 }}>
                         <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 1 1">
                           <Defs>
                             <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">

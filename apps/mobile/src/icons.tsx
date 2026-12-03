@@ -199,7 +199,7 @@ const NAV_ICONS: IconName[] = [
    أحمد ٨ أكتوبر — السببُ نفسُه (صورةٌ تُحمَّل بعد التركيب). سبعُ صورٍ ٧٢px. */
 /* 🆕 T378 — `torii` مكانَ `sparkles`: خانةُ الأنمي في الرأس صار رمزُها البوابة */
 /* 🆕 T710 — وأيقوناتُ طرفي الصورة في الملفّ: في الثيم الفاتح تُرسم خمسَ نسخٍ (إطارٌ أبيض — `HaloIcon`)، فتأتي من الذاكرة معاً لا على دفعات */
-const PROFILE_ICONS: IconName[] = ["tv", "film", "torii", "chart", "calendar", "star", "heart", "mail", "chat", "person-plus", "person-check", "clock"];
+const PROFILE_ICONS: IconName[] = ["tv", "film", "torii", "chart", "calendar", "star", "heart", "mail", "chat", "person-plus", "person-check", "clock", "plus", "check"];
 const warm = new Map<IconName, ImageRef>();
 /* 🔴 بعد مسح ذاكرة الصور لا قبله (`imageCacheGuard.ts`): التحميلُ المسبقُ قبل المسح يقرأ الصورةَ القديمةَ لرقمٍ تغيّر */
 void imageCacheReady.then(() => {

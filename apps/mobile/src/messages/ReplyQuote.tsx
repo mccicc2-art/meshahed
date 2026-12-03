@@ -11,27 +11,24 @@ import type { MsgEvent, MsgReplyRef } from "../contracts";
  * ====== الاقتباسُ — فوق الردّ في الفقاعة، وفوق خانة الكتابة قبل الإرسال (D-1403) ======
  *
  * 🔑 **رسمٌ واحدٌ للموضعين** (لا نسختين): خطٌّ بلون صاحب الأصل، اسمُه («أنت» أو اسمُ الطرف الآخر)، وأوّلُ سطرٍ أو
- * «📷 صورة»/«GIF»، ومصغّرتُها في الطرف — كالواتس. على فقاعتي الصفراء يُرسم بلون الكتابة عليها (`onAccent`) لا
- * بالأصفر فوق الأصفر.
+ * «📷 صورة»/«GIF»، ومصغّرتُها في الطرف — كالواتس. ↪️ T753 — فقاعتي صارت مسحةً داكنة (r2-msg-a) فالاقتباسُ بألوانه
+ * العاديّة في الموضعين، ورايةُ «فوق الأصفر» حُذفت كي لا يعود حبرُ التمييز على المسحة.
  */
 export function ReplyQuote({
   r,
-  onAccent,
   peerName,
   onPress,
   onClear,
 }: {
   r: MsgReplyRef;
-  /** فوق فقاعتي الصفراء */
-  onAccent?: boolean;
   peerName: string;
   onPress?: () => void;
   /** ✕ — خانةُ الكتابة وحدها */
   onClear?: () => void;
 }) {
   const { t, tokens } = useApp();
-  const ink = onAccent ? tokens.onAccent : tokens.fg;
-  const bar = r.kind === "gone" ? tokens.muted : onAccent ? tokens.onAccent : r.mine ? tokens.accent : tokens.muted;
+  const ink = tokens.fg;
+  const bar = r.kind === "gone" ? tokens.muted : r.mine ? tokens.accent : tokens.muted;
   const who = r.kind === "gone" ? "" : r.mine ? t.convYou : peerName;
   const line =
     r.kind === "gone"
@@ -57,14 +54,14 @@ export function ReplyQuote({
         borderRadius: 12,
         overflow: "hidden",
         minHeight: 44,
-        backgroundColor: onAccent ? "rgba(0,0,0,0.12)" : tokens.surface,
+        backgroundColor: tokens.surface,
         opacity: pressed ? 0.75 : 1,
       })}
     >
       <View style={{ width: 4, backgroundColor: bar }} />
       <View style={{ flex: 1, minWidth: 0, justifyContent: "center", paddingVertical: 6, paddingHorizontal: 8, gap: 1 }}>
         {who ? (
-          <Text size={12} weight="700" color={onAccent ? tokens.onAccent : r.mine ? tokens.accent : tokens.fg} numberOfLines={1}>
+          <Text size={12} weight="700" color={r.mine ? tokens.accent : tokens.fg} numberOfLines={1}>
             {who}
           </Text>
         ) : null}
