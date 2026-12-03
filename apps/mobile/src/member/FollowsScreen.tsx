@@ -25,7 +25,7 @@ import { compactNum } from "@/core/i18n";
 import type { FollowsPayload, FollowUserResult, FriendsPayload, SignalsPayload } from "../contracts";
 import { avatarSource } from "../avatarSource";
 import type { NativeRoot } from "../shell";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * 🆕 T631 — **صفحةُ المتابعين الكاملة** (أحمد ٢٩ نوفمبر، س٨٢: «إذا ضغطت عليه تفتح لي صفحة فيها المتابعين والمتابعون وطلبات المتابعة ٣
@@ -333,6 +333,12 @@ function FollowsPane({
     [busy, qc, onAccepted, toast, t],
   );
 
+  /* 🆕 T730 (المتابعون على الآيباد — التصميمُ المعتمد «بطاقات») — **شبكةُ بطاقات**: ثلاثٌ في الصفّ أفقيّاً (١٠٠٠ فأعرض) واثنتان عموديّاً، كلُّ
+     عضوٍ في بطاقةٍ بإطار؛ والصفُّ نفسُه داخلها بلا نسخةٍ ثانية. والجوالُ عمودٌ كما كان */
+  const { tablet, width } = useLayout();
+  const cols = tablet ? (width >= 1000 ? 3 : 2) : 1;
+  const CARD_GAP = 14;
+  const cardW = cols > 1 ? Math.floor((width - PAGE_PAD * 2 - CARD_GAP * (cols - 1)) / cols) : 0;
   const renderItem = useCallback(
     ({ item: p }: { item: Person }) => {
       const label = displayNameOf(p, t.anonymousUser);
@@ -342,6 +348,22 @@ function FollowsPane({
       const pill = p.follows_me && !(k === "followers" && mine);
       const bio = !p.hide_name ? p.bio?.trim() : "";
       const btn = { minHeight: 32, minWidth: BTN_W, paddingHorizontal: 10 } as const;
+      /* T730 — في بطاقة الآيباد الفعلُ زرٌّ بعرض البطاقة تحت النبذة (التصميمُ المعتمد)؛ وعلى الجوال في طرف السطر كما كان */
+      const wide = cols > 1 ? ({ flex: 1, minHeight: 40 } as const) : null;
+      const action = k === "requests" ? (
+                <View style={[{ flexDirection: "row", alignItems: "center", gap: 10 }, wide]}>
+                  <Button size="sm" label={t.requestAccept} hitSlop={{ top: 7, bottom: 7 }} busy={busy.has(p.id)} onPress={() => void decide(p, true)} style={[{ minHeight: 32, paddingHorizontal: 14 }, wide ? { flex: 1, minHeight: 40 } : null]} />
+                  <Button size="sm" variant="ghost" label={t.requestReject} hitSlop={{ top: 7, bottom: 7 }} disabled={busy.has(p.id)} onPress={() => void decide(p, false)} style={[{ minHeight: 32, paddingHorizontal: 14 }, wide ? { flex: 1, minHeight: 40 } : null]} />
+                </View>
+              ) : p.i_follow === undefined ? null : p.i_follow ? (
+                <Button size="sm" variant="ghost" label={t.followingPill} accessibilityLabel={t.unfollowAria(label)} hitSlop={{ top: 6, bottom: 6 }} onPress={() => {
+                  if (!tabSwipeBlocksPress()) onAskUnfollow(p);
+                }} style={[btn, wide]} />
+              ) : p.requested ? (
+                <Button size="sm" variant="ghost" label={t.followRequestedPill} hitSlop={{ top: 6, bottom: 6 }} busy={busy.has(p.id)} onPress={() => void follow(p, false)} style={[btn, wide]} />
+              ) : (
+                <Button size="sm" label={p.follows_me ? t.followBackPill : t.followPill} accessibilityLabel={t.followAria(label)} hitSlop={{ top: 6, bottom: 6 }} busy={busy.has(p.id)} onPress={() => void follow(p, true)} style={[btn, wide]} />
+              );
       return (
         <Pressable
           disabled={!href}
@@ -352,7 +374,10 @@ function FollowsPane({
           }}
           /* الصفُّ كلُّه يُلمس، لكنّه ليس عنصراً واحداً لقارئ الشاشة: لو كان لابتلع أزرارَه (مراجعةُ الآيفون) — الرابطُ كتلةُ الاسم وحدَها */
           accessible={false}
-          style={({ pressed }) => [{ paddingHorizontal: PAGE_PAD, paddingVertical: 10, flexDirection: "row", alignItems: "flex-start", gap: 12, opacity: pressed ? 0.7 : 1 }]}
+          style={({ pressed }) => [
+            { paddingHorizontal: PAGE_PAD, paddingVertical: 10, flexDirection: "row", alignItems: "flex-start", gap: 12, opacity: pressed ? 0.7 : 1 },
+            cols > 1 ? { width: cardW, paddingHorizontal: 16, paddingVertical: 16, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, backgroundColor: tokens.surface } : null,
+          ]}
         >
           <View style={{ width: AV, height: AV, borderRadius: AV / 2, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", marginTop: 1 }}>
             {!p.hide_name && p.avatar_url ? <Image source={avatarSource(p.avatar_url)} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="people" size={16} color={tokens.muted} />}
@@ -383,20 +408,7 @@ function FollowsPane({
                   </View>
                 ) : null}
               </View>
-              {k === "requests" ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <Button size="sm" label={t.requestAccept} hitSlop={{ top: 7, bottom: 7 }} busy={busy.has(p.id)} onPress={() => void decide(p, true)} style={{ minHeight: 32, paddingHorizontal: 14 }} />
-                  <Button size="sm" variant="ghost" label={t.requestReject} hitSlop={{ top: 7, bottom: 7 }} disabled={busy.has(p.id)} onPress={() => void decide(p, false)} style={{ minHeight: 32, paddingHorizontal: 14 }} />
-                </View>
-              ) : p.i_follow === undefined ? null : p.i_follow ? (
-                <Button size="sm" variant="ghost" label={t.followingPill} accessibilityLabel={t.unfollowAria(label)} hitSlop={{ top: 6, bottom: 6 }} onPress={() => {
-                  if (!tabSwipeBlocksPress()) onAskUnfollow(p);
-                }} style={btn} />
-              ) : p.requested ? (
-                <Button size="sm" variant="ghost" label={t.followRequestedPill} hitSlop={{ top: 6, bottom: 6 }} busy={busy.has(p.id)} onPress={() => void follow(p, false)} style={btn} />
-              ) : (
-                <Button size="sm" label={p.follows_me ? t.followBackPill : t.followPill} accessibilityLabel={t.followAria(label)} hitSlop={{ top: 6, bottom: 6 }} busy={busy.has(p.id)} onPress={() => void follow(p, true)} style={btn} />
-              )}
+              {cols > 1 ? null : action}
             </View>
             {bio ? (
               /* النبذةُ تُصفّ بلغتها لا بلغة الواجهة (كـX) — `autoDir` (D-1234) */
@@ -404,11 +416,13 @@ function FollowsPane({
                 {bio}
               </Text>
             ) : null}
+            {/* يمتدّ تحت الصورة أيضاً (بقدرها والفاصل) فيأخذ عرضَ البطاقة كلَّه */}
+            {cols > 1 && action ? <View style={{ marginTop: 12, marginStart: -(AV + 12), flexDirection: "row", gap: 10 }}>{action}</View> : null}
           </View>
         </Pressable>
       );
     },
-    [t, tokens, router, from, k, mine, busy, follow, decide, onAskUnfollow],
+    [t, tokens, router, from, k, mine, busy, follow, decide, onAskUnfollow, cols, cardW],
   );
 
   const loading = k === "requests" ? requestsPending : listQ.isPending;
@@ -440,6 +454,10 @@ function FollowsPane({
         <Text size={13} muted style={{ textAlign: "center", paddingTop: 40 }}>{n ? t.followsNoMatch : t.followListEmpty}</Text>
       ) : (
         <FlatList
+          /* T730 — عددُ الأعمدة يتبدّل مع النافذة (التدوير): `FlatList` لا يقبل تغييرَه حيّاً فيُعاد تركيبُه بمفتاحه */
+          key={`cols-${cols}`}
+          numColumns={cols}
+          columnWrapperStyle={cols > 1 ? { gap: CARD_GAP, paddingHorizontal: PAGE_PAD, marginBottom: CARD_GAP } : undefined}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

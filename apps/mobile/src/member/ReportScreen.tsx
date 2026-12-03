@@ -16,7 +16,7 @@ import { tabSwipeBlocksPress } from "../TabSlide";
 import { hm as hmFull, primeLabel } from "@/core/statsFormat";
 import { num, type Locale } from "@/core/i18n";
 import type { ReportBucket, ReportPeriod, ReportRepairPayload, ReportStats, ReportTitle } from "@/core/contracts/report";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== «تقريرك» أصليّاً (🆕 D-1366 · Phase 11-V · V-C · C5 · الدفعة أ — ١١ أكتوبر ٢٠٢٦) ======
@@ -200,7 +200,8 @@ export function ReportBody({
   const repairCard = s.impossible.days > 0 || (s.bulk?.groups ?? 0) > 0 ? <ImpossibleDayCard onDone={onRepaired} impossible={s.impossible.days > 0} bulk={s.bulk} /> : null;
 
   /* ———— ما تحت الافتتاح: للمشترك كاملاً، ولغيره معاينةٌ خلف الحجاب ———— */
-  const lockedPart = (
+  const { tablet, width } = useLayout();
+  const lockedPart = (withHeat: boolean) => (
     <>
       <H3>{en ? "Your period at a glance" : "لمحة عن مدّتك"}</H3>
       <View style={{ gap: 8 }}>
@@ -219,7 +220,7 @@ export function ReportBody({
 
       {/* 🆕 D-1579 → D-1580 — المددُ الثلاثُ خاناتٌ ملوّنةٌ بشكلٍ واحد (أحمد: «كذلك الأسبوعي والسنة عدلها»): الشهرُ تقويم،
           والأسبوعُ صفُّ سبعة أيّام، والسنةُ اثنا عشر شهراً */}
-      <PeriodHeat s={s} pick={pick} onPick={setPick} pickedName={pickedName} />
+      {withHeat ? <PeriodHeat s={s} pick={pick} onPick={setPick} pickedName={pickedName} /> : null}
 
       {s.topTitles.length > 0 ? (
         <>
@@ -242,12 +243,31 @@ export function ReportBody({
     </>
   );
 
+  if (plus && tablet) {
+    /* 🆕 T730 (إحصائياتك على الآيباد — التصميمُ المعتمد) — **عمودان**: الأرقامُ والملصقاتُ في جهة البداية، وتقويمُ المدّة الملوّن بجانبها
+       في جهة النهاية (٣٤٠–٤٠٠) — الرسمُ الذي يُنظر إليه بجانب ما يُقرأ، لا تحته. لغير المشترك يبقى عموداً واحداً: الحجابُ قطعةٌ واحدة */
+    return (
+      <>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 24 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            {openPart}
+            {lockedPart(false)}
+          </View>
+          <View style={{ width: Math.round(Math.min(400, Math.max(340, width * 0.3))), marginTop: 10 }}>
+            <PeriodHeat s={s} pick={pick} onPick={setPick} pickedName={pickedName} fixed />
+          </View>
+        </View>
+        {/* بطاقةُ التنظيم بعرض الصفحة تحت العمودين (التصميمُ المعتمد) */}
+        {repairCard}
+      </>
+    );
+  }
   if (plus) {
     return (
       <>
         {openPart}
         {repairCard}
-        {lockedPart}
+        {lockedPart(true)}
       </>
     );
   }
@@ -255,7 +275,7 @@ export function ReportBody({
     <>
       {openPart}
       {repairCard}
-      <PlusLock onPlus={() => onWeb("/plus")}>{lockedPart}</PlusLock>
+      <PlusLock onPlus={() => onWeb("/plus")}>{lockedPart(true)}</PlusLock>
     </>
   );
 }
@@ -369,7 +389,8 @@ export function bucketName(b: ReportBucket, period: ReportPeriod, locale: string
  * - **لمسةٌ تختار** (ويُكتب فوق الشبكة اسمُه ووقتُه، و«الأكثر مشاهدة» تصير أعمالَه) ولمسةٌ ثانيةٌ تُلغي؛ وبلا اختيارٍ يقف السطرُ مقياساً.
  * - القامةُ `flex: 1` بين حدّين: تأخذ ما بقي من الشاشة ولا تنهار على هاتفٍ صغير.
  */
-function PeriodHeat({ s, pick, onPick, pickedName }: { s: ReportStats; pick: number | null; onPick: (i: number | null) => void; pickedName: string }) {
+/* T730 — `fixed`: عمودُ الآيباد الجانبيّ لا يعطي ارتفاعاً يُملأ (`flex`)، فالشبكةُ بأقصى قامتها — خاناتٌ شبهُ مربّعة كالتصميم لا شرائط (مراجعةُ الوكيل) */
+function PeriodHeat({ s, pick, onPick, pickedName, fixed = false }: { s: ReportStats; pick: number | null; onPick: (i: number | null) => void; pickedName: string; fixed?: boolean }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
   const peak = Math.max(1, ...s.buckets.map((b) => b.minutes));
@@ -394,7 +415,7 @@ function PeriodHeat({ s, pick, onPick, pickedName }: { s: ReportStats; pick: num
   const chosen = pick !== null ? s.buckets[pick] : null;
   const chrome = 10 + 26 + (heads ? 18 : 0);
   return (
-    <View style={{ flex: 1, minHeight: rows.length * rowMin + (rows.length - 1) * gap + chrome, maxHeight: rows.length * rowMax + (rows.length - 1) * gap + chrome, paddingTop: 10 }}>
+    <View style={fixed ? { height: rows.length * rowMax + (rows.length - 1) * gap + chrome, paddingTop: 10 } : { flex: 1, minHeight: rows.length * rowMin + (rows.length - 1) * gap + chrome, maxHeight: rows.length * rowMax + (rows.length - 1) * gap + chrome, paddingTop: 10 }}>
       {/* سطرُ المختار أو المقياس — قامتُه ثابتةٌ فلا تقفز الشبكةُ حين يتبدّل */}
       <View style={{ height: 20, flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
         {chosen ? (

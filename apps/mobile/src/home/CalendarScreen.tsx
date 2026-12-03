@@ -24,7 +24,7 @@ import { Toggle } from "../settings/ui";
 import { HOME_KEY } from "./useHome";
 import { mark } from "../perfMarks";
 import type { UiStateBody } from "@/core/contracts/library";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * 🆕 **تقويمُ أعمالك شاشةً أصليّة** (D-1317، طلبُ أحمد: «حول التقويم لاصلية») — كانت بابَ ويبٍ يُفتح من عنوان
@@ -242,7 +242,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
 
   const scroller = useRef<ScrollViewInstance>(null);
 
-  const cellW = Math.floor((width - PAGE_PAD * 2 - GAP * 6) / 7);
+  const { tablet } = useLayout();
+  const sideW = tablet ? Math.round(Math.min(380, Math.max(300, width * 0.3))) : 0;
+  const SIDE_GAP = 24;
+  const cellW = Math.floor((width - PAGE_PAD * 2 - (sideW ? sideW + SIDE_GAP : 0) - GAP * 6) / 7);
   /* D-1616 — ملصقُ الخانة: عرضُها بلا حشوتها، ونسبةُ ٢:٣ كملصقات «أسبوعك» */
   /* D-1623 — الحاشيةُ ٤+٤ والإطارُ ١+١: البوستر كان يتجاوز إطارَ الخانة بنقطةٍ من كلِّ جانب */
   const posterW = cellW - 10;
@@ -265,7 +268,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   const pickedSug = picked ? (sugByDay.get(picked) ?? []) : [];
   const monthHasAny = !!d && (d.groups.length > 0 || sugByDay.size > 0);
 
-  const body = d ? (
+  /* 🆕 T730 (التقويم على الآيباد — التصميمُ المعتمد) — **الشبكةُ وبجانبها لوحةٌ**: شبكةُ الشهر في جهة البداية بعرضٍ يُحسب لها وحدَها،
+     وما كان تحتها (قائمةُ اليوم المختار · ما يقترحه لوبز · «أضف تقويمك إلى جهازك») عمودٌ في جهة النهاية (٣٠٠–٣٨٠) — فلا يُدفع تحت
+     شبكةٍ تملأ الشاشة. والجوالُ كما كان: الشبكةُ ثمّ ما تحتها */
+  const grid = d ? (
     <>
       <View style={{ flexDirection: "row", gap: GAP, marginBottom: 4 }}>
         {d.weekdays.map((h, i) => (
@@ -351,6 +357,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
         })}
       </View>
 
+    </>
+  ) : null;
+  const below = d ? (
+    <>
       {/* 🆕 T643 — **قائمةُ اليوم المختار وحدَه** تحت الشبكة (كانت قائمةَ الشهر كلِّه)، وبلا اختيارٍ سطرٌ يدلّ على الضغط */}
       <View style={{ marginTop: 16 }}>
         {!monthHasAny ? (
@@ -409,6 +419,19 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       </Pressable>
       </>) : null}
     </>
+  ) : null;
+  const body = d ? (
+    sideW ? (
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: SIDE_GAP }}>
+        <View style={{ width: width - PAGE_PAD * 2 - sideW - SIDE_GAP }}>{grid}</View>
+        <View style={{ width: sideW, marginTop: -16 }}>{below}</View>
+      </View>
+    ) : (
+      <>
+        {grid}
+        {below}
+      </>
+    )
   ) : null;
 
   return (

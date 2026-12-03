@@ -33,7 +33,7 @@ import { posterFor } from "../poster";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { matchVerdict } from "@/core/matchVerdict";
 import { shareLink } from "../shareSheet";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== إحصاءاتُ العضو أصليّةً — Phase 11-N · N4 (٣٠ سبتمبر ٢٠٢٦) ======
@@ -67,6 +67,7 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { tablet, width } = useLayout();
   const mine = username == null;
   /* المدى حالةٌ في الشاشة لا في الرابط: التطبيقُ لا يشارك روابطَ شاشاته، ولكلِّ مدًى مفتاحُه فالعودةُ إليه فوريّة من الكاش */
   const [range, setRange] = useState<MyStatsRange>("all");
@@ -180,10 +181,27 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
           ) : (
             <>
               {/* 🆕 T644 «ج» — رأسٌ ثمّ كتلةُ الوقت ثمّ الأرقامُ ثمّ خاناتُ الذوق (🗑️ `HeroCard` و`TasteCard`: جدولان صارا خانات) */}
-              <StatsHead d={d} onMatch={() => setSheet({ kind: "match" })} />
-              <TimeBlock d={d} rangeLabel={mine && range !== "all" ? (d.range_label ?? null) : null} />
-              <CountTiles d={d} />
-              {d.taste ? <TasteCards d={d} mine={mine} onAll={(key) => setSheet({ kind: "all", key })} onWorks={(title, works, total, head) => setSheet({ kind: "works", title, works, total, head })} /> : null}
+              {tablet ? (
+                /* 🆕 T730 (إحصائيات عضو على الآيباد — التصميمُ المعتمد) — **عمودان**: الرأسُ والوقتُ والأرقامُ في جهة البداية (ثلثُ العرض
+                   تقريباً)، وخاناتُ الذوق بجانبها تأخذ الباقي — المكوّناتُ نفسُها بلا نسخة */
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 20 }}>
+                  <View style={{ width: Math.round(Math.min(420, Math.max(300, width * 0.32))), gap: GAP }}>
+                    <StatsHead d={d} onMatch={() => setSheet({ kind: "match" })} />
+                    <TimeBlock d={d} rangeLabel={mine && range !== "all" ? (d.range_label ?? null) : null} />
+                    <CountTiles d={d} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: GAP }}>
+                    {d.taste ? <TasteCards d={d} mine={mine} onAll={(key) => setSheet({ kind: "all", key })} onWorks={(title, works, total, head) => setSheet({ kind: "works", title, works, total, head })} /> : null}
+                  </View>
+                </View>
+              ) : (
+                <>
+                <StatsHead d={d} onMatch={() => setSheet({ kind: "match" })} />
+                <TimeBlock d={d} rangeLabel={mine && range !== "all" ? (d.range_label ?? null) : null} />
+                <CountTiles d={d} />
+                {d.taste ? <TasteCards d={d} mine={mine} onAll={(key) => setSheet({ kind: "all", key })} onWorks={(title, works, total, head) => setSheet({ kind: "works", title, works, total, head })} /> : null}
+                </>
+              )}
             </>
           )}
           {/* 🆕 D-1366 — والبابُ شاشةٌ أصليّة (`ReportScreen`) لا صفحةُ ويب */}
