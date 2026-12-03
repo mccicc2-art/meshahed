@@ -49,6 +49,10 @@ import { BackButton, Button, Loading, Text } from "../ui";
 import { useDebounced } from "../search/useSearch";
 import { SearchField } from "../search/SearchField";
 import { EpisodeSheet } from "./EpisodeSheet";
+import { GENRES } from "@/core/media";
+import { BROWSE_GENRES } from "@/core/browse";
+import { FILTER_ART } from "@/core/filterArtFixed";
+import { Bubble } from "../discover/FilterBubbles";
 import { ImportPage, useWelcomeImport } from "./ImportPage";
 import { InviteCard } from "./InviteCard";
 import { pendingInvite } from "../invite/pending";
@@ -87,10 +91,12 @@ const ME = 1;
 const IMPORT = 2;
 const PICK = 3;
 const STATUS = 4;
-const LINK = 5;
-const PEOPLE = 6;
-/** شريطُ التقدّم يعدّ الصفحاتِ الستَّ الأولى — السابعةُ شاشةُ التجهيز */
-const BAR = 6;
+/** 🆕 T740 — «ما الذي يعجبك؟» أُعيدت بعد «أين وصلت؟» (أحمد ٣ ديسمبر «أ» — نقضٌ لـ«٩أ» في T731): دوائرُ الأنواع محدّدةٌ مسبقاً من مكتبته */
+const TASTE = 5;
+const LINK = 6;
+const PEOPLE = 7;
+/** شريطُ التقدّم يعدّ الصفحاتِ السبعَ الأولى — الثامنةُ شاشةُ التجهيز */
+const BAR = 7;
 
 const PAD = space.lg;
 const GRID_GAP = space.md;
@@ -279,8 +285,8 @@ export function WelcomeScreen() {
     .map(([, x]) => x);
   /** «أين وصلت؟» تُعرض حين يكون فيها ما يُسأل عنه — وإلّا فمن «اختر أعمالك» إلى «اربط منصّاتك» مباشرةً */
   const hasStatus = handPicked.length > 0;
-  const nextOf = (s: number) => (s === PICK && !hasStatus ? LINK : s + 1);
-  const prevOf = (s: number) => (s === LINK && !hasStatus ? PICK : s - 1);
+  const nextOf = (s: number) => (s === PICK && !hasStatus ? TASTE : s + 1);
+  const prevOf = (s: number) => (s === TASTE && !hasStatus ? PICK : s - 1);
 
   /* ما في المكتبة الآن (ما استورده أو نقلته منصّة) يُحدَّد مسبقاً — عند دخول «اختر أعمالك»، وبعد كلِّ استيرادٍ يتمّ (`imp.tick`) */
   /* 🆕 مراجعةُ T731 — يُقرأ دائماً لا بعد النقل وحدَه: من أُغلق التطبيقُ عليه بعد كتابةٍ سابقة يرى ما كُتب ويقدر يلغيه.
@@ -316,6 +322,12 @@ export function WelcomeScreen() {
   }, [picking, fromName, imp.tick]);
 
   const [sheet, setSheet] = useState<WelcomeSeedItem | null>(null);
+
+  /* ===== ٥ «ما الذي يعجبك؟» (🆕 T740) ===== تُحدَّد مسبقاً بما يستنتجه الخادمُ من مكتبته بعد كتابتها — ما لم يلمسها بيده.
+     ومن تخطّاها أو تركها فارغةً يُستنتج له عند الختم كما كان (`welcome/finish`: أنواعٌ فارغةٌ ⇐ استنتاج) */
+  const [genres, setGenres] = useState<number[]>([]);
+  const [inferred, setInferred] = useState<number[]>([]);
+  const tasteTouched = useRef(false);
   /** «اختر أعمالك»: ضغطةٌ تختار العملَ «أنهيته» (٣أ) وضغطةٌ ثانيةٌ تلغيه */
   const togglePick = useCallback((it: WelcomeSeedItem) => {
     haptic.pick();
@@ -402,6 +414,30 @@ export function WelcomeScreen() {
     chain.current = chain.current.then(run, run);
     return chain.current;
   }, [bodyNow]);
+
+  /* 🆕 T740 — أنواعُ مكتبته تُقرأ حين تُفتح «ما الذي يعجبك؟» بعد أن تنتهي الكتابةُ الجارية (السلسلةُ نفسُها)، فتعكس ما اختاره للتوّ.
+     معرّفاتُ الأفلام تُردّ إلى نظيرها في المسلسلات (أكشن ٢٨ ⇐ ١٠٧٥٩) لأنّ الدوائرَ والملفَّ بمعرّفات `GENRES` */
+  useEffect(() => {
+    if (step !== TASTE) return;
+    let alive = true;
+    const known = new Set(GENRES.map((g) => g.id));
+    void chain.current
+      .then(() => api<{ genres: number[] }>("/api/v1/welcome/genres"))
+      .then((r) => {
+        if (!alive) return;
+        const out: number[] = [];
+        for (const id of r.data.genres) {
+          const tv = known.has(id) ? id : BROWSE_GENRES.find((b) => b.movie.includes(id))?.tv[0];
+          if (tv && known.has(tv) && !out.includes(tv)) out.push(tv);
+        }
+        setInferred(out);
+        if (!tasteTouched.current) setGenres(out);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [step]);
 
   /* ===== ٦ الأشخاص ===== */
   const [people, setPeople] = useState<WelcomePerson[]>([]);
@@ -518,7 +554,7 @@ export function WelcomeScreen() {
             .filter((x) => seedKeys.has(keyOf(x.item)))
             .map((x) => ({ id: x.item.id, progress: x.state, upTo: x.upTo }))
         : [];
-      const body: WelcomeFinishBody = { nickname: name, username: cleanHandle, avatarUrl: photo, genres: [], titles, people: [...toFollow], library: !legacy.current };
+      const body: WelcomeFinishBody = { nickname: name, username: cleanHandle, avatarUrl: photo, genres, titles, people: [...toFollow], library: !legacy.current };
       const r = (await api<WelcomeFinishPayload>("/api/v1/welcome/finish", { method: "POST", body })).data;
       mark("welcome.finish", Date.now() - t0, { result: r.done ? "ok" : "none", count: toFollow.size, items: total });
       if (r.done) {
@@ -553,7 +589,7 @@ export function WelcomeScreen() {
       busy.current = false;
       if (!stay) setPending(false);
     }
-  }, [pending, writeLibrary, name, cleanHandle, photo, toFollow, total, enterHome, t, seedKeys]);
+  }, [pending, writeLibrary, name, cleanHandle, photo, genres, toFollow, total, enterHome, t, seedKeys]);
 
   /* رجوعُ النظام: صفحةٌ إلى الخلف، ومن الأولى يخرج من التطبيق */
   /* مرتبطٌ بظهور الشاشة (مراجعةُ T731): صفحةُ منصّةٍ مفتوحةٌ فوقها تأخذ زرَّ الرجوع لنفسها */
@@ -562,7 +598,7 @@ export function WelcomeScreen() {
       if (Platform.OS !== "android") return;
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
         if (pending || saving) return true;
-        if (step > ME) go(step === LINK && !hasStatus ? PICK : step - 1);
+        if (step > ME) go(step === TASTE && !hasStatus ? PICK : step - 1);
         else BackHandler.exitApp();
         return true;
       });
@@ -615,9 +651,11 @@ export function WelcomeScreen() {
           ? t.ob3PickTitle
           : step === STATUS
             ? t.ob3StatusTitle
-            : step === LINK
-              ? t.ob2LinkTitle
-              : t.ob2PeopleTitle;
+            : step === TASTE
+              ? t.obGenresTitle
+              : step === LINK
+                ? t.ob2LinkTitle
+                : t.ob2PeopleTitle;
   const hint = nameOnly
     ? t.obNameOnlyHint
     : step === ME
@@ -628,7 +666,11 @@ export function WelcomeScreen() {
           ? t.ob3PickHint
           : step === STATUS
             ? t.ob3StatusHint
-            : step === LINK
+            : step === TASTE
+              ? inferred.length
+                ? t.ob3GenresHint
+                : t.obGenresHint
+              : step === LINK
               ? linked.length
                 ? t.ob2LinkHintOn(linkedNames.join(" · "))
                 : t.ob2LinkHint
@@ -666,11 +708,13 @@ export function WelcomeScreen() {
         ? t.ob3NextWorks(imp.total)
         : step === PICK && handPicked.length > 0
           ? t.ob2NextN(handPicked.length)
-          : t.ob2Next;
-  /** إلى الأمام: والمكتبةُ تبدأ كتابتَها حين يترك صفحتَي الاختيار إلى الربط (٥أ في T731) — وتُعاد إن رجع وغيّر */
+          : step === TASTE && genres.length > 0
+            ? t.ob2NextN(genres.length)
+            : t.ob2Next;
+  /** إلى الأمام: والمكتبةُ تبدأ كتابتَها حين يترك صفحتَي الاختيار (٥أ في T731) — قبل «ما الذي يعجبك؟» لأنّها تُحدَّد منها — وتُعاد إن رجع وغيّر */
   const forward = (how: "next" | "skip") => {
     const next = nextOf(step);
-    if (next === LINK) void writeLibrary();
+    if (next === TASTE) void writeLibrary();
     go(next, how);
   };
   const onCta = () => {
@@ -680,7 +724,7 @@ export function WelcomeScreen() {
     forward("next");
   };
   /* «تخطّي» في الصفحات الاختياريّة — ولا يتخطّى الحدَّ الأدنى في «اختر أعمالك» */
-  const canSkip = !nameOnly && (step === IMPORT || step === STATUS || step === LINK || (step === PICK && total > 0));
+  const canSkip = !nameOnly && (step === IMPORT || step === STATUS || step === TASTE || step === LINK || (step === PICK && total > 0));
   const skip = () => forward("skip");
   /* سطرُ «اختر أعمالك»: ما استورده الآن بعدّه التامّ (قد يزيد على المئتين اللتين تُقرآن)، وإلّا فما وُجد في مكتبته */
   const importedN = imp.total > 0 ? imp.total : Object.keys(sel).filter((k) => k in imported.current).length;
@@ -802,7 +846,34 @@ export function WelcomeScreen() {
           </View>
         ) : null}
 
-        {/* ٥ — اربط منصّاتك: للتتبّع من الآن (🆕 T735 — بعد «أين وصلت؟»، و«مصادر أخرى» صارت صفحةَ الاستيراد) */}
+        {/* ٥ — ما الذي يعجبك؟ (🆕 T740): دوائرُ ورقة «التصفية» نفسُها (`Bubble`) بصورها الثابتة — أربعٌ في الصفّ، ولمسةٌ تختار وأخرى تُلغي */}
+        {step === TASTE ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: space.lg }}>
+            {GENRES.map((g) => {
+              const slug = BROWSE_GENRES.find((b) => b.tv.includes(g.id))?.slug;
+              const art = slug ? FILTER_ART.shows.g[slug] : null;
+              const cell = Math.floor((width - PAD * 2) / 4);
+              return (
+                <View key={g.id} style={{ width: cell, alignItems: "center" }}>
+                  <Bubble
+                    multi
+                    size={Math.min(72, cell - 18)}
+                    on={genres.includes(g.id)}
+                    label={ar ? g.ar : g.en}
+                    image={art ? posterFor(art, 72) : null}
+                    icon="tv"
+                    onPress={() => {
+                      tasteTouched.current = true;
+                      setGenres((prev) => (prev.includes(g.id) ? prev.filter((x) => x !== g.id) : [...prev, g.id]));
+                    }}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* ٦ — اربط منصّاتك: للتتبّع من الآن (🆕 T735 — بعد «أين وصلت؟»، و«مصادر أخرى» صارت صفحةَ الاستيراد) */}
         {step === LINK ? (
           <View style={{ gap: space.lg }}>
             {importing ? (

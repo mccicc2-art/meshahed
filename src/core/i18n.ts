@@ -3790,6 +3790,8 @@ const ar = {
   ob3KindAnime: "أنمي",
   ob3KindMovie: "فيلم",
   ob3PlanNote: "«لم أبدأ» و«لم أشاهده» يضعان العمل في «للمشاهدة».",
+  /* 🆕 T740 — «ما الذي يعجبك؟» بعد «أين وصلت؟»: الأنواعُ محدّدةٌ من أعماله */
+  ob3GenresHint: "حدّدنا لك ما يناسب أعمالك. عدّل كما تحب.",
 
   /* **سببُ الاقتراح** — وبقي لشاشة التهيئة وحدَها بعد D-270 (انظر
      التذييلَ عند `peopleBoardTopReview`) */
@@ -7219,6 +7221,7 @@ const en: Dict = {
   ob3KindAnime: "Anime",
   ob3KindMovie: "Movie",
   ob3PlanNote: "“Not started” and “Not watched” go to “To watch”.",
+  ob3GenresHint: "We picked what fits your titles. Change anything you like.",
 
   // suggestPeopleTitle / suggestPeopleHint deleted with their section (D-270);
   // the two below stay — Onboarding reads them

@@ -30,7 +30,10 @@ export function Bubble({
   glyph,
   icon,
   multi = false,
+  size = BUBBLE,
 }: {
+  /** 🆕 T740 — قطرٌ آخرُ للدائرة نفسِها: صفحةُ «ما الذي يعجبك؟» في الترحيب أربعٌ في الصفّ فتكبر، وورقةُ التصفية بقطرها */
+  size?: number;
   /** 🆕 T723 — سطرٌ يُختار منه أكثرُ من خيار: مربّعُ اختيارٍ لقارئ الشاشة لا زرُّ اختيارٍ واحد */
   multi?: boolean;
   on: boolean;
@@ -43,7 +46,7 @@ export function Bubble({
   icon?: IconName;
 }) {
   const { tokens } = useApp();
-  const outer = BUBBLE + (RING + GAP) * 2;
+  const outer = size + (RING + GAP) * 2;
   return (
     <Pressable
       onPress={() => {
@@ -56,7 +59,7 @@ export function Bubble({
       style={({ pressed }) => ({ width: outer + 6, alignItems: "center", opacity: pressed ? 0.75 : 1 })}
     >
       <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: on ? RING : 1, borderColor: on ? tokens.accent : tokens.border, alignItems: "center", justifyContent: "center" }}>
-        <View style={{ width: BUBBLE, height: BUBBLE, borderRadius: BUBBLE / 2, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
           {image ? (
             <Image source={{ uri: image }} style={{ width: "100%", height: "100%" }} contentFit="cover" contentPosition="top" cachePolicy="memory-disk" transition={120} />
           ) : glyph ? (
