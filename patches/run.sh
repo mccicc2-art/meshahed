@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Release 400 (registry task 730): T730 iPad stage 3d as xz+base64 `git diff --binary` on c4858023
+# Release 401 (registry task 732): T732 iPad stage 3d remainder as xz+base64 `git diff --binary` on 5d2c65a5
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
-tr -d '\n' < "$D/r400-part-0.b64" | base64 -d | xz -d > /tmp/r400.patch
-echo "73246ed734f76e34e4ec91bac8523307de69d6223c95b861d2daf3e653260168  /tmp/r400.patch" | sha256sum -c -
-git apply --index /tmp/r400.patch
+tr -d '\n' < "$D/r401-part-0.b64" | base64 -d | xz -d > /tmp/r401.patch
+echo "d24c390d8726b02bf5cf7b51955b9ba68ac6d203a0c4bdbb7835821d77450cc5  /tmp/r401.patch" | sha256sum -c -
+git apply --index /tmp/r401.patch
 git status --short
