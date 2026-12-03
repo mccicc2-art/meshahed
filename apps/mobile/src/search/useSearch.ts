@@ -82,7 +82,8 @@ export function useTrending() {
  * الفلتر»): يُطلب حين تُختار الرقاقةُ أوّلَ مرّة ويبقى عشرَ دقائق كـ«رائج اليوم». الكلُّ والأعمالُ لا يطلبان شيئاً هنا.
  */
 export function useScopedTrending(scope: SearchScope, enabled: boolean) {
-  const pre = scope === "artists" || scope === "members" || scope === "lists" || scope === "talk";
+  /* ↪️ T751 — «قوائم» خرجت من رقاقات البحث (أحمد ٣ ديسمبر) كما خرجت «نقاشات» قبلها: لا يُطلب لهما شيء */
+  const pre = scope === "artists" || scope === "members";
   return useQuery({
     queryKey: ["search:trending", scope] as const,
     queryFn: async () => (await api<SearchTrendingPayload>(`/api/v1/search/trending?scope=${scope}`)).data,

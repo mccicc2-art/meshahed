@@ -5,9 +5,11 @@ import { useBootRoot } from "../bootRoot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, api, queryClient } from "../api";
+import type { FollowsPayload } from "@/core/contracts/library";
 import { useApp } from "../state";
 import { shell } from "../shell";
-import { Button, Text, Toast, toastReducer } from "../ui";
+import { Button, Text, Toast, toastReducer, type ToastNote } from "../ui";
+import { useCommunityActs } from "../community/communityActs";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
@@ -19,7 +21,7 @@ import { DockLink } from "../navDock";
 import { haptic } from "../haptics";
 import { nativeListId } from "../list/route";
 import { profileHref } from "@/core/people";
-import { ArtistRow, Divided, ListRow, MemberRow, RowsSkeleton, TitleRow } from "./SearchRows";
+import { ArtistRow, ArtistTile, Divided, MemberRow, MemberTile, RowsSkeleton, TileGrid, TilesSkeleton, TitleRow, type MemberFollow } from "./SearchRows";
 import { HeaderEdges } from "../HeaderEnd";
 import { MIN_QUERY, NO_FILTER, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending, type TitleFilter } from "./useSearch";
 import { Chip } from "../library/Chip";
@@ -63,7 +65,9 @@ const PAGE_PAD = tp(16, 36);
 const HEADER_H = 64;
 /* 🆕 T621 (س٧٤ «أ») — «نقاشات» سادسةً … ↪️ T636 (أحمد ٢٩ نوفمبر: «تبويب النقاش احذفها» · «١أ» ومعه قسمُه في «الكل»): خمسةٌ تملأ
    العرضَ بلا تمريرٍ أفقيّ. بحثُ الغرف باقٍ في الخادم (`type=talk`) لتطبيقٍ أقدم */
-const SCOPES: SearchScope[] = ["all", "titles", "artists", "members", "lists"];
+/* ↪️ T751 (الاستوديو، الجولة ٢٩ — أحمد ٣ ديسمبر: «القوائم احذفها من البحث سواء للايباد او الجوال .. ما يحتاج تكون موجوده فالبحث») —
+   أربعةٌ: «قوائم» حُذفت تبويباً وقسماً في «الكل»، والخادمُ يبقى يعيدها لتطبيقٍ أقدم (والقوائمُ في «اكتشف» ومكتبتي) */
+const SCOPES: SearchScope[] = ["all", "titles", "artists", "members"];
 const DESC_MIN = 8;
 const DESC_MAX = 600;
 const STORY_TRIALS_KEY = ["search:story-trials"] as const;
@@ -209,7 +213,7 @@ export function SearchScreen() {
       setFilter({ kind, langs: (langParam ?? "").split(",").filter((c) => known.has(c)) });
     }
     /* 🆕 ١٩ نوفمبر — «ابحث عن عضو» من تبويب الأعضاء في المجتمع (أحمد «ب»): البحثُ يُفتح على رقاقة «أعضاء» واللوحةُ ظاهرة */
-    if (scopeParam === "members" || scopeParam === "artists" || scopeParam === "titles" || scopeParam === "lists") setScope(scopeParam);
+    if (scopeParam === "members" || scopeParam === "artists" || scopeParam === "titles") setScope(scopeParam);
     /* 🆕 D-1500 — من Spotlight («ابحث في Loopz»): النصُّ مكتوبٌ والنتائجُ ظاهرة — لا لوحةَ تغطّيها */
     if (fromSpotlight) {
       setQ(fromSpotlight);
@@ -284,7 +288,7 @@ export function SearchScreen() {
   const data = search.data;
   const short = term.trim().length < MIN_QUERY;
   /* «لا نتائج» تحت الحقل (النجمةُ وتلميحُها) — للتبويب الظاهر؛ النقاشاتُ لا تُعدّ (T636) */
-  const nothing = !!data && !data.titles.length && !data.artists.length && !data.members.length && !data.lists.length;
+  const nothing = !!data && !data.titles.length && !data.artists.length && !data.members.length;
 
   const runDesc = () => {
     const text = descText.trim();
@@ -444,7 +448,7 @@ export function SearchScreen() {
                 ref={inputRef}
                 value={q}
                 onChangeText={setQ}
-                placeholder={scope === "all" ? t.searchPhAll : scope === "titles" ? t.searchPhTitles : scope === "artists" ? t.searchPhArtists : scope === "members" ? t.searchPhMembers : t.searchPhLists}
+                placeholder={scope === "all" ? t.searchPhAll : scope === "titles" ? t.searchPhTitles : scope === "artists" ? t.searchPhArtists : t.searchPhMembers}
                 placeholderTextColor={tokens.muted}
                 returnKeyType="search"
                 autoCorrect={false}
@@ -547,6 +551,7 @@ export function SearchScreen() {
                     setLangSheet(true);
                   }}
                   onMeant={setQ}
+                  say={setToast}
                 />
               )}
             />
@@ -628,6 +633,7 @@ function ScopePane({
   onFilter,
   onLangs,
   onMeant,
+  say,
 }: {
   k: SearchScope;
   /** اللوحُ أمامه أو يتّجه إليه — وحدَه يجلب */
@@ -645,19 +651,29 @@ function ScopePane({
   onFilter: (f: TitleFilter) => void;
   onLangs: () => void;
   onMeant: (q: string) => void;
+  /** 🆕 T751 — رسائلُ المتابعة من شبكة الآيباد (الفشلُ و«أُرسل الطلب») في مضيف الرسائل الواحد للشاشة */
+  say: (note: ToastNote) => void;
 }) {
   const { t, tokens } = useApp();
   const short = term.trim().length < MIN_QUERY;
   /* T746 — الفلترُ لـ«أعمال» وحدَها: «الكل» معاينةُ الأقسام كما هي */
   const titlesPane = k === "titles";
   /* 🆕 T750 — iPad أفقيّاً: نتائجُ «أعمال» عمودان (r28 المعتمدة) — اللوحُ الخاصُّ بها وحده، و«الكل» معاينةُ أقسامٍ بعمودٍ واحد */
-  const { tier } = useLayout();
+  const { tier, width } = useLayout();
   const titleCols: 1 | 2 = titlesPane && tier === "tabletLandscape" ? 2 : 1;
+  /* 🆕 T751 — لوحا «فنانون» و«أعضاء» على الآيباد شبكةٌ («ب» في الجولة ٢٩) — و«الكل» يبقى معاينةَ أقسامٍ بصفوفها */
+  /* الأعمدةُ من عرض المحتوى لا من عتبة: خانةٌ لا تقلّ عن ١١٨ للفنان و١٢٠ للعضو فيأخذ الآيبادُ العموديُّ (٧٤٤–٨٣٤) خمساً والمقسومُ
+     أربعاً — وسقفُها ما اعتُمد: ٧ و٨ أفقيّاً، و٥ عموديّاً (مراجعةُ الوكيل) */
+  const gridCols =
+    tier === "phone" || (k !== "artists" && k !== "members")
+      ? 0
+      : Math.max(4, Math.min(tier === "tabletLandscape" ? (k === "artists" ? 7 : 8) : 5, Math.floor((width - 2 * PAGE_PAD + 16) / ((k === "artists" ? 118 : 120) + 16))));
+  const memberFollow = useMemberFollow(gridCols > 0 && k === "members", say);
   const filtering = titlesPane && (!!filter.kind || filter.langs.length > 0);
   const search = useSearch(term, k, active, titlesPane ? filter : NO_FILTER);
   const scoped = useScopedTrending(k, short && active);
   const data = search.data;
-  const nothing = !!data && !data.titles.length && !data.artists.length && !data.members.length && !data.lists.length;
+  const nothing = !!data && !data.titles.length && !data.artists.length && !data.members.length;
   const seeAll = (s: Exclude<SearchScope, "all">) => (k === "all" && data?.more[s] ? () => onScope(s) : null);
   /* D-1497 — سحبةٌ بين الألواح بدأت على صفٍّ لا تفتحه */
   const go = (f: () => void) => () => {
@@ -685,29 +701,27 @@ function ScopePane({
     {short && filtering ? (
       /* الفلترُ وحدَه لا يكفي بحثاً بالاسم: «رائج اليوم» لا يعرف لغةَ العمل، فالنصُّ يدعو إلى الكتابة */
       <Text size={16} muted style={{ textAlign: "center", paddingVertical: 48 }}>{t.searchStart}</Text>
-    ) : short && (k === "artists" || k === "members" || k === "lists") ? (
+    ) : short && (k === "artists" || k === "members") ? (
       /* 🆕 D-1442 — الرقاقةُ تقرّر ما تحتها قبل الكتابة */
       scoped.data && k === "artists" && scoped.data.artists?.length ? (
-        <Section title={t.searchTrendingArtists} show seeAll={null} seeAllLabel={t.searchSeeAll}>
-          {scoped.data.artists.map((a) => (
-            <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />
-          ))}
+        <Section title={t.searchTrendingArtists} show seeAll={null} seeAllLabel={t.searchSeeAll} grid={gridCols}>
+          {scoped.data.artists.map((a) =>
+            gridCols ? <ArtistTile key={a.id} a={a} onPress={go(() => openPerson(a.id))} /> : <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />,
+          )}
         </Section>
       ) : scoped.data && k === "members" && scoped.data.members?.length ? (
-        <Section title={t.searchFeaturedMembers} show seeAll={null} seeAllLabel={t.searchSeeAll}>
+        <Section title={t.searchFeaturedMembers} show seeAll={null} seeAllLabel={t.searchSeeAll} grid={gridCols}>
           {scoped.data.members.map((m) => {
             const href = profileHref(m);
-            return <MemberRow key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} />;
+            return gridCols ? (
+              <MemberTile key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} follow={memberFollow(m.id)} />
+            ) : (
+              <MemberRow key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} />
+            );
           })}
         </Section>
-      ) : scoped.data && k === "lists" && scoped.data.lists?.length ? (
-        <Section title={t.searchPopularLists} show seeAll={null} seeAllLabel={t.searchSeeAll}>
-          {scoped.data.lists.map((l) => (
-            <ListRow key={l.id} l={l} onPress={go(() => leaveTo(`/lists/${l.id}`))} />
-          ))}
-        </Section>
       ) : scoped.isPending ? (
-        <RowsSkeleton />
+        gridCols ? <TilesSkeleton cols={gridCols} shape={k === "artists" ? "circle" : "card"} /> : <RowsSkeleton />
       ) : (
         <Text size={16} muted style={{ textAlign: "center", paddingVertical: 64 }}>{t.searchStart}</Text>
       )
@@ -727,7 +741,7 @@ function ScopePane({
     ) : search.isError ? (
       <Text size={16} muted style={{ textAlign: "center", paddingVertical: 64 }}>{search.error instanceof ApiError && search.error.error.code === "rate_limited" ? t.apiRateLimited : t.apiUpstream}</Text>
     ) : !data ? (
-      <RowsSkeleton />
+      gridCols ? <TilesSkeleton cols={gridCols} shape={k === "artists" ? "circle" : "card"} /> : <RowsSkeleton />
     ) : nothing ? (
       <View style={{ alignItems: "center", paddingVertical: 64, gap: 10 }}>
         <Text size={16} muted>{t.searchNoResults}</Text>
@@ -742,7 +756,8 @@ function ScopePane({
          يساوي الكلمةَ كاملةً أوّلاً (`sectionOrder`، أحمد «ب») — بلا تطابقٍ تامٍّ يبقى الترتيبُ المعتاد */
       <View style={{ gap: 12, opacity: search.isPlaceholderData ? 0.6 : 1 }}>
         {/* 🆕 T636 — «نقاشات» حُذفت تبويباً وقسماً (أحمد ٢٩ نوفمبر: «تبويب النقاش احذفها» · «١أ» يُحذف مع التبويب) */}
-        {sectionOrder(data, term).filter((sec) => sec !== "talk").map((sec: SearchSection) =>
+        {/* ↪️ T751 — و«قوائم» حُذفت كذلك (أحمد: «القوائم احذفها من البحث») */}
+        {sectionOrder(data, term).filter((sec) => sec !== "talk" && sec !== "lists").map((sec: SearchSection) =>
           sec === "titles" ? (
             <Section key={sec} title={t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll} cols={titleCols}>
               {data.titles.map((r) => (
@@ -750,23 +765,21 @@ function ScopePane({
               ))}
             </Section>
           ) : sec === "artists" ? (
-            <Section key={sec} title={t.searchTabArtists} show={data.artists.length > 0} seeAll={seeAll("artists")} seeAllLabel={t.searchSeeAll}>
-              {data.artists.map((a) => (
-                <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />
-              ))}
+            <Section key={sec} title={t.searchTabArtists} show={data.artists.length > 0} seeAll={seeAll("artists")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
+              {data.artists.map((a) =>
+                gridCols ? <ArtistTile key={a.id} a={a} onPress={go(() => openPerson(a.id))} /> : <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />,
+              )}
             </Section>
           ) : sec === "members" ? (
-            <Section key={sec} title={t.searchTabMembers} show={data.members.length > 0} seeAll={seeAll("members")} seeAllLabel={t.searchSeeAll}>
+            <Section key={sec} title={t.searchTabMembers} show={data.members.length > 0} seeAll={seeAll("members")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
               {data.members.map((m) => {
                 const href = profileHref(m);
-                return <MemberRow key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} />;
+                return gridCols ? (
+                  <MemberTile key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} follow={memberFollow(m.id)} />
+                ) : (
+                  <MemberRow key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} />
+                );
               })}
-            </Section>
-          ) : sec === "lists" ? (
-            <Section key={sec} title={t.searchTabLists} show={data.lists.length > 0} seeAll={seeAll("lists")} seeAllLabel={t.searchSeeAll}>
-              {data.lists.map((l) => (
-                <ListRow key={l.id} l={l} onPress={go(() => leaveTo(`/lists/${l.id}`))} />
-              ))}
             </Section>
           ) : null,
         )}
@@ -828,7 +841,7 @@ function scopeLabel(s: SearchScope, t: ReturnType<typeof useApp>["t"]): string {
  * قسمٌ من أقسام «الكل» — عنوانٌ و«عرض الكل» ثمّ صفوفُه. **وقسمٌ بلا صفٍّ لا يُرسم** (D-222)، **و«عرض الكل»
  * لا يُرسم إلّا وخلفه مزيد** — وعدٌ يفتح القائمةَ نفسَها كذبةٌ صغيرة.
  */
-function Section({ title, show, seeAll, seeAllLabel, children, cols = 1 }: { title: string; show: boolean; seeAll: (() => void) | null; seeAllLabel: string; children: React.ReactNode[]; cols?: 1 | 2 }) {
+function Section({ title, show, seeAll, seeAllLabel, children, cols = 1, grid = 0 }: { title: string; show: boolean; seeAll: (() => void) | null; seeAllLabel: string; children: React.ReactNode[]; cols?: 1 | 2; /** 🆕 T751 — عددُ خانات الشبكة (الآيباد)، وصفرٌ = صفوف */ grid?: number }) {
   const { tokens } = useApp();
   if (!show) return null;
   return (
@@ -841,9 +854,54 @@ function Section({ title, show, seeAll, seeAllLabel, children, cols = 1 }: { tit
           </Pressable>
         ) : null}
       </View>
-      <Divided cols={cols}>{children}</Divided>
+      {grid > 0 ? <TileGrid cols={grid}>{children}</TileGrid> : <Divided cols={cols}>{children}</Divided>}
     </View>
   );
+}
+
+/**
+ * 🆕 T751 — **زرُّ المتابعة في بطاقة العضو** (بحثُ الآيباد «ب»): **فعلُ المتابعة الواحد** (`useCommunityActs().follow` — بطاقةُ أعضاء
+ * المجتمع نفسُها، فيُرقَّع `following_ids` هناك وتُقال «أُرسل الطلب» للحساب الخاصّ) لا نسخةٌ ثالثة. ومن أتابعهم من
+ * `/api/v1/me/follows?dir=following` ومعه طلباتي المعلّقة (`requested_ids` — «طلبتَ المتابعة» من أوّل فتح): **لا زرَّ حتى يصل** كي لا يُعرض «تابِع» على من أتابعه،
+ * والزرُّ «جارٍ» حتى يجيب الخادم. لا زرَّ للزائر ولا على وجهي.
+ */
+function useMemberFollow(enabled: boolean, say: (note: ToastNote) => void): (userId: string) => MemberFollow {
+  const { me, t } = useApp();
+  const on = enabled && !!me;
+  /* مفتاحٌ أخٌ لا المفتاحُ نفسُه: ذاك تقرؤه المحادثةُ الجديدة مصفوفةَ أشخاص، وهذا يحمل معها `requested_ids` (T751) — وإبطالُ
+     `["me:follows"]` يشملهما */
+  const following = useQuery({
+    queryKey: ["me:follows", "following", "me", "asked"],
+    queryFn: async () => (await api<FollowsPayload>("/api/v1/me/follows?dir=following")).data,
+    staleTime: 60_000,
+    enabled: on,
+    /* بلا قائمةٍ لا زرّ (لا «تابِع» على من أتابعه) — فتُعاد مرّتين قبل أن تغيب الأزرار */
+    retry: 2,
+  });
+  const acts = useCommunityActs(null, t, (text, tone) => say({ text, tone: tone ?? "error" }));
+  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+  const ids = new Set((following.data?.people ?? []).map((p) => p.id));
+  const asked = new Set(following.data?.requested_ids ?? []);
+  return (userId: string) => {
+    if (!on || !me || userId === me.id || !following.data) return null;
+    const base = ids.has(userId);
+    const was = asked.has(userId);
+    return {
+      state: acts.followState(userId, base, was),
+      busy: pending.has(userId),
+      onPress: () => {
+        if (tabSwipeBlocksPress() || pending.has(userId)) return;
+        setPending((s) => new Set(s).add(userId));
+        void acts.follow(userId, base, was).finally(() => {
+          setPending((s) => {
+            const n = new Set(s);
+            n.delete(userId);
+            return n;
+          });
+        });
+      },
+    };
+  };
 }
 
 /**

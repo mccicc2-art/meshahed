@@ -7,7 +7,11 @@ import { Icon, type IconName } from "../icons";
 import { displayNameOf } from "@/core/people";
 import { langName } from "@/core/browse";
 import type { PersonLite } from "@/core/people";
-import type { SearchArtist, SearchList, SearchTitle } from "../contracts";
+import type { SearchArtist, SearchTitle } from "../contracts";
+import { Button } from "../ui";
+import { radius } from "../theme";
+import { Avatar } from "../community/CommunityCards";
+import type { FollowUserResult } from "@/core/communityActs";
 
 /**
  * ====== صفوفُ نتائج البحث — `SearchScreen.tsx` (الويب) بالبكسل (Phase 11-G) ======
@@ -132,16 +136,83 @@ export function MemberRow({ m, onPress }: { m: PersonLite; onPress: (() => void)
   );
 }
 
-export function ListRow({ l, onPress }: { l: SearchList; onPress: () => void }) {
-  const { t } = useApp();
+/**
+ * 🆕 T751 (الاستوديو، الجولة ٢٩ — أحمد ٣ ديسمبر: «ب للفنانين ب للاعضاء») — **بحثُ الآيباد: الفنانون دوائرُ في شبكة** (وجهٌ كبيرٌ ثمّ الاسمُ
+ * والدور تحته في الوسط) و**الأعضاءُ بطاقاتٌ** (وجهٌ ٧٢ · الاسم · @المعرّف · زرُّ المتابعة). الجوالُ يبقى على صفوفه.
+ */
+export function ArtistTile({ a, onPress }: { a: SearchArtist; onPress: () => void }) {
+  const { tokens } = useApp();
   return (
-    <Row onPress={onPress}>
-      <Thumb src={l.poster} shape="square" icon="list" />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text size={15} weight="600" numberOfLines={1}>{l.name}</Text>
-        <Text size={13} muted numberOfLines={1}>{t.listCount(l.count)}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a.name} style={({ pressed }) => ({ alignItems: "center", gap: 6, opacity: pressed ? 0.7 : 1 })}>
+      {/* الدائرةُ بعرض الخانة (نسبةٌ ١:١) — فالشبكةُ تحدّد المقاس لا رقمٌ ثابت */}
+      <View style={{ width: "86%", aspectRatio: 1, borderRadius: 999, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+        {a.photo ? <Image source={{ uri: a.photo }} style={{ width: "100%", height: "100%" }} contentFit="cover" transition={120} /> : <Icon name="people" size={28} color={tokens.muted} />}
       </View>
-    </Row>
+      <Text size={15} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{a.name}</Text>
+      {a.role ? <Text size={13} muted numberOfLines={1} style={{ textAlign: "center" }}>{a.role}</Text> : null}
+    </Pressable>
+  );
+}
+
+export type MemberFollow = { state: FollowUserResult["state"]; busy: boolean; onPress: () => void } | null;
+
+export function MemberTile({ m, onPress, follow }: { m: PersonLite; onPress: (() => void) | null; follow: MemberFollow }) {
+  const { t, tokens } = useApp();
+  const name = displayNameOf(m, t.anonymousUser);
+  const open = m.hide_name ? null : onPress;
+  return (
+    /* البطاقةُ إطارٌ لا زرّ: الوجهُ والاسمُ بابُ الملفّ، وزرُّ المتابعة أخوه — زرٌّ داخل زرٍّ يُخفيه VoiceOver (مراجعةُ الوكيل).
+       وتمتدّ بقامة خانتها فتتساوى بطاقاتُ الصفّ وإن طال زرُّ إحداها */
+    <View style={{ flex: 1, alignItems: "center", paddingVertical: 16, paddingHorizontal: 10, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface }}>
+      <Pressable
+        onPress={open ?? undefined}
+        disabled={!open}
+        accessibilityRole={open ? "button" : undefined}
+        accessibilityLabel={name}
+        style={({ pressed }) => ({ alignItems: "center", gap: 4, alignSelf: "stretch", marginBottom: 8, opacity: pressed ? 0.7 : 1 })}
+      >
+        <Avatar uri={m.hide_name ? null : m.avatar_url} size={72} />
+        <Text size={15} weight="700" numberOfLines={1} style={{ marginTop: 6, maxWidth: "100%" }}>{name}</Text>
+        {/* المعرّفُ لاتينيٌّ: اتّجاهُه LTR كي تبقى «@» قبله في العربيّ */}
+        <Text size={13} muted numberOfLines={1} style={{ writingDirection: "ltr", maxWidth: "100%" }}>{!m.hide_name && m.username ? `@${m.username}` : t.searchMemberRole}</Text>
+      </Pressable>
+      {follow ? (
+        /* زرُّ التطبيق الواحد كبطاقة أعضاء المجتمع (T603): أصفرُ «تابِع»، وشفّافٌ «تتابعه» أو «طلبتَ المتابعة» — و«جارٍ» حتى يجيب الخادم */
+        <Button
+          size="sm"
+          variant={follow.state === "none" ? "primary" : "ghost"}
+          label={follow.state === "following" ? t.followingPill : follow.state === "requested" ? t.followRequested : t.followPill}
+          accessibilityLabel={follow.state === "none" ? t.followAria(name) : undefined}
+          busy={follow.busy}
+          onPress={follow.onPress}
+          /* عرضٌ أدنى ٩٦: «جارٍ» دائرةٌ صغيرة فلا ينكمش الزرّ أثناء الطلب */
+          /* وحشوةٌ ١٠ لا ١٦: «طلبتَ المتابعة» يبقى سطراً في خانة الآيباد العموديّ (١٢١) */
+          style={{ marginTop: "auto", minHeight: 30, minWidth: 96, paddingHorizontal: 10 }}
+        />
+      ) : (
+        /* الزائرُ ووجهي (وريثما تصل قائمةُ من أتابع): مكانُ الزرّ محجوزٌ كي لا تختلف البطاقات */
+        <View style={{ marginTop: "auto", minHeight: 30 }} />
+      )}
+    </View>
+  );
+}
+
+/** T751 — شبكةُ الخانات: صفوفٌ من `cols` خانةً متساوية، والصفُّ الأخيرُ يُكمَل بخاناتٍ فارغة فلا تتمدّد خاناته */
+export function TileGrid({ children, cols, rowGap = 24, colGap = 16 }: { children: React.ReactNode[]; cols: number; rowGap?: number; colGap?: number }) {
+  const rows: React.ReactNode[][] = [];
+  for (let i = 0; i < children.length; i += cols) rows.push(children.slice(i, i + cols));
+  return (
+    <View style={{ gap: rowGap, marginTop: 10 }}>
+      {rows.map((r, i) => (
+        <View key={i} style={{ flexDirection: "row", gap: colGap }}>
+          {Array.from({ length: cols }, (_, j) => (
+            <View key={j} style={{ flex: 1, minWidth: 0 }}>
+              {r[j] ?? null}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -159,6 +230,27 @@ export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
           </View>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** 🆕 T751 — هيكلُ الشبكة (فنانون · أعضاء على الآيباد): بإيقاع الخانة نفسِها فلا تقفز الشاشةُ من صفوفٍ إلى شبكة (D-046) */
+export function TilesSkeleton({ cols, shape }: { cols: number; shape: "circle" | "card" }) {
+  const { tokens } = useApp();
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <TileGrid cols={cols}>
+        {Array.from({ length: cols * 2 }, (_, i) =>
+          shape === "circle" ? (
+            <View key={i} style={{ alignItems: "center", gap: 8 }}>
+              <View style={{ width: "86%", aspectRatio: 1, borderRadius: 999, backgroundColor: tokens.surface2 }} />
+              <View style={{ height: 14, width: "60%", borderRadius: 4, backgroundColor: tokens.surface2 }} />
+            </View>
+          ) : (
+            <View key={i} style={{ height: 196, borderRadius: radius.card, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border }} />
+          ),
+        )}
+      </TileGrid>
     </View>
   );
 }

@@ -44,8 +44,10 @@ export type CommunityActs = {
   like: (row: CommunityPostRow) => void;
   reply: (row: CommunityPostRow, body: string) => Promise<boolean>;
   pin: (room: CommunityRoom) => void;
-  followState: (userId: string, following: boolean) => FollowState;
-  follow: (userId: string, following: boolean) => void;
+  /** 🆕 T751 — `asked`: طلبٌ معلّقٌ من الخادم (`requested_ids`) فيُرسم «طلبتَ المتابعة» من أوّل فتح لا بعد ضغطةٍ في الجلسة */
+  followState: (userId: string, following: boolean, asked?: boolean) => FollowState;
+  /** 🆕 T751 — يعيد وعدَه فيُظهر المستدعي «جارٍ» على زرّه (بطاقةُ العضو في بحث الآيباد) — ومن يتجاهله يبقى كما كان */
+  follow: (userId: string, following: boolean, asked?: boolean) => Promise<void>;
 };
 
 const KEY = ["community"] as const;
@@ -255,21 +257,22 @@ export function useCommunityActs(d: CommunityPayload | null, t: Dict, say: Say):
   );
 
   const followState = useCallback(
-    (userId: string, following: boolean): FollowState => {
+    (userId: string, following: boolean, asked = false): FollowState => {
       const now = followingNow.get(userId);
+      /* ما فعلتُه في الجلسة يغلب ما قاله الخادم (إلغاءُ طلبٍ قديمٍ يعيده «تابِع») */
       if (now !== undefined) return now ? "following" : requested.has(userId) ? "requested" : "none";
-      return following ? "following" : requested.has(userId) ? "requested" : "none";
+      return following ? "following" : requested.has(userId) || asked ? "requested" : "none";
     },
     [followingNow, requested],
   );
 
   const follow = useCallback(
-    (userId: string, following: boolean) => {
+    (userId: string, following: boolean, asked = false) => {
       const k = `follow:${userId}`;
-      if (busy.current.has(k)) return;
+      if (busy.current.has(k)) return Promise.resolve();
       busy.current.add(k);
       haptic.pick();
-      const prev = followState(userId, following);
+      const prev = followState(userId, following, asked);
       const on = prev === "none";
       const mark = (state: FollowState) => {
         setFollowingNow((m) => new Map(m).set(userId, state === "following"));
@@ -282,14 +285,18 @@ export function useCommunityActs(d: CommunityPayload | null, t: Dict, say: Say):
       };
       /* الإلغاءُ متفائلٌ؛ والمتابعةُ تنتظر الجوابَ لأنه قد يكون «طلبتَ» لا «تتابعه» (`FollowUserButton`) */
       if (!on) mark("none");
-      write<FollowUserResult>("/api/v1/community/follow", { user_id: userId, on })
+      return write<FollowUserResult>("/api/v1/community/follow", { user_id: userId, on })
         .then((r) => {
           mark(r.state);
           if (r.state === "requested") sayRef.current(tRef.current.followRequestSent, "success");
           /* `following_ids` في الحمولتين تتبع الخادم — فالمعاينةُ و«عرض الكل» يتّفقان بعد الرجوع */
           const put = (ids: string[]) => (r.state === "following" ? [...new Set([...ids, userId])] : ids.filter((x) => x !== userId));
-          patchPayload((x) => ({ ...x, following_ids: put(x.following_ids) }));
-          queryClient.setQueriesData<CommunityPeopleAllPayload>({ queryKey: ["community", "people"] }, (p) => (p ? { ...p, following_ids: put(p.following_ids) } : p));
+          /* 🆕 T751 — والطلباتُ المعلّقةُ معها (`requested_ids`)، وقائمةُ من أتابع تُبطَل: بحثُ الآيباد والمجتمع نسختان من هذا الفعل،
+             فما فعلتُه في إحداهما يراه الآخر لا بعد إعادة الجلب */
+          const putAsked = (ids: string[] = []) => (r.state === "requested" ? [...new Set([...ids, userId])] : ids.filter((x) => x !== userId));
+          patchPayload((x) => ({ ...x, following_ids: put(x.following_ids), requested_ids: putAsked(x.requested_ids) }));
+          queryClient.setQueriesData<CommunityPeopleAllPayload>({ queryKey: ["community", "people"] }, (p) => (p ? { ...p, following_ids: put(p.following_ids), requested_ids: putAsked(p.requested_ids) } : p));
+          void queryClient.invalidateQueries({ queryKey: ["me:follows"] });
         })
         .catch((e: unknown) => {
           mark(prev);

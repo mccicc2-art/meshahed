@@ -3176,6 +3176,25 @@ export const getFollowingIds = cache(async (): Promise<Set<string>> => {
   }
 });
 
+/**
+ * 🆕 T751 — **مَن طلبتُ متابعتهم ولم يقبلوا بعد** (حساباتٌ خاصّة)، مجموعةَ معرّفاتٍ بنداءٍ واحدٍ مخزَّن — أختُ `getFollowingIds`.
+ * كانت «طلبتَ المتابعة» تُعرف في الجلسة وحدها، فيعود الزرُّ «تابِع» بعد إعادة الفتح (بطاقاتُ أعضاء المجتمع وبحثُ الآيباد) —
+ * أحمد ٣ ديسمبر: «قيد بقي؟ وش اقتراحك» ثمّ «نفذ». الطلباتُ المعلّقة قليلةٌ عادةً؛ والسقفُ ٥٠٠ كسقف من أتابع.
+ */
+export const getOutgoingRequestIds = cache(async (): Promise<Set<string> | null> => {
+  try {
+    const supabase = await createClient();
+    const user = await getUser();
+    if (!user) return new Set();
+    const { data, error } = await supabase.from("follow_requests").select("target_id").eq("requester_id", user.id).limit(500);
+    /* قراءةٌ فاشلة ≠ «لا طلبات»: `null` فيغيب الحقلُ من الردّ («لا نعرف») */
+    if (error) return null;
+    return new Set((data ?? []).map((r) => String(r.target_id)));
+  } catch {
+    return null;
+  }
+});
+
 /** طلبات المتابعة الواردة إليّ — أصحابها بالأقدميّة، لصندوق القبول/الرفض */
 export async function getIncomingFollowRequests(): Promise<PersonLite[]> {
   try {

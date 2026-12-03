@@ -296,6 +296,7 @@ export function HomeAllSheet({
                         owner: c.mine ? null : c.owner,
                         owner_avatar: c.owner_avatar,
                         countText: c.count_label ?? t.listCount(c.item_count),
+                        count: c.item_count,
                         posters: c.posters,
                         cover: c.cover,
                         /* T624 (م٣١ «١أ») — العلاماتُ الأربع دائماً، والصفرُ لا يُطبع: فلا تُسقَط الإحصاءاتُ حين تكون أصفاراً */
@@ -366,6 +367,7 @@ function ToWatchCard({ card, busy, onToggle, onPress }: { card: NonNullable<Home
         owner: null,
         owner_avatar: null,
         countText: `${t.listCount(card.count)} · ${t.toWatchAutoNote}`,
+        count: card.count,
         posters: card.posters.filter((x): x is string => !!x),
         cover: null,
         stats: null,

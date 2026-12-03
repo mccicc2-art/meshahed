@@ -1072,7 +1072,7 @@ function SectionHead({ icon, color, title, onAll }: { icon: IconName; color: str
   );
 }
 
-function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode: "featured" | "top" | "rising"; doors: CardDoors; follow?: { acts: CommunityActs; ids: ReadonlySet<string> } }) {
+function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode: "featured" | "top" | "rising"; doors: CardDoors; follow?: { acts: CommunityActs; ids: ReadonlySet<string>; asked: ReadonlySet<string> } }) {
   const lines: CommunityLeaderRow[][] = [];
   for (let i = 0; i < rows.length; i += 3) lines.push(rows.slice(i, i + 3));
   return (
@@ -1088,7 +1088,7 @@ function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode:
               doors={doors}
               follow={
                 follow && follow.acts.signedIn && follow.acts.meId && p.id !== follow.acts.meId
-                  ? { state: follow.acts.followState(p.id, follow.ids.has(p.id)), onPress: () => follow.acts.follow(p.id, follow.ids.has(p.id)) }
+                  ? { state: follow.acts.followState(p.id, follow.ids.has(p.id), follow.asked.has(p.id)), onPress: () => follow.acts.follow(p.id, follow.ids.has(p.id), follow.asked.has(p.id)) }
                   : null
               }
             />
@@ -1130,6 +1130,7 @@ function ListsRow({ cards, doors }: { cards: CommunityListCard[]; doors: CardDoo
               owner: item.owner,
               owner_avatar: item.owner_avatar,
               countText: item.count_label ?? t.listCount(item.item_count),
+              count: item.item_count,
               posters: item.posters,
               cover: item.cover,
               stats: { saves: item.saves, likes: item.likes ?? 0, reviews: item.reviews, rating: item.rating },
@@ -1157,6 +1158,8 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
   const gap = <View style={{ height: 26 }} />;
   /* 🆕 D-1608 — الشخصيّاتُ بشكل صفِّ اللوحة (`LeaderCard` نفسُها) — والسطران تحت الاسم عددُ مراجعاتها وأنواعُها («٣ أ») */
   const personaIds = useMemo(() => new Set(d.following_ids), [d.following_ids]);
+  /* 🆕 T751 — طلباتي المعلّقة من الخادم: «طلبتَ المتابعة» من أوّل فتح */
+  const personaAsked = useMemo(() => new Set(d.requested_ids ?? []), [d.requested_ids]);
   const personaRows = useMemo<CommunityLeaderRow[]>(
     () => (b.personas ?? []).map((p) => ({ ...p, posts: 0, total: 0, prevTotal: 0 })),
     [b.personas],
@@ -1241,7 +1244,7 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
                   doors={doors}
                   follow={
                     acts.signedIn && acts.meId && p.id !== acts.meId
-                      ? { state: acts.followState(p.id, personaIds.has(p.id)), onPress: () => acts.follow(p.id, personaIds.has(p.id)) }
+                      ? { state: acts.followState(p.id, personaIds.has(p.id), personaAsked.has(p.id)), onPress: () => acts.follow(p.id, personaIds.has(p.id), personaAsked.has(p.id)) }
                       : null
                   }
                   stats={{ main: personaReviewsLabel(p.reviews, locale), sub: personaOf(p.id)?.tastes[lang] ?? "" }}
@@ -1266,6 +1269,7 @@ function BoardAll({ section, doors, acts, onBack }: { section: BoardSection; doo
   });
   const x = q.data;
   const ids = useMemo(() => new Set(x?.following_ids ?? []), [x]);
+  const asked = useMemo(() => new Set(x?.requested_ids ?? []), [x]);
   const title =
     section === "featured" ? t.peopleBoardFeatured
     : section === "top" ? t.peopleBoardTop
@@ -1281,7 +1285,7 @@ function BoardAll({ section, doors, acts, onBack }: { section: BoardSection; doo
       {!x ? (
         <ActivityIndicator color={tokens.accent} style={{ marginTop: 24 }} />
       ) : x.leaders && x.leaders.length ? (
-        <Grid rows={x.leaders} mode={section === "featured" ? "featured" : section === "rising" ? "rising" : "top"} doors={doors} follow={{ acts, ids }} />
+        <Grid rows={x.leaders} mode={section === "featured" ? "featured" : section === "rising" ? "rising" : "top"} doors={doors} follow={{ acts, ids, asked }} />
       ) : x.reviews && x.reviews.length ? (
         <View style={{ gap: 10 }}>{x.reviews.map((r) => <TopReviewCard key={`${r.id}-${r.mediaType}-${r.tmdbId}`} r={r} doors={doors} />)}</View>
       ) : x.lists && x.lists.length ? (
@@ -1298,6 +1302,7 @@ function BoardAll({ section, doors, acts, onBack }: { section: BoardSection; doo
                 owner: l.owner,
                 owner_avatar: l.owner_avatar,
                 countText: l.count_label ?? t.listCount(l.item_count),
+                count: l.item_count,
                 posters: l.posters,
                 cover: l.cover,
                 stats: { saves: l.saves, likes: l.likes ?? 0, reviews: l.reviews, rating: l.rating },

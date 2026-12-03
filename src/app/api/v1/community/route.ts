@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { getUser } from "@/lib/data";
+import { getOutgoingRequestIds, getUser } from "@/lib/data";
 import {
   getT,
   getTabPrefs,
@@ -38,6 +38,8 @@ export async function GET(req: NextRequest) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
     const lim = limited(`v1:community:${user?.id ?? ip}`, 30, 60_000);
     if (lim) return lim;
+    /* T751 — يبدأ الآن مع بناء المجتمع لا بعده (نداءٌ صغيرٌ مخزَّن) — وبعد الحدّ: الطلبُ المردودُ لا يسأل القاعدة */
+    const askedP = user ? getOutgoingRequestIds().then((s) => s ?? new Set<string>()) : null;
 
     const { locale, t } = await getT();
     const [tabPrefs, hiddenAll, showStrangers, feedSort, talkFollowedOnly, talkSort, translateOn, showRatings] = await Promise.all([
@@ -149,6 +151,8 @@ export async function GET(req: NextRequest) {
         empty: core.peopleEmpty,
       },
       following_ids: [...core.boardFollowing],
+      /* 🆕 T751 — «طلبتَ المتابعة» من أوّل فتح (بطاقاتُ الأعضاء) */
+      requested_ids: askedP ? [...(await askedP)] : [],
     };
     return ok(payload);
   });

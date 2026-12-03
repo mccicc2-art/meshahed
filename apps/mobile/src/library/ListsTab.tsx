@@ -154,6 +154,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
     owner: l.owner,
     owner_avatar: l.owner_avatar,
     countText: l.count_label ?? t.listCount(l.item_count),
+    count: l.item_count,
     posters: l.posters,
     cover: l.cover,
     stats: { saves: l.saves, likes: l.likes ?? 0, reviews: l.reviews, rating: l.rating },
@@ -194,6 +195,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
                     owner: null,
                     owner_avatar: null,
                     countText: `${t.listCount(p.to_watch.count)} · ${t.toWatchAutoNote}`,
+                    count: p.to_watch.count,
                     posters: p.to_watch.posters.filter((x): x is string => !!x),
                     cover: null,
                     stats: null,
@@ -204,6 +206,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
                   onPlaylist={(on) => void setToWatch(on)}
                   onPress={() => setReorder(true)}
                   three={cols === 1}
+                  widthHint={typeof cardW === "number" ? cardW : undefined}
                 />
               </View>
             ) : null}
@@ -212,6 +215,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
                 <ListCard
                   card={toCard(l)}
                   three={cols === 1}
+                  widthHint={typeof cardW === "number" ? cardW : undefined}
                   busy={busyId === l.id}
                   onError={fail}
                   onPress={() => onOpenWeb(`/lists/${l.id}`)}
@@ -236,6 +240,7 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
                 <ListCard
                   card={toCard(l)}
                   three={cols === 1}
+                  widthHint={typeof cardW === "number" ? cardW : undefined}
                   busy={busyId === l.id}
                   onError={fail}
                   onPress={() => onOpenWeb(`/lists/${l.id}`)}

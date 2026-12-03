@@ -10,7 +10,6 @@ import { PAGE_PAD } from "./Section";
 import type { HomeHeaderPayload } from "../contracts";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { HEADER_END_INSET, HeaderIconButton } from "../HeaderEnd";
-import { controlSize } from "../theme";
 import { nextHomeView, type HomeView } from "@/core/homePrefs";
 
 /**

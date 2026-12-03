@@ -370,12 +370,15 @@ export function NewListScreen({
           owner: null,
           owner_avatar: null,
           countText: `${t.listCount(picks.length)} · ${isPublic ? t.nlPublic : t.listPrivate}`,
+          count: picks.length,
           posters: picks.map((p) => p.poster_path).filter((x): x is string => !!x).slice(0, 3),
           cover: null,
           stats: null,
           playlist: null,
         }}
         onPress={() => {}}
+        /* T751 — المعاينةُ بعرض الصفحة على الجوال: مقاسُ المروحة منه في أوّل إطار (لا تقديرُ بطاقة الصفّ) */
+        widthHint={tablet ? undefined : width - PAGE_PAD * 2}
       />
     );
     const formEl = (

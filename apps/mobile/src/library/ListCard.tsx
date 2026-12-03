@@ -19,6 +19,7 @@ import { shortPath } from "@/core/shareLink";
 import { Chip } from "./Chip";
 import { focusReviewsNext } from "../list/focusReviews";
 import { shareLink } from "../shareSheet";
+import { useLayout } from "../layout";
 
 /**
  * ====== بطاقةُ القائمة — نسخةُ `ListCardShell` (الويب، D-677) بالبكسل ======
@@ -75,16 +76,55 @@ export const FAN_CARD_H = 164;
  * (١١ إنشاً و١٠٫٩ وثلاثُ بطاقاتٍ في ١١٨٠) — وإلّا ضاق عمودُ الكلام عن علامات ♥ 💬 ★ ↗ (تحتاج ١٣٦). والخلفيُّ على ١٤ لا ١٠ كي لا يُقصّ ظلُّه عند الحافّة
  */
 export type FanSize = "full" | "compact";
-const FANS: Record<FanSize, { reserve: number; slots: readonly { end: number; rot: number; dim: number }[] }> = {
-  full: { reserve: 214, slots: [{ end: 14, rot: -9, dim: 0.1 }, { end: 64, rot: -2, dim: 0.05 }, { end: 116, rot: 6, dim: 0 }] },
-  compact: { reserve: 180, slots: [{ end: 12, rot: -9, dim: 0.1 }, { end: 46, rot: -2, dim: 0.05 }, { end: 82, rot: 6, dim: 0 }] },
+/* 🆕 T751 (الاستوديو، الجولة ٣٠ — أحمد ٣ ديسمبر: «ب ممتاز لاكن رتبها… العمل عاليسار دايم بارز بشكل غريب» ثمّ «ب١» ثمّ «الكبير» ثمّ
+   «اخر عمل يكون مظلل على خفيف وفيه علامة تدل… البطاقة الاخيره خلها تحسب») — **مروحةُ الجوال في كلّ مكانٍ فيه قوائم**: ملصقاتٌ بنسبة ٢:٣
+   متباعدةٌ بثلثي عرضها، في وسط البطاقة عموديّاً، وميلٌ خفيف (-٥ ثمّ -١ ثمّ ٤) فلا تخرج زاويةُ الخلفيّ إلى حافّة البطاقة كما كانت (-٩ على ١٢).
+   **أربعةُ مقاساتٍ بالنسبة نفسِها** تُختار بعرض البطاقة المقيس: أكبرُها يبقى معه لعمود الكلام ١٣٦ (حدُّ ♥ 💬 ★ ↗ منذ T624) —
+   ٨٠ (المعتمد) في ٣٩٠ فأعرض، و٧٢ في ٣٧٥، و٦٤ في أندرويد ٣٦٠ (و٧٦ لعرضٍ بينها). والخلفيُّ بلا عتمة: الظلُّ صار علامةَ «المزيد» (`PHONE_MORE_DIM`) */
+type PhoneFan = "phoneL" | "phoneM" | "phoneS" | "phoneXS";
+type FanCfg = { w: number; h: number; reserve: number; /** خطوةُ ما بين ملصقين (مروحةُ الجوال) */ step?: number; slots: readonly { end: number; rot: number; dim: number; dy?: number }[]; more?: boolean };
+const phoneFan = (w: number): FanCfg => {
+  const h = Math.round(w * 1.5);
+  const step = Math.round((w * 2) / 3);
+  const ends = [12, 12 + step, 12 + 2 * step];
+  /* الحجزُ: حافّةُ الأماميّ + ٦ — ميلُه ٤° يزيد زاويتَه نحو ٤ نقاط، ونقطتان فراغاً كي لا تلامس الزاويةُ سطرَ العنوان (مراجعةُ الوكيل) */
+  return { w, h, step, reserve: ends[2] + w + 6, more: true, slots: [{ end: ends[0], rot: -5, dim: 0, dy: 2 }, { end: ends[1], rot: -1, dim: 0 }, { end: ends[2], rot: 4, dim: 0 }] };
 };
+const FANS: Record<FanSize | PhoneFan, FanCfg> = {
+  full: { w: 82, h: 123, reserve: 214, slots: [{ end: 14, rot: -9, dim: 0.1 }, { end: 64, rot: -2, dim: 0.05 }, { end: 116, rot: 6, dim: 0 }] },
+  compact: { w: 82, h: 123, reserve: 180, slots: [{ end: 12, rot: -9, dim: 0.1 }, { end: 46, rot: -2, dim: 0.05 }, { end: 82, rot: 6, dim: 0 }] },
+  phoneL: phoneFan(80),
+  phoneM: phoneFan(76),
+  phoneS: phoneFan(72),
+  phoneXS: phoneFan(64),
+};
+/** T751 — حشوةُ البداية في بطاقة مروحة الجوال ١٢ لا ١٤ (نقطتان تُبقيان المقاسَ الكبير في بطاقة الصفّ ٣٥٤) */
+const PHONE_FAN_PAD = 12;
+/** T751 — أصغرُ عمودٍ للكلام يحمل ♥ 💬 ★ ↗ بلا قصّ (T624) */
+const FAN_TEXT_MIN = 136;
+/** T751 — مقاسُ مروحة الجوال لعرض البطاقة: أكبرُ ما يترك للكلام ١٣٦، ولا شيءَ تحت ٦٤ (فتعود البطاقةُ إلى شريطها) */
+function phoneFanFor(cardW: number): PhoneFan | null {
+  /* − ٢ لحدّ البطاقة (نقطةٌ من كلّ جهة) — العمودُ الحقيقيُّ لا المحسوبُ على العرض الخارجيّ (مراجعةُ الوكيل) */
+  for (const k of ["phoneL", "phoneM", "phoneS", "phoneXS"] as const) if (cardW - 2 - PHONE_FAN_PAD - FANS[k].reserve >= FAN_TEXT_MIN) return k;
+  return null;
+}
+/** T751 — ظلُّ الملصق الأخير حين تزيد القائمةُ على ثلاثة («مظلّل على خفيف» — نصفُ عتمة)، وعليه «+العدد − ٢»: الأخيرُ نفسُه من العدد */
+const PHONE_MORE_DIM = 0.5;
 /** أضيقُ بطاقةٍ تأخذ المروحةَ الكاملة، وأضيقُ بطاقةٍ تأخذ المضغوطة (عمودُ كلامٍ ١٤٠ فأكثر: عموديُّ ٨١٠ و٨٢٠ يبقى ببطاقتين) */
 export const FAN_FULL_MIN_W = 400;
 export const FAN_MIN_W = 336;
 export function useListCardW() {
   const { width } = useWindowDimensions();
-  return Math.min(LIST_CARD_W, width - 56);
+  const { tablet } = useLayout();
+  return listCardW(width, tablet);
+}
+/** 🆕 T751 — عرضُ بطاقة الصفّ في الجوال: ٣٥٤ لا ٣٣٠ (أحمد اختار المروحةَ الكبيرة مع بطاقةٍ أعرض في «اكتشف»): يبقى للمقاس الكبير عمودُ
+ *  ١٣٦ بعد الحدّ، ويُطلّ من التالية نحو ١٠ (٣٩٠ − ١٦ − ٣٥٤ − ١٠). والشاشةُ الأضيق تقصّها بهامش ٣٦ فيبقى طرفُ التالية ١٠، ويصغر المقاسُ معها
+ *  (٣٧٥ ← ٣٣٩ بمقاس ٧٢ · ٣٦٠ ← ٣٢٤ بمقاس ٦٤) */
+export const LIST_CARD_W_PHONE = 354;
+/** T751 — القاعدةُ الواحدة لعرض بطاقة الصفّ (الصفوفُ وتقديرُ البطاقة قبل قياسها) */
+export function listCardW(winW: number, tablet: boolean): number {
+  return tablet ? Math.min(LIST_CARD_W, winW - 56) : Math.min(LIST_CARD_W_PHONE, winW - 36);
 }
 const PAD = 14;
 /* T608 — **ملصقان بعرض ٧٢** (وثلاثةٌ في «مكتبتي»، T619) في شريطٍ ثابتٍ من جهة النهاية (لا نسبةٌ من البطاقة): الشريطُ نفسُه في بطاقة ٣٣٠ وبطاقة الشاشة الكاملة،
@@ -129,6 +169,8 @@ export type ListCardData = {
   canReview?: boolean;
   hasMyReview?: boolean;
   dashed?: boolean;
+  /** 🆕 T751 — عددُ أعمال القائمة: فوق ثلاثةٍ يُظلَّل الملصقُ الأخير في مروحة الجوال وعليه «+العدد − ٢» (غيابُه = بلا علامة) */
+  count?: number;
   /** 🆕 T474 — قائمةُ الحدث المثبَّتة: ملصقُه (مسارُ TMDB) في آخر خانةٍ وعليه شارةُ العدّ — بطاقةُ الويب نفسُها */
   event?: { poster: string | null; badge: string };
 };
@@ -147,6 +189,7 @@ export function ListCard({
   wide = false,
   hideSave = false,
   fan,
+  widthHint,
 }: {
   card: ListCardData;
   onPress: () => void;
@@ -171,6 +214,8 @@ export function ListCard({
   hideSave?: boolean;
   /** 🆕 T726 — بطاقةُ المروحة (صفوفُ قوائم اكتشف على الآيباد) بحجمها — انظر `FAN_CARD_H` و`FANS` */
   fan?: FanSize;
+  /** 🆕 T751 — عرضُ البطاقة إن عرفه المستدعي (الصفوفُ · الشبكات): مقاسُ مروحة الجوال منه في أوّل إطارٍ فلا تقفز قبل القياس */
+  widthHint?: number;
 }) {
   const { t, tokens, locale, themeId } = useApp();
   const { width: winW } = useWindowDimensions();
@@ -205,8 +250,31 @@ export function ListCard({
      وبلا ملصقٍ واحدٍ (غلافٌ وحدَه أو قائمةٌ فارغة) تعود البطاقةُ إلى شريطها — المروحةُ الفارغةُ لا معنى لها */
   /* والحدثُ بلا ملصقٍ يأخذ الثالثَ من القائمة كالشريط (`evPoster ?? posters[2]`)، والشارةُ على الأماميّ دائماً — ولو فارغاً بلون السطح */
   const fanPosters: (string | null)[] = ev ? [posters[1] ?? null, posters[0] ?? null, evPoster ?? posters[2] ?? null] : [posters[2] ?? null, posters[1] ?? null, posters[0] ?? null];
-  const fanOn = !!fan && (fanPosters.some(Boolean) || !!ev);
-  const fanCfg = FANS[fan ?? "full"];
+  /* 🆕 T751 — **على الجوال المروحةُ في كلّ بطاقة** بلا تمريرٍ من المستدعي: مقاسُها من عرض البطاقة المقيس (`onLayout`)، وقبل القياس
+     من تقديرٍ (عرضُ الشاشة − ٣٢ للعريضة، وعرضُ الصفّ لغيرها) فلا ترسم البطاقةُ شريطَها ثمّ تقفز. والآيبادُ كما هو: المروحةُ حيث تُمرَّر */
+  const { tablet } = useLayout();
+  const phoneAuto = !fan && !tablet;
+  const [measuredW, setMeasuredW] = useState<number | null>(null);
+  const cardW = measuredW ?? widthHint ?? (threeProp || wide ? winW - 32 : listCardW(winW, false));
+  const phoneSize = phoneAuto ? phoneFanFor(cardW) : null;
+  const fanKey: FanSize | PhoneFan | null = fan ?? phoneSize;
+  /* والغلافُ الذي اختاره صاحبُ القائمة يبقى على الجوال (شريطُه كما كان): المروحةُ لملصقات الأعمال لا بديلاً عن اختياره */
+  const fanOn = !!fanKey && !(phoneAuto && card.cover) && (fanPosters.some(Boolean) || !!ev);
+  const fanCfg = FANS[fanKey ?? "full"];
+  /* القامةُ ١٦٤ لكلّ بطاقات الجوال (ولو عادت إحداها إلى شريطها لغياب الملصقات) كي لا تختلف بطاقاتُ الصفّ الواحد */
+  const fanH = !!fan || phoneAuto;
+  const padStart = phoneSize ? PHONE_FAN_PAD : PAD;
+  /* T751 — «المزيد»: الملصقُ الأخيرُ مظلَّلٌ وعليه «+N» حين تزيد القائمةُ على ما يُرسم؛ والجزءُ الظاهرُ منه خطوةُ المروحة */
+  const moreVis = fanCfg.step ?? 0;
+  /* والعلامةُ على أبعد ملصقٍ مرسومٍ خلف الأماميّ (قائمةٌ بأكثر من ثلاثةٍ وملصقان فقط) — لا على الأماميّ: يغطّي العملَ الظاهر */
+  const lastSlot = fanCfg.slots.length - 1;
+  /* وأقلُّ من ثلاثة ملصقات في مروحة الجوال (قائمةٌ جديدةٌ بعملٍ واحد): المرسومةُ تتوسّط مكانَ المروحة بدل فراغٍ من جهة النهاية */
+  const drawn = fanPosters.filter(Boolean).length;
+  /* «+N» يَعدّ الملصقَ المظلَّلَ نفسَه (أحمد: «البطاقة الاخيره خلها تحسب»): المخفيُّ + هو = العددُ − الظاهرُ قبله. بثلاثة ملصقاتٍ العددُ − ٢،
+     وبملصقين العددُ − ١ — وقائمةُ الحدث بثلاثةٍ دائماً (ملصقُ الحدث أماميُّها) فالعددُ − ٢ */
+  const moreN = !fanCfg.more || card.count == null ? 0 : ev ? (card.count > 3 ? card.count - 2 : 0) : card.count > drawn ? card.count - drawn + 1 : 0;
+  const moreAt = moreN > 0 ? fanPosters.findIndex((u, i) => !!u && i < lastSlot) : -1;
+  const fanShift = fanCfg.step && !ev && drawn > 0 && drawn < 3 ? Math.round(((3 - drawn) * fanCfg.step) / 2) : 0;
   const strip = !fanOn && (!!card.cover || slots.some(Boolean) || !!ev);
   /* T608 — القامةُ ثابتة، فالسطورُ تُحسب بحجم الخطّ: درجةُ Loopz × خطُّ الجهاز (بسقفه) — فوق ١٫٠٥ يقصر العنوانُ والوصفُ كي لا
      يُقصّ شريطُ ♥ ★ في القاع (مراجعةُ أندرويد: «كبير» أو خطُّ جهازٍ ١٫٣ كان يدفعه خارج البطاقة) */
@@ -320,11 +388,16 @@ export function ListCard({
   return (
     <Pressable
       onPress={onPress}
+      onLayout={phoneAuto ? (e) => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        setMeasuredW((o) => (o === w ? o : w));
+      } : undefined}
       accessibilityRole="button"
-      accessibilityLabel={ev ? `${card.name} · ${ev.badge}` : card.name}
+      /* T751 — والعددُ في الاسم المقروء: «+N» على الملصق لا يُقرأ وحدَه (VoiceOver) */
+      accessibilityLabel={[card.name, ev?.badge, card.countText.split(" · ")[0]].filter(Boolean).join(" · ")}
       style={({ pressed }) => ({
         /* T726 — القامةُ من الصفّ لا من المروحة: قائمةٌ بغلافٍ وحدَه تعود إلى شريطها بقامة جاراتها ١٦٤ (مراجعةُ الوكيل) */
-        height: fan ? FAN_CARD_H : LIST_CARD_H,
+        height: fanH ? FAN_CARD_H : LIST_CARD_H,
         borderRadius: radius.card,
         borderWidth: 1,
         borderStyle: card.dashed ? "dashed" : "solid",
@@ -345,12 +418,21 @@ export function ListCard({
             const uri = fanPosters[i];
             const front = i === fanCfg.slots.length - 1;
             if (!uri && !(ev && front)) return null;
+            const more = i === moreAt;
             return (
               <View
                 key={i}
                 style={[
                   styles.fanPoster,
-                  { end: sl.end, backgroundColor: c.surface2, transform: [{ rotate: `${I18nManager.isRTL ? sl.rot : -sl.rot}deg` }] },
+                  {
+                    end: sl.end - fanShift,
+                    width: fanCfg.w,
+                    height: fanCfg.h,
+                    /* في وسط البطاقة عموديّاً (T751)؛ ومروحةُ الآيباد على ١٦ كما رُسمت */
+                    top: fanCfg.more ? Math.round((FAN_CARD_H - fanCfg.h) / 2) + (sl.dy ?? 0) : 16,
+                    backgroundColor: c.surface2,
+                    transform: [{ rotate: `${I18nManager.isRTL ? sl.rot : -sl.rot}deg` }],
+                  },
                 ]}
               >
                 {/* الظلُّ في الغلاف الخارجيّ والقصُّ في الداخليّ: آيفون لا يرسم ظلَّ عنصرٍ يقصّ نفسَه */}
@@ -358,6 +440,18 @@ export function ListCard({
                   {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" /> : null}
                   {sl.dim ? <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(5,5,5,${sl.dim})` }]} /> : null}
                   {ev && front ? <EventBadge text={ev.badge} bg={c.accent} fg={c.onAccent} /> : null}
+                  {more ? (
+                    <>
+                      <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(5,5,5,${PHONE_MORE_DIM})` }]} />
+                      {/* الرقمُ في وسط الجزء الظاهر (من جهة النهاية)، ولاتينيُّ الاتّجاه كي تبقى «+» قبله في العربيّ */}
+                      <View style={{ position: "absolute", top: 0, bottom: 0, end: 0, width: moreVis, alignItems: "center", justifyContent: "center" }}>
+                        {/* المختصرُ (1.2K) ويصغر حتى ٦٠٪ كي يتّسع الشريطَ الظاهرَ (٤٣–٥٣) — «+123» كان يُقصّ في المقاسين الأصغرين */}
+                        <Text size={18} weight="800" color="#fff" maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.moreNum, { maxWidth: moreVis - 4 }]}>
+                          {`\u2066+${compactNum(moreN, locale)}\u2069`}
+                        </Text>
+                      </View>
+                    </>
+                  ) : null}
                 </View>
               </View>
             );
@@ -399,7 +493,7 @@ export function ListCard({
         />
       ) : null}
 
-      <View style={{ flex: 1, padding: PAD, paddingEnd: fanOn ? fanCfg.reserve : reserveEnd ? STRIP + 8 : PAD }}>
+      <View style={{ flex: 1, padding: PAD, paddingStart: fanOn ? padStart : PAD, paddingEnd: fanOn ? fanCfg.reserve : reserveEnd ? STRIP + 8 : PAD }}>
         {/* 🆕 T631 (س٨١ «ب» — أحمد ٢٩ نوفمبر: «خلّ العنوان يطلع كامل ويكون فوق البوستر، وأعطه ظلّ بحيث يوضح العنوان») — **العنوانُ بعرض
             البطاقة فوق الملصقات بظلٍّ** (هامشٌ سالبٌ بقدر الشريط): ينقض «لا كلامَ فوق صورةٍ مزدحمة» من T602 بكلمة صاحبه، واختار الظلَّ
             وحدَه بلا حزامٍ داكن. ويبقى في عمود الكلام حين يكون في الزاوية زرُّ الشرط (الذكيّة) أو شارةُ الحدث فوق الملصق */}
@@ -557,14 +651,14 @@ const styles = StyleSheet.create({
   mark: { flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0 },
   /* T630 — خانةُ ★ أوسعُ بربع: رقمُها «8.5» أعرضُ من «12» (المراجعتان: ٣٨ نقطةً مقابل ٣٠) — فتتّسع في عمود ١٣٦ على أندرويد ٣٦٠ */
   rateSlot: { flex: 1.25 },
+  /* T751 — رقمُ «المزيد» فوق ملصقٍ مظلَّل: ظلٌّ يفصله عن الصورة (والعموديُّ وحده كي لا ينقلب في RTL) */
+  moreNum: { textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6, fontVariant: ["tabular-nums"] },
   /* T726 — ملصقُ المروحة: ٨٢×١٢٣ على بُعد ١٦ من الأعلى، بظلٍّ يفصله عمّا خلفه. 🆕 T750 — المروحةُ صارت على الجوال وأندرويد معه
      (صفُّ قوائم «اكتشف»): خصائصُ الظلّ لآيفون وحده، فأندرويد يأخذ `elevation` — الملصقاتُ داخل غلافٍ بلا ارتفاع، فترتيبُها بينها
      وحدَها ولا تعلو كلامَ البطاقة */
+  /* T751 — المقاسُ والموضعُ من `FANS` (المروحةُ مقاساتٌ عدّة)؛ هنا الشكلُ المشترك وحدَه */
   fanPoster: {
     position: "absolute",
-    top: 16,
-    width: 82,
-    height: 123,
     borderRadius: 9,
     shadowColor: "#000",
     shadowOpacity: 0.55,

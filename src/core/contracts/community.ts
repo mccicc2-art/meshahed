@@ -286,6 +286,8 @@ export type CommunityPayload = {
   general_room?: { posts: number; last_at: string | null; faces: PersonLite[] };
   board: CommunityBoard;
   following_ids: string[];
+  /** 🆕 T751 — مَن طلبتُ متابعتهم ولم يقبلوا بعد: زرُّ العضو «طلبتَ المتابعة» من أوّل فتح لا بعد ضغطةٍ في الجلسة */
+  requested_ids?: string[];
 };
 
 /** `GET /api/v1/community/people?all=<قسم>` — «عرض الكل»: قسمٌ واحدٌ بعشرة (D-264) */
@@ -296,5 +298,7 @@ export type CommunityPeopleAllPayload = {
   lists: CommunityListCard[] | null;
   empty: boolean;
   following_ids: string[];
+  /** 🆕 T751 — كـ`CommunityPayload.requested_ids` */
+  requested_ids?: string[];
   me_id: string | null;
 };

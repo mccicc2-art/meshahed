@@ -3,6 +3,7 @@ import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { peopleFollowsOf, peopleFollowsPage } from "@/lib/actions";
 import { createClient } from "@/lib/supabase/server";
+import { getOutgoingRequestIds } from "@/lib/data";
 import type { FollowsPayload } from "@/core/contracts/library";
 
 /**
@@ -29,7 +30,13 @@ export async function GET(req: NextRequest) {
     /* الصفحاتُ لمن طلبها (`paged=1` — صفحةُ المتابعين الأصليّة). والباقون (محادثةٌ جديدة · دعوةُ قائمة · الإشارات · الخصوصيّة · التطبيقُ
        القديم) يأخذون القائمةَ كلَّها كما كانوا — والآن بلا حدِّ ٢٠٠ — فلا يتغيّر شكلُ ما يقرؤونه */
     const paged = req.nextUrl.searchParams.get("paged") === "1";
-    const { people, next } = paged ? await peopleFollowsPage(target, dir, cursor) : { people: await peopleFollowsOf(target, dir), next: null };
+    /* 🆕 T751 — القائمةُ الكاملةُ لمن أتابع (لي) تحمل معها من طلبتُ متابعتهم ولم يقبلوا: زرُّ «طلبتَ المتابعة» في بطاقة العضو من أوّل فتح */
+    const withAsked = dir === "following" && target === auth.user.id && !paged;
+    const [{ people, next }, askedOut] = await Promise.all([
+      paged ? peopleFollowsPage(target, dir, cursor) : peopleFollowsOf(target, dir).then((p) => ({ people: p, next: null })),
+      withAsked ? getOutgoingRequestIds() : Promise.resolve(null),
+    ]);
+    const requested_ids = askedOut ? [...askedOut] : undefined; /* فشلُ القراءة أو غيرُ قائمتي = غائب («لا نعرف») */
     /* 🆕 T625 (أحمد ٢٨ نوفمبر: «القائمة حسّنها») — علاقةُ القارئ بكلِّ شخص: «تابِع» لمن لا يتابعه، و«يتابعك» لمن يتابعه.
        صفوفُ القارئ نفسِه في `user_follows` (السياسةُ تفتح له طرفَيه — كـ`myFollowersList`)، على دفعاتٍ كي لا يطول عنوانُ `in` */
     const ids = people.map((p) => p.id).filter((id) => id !== auth.user.id);
@@ -62,7 +69,7 @@ export async function GET(req: NextRequest) {
     for (const b of bioRes) for (const r of b.data ?? []) bios.set(String(r.id), (r.bio as string | null) ?? null);
     const withBio = paged ? people.map((p) => ({ ...p, bio: bios.get(p.id) ?? null })) : people;
     /* علاقةٌ لم تُقرأ لا تُكتب «لا يتابعه»: يُرجع الناسُ بلا علاقة فلا يظهر «تابِع» لمن تتابعه */
-    if (res.some(([a, b]) => a.error || b.error)) return ok({ dir, people: withBio, next });
+    if (res.some(([a, b]) => a.error || b.error)) return ok({ dir, people: withBio, next, requested_ids });
     for (const [a, b, c] of res) {
       for (const r of a.data ?? []) mine.add(String(r.following_id));
       for (const r of b.data ?? []) theirs.add(String(r.follower_id));
@@ -71,6 +78,7 @@ export async function GET(req: NextRequest) {
     return ok({
       dir,
       next,
+      requested_ids,
       people: withBio.map((p) => (p.id === auth.user.id ? p : { ...p, i_follow: mine.has(p.id), follows_me: theirs.has(p.id), requested: asked.has(p.id) })),
     });
   });

@@ -8,6 +8,7 @@ export const listCardOf = (l: ProfileList, t: ReturnType<typeof useApp>["t"]) =>
   owner: l.owner,
   owner_avatar: l.owner_avatar,
   countText: t.listCount(l.item_count),
+  count: l.item_count,
   posters: l.posters,
   cover: null,
   stats: { saves: l.saves, likes: l.likes ?? 0, reviews: l.reviews, rating: l.rating },

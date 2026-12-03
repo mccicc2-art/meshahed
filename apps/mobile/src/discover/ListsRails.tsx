@@ -6,7 +6,7 @@ import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
 import { Sheet } from "../library/Sheet";
-import { FAN_CARD_H, FAN_FULL_MIN_W, FAN_MIN_W, LIST_CARD_H, ListCard, useListCardW, type FanSize } from "../library/ListCard";
+import { FAN_CARD_H, FAN_FULL_MIN_W, FAN_MIN_W, ListCard, useListCardW, type FanSize } from "../library/ListCard";
 import type { DiscoverListsPayload, LibraryListCard } from "../contracts";
 import { scrollJank } from "../scrollJank";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
@@ -55,9 +55,9 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
      (ملصقاتُها في ١٨٠ من جهة النهاية) في بطاقة الصفّ نفسِها — يبقى للكلام وعلامات ♥ 💬 ★ ↗ ما لا يقلّ عن ١٣٦
      — والحدُّ من الحساب لا تقديراً: ١٤ حشوةً + ١٨٠ مروحةً + ١٣٦ للعلامات = ٣٣٠ (مراجعةُ الوكيل: ٣٢٠ كانت تقصّ ★ و↗ في عرض ٣٨٤ —
      جالكسي S24 ألترا). ما دونها يبقى على البطاقة القائمة */
-  const phoneFan = !tablet && cardW - 14 - 180 >= 136;
-  const fan: FanSize | undefined = tablet ? (cardW >= FAN_FULL_MIN_W ? "full" : "compact") : phoneFan ? "compact" : undefined;
-  const cardH = tablet || phoneFan ? FAN_CARD_H : LIST_CARD_H;
+  /* ↪️ T751 — على الجوال لا تُمرَّر المروحة: البطاقةُ تختار مقاسَها من عرضها (مروحةُ الجوال في كلّ مكانٍ فيه قوائم)، وقامتُها ١٦٤ دائماً */
+  const fan: FanSize | undefined = tablet ? (cardW >= FAN_FULL_MIN_W ? "full" : "compact") : undefined;
+  const cardH = FAN_CARD_H;
   /* 🆕 D-996 — «الكلّ» للعالم ورقةٌ أصليّة (كان باباً إلى `/news?tab=lists&fr=`): الردُّ يحمل
      مجموعاتِ العالم كاملةً، فالورقةُ تعرضها شبكةً بالبطاقة نفسِها ولا تطلب شيئاً */
   const [allOf, setAllOf] = useState<{ name: string; sets: LibraryListCard[] } | null>(null);
@@ -131,6 +131,7 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
                     owner: item.owner,
                     owner_avatar: item.owner_avatar,
                     countText: item.count_label ?? t.listCount(item.item_count),
+                    count: item.item_count,
                     posters: item.posters,
                     cover: item.cover,
                     stats: { saves: item.saves, likes: item.likes ?? 0, reviews: item.reviews, rating: item.rating },
@@ -146,6 +147,8 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
                     setAllOf(null);
                     onOpenWeb(`/lists/${item.id}`);
                   }}
+                  /* T751 — عمودان في الورقة (حشوتُها ١٦ والفاصلُ ١٠): البطاقةُ أضيقُ من المروحة فتبقى على شريطها من أوّل إطار */
+                  widthHint={Math.floor((width - 42) / 2)}
                 />
               </View>
             )}
@@ -179,6 +182,7 @@ function ListsRailList({ lists, cardW, fan, onOpenWeb }: { lists: LibraryListCar
               owner: item.owner,
               owner_avatar: item.owner_avatar,
               countText: item.count_label ?? t.listCount(item.item_count),
+              count: item.item_count,
               posters: item.posters,
               cover: item.cover,
               stats: { saves: item.saves, likes: item.likes ?? 0, reviews: item.reviews, rating: item.rating },
@@ -192,6 +196,7 @@ function ListsRailList({ lists, cardW, fan, onOpenWeb }: { lists: LibraryListCar
             }}
             onPress={() => onOpenWeb(`/lists/${item.id}`)}
             fan={fan}
+            widthHint={cardW}
           />
         </View>
       )}

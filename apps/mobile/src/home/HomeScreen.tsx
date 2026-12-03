@@ -769,6 +769,7 @@ export function HomeScreen() {
                         owner: c.mine ? null : c.owner,
                         owner_avatar: c.owner_avatar,
                         countText: c.count_label ?? t.listCount(c.item_count),
+                        count: c.item_count,
                         posters: c.posters,
                         cover: c.cover,
                         /* T624 (م٣١ «١أ») — العلاماتُ الأربع دائماً، والصفرُ لا يُطبع: فلا تُسقَط الإحصاءاتُ حين تكون أصفاراً */
@@ -832,7 +833,7 @@ export function HomeScreen() {
       ) : null,
     };
     return d.prefs.order.flatMap((k) => (k === "continue" ? [map[k], stremioNode] : [map[k]])).filter(Boolean);
-  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW]);
+  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError]);
 
   return (
     <CardStoreContext.Provider value={store}>
@@ -1001,6 +1002,7 @@ function ToWatchQueueCard({ count, posters, on, busy, onPress, onToggle }: { cou
           owner: null,
           owner_avatar: null,
           countText: `${t.listCount(count)} · ${t.toWatchAutoNote}`,
+          count,
           posters: posters.filter((x): x is string => !!x),
           cover: null,
           stats: null,
