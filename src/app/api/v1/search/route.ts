@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getUserId } from "@/lib/data";
 import { handle, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
-import { asScope, runSearch } from "@/lib/searchCore";
+import { asFilter, asScope, runSearch } from "@/lib/searchCore";
 import type { SearchPayload } from "@/core/contracts/search";
 
 /**
@@ -24,7 +24,8 @@ export async function GET(req: NextRequest) {
     if (lim) return lim;
 
     const url = new URL(req.url);
-    const payload = await runSearch(url.searchParams.get("q") ?? "", asScope(url.searchParams.get("type")));
+    /* 🆕 T746 — فلترُ الأعمال (`kind` · `lang`) من التطبيق؛ غيابُه البحثُ كما كان */
+    const payload = await runSearch(url.searchParams.get("q") ?? "", asScope(url.searchParams.get("type")), asFilter(url.searchParams.get("kind"), url.searchParams.get("lang")));
     return ok(payload);
   }, { cacheControl: "private, max-age=60" });
 }

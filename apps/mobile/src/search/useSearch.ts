@@ -32,12 +32,17 @@ export function useDebounced(value: string, ms = DEBOUNCE_MS): string {
 
 /* ↪️ T636 — `on`: ألواحُ البحث متجاورةٌ مركّبة (`TabSlide`)، فاللوحُ الذي ليس أمامه ولا يتّجه إليه لا يجلب — كلُّ حرفٍ كان ثلاثَ
    نداءاتٍ على سقف الأربعين في الدقيقة */
-export function useSearch(term: string, scope: SearchScope, on = true) {
+/** 🆕 T746 — فلترُ الأعمال: النوعُ واللغاتُ (رموزُ `BROWSE_LANGS`) — يمرّ مع «أعمال» وحدَها */
+export type TitleFilter = { kind: "tv" | "movie" | "anime" | null; langs: string[] };
+export const NO_FILTER: TitleFilter = { kind: null, langs: [] };
+
+export function useSearch(term: string, scope: SearchScope, on = true, filter: TitleFilter = NO_FILTER) {
   const q = term.trim();
   const enabled = on && q.length >= MIN_QUERY;
+  const extra = `${filter.kind ? `&kind=${filter.kind}` : ""}${filter.langs.length ? `&lang=${filter.langs.join(",")}` : ""}`;
   return useQuery({
-    queryKey: [`search:${scope}:${q}`] as const,
-    queryFn: async () => (await api<SearchPayload>(`/api/v1/search?q=${encodeURIComponent(q)}&type=${scope}`)).data,
+    queryKey: [`search:${scope}:${q}${extra}`] as const,
+    queryFn: async () => (await api<SearchPayload>(`/api/v1/search?q=${encodeURIComponent(q)}&type=${scope}${extra}`)).data,
     enabled,
     /* الويبُ يخزّن دقيقةً في المتصفّح (`max-age=60`) — الرقمُ نفسُه هنا */
     staleTime: 60_000,

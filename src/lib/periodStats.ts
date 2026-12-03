@@ -1,8 +1,11 @@
 import "server-only";
 
 import { bulkGroups, isNoonStamp } from "@/core/watchBulk";
+import { createClient } from "@/lib/supabase/server";
 import {
   getFollows,
+  getFollowsOf,
+  getProfileAnimeFlags,
   getMyAnimeFlags,
   getTitleMetaFor,
   getWatchWindow,
@@ -268,11 +271,40 @@ function regionName(code: string, locale: Locale): string {
  * **الحسابُ كلُّه في مرورٍ واحدٍ على الصفوف** — والقراءةُ نافذتان
  * (المدّةُ والتي قبلها) في استعلامٍ واحد.
  */
+/**
+ * 🆕 T747 — **سجلُّ مشاهدة عضوٍ آخر في نافذة** (حصادُ شهره من صورته): `member_watch_window` (الهجرة ٢٩٨) — حارسُها
+ * `can_view_profile`، ونافذتُها ٦٢ يوماً حدّاً. الشكلُ شكلُ `getWatchWindow` حرفاً فيمرّ في الحساب نفسِه. الفشلُ فراغٌ صامت.
+ */
+export async function getWatchWindowOf(userId: string, sinceIso: string, untilIso: string): Promise<HistoryRow[]> {
+  try {
+    const supabase = await createClient();
+    /* صفحاتٌ بألف: PostgREST يقصّ كلَّ ردٍّ عند ألف صفّ، وعضوٌ استورد سجلَّه قد يتجاوزها في شهرين (المراجعةُ المستقلّة) */
+    const data: unknown[] = [];
+    for (let from = 0; from < 10_000; from += 1000) {
+      const { data: page, error } = await supabase
+        .rpc("member_watch_window", { target: userId, since: sinceIso, until: untilIso })
+        .range(from, from + 999);
+      if (error || !page) break;
+      data.push(...(page as unknown[]));
+      if ((page as unknown[]).length < 1000) break;
+    }
+    return (data as { kind: string; tmdb_id: number; season: number | null; episode: number | null; watched_at: string; runtime: number | null; source: string | null }[]).map((r) =>
+      r.kind === "movie"
+        ? { kind: "movie" as const, tmdbId: r.tmdb_id, watchedAt: r.watched_at, runtime: r.runtime }
+        : { kind: "episode" as const, tmdbId: r.tmdb_id, season: r.season ?? undefined, episode: r.episode ?? undefined, watchedAt: r.watched_at, runtime: r.runtime, source: r.source ?? null },
+    );
+  } catch {
+    return [];
+  }
+}
+
 export async function buildPeriodStats(
   period: StatsPeriod,
   offset: number,
   locale: Locale,
   tz: string = UTC,
+  /** 🆕 T747 — عضوٌ آخر: سجلُّه بحارس الملفّ، ومكتبتُه وأعلامُ أنميه من دوالّها العامّة. الشهرُ وحدَه (نافذةُ الدالّة ٦٢ يوماً) */
+  target?: { id: string },
 ): Promise<PeriodStats> {
   const t = getDict(locale);
   const range = statsRange(period, offset, locale, tz);
@@ -286,10 +318,13 @@ export async function buildPeriodStats(
   const tzShift = range.shift;
   const at = (iso: string) => Date.parse(iso) + tzShift;
 
+  const sinceIso = new Date(prevFrom.getTime() - tzShift).toISOString();
   const [rows, follows, animeFlags] = await Promise.all([
-    getWatchWindow(new Date(prevFrom.getTime() - tzShift).toISOString()),
-    getFollows().catch(() => [] as FollowRow[]),
-    getMyAnimeFlags().catch(() => new Map<string, boolean>()),
+    target
+      ? getWatchWindowOf(target.id, sinceIso, new Date(range.to.getTime() + 86_400_000 - tzShift).toISOString())
+      : getWatchWindow(sinceIso),
+    (target ? getFollowsOf(target.id) : getFollows()).catch(() => [] as FollowRow[]),
+    (target ? getProfileAnimeFlags(target.id) : getMyAnimeFlags()).catch(() => new Map<string, boolean>()),
   ]);
 
   const fromMs = range.from.getTime();

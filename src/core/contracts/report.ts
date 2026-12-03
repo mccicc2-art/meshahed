@@ -106,3 +106,20 @@ export type StoryTitlesPayload = {
   /** 🆕 T744 — أكثرُ مراجعةٍ كتبتَها في الشهر تفاعلاً (إعجاباتٌ + ردود)؛ `null` ⇐ لا مراجعةَ تفاعل معها أحد */
   review?: (StoryRated & { text: string; likes: number; replies: number }) | null;
 };
+
+/**
+ * 🆕 T747 — **حصادُ شهر عضوٍ آخر** (`GET /api/v1/profile/{username}/harvest` — صورتُه في ملفّه تفتحه): الشهرُ الماضي بأرقام
+ * `ReportStats` نفسِها وأعمالِ `StoryTitlesPayload` نفسِها، فالقصّةُ ترسمه كما ترسم حصادَك. `available: false` ⇐ لا يُرى ملفُّه،
+ * أو أخفى «الإحصائيات»، أو شهرُه خفيف (دون خمس ساعاتٍ أو عملين). `peek=1` يقول التوفّرَ وحدَه (حلقةُ الصورة) بلا أعمال.
+ */
+export type MemberHarvestPayload =
+  | { available: false }
+  | {
+      available: true;
+      /** رقمُ الشهر المحصود ٠–١١ — اسمُه يُكتب في الجهاز (`monthName`) */
+      month: number;
+      person: { nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean };
+      /** `null` في `peek=1` — الحلقةُ تسأل عن التوفّر وحدَه */
+      stats: ReportStats | null;
+      titles: StoryTitlesPayload | null;
+    };

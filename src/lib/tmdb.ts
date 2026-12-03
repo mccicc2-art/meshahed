@@ -579,6 +579,40 @@ export async function searchMulti(query: string): Promise<SearchResult[]> {
 }
 
 /**
+ * 🆕 T746 — **المسلسلاتُ والأفلامُ كلٌّ في بحثه** (أحمد ٣ ديسمبر: عضوٌ بحث «Revenant» يريد المسلسلَ الكوريّ فوجد أفلاماً):
+ * `/search/multi` عشرون صفّاً يتقاسمها الأشخاصُ والأفلامُ والمسلسلات، فاسمٌ مشهورٌ في الأفلام يدفع المسلسلَ خارج الصفحة. هنا
+ * نداءان بالتوازي (لا يزيد الانتظار) فيصل من كلِّ نوعٍ عشرون، ثمّ الترتيبُ نفسُه (`matchScore` ثمّ الشهرة). `pages` صفحتان
+ * حين يُصفّى بنوعٍ أو لغة — التصفيةُ تُسقط كثيراً فتحتاج بِركةً أوسع.
+ */
+export async function searchTitlesBoth(query: string, pages = 1): Promise<SearchResult[]> {
+  const raw = query.trim();
+  if (!raw) return [];
+  const one = (path: "/search/tv" | "/search/movie", page: number) =>
+    tmdb<{ results: SearchResult[] }>(path, { query: raw, include_adult: "false", ...(page > 1 ? { page: String(page) } : {}) })
+      .then((d) => (d.results ?? []).map((r) => ({ ...r, media_type: (path === "/search/tv" ? "tv" : "movie") as MediaType })))
+      .catch(() => [] as SearchResult[]);
+  const calls: Promise<SearchResult[]>[] = [];
+  for (let p = 1; p <= Math.max(1, Math.min(2, pages)); p++) calls.push(one("/search/tv", p), one("/search/movie", p));
+  const seen = new Set<string>();
+  const rows = (await Promise.all(calls)).flat().filter((r) => {
+    const k = `${r.media_type}-${r.id}`;
+    if (!r.poster_path || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const term = normalizeTerm(raw);
+  if (!term) return rows;
+  return rows
+    .map((r, i) => ({
+      r,
+      i,
+      score: matchScore([r.title, r.name, r.original_title, r.original_name].filter((n): n is string => !!n).map(normalizeTerm), term),
+    }))
+    .sort((a, b) => b.score - a.score || (b.r.popularity ?? 0) - (a.r.popularity ?? 0) || a.i - b.i)
+    .map((x) => x.r);
+}
+
+/**
  * 🆕 **مغلَّفةٌ بـ`cache()`** (D-844 · قاعدةُ D-470): **صار لها قارئان في
  * الطلب نفسِه** — جدارُ ملصقات `LandingHero` وشاشاتُ `LandingShowcase` —
  * **ونداءان لبِركةٍ واحدةٍ في صفحةٍ واحدة كلفةٌ بلا مقابل.** والتغليفُ

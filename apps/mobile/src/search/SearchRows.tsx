@@ -5,6 +5,7 @@ import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon, type IconName } from "../icons";
 import { displayNameOf } from "@/core/people";
+import { langName } from "@/core/browse";
 import type { PersonLite } from "@/core/people";
 import type { SearchArtist, SearchList, SearchTitle } from "../contracts";
 
@@ -74,7 +75,7 @@ export function TitleRow({
   /** 🆕 كلمةُ النوع حين لا تكفي «مسلسل/فيلم» (الأنمي) — الصفُّ نفسُه لا صفٌّ ثانٍ */
   kind?: string;
 }) {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   return (
     <Row onPress={onPress}>
       {rank !== undefined ? (
@@ -87,7 +88,14 @@ export function TitleRow({
         <Text size={15} weight="600" numberOfLines={1}>{r.title}</Text>
         {/* الاسمُ الأصليُّ تحته (D-544) — قبل سطرِ السنة والنوع لأنّه اسمٌ لا وصف */}
         {r.titleSecondary ? <Text size={11} muted numberOfLines={1}>{r.titleSecondary}</Text> : null}
-        <Text size={13} muted numberOfLines={1}>{note ?? `${r.year ? `${r.year} · ` : ""}${kind ?? (r.mediaType === "tv" ? t.typeSeries : t.typeMovie)}`}</Text>
+        {/* 🆕 T746 — والأنمي باسمه ولغتُه الأصليّة في آخر السطر («2023 · مسلسل · كوري»): عضوٌ بحث «Revenant» يريد الكوريَّ
+            فلم يفرّقه عن الأفلام الأمريكيّة بالاسم وحدَه (أحمد ٣ ديسمبر) */}
+        <Text size={13} muted numberOfLines={1}>
+          {note ??
+            [r.year, kind ?? (r.anime ? t.animeBadge : r.mediaType === "tv" ? t.typeSeries : t.typeMovie), r.lang ? langName(r.lang, locale === "en" ? "en" : "ar") : null]
+              .filter(Boolean)
+              .join(" · ")}
+        </Text>
       </View>
     </Row>
   );

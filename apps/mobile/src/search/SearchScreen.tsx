@@ -21,7 +21,11 @@ import { nativeListId } from "../list/route";
 import { profileHref } from "@/core/people";
 import { ArtistRow, Divided, ListRow, MemberRow, RowsSkeleton, TitleRow } from "./SearchRows";
 import { HeaderEdges } from "../HeaderEnd";
-import { MIN_QUERY, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending } from "./useSearch";
+import { MIN_QUERY, NO_FILTER, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending, type TitleFilter } from "./useSearch";
+import { Chip } from "../library/Chip";
+import { Sheet } from "../library/Sheet";
+import { Bubble, LANG_GLYPH } from "../discover/FilterBubbles";
+import { BROWSE_LANGS, browseLangName } from "@/core/browse";
 import { afterPaint, coldStartVoid, mark, span, tabLanded } from "../perfMarks";
 import type { SearchScope, SearchStoryBody, SearchStoryItem, SearchStoryPayload, SearchStoryTrialsPayload } from "../contracts";
 import { STORY_DAILY_FREE, storyResetHours } from "@/core/storyQuota";
@@ -83,7 +87,7 @@ function markStory(t0: number, result: string, serverTiming: string | null, coun
 }
 
 export function SearchScreen() {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const navH = navHeight(insets.bottom);
@@ -99,11 +103,15 @@ export function SearchScreen() {
 
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
+  /* 🆕 T746 — فلترُ «أعمال» (النوعُ واللغة) وورقةُ اللغة — حالةُ الشاشة لا اللوح: يبقى حين يُسحب بين الألواح ويعود */
+  const [filter, setFilter] = useState<TitleFilter>(NO_FILTER);
+  const [langSheet, setLangSheet] = useState(false);
   /* 🆕 T636 — الخطُّ يمشي مع اللوح، والوجهةُ لحظةَ رفع الإصبع (`useTabAim`) — شريطُ المكتبة */
   const [aim, setAim] = useTabAim<SearchScope>(scope);
   const tabTrack = useTabTrack(SCOPES.length, SCOPES.indexOf(scope));
   const term = useDebounced(q);
-  const search = useSearch(term, scope);
+  /* T746 — مفتاحُ اللوح نفسُه (بفلتره في «أعمال») — نداءٌ واحدٌ لا اثنان لسؤالٍ واحد */
+  const search = useSearch(term, scope, true, scope === "titles" ? filter : NO_FILTER);
   const trend = useTrending();
   /* 🆕 D-1263 — **المعروضُ لا يتبدّل والتبويبُ ظاهر**: `shown` يأخذ القائمةَ حين لا شيءَ معروضاً، أو حين تصل
      والتبويبُ غيرُ ظاهر (الشاشةُ ثابتةٌ مركّبة فالتحديثُ لا يُرى). ما وصل وهو ظاهرٌ ينتظر المغادرة. والمغادرةُ
@@ -191,9 +199,15 @@ export function SearchScreen() {
 
   /* 🆕 شريطُ البحث في الودجت (`focus`): الصفحةُ تُفتح واللوحةُ ظاهرةٌ للكتابة مباشرة — قرارُ أحمد «١ ب» (١٤ أكتوبر).
      كلُّ لمسةٍ رمزٌ جديد فتعمل ولو كان التبويبُ مفتوحاً؛ والمهلةُ حتّى تستقرّ الشاشة (التركيزُ قبلها لا يفتح اللوحة) */
-  const { focus, q: fromSpotlight, scope: scopeParam } = useLocalSearchParams<{ focus?: string; q?: string; scope?: string }>();
+  const { focus, q: fromSpotlight, scope: scopeParam, kind: kindParam, lang: langParam } = useLocalSearchParams<{ focus?: string; q?: string; scope?: string; kind?: string; lang?: string }>();
   useEffect(() => {
     if (!focus || desc) return;
+    /* 🆕 T746 — من «اكتشف» (أيقونةُ البحث): الفلترُ الذي كان عليه يأتي معه — «مسلسلات + كوري» جاهزتان والمؤشّرُ في الخانة */
+    if (kindParam !== undefined || langParam !== undefined) {
+      const kind = kindParam === "tv" || kindParam === "movie" || kindParam === "anime" ? kindParam : null;
+      const known = new Set(BROWSE_LANGS.map((l) => l.code));
+      setFilter({ kind, langs: (langParam ?? "").split(",").filter((c) => known.has(c)) });
+    }
     /* 🆕 ١٩ نوفمبر — «ابحث عن عضو» من تبويب الأعضاء في المجتمع (أحمد «ب»): البحثُ يُفتح على رقاقة «أعضاء» واللوحةُ ظاهرة */
     if (scopeParam === "members" || scopeParam === "artists" || scopeParam === "titles" || scopeParam === "lists") setScope(scopeParam);
     /* 🆕 D-1500 — من Spotlight («ابحث في Loopz»): النصُّ مكتوبٌ والنتائجُ ظاهرة — لا لوحةَ تغطّيها */
@@ -203,7 +217,7 @@ export function SearchScreen() {
     }
     const h = setTimeout(focusField, 350);
     return () => clearTimeout(h);
-  }, [focus, fromSpotlight, scopeParam, desc, focusField]);
+  }, [focus, fromSpotlight, scopeParam, kindParam, langParam, desc, focusField]);
 
   /*
    * 🆕 ١٩ نوفمبر — **النتائجُ تُسحب فوق لوحة المفاتيح** (لقطةُ أحمد: «الكيبورد اذا كان ظاهر يغطي العضو تحت»، واختار «أ»): أندرويد
@@ -526,6 +540,13 @@ export function SearchScreen() {
                   leaveTo={leaveTo}
                   openDesc={openDesc}
                   bottomPad={Math.max(navH, kbH) + 24}
+                  filter={filter}
+                  onFilter={setFilter}
+                  onLangs={() => {
+                    Keyboard.dismiss();
+                    setLangSheet(true);
+                  }}
+                  onMeant={setQ}
                 />
               )}
             />
@@ -560,6 +581,29 @@ export function SearchScreen() {
         }}
       />
       {toast ? <Toast text={toast.text} tone={toast.tone} bottom={navH + 16} /> : null}
+      {/* 🆕 T746 — ورقةُ اللغة: دوائرُ محور «لغة العمل» في أدوات «اكتشف» نفسُها (`Bubble` · `LANG_GLYPH`)، وأكثرُ من لغة */}
+      {langSheet ? (
+        <Sheet title={t.browseLangGroup} onClose={() => setLangSheet(false)}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 12, paddingVertical: 8 }}>
+            {BROWSE_LANGS.map((l) => {
+              const on = filter.langs.includes(l.code);
+              return (
+                <Bubble
+                  key={l.code}
+                  multi
+                  on={on}
+                  label={browseLangName(l, locale === "en" ? "en" : "ar")}
+                  glyph={LANG_GLYPH[l.code] ?? l.code.toUpperCase()}
+                  onPress={() => setFilter((f) => ({ ...f, langs: on ? f.langs.filter((c) => c !== l.code) : [...f.langs, l.code] }))}
+                />
+              );
+            })}
+          </View>
+          <View style={{ marginTop: 16 }}>
+            <Button label={t.browseApply} onPress={() => setLangSheet(false)} />
+          </View>
+        </Sheet>
+      ) : null}
     </View>
   );
 }
@@ -580,6 +624,10 @@ function ScopePane({
   leaveTo,
   openDesc,
   bottomPad,
+  filter,
+  onFilter,
+  onLangs,
+  onMeant,
 }: {
   k: SearchScope;
   /** اللوحُ أمامه أو يتّجه إليه — وحدَه يجلب */
@@ -593,10 +641,17 @@ function ScopePane({
   leaveTo: (path: string) => void;
   openDesc: () => void;
   bottomPad: number;
+  filter: TitleFilter;
+  onFilter: (f: TitleFilter) => void;
+  onLangs: () => void;
+  onMeant: (q: string) => void;
 }) {
   const { t, tokens } = useApp();
   const short = term.trim().length < MIN_QUERY;
-  const search = useSearch(term, k, active);
+  /* T746 — الفلترُ لـ«أعمال» وحدَها: «الكل» معاينةُ الأقسام كما هي */
+  const titlesPane = k === "titles";
+  const filtering = titlesPane && (!!filter.kind || filter.langs.length > 0);
+  const search = useSearch(term, k, active, titlesPane ? filter : NO_FILTER);
   const scoped = useScopedTrending(k, short && active);
   const data = search.data;
   const nothing = !!data && !data.titles.length && !data.artists.length && !data.members.length && !data.lists.length;
@@ -607,7 +662,27 @@ function ScopePane({
   };
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: PAGE_PAD, paddingTop: 14, paddingBottom: bottomPad, gap: 16 }} showsVerticalScrollIndicator={false}>
-    {short && (k === "artists" || k === "members" || k === "lists") ? (
+    {titlesPane ? <TitleFilterChips filter={filter} onFilter={onFilter} onLangs={onLangs} /> : null}
+    {!short && data?.didYouMean && !search.isError ? (
+      /* 🆕 T746 — «هل تقصد X؟»: المكتوبُ لم يطابق شيئاً فبحثنا بأقربه؛ الضغطُ يكتبه في الخانة (فيصير بحثاً مطابقاً) */
+      <Pressable
+        onPress={() => {
+          if (!tabSwipeBlocksPress() && data.didYouMean) onMeant(data.didYouMean);
+        }}
+        accessibilityRole="button"
+        style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border }}
+      >
+        <Text size={14} muted>
+          {`${t.searchMeantA} `}
+          <Text size={14} weight="700" color={tokens.accent} style={{ writingDirection: "ltr" }}>{data.didYouMean}</Text>
+          {t.searchMeantB}
+        </Text>
+      </Pressable>
+    ) : null}
+    {short && filtering ? (
+      /* الفلترُ وحدَه لا يكفي بحثاً بالاسم: «رائج اليوم» لا يعرف لغةَ العمل، فالنصُّ يدعو إلى الكتابة */
+      <Text size={16} muted style={{ textAlign: "center", paddingVertical: 48 }}>{t.searchStart}</Text>
+    ) : short && (k === "artists" || k === "members" || k === "lists") ? (
       /* 🆕 D-1442 — الرقاقةُ تقرّر ما تحتها قبل الكتابة */
       scoped.data && k === "artists" && scoped.data.artists?.length ? (
         <Section title={t.searchTrendingArtists} show seeAll={null} seeAllLabel={t.searchSeeAll}>
@@ -694,6 +769,50 @@ function ScopePane({
         )}
       </View>
     )}
+    </ScrollView>
+  );
+}
+
+/**
+ * 🆕 T746 — **رقاقاتُ فلتر الأعمال** (أحمد ٣ ديسمبر: «ما قدرت احدد هو مسلسل او فلم و وش جنسيته»): النوعُ واحدٌ من أربع (الكل ·
+ * مسلسلات · أفلام · أنمي)، ثمّ رقاقةُ «لغة العمل» تفتح ورقتها وتصير بأسماء ما اختير. عائلةُ `Chip` نفسُها — لا رقاقةٌ ثانية.
+ * «كوري» لغةٌ لا بلد كما في «اكتشف» (D-545).
+ */
+function TitleFilterChips({ filter, onFilter, onLangs }: { filter: TitleFilter; onFilter: (f: TitleFilter) => void; onLangs: () => void }) {
+  const { t, tokens, locale } = useApp();
+  const kinds: { id: TitleFilter["kind"]; label: string }[] = [
+    { id: null, label: t.searchTabAll },
+    { id: "tv", label: t.discoverTabShows },
+    { id: "movie", label: t.discoverTabMovies },
+    { id: "anime", label: t.discoverTabAnime },
+  ];
+  const langNames = filter.langs
+    .map((c) => BROWSE_LANGS.find((l) => l.code === c))
+    .filter((l): l is NonNullable<typeof l> => !!l)
+    .map((l) => browseLangName(l, locale === "en" ? "en" : "ar"));
+  const go = (f: () => void) => () => {
+    if (!tabSwipeBlocksPress()) f();
+  };
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, alignItems: "center" }} style={{ marginHorizontal: -PAGE_PAD }}>
+      <View style={{ width: PAGE_PAD - 8 }} />
+      {kinds.map((x) => (
+        <Chip key={x.id ?? "all"} size="md" label={x.label} active={filter.kind === x.id} onPress={go(() => onFilter({ ...filter, kind: x.id }))} />
+      ))}
+      <View style={{ width: 1, height: 20, backgroundColor: tokens.border }} />
+      <Chip
+        size="md"
+        label={langNames.length ? langNames.join("، ") : t.browseLangGroup}
+        active={langNames.length > 0}
+        onPress={go(onLangs)}
+        trailing={<Icon name="chevron-down" size={14} color={langNames.length ? tokens.onAccent : tokens.muted} />}
+      />
+      {langNames.length ? (
+        <Pressable onPress={go(() => onFilter({ ...filter, langs: [] }))} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.searchClear}>
+          <Icon name="close" size={16} color={tokens.muted} />
+        </Pressable>
+      ) : null}
+      <View style={{ width: PAGE_PAD - 8 }} />
     </ScrollView>
   );
 }

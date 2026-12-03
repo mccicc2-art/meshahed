@@ -32,6 +32,7 @@ import { TrailersRail, trailersQuery, thumbOf } from "./TrailersRail";
 import { warmTrendingOnce } from "../search/useSearch";
 import { FilterSheet } from "./FilterSheet";
 import { HeaderEdges } from "../HeaderEnd";
+import { haptic } from "../haptics";
 import { controlSize } from "../theme";
 import { NameSheet } from "./NameSheet";
 import { afterPaint, coldStartVoid, mark, span, tabLanded } from "../perfMarks";
@@ -511,7 +512,20 @@ export function DiscoverScreen() {
         {/* ⚖️ D-980 — بلا سهمِ رجوع (انظر `LibraryScreen`): الشريطُ السفليّ هو المخرج */}
         <Text size={15} weight="700">{t.newsTitle}</Text>
         {/* 🆕 D-1569 — صورةُ الحساب في البداية كالرئيسيّة، وشعارُ Loopz في الطرف، والجرسُ في الرئيسيّة وحدَها (أحمد ٢٩ أكتوبر) */}
-        <HeaderEdges from="discover" />
+        {/* 🆕 T746 (أحمد ٣ ديسمبر: «في اكتشف ما قدرت ابحث بالاسم») — أيقونةُ بحثٍ في الرأس تفتح البحثَ الواحد ومعه ما اختاره هنا:
+            التبويبُ نوعاً ولغةُ العمل لغةً («مسلسلات + كوري»)، والمؤشّرُ في الخانة. لا خانةَ بحثٍ ثانيةً في «اكتشف»، وفي الرأس لا في
+            صفّ التبويبات: دائرةٌ ثانيةٌ هناك تضيّق «القوائم» */}
+        <HeaderEdges
+          from="discover"
+          search={{
+            label: t.navSearch,
+            onPress: () => {
+              haptic.pick();
+              const kind = tab === "shows" ? "tv" : tab === "movies" ? "movie" : tab === "anime" ? "anime" : "";
+              router.navigate({ pathname: "/search", params: { focus: String(Date.now()), scope: "titles", kind, lang: browse.lang ?? "" } });
+            },
+          }}
+        />
       </View>
 
       {/* شريطُ التبويبات — عائلةُ segmented نفسُها كما في المكتبة؛ D-1009 — زرُّ الأدوات في طرفه

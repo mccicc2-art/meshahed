@@ -431,6 +431,9 @@ const ar = {
   searchNoResults: "لا توجد نتائج.",
   /* D-1309 — «لا نتائج» تدلّ على البحث بالوصف: تلميحٌ عند النجمة، وسطرٌ تحت الفراغ ينتهي برابط `searchByDesc` */
   searchTryDesc: "جرّب البحث بالوصف",
+  /* 🆕 T746 — «هل تقصد Revenant؟ — هذه نتائجها»: الاسمُ بينهما بلون الهويّة ويُضغط فيُكتب في الخانة */
+  searchMeantA: "هل تقصد",
+  searchMeantB: "؟ — هذه نتائجها",
   searchNoName: "ما تعرف الاسم؟",
   searchStart: "ابحث عن مسلسل أو فيلم للبدء.",
   searchTrendingToday: "رائج اليوم",
@@ -4698,6 +4701,8 @@ const en: Dict = {
   searchAllResults: (q: string) => `See all results for “${q}” →`,
   searchNoResults: "No results.",
   searchTryDesc: "Try search by description",
+  searchMeantA: "Did you mean",
+  searchMeantB: "? Showing its results",
   searchNoName: "Don't know the name?",
   searchStart: "Search for a show or a movie to get started.",
   searchTrendingToday: "Trending today",

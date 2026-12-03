@@ -61,3 +61,8 @@ export function harvestMonth(locale: Locale): string {
 export function harvestWorthy(s: { empty: boolean; minutes: number; titles: number } | null | undefined): boolean {
   return !!s && !s.empty && s.minutes >= 300 && s.titles >= 2;
 }
+
+/** 🆕 T747 — مفتاحُ حصاد عضوٍ آخر: `peek` للحلقة حول صورته (الأرقامُ وحدَها)، وبلاه للقصّة (ومعها الأعمال) */
+export function memberHarvestKey(username: string, peek: boolean) {
+  return ["member:harvest", username.toLowerCase(), peek ? "peek" : "full"] as const;
+}

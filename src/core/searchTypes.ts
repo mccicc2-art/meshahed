@@ -36,6 +36,10 @@ export interface SearchTitle {
    * لا رابطاً. اختياريٌّ لترتيب الكوميتات (D-028)؛ الويبُ لا يقرؤه.
    */
   posterPath?: string | null;
+  /** 🆕 T746 — لغتُه الأصليّة (ISO 639-1 كما تكتبها TMDB) لسطر الصفّ «· كوري»؛ يغيب من خادمٍ أقدم */
+  lang?: string | null;
+  /** 🆕 T746 — أنمي (رسومٌ يابانيّة): الصفُّ يقول «أنمي» لا «مسلسل» */
+  anime?: boolean;
 }
 
 export interface SearchArtist {
@@ -72,6 +76,8 @@ export interface SearchPayload {
   lists: SearchList[];
   /** 🆕 T621 — اختياريٌّ لترتيب الكوميتات (D-028): خادمٌ أقدم لا يرسله */
   talk?: SearchTalk[];
+  /** 🆕 T746 — المكتوبُ لم يطابق اسماً فبحثنا بأقربه: «هل تقصد Revenant؟» — يغيب حين طابق */
+  didYouMean?: string;
   /** هل خلف كلِّ قسمٍ مزيد؟ — بها وحدها يُرسم «عرض الكل» */
   more: Record<Exclude<SearchScope, "all">, boolean>;
 }

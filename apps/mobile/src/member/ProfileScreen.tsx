@@ -11,7 +11,8 @@ import { themeById, themeScheme } from "@/core/themes";
 import { nameIsRtl } from "../nameDir";
 import { Image } from "expo-image";
 import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from "expo-router";
-import { openStats } from "../statsDoor";
+import { memberHarvestKey, openStats } from "../statsDoor";
+import type { MemberHarvestPayload } from "@/core/contracts/report";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, write } from "../api";
@@ -599,6 +600,19 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   const name = d ? displayNameOf(d.person, t.anonymousUser) : "";
   /* T744 — تُفتح صورةُ غيري إن كانت صورةً حقيقيّة: لا اسمَ مخفيّاً (الصورةُ تُرسم دائرةً فارغة) ولا شعارَ لوبز المحلّيّ */
   const avatarViewable = !!d && !d.viewer.is_me && !d.person.hide_name && !!d.person.avatar_url && !/(^|\/)loopz-mark\.png(\?|#|$)/.test(d.person.avatar_url);
+  /* 🆕 T747 (أحمد ٣ ديسمبر: «ابغا اضغط على صوره الشخص و أشوفه حصاد الشهر له و ليس صورته» · «١أ ٢أ ٣أ») — **حلقةٌ بلون الهويّة حول
+     صورة غيري حين له حصادٌ للشهر الماضي** (كقصص انستقرام)، والضغطُ يفتح قصّته. بلا حصاد ⇒ الصورةُ بملء الشاشة كما كانت («٢أ»).
+     السؤالُ خفيف (`peek`: الأرقامُ بلا أعمال) ويُخبّأ عشرَ دقائق — ملفٌّ يُزار مراراً لا يعيده */
+  /* لا حصادَ لملفٍّ مقفل ولا بين محظورَين (المراجعةُ المستقلّة) — الخادمُ والدالّةُ يفحصان أيضاً، وهذا يوفّر النداء */
+  const harvestFor = d && !d.viewer.is_me && d.viewer.signed_in && !d.locked && !d.relation.blocked_by_me && !d.relation.blocked_me && d.person.username ? d.person.username : null;
+  const harvest = useQuery({
+    queryKey: memberHarvestKey(harvestFor ?? "", true),
+    queryFn: async () => (await api<MemberHarvestPayload>(`/api/v1/profile/${encodeURIComponent(harvestFor ?? "")}/harvest?peek=1`)).data,
+    enabled: !!harvestFor,
+    staleTime: 10 * 60_000,
+    retry: 0,
+  });
+  const hasHarvest = !!harvestFor && harvest.data?.available === true;
 
   const stats: StatCell[] = useMemo(() => {
     if (!d || !d.display.stats || d.locked) return [];
@@ -1124,12 +1138,19 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                   <Pressable
                     /* لزائري الصورةُ صورة: لا تحبس اللمس فيصل التمريرُ من فوقها إلى اللوح (كما كانت).
                        T744 — إلّا أن تكون له صورةٌ تُعرض: عندها تُلمس فتُفتح (`Pressable` لا يمنع السحبَ الذي يبدأ عليه) */
-                    pointerEvents={d.viewer.is_me || avatarViewable ? "auto" : "none"}
-                    disabled={!d.viewer.is_me && !avatarViewable}
-                    onPress={() => (d.viewer.is_me ? router.push("/settings/profile") : setAvatarOpen(true))}
-                    accessibilityRole={d.viewer.is_me || avatarViewable ? "button" : undefined}
-                    accessibilityLabel={d.viewer.is_me ? t.setEditProfile : avatarViewable ? t.profileViewPhoto : undefined}
-                    style={({ pressed }) => ({ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, overflow: "hidden", borderWidth: 3, borderColor: avatarRing, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.95 : 1 }] })}
+                    pointerEvents={d.viewer.is_me || avatarViewable || hasHarvest ? "auto" : "none"}
+                    disabled={!d.viewer.is_me && !avatarViewable && !hasHarvest}
+                    onPress={() =>
+                      d.viewer.is_me
+                        ? router.push("/settings/profile")
+                        : hasHarvest && harvestFor
+                          ? router.push({ pathname: "/stats-story", params: { from: "profile", scope: "month", member: harvestFor } })
+                          : setAvatarOpen(true)
+                    }
+                    accessibilityRole={d.viewer.is_me || avatarViewable || hasHarvest ? "button" : undefined}
+                    accessibilityLabel={d.viewer.is_me ? t.setEditProfile : hasHarvest ? (locale === "en" ? "Monthly wrapped" : "حصاد الشهر") : avatarViewable ? t.profileViewPhoto : undefined}
+                    /* T747 — الحلقةُ بلون الهويّة تقول «هنا قصّة» قبل الضغط */
+                    style={({ pressed }) => ({ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, overflow: "hidden", borderWidth: 3, borderColor: hasHarvest ? tokens.accent : avatarRing, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.95 : 1 }] })}
                   >
                     {!d.person.hide_name && d.person.avatar_url ? (
                       <Image source={avatarSource(d.person.avatar_url)} style={{ width: "100%", height: "100%" }} contentFit="cover" contentPosition={{ top: `${d.person.avatar_pos ?? 50}%`, left: "50%" }} cachePolicy="memory-disk" /* D-1243 — قبل ملصقات الصفوف: كانت تنتظر دورَها خلف ~٢٠ ملصقاً فتظهر دائرةً رماديّةً ~٠٫٣ث */ priority="high" />

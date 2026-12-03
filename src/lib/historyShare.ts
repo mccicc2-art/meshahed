@@ -1,8 +1,8 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import { getReviewReplyCounts, getUserId } from "@/lib/data";
-import { buildPeriodStats, type StatTitle, type StatsRange } from "@/lib/periodStats";
+import { getRatingsOf, getReviewReplyCounts, getUserId, type RatingRow } from "@/lib/data";
+import { buildPeriodStats, type PeriodStats, type StatTitle, type StatsRange } from "@/lib/periodStats";
 import { commentViewKey } from "@/core/postKeys";
 import type { StoryTitlesPayload } from "@/core/contracts/report";
 import { loopzArt } from "@/lib/curatedArt";
@@ -75,12 +75,30 @@ export async function cardArt(t: StatTitle): Promise<{ title: string; poster: st
  *  - `review` — **أكثرُ مراجعةٍ كتبتَها في الشهر تفاعلاً**: إعجاباتُها وردودُها (`feed_review_likes` و`review_reply_counts` —
  *    الدالّتان اللتان يرسم بهما الموجزُ عدّادَيه، فلا رقمَ هنا غيرُ رقم الموجز). صفرُ تفاعل ⇒ لا صفحة: «الأفضل» بلا أحدٍ قرأها لا يُروى.
  */
-export async function storyTitles(period: "year" | "all" | "month", locale: Locale, tz: string, offset = 0): Promise<StoryTitlesPayload> {
-  const stats = await buildPeriodStats(period, period === "month" ? offset : 0, locale, tz);
-  const extra = period === "month" ? await monthExtras(stats.range) : null;
+export async function storyTitles(
+  period: "year" | "all" | "month",
+  locale: Locale,
+  tz: string,
+  offset = 0,
+  targetId?: string,
+  /** T747 — أرقامٌ حُسبت سلفاً (مسارُ الحصاد يحسبها ليقرّر التوفّر) — لا تُحسب مرّتين */
+  known?: PeriodStats,
+): Promise<StoryTitlesPayload> {
+  /* 🆕 T747 — عضوٌ آخر (`targetId`): أرقامُه بحارس ملفّه، وتقييماتُه من `user_ratings` (ما يراه زائرُ ملفّه) لا من جدولي.
+     والمخفيُّ بالإشراف يسقط (`member_hidden_reviews`): `user_ratings` تعيده بلا علامة، والحصادُ لا يُبرز ما أُخفي */
+  const theirs = targetId
+    ? await Promise.all([getRatingsOf(targetId).catch(() => [] as RatingRow[]), hiddenReviewsOf(targetId)]).then(([rows, hidden]) =>
+        /* لا نعرف المخفيّ ⇒ النصوصُ كلُّها تسقط (تبقى الدرجات): مراجعةٌ أبرزُ قد تكون مخفيّةً أسوأُ من صفحةٍ تغيب */
+        hidden ? rows.filter((r) => !hidden.has(`${r.media_type}-${r.tmdb_id}`)) : rows.map((r) => ({ ...r, review: null })),
+      )
+    : null;
+  const stats = known ?? (await buildPeriodStats(period, period === "month" ? offset : 0, locale, tz, targetId ? { id: targetId } : undefined));
+  const extra = period === "month" ? await monthExtras(stats.range, targetId && theirs ? { id: targetId, rows: theirs } : undefined) : null;
   if (stats.empty) return { top: [], loved: [], ...(extra ?? {}) };
   const all = stats.allTitles;
-  const rated = await myRatingsFor(all.map((x) => ({ tmdbId: x.tmdbId, mediaType: x.mediaType })));
+  const rated = theirs
+    ? new Map(theirs.filter((r) => r.rating > 0).map((r) => [`${r.media_type}-${r.tmdb_id}`, r.rating]))
+    : await myRatingsFor(all.map((x) => ({ tmdbId: x.tmdbId, mediaType: x.mediaType })));
   const top = all.slice(0, 3);
   const loved = all
     .filter((x) => rated.has(x.key))
@@ -103,27 +121,46 @@ export async function storyTitles(period: "year" | "all" | "month", locale: Loca
   return { top: t, loved: l, ...(extra ?? {}) };
 }
 
+/** T747 — مفاتيحُ مراجعات العضو المخفيّة بالإشراف (الهجرة ٢٩٨). `null` ⇐ لم نعرف (فشلٌ أو دالّةٌ غائبة) — فلا تُروى مراجعةٌ أصلاً */
+async function hiddenReviewsOf(userId: string): Promise<Set<string> | null> {
+  try {
+    const db = await createClient();
+    const { data, error } = await db.rpc("member_hidden_reviews", { target: userId });
+    if (error) return null;
+    return new Set(((data ?? []) as { tmdb_id: number; media_type: string }[]).map((r) => `${r.media_type}-${r.tmdb_id}`));
+  } catch {
+    return null;
+  }
+}
+
 type MonthRow = { tmdb_id: number; media_type: "tv" | "movie"; rating: number; review: string | null; title: string | null; poster_path: string | null; updated_at: string; hidden: boolean | null; has_spoiler: boolean | null };
 
 /** T744 — تقييماتُ الشهر وأفضلُ مراجعاته. السقوطُ صامت: بلا تقييماتٍ خيرٌ من قصّةٍ لا تُفتح */
-async function monthExtras(range: StatsRange): Promise<Pick<StoryTitlesPayload, "rated" | "review">> {
+async function monthExtras(range: StatsRange, target?: { id: string; rows: RatingRow[] }): Promise<Pick<StoryTitlesPayload, "rated" | "review">> {
   const none = { rated: { top: [], low: null }, review: null };
   try {
-    const uid = await getUserId();
+    const uid = target?.id ?? (await getUserId());
     if (!uid) return none;
     const db = await createClient();
     /* المدّةُ بساعة الحائط (`StatsRange`): اللحظةُ الحقيقيّةُ = الحدُّ ناقصَ الإزاحة، والنهايةُ آخرُ يومٍ كاملاً */
     const from = new Date(range.from.getTime() - range.shift).toISOString();
     const to = new Date(range.to.getTime() + 86_400_000 - range.shift).toISOString();
-    const { data } = await db
-      .from("ratings")
-      .select("tmdb_id, media_type, rating, review, title, poster_path, updated_at, hidden, has_spoiler")
-      .eq("user_id", uid)
-      .gte("updated_at", from)
-      .lt("updated_at", to)
-      .order("updated_at", { ascending: false })
-      .limit(500);
-    const rows = ((data ?? []) as MonthRow[]).filter((r) => r.rating > 0);
+    /* T747 — عضوٌ آخر: صفوفُ `user_ratings` التي يراها زائرُه (المخفيُّ بالإشراف لا يصل) مصفّاةً بالشهر هنا */
+    const source: MonthRow[] = target
+      ? target.rows
+          .filter((r) => Date.parse(r.updated_at) >= Date.parse(from) && Date.parse(r.updated_at) < Date.parse(to))
+          .map((r) => ({ tmdb_id: r.tmdb_id, media_type: r.media_type, rating: r.rating, review: r.review, title: r.title, poster_path: r.poster_path, updated_at: r.updated_at, hidden: false, has_spoiler: !!r.has_spoiler }))
+      : (((
+          await db
+            .from("ratings")
+            .select("tmdb_id, media_type, rating, review, title, poster_path, updated_at, hidden, has_spoiler")
+            .eq("user_id", uid)
+            .gte("updated_at", from)
+            .lt("updated_at", to)
+            .order("updated_at", { ascending: false })
+            .limit(500)
+        ).data ?? []) as MonthRow[]);
+    const rows = source.filter((r) => r.rating > 0);
     if (!rows.length) return none;
     const art = async (r: MonthRow) => {
       const a = await loopzArt({ tmdbId: r.tmdb_id, mediaType: r.media_type, title: r.title, posterPath: r.poster_path }).catch(() => null);
