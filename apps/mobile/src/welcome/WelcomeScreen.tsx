@@ -686,6 +686,21 @@ export function WelcomeScreen() {
   const importedN = imp.total > 0 ? imp.total : Object.keys(sel).filter((k) => k in imported.current).length;
   const fromLine = importedN > 0 ? (fromName ? t.ob2From(fromName, importedN) : t.ob3FromMany(importedN)) : null;
 
+  /** العنوانُ وسطرُه، وخطأُ الصفحة إن كان — رأسُ كلِّ صفحة، داخل التمرير أو فوق شبكة «اختر أعمالك» */
+  const head = (
+    <>
+      <View style={{ alignItems: "center", marginBottom: space.lg }}>
+        <Text size={26} weight="800" style={{ textAlign: "center", lineHeight: 36 }}>{title}</Text>
+        <Text size={15} muted style={{ textAlign: "center", marginTop: space.sm, lineHeight: 23 }}>{hint}</Text>
+      </View>
+      {error ? (
+        <View style={{ borderWidth: 1, borderColor: tokens.error, borderRadius: radius.card, paddingHorizontal: space.md, paddingVertical: space.md, marginBottom: space.lg }}>
+          <Text size={13} color={tokens.error} style={{ textAlign: "center", lineHeight: 20 }}>{error}</Text>
+        </View>
+      ) : null}
+    </>
+  );
+
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
       {/* الرأس: رجوعٌ في البداية · شريطُ الصفحات · «تخطّي» في النهاية — بخاناتٍ ثابتةٍ فلا يقفز الشريط */}
@@ -707,6 +722,14 @@ export function WelcomeScreen() {
         </View>
       )}
 
+      {/* 🆕 T736 — «اختر أعمالك» تمرّر شبكتَها في داخلها (أحمد ٣ ديسمبر بلقطة: «اسمح بالتمرير داخل هذه الصفحة»): العنوانُ والبحثُ
+          والتبويباتُ ثابتةٌ فوقها، فيبقى البحثُ وتبديلُ الرفّ في متناوله وهو في منتصف القائمة. بقيّةُ الصفحات تمرّ كلُّها كما كانت */}
+      {step === PICK ? (
+        <View style={{ flex: 1, paddingHorizontal: PAD, paddingTop: space.md }}>
+          {head}
+          <PickPage tile={tile} sel={sel} pinned={handPicked} onToggle={togglePick} fromLine={fromLine} fallback={data.seeds} />
+        </View>
+      ) : (
       <ScrollView
         ref={scroll}
         keyboardShouldPersistTaps="handled"
@@ -714,16 +737,7 @@ export function WelcomeScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: space.md, paddingBottom: space.xl }}
       >
-        <View style={{ alignItems: "center", marginBottom: space.lg }}>
-          <Text size={26} weight="800" style={{ textAlign: "center", lineHeight: 36 }}>{title}</Text>
-          <Text size={15} muted style={{ textAlign: "center", marginTop: space.sm, lineHeight: 23 }}>{hint}</Text>
-        </View>
-
-        {error ? (
-          <View style={{ borderWidth: 1, borderColor: tokens.error, borderRadius: radius.card, paddingHorizontal: space.md, paddingVertical: space.md, marginBottom: space.lg }}>
-            <Text size={13} color={tokens.error} style={{ textAlign: "center", lineHeight: 20 }}>{error}</Text>
-          </View>
-        ) : null}
+        {head}
 
         {/* ١ — هذا أنت: كتعديل الملفّ — الصورةُ وزرُّها، ثمّ الاسمُ واسمُ المستخدم وعلامتُه */}
         {step === ME ? (
@@ -776,8 +790,7 @@ export function WelcomeScreen() {
         {/* ٢ — استورد سجلّك (🆕 T735) */}
         {step === IMPORT ? <ImportPage imp={imp} /> : null}
 
-        {/* ٣ — اختر أعمالك: شبكةٌ واحدة (🆕 T735 — كانت ثلاث صفحات) */}
-        {step === PICK ? <PickPage tile={tile} sel={sel} pinned={handPicked} onToggle={togglePick} fromLine={fromLine} fallback={data.seeds} /> : null}
+        {/* ٣ — اختر أعمالك: شبكةٌ واحدة (🆕 T735 — كانت ثلاث صفحات) — خارجَ هذا التمرير (🆕 T736، أعلاه) */}
 
         {/* ٤ — أين وصلت؟ (🆕 T735) — ما اختاره باليد وحدَه، صفٌّ لكلِّ عمل */}
         {step === STATUS ? (
@@ -882,6 +895,7 @@ export function WelcomeScreen() {
           </View>
         ) : null}
       </ScrollView>
+      )}
 
       {/* الشريطُ الثابت: سببُ التعطيل فوق الزرّ، والزرُّ، وتحت زرِّ الصفحة الأولى «ليس حسابك؟ · بدّل الحساب» */}
       <View style={{ paddingHorizontal: PAD + 4, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.lg) + space.sm, borderTopWidth: 1, borderTopColor: tokens.divider, backgroundColor: tokens.bg }}>
@@ -970,7 +984,7 @@ function PickPage({
   }, [list.data, searching, pinned.length]);
 
   return (
-    <View>
+    <View style={{ flex: 1 }}>
       {fromLine ? (
         <Text size={13} weight="600" muted style={{ marginBottom: space.md }}>{fromLine}</Text>
       ) : null}
@@ -982,6 +996,7 @@ function PickPage({
           <Segmented items={TABS.map((x) => ({ id: x.id, label: x.label(t) }))} value={tab} onChange={(v) => setTab(v as WelcomeTitlesTab)} />
         </View>
       )}
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: space.xl }}>
       {list.isLoading && !shown.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP }}>
           {Array.from({ length: 6 }, (_, i) => (
@@ -1017,6 +1032,7 @@ function PickPage({
           })}
         </View>
       )}
+      </ScrollView>
     </View>
   );
 }

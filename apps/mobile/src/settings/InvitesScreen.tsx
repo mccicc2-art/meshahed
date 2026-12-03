@@ -9,7 +9,7 @@ import { Button, Text } from "../ui";
 import { Icon, type IconName } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
-import { IdentityBadges } from "../IdentityBadges";
+import { IdentityBadges, PlusBadge } from "../IdentityBadges";
 import { openProfile } from "../member/open";
 import type { ToastHostRef } from "../HoldHost";
 import { SettingsScreen, RowsSkeleton, Chevron } from "./ui";
@@ -32,6 +32,15 @@ import { avatarSource } from "../avatarSource";
  *    أصفرُ** لميزةٍ تخصّ قلّة («١أ»)، فيبقى زرُّ «شارك رابطك» وحده الأصفرَ الكبيرَ في الصفحة.
  *  - **«دعواتك» حين تكون** دعوة، بحالةٍ مكتوبةٍ بلونها لا حبّة · والشروطُ سطران في الذيل لا «كيف تعمل» في الأسفل خلف طيّ.
  *  - الأرقامُ لاتينيّةٌ كالويب في الصفحة كلِّها (كان «٥» العربيّ يجاور «5»).
+ *
+ * ↪️ **T739** (أحمد ٣ ديسمبر بلقطة: «حسّن التصميم»، ثمّ على النموذج: «حط بادج بلس»، «كلمة يوم في منتصف ارتفاع الرقم»، «أوائل الأسبوع
+ * رقم وتحته الجائزة»، «المراكز سيئة»، ثمّ «نفذ بنفس التصميم»):
+ *  - **فوقُ**: قرصُ PLUS نفسُه (`PlusBadge`) في طرف البطاقة، و«يوم» في وسط ارتفاع الرقم، والنهايةُ شارةٌ بلون النجاح الواحد.
+ *  - **«ادعُ أصدقاءك» بطاقةٌ واحدةٌ فيها كلُّ الدعوة**: خمسُ خاناتٍ بدل الشريط الذي لا يُرى فارغاً، وسطرٌ واحدٌ لا رقمٌ يتكرّر،
+ *    والرابطُ وزرُّ المشاركة داخلها — كانا قسماً منفصلاً أسفلَ الصفحة عن طريق الكسب الذي يخدمانه. والشروطُ تُفتح تحت
+ *    «متى يُحتسب صديقك؟» بدل فقرةٍ طويلةٍ في الذيل لا تُقرأ.
+ *  - **أوائلُ الأسبوع منصّةُ تتويج**: الأوّلُ في الوسط أعلاها، والثاني في البداية والثالثُ في النهاية، وتحت كلِّ رقمٍ جائزتُه
+ *    وقرصُ PLUS (كي لا يُسأل «أسبوعين ماذا؟»)، ومركزُه إن كان فيها بإطارٍ و«أنت».
  */
 const STEPS = 5;
 const FIRST = 6;
@@ -90,6 +99,66 @@ export function InvitesScreen() {
   );
 }
 
+/** شارةُ رمز طريق الكسب — واحدةٌ لبطاقة الدعوة وأوائل الأسبوع وصفّ Partners */
+function WayIcon({ icon }: { icon: IconName }) {
+  const { tokens } = useApp();
+  return (
+    <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: `${tokens.accent}1F`, alignItems: "center", justifyContent: "center" }}>
+      <Icon name={icon} size={20} color={tokens.accent} />
+    </View>
+  );
+}
+
+/**
+ * 🆕 T739 — **منصّةُ الأوائل** (أحمد: «رقم واحد تحته شهر، ٢ أسبوعين، ٣ أسبوع»، ثمّ «المراكز سيئة»): الأوّلُ في الوسط أعلاها
+ * وبلون الهويّة، والثاني في البداية والثالثُ في النهاية — ترتيبُ المنصّات المعروف، يُقلب مع اتّجاه الصفحة. تحت كلِّ رقمٍ جائزتُه
+ * وقرصُ PLUS فلا يُسأل «أسبوعين ماذا؟»، ومركزُه إن كان بين الثلاثة بإطارٍ و«أنت» فوقه.
+ */
+function Podium({ rank }: { rank: number | null }) {
+  const { t, tokens } = useApp();
+  const cols = [
+    { n: 2, prize: t.rwPrize2, h: 100 },
+    { n: 1, prize: t.rwPrize1, h: 120 },
+    { n: 3, prize: t.rwPrize3, h: 86 },
+  ];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 16, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: tokens.border }}>
+      {cols.map((c) => {
+        const first = c.n === 1;
+        const me = rank === c.n;
+        return (
+          <View key={c.n} style={{ flex: 1, alignItems: "center", gap: 6 }}>
+            {me ? (
+              <View style={{ borderRadius: radius.pill, backgroundColor: tokens.accent, paddingHorizontal: 9, paddingVertical: 1 }}>
+                <Text size={10.5} weight="800" color={tokens.onAccent}>{t.rwYou}</Text>
+              </View>
+            ) : null}
+            <View
+              style={{
+                alignSelf: "stretch",
+                height: c.h,
+                alignItems: "center",
+                gap: 6,
+                paddingTop: 12,
+                borderTopLeftRadius: 10,
+                borderTopRightRadius: 10,
+                borderWidth: me ? 1.5 : 1,
+                borderBottomWidth: 0,
+                borderColor: me ? tokens.accent : first ? `${tokens.accent}59` : tokens.border,
+                backgroundColor: first ? `${tokens.accent}24` : tokens.surface2,
+              }}
+            >
+              <Text size={24} weight="800" color={first ? tokens.accent : tokens.fg} style={{ fontVariant: ["tabular-nums"] }}>{String(c.n)}</Text>
+              <Text size={13} weight="700" muted={!first}>{c.prize}</Text>
+              <PlusBadge height={18} />
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /** صفٌّ من «طرق الكسب»: شارةُ الرمز · العنوانُ وسطرُه · وما تحته — وسهمٌ حين يُفتح */
 function WayRow({ icon, title, body, children, onPress, first = false }: { icon: IconName; title: string; body: string; children?: React.ReactNode; onPress?: () => void; first?: boolean }) {
   const { tokens } = useApp();
@@ -100,9 +169,7 @@ function WayRow({ icon, title, body, children, onPress, first = false }: { icon:
       accessibilityRole={onPress ? "button" : undefined}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-start", gap: 12, padding: 16, borderTopWidth: first ? 0 : 1, borderTopColor: tokens.divider, opacity: pressed ? 0.7 : 1 })}
     >
-      <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: `${tokens.accent}1F`, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} size={20} color={tokens.accent} />
-      </View>
+      <WayIcon icon={icon} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={15} weight="700">{title}</Text>
         <Text size={13} muted style={{ marginTop: 4, lineHeight: 20 }}>{body}</Text>
@@ -117,6 +184,8 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
   const { t, tokens } = useApp();
   const router = useRouter();
   const [all, setAll] = useState(false);
+  /* 🆕 T739 — شروطُ الاحتساب تُفتح تحت سؤالها (أحمد «ب») */
+  const [fine, setFine] = useState(false);
   const q = useQuery({
     queryKey: myInvitesKey,
     queryFn: async () => (await api<MyInvitesPayload>("/api/v1/me/invites")).data,
@@ -162,18 +231,22 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
     <>
       {/* فوقُ: ما كسبه كلَّه — وللجديد طريقُ الكسب في سطرٍ بلا صفر */}
       {earned > 0 ? (
-        <Card style={{ padding: 20 }}>
-          <Text size={13} weight="700" muted>{t.rwEarned}</Text>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 6 }}>
-            <Text size={40} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{earned.toLocaleString("en-US")}</Text>
-            <Text size={18} weight="700" color={tokens.accent}>{t.invDayUnit}</Text>
-          </View>
-          {until ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 }}>
-              <Icon name="calendar" size={15} color={tokens.muted} />
-              <Text size={13} style={{ flexShrink: 1 }}>{t.rwActiveUntil(until)}</Text>
+        <Card style={{ padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text size={13} weight="700" muted>{t.rwEarned}</Text>
+            {/* «يوم» في وسط ارتفاع الرقم لا على خطّه (أحمد) */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
+              <Text size={40} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{earned.toLocaleString("en-US")}</Text>
+              <Text size={18} weight="700" color={tokens.accent}>{t.invDayUnit}</Text>
             </View>
-          ) : null}
+            {until ? (
+              <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, marginTop: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: `${tokens.success}1F` }}>
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.success }} />
+                <Text size={12.5} weight="600" color={tokens.success} numberOfLines={1} style={{ flexShrink: 1 }}>{t.rwPlusUntil(until)}</Text>
+              </View>
+            ) : null}
+          </View>
+          <PlusBadge height={40} />
         </Card>
       ) : (
         <Card style={{ padding: 20 }}>
@@ -182,40 +255,62 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
         </Card>
       )}
 
-      {/* طرقُ الكسب الثلاث */}
+      {/* ادعُ أصدقاءك — الدعوةُ كلُّها في بطاقةٍ واحدة: ما تكسبه، وأين وصلت، والرابطُ، والشروطُ تحت سؤالها */}
       <View style={{ gap: 10 }}>
-        <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.rwWays}</Text>
-        <Card>
-          <WayRow icon="person-plus" title={t.rwInviteTitle} body={t.rwInviteBody} first>
-            {/* شريطٌ رفيعٌ يمتلئ من البداية — بدل خمس درجاتٍ وجملةٍ تكرّرهما */}
-            <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: STEPS, now: toward }} style={{ height: 6, borderRadius: 3, backgroundColor: tokens.surface2, marginTop: 12, overflow: "hidden" }}>
-              <View style={{ width: `${(toward / STEPS) * 100}%`, height: "100%", borderRadius: 3, backgroundColor: tokens.accent }} />
+        <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.rwInviteTitle}</Text>
+        <Card style={{ padding: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+            <WayIcon icon="person-plus" />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text size={15} weight="700">{t.rwInviteHead}</Text>
+              <Text size={13} muted style={{ marginTop: 4, lineHeight: 20 }}>{t.rwInviteSub}</Text>
             </View>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6 }}>
-              <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{t.rwInviteOf(toward)}</Text>
-              <Text size={12} muted>{t.rwInviteLeft(STEPS - toward)}</Text>
-            </View>
-          </WayRow>
-          <WayRow icon="trophy" title={t.rwTopTitle} body={t.rwTopBody} onPress={openBoard}>
-            {d.week_rank ? (
-              <Text size={12} weight="700" color={tokens.accent} style={{ marginTop: 8 }}>{t.rwTopRank(d.week_rank)}</Text>
+          </View>
+          {/* خمسُ خاناتٍ تُرى فارغةً قبل أن تمتلئ (الشريطُ الرفيعُ الفارغ كان لا يُرى) */}
+          <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: STEPS, now: toward }} style={{ flexDirection: "row", gap: 6, marginTop: 14 }}>
+            {Array.from({ length: STEPS }, (_, i) => (
+              <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i < toward ? tokens.accent : tokens.surface2, borderWidth: 1, borderColor: i < toward ? tokens.accent : tokens.border }} />
+            ))}
+          </View>
+          <Text size={12} muted style={{ marginTop: 8 }}>
+            <Text size={12} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{t.rwInviteLine(toward)}</Text>
+            {` · ${t.rwInviteLeft(STEPS - toward)}`}
+          </Text>
+          <View style={{ gap: 10, marginTop: 14 }}>
+            {d.url ? (
+              <LinkCard url={d.url} toast={toast} inset />
             ) : (
-              <Text size={12} muted style={{ marginTop: 8, lineHeight: 18 }}>{t.rwTopHow}</Text>
+              /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا خانةَ ميتةً — الزيارةُ التاليةُ تولّده */
+              <Text size={12} muted>{t.invEmpty}</Text>
             )}
-          </WayRow>
-          <WayRow icon="sparkles" title={t.invTabPartners} body={t.rwPartnersBody} onPress={onPartners} />
+          </View>
+          <Pressable onPress={() => setFine((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: fine }} style={{ alignSelf: "center", marginTop: 12 }}>
+            <Text size={12.5} weight="700" color={tokens.accent}>{t.rwWhenCounted}</Text>
+          </Pressable>
+          {fine ? (
+            <View style={{ marginTop: 10, padding: 12, borderRadius: radius.md, backgroundColor: tokens.surface2 }}>
+              <Text size={12.5} muted style={{ lineHeight: 20 }}>{t.rwFine}</Text>
+            </View>
+          ) : null}
         </Card>
       </View>
 
-      {/* الرابطُ وزرُّ المشاركة — الأصفرُ الكبيرُ الوحيدُ في الصفحة */}
+      {/* طرقٌ أخرى: أوائلُ الأسبوع منصّةً، وLoopz Partners صفّاً */}
       <View style={{ gap: 10 }}>
-        <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.invYourLink}</Text>
-        {d.url ? (
-          <LinkCard url={d.url} toast={toast} />
-        ) : (
-          /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا بطاقةَ ميتةً — الزيارةُ التاليةُ تولّده */
-          <Card style={{ padding: 14 }}><Text size={12} muted>{t.invEmpty}</Text></Card>
-        )}
+        <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.rwOtherWays}</Text>
+        <Card>
+          <Pressable onPress={openBoard} accessibilityRole="button" style={({ pressed }) => ({ padding: 16, paddingBottom: 14, opacity: pressed ? 0.7 : 1 })}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <WayIcon icon="trophy" />
+              <Text size={15} weight="700" style={{ flex: 1 }}>{t.rwTopTitle}</Text>
+              <Chevron />
+            </View>
+            <Podium rank={d.week_rank ?? null} />
+            {d.week_rank && d.week_rank > 3 ? <Text size={12} weight="700" color={tokens.accent} style={{ textAlign: "center", marginTop: 10 }}>{t.rwTopRank(d.week_rank)}</Text> : null}
+            <Text size={12} muted style={{ textAlign: "center", marginTop: 10, lineHeight: 18 }}>{t.rwTopHow}</Text>
+          </Pressable>
+          <WayRow icon="sparkles" title={t.invTabPartners} body={t.rwPartnersBody} onPress={onPartners} />
+        </Card>
       </View>
 
       {/* دعواتُك — حين تكون فقط */}
@@ -253,9 +348,6 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
           </Card>
         </View>
       ) : null}
-
-      {/* الشروطُ سطران في الذيل — لا «كيف تعمل» مطويّةٌ في الأسفل */}
-      <Text size={12} muted style={{ lineHeight: 20, paddingHorizontal: 4 }}>{t.rwFine}</Text>
     </>
   );
 }

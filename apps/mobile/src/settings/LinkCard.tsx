@@ -13,7 +13,8 @@ import { shareLink } from "../shareSheet";
  * ورابطُ الشريك في لوحته) — كانت داخل `InvitesScreen` ولها الآن قارئٌ ثانٍ، ونسخةٌ ثانيةٌ منها عطلٌ لا ميزة.
  * **النسخُ والمشاركةُ فعلان**: المشاركةُ ورقةُ النظام، والنسخُ حافظة.
  */
-export function LinkCard({ url, toast }: { url: string; toast: React.RefObject<ToastHostRef | null> }) {
+/** 🆕 T739 — `inset`: داخل بطاقةٍ بلون السطح (بطاقةُ الدعوة في «المكافآت») — الخانةُ أعمقُ بدرجةٍ وبحدٍّ فلا تذوب في البطاقة */
+export function LinkCard({ url, toast, inset = false }: { url: string; toast: React.RefObject<ToastHostRef | null>; inset?: boolean }) {
   const { t, tokens } = useApp();
   const copy = () => {
     haptic.pick();
@@ -28,10 +29,10 @@ export function LinkCard({ url, toast }: { url: string; toast: React.RefObject<T
   };
   return (
     <>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.md, backgroundColor: tokens.surface, padding: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.md, backgroundColor: inset ? tokens.surface2 : tokens.surface, borderWidth: inset ? 1 : 0, borderColor: tokens.border, padding: 8 }}>
         {/* الرابطُ لاتينيٌّ يُقرأ من اليسار في اللغتين، وزرُّ النسخ بعده */}
         <Text size={14} numberOfLines={1} style={{ flex: 1, minWidth: 0, paddingHorizontal: 8 }}>{url.replace(/^https?:\/\//, "")}</Text>
-        <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel={t.invCopy} hitSlop={6} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+        <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel={t.invCopy} hitSlop={6} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: inset ? tokens.bg : tokens.surface2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
           <Icon name="copy" size={16} color={tokens.fg} />
         </Pressable>
       </View>

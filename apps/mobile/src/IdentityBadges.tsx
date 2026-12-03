@@ -111,6 +111,27 @@ function GoldPill({ hgt, label }: { hgt: number; label: string }) {
 }
 
 /**
+ * 🆕 T739 — **قرصُ الكلمة قطعةً واحدة** (كان دالّةً داخل `IdentityBadges`): صفحةُ «المكافآت» تحتاج قرصَ PLUS نفسَه بأحجامٍ أخرى
+ * (أحمد ٣ ديسمبر: «حط بادج بلس» في بطاقة ما كسبه، وتحت كلِّ جائزةٍ من جوائز أوائل الأسبوع) — ونسخةٌ ثانيةٌ منه عيب.
+ * النِّسَبُ نسبُ لوح T510 من الارتفاع؛ والحدُّ ١٫٥ بقامة الاسم ويغلظ مع القرص الكبير فلا يبدو خيطاً.
+ */
+function WordPill({ text, h, w, tracking, label }: { text: "PLUS" | "PARTNER" | "AI"; h: number; w: number; tracking: number; label: string }) {
+  const { fontsReady } = useApp();
+  const fs = h * WORD_FS;
+  return (
+    <View accessibilityRole="image" accessibilityLabel={label} style={{ width: (w / 16) * h, height: h, borderRadius: (5 / 16) * h, borderWidth: Math.max(WORD_BORDER, h * 0.05), borderColor: BRAND, backgroundColor: INK, alignItems: "center", justifyContent: "center" }}>
+      <Text size={fs} weight="700" color={BRAND} style={[{ letterSpacing: (tracking / 9) * fs, lineHeight: fs * 1.15, writingDirection: "ltr" }, fontsReady ? GOLD_WEIGHT : null, wordNudge(fs)]}>{text}</Text>
+    </View>
+  );
+}
+
+/** 🆕 T739 — شارةُ PLUS وحدَها بارتفاعٍ يُعطى (صفحةُ «المكافآت») — القرصُ نفسُه الذي بجانب الأسماء */
+export function PlusBadge({ height }: { height: number }) {
+  const { t } = useApp();
+  return <WordPill text="PLUS" h={height} w={32} tracking={1.3} label={t.plusBadge} />;
+}
+
+/**
  * 🆕 D-1454 — `sealOnly`: ختمُ التوثيق وحدَه بلا حبّة PARTNER/PLUS — للتنبيهات (أحمد ١٧ أكتوبر: «في التنبيهات لا تظهر علامة
  * شريك أو بلس، فقط الصح حقّ التوثيق»)، حيث الشارةُ عقدةٌ داخل جملةٍ عربيّةٍ والحبّةُ العريضةُ تتداخل مع الاسم على iOS.
  */
@@ -119,7 +140,7 @@ function GoldPill({ hgt, label }: { hgt: number; label: string }) {
  * بدلَ سطر «♡ داعم لوبز منذ …» الذي حُذف من الملفّ. الشكلُ هو هو، واللمسُ يتّسع بـ`hitSlop` لأنّ القرصَ أصغرُ من الإصبع.
  */
 export function IdentityBadges({ flags, nameSize, sealOnly = false, onGold }: { flags: IdentityFlags; nameSize: number; sealOnly?: boolean; onGold?: () => void }) {
-  const { t, fontsReady } = useApp();
+  const { t } = useApp();
   /* 🆕 D-1563 — «AI» تظهر حتى مع `sealOnly`: هي ما يقول من الكاتب، لا طبقةٌ تُخفى في التنبيهات */
   const ai = !!flags.ai;
   /* 🆕 ⚖️ **و«FOUNDER» حُذفت** (أحمد ٢ نوفمبر ٢٠٢٦: «فاندر شيلها»، نقضٌ لـD-833): **الشارةُ تقول الاشتراكَ وحدَه** — كالويب حرفاً
@@ -130,14 +151,9 @@ export function IdentityBadges({ flags, nameSize, sealOnly = false, onGold }: { 
   const hgt = nameSize * PILL_EM;
   /* 🆕 T510 — قرصُ الكلمة بقامة حروف الاسم (انظر `WORD_EM`) */
   const wh = nameSize * WORD_EM;
-  const wfs = WORD_FS * wh;
   /* الختمُ بمقاس الرئيسيّة عند اسمٍ ٢٠ (١٦) — ويتناسب مع أيِّ اسم */
   const seal = Math.round((16 / 20) * nameSize);
-  const wordPill = (text: "PLUS" | "PARTNER" | "AI", w: number, tracking: number, label: string) => (
-    <View accessibilityRole="image" accessibilityLabel={label} style={{ width: (w / 16) * wh, height: wh, borderRadius: (5 / 16) * wh, borderWidth: WORD_BORDER, borderColor: BRAND, backgroundColor: INK, alignItems: "center", justifyContent: "center" }}>
-      <Text size={wfs} weight="700" color={BRAND} style={[{ letterSpacing: (tracking / 9) * wfs, lineHeight: wfs * 1.15, writingDirection: "ltr" }, fontsReady ? GOLD_WEIGHT : null, wordNudge(wfs)]}>{text}</Text>
-    </View>
-  );
+  const wordPill = (text: "PLUS" | "PARTNER" | "AI", w: number, tracking: number, label: string) => <WordPill text={text} h={wh} w={w} tracking={tracking} label={label} />;
   return (
     <>
       {ai ? wordPill("AI", 21, 0.6, t.aiBadge) : null}
