@@ -202,11 +202,12 @@ function StatFace({ stat, stacked }: { stat: HeaderStat; stacked: boolean }) {
       {stat.value}
     </span>
   );
-  const label = (
+  /* 🆕 T736 — خانةٌ بلا اسم (الوقتُ بالعربيّة: وحدتُه في رقمه) لا ترسم فراغاً يأخذ فجوة */
+  const label = stat.label ? (
     <span className="min-w-0 max-w-full truncate text-12 lg:text-14 font-medium text-muted leading-none">
       {stat.label}
     </span>
-  );
+  ) : null;
   if (stacked)
     return (
       <>
