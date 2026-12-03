@@ -137,6 +137,8 @@ const AV_SHIFT = (AV_MAX - AV_MIN) / 2;
 const SIDE_GAP = 32;
 /** نسبةُ الطيّ التي يغيب عندها سطرُ الأعداد */
 const COUNTS_FADE = 0.3;
+/** 🆕 T741 — أقصى ما يُمدّ به الغلافُ عند السحب على الآيفون (نقاط) — بعده يبقى على أكبره */
+const PULL_MAX = 400;
 /**
  * 🆕 D-1607 — **الاسمُ يتوسّط ارتفاعَ الصورة** (أحمد ٣٠ أكتوبر بلقطتين ومربّعاتٍ زرقاء: «الاسم و الي معه خلها يتوسط ارتفاع الصوره»)
  * — كان على نصفها السفليّ (D-1427). فصار نصفُه الأعلى على الغلاف، والغلافُ يمتدّ تحته `COVER_BELOW` من مركز الصورة ويذوب على
@@ -764,6 +766,16 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
     () => (active ? yOf(active) : zero).interpolate({ inputRange: [0, Math.max(1, maxC)], outputRange: [0, maxC], extrapolate: "clamp" }),
     [active, maxC, yOf, zero],
   );
+  /* 🆕 T741 — **مدُّ الغلاف** (الآيفون): ما يتجاوز به اللوحُ أوّلَه عند السحب (الموضعُ السالب الذي يقصّه الطيّ) يُقرأ هنا موجباً — فيكبر
+     الغلافُ من حافّته العليا نزولاً ويتبعه الرأسُ كلُّه، فلا فجوةَ بين التبويبات والمحتوى. بالمحرّك الأصليّ كالطيّ نفسِه */
+  const pull = useMemo(
+    () => (Platform.OS === "ios" && active ? yOf(active) : zero).interpolate({ inputRange: [-PULL_MAX, 0], outputRange: [PULL_MAX, 0], extrapolate: "clamp" }),
+    [active, yOf, zero],
+  );
+  const coverScale = useMemo(
+    () => pull.interpolate({ inputRange: [0, PULL_MAX], outputRange: [1, 1 + PULL_MAX / Math.max(1, insets.top + coverArtH)], extrapolate: "clamp" }),
+    [pull, insets.top, coverArtH],
+  );
   /* التحويلاتُ تُبنى مرّةً لكلِّ مقاس: كلُّها نسبةٌ من الطيّ (٠ ⇠ ١) */
   const fold = useMemo(() => {
     const at = (to: number, from = 0) => collapse.interpolate({ inputRange: [0, shrink], outputRange: [from, to], extrapolate: "clamp" });
@@ -882,7 +894,11 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   /* 🆕 N3-fix — **اسحب للتحديث** (أحمد ٣٠ سبتمبر: «خليه فيه ريفريش اذا سحبته على تحت») — `usePullRefresh` نفسُه الذي في المكتبة
      واكتشف والمجتمع؛ كلُّ الألواح من حمولةٍ واحدة فمفتاحٌ واحد. الدوّارُ تحت الرأس (`headH`) لا خلفه. */
   /* T636 — السحبُ يجدّد رسمَ التقييمات وأعمالَ درجته مع الملفّ */
-  const refresh = usePullRefresh([key, gradesKey(username)], headH);
+  const pullRefresh = usePullRefresh([key, gradesKey(username)], headH);
+  /* 🆕 T741 (أحمد ٣ ديسمبر بتسجيلين: «في البروفايل ما له فايدة التحديث، أبغى أقدر أسحب مثل الفيديو الثاني بحيث أشوف الهيدر المرفوع كامل»،
+     ثمّ «ب») — **على الآيفون السحبُ يمدّ الغلاف بدل التحديث**: الملفُّ يتجدّد حين يُفتح، والدوّارُ تحت التبويبات لم يكن يفيد. وأندرويد لا يتجاوز
+     أوّلَ الصفحة بنفسه (لا ارتداد) فيبقى عليه السحبُ للتحديث كما كان */
+  const refresh = Platform.OS === "ios" ? undefined : pullRefresh;
   /**
    * 🔴 N3-fix2 — **الضغطُ على تبويبٍ كان أبطأَ من «اكتشف»** (تسجيلُ أحمد ٣٠ سبتمبر: «اكتشف اسلس واسرع»): الخطُّ ينتقل والجسمُ يتبعه
    * بعد ٠٫٥–٠٫٨ث، وفي «اكتشف» ٠٫٣ث. **العلّة**: كلُّ ضغطةٍ (`setTab`) كانت تعيد رسمَ الألواح الخمسة كلِّها — `warmAll` يُبقيها
@@ -972,7 +988,12 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       {/* 🆕 T708 — تدرّجُ «صمّم لونك» خلف الملفّ (أحمد: «و صفحة البروفايل») — **ما لم يكن للعضو غلاف**: الغلافُ هو رأسُ الملفّ ويذوب
           في لون الصفحة، وتدرّجٌ تحته يصنع درجةً حيث ينتهي (مراجعةُ الآيفون والأندرويد) */}
       {washOn ? <PageWash /> : null}
-      {d ? <HomeCover url={d.person.cover_url} pos={d.person.cover_pos} height={coverArtH} fadeFrom={coverFadeFrom} extend={coverExt} fade={COVER_FADE} onExtent={setCoverBelow} /> : null}
+      {d ? (
+        /* 🆕 T741 — الغلافُ يكبر من حافّته العليا بقدر السحب (`transformOrigin` أعلى): أعلاه ثابتٌ تحت الساعة وأسفلُه ينزل مع الرأس */
+        <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: frameH, transformOrigin: "top", transform: [{ scale: coverScale }] }}>
+          <HomeCover url={d.person.cover_url} pos={d.person.cover_pos} height={coverArtH} fadeFrom={coverFadeFrom} extend={coverExt} fade={COVER_FADE} onExtent={setCoverBelow} />
+        </Animated.View>
+      ) : null}
       {coverWashCss ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: frameH, experimental_backgroundImage: coverWashCss }} /> : null}
       <View style={{ paddingTop: insets.top, height: insets.top + HEADER_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 8 }}>
         <RoundBtn icon="back" label={t.closeLabel} onPress={back} onLongPress={home} onArt={!!d?.person.cover_url} />
@@ -1027,7 +1048,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
           {/* ——— الرأسُ طبقةٌ فوق اللوحات، ولا يحبس اللمسَ إلّا على أزراره ———
               🆕 D-1427 — طبقتان: العلويّةُ (الصورة · الاسم · النبذة) تُطوى ولا تغادر، والسفليّةُ (الحقائق · الأرقام · التبويبات)
               تتحرّك مع المحتوى وتنزلق تحت العلويّة حتى تلتصق التبويباتُ أسفلَها. العلويّةُ فوق السفليّة (`zIndex`) */}
-          <View pointerEvents="box-none" onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+          <Animated.View pointerEvents="box-none" onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ position: "absolute", top: 0, left: 0, right: 0, transform: [{ translateY: pull }] }}>
             <Animated.View
               pointerEvents="box-none"
               onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.height))}
@@ -1280,7 +1301,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
             ) : null}
             </View>
             </Animated.View>
-          </View>
+          </Animated.View>
         </View>
       )}
 
@@ -1400,7 +1421,7 @@ const ProfilePane = React.memo(function ProfilePane({
   onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   keep: Animated.AnimatedInterpolation<number>;
   onSettle: () => void;
-  refreshControl: React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
+  refreshControl?: React.ReactElement<React.ComponentProps<typeof RefreshControl>>;
   children: React.ReactNode;
 }) {
   return (
