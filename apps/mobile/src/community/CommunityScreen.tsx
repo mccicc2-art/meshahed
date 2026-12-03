@@ -18,7 +18,8 @@ import { controlSize, radius } from "../theme";
 import { HeaderEdges } from "../HeaderEnd";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
 import { useTabTrack } from "../TabUnderline";
-import { ChromeTop, useChromeHide } from "../ChromeHide";
+import { ChromeTop, useChromeHide, type ChromeHidden } from "../ChromeHide";
+import Reanimated, { useAnimatedStyle } from "react-native-reanimated";
 import { navHeight } from "../BottomNav";
 import { DockLink } from "../navDock";
 import { useBootRoot } from "../bootRoot";
@@ -26,7 +27,7 @@ import { useRefetchOnFocus } from "../useRefetchOnFocus";
 import { usePullRefresh } from "../pullRefresh";
 import { afterPaint, coldStartVoid, span, tabLanded } from "../perfMarks";
 import { ListCard, useListCardW } from "../library/ListCard";
-import { FaceCell, FeedCard, LeaderCard, RoomCard, TopReviewCard, type CardActs, type CardDoors, type RoomPin } from "./CommunityCards";
+import { Avatar, FaceCell, FeedCard, LeaderCard, RoomCard, TopReviewCard, type CardActs, type CardDoors, type RoomPin } from "./CommunityCards";
 import { PERSONA_BOARD, personaLang, personaOf, personaReviewsLabel } from "@/core/personas";
 import { num } from "@/core/i18n";
 import { errorText, likeOf, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
@@ -40,11 +41,13 @@ import { lastSeen, rememberSeen } from "./feedSeen";
 import { FloatButton } from "../FloatButton";
 import { sortTalkRooms, talkQuiet, type TalkSort } from "@/core/talkSort";
 import { type BoardSection, type CommunityPagerTab, type CommunityPrefsBody } from "@/core/communityParams";
-import { displayNameOf } from "@/core/people";
+import { displayNameOf, profileHref } from "@/core/people";
 import type { CommunityFeedPagePayload, CommunityFeedRow, CommunityPostRow, CommunityLeaderRow, CommunityListCard, CommunityPayload, CommunityPeopleAllPayload, CommunityPrefs } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
 import { shareLink } from "../shareSheet";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
+import { Image } from "expo-image";
+import { posterFor } from "../poster";
 
 /**
  * ====== «المجتمع» أصليّاً — Phase 11-M · M1 (D-1168 · D-1171) ======
@@ -417,7 +420,7 @@ export function CommunityScreen() {
              واحدة، فإبقاؤها لا يجلب شيئاً — ثمنُه ذاكرةُ الخطّ وأنت في «الأعضاء» وحدَه (`keepVisited` نفسُه في «اكتشف»، D-1540) */
           keepVisited
           render={(k) => (
-            <Pane k={k} d={d} doors={doors} acts={acts} cardActs={cardActs} live={tab === k} topPad={topH} bottomPad={bottomPad} onScroll={chrome.onScroll} all={all} onAll={setAll} onPrefs={onPrefs} barHidden={layout.bar_hidden} generalHidden={layout.general_hidden} />
+            <Pane k={k} d={d} doors={doors} acts={acts} cardActs={cardActs} live={tab === k} topPad={topH} bottomPad={bottomPad} onScroll={chrome.onScroll} all={all} onAll={setAll} onPrefs={onPrefs} tabs={order} onTab={goTab} chromeHidden={chrome.hidden} barHidden={layout.bar_hidden} generalHidden={layout.general_hidden} />
           )}
         />
       )}
@@ -588,13 +591,19 @@ type PaneProps = {
   /** 🆕 T624 — شكلُ المجتمع (الأدوات): الشريطُ فوق النشاط مخفيّ، و«النقاش العام» مخفيّ */
   barHidden: boolean;
   generalHidden: boolean;
+  /** 🆕 T750 — أبوابُ العمود الجانبيّ في «لك» (iPad أفقيّاً): التبويباتُ الظاهرة، والانتقالُ إليها */
+  tabs: readonly Tab[];
+  onTab: (k: Tab) => void;
+  /** حالُ الرأس المختبئ — العمودُ الجانبيُّ يصعد معه فلا يبقى فوقه شريطٌ فارغ */
+  chromeHidden: ChromeHidden;
 };
 
 /** لوحُ تبويب — كلُّ ما يخصّ تبويباً واحداً هنا ليرسم `TabSlide` لوحين جنباً إلى جنب في أثناء السحب.
  *  🆕 D-1598 — **`memo`**: الشاشةُ تُعاد رسمتُها مع كلِّ سحبة (إضاءةُ الوجهة `aim` لحظةَ رفع الإصبع، ثمّ مسحُها) — وبلا `memo` كانت
  *  الألواحُ المركَّبةُ كلُّها (الخطُّ بقائمته معها) تُعاد معها والطيرانُ جارٍ. خصائصُه ثابتةٌ (`useMemo`/`useCallback`)، فلا يُعاد إلّا
  *  اللوحُ الذي تبدّل `live` له أو بياناتُه */
-const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPad, bottomPad, onScroll, all, onAll, onPrefs, barHidden, generalHidden }: PaneProps) {
+const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPad, bottomPad, onScroll, all, onAll, onPrefs, barHidden, generalHidden, tabs, onTab, chromeHidden }: PaneProps) {
+  const side = useLayout().tier === "tabletLandscape" && k === "activity";
   const { t, tokens, locale } = useApp();
   const refresh = usePullRefresh([COMMUNITY_KEY], topPad);
   const views = useViewCounter(live && k === "activity" && acts.signedIn);
@@ -846,9 +855,10 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
 
   if (k === "activity") {
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, flexDirection: side ? "row" : "column" }}>
         <FlatList
           ref={feedRef}
+          style={{ flex: 1 }}
           data={feedData}
           keyExtractor={(r) => r.key}
           renderItem={({ item }) =>
@@ -889,6 +899,17 @@ const Pane = React.memo(function Pane({ k, d, doors, acts, cardActs, live, topPa
           onEndReachedThreshold={0.6}
           ListFooterComponent={olderNow.busy ? <ActivityIndicator color={tokens.accent} style={{ paddingVertical: 20 }} /> : undefined}
         />
+        {side ? (
+          <ForYouSide
+            d={d}
+            doors={doors}
+            hidden={chromeHidden}
+            topPad={topPad}
+            bottomPad={bottomPad}
+            onTalk={tabs.includes("talk") ? () => onTab("talk") : undefined}
+            onTop={tabs.includes("people") ? () => { onAll("top"); onTab("people"); } : undefined}
+          />
+        ) : null}
       </View>
     );
   }
@@ -954,6 +975,87 @@ function FreshMark({ count }: { count: number }) {
 const PERSONA_CARD_W = 112;
 
 const TONE = { featured: "#A78BFA", reviews: "#F26D6D", rising: "#FB923C", talked: "#2DD4BF", lists: "#60A5FA" } as const;
+
+/**
+ * 🆕 T750 — **«لك» على الآيباد أفقيّاً: عمودٌ جانبيٌّ ثابت** («ج» المعتمدة، r23-comm-lk-side): الخطُّ في البداية، وفي جهة النهاية
+ * عمودٌ ٣٦٠ ببطاقتين سوداوين — «الأكثر نقاشاً هذا الأسبوع» (غرفُ الأسبوع بعدد مشاركاتها، و«الكل» يفتح «نقاش») ثمّ «الأكثر مشاركةً
+ * هذا الأسبوع» (الثلاثةُ الأوائل من اللوحة نفسِها، وسطرُ الجائزة يفتح «المكافآت»، و«الكل» يفتح ترتيبَ «الأعضاء»). من الحمولة نفسِها
+ * بلا جلبٍ زائد؛ وما لا بيانَ له لا يُرسم. العموديُّ والجوالُ بلا عمود
+ */
+const SIDE_W = 360;
+function ForYouSide({ d, doors, hidden, topPad, bottomPad, onTalk, onTop }: { d: CommunityPayload; doors: CardDoors; hidden: ChromeHidden; topPad: number; bottomPad: number; onTalk?: () => void; onTop?: () => void }) {
+  const { t, tokens, locale } = useApp();
+  const router = useRouter();
+  /* يصعد العمودُ مع الرأس المختبئ (حتى حاشية الساعة) فلا يبقى فوق البطاقتين شريطٌ فارغٌ بارتفاع الرأس (مراجعةُ الوكيل) */
+  const safeTop = useSafeAreaInsets().top;
+  const lift = Math.max(0, topPad - safeTop);
+  const follow = useAnimatedStyle(() => ({ transform: [{ translateY: -hidden.value * lift }] }), [hidden, lift]);
+  const rooms = useMemo(() => d.rooms.filter((r) => r.postsWeek > 0).sort((a, b) => b.postsWeek - a.postsWeek).slice(0, 4), [d.rooms]);
+  const top = (d.board.top ?? []).slice(0, 3);
+  if (!rooms.length && !top.length) return null;
+  const card = { paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg } as const;
+  return (
+    /* الإطارُ أطولُ بمقدار الصعود (`marginBottom` سالبة) فيبلغ أسفلَ الشاشة والرأسُ مختبئ، والزائدُ تحت الحافّة حين يظهر */
+    <Reanimated.View style={[{ width: SIDE_W + PAGE_PAD, marginBottom: -lift }, follow]}>
+    <ScrollView contentContainerStyle={{ paddingTop: topPad + 12, paddingBottom: bottomPad + lift, paddingEnd: PAGE_PAD, gap: 14 }} showsVerticalScrollIndicator={false}>
+      {rooms.length ? (
+        <View style={card}>
+          <SectionHead icon="comment" color={TONE.talked} title={t.peopleBoardTalked} onAll={onTalk} />
+          {rooms.map((r, i) => {
+            const uri = posterFor(r.posterPath, 40);
+            return (
+              <Pressable
+                key={`${r.mediaType}-${r.tmdbId}`}
+                onPress={() => doors.onWeb(`/talk/${r.mediaType}/${r.tmdbId}`)}
+                accessibilityRole="link"
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: tokens.divider, opacity: pressed ? 0.7 : 1 })}
+              >
+                <View style={{ width: 40, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+                  {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text size={14} weight="700" numberOfLines={1} autoDir>{r.title?.trim() || ""}</Text>
+                  {r.episode_line ? <Text size={12} muted numberOfLines={1}>{r.episode_line}</Text> : null}
+                  <Text size={12} muted numberOfLines={1}>{t.talkRoomPostsWeek(r.postsWeek)}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {top.length ? (
+        <View style={card}>
+          <SectionHead icon="chart" color={tokens.accent} title={t.peopleBoardTop} onAll={onTop} />
+          <Pressable onPress={() => router.push("/settings/invites")} accessibilityRole="button" hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4, marginBottom: 4, alignSelf: "flex-start" }}>
+            <Icon name="trophy" size={14} color={tokens.accent} />
+            <Text size={12} weight="700" color={tokens.accent}>{t.rwCommunityLine}</Text>
+          </Pressable>
+          {top.map((p, i) => {
+            const who = displayNameOf(p, t.anonymousUser);
+            const path = profileHref(p);
+            const stat = p.posts <= 0 ? t.peopleFaceReviews(p.reviews) : t.peopleFaceActions(p.total);
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => path && doors.onWeb(path)}
+                disabled={!path}
+                accessibilityRole="link"
+                accessibilityLabel={`${num(i + 1, locale)} · ${who} · ${stat}`}
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, opacity: pressed ? 0.7 : 1 })}
+              >
+                <Text size={15} weight="800" color={tokens.accent} style={{ width: 18, textAlign: "center", fontVariant: ["tabular-nums"] }}>{num(i + 1, locale)}</Text>
+                <Avatar uri={p.hide_name ? null : p.avatar_url} size={32} />
+                <Text size={14} weight="700" numberOfLines={1} style={{ flex: 1 }}>{who}</Text>
+                <Text size={12} muted numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{stat}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+    </ScrollView>
+    </Reanimated.View>
+  );
+}
 
 function SectionHead({ icon, color, title, onAll }: { icon: IconName; color: string; title: string; onAll?: () => void }) {
   const { t, tokens } = useApp();

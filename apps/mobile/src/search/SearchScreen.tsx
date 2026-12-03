@@ -34,7 +34,7 @@ import { useTourAnchor } from "../tour/anchors";
 import { tourStore } from "../tour/store";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { sectionOrder, type SearchSection } from "@/core/searchOrder";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== شاشةُ البحث أصليّةً — Phase 11-G · G1–G3 (٢٢ سبتمبر ٢٠٢٦) ======
@@ -650,6 +650,9 @@ function ScopePane({
   const short = term.trim().length < MIN_QUERY;
   /* T746 — الفلترُ لـ«أعمال» وحدَها: «الكل» معاينةُ الأقسام كما هي */
   const titlesPane = k === "titles";
+  /* 🆕 T750 — iPad أفقيّاً: نتائجُ «أعمال» عمودان (r28 المعتمدة) — اللوحُ الخاصُّ بها وحده، و«الكل» معاينةُ أقسامٍ بعمودٍ واحد */
+  const { tier } = useLayout();
+  const titleCols: 1 | 2 = titlesPane && tier === "tabletLandscape" ? 2 : 1;
   const filtering = titlesPane && (!!filter.kind || filter.langs.length > 0);
   const search = useSearch(term, k, active, titlesPane ? filter : NO_FILTER);
   const scoped = useScopedTrending(k, short && active);
@@ -711,7 +714,7 @@ function ScopePane({
     ) : short ? (
       /* 🆕 الفراغُ قبل الكتابة = «رائج اليوم». الهيكلُ بإيقاع الصفّ ريثما تصل، ونصُّ «ابدأ» إن لم تصل */
       shown?.length ? (
-        <Section title={t.searchTrendingToday} show seeAll={null} seeAllLabel={t.searchSeeAll}>
+        <Section title={t.searchTrendingToday} show seeAll={null} seeAllLabel={t.searchSeeAll} cols={titleCols}>
           {shown.map((r, i) => (
             <TitleRow key={`${r.mediaType}-${r.id}`} r={r} rank={i + 1} kind={r.anime ? t.animeBadge : undefined} onPress={go(() => openTitle(r.mediaType, r.id))} />
           ))}
@@ -741,7 +744,7 @@ function ScopePane({
         {/* 🆕 T636 — «نقاشات» حُذفت تبويباً وقسماً (أحمد ٢٩ نوفمبر: «تبويب النقاش احذفها» · «١أ» يُحذف مع التبويب) */}
         {sectionOrder(data, term).filter((sec) => sec !== "talk").map((sec: SearchSection) =>
           sec === "titles" ? (
-            <Section key={sec} title={t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll}>
+            <Section key={sec} title={t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll} cols={titleCols}>
               {data.titles.map((r) => (
                 <TitleRow key={`${r.mediaType}-${r.id}`} r={r} onPress={go(() => openTitle(r.mediaType, r.id))} />
               ))}
@@ -825,7 +828,7 @@ function scopeLabel(s: SearchScope, t: ReturnType<typeof useApp>["t"]): string {
  * قسمٌ من أقسام «الكل» — عنوانٌ و«عرض الكل» ثمّ صفوفُه. **وقسمٌ بلا صفٍّ لا يُرسم** (D-222)، **و«عرض الكل»
  * لا يُرسم إلّا وخلفه مزيد** — وعدٌ يفتح القائمةَ نفسَها كذبةٌ صغيرة.
  */
-function Section({ title, show, seeAll, seeAllLabel, children }: { title: string; show: boolean; seeAll: (() => void) | null; seeAllLabel: string; children: React.ReactNode[] }) {
+function Section({ title, show, seeAll, seeAllLabel, children, cols = 1 }: { title: string; show: boolean; seeAll: (() => void) | null; seeAllLabel: string; children: React.ReactNode[]; cols?: 1 | 2 }) {
   const { tokens } = useApp();
   if (!show) return null;
   return (
@@ -838,7 +841,7 @@ function Section({ title, show, seeAll, seeAllLabel, children }: { title: string
           </Pressable>
         ) : null}
       </View>
-      <Divided>{children}</Divided>
+      <Divided cols={cols}>{children}</Divided>
     </View>
   );
 }

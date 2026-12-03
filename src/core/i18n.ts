@@ -1425,6 +1425,9 @@ const ar = {
   talkSpoilersToggle: "حرق",
   talkCovered: "مغطّاة",
   talkEpisodeEmpty: "لا مشاركات في هذه الحلقة بعد — ابدأ نقاشها",
+  /* 🆕 T750 — غرفةُ المسلسل على الآيباد أفقيّاً (r15-room-episodes): قائمةُ الحلقات في العمود الجانبيّ، والوسطُ ينتظر اختيارك */
+  talkPickFromList: "اختر حلقةً من القائمة",
+  talkPickFromListHint: "يظهر نقاشُها هنا، والحلقاتُ التي لم تشاهدها مغطّاة.",
   /* 🆕 D-1508 — غرفةُ العمل بمستويين (أحمد ٢١ أكتوبر: «عام اذا بيتكلمون عن المسلسل بشكل عام… حلقات لحلقة حلقة») */
   talkTabGeneral: "عام",
   talkTabEpisodes: "الحلقات",
@@ -5421,6 +5424,8 @@ const en: Dict = {
   talkSpoilersToggle: "Spoilers",
   talkCovered: "covered",
   talkEpisodeEmpty: "No posts on this episode yet — start its discussion",
+  talkPickFromList: "Pick an episode from the list",
+  talkPickFromListHint: "Its discussion shows here; episodes you haven't watched stay covered.",
   talkRoomsEmpty:
     "No discussions yet — start the first one from any title's page",
   talkScopeMine: "My titles",

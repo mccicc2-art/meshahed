@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +14,7 @@ import { shell, type NativeRoot } from "../shell";
 import { Button, Text, TopBar, type ToastTone } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
+import { useLayout } from "../layout";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
@@ -118,6 +119,7 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   const nav = useNavigationContainerRef();
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
+  const { tier } = useLayout();
   const key = useMemo(() => threadKey(route), [route]);
   const q = useQuery({ ...threadQuery(route), queryKey: key });
   const d = q.data ?? null;
@@ -790,8 +792,13 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   const latest = useMemo(() => (tvTalk && d ? latestBulletin(d.rows) : null), [tvTalk, d]);
   const pickBulletin = useMemo(() => (d && pick ? episodeBulletin(d.rows, pick) : null), [d, pick]);
 
+  /* 🆕 T750 — **غرفةُ النقاش بلوحين على الآيباد أفقيّاً** (r15-room المعتمدة): الكلامُ وخانةُ الكتابة تحته في البداية، وفي جهة
+     النهاية عمودٌ ٣٦٠ يتمرّر وحدَه بالغلاف والمراجعات و«عام | الحلقات» وآخر حلقة — وقائمةُ الحلقات فيه، والوسطُ ينتظر اختيارك.
+     الرأسُ نفسُه (`Head`) مقسوماً بـ`part` لا نسخةٌ ثانية. المراجعةُ والخبرُ وصفحةُ الردّ بعمودٍ واحدٍ كما هي */
+  const split = tier === "tabletLandscape" && d?.head.kind === "talk" && !(focus && nested);
   const header = d && !(focus && nested) ? (
     <Head
+      part={split ? "main" : undefined}
       d={d}
       onTitle={openTitle}
       onReviews={openReviews}
@@ -840,6 +847,7 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
       }}
     />
   ) : null;
+  const side = split && header ? React.cloneElement(header, { part: "side" }) : null;
 
   return (
     <View ref={rootRef} style={{ flex: 1, backgroundColor: tokens.bg }}>
@@ -863,6 +871,8 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
         />
       </View>
 
+      <View style={{ flex: 1, flexDirection: split ? "row" : "column" }}>
+      <View style={{ flex: 1 }}>
       {!d ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
           {q.isError ? (
@@ -891,7 +901,13 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
           keyExtractor={(it) => (it.type === "row" ? it.row.id : it.type === "more" ? `more:${it.rootId}` : it.type === "parent" ? `parent:${it.row.id}` : it.type === "heading" ? "heading" : `author-more:${it.parentId}`)}
           renderItem={renderItem}
           ListHeaderComponent={header ?? undefined}
-          ListEmptyComponent={(epList ? null : <Text size={14} muted style={{ textAlign: "center", paddingVertical: 40, paddingHorizontal: 20, lineHeight: 21 }}>{pick ? t.talkEpisodeEmpty : tvTalk ? t.talkGeneralEmpty : nested ? t.talkRoomEmpty : t.postNoReplies}</Text>) ?? undefined}
+          ListEmptyComponent={(epList ? (split ? (
+            <View style={{ alignItems: "center", gap: 8, paddingVertical: 96, paddingHorizontal: 24 }}>
+              <Icon name="comment" size={26} color={tokens.fg} />
+              <Text size={16} weight="700" style={{ textAlign: "center" }}>{t.talkPickFromList}</Text>
+              <Text size={13} muted style={{ textAlign: "center", lineHeight: 20 }}>{t.talkPickFromListHint}</Text>
+            </View>
+          ) : null) : <Text size={14} muted style={{ textAlign: "center", paddingVertical: 40, paddingHorizontal: 20, lineHeight: 21 }}>{pick ? t.talkEpisodeEmpty : tvTalk ? t.talkGeneralEmpty : nested ? t.talkRoomEmpty : t.postNoReplies}</Text>) ?? undefined}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: signedIn ? 16 : insets.bottom + 24 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -950,6 +966,18 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
           placeholder={picked && !target ? t.msgAddNote : target ? t.talkReplyingTo(nameOf.get(target.id) ?? "") : pick ? t.talkWriteAboutEpisode(pick.episode) : tvTalk ? t.talkWriteAboutShow : nested ? t.talkRoomPlaceholder : t.postReplyPlaceholder}
         />
       ) : null}
+      </View>
+      {side ? (
+        <ScrollView
+          style={{ width: 360, flexGrow: 0, borderStartWidth: 1, borderStartColor: tokens.border }}
+          /* فوق لوحة المفاتيح وأنت تكتب: آخرُ القائمة يبقى ممكنَ الوصول (مراجعةُ الوكيل) */
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, kb) + 24 }}
+          showsVerticalScrollIndicator={false}
+        >
+          {side}
+        </ScrollView>
+      ) : null}
+      </View>
 
       {menu ? (
         /* 🆕 D-1626 — اللوحُ المنسدلُ من ⋯ الردّ (`DropMenu`) لا الورقةُ السفليّة؛ الصفُّ نفسُه */
@@ -1034,8 +1062,12 @@ function Head({
   onProfile,
   onReviews,
   talk,
+  part,
 }: {
   d: ThreadPayload;
+  /** 🆕 T750 — غرفةُ النقاش على الآيباد أفقيّاً بلوحين: `side` الغلافُ والمراجعاتُ و«عام | الحلقات» (العمودُ الجانبيّ)، و`main`
+   *  سطرُ العدد وأدواتُه فوق الكلام. بلا قيمةٍ الرأسُ كلُّه كما هو (الجوالُ وما ليس غرفة) */
+  part?: "side" | "main";
   /** 🆕 T502 — صفُّ «المراجعات» تحت رأس الغرفة يفتح تبويبَها في صفحة العمل */
   onReviews: () => void;
   /** 🆕 D-1495/D-1496 — أدواتُ الغرفة: منتقي الحلقة · «حرق الأحداث» · العددُ و«الأحدث ⌄» */
@@ -1122,7 +1154,8 @@ function Head({
       {h.kind === "talk" ? (
         /* 🆕 D-1495 — **غلافُ الغرفة الجديد** (لقطةُ أحمد ٢٠ أكتوبر): الغلافُ ظاهرٌ تحت ظلٍّ في البداية والقاع، بوسترٌ أكبر،
            «مسلسل» فوق الاسم، والنبذةُ سطرٌ واحدٌ داخل الغلاف مع «المزيد» — كانت ثلاثةَ أسطرٍ تحته */
-        <Pressable onPress={onTitle} disabled={w.media_type === "general"} accessibilityRole="link" style={{ marginHorizontal: -16, overflow: "hidden", backgroundColor: tokens.surface }}>
+        part === "main" ? null : (
+        <Pressable onPress={onTitle} disabled={w.media_type === "general"} accessibilityRole="link" style={part === "side" ? { marginTop: 12, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, overflow: "hidden", backgroundColor: tokens.surface } : { marginHorizontal: -16, overflow: "hidden", backgroundColor: tokens.surface }}>
           {bg ? (
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
@@ -1168,6 +1201,7 @@ function Head({
             </View>
           </View>
         </Pressable>
+        )
       ) : (
       <Pressable onPress={onTitle} accessibilityRole="link" style={{ marginHorizontal: -16, flexDirection: "row", gap: 14, padding: 16, overflow: "hidden" }}>
         {bg ? <Image source={{ uri: bg }} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, opacity: 0.35 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
@@ -1192,12 +1226,12 @@ function Head({
         <View>
           {/* 🆕 T502 — **المراجعاتُ لحالها والنقاشُ لحاله** (أحمد ٢٢ نوفمبر، «٢ ب ٣ أ ٤ أ»): خرجت المراجعاتُ من الغرفة، وبقي لها
               صفٌّ واحدٌ تحت الرأس — عددُها وثلاثةُ وجوهٍ وسهم — يفتح تبويبَها. يغيب عند الصفر، وفي غرفة الحلقة (المراجعةُ عن العمل كلِّه) */}
-          {h.reviews && h.reviews.count > 0 && !talk.pick ? <ReviewsRow count={h.reviews.count} faces={h.reviews.faces} onPress={onReviews} /> : null}
-          {talk.tv ? <TvTalkHead d={d} talk={talk} tv={talk.tv} /> : null}
+          {part !== "main" && h.reviews && h.reviews.count > 0 && !talk.pick ? <ReviewsRow count={h.reviews.count} faces={h.reviews.faces} onPress={onReviews} /> : null}
+          {part !== "main" && talk.tv ? <TvTalkHead d={d} talk={talk} tv={talk.tv} keepList={part === "side"} /> : null}
           {/* 🆕 R53 — **سطرٌ واحد: العددُ في البداية، و«حرق» و«الأحدث ⌄» في الطرف** (صورةُ أحمد المعتمدة ٢١ أكتوبر): كان «حرق
               الأحداث» صفّاً وحدَه فوق سطر العدد — صفٌّ كاملٌ يدفع الكلامَ للأسفل. وفي غرفة حلقةٍ لم تُشاهَد يقول العددُ «مغطّاة»
               فلا يحتاج شريطاً منفصلاً. وفي قائمة «الحلقات» لا كلامَ يُكشف ولا يُرتَّب فلا سطر */}
-          {talk.tv && talk.tv.tab === "episodes" && !talk.pick ? null : (
+          {part === "side" || (talk.tv && talk.tv.tab === "episodes" && !talk.pick) ? null : (
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
               {/* 🆕 R54 — «في مكتبتك» / «شاهدته» في سطر العدد نفسِه (أحمد ٢١ أكتوبر بلقطة: «ادمجه مع الخط اللي فيه ٣ بوست») — كان صفّاً وحدَه تحته */}
               <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1226,7 +1260,7 @@ function Head({
               />
             </View>
           )}
-          {!signedIn && !isGuest(d) ? (
+          {part !== "side" && !signedIn && !isGuest(d) ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 8 }}>
               <Icon name="comment" size={13} color={tokens.accent} />
               <Text size={12} weight="700">{t.talkSignInToWrite}</Text>
@@ -1338,7 +1372,9 @@ function ReviewsRow({ count, faces, onPress }: { count: number; faces: (string |
   );
 }
 
-function TvTalkHead({ d, talk, tv }: { d: ThreadPayload; talk: { pick: EpisodeRef | null }; tv: NonNullable<Parameters<typeof Head>[0]["talk"]["tv"]> }) {
+/** `keepList` — 🆕 T750: في العمود الجانبيّ (iPad أفقيّاً) تبقى قائمةُ الحلقات تحت صفِّ الحلقة المختارة وهي مضاءةٌ فيها،
+ *  فتنتقل بين الحلقات من القائمة نفسِها بجانب الكلام بلا رجوع. الجوالُ كما هو: الحلقةُ المختارةُ صفٌّ واحدٌ مكانَ القائمة */
+function TvTalkHead({ d, talk, tv, keepList = false }: { d: ThreadPayload; talk: { pick: EpisodeRef | null }; tv: NonNullable<Parameters<typeof Head>[0]["talk"]["tv"]>; keepList?: boolean }) {
   const { t, tokens } = useApp();
   const seasons = d.head.kind === "talk" ? d.head.seasons ?? [] : [];
   const signedIn = d.viewer.signed_in;
@@ -1346,9 +1382,10 @@ function TvTalkHead({ d, talk, tv }: { d: ThreadPayload; talk: { pick: EpisodeRe
   const season = tv.season ?? tv.latest?.season ?? seasons[seasons.length - 1]?.season ?? 1;
   const seasonInfo = seasons.find((x) => x.season === season) ?? null;
   /* 🆕 R56 — حلقاتُ الموسم من مسار صفحة العمل نفسِه (`seasonQuery` — الكاشُ مشترك): رقمُ TMDB والعنوانُ والصورة */
-  const sq = useQuery({ ...seasonQuery(d.work.tmdb_id, season), enabled: tv.tab === "episodes" && !pick && !!seasonInfo });
+  const sq = useQuery({ ...seasonQuery(d.work.tmdb_id, season), enabled: tv.tab === "episodes" && (!pick || keepList) && !!seasonInfo });
   const aired = useMemo(() => (sq.data ? airedEpisodes(sq.data.episodes) : null), [sq.data]);
 
+  let pickRow: React.ReactNode = null;
   if (pick) {
     const b = tv.pickBulletin;
     const watched = tv.watchedEps.has(talkEpisodeKey(pick.season, pick.episode));
@@ -1356,7 +1393,7 @@ function TvTalkHead({ d, talk, tv }: { d: ThreadPayload; talk: { pick: EpisodeRe
     /* 🆕 R53 — **غرفةُ الحلقة صفٌّ واحد** (أحمد ٢١ أكتوبر بفيديو: «ماخذ مساحة كبيرة ولازم انزل تحت اشوف الكتابات»؛ «ب» المعتمد):
        كانت أربعةَ صفوف — «‹ كل الحلقات» وبطاقةُ الحلقة وشريطُ «لم تشاهدها» وزرُّ الحرق — ~٣٠٠ نقطة قبل أوّل تعليق.
        الآن: رجوعٌ دائريّ · «م٢ · ح٣ · ★ · المدّة» فوق الاسم · «شاهدتها» في الطرف (أو ✓ أخضر بعدها). و«مغطّاة» انتقلت لسطر العدد */
-    return (
+    pickRow = (
       /* 🆕 R54 — بلون الصفحة لا السطحِ الرماديّ (أحمد ٢١ أكتوبر «أ»: «لون خلفية الحلقة يناسب لون الثيم») والإطارُ الرفيع وحده — كصفوف «تابِع
          المشاهدة» (D-1089). و«شاهدتها» لا تنكمش ولا تُدفع: لقطتُه أظهرتها مقصوصةً خارج الكرت، فالوسطُ هو الذي يتنازل ويقصّ اسمَه */
       <View style={{ marginTop: 12, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, backgroundColor: tokens.bg, padding: 10, overflow: "hidden" }}>
@@ -1387,10 +1424,12 @@ function TvTalkHead({ d, talk, tv }: { d: ThreadPayload; talk: { pick: EpisodeRe
         ) : null}
       </View>
     );
+    if (!keepList) return pickRow;
   }
 
   return (
     <View>
+      {pickRow}
       <View style={{ paddingTop: 12 }}>
         <Segmented
           items={[
@@ -1440,13 +1479,15 @@ function TvTalkHead({ d, talk, tv }: { d: ThreadPayload; talk: { pick: EpisodeRe
               const watched = tv.watchedEps.has(k);
               const name = episodeTitle(e.name) ?? episodeBulletin(d.rows, { season, episode: n })?.bulletin_name ?? null;
               const still = e.still_path ? backdropUrl(e.still_path, "w300") : null;
+              const on = !!pick && pick.season === season && pick.episode === n;
               return (
                 <Pressable
                   key={k}
                   onPress={() => tv.onPick({ season, episode: n })}
                   accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
                   accessibilityLabel={[t.talkEpisodeLabel(n), name].filter(Boolean).join(" · ")}
-                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: tokens.divider, opacity: pressed ? 0.7 : 1 })}
+                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: on ? 8 : 0, marginHorizontal: on ? -8 : 0, borderRadius: on ? radius.md : 0, backgroundColor: on ? tokens.surface : undefined, borderBottomWidth: 1, borderBottomColor: tokens.divider, opacity: pressed ? 0.7 : 1 })}
                 >
                   <View style={{ width: 112, height: 63, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
                     {still ? <Image source={{ uri: still }} style={{ position: "absolute", width: "100%", height: "100%" }} contentFit="cover" blurRadius={watched ? 0 : 18} cachePolicy="memory-disk" recyclingKey={k} /> : null}

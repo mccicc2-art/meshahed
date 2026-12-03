@@ -165,7 +165,7 @@ async function TrailerFeedSection({
 
 function TrailerFeedSkeleton() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-surface" aria-hidden>
+    <div className="lz-trl-feed-card overflow-hidden rounded-2xl border border-border bg-surface" aria-hidden>
       <div className="aspect-video w-full animate-pulse bg-surface-2" />
       <div className="space-y-3 p-4">
         <div className="h-5 w-2/5 animate-pulse rounded bg-surface-2" />

@@ -22,7 +22,7 @@ import { usePicUpload } from "./chatDock";
 import { displayNameOf, type PersonLite } from "@/core/people";
 import { GROUP_MAX_MEMBERS, GROUP_NAME_MAX } from "@/core/contracts/groups";
 import type { FollowsPayload, GroupCreateBody, GroupCreatePayload, GroupManageBody } from "../contracts";
-import { backToSplit } from "./pane";
+import { backToSplit, paneGo, useMessagesPane } from "./pane";
 
 /**
  * ====== «محادثة جديدة» · «إنشاء قروب» · «إضافة أعضاء» — صفحةٌ واحدةٌ بثلاث حالات (الصورُ المعتمدة ١٥ أكتوبر) ======
@@ -41,6 +41,9 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  /* 🆕 T750 — في لوحة المحادثة على الآيباد: الرجوعُ يطوي الصفحة، ولا حاشيةَ للساعة (الشريطُ فوق اللوحتين) */
+  const pane = useMessagesPane();
+  const inPane = pane?.role === "page";
   const doors = useDoors(from);
   const msgs = useMessages();
   const d = msgs.data ?? null;
@@ -75,9 +78,15 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
   const back = useCallback(() => {
     Keyboard.dismiss();
     if (mode === "create" && step === "name") return setStep("pick");
+    /* في اللوحة يرجع كلٌّ إلى ما فتحه: الإنشاءُ إلى «محادثة جديدة»، والإضافةُ إلى معلومات القروب، و«محادثة جديدة» إلى المحادثة */
+    if (inPane) {
+      if (mode === "add" && groupId) return pane.openPage({ kind: "info", id: groupId });
+      if (mode === "create") return pane.openPage({ kind: "new" });
+      return pane.closePage();
+    }
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: "/messages", params: { from } });
-  }, [router, from, mode, step]);
+  }, [router, from, mode, step, inPane, pane, groupId]);
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -107,6 +116,8 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
       doors.openWeb("/plus");
       return;
     }
+    /* 🆕 T750 — على الآيباد في اللوحة نفسِها (r15-new-group) */
+    if (inPane) return pane.openPage({ kind: "create" });
     router.push({ pathname: "/messages/create-group", params: { from } });
   };
 
@@ -120,7 +131,7 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
         haptic.success();
         await queryClient.invalidateQueries({ queryKey: MESSAGES_KEY });
         /* T729 — على الآيباد القروبُ الجديد يُفتح في لوحتَي الرسائل تحتنا (`backToSplit`) */
-        if (backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "group", id: r.group_id } })) return;
+        if (paneGo(pane, { open: { kind: "group", id: r.group_id } }) || backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "group", id: r.group_id } })) return;
         router.replace({ pathname: "/messages/group/[id]", params: { id: r.group_id, from } });
       })
       .catch((e: unknown) => say(errorText(t, e)))
@@ -145,7 +156,7 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
   const nameOf = (p: PersonLite) => displayNameOf(p, t.anonymousUser);
 
   const header = (
-    <View style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
+    <View style={{ paddingTop: inPane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
       <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
         <Pressable onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.backAria} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
           <BackChevron color={tokens.fg} />
@@ -303,7 +314,7 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
               onPress={() => {
                 if (picking) return togglePick(p);
                 haptic.pick();
-                if (backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "peer", id: p.id } })) return;
+                if (paneGo(pane, { open: { kind: "peer", id: p.id } }) || backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "peer", id: p.id } })) return;
                 router.push({ pathname: "/messages/[peer]", params: { peer: p.id, from } });
               }}
               accessibilityRole={picking ? "checkbox" : "button"}

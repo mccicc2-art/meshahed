@@ -336,7 +336,7 @@ export function TrailerFeed({
         const k = trailerClipKeyOf(i);
         const isAdded = added.has(trailerKeyOf(i));
         return (
-          <section key={k} className="pb-4">
+          <section key={k} className="lz-trl-feed-card pb-4">
             <div className="rounded-2xl border border-border bg-surface overflow-hidden">
               <TrailerCardMedia
                 id={k}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, FlatList, Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { BackHandler, FlatList, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -13,6 +13,7 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { PAGE_PAD } from "../home/Section";
+import { useLayout } from "../layout";
 import { Chip, Stepper } from "../library/Chip";
 import { Segmented } from "../library/ToolsSheet";
 import { ListCard } from "../library/ListCard";
@@ -82,7 +83,7 @@ export function NewListScreen({
   const ar = locale !== "en";
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, tablet, tier } = useLayout();
   /* التعديلُ يقرأ مصدرَ الشرط من صفِّ القائمة (كالويب) لا من الرابط — وحتى يصل فمن الرابط */
   const targetId = addId ?? editId;
   const target = useQuery({
@@ -292,7 +293,12 @@ export function NewListScreen({
   const optsOf = axisOptions(t, ar, { tab, library, curType: tab === "smart" ? rule.type : filters.type });
   const labels = axisLabels(t);
 
-  const tileW = Math.floor((width - PAGE_PAD * 2 - GAP * (COLS - 1)) / COLS);
+  /* 🆕 T750 — iPad (r15-new-list المعتمدة): الشبكةُ بأعمدةٍ يتّسع لها العرض (ملصقٌ نحو ١٥٠ — ثمانيةٌ أفقيّاً وستّةٌ عموديّاً في ١٣ إنش)،
+     والجوالُ على ثلاثته. ⚖️ عددُ الأعمدة مفتاحُ القائمة (`numColumns` لا يتغيّر في مكانه): التدويرُ يعيد بناءها فيعود التمريرُ
+     إلى أوّلها وتُغلق لوحةُ المفاتيح — وما كتبتَه واخترتَه في حالة الشاشة فلا يضيع. والهيكلُ صفّان أو ثلاثةٌ كاملةٌ بعدد الأعمدة */
+  const cols = tablet ? Math.max(4, Math.floor((width - PAGE_PAD * 2 + GAP) / (150 + GAP))) : COLS;
+  const tileW = Math.floor((width - PAGE_PAD * 2 - GAP * (cols - 1)) / cols);
+  const wideForm = tier === "tabletLandscape";
   const field = {
     minHeight: 48,
     borderRadius: radius.control,
@@ -355,46 +361,65 @@ export function NewListScreen({
         <SwitchPill checked={on} />
       </Pressable>
     );
+    /* المعاينةُ والحقولُ تُكتب مرّةً واحدة ويرتّبها العرض — والقيمُ في حالة الشاشة فلا يضيع المكتوبُ إن دار الآيباد */
+    const cardEl = (
+      <ListCard
+        card={{
+          id: "preview",
+          name: name.trim() || t.listNamePlaceholder,
+          owner: null,
+          owner_avatar: null,
+          countText: `${t.listCount(picks.length)} · ${isPublic ? t.nlPublic : t.listPrivate}`,
+          posters: picks.map((p) => p.poster_path).filter((x): x is string => !!x).slice(0, 3),
+          cover: null,
+          stats: null,
+          playlist: null,
+        }}
+        onPress={() => {}}
+      />
+    );
+    const formEl = (
+      <>
+        <View style={{ gap: 6 }}>
+          <Text size={13} muted>{t.nlName}</Text>
+          <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP} value={name} onChangeText={setName} maxLength={60} placeholder={t.listNamePlaceholder} placeholderTextColor={tokens.muted} style={field} />
+        </View>
+        <View style={{ gap: 6 }}>
+          <Text size={13} muted>{t.nlDesc}</Text>
+          <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP} value={subtitle} onChangeText={setSubtitle} maxLength={120} placeholder={t.nlDescPh} placeholderTextColor={tokens.muted} style={field} />
+        </View>
+        <View style={{ gap: 8 }}>
+          <Text size={13} muted>{t.listType}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {kinds.map((x) => (
+              <Chip key={x.k} label={x.label} size="md" active={kind === x.k} onPress={() => setKind(x.k)} />
+            ))}
+          </View>
+          <Text size={12} muted style={{ lineHeight: 17 }}>{kinds.find((x) => x.k === kind)?.hint}</Text>
+        </View>
+        <View style={{ borderTopWidth: 1, borderTopColor: tokens.border }}>
+          {switchRow(t.nlPublic, t.nlPublicHint, isPublic, () => setPublic((v) => !v))}
+          {switchRow(t.nlPlaylist, t.nlPlaylistHint, playlist, () => setPlaylist((v) => !v))}
+          {switchRow(t.nlInvite, t.nlInviteHint, invite, () => setInvite((v) => !v), true)}
+        </View>
+      </>
+    );
     return (
       <View style={{ flex: 1, backgroundColor: tokens.bg }}>
         {header}
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: PAGE_PAD, gap: 18, paddingBottom: trayPad + 80 }}>
-          <ListCard
-            card={{
-              id: "preview",
-              name: name.trim() || t.listNamePlaceholder,
-              owner: null,
-              owner_avatar: null,
-              countText: `${t.listCount(picks.length)} · ${isPublic ? t.nlPublic : t.listPrivate}`,
-              posters: picks.map((p) => p.poster_path).filter((x): x is string => !!x).slice(0, 3),
-              cover: null,
-              stats: null,
-              playlist: null,
-            }}
-            onPress={() => {}}
-          />
-          <View style={{ gap: 6 }}>
-            <Text size={13} muted>{t.nlName}</Text>
-            <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP} value={name} onChangeText={setName} maxLength={60} placeholder={t.listNamePlaceholder} placeholderTextColor={tokens.muted} style={field} />
-          </View>
-          <View style={{ gap: 6 }}>
-            <Text size={13} muted>{t.nlDesc}</Text>
-            <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP} value={subtitle} onChangeText={setSubtitle} maxLength={120} placeholder={t.nlDescPh} placeholderTextColor={tokens.muted} style={field} />
-          </View>
-          <View style={{ gap: 8 }}>
-            <Text size={13} muted>{t.listType}</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {kinds.map((x) => (
-                <Chip key={x.k} label={x.label} size="md" active={kind === x.k} onPress={() => setKind(x.k)} />
-              ))}
+          {/* 🆕 T750 — iPad أفقيّاً (r15-new-list-add المعتمدة): الحقولُ في البداية، ومعاينةُ القائمة عمودٌ ٣٢٠ في الطرف الآخر */}
+          {wideForm ? (
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 24 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 18 }}>{formEl}</View>
+              <View style={{ width: 320 }}>{cardEl}</View>
             </View>
-            <Text size={12} muted style={{ lineHeight: 17 }}>{kinds.find((x) => x.k === kind)?.hint}</Text>
-          </View>
-          <View style={{ borderTopWidth: 1, borderTopColor: tokens.border }}>
-            {switchRow(t.nlPublic, t.nlPublicHint, isPublic, () => setPublic((v) => !v))}
-            {switchRow(t.nlPlaylist, t.nlPlaylistHint, playlist, () => setPlaylist((v) => !v))}
-            {switchRow(t.nlInvite, t.nlInviteHint, invite, () => setInvite((v) => !v), true)}
-          </View>
+          ) : (
+            <>
+              {cardEl}
+              {formEl}
+            </>
+          )}
         </ScrollView>
         <View style={{ position: "absolute", start: 0, end: 0, bottom: 0, backgroundColor: tokens.bg, borderTopWidth: 1, borderTopColor: tokens.border, paddingHorizontal: PAGE_PAD, paddingTop: 12, paddingBottom: trayPad, flexDirection: "row", gap: 10 }}>
           <Button label={t.nlBack} variant="ghost" onPress={() => setStep(1)} />
@@ -490,7 +515,7 @@ export function NewListScreen({
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP, opacity: preview.isPlaceholderData || preview.isFetching ? 0.6 : 1 }}>
                 {preview.data
                   ? items.map((p) => <Tile key={keyOf(p)} pick={p} w={tileW} />)
-                  : Array.from({ length: 6 }, (_, i) => <View key={i} style={{ width: tileW, aspectRatio: 2 / 3, borderRadius: radius.poster, backgroundColor: tokens.surface2 }} />)}
+                  : Array.from({ length: cols * 2 }, (_, i) => <View key={i} style={{ width: tileW, aspectRatio: 2 / 3, borderRadius: radius.poster, backgroundColor: tokens.surface2 }} />)}
               </View>
             )}
           </View>
@@ -591,8 +616,9 @@ export function NewListScreen({
       {header}
       <FlatList
         data={catalog ? grid : picker.data ? grid : []}
+        key={`cols-${cols}`}
         keyExtractor={keyOf}
-        numColumns={COLS}
+        numColumns={cols}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={controls}
         columnWrapperStyle={{ gap: GAP }}
@@ -616,7 +642,7 @@ export function NewListScreen({
               </View>
             ) : !remote.data || remote.isFetching ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-                {Array.from({ length: 9 }, (_, i) => (
+                {Array.from({ length: cols * 3 }, (_, i) => (
                   <View key={i} style={{ width: tileW, aspectRatio: 2 / 3, borderRadius: radius.poster, backgroundColor: tokens.surface2 }} />
                 ))}
               </View>
@@ -631,7 +657,7 @@ export function NewListScreen({
               </View>
             ) : (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-                {Array.from({ length: 9 }, (_, i) => (
+                {Array.from({ length: cols * 3 }, (_, i) => (
                   <View key={i} style={{ width: tileW, aspectRatio: 2 / 3, borderRadius: radius.poster, backgroundColor: tokens.surface2 }} />
                 ))}
               </View>

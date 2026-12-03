@@ -148,6 +148,11 @@ const CAPABILITIES_LATE =
  */
 const coverJs = (hidden: boolean) =>
   `try{window.__loopzHidden=${hidden ? "true" : "false"};if(!window.__loopzVis){window.__loopzVis=1;var P=Document.prototype,v=Object.getOwnPropertyDescriptor(P,"visibilityState"),h=Object.getOwnPropertyDescriptor(P,"hidden");Object.defineProperty(document,"visibilityState",{configurable:true,get:function(){return window.__loopzHidden?"hidden":v.get.call(document)}});Object.defineProperty(document,"hidden",{configurable:true,get:function(){return window.__loopzHidden?true:h.get.call(document)}});}document.dispatchEvent(new Event("visibilitychange"));}catch(e){};true;`;
+/**
+ * 🆕 T750 — **الصفحةُ تعرف أنّها في غلاف الآيباد** (`data-tablet` على `<html>`): «مقاطع لك» الويبيّة تأخذ تصميمَها المعتمد هناك
+ * (r15-trailers-c — `globals.css`) ولا يتغيّر بها أندرويد اللوحيّ ولا الحاسوب. يُكتب قبل المستند وبعده (الاستعادةُ لا تعيد الأوّل)
+ */
+const tabletMark = () => (tabletUiAllowed() ? "try{document.documentElement.setAttribute('data-tablet','1')}catch(e){};" : "");
 const HANDOFF = CONFIG.apiBase + "/api/v1/session/handoff";
 const APP_VERSION = Constants.expoConfig?.version ?? "0";
 
@@ -370,7 +375,7 @@ export function WebLayer() {
          (`nativeStack.ts`). من صفحة الباب وحدَها — من تنقّل في الويب بعدها ثمّ عاد بالشريط يعود إلى الجذر كما كان */
       for (const e of shell.takeResume(r, pathRef.current)) router.push({ pathname: e.pathname as never, params: e.params });
     },
-    [router, goRoot, leaveDoor],
+    [router, leaveDoor],
   );
   /**
    * 🆕 D-1103 — **درعُ لمسٍ لحظةَ تنكشف الصفحة** (بلاغُ أحمد بتسجيل على 1.11.11: «تم نسخ الرابط» ولم
@@ -407,7 +412,7 @@ export function WebLayer() {
     const top = topOf((navContainer.isReady() ? navContainer.getRootState() : undefined) as unknown as State);
     return top?.name === "sign-in" || Date.now() - signInAt.current < 1500;
   }, [navContainer]);
-  const showSignIn = useCallback((why: string) => {
+  const showSignIn = useCallback((_why: string) => {
     if (signInUp()) return;
     signInAt.current = Date.now();
     if (router.canDismiss()) router.dismissAll();
@@ -1191,9 +1196,9 @@ export function WebLayer() {
              `/welcome` عضواً قائماً بلا اسم مستخدم إلّا لمن يقولها؛ غلافٌ أقدمُ كان سيرفع الترحيبَ بخطواته الخمس */
           applicationNameForUserAgent={`LoopzApp/${APP_VERSION} LoopzGate/2`}
           /* 🆕 D-1463 — مستندٌ يُحمَّل والطبقةُ مخفيّة (تسخينٌ · بابٌ قبل وصوله) يعرف أنّه مغطّى من أوّل سطر: لا تريلرَ يبدأ خلف الشاشات */
-          injectedJavaScriptBeforeContentLoaded={langSeed(currentLocale()) + (visible ? "" : coverJs(true)) + coldArm + CAPABILITIES}
+          injectedJavaScriptBeforeContentLoaded={langSeed(currentLocale()) + (visible ? "" : coverJs(true)) + coldArm + CAPABILITIES + tabletMark()}
           injectedJavaScriptBeforeContentLoadedForMainFrameOnly={false}
-          injectedJavaScript={CAPABILITIES_LATE}
+          injectedJavaScript={tabletMark() + CAPABILITIES_LATE}
           onMessage={onMessage}
           onNavigationStateChange={onNav}
           onShouldStartLoadWithRequest={onShouldStart}

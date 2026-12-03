@@ -114,8 +114,10 @@ export function MessagesScreen({ initialTab, from }: { initialTab: Tab; from: Or
   /* 🆕 «✎ محادثة جديدة» (الصورُ المعتمدة ١٥ أكتوبر): «إنشاء قروب» أوّلاً ثمّ من تتابعهم — بدل قسم «ابدأ محادثة» */
   const newChat = useCallback(() => {
     haptic.pick();
+    /* 🆕 T750 — على الآيباد في لوحة المحادثة بجانب الصندوق (r15-new-chat) */
+    if (pane) return pane.openPage({ kind: "new" });
     router.push({ pathname: "/messages/new", params: { from } });
-  }, [router, from]);
+  }, [router, from, pane]);
 
   const tabItem = (k: Tab, icon: IconName, label: string, badge: number, aria: string) => {
     const on = k === lit;

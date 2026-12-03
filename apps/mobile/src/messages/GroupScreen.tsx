@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, type TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Keyboard, Platform, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -375,8 +375,10 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
   const canSend = picked ? !sending : (!!text.trim() || !!pic) && !(pic && !pic.path) && !sending;
   const openInfo = useCallback(() => {
     haptic.pick();
+    /* 🆕 T750 — على الآيباد معلوماتُ القروب في لوحته نفسِها بجانب الصندوق (r15-group-info) */
+    if (pane) return pane.openPage({ kind: "info", id });
     router.push({ pathname: "/messages/group/[id]/info", params: { id, from } });
-  }, [router, id, from]);
+  }, [router, id, from, pane]);
   const sub = g ? g.members.map((m) => (m.id === me ? t.grpYou : displayNameOf(personIn(g, m.id), t.anonymousUser))).join(locale === "en" ? ", " : "، ") : "";
 
   return (

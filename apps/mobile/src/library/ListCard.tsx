@@ -339,7 +339,8 @@ export function ListCard({
     >
       {/* الأرضيّة: الغلافُ أو الملصقان في النصف الحرّ من جهة النهاية (T606) — كلاهما يبدأ حيث ينتهي الحجابُ الصلب */}
       {fanOn ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        /* `collapsable={false}`: غلافٌ لا يُسطَّح، فارتفاعُ الملصقات على أندرويد (`elevation`) يرتّبها بينها ولا يرفعها فوق الكلام (T750) */
+        <View pointerEvents="none" collapsable={false} style={StyleSheet.absoluteFill}>
           {fanCfg.slots.map((sl, i) => {
             const uri = fanPosters[i];
             const front = i === fanCfg.slots.length - 1;
@@ -556,7 +557,9 @@ const styles = StyleSheet.create({
   mark: { flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0 },
   /* T630 — خانةُ ★ أوسعُ بربع: رقمُها «8.5» أعرضُ من «12» (المراجعتان: ٣٨ نقطةً مقابل ٣٠) — فتتّسع في عمود ١٣٦ على أندرويد ٣٦٠ */
   rateSlot: { flex: 1.25 },
-  /* T726 — ملصقُ المروحة: ٨٢×١٢٣ على بُعد ١٦ من الأعلى، بظلٍّ يفصله عمّا خلفه (أندرويد خارجها: البطاقةُ للآيباد وحده) */
+  /* T726 — ملصقُ المروحة: ٨٢×١٢٣ على بُعد ١٦ من الأعلى، بظلٍّ يفصله عمّا خلفه. 🆕 T750 — المروحةُ صارت على الجوال وأندرويد معه
+     (صفُّ قوائم «اكتشف»): خصائصُ الظلّ لآيفون وحده، فأندرويد يأخذ `elevation` — الملصقاتُ داخل غلافٍ بلا ارتفاع، فترتيبُها بينها
+     وحدَها ولا تعلو كلامَ البطاقة */
   fanPoster: {
     position: "absolute",
     top: 16,
@@ -567,6 +570,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.55,
     shadowRadius: 9,
     shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
 });
 

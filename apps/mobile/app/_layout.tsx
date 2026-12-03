@@ -163,7 +163,11 @@ function Shell() {
         <Stack.Screen name="post/[key]" options={{ headerShown: false }} />
         <Stack.Screen name="review/[kind]/[id]/[user]" options={{ headerShown: false }} />
         {/* 🆕 D-1448 — «بوست جديد» من زرّ القلم في «المجتمع»: يصعد من الأسفل كورقة كتابة */}
-        <Stack.Screen name="new-post" options={{ headerShown: false, animation: "slide_from_bottom" }} />
+        {/* 🆕 T750 — على الآيباد نافذةٌ في الوسط فوق «المجتمع» (r23 «ب»): شفّافةٌ وتظهر بالتلاشي */}
+        <Stack.Screen
+          name="new-post"
+          options={tabletDevice() ? { headerShown: false, presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } } : { headerShown: false, animation: "slide_from_bottom" }}
+        />
         {/* 🆕 11-M · M4 — «الرسائل والإشعارات» وخيطُ المحادثة: شاشتان مدفوعتان فوق الجذور لا تبويب */}
         <Stack.Screen name="messages/index" options={{ headerShown: false }} />
         <Stack.Screen name="messages/[peer]" options={{ headerShown: false }} />

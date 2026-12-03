@@ -7,11 +7,17 @@ import { createContext, useContext } from "react";
  * خارجَ اللوحتين (الجوال) السياقُ فارغٌ وكلُّ شيءٍ كما كان.
  */
 export type ChatRef = { kind: "peer" | "group"; id: string };
+/** 🆕 T750 — صفحةٌ تُفتح في لوحة المحادثة بجانب الصندوق (r15-new-chat · r15-new-group · r15-group-info المعتمدة) بدل أن تُدفع فوق
+ *  اللوحتين: «محادثة جديدة»، وإنشاءُ القروب، وإضافةُ أعضاءٍ إليه، ومعلوماتُه */
+export type PanePage = { kind: "new" } | { kind: "create" } | { kind: "add"; id: string } | { kind: "info"; id: string };
 export type MessagesPaneCtx = {
-  role: "list" | "chat";
+  /** `page` — «محادثة جديدة» أو معلوماتُ القروب داخل لوحة المحادثة (T750) */
+  role: "list" | "chat" | "page";
   active: ChatRef | null;
   open: (ref: ChatRef) => void;
   close: () => void;
+  openPage: (p: PanePage) => void;
+  closePage: () => void;
   /** فُتحت محادثةٌ مرّةً في هذه اللوحة — «أوّلُ محادثةٍ مفتوحة» للبداية وحدَها، لا بعد كلِّ إغلاق (مراجعةُ الوكيل: الإخفاءُ كان يعيد فتحَها) */
   everOpened: boolean;
 };
@@ -54,5 +60,19 @@ export function backToSplit(navigation: NavLike, dismiss: (n: number) => void, r
   if (above <= 0) return false;
   bound.handle(req);
   dismiss(above);
+  return true;
+}
+
+/**
+ * 🆕 T750 — **الصفحةُ داخل اللوحة تنفّذ طلبَها هنا**: «محادثة جديدة» ومعلوماتُ القروب صارتا تُفتحان في لوحة المحادثة على الآيباد
+ * (لا فوق اللوحتين)، فطلبُ فتح محادثةٍ أو إفراغِ قروبٍ خرجتَ منه يذهب إلى اللوحتين مباشرةً وتُطوى الصفحة. يُرجع `true` إن نفّذه.
+ */
+export function paneGo(pane: MessagesPaneCtx | null, req: SplitReq): boolean {
+  if (!pane || pane.role !== "page") return false;
+  if ("open" in req) pane.open(req.open);
+  else {
+    if (pane.active && pane.active.kind === req.close.kind && pane.active.id === req.close.id) pane.close();
+    pane.closePage();
+  }
   return true;
 }

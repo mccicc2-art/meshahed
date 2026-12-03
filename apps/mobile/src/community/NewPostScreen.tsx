@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Keyboard, Pressable, ScrollView, TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -24,6 +24,7 @@ import { errorText } from "./communityActs";
 import { num } from "@/core/i18n";
 import type { EpisodeRateBody, HomePayload, RateBody, SearchTitle, SettingsPayload, ShowRefBody, ThreadReplyBody, ThreadReplyResult, ToggleMovieBody, TrackResult } from "../contracts";
 import { SETTINGS_KEY } from "../settings/api";
+import { useLayout } from "../layout";
 
 /**
  * ====== 🆕 D-1448 — «بوست جديد» من زرّ القلم في «المجتمع» ======
@@ -55,6 +56,9 @@ export function NewPostScreen() {
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  /* 🆕 T750 — **«بوست جديد» على الآيباد نافذةٌ في الوسط** (r23 «ب» المعتمدة): الصفحةُ تُرفع شفّافةً (`transparentModal` في
+     `app/_layout.tsx`) فيبقى «المجتمع» معتماً خلفها. والجوالُ كما هو صفحةٌ كاملة */
+  const { tablet: modal, width: winW } = useLayout();
   const root = useRef<ViewInstance>(null);
   const kb = useKeyboardInset(root);
   const bodyRef = useRef<TextInputInstance>(null);
@@ -223,10 +227,16 @@ export function NewPostScreen() {
       : pill(`${t.penEpisode} ›`, false, () => setSheet(true), key);
 
   const rtlBody = textIsRtl(body);
-  const bottom = kb > 0 ? kb : insets.bottom;
+  /* في النافذة الحافّةُ السفلى للغلاف لا للبطاقة: الغلافُ يرتفع فوق لوحة المفاتيح والبطاقةُ تنكمش معه */
+  const bottom = modal ? 0 : kb > 0 ? kb : insets.bottom;
+  const dirty = !!body.trim() || !!pick;
 
+  /* بنيةٌ واحدةٌ في الحالين (كنافذة Plus): الشاشةُ المقسومةُ التي تعبر ٧٠٠ لا تعيد تركيبَ المسوّدة. الحجابُ يغلق النافذةَ فارغةً
+     وحدها — ما كتبتَه لا يضيع بلمسةٍ خاطئةٍ خارجها، و✕ في الرأس هو الإغلاقُ المقصود */
   return (
-    <View ref={root} style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
+    <View ref={root} style={modal ? { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: insets.top + 24, paddingBottom: Math.max(insets.bottom + 24, kb + 16) } : { flex: 1 }}>
+      {modal ? <Pressable onPress={dirty ? undefined : close} accessible={false} importantForAccessibility="no" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.6)" }]} /> : null}
+      <View accessibilityViewIsModal={modal} style={modal ? { width: Math.min(720, winW - 96), flex: 1, maxHeight: 680, borderRadius: radius.sheet, borderWidth: 1, borderColor: tokens.border, overflow: "hidden", backgroundColor: tokens.bg } : { flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
       {/* الرأس: ✕ · العنوان · «انشر» */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, height: 56, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
         <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.cancelLabel} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
@@ -395,6 +405,7 @@ export function NewPostScreen() {
           onClose={() => setSheet(false)}
         />
       ) : null}
+      </View>
     </View>
   );
 }

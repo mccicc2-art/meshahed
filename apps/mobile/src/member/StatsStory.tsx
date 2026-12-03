@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, View, type GestureResponderEvent } from "react-native";
 import { Image } from "expo-image";
 import { File, Paths } from "expo-file-system";
 import { useRouter } from "expo-router";
@@ -14,6 +14,7 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
+import { useLayout } from "../layout";
 import { profileUrl } from "@/core/media";
 import { HARVEST_OFFSET, harvestMonth, harvestWorthy, markStorySeen, memberHarvestKey } from "../statsDoor";
 import type { NativeRoot } from "../shell";
@@ -48,6 +49,13 @@ const ALL_PAGES: Page[] = ["time", "top", "taste", "habits", "card"];
 const SHARE_PAGES: Partial<Record<Page, string>> = { time: "time", top: "top", taste: "taste", loved: "loved" };
 export type StoryScope = "all" | "year" | "month";
 
+/* iPad — الحكايةُ عمودٌ في الوسط بعرض ٦٠٠ (كقصص الهاتف مكبَّرةً)، والوهجُ يبقى بعرض الشاشة. كلُّ ما يحسب من العرض يحسبه من العمود */
+const STORY_COL_W = 600;
+function useStoryWidth(): number {
+  const { tablet, width } = useLayout();
+  return tablet ? Math.min(STORY_COL_W, width) : width;
+}
+
 const PAD = 24;
 
 type Words = Parameters<typeof countedUnit>[1];
@@ -76,7 +84,7 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
   const en = locale === "en";
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const width = useStoryWidth();
   const [page, setPage] = useState(0);
 
   /* T744 — الشهرُ بإزاحته (الماضي) ومفتاحِه في كاش الصفحة نفسِه: «السابق» على مدّة الشهر يرسم من هنا فوراً */
@@ -192,6 +200,7 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
         </Svg>
       </SvgGuard>
 
+      <View style={{ flex: 1, width, alignSelf: "center" }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 12 }}>
         {/* أشرطةُ التقدّم — ما مضى وما أنت فيه بلون التمييز، وما بقي بلون السطح */}
         <View style={{ flexDirection: "row", gap: 4 }}>
@@ -256,6 +265,7 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
           </Animated.View>
         </Pressable>
       )}
+      </View>
     </View>
     </ThemCtx.Provider>
   );
@@ -428,7 +438,7 @@ function shareLine(topMin: number, totalMin: number, titles: number, en: boolean
 function TastePage({ s, scope }: { s: ReportStats; scope: StoryScope }) {
   const { tokens, locale } = useApp();
   const them = useThem();
-  const { width } = useWindowDimensions();
+  const width = useStoryWidth();
   const en = locale === "en";
   const anime = s.mix.find((m) => m.key === "anime")?.pct ?? 0;
   const persona = yearPersona({ genres: s.taste.genres, animePct: anime, thin: s.taste.thin }, en ? "en" : "ar", scope);

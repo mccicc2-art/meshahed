@@ -23,7 +23,7 @@ import { GroupAvatar, dropGroup, patchGroup, personIn } from "./groups";
 import { displayNameOf } from "@/core/people";
 import { GROUP_NAME_MAX, GROUP_RANK_LEVEL, canRemove, rankOf, rolesFor, type GroupRank } from "@/core/contracts/groups";
 import type { GroupManageBody } from "../contracts";
-import { backToSplit } from "./pane";
+import { backToSplit, paneGo, useMessagesPane } from "./pane";
 
 /**
  * ====== معلوماتُ القروب (الصورةُ المعتمدة ١٥ أكتوبر) ======
@@ -56,10 +56,14 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
 
+  /* 🆕 T750 — في لوحة القروب على الآيباد (r15-group-info): الرجوعُ يطوي الصفحةَ إلى المحادثة، ولا حاشيةَ للساعة */
+  const pane = useMessagesPane();
+  const inPane = pane?.role === "page";
   const back = useCallback(() => {
+    if (inPane) return pane.closePage();
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: "/messages", params: { from } });
-  }, [router, from]);
+  }, [router, from, inPane, pane]);
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -72,9 +76,9 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
   useEffect(() => {
     if (!(d && !g && q.isFetchedAfterMount && !leaving.current)) return;
     /* T729 — قروبٌ خرجتَ منه: على الآيباد تُفرغ لوحتُه تحتنا ونعود إليها */
-    if (backToSplit(navigation, (n) => router.dismiss(n), { close: { kind: "group", id } })) return;
+    if (paneGo(pane, { close: { kind: "group", id } }) || backToSplit(navigation, (n) => router.dismiss(n), { close: { kind: "group", id } })) return;
     router.replace({ pathname: "/messages", params: { from } });
-  }, [d, g, q.isFetchedAfterMount, router, from, navigation]);
+  }, [d, g, q.isFetchedAfterMount, router, from, navigation, pane, id]);
 
   const manage = useCallback(
     (body: GroupManageBody, onOk?: () => void) => {
@@ -104,7 +108,7 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
     void manage({ action: "leave" }, () => {
       dropGroup(id);
       /* القروبُ وصفحتُه تحت ⇒ تُنزلان معاً إلى الصندوق — وعلى الآيباد تُفرغ لوحتُه في لوحتَي الرسائل تحتنا (T729) */
-      if (backToSplit(navigation, (n) => router.dismiss(n), { close: { kind: "group", id } })) return;
+      if (paneGo(pane, { close: { kind: "group", id } }) || backToSplit(navigation, (n) => router.dismiss(n), { close: { kind: "group", id } })) return;
       router.dismissTo({ pathname: "/messages", params: { from } });
     });
   };
@@ -146,7 +150,7 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
-      <View style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border }}>
+      <View style={{ paddingTop: inPane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border }}>
         <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
           <Pressable onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.backAria} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
             <BackChevron color={tokens.fg} />
@@ -163,6 +167,8 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
         <View style={{ flexDirection: "row", gap: 10 }}>
           {action("person-plus", t.grpAdd, () => {
             haptic.pick();
+            /* 🆕 T750 — على الآيباد في اللوحة نفسِها، والرجوعُ منها إلى هنا */
+            if (inPane) return pane.openPage({ kind: "add", id });
             router.push({ pathname: "/messages/create-group", params: { group: id, from } });
           }, admin && g.members.length < 12)}
           {action(g.muted ? "volume" : "volume-off", g.muted ? t.grpUnmute : t.grpMute, toggleMute)}
@@ -241,7 +247,7 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
               const peer = member;
               setMember(null);
               /* T729 — على الآيباد المحادثةُ تُفتح في لوحتَي الرسائل تحتنا (`backToSplit`) */
-              if (backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "peer", id: peer } })) return;
+              if (paneGo(pane, { open: { kind: "peer", id: peer } }) || backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "peer", id: peer } })) return;
               router.push({ pathname: "/messages/[peer]", params: { peer, from } });
             }}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 }}

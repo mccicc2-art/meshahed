@@ -51,8 +51,13 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
   let perRow = width >= 1180 ? 3 : 2;
   while (perRow > 1 && fanW(perRow) < FAN_MIN_W) perRow--;
   const cardW = tablet ? fanW(perRow) : phoneW;
-  const fan: FanSize | undefined = tablet ? (cardW >= FAN_FULL_MIN_W ? "full" : "compact") : undefined;
-  const cardH = tablet ? FAN_CARD_H : LIST_CARD_H;
+  /* 🆕 T750 (الاستوديو، الجولة ٢٣ — أحمد: «اعتمد للجوال نفس شكل بوسترات القوائم فالآيباد») — **المروحةُ على الجوال أيضاً**: المضغوطةُ
+     (ملصقاتُها في ١٨٠ من جهة النهاية) في بطاقة الصفّ نفسِها — يبقى للكلام وعلامات ♥ 💬 ★ ↗ ما لا يقلّ عن ١٣٦
+     — والحدُّ من الحساب لا تقديراً: ١٤ حشوةً + ١٨٠ مروحةً + ١٣٦ للعلامات = ٣٣٠ (مراجعةُ الوكيل: ٣٢٠ كانت تقصّ ★ و↗ في عرض ٣٨٤ —
+     جالكسي S24 ألترا). ما دونها يبقى على البطاقة القائمة */
+  const phoneFan = !tablet && cardW - 14 - 180 >= 136;
+  const fan: FanSize | undefined = tablet ? (cardW >= FAN_FULL_MIN_W ? "full" : "compact") : phoneFan ? "compact" : undefined;
+  const cardH = tablet || phoneFan ? FAN_CARD_H : LIST_CARD_H;
   /* 🆕 D-996 — «الكلّ» للعالم ورقةٌ أصليّة (كان باباً إلى `/news?tab=lists&fr=`): الردُّ يحمل
      مجموعاتِ العالم كاملةً، فالورقةُ تعرضها شبكةً بالبطاقة نفسِها ولا تطلب شيئاً */
   const [allOf, setAllOf] = useState<{ name: string; sets: LibraryListCard[] } | null>(null);
@@ -153,6 +158,8 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
 
 /** صفُّ قوائمٍ أفقيّ — مكوّنٌ لا دالّة (D-1492): لكلِّ صفٍّ تثبيتُه على الآيفون بالعربيّ (`useRtlRailPin`، D-1478)، والخطّافُ لا يُنادى في دالّةٍ تُستدعى لكلِّ صفّ */
 function ListsRailList({ lists, cardW, fan, onOpenWeb }: { lists: LibraryListCard[]; cardW: number; fan: FanSize | undefined; onOpenWeb: (path: string) => void }) {
+  /* T750 — المسافةُ بين البطاقات ١٤ للآيباد و١٠ للجوال كما كانت (المروحةُ صارت على الجوال أيضاً) */
+  const { tablet } = useLayout();
   const { t } = useApp();
   const { props: pin } = useRtlRailPin<LibraryListCard>(scrollJank("discover", "h").onScrollBeginDrag, scrollJank("discover", "h").onMomentumScrollBegin);
   return (
@@ -189,7 +196,7 @@ function ListsRailList({ lists, cardW, fan, onOpenWeb }: { lists: LibraryListCar
         </View>
       )}
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={railGrow({ paddingHorizontal: PAGE_PAD, gap: fan ? RAIL_GAP_TAB : 10 })}
+      contentContainerStyle={railGrow({ paddingHorizontal: PAGE_PAD, gap: tablet ? RAIL_GAP_TAB : 10 })}
       initialNumToRender={3}
       windowSize={5}
     />

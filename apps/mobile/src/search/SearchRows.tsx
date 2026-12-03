@@ -164,8 +164,24 @@ export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
 }
 
 /** فاصلُ الصفوف — `divide-y divide-[color:var(--divider)]` */
-export function Divided({ children }: { children: React.ReactNode[] }) {
+export function Divided({ children, cols = 1 }: { children: React.ReactNode[]; cols?: 1 | 2 }) {
   const { tokens } = useApp();
+  if (cols === 2) {
+    /* 🆕 T750 (iPad أفقيّاً — «أعمال» بعمودين، r28 المعتمدة): كلُّ صفٍّ عملان متجاوران والفاصلُ بين الصفوف كما هو، والفرديُّ الأخيرُ
+       يأخذ نصفَه فلا يتمدّد على العرض كلّه */
+    const rows: React.ReactNode[][] = [];
+    for (let i = 0; i < children.length; i += 2) rows.push(children.slice(i, i + 2));
+    return (
+      <View>
+        {rows.map((r, i) => (
+          <View key={i} style={[{ flexDirection: "row", gap: 28 }, i > 0 ? { borderTopWidth: 1, borderTopColor: tokens.divider } : null]}>
+            <View style={{ flex: 1 }}>{r[0]}</View>
+            <View style={{ flex: 1 }}>{r[1] ?? null}</View>
+          </View>
+        ))}
+      </View>
+    );
+  }
   return (
     <View>
       {children.map((c, i) => (

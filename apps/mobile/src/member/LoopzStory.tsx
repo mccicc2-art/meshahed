@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, I18nManager, Modal, PanResponder, Pressable, StatusBar, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, I18nManager, Modal, PanResponder, Pressable, StatusBar, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +12,7 @@ import { timeAgoShort } from "@/core/when";
 import { isLightTheme } from "@/core/themes";
 import type { LoopzStory } from "@/core/contracts/loopzAccount";
 import { NewsChip } from "./LoopzNewsCard";
+import { useLayout } from "../layout";
 
 /**
  * ====== 🆕 T690 — شاشةُ القصّة (أحمد ١ ديسمبر: «اعتمد شريط الأحداث و شاشة القصة») ======
@@ -47,7 +48,10 @@ export function LoopzStoryViewer(p: Props) {
 function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare }: Props) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  /* iPad — القصّةُ عمودٌ بعرض ٦٠٠ في الوسط (صورتُها عموديّةٌ فلا تُمطّ على عرض الشاشة)، وحولها الصورةُ نفسُها مغبّشةً معتمة.
+     اللمسُ يُحسب من عرض العمود لا الشاشة */
+  const { tablet, width: winW } = useLayout();
+  const width = tablet ? Math.min(600, winW) : winW;
   const frames = useMemo<Frame[]>(
     () => stories.flatMap((s, i) => (s.slides?.length ? s.slides.map((sl, j) => ({ story: i, slide: j, h: sl.h, k: sl.k })) : [{ story: i, slide: 0, h: s.h, k: s.k }])),
     [stories],
@@ -168,6 +172,8 @@ function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare 
     <Modal visible animationType="fade" transparent={false} backdropColor="#000" statusBarTranslucent onRequestClose={onClose}>
       <StatusBar barStyle="light-content" />
       <Animated.View {...pan.panHandlers} style={{ flex: 1, backgroundColor: "#000", transform: [{ translateY: dy }] }}>
+        {tablet && img ? <Image source={{ uri: img }} style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" pointerEvents="none" /> : null}
+        <View style={{ flex: 1, width, alignSelf: "center", overflow: "hidden" }}>
         {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} /> : null}
         <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100" pointerEvents="none">
           <Defs>
@@ -246,6 +252,7 @@ function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare 
               <Icon name="share" size={20} color="#fff" />
             </Pressable>
           </View>
+        </View>
         </View>
       </Animated.View>
     </Modal>
