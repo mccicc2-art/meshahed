@@ -1,4 +1,4 @@
-[deploy] Release R370 - T651 full stats header: the period label with its two arrows takes the centre of the top bar instead of «إحصائياتك» (kept as the screen-reader name); story and share stay at the end, so a week across months («29 نوفمبر – 5 ديسمبر») no longer pushes share off the screen; the label shrinks to fit (font up to 1.2x system size, down to 0.6) and the arrow slots are reserved while loading
+[deploy] Release 396 (registry): T725: iPad stage 1 — shared base, hidden behind a real iPad + the remote flag ipad (off): width tiers from the window (rule «أ»: <700 phone · 700–999 tablet portrait · ≥1000 tablet landscape) in apps/mobile/src/layout.ts, tablet poster 170 and continue card 310×174 from the approved designs, trailer fullscreen unlocks orientation on a tablet instead of locking back to portrait; server flag ipad=false. Nothing changes for anyone before build 1.15.0 (the app runs on iPad in iPhone mode today). JS + web, no native build.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01FexM7BJ7J8tuR9Yr7h1FLn
+Claude-Session: https://claude.ai/code/session_01FexM7BzZsPUMqCKhL63KYz
