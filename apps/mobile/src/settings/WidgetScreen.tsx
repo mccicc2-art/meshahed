@@ -282,7 +282,7 @@ export function WidgetScreen() {
   if (!ios && editing === null) {
     const list = placedA ?? [];
     return (
-      <SettingsScreen title={t.widgetScreenTitle} toast={toast} onBack={back}>
+      <SettingsScreen title={t.widgetScreenTitle} toast={toast} onBack={back} unsaved={dirty}>
         <Text size={17} weight="700" style={{ paddingHorizontal: 4 }}>{list.length ? `${t.widgetOnScreen} · ${list.length}` : t.widgetOnScreen}</Text>
         {list.length === 0 ? <Text size={13} muted style={{ paddingHorizontal: 4 }}>{t.widgetNoneOnScreen}</Text> : null}
         <View style={{ gap: 10 }}>
@@ -374,7 +374,7 @@ export function WidgetScreen() {
   ) : null);
 
   return (
-    <SettingsScreen title={editorTitle} toast={toast} onBack={back} action={saveAction} pinned={pinned} overlay={overlay}>
+    <SettingsScreen title={editorTitle} toast={toast} onBack={back} unsaved={dirty} action={saveAction} pinned={pinned} overlay={overlay}>
       {ios && placedI.length ? (
         /* 🆕 W40 «١ أ» — ما على شاشتك بحجمه وتخطيطه؛ لمستُه تفتح تخطيطَه هنا */
         <View style={{ gap: 8 }}>

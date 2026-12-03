@@ -250,7 +250,7 @@ export function ProfileScreen() {
   );
 
   return (
-    <SettingsScreen title={t.setEditProfile} toast={toast} onBack={back} action={saveAction} overlay={overlay}>
+    <SettingsScreen title={t.setEditProfile} toast={toast} onBack={back} unsaved={dirty} action={saveAction} overlay={overlay}>
       {error ? (
         <View style={{ borderRadius: 12, borderWidth: 1, borderColor: tokens.error, padding: 12 }}>
           <Text size={13} color={tokens.error}>{error}</Text>

@@ -34,6 +34,7 @@ import { GroupAvatar, dropGroup, groupPreview } from "./groups";
 import { Sheet } from "../library/Sheet";
 import { isPlatformKind } from "@/core/deviceLinks";
 import { tp } from "../layout";
+import { useMessagesPane } from "./pane";
 
 /**
  * ====== «الرسائل» أصليّةً — سطحٌ واحدٌ بتبويبين · Phase 11-M · M4 (خطّة §٣) ======
@@ -78,33 +79,37 @@ export function MessagesScreen({ initialTab, from }: { initialTab: Tab; from: Or
     afterPaint(() => endOpen());
   }, [d, endOpen]);
 
+  /* 🆕 T729 — على الآيباد الصندوقُ لوحةٌ بجانب المحادثة (`MessagesSplit`): يفتحها هناك ولا يملك الرجوع (الشريطُ الواحد يملكه) */
+  const pane = useMessagesPane();
   const back = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace("/web");
   }, [router]);
   useEffect(() => {
-    if (Platform.OS !== "android") return;
+    if (Platform.OS !== "android" || pane) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       back();
       return true;
     });
     return () => sub.remove();
-  }, [back]);
+  }, [back, pane]);
 
   const openConv = useCallback(
     (peer: string) => {
       haptic.pick();
+      if (pane) return pane.open({ kind: "peer", id: peer });
       router.push({ pathname: "/messages/[peer]", params: { peer, from } });
     },
-    [router, from],
+    [router, from, pane],
   );
   /* 🆕 القروبات (الهجرة ٢٠٥) */
   const openGroup = useCallback(
     (id: string) => {
       haptic.pick();
+      if (pane) return pane.open({ kind: "group", id });
       router.push({ pathname: "/messages/group/[id]", params: { id, from } });
     },
-    [router, from],
+    [router, from, pane],
   );
   /* 🆕 «✎ محادثة جديدة» (الصورُ المعتمدة ١٥ أكتوبر): «إنشاء قروب» أوّلاً ثمّ من تتابعهم — بدل قسم «ابدأ محادثة» */
   const newChat = useCallback(() => {
@@ -132,14 +137,16 @@ export function MessagesScreen({ initialTab, from }: { initialTab: Tab; from: Or
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.bg }}>
-      <View style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
+      <View style={{ paddingTop: pane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
         <View style={{ minHeight: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
-          <Pressable onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.backAria} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
-            <BackChevron color={tokens.fg} />
-          </Pressable>
+          {pane ? null : (
+            <Pressable onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.backAria} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
+              <BackChevron color={tokens.fg} />
+            </Pressable>
+          )}
           {tabItem("inbox", "mail", t.communityTabInbox, d?.unread.messages ?? 0, t.messagesUnreadAria(d?.unread.messages ?? 0))}
           {tabItem("alerts", "bell", t.notifTitle, d?.unread.signals ?? 0, t.notifUnreadAria(d?.unread.signals ?? 0))}
-          <View style={{ width: 40 }} />
+          {pane ? null : <View style={{ width: 40 }} />}
         </View>
       </View>
 
@@ -216,10 +223,14 @@ function InboxPane({
   const refresh = usePullRefresh([MESSAGES_KEY], 0);
   /* 🆕 D-1441 — ضغطةٌ طويلةٌ على الصفّ («٣ أ»): المحادثةُ تُحذف من عندي وحدي (`hide`)، والقروبُ يُغادَر — بتأكيدٍ وسطيّ */
   const [held, setHeld] = useState<InboxItem | null>(null);
+  /* T729 — في لوحة الآيباد: حذفُ المحادثة المفتوحة أو الخروجُ من القروب المفتوح يُفرغ لوحتَها أيضاً */
+  const pane = useMessagesPane();
   const dropHeld = useCallback(() => {
     const it = held;
     setHeld(null);
     if (!it) return;
+    const a = pane?.active;
+    if (a && (it.type === "conv" ? a.kind === "peer" && a.id === it.c.person_id : a.kind === "group" && a.id === it.g.group_id)) pane.close();
     haptic.pick();
     const fail = () => void queryClient.invalidateQueries({ queryKey: MESSAGES_KEY });
     if (it.type === "conv") {
@@ -231,7 +242,7 @@ function InboxPane({
       dropGroup(id);
       write(`/api/v1/me/groups/${id}/manage`, { action: "leave" }).catch(fail);
     }
-  }, [held]);
+  }, [held, pane]);
   /* 🆕 المحادثاتُ والقروباتُ قائمةٌ واحدةٌ بالأحدث (الصورةُ المعتمدة)؛ و«ابدأ محادثة» انتقل إلى «محادثة جديدة» */
   const items = useMemo<InboxItem[]>(() => {
     if (!d) return [];
@@ -241,6 +252,14 @@ function InboxPane({
     ];
     return out.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   }, [d]);
+  /* 🆕 T729 — في لوحة الآيباد: أوّلُ محادثةٍ مفتوحةٌ في البداية وحدَها (التصميمُ المعتمد)، وصفُّ المفتوحة مضيء */
+  const first = items[0];
+  useEffect(() => {
+    if (!pane || pane.active || pane.everOpened || !first) return;
+    pane.open(first.type === "conv" ? { kind: "peer", id: first.c.person_id } : { kind: "group", id: first.g.group_id });
+  }, [pane, first]);
+  const lit = (it: InboxItem) =>
+    !!pane?.active && (it.type === "conv" ? pane.active.kind === "peer" && pane.active.id === it.c.person_id : pane.active.kind === "group" && pane.active.id === it.g.group_id);
 
   if (!d) {
     return (
@@ -261,13 +280,15 @@ function InboxPane({
     <FlatList
       data={items}
       keyExtractor={(it) => (it.type === "conv" ? `c:${it.c.person_id}` : `g:${it.g.group_id}`)}
-      renderItem={({ item }) =>
-        item.type === "group" ? (
-          <GroupRow g={item.g} meId={d.me_id} onPress={() => onOpenGroup(item.g.group_id)} onLongPress={() => (haptic.pick(), setHeld(item))} />
-        ) : (
-          <ConvRow c={item.c} onPress={() => onOpen(item.c.person_id)} onLongPress={() => (haptic.pick(), setHeld(item))} />
-        )
-      }
+      renderItem={({ item }) => (
+        <View style={lit(item) ? { backgroundColor: tokens.accent + "1F", borderRadius: 14, marginHorizontal: -8, paddingHorizontal: 8 } : undefined}>
+          {item.type === "group" ? (
+            <GroupRow g={item.g} meId={d.me_id} onPress={() => onOpenGroup(item.g.group_id)} onLongPress={() => (haptic.pick(), setHeld(item))} />
+          ) : (
+            <ConvRow c={item.c} onPress={() => onOpen(item.c.person_id)} onLongPress={() => (haptic.pick(), setHeld(item))} />
+          )}
+        </View>
+      )}
       ListFooterComponent={(
         held ? (
           <Sheet title={held.type === "conv" ? t.msgDeleteChat : t.grpLeave} onClose={() => setHeld(null)} placement="center">

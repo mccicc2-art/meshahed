@@ -29,6 +29,7 @@ import { GroupAvatar, asBubbleEvent, nameIn, patchGroup, personIn, senderColor, 
 import { displayNameOf } from "@/core/people";
 import type { GroupMsgEvent, GroupSendBody, MsgEvent, MsgImage, MsgGroupConversation, SearchTitle } from "../contracts";
 import { tp } from "../layout";
+import { useMessagesPane } from "./pane";
 
 /**
  * ====== خيطُ القروب — الدردشةُ نفسُها بأسماء المرسِلين (الهجرة ٢٠٥، الصورُ المعتمدة ١٥ أكتوبر) ======
@@ -76,13 +77,17 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
   const [replyTo, setReplyTo] = useState<GroupMsgEvent | null>(null);
   const inputRef = useRef<TextInputInstance>(null);
 
+  /* 🆕 T729 — في لوحة الآيباد بجانب الصندوق: لا رجوعَ للقروب، ومغادرتُه تُفرغ اللوحة (`MessagesPane`) */
+  const pane = useMessagesPane();
   const back = useCallback(() => {
     Keyboard.dismiss();
+    if (pane) return pane.close();
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: "/messages", params: { from } });
-  }, [router, from]);
+  }, [router, from, pane]);
   useEffect(() => {
-    if (Platform.OS !== "android") return;
+    /* T729 — في لوحة الآيباد الرجوعُ للشريط الواحد فوق اللوحتين */
+    if (Platform.OS !== "android" || pane) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       /* 🆕 D-1438 — لوحةُ «+» مفتوحة: الرجوعُ يغلقها أوّلاً */
       if (attachRef.current) {
@@ -97,13 +102,15 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
       return true;
     });
     return () => sub.remove();
-  }, [back]);
+  }, [back, pane]);
 
   /* قروبٌ خرجتَ منه أو حُذفتَ أو زال ⇒ الصندوق (الحكمُ على جلبٍ حيّ) */
   const gone = !!d && !g && q.isFetchedAfterMount;
   useEffect(() => {
-    if (gone) router.replace({ pathname: "/messages", params: { from } });
-  }, [gone, router, from]);
+    if (!gone) return;
+    if (pane) pane.close();
+    else router.replace({ pathname: "/messages", params: { from } });
+  }, [gone, router, from, pane]);
 
   /* ——— مقروء: عند الفتح وكلّما وصل جديدٌ والقروبُ مفتوح ——— */
   const unread = g?.unread ?? 0;
@@ -375,7 +382,7 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
   return (
     <View ref={rootRef} style={{ flex: 1, backgroundColor: tokens.bg }}>
       <ChatBackdrop bg={chatBg} top={headH} bottom={dockH} />
-      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
+      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: pane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
         {selecting ? (
           <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
             <Pressable onPress={() => setSelected([])} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.msgSelectCancel} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
@@ -402,9 +409,12 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
           </View>
         ) : (
           <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
+            {/* T729 — لا رجوعَ للمحادثة في لوحة الآيباد: الشريطُ الواحد فوق اللوحتين يملكه */}
+            {pane ? null : (
             <Pressable onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.convBackAria} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
               <BackChevron color={tokens.fg} />
             </Pressable>
+            )}
             {/* الترويسةُ كلُّها بابُ معلومات القروب */}
             <Pressable
               disabled={!g}

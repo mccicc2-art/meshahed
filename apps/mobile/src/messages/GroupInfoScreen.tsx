@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useNavigation } from "expo-router";
 import { queryClient, write } from "../api";
 import { useApp } from "../state";
 import { BackChevron, Button, Text, type ToastTone } from "../ui";
@@ -23,6 +23,7 @@ import { GroupAvatar, dropGroup, patchGroup, personIn } from "./groups";
 import { displayNameOf } from "@/core/people";
 import { GROUP_NAME_MAX, GROUP_RANK_LEVEL, canRemove, rankOf, rolesFor, type GroupRank } from "@/core/contracts/groups";
 import type { GroupManageBody } from "../contracts";
+import { backToSplit } from "./pane";
 
 /**
  * ====== معلوماتُ القروب (الصورةُ المعتمدة ١٥ أكتوبر) ======
@@ -33,6 +34,7 @@ import type { GroupManageBody } from "../contracts";
 export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
   const { t, tokens } = useApp();
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const q = useMessages();
   const d = q.data ?? null;
@@ -68,8 +70,11 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
   }, [back]);
   const leaving = useRef(false);
   useEffect(() => {
-    if (d && !g && q.isFetchedAfterMount && !leaving.current) router.replace({ pathname: "/messages", params: { from } });
-  }, [d, g, q.isFetchedAfterMount, router, from]);
+    if (!(d && !g && q.isFetchedAfterMount && !leaving.current)) return;
+    /* T729 — قروبٌ خرجتَ منه: على الآيباد تُفرغ لوحتُه تحتنا ونعود إليها */
+    if (backToSplit(navigation, (n) => router.dismiss(n), { close: { kind: "group", id } })) return;
+    router.replace({ pathname: "/messages", params: { from } });
+  }, [d, g, q.isFetchedAfterMount, router, from, navigation]);
 
   const manage = useCallback(
     (body: GroupManageBody, onOk?: () => void) => {
@@ -98,7 +103,8 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
     leaving.current = true;
     void manage({ action: "leave" }, () => {
       dropGroup(id);
-      /* القروبُ وصفحتُه تحت ⇒ تُنزلان معاً إلى الصندوق */
+      /* القروبُ وصفحتُه تحت ⇒ تُنزلان معاً إلى الصندوق — وعلى الآيباد تُفرغ لوحتُه في لوحتَي الرسائل تحتنا (T729) */
+      if (backToSplit(navigation, (n) => router.dismiss(n), { close: { kind: "group", id } })) return;
       router.dismissTo({ pathname: "/messages", params: { from } });
     });
   };
@@ -234,6 +240,8 @@ export function GroupInfoScreen({ id, from }: { id: string; from: Origin }) {
             onPress={() => {
               const peer = member;
               setMember(null);
+              /* T729 — على الآيباد المحادثةُ تُفتح في لوحتَي الرسائل تحتنا (`backToSplit`) */
+              if (backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "peer", id: peer } })) return;
               router.push({ pathname: "/messages/[peer]", params: { peer, from } });
             }}
             style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 }}

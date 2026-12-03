@@ -3,7 +3,7 @@ import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platfo
 import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useNavigation } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../api";
 import { useApp } from "../state";
@@ -22,6 +22,7 @@ import { usePicUpload } from "./chatDock";
 import { displayNameOf, type PersonLite } from "@/core/people";
 import { GROUP_MAX_MEMBERS, GROUP_NAME_MAX } from "@/core/contracts/groups";
 import type { FollowsPayload, GroupCreateBody, GroupCreatePayload, GroupManageBody } from "../contracts";
+import { backToSplit } from "./pane";
 
 /**
  * ====== «محادثة جديدة» · «إنشاء قروب» · «إضافة أعضاء» — صفحةٌ واحدةٌ بثلاث حالات (الصورُ المعتمدة ١٥ أكتوبر) ======
@@ -38,6 +39,7 @@ type Person = FollowsPayload["people"][number];
 export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: string; from: Origin }) {
   const { t, tokens } = useApp();
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const doors = useDoors(from);
   const msgs = useMessages();
@@ -117,6 +119,8 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
       .then(async (r) => {
         haptic.success();
         await queryClient.invalidateQueries({ queryKey: MESSAGES_KEY });
+        /* T729 — على الآيباد القروبُ الجديد يُفتح في لوحتَي الرسائل تحتنا (`backToSplit`) */
+        if (backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "group", id: r.group_id } })) return;
         router.replace({ pathname: "/messages/group/[id]", params: { id: r.group_id, from } });
       })
       .catch((e: unknown) => say(errorText(t, e)))
@@ -299,6 +303,7 @@ export function NewChatScreen({ mode, groupId, from }: { mode: Mode; groupId?: s
               onPress={() => {
                 if (picking) return togglePick(p);
                 haptic.pick();
+                if (backToSplit(navigation, (n) => router.dismiss(n), { open: { kind: "peer", id: p.id } })) return;
                 router.push({ pathname: "/messages/[peer]", params: { peer: p.id, from } });
               }}
               accessibilityRole={picking ? "checkbox" : "button"}

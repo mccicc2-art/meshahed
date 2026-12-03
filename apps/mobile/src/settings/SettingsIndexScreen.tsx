@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { haptic } from "../haptics";
-import { SettingsScreen, Group, Row, StatusPill } from "./ui";
+import { SettingsScreen, Group, Row, StatusPill, useSettingsPane } from "./ui";
 import { themeById, themeName } from "@/core/themes";
 import { STORE_REVIEW_URL } from "@/core/storeLinks";
 import { useSettings, useOpenWeb } from "./api";
@@ -34,7 +34,10 @@ export function SettingsIndexScreen() {
   const openWeb = useOpenWeb();
   const q = useSettings();
   const s = q.data;
-  const go = (section: string) => router.push({ pathname: "/settings/[section]", params: { section } });
+  /* 🆕 T729 — على الآيباد القائمةُ لوحةٌ بجانب القسم: الصفُّ يبدّل القسمَ في مكانه ويضيء (`SettingsPane`)، وعلى الجوال يدفع صفحتَه كما كان */
+  const pane = useSettingsPane();
+  const go = (section: string) => (pane?.pick ? pane.pick(section) : router.push({ pathname: "/settings/[section]", params: { section } }));
+  const on = (section: string) => pane?.active === section;
   /* «داكن · العربية» — الثيمُ الملبوسُ (مصدرُه الواحد `themeId` — D-1128) ولغةُ التطبيق */
   const theme = themeById(themeId ?? s?.appearance.theme);
   const appearance = `${themeName(theme, locale)} · ${locale === "ar" ? t.arabicLang : t.englishLang}`;
@@ -45,27 +48,27 @@ export function SettingsIndexScreen() {
       {q.isError && !s ? <Text muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.apiInternal}</Text> : null}
 
       <Group label={t.setAccount}>
-        <Row icon="person" title={t.appEditProfile} onPress={() => go("profile")} />
+        <Row icon="person" title={t.appEditProfile} selected={on("profile")} onPress={() => go("profile")} />
         <Row icon="card" title={t.appManagePlus} badge={s?.account.plus ? <StatusPill label={t.appPlusActive} /> : undefined} onPress={() => openWeb("/profile/settings/billing")} busy={openWeb.busy === "/profile/settings/billing"} />
-        <Row icon="person-plus" title={t.appAccountSignIn} onPress={() => go("account")} />
+        <Row icon="person-plus" title={t.appAccountSignIn} selected={on("account")} onPress={() => go("account")} />
       </Group>
 
       <Group label={t.appGroupPersonalize}>
-        <Row icon="palette" title={t.setAppearance} value={appearance} onPress={() => go("appearance")} />
-        <Row icon="bell" title={t.setNotifications} onPress={() => go("notifications")} />
-        <Row icon="film" title={t.setContent} onPress={() => go("content")} />
-        <Row icon="grid" title={t.widgetScreenTitle} onPress={() => go("widget")} />
+        <Row icon="palette" title={t.setAppearance} value={appearance} selected={on("appearance")} onPress={() => go("appearance")} />
+        <Row icon="bell" title={t.setNotifications} selected={on("notifications")} onPress={() => go("notifications")} />
+        <Row icon="film" title={t.setContent} selected={on("content")} onPress={() => go("content")} />
+        <Row icon="grid" title={t.widgetScreenTitle} selected={on("widget")} onPress={() => go("widget")} />
       </Group>
 
       <Group label={t.setGroupData}>
-        <Row icon="shield" title={t.setPrivacy} onPress={() => go("privacy")} />
-        <Row icon="download" title={t.setImport} onPress={() => go("import")} />
+        <Row icon="shield" title={t.setPrivacy} selected={on("privacy")} onPress={() => go("privacy")} />
+        <Row icon="download" title={t.setImport} selected={on("import")} onPress={() => go("import")} />
       </Group>
 
       <Group label={t.setGroupSupport}>
         {/* 🆕 T530 — «قيّم لوبز» (أحمد «٢أ»): صفحةُ كتابة التقييم في متجر هذا الجهاز، بلا مكافأة */}
         <Row icon="star" title={t.rateLoopz} subtitle={t.rateLoopzSub} onPress={() => { haptic.pick(); void Linking.openURL(Platform.OS === "ios" ? STORE_REVIEW_URL.ios : STORE_REVIEW_URL.android).catch(() => {}); }} />
-        <Row icon="info" title={t.setAbout} onPress={() => go("about")} />
+        <Row icon="info" title={t.setAbout} selected={on("about")} onPress={() => go("about")} />
       </Group>
 
       <Group>

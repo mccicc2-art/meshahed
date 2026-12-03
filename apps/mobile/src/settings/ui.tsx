@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, TextInput, View, type ViewInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { GestureHandlerRootView, ScrollView as GHScrollView } from "react-native-gesture-handler";
@@ -27,6 +27,25 @@ import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/H
  * في البداية) — ترويسةٌ واحدةٌ للشاشات المدفوعة لا اثنتان.
  */
 export const ROW_H = 56;
+
+/**
+ * 🆕 T729 (الإعداداتُ على الآيباد — التصميمُ المعتمد) — **اللوحتان**: القائمةُ (`menu`) والقسمُ (`detail`) يُرسمان جنباً إلى جنب تحت شريطٍ
+ * واحد يملكه `SettingsSplit`. فالصفحةُ داخل لوحةٍ بلا شريطها ولا حاشية الساعة، والقسمُ يكتب اسمَه عنواناً كبيراً أعلى محتواه،
+ * والقائمةُ تضيء صفَّ القسم المفتوح وتبدّله في مكانه بدل أن تدفع صفحة. خارجَ اللوحتين (الجوال) السياقُ فارغٌ وكلُّ شيءٍ كما كان
+ */
+export type SettingsPaneCtx = {
+  role: "menu" | "detail";
+  active?: string;
+  pick?: (section: string) => void;
+  /** رجوعُ القسم الحارس (تعديلاتٌ لم تُحفظ — `onBack`): يسجّله القسمُ هنا فيمرّ عليه رجوعُ الشريط الواحد قبل أن يغادر (مراجعةُ الوكيل) */
+  guard?: { current: (() => void) | null };
+  /** 🆕 T729 — في القسم تعديلاتٌ لم تُحفظ (`unsaved`): تبديلُ القسم من القائمة يسأل قبله */
+  dirty?: { current: boolean };
+};
+export const SettingsPane = createContext<SettingsPaneCtx | null>(null);
+export function useSettingsPane(): SettingsPaneCtx | null {
+  return useContext(SettingsPane);
+}
 /** 🆕 T711 — عرضُ عنوان الحقل الجانبيّ (`Field inline`): ثابتٌ فتبدأ الصناديقُ من خطٍّ واحد مهما طال الاسم */
 const INLINE_LABEL_W = 104;
 
@@ -40,8 +59,11 @@ export function SettingsScreen({
   overlay,
   pinned,
   gestures,
+  unsaved,
 }: {
   title: string;
+  /** 🆕 T729 — تعديلاتٌ لم تُحفظ: في لوحتَي الآيباد يسأل تبديلُ القسم من القائمة قبل أن يرميها */
+  unsaved?: boolean;
   children: React.ReactNode;
   /** 🆕 D-1322 — ما يثبت تحت الترويسة فوق التمرير (تبويبا «التخصيص» ومعاينتُه): الخياراتُ تمرّ تحته وهو تحت العين */
   pinned?: React.ReactNode;
@@ -62,24 +84,52 @@ export function SettingsScreen({
   const { tokens, t } = useApp();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const pane = useSettingsPane();
+  useEffect(() => {
+    if (pane?.role !== "detail" || !pane.guard) return;
+    const g = pane.guard;
+    g.current = onBack ?? null;
+    return () => {
+      if (g.current === onBack) g.current = null;
+    };
+  }, [pane, onBack]);
+  useEffect(() => {
+    if (pane?.role !== "detail" || !pane.dirty) return;
+    const d = pane.dirty;
+    d.current = !!unsaved;
+    return () => {
+      d.current = false;
+    };
+  }, [pane, unsaved]);
   const back = useCallback(() => {
     if (onBack) return onBack();
     if (router.canGoBack()) router.back();
     else router.replace("/web");
   }, [router, onBack]);
   useEffect(() => {
-    if (Platform.OS !== "android") return;
+    /* T729 — في اللوحتين الرجوعُ للشريط الواحد (`SettingsSplit`)، فلا تسجّل كلُّ لوحةٍ رجوعَها */
+    if (Platform.OS !== "android" || pane) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       back();
       return true;
     });
     return () => sub.remove();
-  }, [back]);
+  }, [back, pane]);
   const Scroll = gestures ? GHScrollView : ScrollView;
   const page = (
-    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: pane ? 0 : insets.top }}>
       {/* 🆕 D-1624 — الشريطُ الواحد: الرجوعُ بالسهم الواحد في مكانه في كلِّ صفحة، والاسمُ في الوسط، والفعلُ في الطرف */}
-      <TopBar title={title} onBack={back} backLabel={t.closeLabel} end={action ?? undefined} />
+      {pane ? (
+        pane.role === "detail" ? (
+          /* T729 — القسمُ في لوحته: اسمُه عنوانٌ كبيرٌ في البداية وفعلُه («حفظ») في الطرف — الشريطُ للّوحتين معاً فوقهما */
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PAGE_PAD, paddingTop: 18, paddingBottom: 10 }}>
+            <Text size={22} weight="800" numberOfLines={1} style={{ flex: 1 }}>{title}</Text>
+            {action ?? null}
+          </View>
+        ) : null
+      ) : (
+        <TopBar title={title} onBack={back} backLabel={t.closeLabel} end={action ?? undefined} />
+      )}
       {pinned ? <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 4, paddingBottom: 10, gap: 10 }}>{pinned}</View> : null}
       <Scroll
         scrollEnabled={!gestures?.locked}
@@ -125,6 +175,7 @@ export function Row({
   disabled,
   busy,
   badge,
+  selected,
 }: {
   icon?: IconName;
   title: string;
@@ -141,12 +192,14 @@ export function Row({
   busy?: boolean;
   /** 🆕 تصاميمُ الإعدادات (١٩ أكتوبر) — وسمٌ قبل السهم لا بدلَه («نشط» عند الاشتراك، «تم التحقق» عند البريد) */
   badge?: React.ReactNode;
+  /** 🆕 T729 — صفُّ القسم المفتوح بجانب القائمة على الآيباد: أرضيّةٌ بلون التمييز خفيفةً ورمزُه ذهبيّ */
+  selected?: boolean;
 }) {
   const { tokens } = useApp();
   const color = danger ? tokens.error : tokens.fg;
   const body = (
     <>
-      {leading ?? (icon ? <Icon name={icon} size={20} color={danger ? tokens.error : tokens.muted} /> : null)}
+      {leading ?? (icon ? <Icon name={icon} size={20} color={danger ? tokens.error : selected ? tokens.accent : tokens.muted} /> : null)}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={15} weight="600" color={color} numberOfLines={1}>{title}</Text>
         {subtitle ? <Text size={12} weight="500" muted numberOfLines={2} style={{ marginTop: 2 }}>{subtitle}</Text> : null}
@@ -159,7 +212,7 @@ export function Row({
   const style = { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, minHeight: ROW_H, paddingHorizontal: 14, paddingVertical: 10 };
   if (!onPress) return <View style={[style, disabled ? { opacity: 0.5 } : null]}>{body}</View>;
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => [style, { backgroundColor: pressed ? tokens.surface2 : "transparent", opacity: disabled ? 0.5 : 1 }]}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={selected ? { selected: true } : undefined} style={({ pressed }) => [style, { backgroundColor: pressed ? tokens.surface2 : selected ? tokens.accent + "1F" : "transparent", opacity: disabled ? 0.5 : 1 }]}>
       {body}
     </Pressable>
   );

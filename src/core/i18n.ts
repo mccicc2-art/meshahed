@@ -1728,6 +1728,8 @@ const ar = {
   convLastSeen: (when: string) => `آخر ظهور ${when}`,
   /* 🆕 القروبات (الهجرة ٢٠٥، أحمد ١٥ أكتوبر) */
   msgNewChat: "محادثة جديدة",
+  /** 🆕 T729 — لوحةُ المحادثة فارغةً بجانب الصندوق على الآيباد */
+  msgPickChat: "اختر محادثة",
   /* 🆕 D-1448 — «بوست جديد» في المجتمع وقائمةُ ⋯ في بطاقته */
   newPostTitle: "بوست جديد",
   newPostSend: "انشر",
@@ -5478,6 +5480,7 @@ const en: Dict = {
   convLastSeen: (when: string) => `Last seen ${when}`,
   /* 🆕 Groups (migration 205, Ahmed 15 Oct) */
   msgNewChat: "New chat",
+  msgPickChat: "Pick a conversation",
   newPostTitle: "New post",
   newPostSend: "Post",
   newPostPlaceholder: "What do you think?",

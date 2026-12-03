@@ -34,6 +34,7 @@ import { DeleteSheet, canUnsend, deleteRemote } from "./DeleteSheet";
 import { richNodes } from "../richText";
 import { useHomeDoor } from "../homeDoor";
 import { tp } from "../layout";
+import { useMessagesPane } from "./pane";
 
 /**
  * ====== خيطُ المحادثة أصليّاً — كالدردشة · Phase 11-M · M4 (خطّة §٣) ======
@@ -131,14 +132,18 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
   /* ——— الملاحة ——— */
   /* 🆕 D-1611 — ضغطةٌ مطوّلةٌ على الرجوع ترجع إلى أوّل التبويب (`useHomeDoor`) */
   const home = useHomeDoor();
+  /* 🆕 T729 — في لوحة الآيباد بجانب الصندوق: لا رجوعَ للمحادثة، ومغادرتُها تُفرغ اللوحة (`MessagesPane`) */
+  const pane = useMessagesPane();
   const back = useCallback(() => {
     /* 🆕 D-1307 (تسجيلُ خالد، ٦ أكتوبر): الرجوعُ كان يترك لوحةَ المفاتيح مفتوحةً فوق قائمة الرسائل — تُغلق قبل الانتقال */
     Keyboard.dismiss();
+    if (pane) return pane.close();
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: "/messages", params: { from } });
-  }, [router, from]);
+  }, [router, from, pane]);
   useEffect(() => {
-    if (Platform.OS !== "android") return;
+    /* T729 — في لوحة الآيباد الرجوعُ للشريط الواحد فوق اللوحتين */
+    if (Platform.OS !== "android" || pane) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       /* 🆕 D-1438 — لوحةُ «+» مفتوحة: الرجوعُ يغلقها أوّلاً */
       if (attachRef.current) {
@@ -154,7 +159,7 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
       return true;
     });
     return () => sub.remove();
-  }, [back]);
+  }, [back, pane]);
   /* خيطٌ زال (أُخفي · حُظر صاحبه · رابطٌ قديم) ⇐ الصندوقُ لا شاشةٌ فارغة — كما يسقط `?with=` الميّت إلى القائمة في الويب */
   /* M4-fix — الحكمُ على جلبٍ حيٍّ لا على الصندوق المحفوظ من فتحةٍ سابقة (محادثةٌ جديدةٌ لا تكون فيه بعد) */
   /* 🆕 D-1380 — ولا خيطٌ يبدأ: لا محادثةَ ولا هويّةَ لصاحبها (حسابٌ زال · حظر · رابطٌ ميّت) */
@@ -162,8 +167,11 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
   /* الإخفاءُ والحظرُ يغادران بأنفسهما — وزوالُ الخيط بعدهما لا يُطلق مغادرةً ثانية */
   const closing = useRef(false);
   useEffect(() => {
-    if (gone && !closing.current) router.replace({ pathname: "/messages", params: { from } });
-  }, [gone, router, from]);
+    if (gone && !closing.current) {
+      if (pane) pane.close();
+      else router.replace({ pathname: "/messages", params: { from } });
+    }
+  }, [gone, router, from, pane]);
 
   /* ——— مقروء: عند الفتح وكلّما وصل جديدٌ والخيطُ مفتوح ——— */
   const unread = conv?.unread ?? 0;
@@ -324,22 +332,27 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
   const name = displayNameOf(person, t.anonymousUser);
   const profile = person && !person.hide_name ? profileHref(person) : null;
   const leaveToInbox = useCallback(() => {
+    if (pane) return pane.close();
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: "/messages", params: { from } });
-  }, [router, from]);
+  }, [router, from, pane]);
   const hide = useCallback(() => {
     setMenu(null);
     haptic.pick();
     setBusy(true);
     closing.current = true;
     write("/api/v1/me/messages/hide", { person_id: peer } satisfies MsgPeerBody)
-      .then(leaveToInbox)
+      .then(() => {
+        /* T729 — في لوحة الآيباد الصندوقُ ظاهرٌ بجانبها: تسقط المحادثةُ منه فوراً كما في الحذف من الصندوق (`dropHeld`) */
+        if (pane) patchKeep<MessagesPayload>(MESSAGES_KEY, (p) => ({ ...p, conversations: p.conversations.filter((c) => c.person_id !== peer) }));
+        leaveToInbox();
+      })
       .catch((e: unknown) => {
         closing.current = false;
         say(errorText(t, e));
       })
       .finally(() => setBusy(false));
-  }, [peer, leaveToInbox, say, t]);
+  }, [peer, leaveToInbox, say, t, pane]);
   const block = useCallback(() => {
     setConfirmBlock(false);
     haptic.pick();
@@ -487,7 +500,7 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
     <View ref={rootRef} style={{ flex: 1, backgroundColor: tokens.bg }}>
       {/* 🆕 D-1382 — الخلفيّةُ تحت كلِّ شيء؛ الترويسةُ والحقلُ بسطحهما فوقها، والخيطُ شفّافٌ عليها */}
       <ChatBackdrop bg={chatBg} top={headH} bottom={dockH} />
-      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
+      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: pane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
         {selecting ? (
           /* 🆕 D-1401 — شريطُ التحديد مكانَ الترويسة كالواتس: رجوعٌ يلغي، والعدد، ثمّ «رد» و«نسخ» */
           <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
@@ -510,9 +523,12 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
           </View>
         ) : (
         <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
+          {/* T729 — لا رجوعَ للمحادثة في لوحة الآيباد: الشريطُ الواحد فوق اللوحتين يملكه */}
+          {pane ? null : (
           <Pressable onPress={back} onLongPress={home} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.convBackAria} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
             <BackChevron color={tokens.fg} />
           </Pressable>
+          )}
           {/* الهويّةُ كلُّها — صورةٌ واسمٌ وسطرُ الحضور — بابُ الملفّ (D-767)؛ والمخفيُّ لا صفحةَ له فيبقى نصّاً */}
           <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Pressable
