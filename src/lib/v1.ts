@@ -153,6 +153,19 @@ export async function clientOnboard(): Promise<{ state: OnboardState; mode: "ful
   return { state: "done", mode: "full" };
 }
 
+/** 🆕 T731 — هل حفظ اسمَ مستخدمه؟ (لمن لم يُتمّ بعد — قارئُ `open: "named"` وحدَه، فلا يُسأل في الطريق المعتاد) */
+async function welcomeNamed(): Promise<boolean> {
+  try {
+    const uid = await getUserId();
+    if (!uid) return false;
+    const supabase = await createClient();
+    const { data } = await supabase.from("profiles").select("username").eq("id", uid).maybeSingle();
+    return !!((data as { username: string | null } | null)?.username ?? "").trim();
+  } catch {
+    return false;
+  }
+}
+
 async function welcomePending(): Promise<boolean> {
   try {
     const uid = await getUserId();
@@ -183,11 +196,13 @@ async function welcomePending(): Promise<boolean> {
 /** يلتقط أيَّ استثناءٍ في المسار ويردّه شكلاً واحداً — **بلا تسريبِ نصّه**. */
 export async function handle<T>(
   fn: () => Promise<Result<T>>,
-  /* `open`: مسارٌ يحتاجه من لم يُتمّ الترحيب (الجلسة · «من أنا» · قياساتُ التطبيق) — لا يُسأل عن الختم */
-  init?: { cacheControl?: string; open?: boolean },
+  /* `open`: مسارٌ يحتاجه من لم يُتمّ الترحيب (الجلسة · «من أنا» · قياساتُ التطبيق) — لا يُسأل عن الختم.
+     🆕 T731 — `"named"`: يحتاجه من لم يُتمّ **وقد حفظ اسمَ مستخدمه** (ربطُ المنصّات في الصفحة الثانية من الترحيب — أحمد ٣ ديسمبر):
+     الصفحةُ الأولى تحفظ الهويّة (`welcome/identity`)، فمن تخطّاها لا يصل هنا */
+  init?: { cacheControl?: string; open?: boolean | "named" },
 ): Promise<NextResponse> {
   try {
-    if (!init?.open && (await welcomePending()))
+    if (init?.open !== true && (await welcomePending()) && !(init?.open === "named" && (await welcomeNamed())))
       return respond(fail("forbidden", { message_key: "apiFinishWelcome" }));
     /* D-1336 — المعالجُ يجري تحت أثر الطلب البطيء (`reqTrace.ts`): قياسٌ لا يغيّر ردّاً */
     return respond(await traced(fn), init);

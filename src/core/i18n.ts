@@ -771,10 +771,10 @@ const ar = {
   epRateHint:
     "تقييمك للحلقة يعلّمها مشاهَدة تلقائياً — ولا يغيّر تقييمك للمسلسل.",
   epRateRemove: "اسحب تقييمي",
-  epReviewPlaceholder: "رأيك في هذه الحلقة… (اختياري)",
+  epReviewPlaceholder: "مراجعتك لهذه الحلقة… (اختياري)",
   epLabel: (s: number, e: number) => `م${s} · ح${e}`,
   epRateAria: (s: number, e: number) => `قيّم الحلقة ${e} من الموسم ${s}`,
-  reviewPlaceholder: "اكتب رأيك… (اختياري)",
+  reviewPlaceholder: "اكتب مراجعتك… (اختياري)",
   saveRating: "حفظ التقييم",
   deleteRating: "حذف تقييمي",
   communityRating: "تقييم المستخدمين",
@@ -979,9 +979,9 @@ const ar = {
   franchiseTitle: "بقيّة السلسلة",
   // الإبلاغ — فعلٌ صامت بلا عدّاد
   reportLabel: "إبلاغ",
-  reportTitle: "الإبلاغ عن هذا الرأي",
+  reportTitle: "الإبلاغ عن هذه المراجعة",
   reportBody:
-    "يصل البلاغ إلى إدارة Loopz وحدها. لا يُخبَر صاحب الرأي، ولا يظهر عدّاد.",
+    "يصل البلاغ إلى إدارة Loopz وحدها. لا يُخبَر صاحب المراجعة، ولا يظهر عدّاد.",
   reportReasonPlaceholder: "سببٌ مختصر (اختياري)",
   reportSend: "أبلِغ",
   reportDone: "وصل بلاغك — شكراً",
@@ -1103,7 +1103,7 @@ const ar = {
   // ترتيب خطّ المجتمع
   // جرس الإشعارات (D-125)
   notifTitle: "الإشعارات",
-  notifEmpty: "لا إشعارات بعد — حين يتابعك أحدٌ أو يعجبه رأيك سيظهر هنا.",
+  notifEmpty: "لا إشعارات بعد — حين يتابعك أحدٌ أو تعجبه مراجعتك سيظهر هنا.",
   notifUnreadAria: (n: number) => `${n} إشعار جديد`,
   /* 🆕 T496 (أحمد ٢١ نوفمبر) — **الفعلُ قبل الاسم في كلّ سطر** كـ«أعجب فلان»: سطورُ الجرس تُقرأ على نسقٍ واحد */
   notifFollow: (who: string) => `بدأ ${who} متابعتك`,
@@ -1236,7 +1236,7 @@ const ar = {
      غيرَ موجود هي اسمٌ بقي بعد أن تغيّر ما يسمّيه** (D-257).
      **والأقسامُ الأربعةُ اليوم كلُّها نشاطٌ**: مشاركةٌ ورأيٌ وإعجاب. */
   peopleTabEmpty:
-    "لا نشاط بعد — اكتب رأياً أو شارك في نقاشٍ وستظهر الأسماء هنا",
+    "لا نشاط بعد — اكتب مراجعةً أو شارك في نقاشٍ وستظهر الأسماء هنا",
   /* ================= أقسامُ تبويب «الناس» (D-263) =================
      **عددٌ صريح لا نقاطٌ موزونة** — قرارُ أحمد بسؤالٍ صريح. **والرقمُ
      المعروض مجموعُ ثلاثةٍ مكتوبةٍ تحته**، فمن شكّ جمعها بنفسه:
@@ -1271,15 +1271,17 @@ const ar = {
     if (posts <= 0 || reviews <= 0) return "";
     const u = (n: number, one: string, few: string) =>
       `${num(n, "ar")} ${n >= 3 && n <= 10 ? few : one}`;
-    return `${u(posts, "مشاركة", "مشاركات")} · ${u(reviews, "رأي", "آراء")}`;
+    return `${u(posts, "مشاركة", "مشاركات")} · ${u(reviews, "مراجعة", "مراجعات")}`;
   },
   peopleBoardRising: "نجومٌ صاعدون",
   /* 🆕 T603 — بطاقةُ العضو برقمٍ واحد (الجولة الأولى «أ»): آراؤه حين لا مشاركاتٍ له — وإلّا تفاعلاته (`peopleBoardActions`) */
-  peopleBoardReviews: (n: number) => arCounted(n, ["رأيٌ واحد", "رأيان", "آراء", "رأياً", "رأي"]),
+  peopleBoardReviews: (n: number) => arCounted(n, ["مراجعةٌ واحدة", "مراجعتان", "مراجعات", "مراجعة", "مراجعة"]),
   /* 🆕 T630 — رقمُ وجه العضو (`FaceCell` في التطبيق) **بكلمةٍ ثابتة بلا تنوين** كخانات الأرقام (T529، أحمد: «تكون مسلسل فيلم تقييم»):
      «٤٠ تفاعلاً» في صفّ الوجوه كسرت القاعدة. الويبُ ببطاقته (`peopleBoardActions`) كما هو */
   peopleFaceActions: (n: number) => `${num(n, "ar")} تفاعل`,
-  peopleFaceReviews: (n: number) => `${num(n, "ar")} رأي`,
+  /* 🆕 T731 (أحمد ٣ ديسمبر «التعليقات تكون مراجعات» · «١أ» في التطبيق كله) — والعددُ بقاعدته: «٨ مراجعات» لا «٨ مراجعة»، والرقمُ
+     ظاهرٌ دائماً لأنها خانةُ رقم («2 مراجعة» لا «مراجعتان» بلا رقم) */
+  peopleFaceReviews: (n: number) => `${num(n, "ar")} ${n >= 3 && n <= 10 ? "مراجعات" : "مراجعة"}`,
   /** T603 — زرُّ المتابعة تحت بطاقة العضو */
   followPill: "تابِع",
   followingPill: "تتابعه",
@@ -1309,10 +1311,10 @@ const ar = {
     `${num(now, "ar")} في آخر ٧ أيام · ${num(prev, "ar")} قبلها`,
   /* **وصار جمعاً لأن العدد صار ثلاثة** (D-264): عنوانٌ مفرَدٌ فوق ثلاث
      بطاقات **اسمٌ بقي بعد أن تغيّر ما يسمّيه** (D-257). */
-  peopleBoardTopReview: "أعلى التعليقات إعجاباً",
+  peopleBoardTopReview: "المراجعات الأعلى إعجاباً",
   /* 🆕 **قسمُ القوائم** (D-289، طلبُ أحمد: «أكثر الليستات إضافةً
      للمكاتب أو حفظاً»). **والعنوانُ يقول ما يقيسه**: الحفظُ لا الإنشاء. */
-  peopleBoardSavedLists: "ما يحفظه الناس",
+  peopleBoardSavedLists: "القوائم الأكثر حفظاً",
   /* 🆕 D-324 — صفّا تبويب القوائم. **«تناسبك» لا «مختار لك»**: الثانية
      محجوزةٌ لصفّ الأعمال، **ولفظان لمعنيين مختلفين خيرٌ من لفظٍ لمعنيين**
      (D-002/D-292). و«الأكثر حفظاً» تصف الفعلَ الذي يقيسه العدّاد، لا
@@ -1330,7 +1332,7 @@ const ar = {
      **🆕 وعادت «هذا الأسبوع» في D-311** — لأن الرقمَ صار أسبوعيّاً فعلاً
      (`posts_week`، الهجرة ٩٦): **العبارةُ سقطت يومَ كذبت وعادت يومَ
      صدقت.** */
-  peopleBoardTalked: "العملُ الذي يدور حوله الكلام هذا الأسبوع",
+  peopleBoardTalked: "الأكثر نقاشاً هذا الأسبوع",
   /* **والعددُ صريحٌ بصيغة جمعه** (D-015/D-219) */
   peopleBoardLikes: (n: number) =>
     n === 1
@@ -1494,13 +1496,17 @@ const ar = {
   spoilerMark: "فيها حرق",
   /* 🆕 D-327 — تقييمُ القوائم ومراجعتُها */
   listReviewsTitle: "التقييمات",
-  listReviewMine: "رأيك",
+  listReviewMine: "مراجعتك",
   listReviewSave: "احفظ",
-  listReviewDelete: "احذف رأيي",
+  listReviewDelete: "احذف مراجعتي",
   listReviewOwn: "قائمتك — تقييمُ نفسك لا يُحسب.",
-  listReviewCount: (n: string) => `${n} رأي`,
+  /* 🆕 T731 — «مراجعة» بدل «رأي» (أحمد «١أ»)، والعددُ يصل نصّاً منسَّقاً فيُقرأ رقمُه هنا ليأخذ الجمعَ الصحيح */
+  listReviewCount: (n: string) => {
+    const v = Number(n.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^0-9]/g, ""));
+    return v === 2 ? "مراجعتان" : `${n} ${v >= 3 && v <= 10 ? "مراجعات" : "مراجعة"}`;
+  },
   /** 🆕 قاعُ الآراء المطويّ (D-681) */
-  listReviewsViewAll: (n: number) => `عرض كل الآراء (${n})`,
+  listReviewsViewAll: (n: number) => `عرض كل المراجعات (${n})`,
   /* 🗑️ T724 — مفاتيحُ محرّر «صفوفك الخاصة» سقطت: الصفوفُ دائمةٌ بلا محرّر (D-337 ⇒ `permanentMyRows`) */
   listReviewReport: "أبلغ",
   listReviewReported: "وصلنا بلاغُك",
@@ -1526,7 +1532,7 @@ const ar = {
      يسمّي **ما خلف الباب** لا الطريقَ إليه (D-244). **واسمٌ بقي بعد أن
      تغيّر ما يسمّيه يصير كذبةً بحسن نيّة.** */
   reviewOpenTalk: "نقاش العمل",
-  reviewPageMeta: (who: string, title: string) => `رأيُ ${who} في ${title}`,
+  reviewPageMeta: (who: string, title: string) => `مراجعة ${who} لـ«${title}»`,
   /* **ثلاثُ رقاقاتٍ للنشاط** (D-240). **و«تريندينق» حُذفت من اقتراح
      أحمد**: هي و«الأكثر لايك» ترتيبٌ واحد بلبوسين — **ورقاقتان تُنتجان
      نفسَ القائمة رقاقةٌ واحدة تُربك** (قاعدة ٣: لا عائلةَ ثانية) */
@@ -1741,8 +1747,8 @@ const ar = {
   /** 🆕 D-1538 — صفُّ «بحث العمل» قبل الكتابة: آخرُ ما حدّثتَه في مكتبتك */
   panelRecent: "من مكتبتك",
   postMenuOpenTitle: (name: string) => `صفحة ${name}`,
-  postDeleteConfirm: "سيُحذف تقييمك ورأيك في هذا العمل.",
-  postDeleted: "حُذف رأيك",
+  postDeleteConfirm: "سيُحذف تقييمك ومراجعتك لهذا العمل.",
+  postDeleted: "حُذفت مراجعتك",
   grpCreate: "إنشاء قروب",
   grpCreateSub: "اختر من تتابعهم وسمِّ القروب",
   grpSearchFollowing: "ابحث عن شخص تتابعه",
@@ -1914,7 +1920,7 @@ const ar = {
      الكاذب** — فصار كلُّ رقمٍ يحمل قاعدتَه في اسمه. */
   statsCellEpisodesWatched: "الحلقات",
   statsCellShows: "المسلسلات",
-  statsCellComments: "التعليقات",
+  statsCellComments: "المراجعات",
   /* 🆕 D-700: مدى الترويسة وبطاقة «ذوقك» الكاملة */
   statsAllTime: "كل الأوقات",
   tasteThemes: "السمات",
@@ -2254,7 +2260,7 @@ const ar = {
   rwFine:
     "يحصل صديقك على أسبوعين من Loopz Plus حين يصبح نشطاً، أي حين يتابع 5 أعمال ويستخدم التطبيق في 3 أيام مختلفة خلال أسبوعيه الأولين. وتكسب أسبوعين إضافيين إذا اشترك. ولا تتجاوز مكافآتك في العام الواحد مدة سنة.",
   /* 🆕 T715 (٣أ) — سطرُ الجائزة تحت «الأكثر مشاركةً هذا الأسبوع» في المجتمع: هو المقياسُ الذي تُمنح به (الهجرة ١٦٦) */
-  rwCommunityLine: "الأوائل الثلاثة يكسبون Loopz Plus كل أسبوع",
+  rwCommunityLine: "الثلاثة الأوائل يحصلون على Loopz Plus كل أسبوع",
   /* 🆕 المهمة ٣٧٠ — صفحةُ الدعوة (`/invite/[code]`) وسؤالُ «هل دعاك؟» في الخطوة الأولى من ترحيب التطبيق */
   invitePageTitle: (name: string) => `${name} يدعوك إلى Loopz`,
   invitePageTitleAnon: "دعوةٌ إلى Loopz",
@@ -2522,8 +2528,9 @@ const ar = {
   pwTierGold: "Gold",
   pwTierPlusMine: "Plus · اشتراكك",
   /* 🆕 T547 — التخصيصُ صار للجميع: العنوانُ يقول ما يبيعه الاشتراكُ اليوم (الربطُ والبحثُ بلا حدّ) */
-  pwHeadOffer: "مشاهدتك تتسجّل وحدها\nوبحثك بالوصف بلا حدّ",
-  pwHeadGold: "أحببت لوبز؟\nاختر Gold",
+  /* 🆕 T731 — بمصطلحات التطبيقات الدارجة (أحمد ٣ ديسمبر): «تتبّع تلقائي» و«بحث ذكي» */
+  pwHeadOffer: "تتبّع تلقائي لكل ما تشاهده\nوبحث ذكي بلا حدود",
+  pwHeadGold: "تحب لوبز؟\nادعمه مع Gold",
   pwHeadSub: "شكراً لاشتراكك.\nكل مزايا Loopz Plus مفتوحة لك.",
   /** 🆕 T340 — العنوانُ بجزأيه حول اسم الخطّة الملوّن (`PlanWordmark`): «كل مزايا ⟨Loopz Gold⟩ مفتوحة لك» — يُقسَّم كلماتٍ فيلتفّ كالنصّ */
   pwHeadSubPre: "شكراً لاشتراكك.\nكل مزايا ",
@@ -2537,12 +2544,13 @@ const ar = {
   pwGoldSupportMine: "تدعم لوبز",
   pwGoldAllPlus: "وكل مزايا Plus:",
   /* البندُ الأوّلُ (الخطّة §٣) — تطبيقاتٌ لا منصّات: أُلغي Younify (أحمد ١٥ نوفمبر) */
-  pwFLink: "اربط حتى ٥ تطبيقات، ومشاهدتك تتسجّل وحدها",
+  /* 🆕 T731 — «ربط» لا «اربط»، و«منصّات» لا «تطبيقات» (أحمد ٣ ديسمبر «١أ» — ينسخ قرار ١٥ نوفمبر) */
+  pwFLink: "ربط حتى ٥ منصّات بث مع تتبّع تلقائي",
   /* T540 — البحثُ بالوصف للجميع بحدٍّ يوميّ (عشرٌ منذ T547): ما يبيعه بلس هو «بلا حدّ» */
-  pwFStory: "ابحث بوصف القصة بلا حدّ، والذكاء يجد العمل",
+  pwFStory: "بحث ذكي بوصف القصة بلا حدود",
   pwFBadge: "شارة PLUS بجانب اسمك",
   /* 🆕 T547 — كلُّ ما سوى الربط والبحث بلا حدّ والشارة مجّانيٌّ للجميع (أحمد ٢٥ نوفمبر)، والبحثُ بالوصف عشرٌ يوميّاً */
-  pwFreeNote: "كل ما سوى ذلك مجّانيٌّ للجميع دائماً: المتابعة والقوائم والمجتمع والإحصاءات والتقويم، وتخصيص رئيسيتك وملفّك، والثيمات كلها، والودجت، والقروبات — والبحث بالوصف عشر مرات يومياً، وLoopz بلا إعلانات لأحد.",
+  pwFreeNote: "وكل ما عدا ذلك مجاني للجميع: المتابعة والقوائم والمجتمع والإحصائيات والتقويم، وتخصيص الرئيسية والملف، وكل الثيمات، والودجت، والمجموعات، والبحث الذكي ١٠ مرات يومياً، وبدون إعلانات.",
   pwYearly: "سنوي",
   pwMonthly: "شهري",
   pwBest: "الأوفر",
@@ -2765,7 +2773,7 @@ const ar = {
     /studio/i.test(name) ? name : `استوديو ${name}`,
   countdownDays: (n: number) => `باقي ${n} يوم`,
   tabInfo: "معلومات",
-  tabReviews: "التعليقات",
+  tabReviews: "المراجعات",
   /** تبويبُ غرفة العمل (D-191) — «المجتمع» كاسم القسم في الشريط السفليّ */
   tabCommunity: "المجتمع",
   /** 🆕 D-1460 — اسمُ التبويب في صفحة العمل (أحمد ١٨ أكتوبر: «غيّر الكلمة من المجتمع إلى المراجعات»): فيه الآراءُ والتقييمات؛
@@ -2780,7 +2788,7 @@ const ar = {
      في قائمةٍ واحدةٍ برقائقَ تُرشِّحها. **والرقائقُ تُسمّى بأسماء
      التبويبات التي حلَّت محلَّها** فلا يفقد القارئُ ما كان يعرفه. */
   communityJoin: "انضمّ إلى الحديث",
-  communityWriteReview: "اكتب رأيك",
+  communityWriteReview: "اكتب مراجعتك",
   communityStartTalk: "ابدأ نقاشاً",
   communityFeedEmpty: "لا شيءَ هنا بعد — كن أوّلَ من يكتب.",
   /* 🆕 D-407 — سطرُ النوع في بطاقات الخطّ: صنفان لا يفرّقهما الوجهُ
@@ -2854,7 +2862,7 @@ const ar = {
   historyShareEmpty: "لا مشاهداتٍ في هذه المدّة بعد",
   activityTabWatched: "مشاهدة",
   activityTabRatings: "تقييمات",
-  activityTabReviews: "آراء",
+  activityTabReviews: "مراجعات",
   /* 🆕 T525 — رقاقةُ تبويب «المراجعات» في ملفّ الشخص: النجومُ بلا نصّ («يقدر الشخص يضغط يظهر التقييمات فقط») */
   /* 🆕 T608 (q48 — أحمد ٢٨ نوفمبر: «التعليقات اسمها المراجعات و التقييمات احذف كلمة فقط») — مفتاحٌ للملفّ وحده:
      `tabReviews` تبويبُ صفحة العمل في الويب ويبقى «التعليقات» */
@@ -2884,11 +2892,11 @@ const ar = {
   /** 🆕 T690 — لوحةُ التقييم الجديدة: الكلمةُ تحت الرقم، وزرٌّ واحد، وسطرُ المجتمع بابُ تبويب المراجعات */
   rateWords: (n: number) => ["سيئ جداً", "سيئ", "ضعيف", "دون المتوسط", "متوسط", "مقبول", "جيد", "جيد جداً", "رائع", "تحفة"][Math.min(10, Math.max(1, Math.round(n))) - 1],
   rateSave: "احفظ تقييمي",
-  rateAddReview: "أضف رأيك بكلمات (اختياري)",
+  rateAddReview: "أضف مراجعة (اختياري)",
   rateSpoiler: "فيه حرق للأحداث",
   rateCommunity: (votes: string) => `مجتمع لوبز · ${votes}`,
   rateReviewsLink: "المراجعات ←",
-  rateDiscardAsk: "تجاهل رأيك المكتوب؟",
+  rateDiscardAsk: "تتجاهل مراجعتك؟",
   /* 🆕 T690 — «صمّم لونك» (أحمد ٢ ديسمبر «٢أ») */
   themeMakeTile: "صمّم لونك",
   themeMakeBase: "الخلفية",
@@ -3032,12 +3040,14 @@ const ar = {
   drawerPlusUntil: (d: string) => `مفعّل حتى ${d}`,
   drawerPlusActive: "Plus مفعّل",
   /* 🆕 T547 — مزايا الاشتراك صارت ثلاثاً بعدد شاشته (أحمد ٢٥ نوفمبر): البطاقةُ تقولها كلَّها، والسطرُ تحتها يقول إنّ الباقي مجّانيّ */
-  drawerPlusFeats: ["اربط حتى ٥ تطبيقات", "ابحث بوصف القصة بلا حدّ", "شارة PLUS بجانب اسمك"] as readonly string[],
-  drawerPlusMore: "وكل ما سواها مجاني للجميع",
+  /* 🆕 T731 — الثالثُ تُرسم فيه الشارةُ نفسُها مكانَ «PLUS» (`{PLUS}` يُستبدل بها في البطاقة) */
+  drawerPlusFeats: ["ربط حتى ٥ منصّات بث", "بحث ذكي بلا حدود", "شارة {PLUS} بجانب اسمك"] as readonly string[],
+  drawerPlusMore: "وكل ما عدا ذلك مجاني للجميع",
   drawerProfile: "الملف الشخصي",
   drawerHistory: "سجل المشاهدة",
   drawerCalendar: "التقويم",
-  drawerReport: "إحصائياتك",
+  /* 🆕 T731 (أحمد ٣ ديسمبر «٢أ») — اسمٌ غيرُ «الإحصائيات»: هذا البندُ يفتح التقريرَ والقصّة، وزرّا المكتبة والملفّ صفحتَك كما يراها الناس */
+  drawerReport: "تقرير المشاهدة",
   drawerConnections: "ربط المنصّات",
   drawerCustomize: "التخصيص",
   drawerInvite: "المكافآت",
@@ -3332,7 +3342,7 @@ const ar = {
           : `في أوائل الأسبوع ${n} مرّة`,
   weeklyRanksTitle: "أسابيعُ المراتب",
   weeklyRanksWeek: (when: string) => `أسبوع ${when}`,
-  weeklyRanksHint: "الأوائلُ الثلاثة يكسبون أيّامَ Loopz Plus كلَّ أسبوع.",
+  weeklyRanksHint: "الثلاثةُ الأوائل يحصلون على أيّامِ Loopz Plus كلَّ أسبوع.",
   smartListHint: "تمتلئ وحدَها من مكتبتك: اضغط «قائمة ذكيّة» واختر شروطك هنا.",
   calTitle: "تقويم أعمالك",
   calSub: "متى تنزل حلقاتُك وأفلامُك.",
@@ -3559,9 +3569,9 @@ const ar = {
   trailersFilterEmpty: "لا ترايلرات تطابق هذا الفلتر.",
   trailersFilterClear: "امسح الفلتر",
   panelRatings: "تقييماتي",
-  reviewSectionTitle: "تعليقك",
-  saveReview: "احفظ التعليق",
-  reviewMovedHint: "تعليقك في تبويب التعليقات",
+  reviewSectionTitle: "مراجعتك",
+  saveReview: "احفظ المراجعة",
+  reviewMovedHint: "مراجعتك في تبويب المراجعات",
   ratingsTitle: "تقييماتي",
   ratingsEmpty: "ما قيّمت شيئاً بعد — افتح أي عمل وأعطه نجوماً.",
   ratingsAll: "الكل",
@@ -3644,7 +3654,7 @@ const ar = {
   visitsLabel: "زيارة",
   hideNameSection: "إخفاء اسمي",
   hideNameHint:
-    "لما تفعّله، تظهر تقييماتك ومراجعاتك بلا اسمك، وما يقدر أحد يفتح صفحتك من التعليق.",
+    "لما تفعّله، تظهر تقييماتك ومراجعاتك بلا اسمك، وما يقدر أحد يفتح صفحتك من المراجعة.",
   navPeople: "المجتمع",
   viewProfileOf: (name: string) => `عرض صفحة ${name}`,
   obStep: (a: number, b: number) => `الخطوة ${a} من ${b}`,
@@ -3696,6 +3706,58 @@ const ar = {
   obUpToEdit: "تعديل",
   obUpToSet: "حدّد آخر حلقة",
   obLoadFailed: "تعذّر تحميل التجهيز — تأكّد من اتصالك وحاول مجدداً.",
+  /* ====== 🆕 T731 — الترحيبُ ذو الصفحات السبع (أحمد ٣ ديسمبر): نصوصٌ قصيرةٌ واضحة — مفاتيحُ `ob2*` جديدة كي لا يتغيّر ترحيبُ الويب ====== */
+  ob2Next: "التالي",
+  ob2NextN: (n: number) => `التالي · اخترت ${n}`,
+  ob2Start: "ابدأ",
+  ob2StartN: (n: number) => `تابعت ${n} · ابدأ`,
+  ob2MeHint: "هكذا يراك الناس. عدّل ما تريد.",
+  ob2UserTaken: "هذا الاسم محجوز",
+  ob2UseName: (u: string) => `استخدم ${u}`,
+  ob2NeedName: "اكتب اسم مستخدم لتكمل",
+  ob2NeedFree: "اختر اسم مستخدم متاحاً لتكمل",
+  ob2NotYou: (email: string) => `ليس حسابك؟ دخلت بـ ${email}`,
+  ob2LinkTitle: "اربط منصّاتك",
+  ob2LinkHint: "ادخل بحسابك، وننقل ما شاهدته ونسجّل الجديد تلقائياً.",
+  ob2LinkHintOn: (name: string) => `من الآن نسجّل ما تشاهده في ${name} تلقائياً.`,
+  ob2Platforms: "منصّات البث",
+  ob2Link: "ربط",
+  ob2Linked: "مربوطة ✓",
+  ob2Moving: (name: string, n: number) => `ننقل سجلّك من ${name}${n > 0 ? ` · ${arCount(n, "عمل واحد", "عملان", "أعمال", "عملاً", "عمل")}` : ""}`,
+  ob2MovingBg: "النقل يكمل في الخلفية",
+  ob2FreeOne: "المجاني يشمل منصّة واحدة · حتى ٥ مع Plus",
+  ob2Others: "ومصادر أخرى في الإعدادات",
+  ob2File: "أو ارفع ملف تصدير من أي تطبيق",
+  ob2FileSub: "نقرأه ونستورد ما فيه.",
+  ob2WatchedTitle: "ماذا شاهدت؟",
+  ob2WatchedHint: "اختر ما أكملته.",
+  ob2NowTitle: "ماذا تشاهد الآن؟",
+  ob2NowHint: "اختر ما تشاهده حالياً، وحدّد أين وصلت.",
+  ob2PlanTitle: "ماذا تنوي أن تشاهد؟",
+  ob2PlanHint: "نذكّرك بموعد العرض والحلقات الجديدة.",
+  ob2PeopleTitle: "أشخاص بذوقك",
+  ob2PeopleHint: "ما يشاهدونه يظهر لك في «المجتمع».",
+  ob2Search: "ابحث عن فيلم أو مسلسل",
+  ob2SearchShows: "ابحث عن مسلسل أو أنمي",
+  ob2NoResults: "لا نتائج",
+  ob2TabShows: "مسلسلات",
+  ob2TabMovies: "أفلام",
+  ob2TabAnime: "أنمي",
+  ob2TabAiring: "يُعرض الآن",
+  ob2TabNow: "رائج الآن",
+  ob2TabCinema: "في السينما",
+  ob2TabSoon: "قريباً",
+  ob2From: (name: string, n: number) => `حدّدنا ${arCount(n, "عملاً واحداً", "عملين", "أعمال", "عملاً", "عمل")} من سجلّ ${name}`,
+  ob2MinOne: "اختر عملاً واحداً على الأقل هنا أو في الصفحتين السابقتين",
+  ob2SetEp: "حدّد آخر حلقة",
+  ob2AtEp: (s: number, e: number) => `الموسم ${s} · الحلقة ${e}`,
+  ob2PrepTitle: "نجهّز حسابك",
+  ob2PrepSub: "ثوانٍ وتكون رئيسيتك جاهزة",
+  /* أحمد «١٥ب» — المراحلُ أسماءٌ تُعلَّم لا أفعال */
+  ob2PrepLib: (n: number) => (n > 0 ? `بناء مكتبتك · ${arCount(n, "عمل واحد", "عملان", "أعمال", "عملاً", "عمل")}` : "بناء مكتبتك"),
+  ob2PrepNow: "ترتيب ما تشاهده الآن",
+  ob2PrepHome: "تجهيز رئيسيتك",
+  ob2PrepPicks: "اختيار اقتراحات تناسب ذوقك",
 
   /* **سببُ الاقتراح** — وبقي لشاشة التهيئة وحدَها بعد D-270 (انظر
      التذييلَ عند `peopleBoardTopReview`) */
@@ -5265,14 +5327,14 @@ const en: Dict = {
   // the total, not to the delta (D-275)
   peopleBoardVsLast: (now: number, prev: number) =>
     `${num(now, "en")} in the last 7 days · ${num(prev, "en")} the 7 before`,
-  peopleBoardTopReview: "Most liked comments",
-  peopleBoardSavedLists: "What people are saving",
+  peopleBoardTopReview: "Most liked reviews",
+  peopleBoardSavedLists: "Most saved lists",
   listsForYou: "Lists for you",
   listEventToday: "Out today",
   listEventNow: "Out now",
   listEventIn: (n: number) => (n === 1 ? "Out tomorrow" : `Out in ${n} days`),
   // "this week" returned in D-311: the number is truly weekly now (mig. 96)
-  peopleBoardTalked: "The work people are talking about this week",
+  peopleBoardTalked: "Most discussed this week",
   peopleBoardLikes: (n: number) =>
     n === 1 ? "1 like" : `${num(n, "en")} likes`,
   // peopleBoardWatching / peopleBoardAdded deleted with their section (D-270)
@@ -5894,7 +5956,7 @@ const en: Dict = {
   rwProgress: (works: number, days: number) => `${works} of 5 titles · ${days} of 3 days`,
   rwFine:
     "Your friend gets two weeks of Loopz Plus once active, that is after tracking 5 titles and using the app on 3 different days within their first two weeks. You earn two more weeks if they subscribe. Your rewards never exceed one year in a single year.",
-  rwCommunityLine: "The top three earn Loopz Plus every week",
+  rwCommunityLine: "The top three get Loopz Plus every week",
   invitePageTitle: (name: string) => `${name} invited you to Loopz`,
   invitePageTitleAnon: "You're invited to Loopz",
   invitePageTitleCampaign: "Join Loopz",
@@ -6137,8 +6199,8 @@ const en: Dict = {
   pwTierPlus: "Plus",
   pwTierGold: "Gold",
   pwTierPlusMine: "Plus · yours",
-  pwHeadOffer: "Your watching, tracked for you\nStory search with no limit",
-  pwHeadGold: "Love Loopz?\nGo Gold",
+  pwHeadOffer: "Auto-tracking for everything you watch\nUnlimited smart search",
+  pwHeadGold: "Love Loopz?\nSupport it with Gold",
   pwHeadSub: "Thanks for subscribing.\nEvery Loopz Plus feature is yours.",
   pwHeadSubPre: "Thanks for subscribing.\nEvery ",
   pwHeadSubPost: " feature is yours.",
@@ -6148,10 +6210,10 @@ const en: Dict = {
   pwGoldSupport: "Support Loopz",
   pwGoldSupportMine: "You're supporting Loopz",
   pwGoldAllPlus: "And everything in Plus:",
-  pwFLink: "Link up to 5 apps, tracked automatically",
-  pwFStory: "Search by story with no limit — AI finds the title",
+  pwFLink: "Link up to 5 streaming services with auto-tracking",
+  pwFStory: "Unlimited smart search by story",
   pwFBadge: "A PLUS badge beside your name",
-  pwFreeNote: "Everything else is free for everyone, always: tracking, lists, community, stats, the calendar, shaping your home and profile, every theme, the widget and groups — story search ten times a day — and Loopz has no ads for anyone.",
+  pwFreeNote: "Everything else is free for everyone: tracking, lists, community, stats and the calendar, customising your home and profile, every theme, the widget, groups, smart search 10 times a day, and no ads.",
   pwYearly: "Yearly",
   pwMonthly: "Monthly",
   pwBest: "Best value",
@@ -6426,7 +6488,7 @@ const en: Dict = {
   statCommunity: "Loopz community rating",
   rateWords: (n: number) => ["Awful", "Bad", "Poor", "Below average", "Average", "Decent", "Good", "Very good", "Great", "Masterpiece"][Math.min(10, Math.max(1, Math.round(n))) - 1],
   rateSave: "Save my rating",
-  rateAddReview: "Add your thoughts (optional)",
+  rateAddReview: "Add a review (optional)",
   rateSpoiler: "Contains spoilers",
   rateCommunity: (votes: string) => `Loopz community · ${votes}`,
   rateReviewsLink: "Reviews →",
@@ -6555,12 +6617,12 @@ const en: Dict = {
   drawerPlusUntil: (d: string) => `Active until ${d}`,
   drawerPlusActive: "Plus is active",
   /* D-1509 — كلُّ ميزةٍ في سطرٍ واحد: الجملُ الطويلة كانت تُقصّ بنقاط على عرض البطاقة («Everything you watch is…») */
-  drawerPlusFeats: ["Link up to 5 apps", "Unlimited story search", "A PLUS badge by your name"] as readonly string[],
+  drawerPlusFeats: ["Link up to 5 streaming services", "Unlimited smart search", "A {PLUS} badge beside your name"] as readonly string[],
   drawerPlusMore: "Everything else is free for everyone",
   drawerProfile: "Profile",
   drawerHistory: "Watch history",
   drawerCalendar: "Calendar",
-  drawerReport: "Your stats",
+  drawerReport: "Watch report",
   drawerConnections: "Connections",
   drawerCustomize: "Customize",
   drawerInvite: "Rewards",
@@ -6772,7 +6834,7 @@ const en: Dict = {
     n === 1 ? "In the week's top ten once" : `In the week's top ten ${n} times`,
   weeklyRanksTitle: "Weeks ranked",
   weeklyRanksWeek: (when: string) => `Week of ${when}`,
-  weeklyRanksHint: "The top three earn Loopz Plus days every week.",
+  weeklyRanksHint: "The top three get Loopz Plus days every week.",
   smartListHint: "Fills itself from your library: tap Smart list and pick your rules right here.",
   calTitle: "Your calendar",
   calSub: "When your episodes and films land.",
@@ -6932,9 +6994,9 @@ const en: Dict = {
   trailersFilterEmpty: "No trailers match this filter.",
   trailersFilterClear: "Clear filter",
   panelRatings: "My ratings",
-  reviewSectionTitle: "Your comment",
-  saveReview: "Save comment",
-  reviewMovedHint: "Your comment lives in the Comments tab",
+  reviewSectionTitle: "Your review",
+  saveReview: "Save review",
+  reviewMovedHint: "Your review lives in the Reviews tab",
   ratingsTitle: "My ratings",
   ratingsEmpty: "Nothing rated yet \u2014 open any title and give it stars.",
   ratingsAll: "All",
@@ -7045,6 +7107,57 @@ const en: Dict = {
   obUpToEdit: "Edit",
   obUpToSet: "Set last episode",
   obLoadFailed: "Couldn't load the setup — check your connection and try again.",
+  /* 🆕 T731 — the seven-page welcome */
+  ob2Next: "Next",
+  ob2NextN: (n: number) => `Next · ${n} picked`,
+  ob2Start: "Start",
+  ob2StartN: (n: number) => `Following ${n} · Start`,
+  ob2MeHint: "This is how people see you. Change anything you like.",
+  ob2UserTaken: "This username is taken",
+  ob2UseName: (u: string) => `Use ${u}`,
+  ob2NeedName: "Enter a username to continue",
+  ob2NeedFree: "Pick an available username to continue",
+  ob2NotYou: (email: string) => `Not you? Signed in as ${email}`,
+  ob2LinkTitle: "Link your services",
+  ob2LinkHint: "Sign in, and we bring over what you've watched and track what's new automatically.",
+  ob2LinkHintOn: (name: string) => `What you watch on ${name} is now tracked automatically.`,
+  ob2Platforms: "Streaming services",
+  ob2Link: "Link",
+  ob2Linked: "Linked ✓",
+  ob2Moving: (name: string, n: number) => `Bringing over your ${name} history${n > 0 ? ` · ${enCount(n, "title", "titles")}` : ""}`,
+  ob2MovingBg: "The import continues in the background",
+  ob2FreeOne: "Free includes one service · up to 5 with Plus",
+  ob2Others: "More sources in Settings",
+  ob2File: "Or upload an export file from any app",
+  ob2FileSub: "We read it and import what's inside.",
+  ob2WatchedTitle: "What have you watched?",
+  ob2WatchedHint: "Pick what you've finished.",
+  ob2NowTitle: "What are you watching now?",
+  ob2NowHint: "Pick what you're watching now, and where you're up to.",
+  ob2PlanTitle: "What do you plan to watch?",
+  ob2PlanHint: "We'll remind you when it's out and when new episodes air.",
+  ob2PeopleTitle: "People with your taste",
+  ob2PeopleHint: "What they watch shows up for you in Community.",
+  ob2Search: "Search for a movie or show",
+  ob2SearchShows: "Search for a show or anime",
+  ob2NoResults: "No results",
+  ob2TabShows: "Shows",
+  ob2TabMovies: "Movies",
+  ob2TabAnime: "Anime",
+  ob2TabAiring: "Airing now",
+  ob2TabNow: "Trending now",
+  ob2TabCinema: "In cinemas",
+  ob2TabSoon: "Coming soon",
+  ob2From: (name: string, n: number) => `From ${name} · ${n} preselected`,
+  ob2MinOne: "Pick at least one title here or on the previous two pages",
+  ob2SetEp: "Set last episode",
+  ob2AtEp: (s: number, e: number) => `Season ${s} · Episode ${e}`,
+  ob2PrepTitle: "Setting up your account",
+  ob2PrepSub: "Your home will be ready in seconds",
+  ob2PrepLib: (n: number) => (n > 0 ? `Your library · ${enCount(n, "title", "titles")}` : "Your library"),
+  ob2PrepNow: "What you're watching",
+  ob2PrepHome: "Your home",
+  ob2PrepPicks: "Picks for your taste",
 
   // suggestPeopleTitle / suggestPeopleHint deleted with their section (D-270);
   // the two below stay — Onboarding reads them

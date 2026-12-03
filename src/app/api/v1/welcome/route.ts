@@ -1,5 +1,6 @@
 import { getProfile } from "@/lib/data";
 import { welcomeSeeds } from "@/lib/welcomeSeeds";
+import { suggestUsername } from "@/lib/welcomeServer";
 import { handle, requireUser, clientOnboard } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import type { WelcomePayload } from "@/core/contracts/welcome";
@@ -17,6 +18,8 @@ export async function GET() {
       const auth = await requireUser();
       if (!auth.ok) return auth;
       const [profile, gate, seeds] = await Promise.all([getProfile(), clientOnboard(), welcomeSeeds()]);
+      /* 🆕 T731 — اسمٌ مقترحٌ متاحٌ لمن لا اسمَ له (أحمد «١ب»: الاسمُ الأوّلُ وأرقامٌ إن أُخذ) — الحقلُ يُملأ به وعلامةُ ✓ بجانبه */
+      const suggested = (profile?.username ?? "").trim() ? null : await suggestUsername(profile?.nickname ?? "");
       return ok({
         email: auth.user.email ?? null,
         nickname: profile?.nickname ?? "",
@@ -24,10 +27,11 @@ export async function GET() {
         avatar_url: profile?.avatar_url ?? null,
         genres: profile?.favorite_genres ?? [],
         /* 🆕 T414 — شكلُ العقد حرفاً: البذورُ صارت تحمل ما يحتاجه «المشهد» على الويب (خلفيّة · سنة · رفّ)، والتطبيقُ لا يقرؤه */
-        seeds: seeds.map(({ id, mediaType, title, posterPath }) => ({ id, mediaType, title, posterPath })),
+        seeds: seeds.map(({ id, mediaType, title, posterPath, shelf, year }) => ({ id, mediaType, title, posterPath, shelf, year: year ?? null })),
         onboarded: gate.state === "done",
         /* 🆕 D-1354 — عضوٌ قائمٌ بلا اسم مستخدم: خطوةُ «هذا أنت» وحدَها ثمّ `welcome/identity` */
         mode: gate.mode,
+        suggested_username: suggested,
       });
     },
     { open: true },

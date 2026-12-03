@@ -124,7 +124,7 @@ export function prefetchLibrary(): void {
 }
 
 export function LibraryScreen() {
-  const { t, tokens } = useApp();
+  const { t, tokens, me } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
@@ -227,7 +227,12 @@ export function LibraryScreen() {
       if (path === "/activity") return void router.push({ pathname: "/activity", params: { from: "library" } });
       /* 🆕 D-1214 — و«الإحصائيات» كذلك: إحصائياتي أصليّةٌ بمداها */
       /* 🆕 ت٤ «ج» — البابُ الواحد: القصّةُ أوّلَ مرّةٍ في الأسبوع، ثمّ «إحصائياتك» */
-      if (path === "/stats") return void openStats(router, "library");
+      /* 🆕 T731 (أحمد ٣ ديسمبر «١أ ٢أ») — **زرُّ المكتبة يفتح صفحتي كما يراها الناس** («الإحصائيات» كزرّ ملفّي)، والتقريرُ والقصّةُ
+         بقيا في القائمة الجانبية باسم «تقرير المشاهدة». بلا اسمِ مستخدمٍ بعد ⇒ الباب القديم */
+      if (path === "/stats") {
+        if (me?.username) return void router.push({ pathname: "/member-stats/[username]", params: { username: me.username, from: "library" } });
+        return void openStats(router, "library");
+      }
       if (leaving) return;
       /* D-1036 — صفحةُ القائمة أصليّةٌ الآن: دفعٌ في المكدّس لا بابٌ ويبيّ، والشاشةُ تبقى تحتها (نهجُ D-956).
          القرارُ هنا لا في كلِّ منادٍ — كلُّ من يفتح قائمةً يمرّ من هذا الباب */
@@ -272,7 +277,7 @@ export function LibraryScreen() {
         if (!layered) back();
       });
     },
-    [leaving, back, router, switchTo],
+    [leaving, back, router, switchTo, me?.username],
   );
 
   /* D-956 — صفحةُ العمل أصليّةٌ الآن: دفعٌ في المكدّس لا بابٌ ويبيّ؛ المكتبةُ تبقى تحتها */
@@ -996,7 +1001,7 @@ function PaneHead({
       <View style={{ flexDirection: "row", borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, overflow: "hidden" }}>
         {(
           [
-            { path: "/stats", icon: "chart", label: t.drawerReport },
+            { path: "/stats", icon: "chart", label: t.statsPageTitle },
             { path: "/activity", icon: "clock", label: t.activityTitle },
           ] as const
         ).map((b) => (

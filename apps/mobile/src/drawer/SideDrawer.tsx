@@ -181,6 +181,9 @@ function SideDrawer({
   /* 🆕 T335 — **الذهبيُّ في القائمة كما في الرئيسيّة** (أحمد ٦ نوفمبر بلقطة خالد: «هنا مكتوب اشتراك بلس، والاسم فوق فاضي — خلّ جنبه
      أيضاً الاشتراك»): رأسُ الرئيسيّة يحمله من الخادم (T334) و`/me` كذلك — أيُّهما وصل */
   const gold = h?.gold === true || me?.gold === true;
+  /* 🆕 T731 — أسبوعٌ من إنشاء الحساب قبل أن تُعرض الدعوة (خادمٌ أقدمُ بلا التاريخ ⇒ تُعرض كما كانت) */
+  const joined = me?.joined_at ? Date.parse(me.joined_at) : NaN;
+  const pitchPlus = !plus && (!Number.isFinite(joined) || Date.now() - joined >= 7 * 86_400_000);
   const toastFail = useCallback(() => undefined, []);
   const { settings, busy, pickLocale, pickTheme } = useAppearanceActs(toastFail);
 
@@ -283,7 +286,7 @@ function SideDrawer({
             <Pressable
               onPress={() => go("/settings/plus")}
               accessibilityRole="link"
-              style={({ pressed }) => ({ marginTop: plus ? 0 : 16, marginBottom: plus ? 14 : 0, borderRadius: 18, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 14, gap: 8, opacity: pressed ? 0.85 : 1 })}
+              style={({ pressed }) => ({ marginTop: 0, marginBottom: 14, borderRadius: 18, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 14, gap: 8, opacity: pressed ? 0.85 : 1 })}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 {/* T335 — للذهبيّ شارتُه (`IdentityBadges` كصفحة الاشتراك) لا «PLUS»: خطّةٌ واحدة «ذهبي» تشمل بلس */}
@@ -301,12 +304,24 @@ function SideDrawer({
               </View>
               {plus ? null : (
                 <View style={{ gap: 4 }}>
-                  {t.drawerPlusFeats.map((f) => (
-                    <View key={f} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                      <Icon name="check" size={16} color={tokens.accent} />
-                      <Text size={14} muted numberOfLines={1} style={{ flex: 1 }}>{f}</Text>
-                    </View>
-                  ))}
+                  {t.drawerPlusFeats.map((f) => {
+                    /* 🆕 T731 — «{PLUS}» تُرسم مكانَه الشارةُ نفسُها التي تظهر بجانب الاسم (أحمد ٣ ديسمبر: «ترسم فيها شارة بلس») */
+                    const [pre, post] = f.includes("{PLUS}") ? f.split("{PLUS}") : [f, null];
+                    return (
+                      <View key={f} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                        <Icon name="check" size={16} color={tokens.accent} />
+                        {post === null ? (
+                          <Text size={14} muted numberOfLines={1} style={{ flex: 1 }}>{pre}</Text>
+                        ) : (
+                          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            {pre.trim() ? <Text size={14} muted numberOfLines={1}>{pre.trim()}</Text> : null}
+                            <IdentityBadges flags={{ partner: false, plus: true, founder: false, verified: false, gold: false }} nameSize={14} />
+                            {post.trim() ? <Text size={14} muted numberOfLines={1} style={{ flexShrink: 1 }}>{post.trim()}</Text> : null}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
                   {/* T547 — السطرُ صار خبراً لا وعداً بمزيد («وكل ما سواها مجاني للجميع»): خافتٌ لا بلون الدعوة */}
                   <Text size={13} weight="600" muted style={{ paddingStart: 26 }}>{t.drawerPlusMore}</Text>
                 </View>
@@ -408,9 +423,9 @@ function SideDrawer({
 
             {/* 🆕 D-1510 — **المشتركُ لا يحتاج دعوة** (أحمد ٢٧ أكتوبر، بعد تصميمَي «الاشتراك تحت»): بطاقتُه تنزل فوق خطِّ الإعدادات،
                 فأوّلُ ما يراه تحت حسابه ما يستعمله كلَّ يوم؛ وغيرُ المشترك تبقى الدعوةُ تحت حسابه كما هي */}
-            {plus ? null : plusCard}
-
-            <View style={{ marginTop: plus ? 26 : 16 }}>
+            {/* 🆕 T731 — **بطاقةُ الدعوة نزلت إلى آخر القائمة وتنتظر أسبوعاً** (أحمد ٣ ديسمبر «٢أ»): العضوُ الجديدُ لا يُعرض عليه اشتراكٌ في
+                أوّل أسبوع، وبعده تظهر تحت الصفوف لا فوقها — فأوّلُ ما يراه تحت حسابه ما يستعمله */}
+            <View style={{ marginTop: 26 }}>
               {row("person", t.drawerProfile, openMe)}
               {row("history", t.drawerHistory, () => go({ pathname: "/activity", params: { from, scope: "watch" } }))}
               {/* 🆕 D-1573 — **شاشتان قائمتان بلا بابٍ يُرى** (أحمد ٢٩ أكتوبر: «شي أستفيد منه» للفراغ — «١أ»): التقويمُ بابُه عنوانُ
@@ -429,7 +444,7 @@ function SideDrawer({
             </View>
 
             <View style={{ flex: 1 }} />
-            {plus ? plusCard : null}
+            {plus || pitchPlus ? plusCard : null}
             {divider}
             {row("settings", t.drawerSettings, () => go("/settings"), { small: true })}
             {row("help", t.drawerHelp, () => go("/settings/help"), { small: true })}

@@ -3344,14 +3344,18 @@ export async function completeOnboarding(): Promise<
  * تحفظ كل شيء في خطوتها الأخيرة، فقراءة المكتبة هنا تقرأ فراغاً. والحدّ
  * والتصفية كلّها في `people_to_follow` — هذا غلافُ إذنٍ لا منطق.
  */
-export async function suggestPeople(seedIds: number[], want = 6) {
+export async function suggestPeople(seedIds: number[], want = 6, seedKeys?: string[]) {
   await requireUser("search", 15, 10_000);
   const { getPeopleToFollow } = await import("@/lib/data");
   const seeds = (Array.isArray(seedIds) ? seedIds : [])
     .map((n) => Number(n))
     .filter((n) => Number.isFinite(n) && n > 0)
     .slice(0, 40);
-  return getPeopleToFollow(seeds.length ? seeds : null, want);
+  /* 🆕 T731 — المفاتيحُ (رقمٌ + نوع) تُنقّى هنا قبل SQL، والدالّةُ تُعيد التنقيةَ بنمطها نفسِه — العميلُ لا يُصدَّق */
+  const keys = Array.isArray(seedKeys)
+    ? [...new Set(seedKeys.filter((k) => typeof k === "string" && /^(tv|movie)-[0-9]{1,9}$/.test(k)))].slice(0, 60)
+    : null;
+  return getPeopleToFollow(seeds.length ? seeds : null, want, keys);
 }
 
 /**

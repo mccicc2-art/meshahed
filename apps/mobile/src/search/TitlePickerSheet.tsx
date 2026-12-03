@@ -1,14 +1,12 @@
 import React, { useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useApp } from "../state";
 import { Text } from "../ui";
-import { Icon } from "../icons";
-import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
 import { Divided, RowsSkeleton, TitleRow } from "./SearchRows";
 import { MIN_QUERY, useDebounced, useSearch } from "./useSearch";
+import { SearchField } from "./SearchField";
 import type { SearchTitle } from "../contracts";
-import { SYSTEM_FONT_CAP } from "../fontScale";
 
 /**
  * ====== منتقي عملٍ — `TitleSearchSheet` (الويب) بوضع `onPick` (Phase 11-G · G4) ======
@@ -34,7 +32,7 @@ export function TitlePickerSheet({ onPick, onClose }: { onPick: (t: SearchTitle)
  * في ورقتين لا ورقتان متراكبتان ولا حقلُ بحثٍ ثانٍ (القاعدة ٣). `placeholder` يغيّر نصَّ الحقل وحدَه.
  */
 export function TitlePicker({ onPick, placeholder }: { onPick: (t: SearchTitle) => void; placeholder?: string }) {
-  const { t, tokens } = useApp();
+  const { t } = useApp();
   const [q, setQ] = useState("");
   const term = useDebounced(q);
   const search = useSearch(term, "titles");
@@ -43,22 +41,7 @@ export function TitlePicker({ onPick, placeholder }: { onPick: (t: SearchTitle) 
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ position: "relative", justifyContent: "center" }}>
-        <View pointerEvents="none" style={{ position: "absolute", start: 14, zIndex: 1 }}>
-          <Icon name="search" size={18} color={tokens.muted} />
-        </View>
-        <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
-          value={q}
-          onChangeText={setQ}
-          placeholder={placeholder ?? t.searchPlaceholder}
-          placeholderTextColor={tokens.muted}
-          returnKeyType="search"
-          autoFocus
-          autoCorrect={false}
-          autoCapitalize="none"
-          style={{ minHeight: 48, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.md, paddingStart: 40, paddingEnd: 12, paddingVertical: 12, fontSize: 16, color: tokens.fg, textAlign: "left" }}
-        />
-      </View>
+      <SearchField value={q} onChange={setQ} placeholder={placeholder ?? t.searchPlaceholder} autoFocus />
       <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {short ? (
           <Text size={13} muted style={{ textAlign: "center", paddingVertical: 40 }}>{t.searchStart}</Text>

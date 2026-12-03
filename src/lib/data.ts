@@ -3541,11 +3541,25 @@ export interface SuggestedPerson extends PersonLite {
 export async function getPeopleToFollow(
   seedIds: number[] | null = null,
   want = 6,
+  /**
+   * 🆕 T731 (الهجرة ٢٩٧ · أحمد «٢أ») — مفاتيحُ «tv-1399» · «movie-155»: العملُ يُطابَق برقمه **ونوعه**، فمسلسلٌ وفيلمٌ
+   * يتشاركان رقمَ TMDB لا يُعدّان عملاً مشتركاً بعد اليوم. غيابُها (نسخٌ أقدم ترسل أرقاماً وحدها) يُبقي الدالّةَ الأولى
+   */
+  seedKeys: string[] | null = null,
 ): Promise<SuggestedPerson[]> {
   try {
     const supabase = await createClient();
     const me = await getUser();
     if (!me) return [];
+    if (seedKeys) {
+      const v2 = await supabase.rpc("people_to_follow_v2", {
+        seed_keys: seedKeys.length ? seedKeys.slice(0, 60) : null,
+        want,
+      });
+      if (!v2.error && v2.data) return withIdentities(v2.data as SuggestedPerson[]);
+      /* الدالّةُ الثانية غائبةٌ عن قاعدةٍ لم تُهاجَر بعد؟ الأولى بأرقام المفاتيح — اقتراحٌ أقلُّ دقّةً خيرٌ من خطوةٍ فارغة */
+      seedIds = seedKeys.map((k) => Number(k.split("-")[1])).filter((n) => Number.isFinite(n) && n > 0);
+    }
     const { data, error } = await supabase.rpc("people_to_follow", {
       seed_ids: seedIds && seedIds.length ? seedIds.slice(0, 40) : null,
       want,

@@ -135,7 +135,7 @@ export function CommunityTab({
           </View>
         )}
         {locked ? null : (
-          <Pressable onPress={onEditReview} hitSlop={10} accessibilityRole="button" accessibilityLabel={ar ? (data.my_review?.review ? "عدّل رأيي" : "اكتب رأيي") : data.my_review?.review ? "Edit my review" : "Write my review"}>
+          <Pressable onPress={onEditReview} hitSlop={10} accessibilityRole="button" accessibilityLabel={ar ? (data.my_review?.review ? "عدّل مراجعتي" : "اكتب مراجعتي") : data.my_review?.review ? "Edit my review" : "Write my review"}>
             <Icon name="edit" size={18} color={tokens.muted} />
           </Pressable>
         )}
@@ -162,7 +162,7 @@ export function CommunityTab({
       {/* 🗑️ T683 — نشراتُ لوبز وأخبارُه خرجت من تبويب المراجعات (أحمد ١ ديسمبر بلقطة «Ted Lasso»: «هذي احذفها» — «٢ أ»): ليست مراجعات
           وتدفعها إلى الأسفل. النشراتُ باقيةٌ في «نقاش العمل»، والأخبارُ في حساب لوبز */}
       {empty ? (
-        <Text size={13} muted style={{ textAlign: "center", paddingVertical: 12 }}>{ar ? "لا آراءَ بعد — كن أوّلَ من يكتب." : "No reviews yet — be the first."}</Text>
+        <Text size={13} muted style={{ textAlign: "center", paddingVertical: 12 }}>{ar ? "لا مراجعات بعد — كن أوّلَ من يكتب." : "No reviews yet — be the first."}</Text>
       ) : null}
 
       {/* 🆕 T502 — بابُ النقاش مكانٌ آخر («نقاش العمل»). خطٌّ واحدٌ في التبويب (أحمد: «تحت فيه تكرار خطين») هو خطُّ صفّ «قيّمه» —

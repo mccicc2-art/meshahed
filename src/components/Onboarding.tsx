@@ -226,6 +226,8 @@ export function Onboarding({
     suggestPeople(
       seeds.filter((s) => picked.has(s.id)).map((s) => s.id),
       PEOPLE_LIMIT,
+      /* 🆕 T731 — المفاتيحُ بالنوع (الهجرة ٢٩٧): مسلسلٌ وفيلمٌ برقمٍ واحد لا يُعدّان عملاً مشتركاً */
+      seeds.filter((s) => picked.has(s.id)).map((s) => `${s.mediaType}-${s.id}`),
     )
       .then((rows) => {
         if (alive) setPeople(rows as Suggested[]);

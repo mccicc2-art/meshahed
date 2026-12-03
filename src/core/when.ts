@@ -84,15 +84,34 @@ export function timeAgoShort(iso: string, t: Dict): string {
   const ar = t.code !== "en";
   const secs = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
   const mins = Math.floor(secs / 60);
-  if (mins < 1) return ar ? "الآن" : "now";
-  if (mins < 60) return `${mins}${ar ? "د" : "m"}`;
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}${ar ? "س" : "h"}`;
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}${ar ? "ي" : "d"}`;
   const weeks = Math.floor(days / 7);
-  if (weeks < 52) return `${weeks}${ar ? "أ" : "w"}`;
-  return `${Math.floor(weeks / 52)}${ar ? "ع" : "y"}`;
+  /* 🆕 T731 — **العربيُّ صار «منذ أسبوع» · «منذ ٣ أيام»** (أحمد ٣ ديسمبر «٢أ»، بلقطة «أ1» فوق بطاقة المراجعة): حرفٌ وحيدٌ
+     بجانب رقمٍ في سطرٍ من اليمين قُرئ رمزاً لا عمراً («أ1»). ينقض D-228 للعربيّ وحده؛ الإنجليزيُّ باقٍ على `3w` */
+  if (ar) {
+    if (mins < 1) return "الآن";
+    if (mins < 60) return `منذ ${arAgo(mins, "دقيقة", "دقيقتين", "دقائق")}`;
+    if (hours < 24) return `منذ ${arAgo(hours, "ساعة", "ساعتين", "ساعات")}`;
+    if (days < 7) return `منذ ${arAgo(days, "يوم", "يومين", "أيام")}`;
+    /* «منذ 30 أسبوع» غريبةٌ على القارئ (مراجعةُ النصوص): الأسابيعُ حتى الشهر، ثمّ الأشهرُ حتى السنة */
+    if (weeks < 5) return `منذ ${arAgo(weeks, "أسبوع", "أسبوعين", "أسابيع")}`;
+    if (days < 365) return `منذ ${arAgo(Math.max(1, Math.floor(days / 30)), "شهر", "شهرين", "أشهر")}`;
+    return `منذ ${arAgo(Math.floor(days / 365), "سنة", "سنتين", "سنوات")}`;
+  }
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  if (hours < 24) return `${hours}h`;
+  if (days < 7) return `${days}d`;
+  if (weeks < 52) return `${weeks}w`;
+  return `${Math.floor(weeks / 52)}y`;
+}
+
+/** «أسبوع» · «أسبوعين» · «٣ أسابيع» · «١٢ أسبوع» — المفردُ بلا تنوين بعد العشرة (T620)، والأرقامُ لاتينية (D-015) */
+function arAgo(n: number, one: string, two: string, few: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  return `${n} ${n >= 3 && n <= 10 ? few : one}`;
 }
 
 /** عدد الأيام المتبقية حتى تاريخ ما (سالب لو مضى) */

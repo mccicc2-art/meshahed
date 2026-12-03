@@ -7,6 +7,7 @@ import {
   completeOnboarding,
 } from "@/lib/actions";
 import { welcomeSeeds } from "@/lib/welcomeSeeds";
+import { inferredGenres } from "@/lib/welcomeServer";
 import { handle, requireUser, limited, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import type { WelcomeFinishBody, WelcomeFinishPayload, WelcomeProgress, WelcomeUpTo } from "@/core/contracts/welcome";
@@ -54,13 +55,18 @@ export async function POST(req: NextRequest) {
           seen.add(t.seed.id);
           return true;
         });
-      if (chosen.length === 0) return ok({ done: false, step: "pick", reason: "missing" });
+      /* 🆕 T731 — التطبيقُ الجديدُ كتب المكتبةَ في الخلفية (`welcome/library`): لا أعمالَ في الجسم، والقاضي الختمُ نفسُه
+         (`welcome_titles_missing` إن خلت المكتبة). والأنواعُ تُستنتج من أعماله (أحمد «٩أ» — حُذفت صفحتُها) */
+      const fromLibrary = body.library === true;
+      if (chosen.length === 0 && !fromLibrary) return ok({ done: false, step: "pick", reason: "missing" });
+      const sentGenres = Array.isArray(body.genres) ? body.genres : [];
+      const genres = fromLibrary && sentGenres.length === 0 ? await inferredGenres() : sentGenres;
 
       const id = await saveWelcomeIdentity({
         nickname: String(body.nickname ?? ""),
         username: String(body.username ?? ""),
         avatarUrl: typeof body.avatarUrl === "string" && body.avatarUrl ? body.avatarUrl : null,
-        favoriteGenres: Array.isArray(body.genres) ? body.genres : [],
+        favoriteGenres: genres,
       });
       if (!id.ok) {
         if (id.reason === "failed") return ok({ done: false, step: "end", reason: "failed" });
@@ -74,12 +80,14 @@ export async function POST(req: NextRequest) {
           // عملٌ واحدٌ فشل لا يوقف البقيّة
         }
       }
-      try {
-        await applyOnboardingProgress(
-          chosen.map((c) => ({ tmdbId: c.seed.id, mediaType: c.seed.mediaType, progress: c.progress, upTo: c.upTo })),
-        );
-      } catch {
-        // التقدّمُ اختياريّ — المتابعةُ نفسُها نجحت
+      if (chosen.length) {
+        try {
+          await applyOnboardingProgress(
+            chosen.map((c) => ({ tmdbId: c.seed.id, mediaType: c.seed.mediaType, progress: c.progress, upTo: c.upTo })),
+          );
+        } catch {
+          // التقدّمُ اختياريّ — المتابعةُ نفسُها نجحت
+        }
       }
       for (const uid of (Array.isArray(body.people) ? body.people : []).slice(0, 12)) {
         try {

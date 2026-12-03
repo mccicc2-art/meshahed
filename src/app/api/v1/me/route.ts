@@ -81,6 +81,8 @@ export async function GET() {
       font_content: sanitizeFontSize(p.font_content),
       /* 🆕 D-1341 — `false` لمن ثبت أنّه لم يُتمّ وحدَه؛ «لا أعرف» ⇒ `true` (لا يُحبس أحدٌ على شكّ). إضافةٌ لا تكسر غلافاً قديماً */
       onboarded: welcome !== "pending",
+      /* 🆕 T731 — متى أُنشئ الحساب (من حساب الدخول نفسِه، لا عمودٌ يُقرأ): بطاقةُ «اشترك في Plus» في القائمة تنتظر أسبوعاً منه */
+      joined_at: auth.user.created_at ?? null,
     });
     /* D-1341 — يحتاجه من لم يُتمّ الترحيب: لا يُسأل عن الختم */
   }, { open: true });

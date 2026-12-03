@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getTv } from "@/lib/tmdb";
 import { airedPerSeason, firstEpisodeOf } from "@/core/progress";
-import { isWelcomeShow } from "@/lib/welcomeSeeds";
 import { handle, requireUser, positiveInt, limited, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import type { WelcomeSeasonsPayload } from "@/core/contracts/welcome";
@@ -15,7 +14,8 @@ import type { WelcomeSeasonsPayload } from "@/core/contracts/welcome";
  * يُكتب، في الترقيم النسبيّ والمطلق (One Piece). **بلا أسماءِ حلقات**: الورقةُ أرقامٌ تُضغط (التصميمُ الموافَق
  * عليه)، ونداءٌ واحدٌ لـTMDB لا نداءٌ لكلِّ موسم.
  *
- * ⚖️ **لأعمال الترحيب وحدَها**: المسارُ `open` (من لم يُتمّ الترحيب لا يقرأ غيرَه)، فلا يكون باباً لصفحة أيِّ عمل.
+ * ⚖️ 🆕 T731 — **لأيِّ مسلسل** (صفحةُ «ماذا تشاهد الآن؟» فيها بحث — أحمد «٣أ»): كانت لأعمال الترحيب وحدَها. ما يعود
+ * أرقامُ مواسمٍ وحلقاتٍ لا غير، بحدِّ معدّل — فلا يصير باباً لصفحة عمل.
  */
 export async function GET(req: NextRequest) {
   return handle<WelcomeSeasonsPayload>(
@@ -23,10 +23,11 @@ export async function GET(req: NextRequest) {
       const auth = await requireUser();
       if (!auth.ok) return auth;
       const id = positiveInt(req.nextUrl.searchParams.get("id"));
-      if (!id || !isWelcomeShow(id)) return fail("invalid_input");
+      if (!id) return fail("invalid_input");
       const slow = limited(`v1:welcome-seasons:${auth.user.id}`, 60, 60_000);
       if (slow) return slow;
-      const tv = await getTv(id);
+      const tv = await getTv(id).catch(() => null);
+      if (!tv) return fail("invalid_input");
       const first = firstEpisodeOf(tv);
       const seasons = [...airedPerSeason(tv)]
         .filter(([, count]) => count > 0)

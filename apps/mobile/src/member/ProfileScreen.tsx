@@ -600,8 +600,10 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       movies: { key: "movies", icon: "film", value: num(d.counts.movies, locale), label: countNoun(locale, "movies", d.counts.movies, t.shortMovies), href: "#movies" },
       /* الأنمي بلا أعمالٍ لا يُرسم صفراً — كما كان */
       anime: d.counts.anime > 0 ? { key: "anime", icon: "torii", value: num(d.counts.anime, locale), label: t.discoverTabAnime, href: "#anime" } : null,
-      /* 🆕 N3 — بابي أنا `/stats` بمداها الكامل، ولزائري سطحُ العضو (D-650: `/stats` تقرأ صاحبَ الجلسة) */
-      stats: d.viewer.is_me || d.person.username ? { key: "stats", icon: "chart", value: "", label: d.viewer.is_me ? t.drawerReport : t.statsPageTitle, href: d.viewer.is_me ? "/stats" : `/u/${d.person.username}/stats` } : null,
+      /* 🆕 N3 — بابي أنا `/stats` بمداها الكامل، ولزائري سطحُ العضو (D-650: `/stats` تقرأ صاحبَ الجلسة)
+         🆕 T731 (أحمد ٣ ديسمبر «١أ ٢أ») — **وبابي أنا صار صفحتي كما يراها الناس** باسمها نفسِه «الإحصائيات»؛ التقريرُ والقصّةُ
+         في القائمة الجانبية باسمٍ آخر («تقرير المشاهدة»). بلا اسمِ مستخدمٍ بعد ⇒ الباب القديم */
+      stats: d.viewer.is_me || d.person.username ? { key: "stats", icon: "chart", value: "", label: t.statsPageTitle, href: d.viewer.is_me && !d.person.username ? "/stats" : `/u/${d.person.username}/stats` } : null,
     };
     /* 🆕 D-1630 — الخاناتُ وترتيبُها اختيارُ صاحب الملفّ (`stats_pick`)؛ خادمٌ أقدم بلا الحقل ⇒ الترتيبُ القديمُ وبابُ الإحصائيات برايته */
     const pick = d.display.stats_pick ?? (["shows", "movies", "anime", ...(d.display.stats_link ? (["stats"] as const) : [])] as const);
@@ -1177,7 +1179,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
               {/* 🆕 T510 — **سطرُ «♡ داعم لوبز منذ …» حُذف** (أحمد ٢٢ نوفمبر: «سطر الداعمين الذهبي احذفه .. إذا أحد ضغط على قولد يوديه
                   لصفحة الداعمين»): نقضٌ لـD-gold-perks «٣ ب» بيد صاحبه — والبابُ إلى اللوحة صار شارةَ GOLD نفسَها (`onGold`) */}
               {/* ما تحت النبذة يبدأ بعدها بقليل: فراغٌ ثابتٌ يطويه انزياحُ النبذة نفسُه */}
-              <View pointerEvents="none" style={{ height: 4 }} />
+              {/* 🆕 T731 — ١٢ لا ٤ (أحمد «زيد الهامش بين النص والجدول زيادة بسيطة»): النبذةُ كانت تلاصق إطارَ الأرقام */}
+              <View pointerEvents="none" style={{ height: 12 }} />
             </Animated.View>
 
             <Animated.View pointerEvents="box-none" style={{ zIndex: 1, transform: [{ translateY: Animated.multiply(collapse, -1) }] }}>
@@ -2034,7 +2037,7 @@ function ReviewsPane({
       <View style={{ paddingHorizontal: PAGE_PAD }}>
         <GradesChart bins={chartBins} grade={g} onGrade={setGrade} pending={chartPending} onPeek={peek} bare starAxis />
       </View>
-      {/* ٢ — المكتوبةُ («٢ب»): الملصقُ أوّلَ الصفّ (يميناً بالعربيّة) بجانب العنوان والنجمة والنصّ */}
+      {/* ٢ — المكتوبةُ: العنوانُ والنجمةُ والنصُّ، والملصقُ آخرَ الصفّ (T731 — يساراً بالعربيّة) */}
       {written.length ? (
         <View style={{ paddingHorizontal: PAGE_PAD }}>
           {written.map((r, i) => {
@@ -2042,19 +2045,15 @@ function ReviewsPane({
             const hidden = r.has_spoiler && !shown.has(k);
             return (
               <View key={k} style={{ flexDirection: "row", gap: 12, paddingVertical: 14, borderTopWidth: i ? 1 : 0, borderTopColor: tokens.divider }}>
-                <PosterCard
-                  item={plainOf(r)}
-                  width={64}
-                  marquee={false}
-                  onPress={openCard}
-                />
                 <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
                   <Pressable onPress={() => { if (!tabSwipeBlocksPress()) onTitle(r.media_type, r.tmdb_id); }} accessibilityRole="link" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{r.title ?? ""}</Text>
+                    {/* 🆕 T731 — الخطُّ أكبرُ درجةً (العنوانُ ١٥ والنصُّ ١٤ · أحمد «كبّر الخط درجة»)، **والنجمةُ ممتلئة**: هي تقييمُه هو،
+                        والمجوّفةُ صارت تعني «لم تقيّمه أنت» (صفحةُ العمل) */}
+                    <Text size={15} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{r.title ?? ""}</Text>
                     {r.rating != null ? (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                        <Icon name="star" size={12} color={tokens.accent} />
-                        <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
+                        <Icon name="star-filled" size={13} color={tokens.accent} />
+                        <Text size={13} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
                       </View>
                     ) : null}
                   </Pressable>
@@ -2072,7 +2071,7 @@ function ReviewsPane({
                         }}
                         accessibilityRole="link"
                       >
-                        <Text autoDir size={13} style={{ lineHeight: 19 }}>{r.review_alt && flipped.has(k) ? r.review_alt.text : r.review}</Text>
+                        <Text autoDir size={14} style={{ lineHeight: 21 }}>{r.review_alt && flipped.has(k) ? r.review_alt.text : r.review}</Text>
                       </Pressable>
                       {r.review_alt ? (
                         <PersonaAltButton
@@ -2094,6 +2093,14 @@ function ReviewsPane({
                     </Pressable>
                   </View>
                 </View>
+                {/* 🆕 T731 — **الملصقُ آخرَ الصفّ** (يساراً بالعربيّة · أحمد ٣ ديسمبر: «البوستر يكون يسار لأن الكلام يبدأ من اليمين»):
+                    ينقض «٢ب» — العينُ تبدأ بالكلام لا بالصورة، كبطاقة المراجعة في المجتمع (`TopReviewCard`) */}
+                <PosterCard
+                  item={plainOf(r)}
+                  width={64}
+                  marquee={false}
+                  onPress={openCard}
+                />
               </View>
             );
           })}

@@ -54,7 +54,8 @@ export async function platformGET(platform: PlatformKind) {
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
       .slice(0, RECENT);
     return ok<NetflixAddedList>({ items }, []);
-  });
+    /* 🆕 T731 — ربطُ المنصّات من الصفحة الثانية في الترحيب: لمن حفظ اسمَه ولم يُتمّ بعد */
+  }, { open: "named" });
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
@@ -126,5 +127,6 @@ export async function platformPOST(platform: PlatformKind, req: Request) {
     }
 
     return fail("invalid_input");
-  });
+    /* 🆕 T731 — ربطُ المنصّات من الصفحة الثانية في الترحيب: لمن حفظ اسمَه ولم يُتمّ بعد */
+  }, { open: "named" });
 }

@@ -34,7 +34,8 @@ import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Sheet } from "../library/Sheet";
 import { axesForTab, axisValueLabel, axisValues, browseActive, EMPTY_BROWSE, MULTI_AXES, toggleAxisValue, type AxisKey, type BrowseState } from "./browseState";
-import type { CuratedTab, ProvidersPayload, FilterArtPayload } from "../contracts";
+import type { CuratedTab, ProvidersPayload } from "../contracts";
+import { FILTER_ART } from "@/core/filterArtFixed";
 
 /**
  * ====== ورقةُ الفلاتر الأصليّة — Phase 11-C4 (D-992، ١٦ سبتمبر ٢٠٢٦) ======
@@ -83,12 +84,9 @@ export function FilterSheet({
   /* D-1049 — `?? []` كان يصنع مصفوفةً جديدةً كلَّ رسمة فيُعاد حسابُ ما يعتمد عليها بلا سبب (أوّلُ ما كشفه الفحص) */
   const provs = useMemo(() => providers.data?.providers ?? [], [providers.data]);
   const region = providers.data?.region ?? "SA";
-  /* 🆕 T722 — صورُ الدوائر: ملصقٌ لكلِّ تصنيفٍ (من مكتبتك أوّلاً) وموضوعٍ وبلدٍ وحقبة — تُطلب حين تُفتح الورقة على «التصفية» */
-  const art = useQuery({
-    queryKey: ["discover:filter-art", tab] as const,
-    queryFn: async () => (await api<FilterArtPayload>(`/api/v1/discover/filter-art?tab=${tab}`)).data,
-    staleTime: 60 * 60_000,
-  });
+  /* 🆕 T722 — صورُ الدوائر: ملصقٌ لكلِّ تصنيفٍ وموضوعٍ وبلدٍ وحقبة.
+     🆕 T731 — **ثابتةٌ في الحزمة للجميع** (أحمد ٣ ديسمبر «أ»): كانت تُطلب من الخادم وتقرأ المكتبة فتتأخّر في أوّل فتح — الآن تُرسم مع الورقة */
+  const art = { data: FILTER_ART[tab === "movies" ? "movies" : tab === "anime" ? "anime" : "shows"] };
   const type = tab === "shows" ? "tv" : tab === "anime" ? "all" : "movie";
   const axes = axesForTab(tab);
 

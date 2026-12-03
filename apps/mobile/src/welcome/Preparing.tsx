@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import { Image } from "expo-image";
 import { Logo } from "../Logo";
+import { Icon } from "../icons";
+import { Text } from "../ui";
 import { useApp } from "../state";
 import { statusBarStyleOf } from "../theme";
 
@@ -33,7 +35,31 @@ const DRAWN_MS = 1750;
 /** الصورةُ لم تُعلن ظهورَها (مفكِّكٌ تعثّر) ⇒ لا ننتظرها أكثر من هذا قبل بدء العدّ */
 const DISPLAY_WAIT_MS = 600;
 
-export function Preparing({ label, once = false, onDrawn }: { label: string; once?: boolean; onDrawn?: () => void }) {
+/**
+ * 🆕 T731 — **«نجهّز حسابك»** (أحمد ٣ ديسمبر: «ضروري ينضاف خط تقدم بنسبة وعبارة»): تحت الشعار عنوانٌ وسطرُه، وشريطُ نسبةٍ
+ * تحرّكه مراحلُ حقيقيّة (المكتبة · الختم · الرئيسيّة) لا ساعة، وقائمةُ المراحل تُعلَّم واحدةً واحدة. كلُّها اختياريّة: شاشةُ
+ * الخروج وغيرُها تستعمل الشعارَ وحدَه كما كان.
+ */
+export type PrepStage = { label: string; done: boolean };
+
+export function Preparing({
+  label,
+  once = false,
+  onDrawn,
+  title,
+  sub,
+  percent,
+  stages,
+}: {
+  label: string;
+  once?: boolean;
+  onDrawn?: () => void;
+  title?: string;
+  sub?: string;
+  /** ٠–١٠٠ */
+  percent?: number;
+  stages?: PrepStage[];
+}) {
   const { tokens, themeId } = useApp();
   const [still, setStill] = useState(false);
   const [drawn, setDrawn] = useState(false);
@@ -72,8 +98,15 @@ export function Preparing({ label, once = false, onDrawn }: { label: string; onc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const dark = statusBarStyleOf(themeId) === "dark";
+  const pct = percent == null ? null : Math.max(0, Math.min(100, Math.round(percent)));
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={{ flex: 1, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={title ?? label}
+      accessibilityValue={pct == null ? undefined : { min: 0, max: 100, now: pct }}
+      style={{ flex: 1, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}
+    >
       {still ? (
         <Logo size={SIZE} />
       ) : drawn ? (
@@ -81,6 +114,32 @@ export function Preparing({ label, once = false, onDrawn }: { label: string; onc
       ) : (
         <Image source={dark ? DARK : LIGHT} style={{ width: SIZE, height: SIZE }} contentFit="contain" autoplay cachePolicy="memory" onDisplay={() => start(DRAWN_MS)} />
       )}
+      {title ? (
+        <View style={{ alignSelf: "stretch", paddingHorizontal: 40, marginTop: 28, alignItems: "center" }}>
+          <Text size={22} weight="800" style={{ textAlign: "center" }}>{title}</Text>
+          {sub ? <Text size={14} muted style={{ textAlign: "center", marginTop: 6 }}>{sub}</Text> : null}
+          {pct != null ? (
+            <View style={{ alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12, marginTop: 22 }}>
+              <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: tokens.divider, overflow: "hidden" }}>
+                <View style={{ width: `${pct}%`, height: "100%", borderRadius: 3, backgroundColor: tokens.accent }} />
+              </View>
+              <Text size={13} weight="700" style={{ fontVariant: ["tabular-nums"], minWidth: 40, textAlign: "center" }}>{`${pct}%`}</Text>
+            </View>
+          ) : null}
+          {stages?.length ? (
+            <View style={{ alignSelf: "stretch", gap: 10, marginTop: 22 }}>
+              {stages.map((st) => (
+                <View key={st.label} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <View style={{ width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: st.done ? tokens.success : "transparent", borderWidth: st.done ? 0 : 1.5, borderColor: tokens.border }}>
+                    {st.done ? <Icon name="check-line" size={12} color="#fff" /> : null}
+                  </View>
+                  <Text size={14} color={st.done ? tokens.fg : tokens.muted} style={{ flex: 1 }}>{st.label}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }

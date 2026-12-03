@@ -20,7 +20,8 @@ export async function GET() {
     const lim = limited(`v1:links:${auth.user.id}`, 30, 60_000);
     if (lim) return lim;
     return ok(await stateOf(auth.user.id));
-  });
+    /* 🆕 T731 — ربطُ المنصّات من الصفحة الثانية في الترحيب: لمن حفظ اسمَه ولم يُتمّ بعد */
+  }, { open: "named" });
 }
 
 async function stateOf(uid: string): Promise<DeviceLinksState> {
@@ -205,5 +206,6 @@ export async function POST(req: NextRequest) {
       return fail("invalid_input");
     }
     return ok(await stateOf(uid), ["me:links", "me:stremio", "me:home-server"]);
-  });
+    /* 🆕 T731 — ربطُ المنصّات من الصفحة الثانية في الترحيب: لمن حفظ اسمَه ولم يُتمّ بعد */
+  }, { open: "named" });
 }

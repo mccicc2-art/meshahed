@@ -1172,7 +1172,9 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
           </>
         ) : x.pulse.votes > 0 ? (
           <>
-            <Icon name="star-filled" size={18} color={tokens.accent} />
+            {/* 🆕 T731 — **النجمةُ تقول هل قيّمتَه أنت** (أحمد ٣ ديسمبر بلقطة «★ 9.0»: «إذا العمل أنا ماقيمته تكون نجمة مجوفة»):
+                الرقمُ متوسّطُ الناس في الحالين، والامتلاءُ تقييمُك — كدعوة «☆ قيّمه» تحتها بعينها */}
+            <Icon name={d.me.rating != null ? "star-filled" : "star"} size={18} color={tokens.accent} />
             <Text size={21} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.pulse.avg.toFixed(1)}</Text>
           </>
         ) : (

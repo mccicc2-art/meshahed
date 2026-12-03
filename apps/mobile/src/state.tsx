@@ -34,6 +34,8 @@ export type Me = {
   /** D-1105 — حجما الخطّ (خادمٌ أقدمُ لا يرسلهما ⇒ يبقى المحفوظُ على الجهاز) */
   font_ui?: string;
   font_content?: string;
+  /** 🆕 T731 — تاريخُ إنشاء الحساب (خادمٌ أقدمُ لا يرسله ⇒ تُعامل البطاقةُ كما كانت) */
+  joined_at?: string | null;
 } | null;
 
 type AppState = { locale: Locale; t: Dict; tokens: Tokens; themeId: string | null; me: Me; meLoading: boolean; fontsReady: boolean };

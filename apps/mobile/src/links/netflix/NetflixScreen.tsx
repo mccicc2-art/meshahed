@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../../state";
 import { Button, Text } from "../../ui";
@@ -114,6 +114,8 @@ export function NetflixScreen() {
 export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
   const { t, tokens, me } = useApp();
   const router = useRouter();
+  /* 🆕 T731 — فُتحت من الصفحة الثانية في الترحيب («اربط منصّاتك»): بعد الربط تعود إليها — لا تبقى في لوحة المنصّة */
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const toast = useRef<ToastHostRef>(null);
   const q = useLinks();
   const d = q.data;
@@ -199,6 +201,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
       setOverlay(null);
       if (uid) setLocal(drv.writeLocal(uid, { added: [], unmatched: [], partial: [] }));
       if (importAll) drv.requestSync("import");
+      if (from === "welcome") router.back();
     } catch (e) {
       say(e);
     } finally {

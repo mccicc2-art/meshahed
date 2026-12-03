@@ -47,21 +47,22 @@ const FEATURES: { icon: IconName; key: keyof Dict; skipForGold?: boolean }[] = [
 /** نصوصُ مزايا Gold الجديدة محلّيّة — كـ`RATERS_WORDS` (ملفُّ النصوص المشترك تلمسه مهامُّ كثيرة) */
 const GOLD_WORDS = {
   ar: {
-    board: "واسمك في لوحة الداعمين",
-    boardMine: "اسمك في لوحة الداعمين",
-    boardBtn: "اللوحة",
+    board: "واسمك في قائمة الداعمين",
+    boardMine: "اسمك في قائمة الداعمين",
+    boardBtn: "القائمة",
     partners: "برنامج الشركاء",
-    partnersSub: "اكسب من كل اشتراك عن طريقك",
+    partnersSub: "عمولة على كل اشتراك يأتي عن طريقك",
     joinBtn: "انضم",
-    more: (n: number) => `+ ${new Intl.NumberFormat("ar").format(n)} مزايا أخرى ▾`,
+    /* 🆕 T731 — العددُ ومعدودُه (مراجعةُ النصوص): ميزةٌ واحدة · ميزتان · ٣–١٠ مزايا · وما فوقها مفرد */
+    more: (n: number) => `+ ${n === 1 ? "ميزة أخرى" : n === 2 ? "ميزتان أخريان" : n % 100 >= 3 && n % 100 <= 10 ? `${new Intl.NumberFormat("ar").format(n)} مزايا أخرى` : `${new Intl.NumberFormat("ar").format(n)} ميزة أخرى`} ▾`,
     less: "أقل ▴",
   },
   en: {
-    board: "And your name on the supporters board",
-    boardMine: "Your name on the supporters board",
-    boardBtn: "Board",
+    board: "And your name on the supporters list",
+    boardMine: "Your name on the supporters list",
+    boardBtn: "List",
     partners: "Partner program",
-    partnersSub: "Earn from every subscription you bring",
+    partnersSub: "Earn commission on every subscription you refer",
     joinBtn: "Join",
     more: (n: number) => `+ ${n} more features ▾`,
     less: "Less ▴",
@@ -282,7 +283,15 @@ export function PlusScreen() {
             </>
           ) : null}
           {shown.map((f) => (
-            <FeatureRow key={f.key} icon={f.icon} title={t[f.key] as string} check={ownsPlusView} checkLabel={t.pwIncluded} />
+            <FeatureRow
+              key={f.key}
+              icon={f.icon}
+              title={t[f.key] as string}
+              check={ownsPlusView}
+              checkLabel={t.pwIncluded}
+              /* 🆕 T731 — «شارة PLUS» تُرسم بجانب سطرها كما تُرسم GOLD في سطرها (أحمد ٣ ديسمبر) — لمن لم يشترك؛ المشتركُ يرى علامةَ «مشمول» */
+              trailing={f.key === "pwFBadge" && !ownsPlusView ? <IdentityBadges flags={{ partner: false, plus: true, founder: false, verified: false, gold: false }} nameSize={18} /> : undefined}
+            />
           ))}
           {goldRows && (folded > 0 || plusOpen) ? (
             <Pressable onPress={() => { haptic.pick(); setPlusOpen((v) => !v); }} accessibilityRole="button" accessibilityState={{ expanded: plusOpen }} hitSlop={6} style={{ minHeight: 40, alignItems: "center", justifyContent: "center" }}>

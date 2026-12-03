@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { checkUsername } from "@/lib/actions";
+import { alternativeFor } from "@/lib/welcomeServer";
 import { handle, requireUser } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import type { WelcomeUsernamePayload } from "@/core/contracts/welcome";
@@ -13,7 +14,11 @@ export async function GET(req: NextRequest) {
     async () => {
       const auth = await requireUser();
       if (!auth.ok) return auth;
-      return ok({ state: await checkUsername(req.nextUrl.searchParams.get("u") ?? "") });
+      const u = req.nextUrl.searchParams.get("u") ?? "";
+      const state = await checkUsername(u);
+      /* 🆕 T731 — المأخوذُ والمحجوزُ يعودان ببديلٍ متاح («هذا الاسم محجوز · استخدم ahmed_47») */
+      const suggest = state === "taken" || state === "reserved" ? await alternativeFor(u) : null;
+      return ok({ state, suggest });
     },
     { open: true },
   );
