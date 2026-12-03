@@ -602,7 +602,9 @@ export async function buildPeriodStats(
   const langMin = new Map<string, number>();
   const countryMin = new Map<string, number>();
   const decadeMin = new Map<number, number>();
-  const artistMin = new Map<string, { photo: string | null; minutes: number }>();
+  /* 🆕 T748 (أحمد ٣ ديسمبر بلقطة «وجوهك»: «المفروض يحسب بالعمل و ليس بعدد الحلقات») — **الوجهُ بعدد أعماله** لا بدقائقها: كانت
+     دقائقُ أنمي طويل («كونان» بمئات الحلقات) تضع ممثّلي أصواته فوق كلِّ وجه. الدقائقُ تحسم التعادلَ وحدَه */
+  const artistMin = new Map<string, { photo: string | null; minutes: number; works: number }>();
   for (const x of touched) {
     const f = meta.get(x.key);
     const seen = new Set<string>();
@@ -632,6 +634,7 @@ export async function buildPeriodStats(
       artistMin.set(name, {
         photo: prev?.photo ?? photos[i] ?? null,
         minutes: (prev?.minutes ?? 0) + x.minutes,
+        works: (prev?.works ?? 0) + 1,
       });
     });
   }
@@ -806,8 +809,8 @@ export async function buildPeriodStats(
       radar,
       shift,
       artists: [...artistMin]
+        .sort((a, b) => b[1].works - a[1].works || b[1].minutes - a[1].minutes)
         .map(([name, v]) => ({ name, photo: v.photo, minutes: v.minutes }))
-        .sort((a, b) => b.minutes - a.minutes)
         .slice(0, 3),
       thin,
     },

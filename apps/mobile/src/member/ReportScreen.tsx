@@ -502,18 +502,30 @@ export function TopThree({ titles, onTitle, fill, day }: { titles: ReportTitle[]
      تكبر أبداً (`flex: 1` بلا ارتفاعٍ ثابت) فبقي الملصقُ ٧٢ في خانةٍ ~١١١، وفراغٌ بعد كلِّ ملصق. أعمالُ يومٍ مختارٍ (`day`) باقيةٌ
      متجاورةً بعرض القامة كما قرّر T602 */
   const grow = !!fill && !!day;
-  const pw = !day ? Math.round(Math.max(TOP_W, Math.min(TOP_MAX, col))) : grow ? Math.round(Math.max(TOP_W, Math.min(TOP_MAX, col, (h - TOP_CAPTION) / 1.5))) : TOP_W;
+  /* 🆕 T748 (أحمد ٣ ديسمبر بتسجيل: «إذا اخترت شهر و لغيت تطلع فراغ بين البوسترات») — **عرضُ الصفّ مقيسٌ لا محسوبٌ من الشاشة**:
+     كان الثلثُ يُحسب من عرض الشاشة وحشوةٍ مفترضة، والخانةُ `flex: 1` تأخذ ثلثَ ما بقي فعلاً — فإن ضاق الصفُّ عن الحساب ركب الملصقُ
+     جارَه. وكانت الخانةُ تتبدّل بين عرضٍ ثابت (يومٌ أو شهرٌ مختار) و`flex: 1` فيبقى العرضُ القديمُ بعد الإلغاء فيُزاح الملصقان
+     ويظهر الفراغ. الآن: كلُّ خانةٍ بعرضٍ صريحٍ دائماً من الصفّ المقيس، والصفُّ يُعاد رسمُه حين يتبدّل الوضع (`key`) */
+  const [rowW, setRowW] = useState(0);
+  const third = rowW ? (rowW - 24) / 3 : col;
+  const pw = !day ? Math.floor(Math.max(TOP_W, Math.min(TOP_MAX, third))) : grow ? Math.round(Math.max(TOP_W, Math.min(TOP_MAX, third, (h - TOP_CAPTION) / 1.5))) : TOP_W;
+  const cellW = day ? pw : Math.floor(third);
   return (
     /* 🆕 D-1579 — الملصقُ فوق اسمه لا بجانبه: بعرض ٧٢ لا يبقى بجانبه في ثلثِ الصفّ مكانٌ لاسم */
     <View
-      onLayout={grow ? onLayout : undefined}
+      key={day ? "day" : "all"}
+      onLayout={(e) => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        if (Math.abs(w - rowW) > 1) setRowW(w);
+        if (grow) onLayout(e);
+      }}
       /* T695 — والصفُّ بقامة ملصقاته حين تملأ أثلاثَها: `flex: 1` كان يحدّه بما بقي من اللوح فيركب الملصقُ ما تحته */
       style={[{ flexDirection: "row", alignItems: "flex-start", gap: 12 }, grow ? { flex: 1, minHeight: TOP_W * 1.5 + TOP_CAPTION, maxHeight: TOP_MAX * 1.5 + TOP_CAPTION } : null]}
     >
       {titles.slice(0, 3).map((x, i) => {
         const uri = posterFor(x.poster, pw);
         return (
-          <Pressable key={x.key} onPress={() => onTitle(x.mediaType, x.tmdbId)} accessibilityRole="link" accessibilityLabel={x.title} style={({ pressed }) => [day ? { width: pw } : { flex: 1, minWidth: 0 }, { alignItems: "flex-start", opacity: pressed ? 0.8 : 1 }]}>
+          <Pressable key={x.key} onPress={() => onTitle(x.mediaType, x.tmdbId)} accessibilityRole="link" accessibilityLabel={x.title} style={({ pressed }) => [{ width: cellW }, { alignItems: "flex-start", opacity: pressed ? 0.8 : 1 }]}>
             <View style={{ width: pw, aspectRatio: 2 / 3, borderRadius: 10, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
               {uri ? <Image source={{ uri }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : <Icon name={x.mediaType === "tv" ? "tv" : "film"} size={18} color={tokens.muted} />}
               {i === 0 && !day ? (
