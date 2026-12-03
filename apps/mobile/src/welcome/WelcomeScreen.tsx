@@ -35,6 +35,7 @@ import { IdentityBadges, NameRow } from "../IdentityBadges";
 import { useImageCrop } from "../imageCrop";
 import { Chip } from "../library/Chip";
 import { Segmented } from "../library/ToolsSheet";
+import { TabSlide } from "../TabSlide";
 import { PlatformMark } from "../links/DeviceMark";
 import { LINKS_KEY, linksQueryFn } from "../links/api";
 import { mark } from "../perfMarks";
@@ -1009,6 +1010,9 @@ const TABS: { id: WelcomeTitlesTab; label: (t: ReturnType<typeof useApp>["t"]) =
   { id: "anime", label: (t) => t.ob2TabAnime },
 ];
 
+/* 🆕 T745 (أحمد ٣ ديسمبر: «اقصد التمرير بين التبويب لازم يكون شغال هذا من هوية التطبيق» ثمّ «نفذ و ارفع») — **التبويباتُ تُسحب**
+   بـ`TabSlide` نفسِه الذي يسحب المكتبةَ واكتشف والملفّ: كلُّ تبويبٍ لوحٌ بشبكته وتمريره، والرأسُ (البحثُ والتبويبات) ثابتٌ فوقها.
+   **البحثُ يوقف السحب**: نتائجُه لوحٌ واحدٌ لا رفَّ له. والألواحُ المزورةُ تبقى مركّبةً (`keepVisited`) فيرجع كلٌّ إلى موضع تمريره */
 function PickPage({
   tile,
   sel,
@@ -1027,10 +1031,78 @@ function PickPage({
   /** أعمالُ الترحيب من `GET /welcome` — إن لم يعرف الخادمُ مسارَ القوائم بعد (تحديثُ الجوال سبق الموقع) */
   fallback: WelcomeSeedItem[];
 }) {
-  const { t, tokens } = useApp();
+  const { t } = useApp();
   const [tab, setTab] = useState<WelcomeTitlesTab>(TABS[0].id);
+  /* الوجهةُ لحظةَ رفع الإصبع — التبويبُ يضيء مع بدء الطيران لا بعده (`onAim`، كالمكتبة) */
+  const [aim, setAim] = useState<WelcomeTitlesTab | null>(null);
   const [q, setQ] = useState("");
   const term = useDebounced(q.trim());
+  const searching = term.length >= 2;
+  const grid = (k: WelcomeTitlesTab | "q") => (
+    <PickGrid key={k} tab={k === "q" ? tab : k} term={k === "q" ? term : ""} tile={tile} sel={sel} pinned={pinned} onToggle={onToggle} fallback={fallback} />
+  );
+
+  return (
+    <View style={{ flex: 1 }}>
+      {fromLine ? (
+        <Text size={13} weight="600" muted style={{ marginBottom: space.md }}>{fromLine}</Text>
+      ) : null}
+      <View style={{ marginBottom: space.sm }}>
+        <SearchField value={q} onChange={setQ} placeholder={t.ob2Search} />
+      </View>
+      {searching ? null : (
+        <View style={{ marginBottom: space.md }}>
+          <Segmented
+            items={TABS.map((x) => ({ id: x.id, label: x.label(t) }))}
+            value={aim ?? tab}
+            onChange={(v) => {
+              setAim(null);
+              setTab(v as WelcomeTitlesTab);
+            }}
+          />
+        </View>
+      )}
+      {searching ? (
+        grid("q")
+      ) : (
+        /* الألواحُ بعرض الشاشة (`TabSlide` يقيس بها) — الهامشُ السالبُ يمدّها خارج حشوة الصفحة، وكلُّ لوحٍ يعيد حشوتَه في داخله */
+        <View style={{ flex: 1, marginHorizontal: -PAD }}>
+          <TabSlide
+            order={TABS.map((x) => x.id)}
+            tab={tab}
+            onTab={(k) => {
+              setAim(null);
+              setTab(k);
+            }}
+            onAim={setAim}
+            keepVisited
+            render={(k) => <View style={{ flex: 1, paddingHorizontal: PAD }}>{grid(k)}</View>}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** شبكةُ تبويبٍ واحد (أو نتائجُ البحث حين يُمرَّر `term`) — تجلب قائمتَها وتمرّر نفسَها */
+function PickGrid({
+  tab,
+  term,
+  tile,
+  sel,
+  pinned,
+  onToggle,
+  fallback,
+}: {
+  tab: WelcomeTitlesTab;
+  term: string;
+  tile: number;
+  sel: Record<string, Sel>;
+  pinned: Sel[];
+  onToggle: (it: WelcomeSeedItem) => void;
+  fallback: WelcomeSeedItem[];
+}) {
+  const { t, tokens } = useApp();
   const searching = term.length >= 2;
   const list = useQuery({
     queryKey: ["welcome:titles", searching ? "q" : tab, searching ? term : "", "all"] as const,
@@ -1055,18 +1127,6 @@ function PickPage({
   }, [list.data, searching, pinned.length]);
 
   return (
-    <View style={{ flex: 1 }}>
-      {fromLine ? (
-        <Text size={13} weight="600" muted style={{ marginBottom: space.md }}>{fromLine}</Text>
-      ) : null}
-      <View style={{ marginBottom: space.sm }}>
-        <SearchField value={q} onChange={setQ} placeholder={t.ob2Search} />
-      </View>
-      {searching ? null : (
-        <View style={{ marginBottom: space.md }}>
-          <Segmented items={TABS.map((x) => ({ id: x.id, label: x.label(t) }))} value={tab} onChange={(v) => setTab(v as WelcomeTitlesTab)} />
-        </View>
-      )}
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: space.xl }}>
       {list.isLoading && !shown.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP }}>
@@ -1104,7 +1164,6 @@ function PickPage({
         </View>
       )}
       </ScrollView>
-    </View>
   );
 }
 
