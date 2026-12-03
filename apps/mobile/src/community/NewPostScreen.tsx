@@ -14,6 +14,7 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
+import { quietReview } from "../reviewPrompt";
 import { Chip } from "../library/Chip";
 import { StarRow } from "../title/StarRow";
 import { useKeyboardInset } from "../messages/chatDock";
@@ -64,6 +65,8 @@ export function NewPostScreen() {
   const bodyRef = useRef<TextInputInstance>(null);
   const searchRef = useRef<TextInputInstance>(null);
   const toast = useRef<ToastHostRef>(null);
+  /* 🆕 T754 — نافذةُ تقييم المتجر لا تقاطع مهمّةً متتابعة: تسكت ما دامت هذه الشاشةُ مفتوحة (`reviewPrompt.ts`) */
+  useEffect(() => quietReview(), []);
   const say = useCallback((s: string, tone?: ToastTone) => toast.current?.say(s, undefined, undefined, tone), []);
 
   const [body, setBody] = useState("");

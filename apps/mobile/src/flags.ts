@@ -20,11 +20,14 @@ import { MODEL } from "./device";
 /** 🆕 K4b — `k4`: التطبيقُ يملك جلستَه (`ownSession.ts`). مطفأٌ ويُشغَّل من الخادم لطرازاتٍ بأسمائها أوّلاً */
 /** 🆕 D-1370 (V-D) — `vd`: الإقلاعُ بلا صفحة الويب المخفيّة (`webLazy.ts`) */
 /** 🆕 T666 — `tr`: تريلرُ «اكتشف» بلا واجهة يوتيوب ويبدأ وحدَه بالصوت (`TrailersRail` · `TrailerPlayer clean`). مطفأً = السلوكُ السابقُ بحرفه */
-/** 🆕 T725 — `ipad`: شكلُ الآيباد (`layout.ts`). مطفأٌ حتى ينزل البناء 1.15.0 ونتأكّد منه على المحاكي — ولا يعمل إلّا على آيبادٍ حقيقيّ */
-export type AppFlags = { k2: boolean; k4: boolean; vd: boolean; tr: boolean; ipad: boolean };
+/** 🆕 T725 — `ipad`: شكلُ الآيباد قبل البناء 1.15.0 (مفتاحُ تشغيل). ↪️ T754 — **لم يعد يُقرأ**: البناءُ 1.15.0 يحمل شكلَ الآيباد
+ *  مشغَّلاً في الشيفرة (مراجعةُ الخطّة المستقلّة: مفتاحٌ أصلُه «مطفأ» ويُجلب بعد الإقلاع بأربع ثوانٍ كان سيُري مراجعَ آبل شاشاتِ
+ *  الجوال ممطوطةً في أوّل فتح). بقي في الحمولة لأنّ الخادمَ يرسله.
+ *  `ipadOff` — **مفتاحُ الإيقاف**: `true` من الخادم يعيد الآيبادَ إلى شكل الجوال من الفتح التالي. أصلُه «لا» فالشكلُ يعمل من أوّل فتح */
+export type AppFlags = { k2: boolean; k4: boolean; vd: boolean; tr: boolean; ipad: boolean; ipadOff: boolean };
 
 const KEY = "loopz.flags";
-const OFF: AppFlags = { k2: false, k4: false, vd: false, tr: false, ipad: false };
+const OFF: AppFlags = { k2: false, k4: false, vd: false, tr: false, ipad: false, ipadOff: false };
 const MIN_GAP_MS = 60_000;
 
 function read(): AppFlags {
@@ -32,7 +35,7 @@ function read(): AppFlags {
     const raw = SecureStore.getItem(KEY);
     if (!raw) return OFF;
     const p = JSON.parse(raw) as Partial<AppFlags> | null;
-    return { k2: p?.k2 === true, k4: p?.k4 === true, vd: p?.vd === true, tr: p?.tr === true, ipad: p?.ipad === true };
+    return { k2: p?.k2 === true, k4: p?.k4 === true, vd: p?.vd === true, tr: p?.tr === true, ipad: p?.ipad === true, ipadOff: p?.ipadOff === true };
   } catch {
     return OFF;
   }
@@ -54,9 +57,9 @@ async function refresh() {
     /* بلا كوكيز: آخرُ نسخةٍ من الخادم لا نسخةُ الـWebView (D-1409، `NO_COOKIES` في `api.ts`) */
     const res = await fetch(`${CONFIG.apiBase}/api/v1/app/flags?m=${encodeURIComponent(MODEL)}`, { credentials: "omit" });
     if (!res.ok) return;
-    const j = (await res.json()) as { data?: Partial<AppFlags> } | null;
-    const next: AppFlags = { k2: j?.data?.k2 === true, k4: j?.data?.k4 === true, vd: j?.data?.vd === true, tr: j?.data?.tr === true, ipad: j?.data?.ipad === true };
-    if (next.k2 === current.k2 && next.k4 === current.k4 && next.vd === current.vd && next.tr === current.tr && next.ipad === current.ipad) return;
+    const j = (await res.json()) as { data?: Partial<AppFlags> & { ipad_off?: boolean } } | null;
+    const next: AppFlags = { k2: j?.data?.k2 === true, k4: j?.data?.k4 === true, vd: j?.data?.vd === true, tr: j?.data?.tr === true, ipad: j?.data?.ipad === true, ipadOff: j?.data?.ipad_off === true };
+    if (next.k2 === current.k2 && next.k4 === current.k4 && next.vd === current.vd && next.tr === current.tr && next.ipad === current.ipad && next.ipadOff === current.ipadOff) return;
     current = next;
     SecureStore.setItem(KEY, JSON.stringify(next));
   } catch {

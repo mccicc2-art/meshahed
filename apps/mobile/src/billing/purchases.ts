@@ -6,6 +6,7 @@ import Purchases, {
   type CustomerInfo,
   type PurchasesPackage,
 } from "react-native-purchases";
+import { currentLocale } from "../i18n";
 import { api, queryClient } from "../api";
 import { invalidateMe, invalidateSettings } from "../settings/api";
 import { HOME_KEY } from "../home/useHome";
@@ -122,7 +123,9 @@ function monthsOf(unit: string, n: number): number | null {
 function perMonthText(amount: number, months: number | null, currency: string): string | null {
   if (!months || !(amount > 0)) return null;
   try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(amount / months);
+    /* 🆕 T754 — لغةُ التطبيق صريحةً: البناءُ 1.15.0 يعلن العربيّةَ والإنجليزيّة للنظام، فـ`undefined` صار يتبع لغةَ الجهاز (أرقامٌ
+       هنديّةٌ و«ر.س.» في واجهةٍ إنجليزيّة على آيفونٍ عربيّ) — السعرُ يُكتب بلغة ما يراه العضو */
+    return new Intl.NumberFormat(currentLocale(), { style: "currency", currency, maximumFractionDigits: 2 }).format(amount / months);
   } catch {
     return null;
   }

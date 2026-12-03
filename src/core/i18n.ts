@@ -3076,6 +3076,13 @@ const ar = {
   drawerConnections: "ربط المنصّات",
   drawerCustomize: "التخصيص",
   drawerInvite: "المكافآت",
+  /* 🆕 T754 — شريطُ «لا اتصال» («ج»): المحفوظُ يبقى معروضاً والشريطُ يقول من أين — سطرٌ واحدٌ على أضيق هاتف */
+  offlineBar: "غير متّصل — نعرض لك ما حُفظ على جهازك",
+  /* 🆕 T600 — بابُ الإدارة للمديرَين وحدهما، مقفولٌ بالبصمة أو رمز الجهاز (T754) */
+  drawerAdmin: "الإدارة",
+  drawerAdminUnlock: "افتح لوحة الإدارة",
+  drawerAdminLocked: "لم يتم التحقق — لم تُفتح لوحة الإدارة.",
+  drawerAdminNoLock: "ضع رمزاً لقفل جهازك أولاً — لوحة الإدارة لا تُفتح بلا قفل.",
   drawerSettings: "الإعدادات والخصوصية",
   drawerHelp: "مركز المساعدة",
   /* 🆕 T653 — ضغطةُ الصورة والتطبيقُ لم يستعد حسابَه بعد (رمزُ الدخول يتجدّد): تُقال بدل أن تموت الضغطةُ بصمت */
@@ -6690,6 +6697,11 @@ const en: Dict = {
   drawerConnections: "Connections",
   drawerCustomize: "Customize",
   drawerInvite: "Rewards",
+  offlineBar: "Offline — showing what's saved",
+  drawerAdmin: "Admin",
+  drawerAdminUnlock: "Unlock the admin panel",
+  drawerAdminLocked: "Not verified — the admin panel stayed locked.",
+  drawerAdminNoLock: "Set a device passcode first — the admin panel won't open without one.",
   drawerSettings: "Settings and privacy",
   drawerHelp: "Help center",
   drawerReconnecting: "Reconnecting to your account…",

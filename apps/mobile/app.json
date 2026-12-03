@@ -2,7 +2,7 @@
   "expo": {
     "name": "Loopz",
     "slug": "mesh",
-    "version": "1.14.1",
+    "version": "1.15.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "com.loopztv.app",
@@ -15,7 +15,7 @@
       "backgroundColor": "#050505"
     },
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "com.loopztv.app",
       "appleTeamId": "GZFYZ4FGW4",
       "associatedDomains": [
@@ -61,6 +61,11 @@
               "scheme": "https",
               "host": "loopztv.com",
               "pathPrefix": "/movie/"
+            },
+            {
+              "scheme": "https",
+              "host": "loopztv.com",
+              "pathPrefix": "/review/"
             }
           ],
           "category": [
@@ -74,11 +79,23 @@
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-localization",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": [
+              "ar",
+              "en"
+            ]
+          }
+        }
+      ],
       "expo-apple-authentication",
       [
         "@react-native-google-signin/google-signin",
-        { "iosUrlScheme": "com.googleusercontent.apps.751080411743-kbpar9g9kil8k1sccd1qcapni7o0oh6c" }
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.751080411743-kbpar9g9kil8k1sccd1qcapni7o0oh6c"
+        }
       ],
       [
         "expo-splash-screen",
@@ -113,6 +130,12 @@
           "color": "#FFD400",
           "defaultChannel": "default"
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Loopz uses Face ID to unlock the admin panel."
+        }
       ]
     ],
     "experiments": {
@@ -134,6 +157,10 @@
     },
     "runtimeVersion": {
       "policy": "fingerprint"
+    },
+    "locales": {
+      "ar": "./locales/ar.json",
+      "en": "./locales/en.json"
     }
   }
 }

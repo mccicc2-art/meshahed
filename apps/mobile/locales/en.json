@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Loopz",
+    "NSPhotoLibraryUsageDescription": "Loopz uses your photos to set your profile picture and cover.",
+    "NSPhotoLibraryAddUsageDescription": "Loopz saves the photos you choose to your library.",
+    "NSFaceIDUsageDescription": "Loopz uses Face ID to unlock the admin panel."
+  },
+  "android": {
+    "app_name": "Loopz"
+  }
+}

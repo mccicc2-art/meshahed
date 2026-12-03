@@ -1,5 +1,5 @@
 import { cookies, headers } from "next/headers";
-import { getProfile } from "@/lib/data";
+import { getProfile, getAmAdmin } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { requalify } from "@/lib/referral";
 import { platformFromUA } from "@/core/platform";
@@ -29,7 +29,7 @@ export async function GET() {
        يمرّ من هنا. **بالتوازي لا بالتسلسل** فلا تُضاف إليه ملّي ثانية،
        **وفشلُه صمتٌ** — إحصاءٌ يكسر إقلاعَ تطبيقٍ أسوأُ صفقةٍ ممكنة. */
     const ua = (await headers()).get("user-agent");
-    const [p, welcome, , goldUntil] = await Promise.all([
+    const [p, welcome, , goldUntil, admin] = await Promise.all([
       getProfile(),
       /* 🆕 D-1341 — هل أتمّ الترحيب؟ التطبيقُ يسأل هنا عند الإقلاع ليعرف أيرفع الرئيسيّةَ الأصليّة أم يترك الويب */
       /* D-1354 — بما يفهمه السائل: تطبيقٌ قديمٌ يُحكم له بالختم وحدَه، فلا يُرفع له ترحيبٌ لا يملك شاشتَه */
@@ -46,6 +46,9 @@ export async function GET() {
       })(),
       /* 🆕 هجرة ٢٣٨ — الذهبيُّ بقارئه المستقلّ (عمودٌ غائبٌ قبل الهجرة لا يُسقط الملفّ) */
       createClient().then((db) => goldUntilOf(db, auth.user.id)),
+      /* 🆕 T600 — **بابُ الإدارة في قائمة التطبيق** (أحمد ٢٧ نوفمبر «أ»، و٣ ديسمبر «أ» بقفل البصمة): الجوابُ هنا للرسم وحدَه — يُظهر
+         صفّاً أو يُخفيه، والحارسُ الحقيقيُّ غلافُ `/admin` وجسمُ كلِّ دالّة (`am_admin`، D-011). بالتوازي فلا يزيد الإقلاعَ رحلة، وسقوطُه «لا» */
+      getAmAdmin(),
     ]);
     if (!p) return ok(null);
     /* 🆕 D-1269 — **إقلاعُ التطبيق يسوّي كوكيَّ «أسماء العناوين» باختيار الحساب**: الخادمُ يقرأ الكوكي في
@@ -81,6 +84,8 @@ export async function GET() {
       font_content: sanitizeFontSize(p.font_content),
       /* 🆕 D-1341 — `false` لمن ثبت أنّه لم يُتمّ وحدَه؛ «لا أعرف» ⇒ `true` (لا يُحبس أحدٌ على شكّ). إضافةٌ لا تكسر غلافاً قديماً */
       onboarded: welcome !== "pending",
+      /* 🆕 T600 — `true` لأحمد وخالد وحدهما (وحسابُ النظام لا يُدخَل إليه — بلا طريقة دخول). إضافةٌ لا تكسر غلافاً قديماً */
+      admin,
       /* 🆕 T731 — متى أُنشئ الحساب (من حساب الدخول نفسِه، لا عمودٌ يُقرأ): بطاقةُ «اشترك في Plus» في القائمة تنتظر أسبوعاً منه */
       joined_at: auth.user.created_at ?? null,
     });

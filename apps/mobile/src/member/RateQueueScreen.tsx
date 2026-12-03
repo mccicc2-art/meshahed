@@ -17,6 +17,7 @@ import { StarRow } from "../title/StarRow";
 import { posterFor } from "../poster";
 import { haptic } from "../haptics";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
+import { quietReview } from "../reviewPrompt";
 import { usePullRefresh } from "../pullRefresh";
 import { useHomeDoor } from "../homeDoor";
 import type { NativeRoot } from "../shell";
@@ -67,6 +68,8 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
   const cellW = cols === 2 ? Math.floor((lay.width - PAGE_PAD * 2 - 24) / 2) : undefined;
   const qc = useQueryClient();
   const toast = useRef<ToastHostRef>(null);
+  /* 🆕 T754 — نافذةُ تقييم المتجر لا تقاطع مهمّةً متتابعة: تسكت ما دامت هذه الشاشةُ مفتوحة (`reviewPrompt.ts`) */
+  useEffect(() => quietReview(), []);
   const [mode, setMode] = useState<Mode>("cards");
   const flip = useCallback(() => {
     haptic.pick();

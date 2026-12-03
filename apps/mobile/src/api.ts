@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { reviewMoment } from "./reviewPrompt";
 import { QueryClient } from "@tanstack/react-query";
 import { File } from "expo-file-system";
 import { CONFIG } from "./config";
@@ -230,6 +231,8 @@ export async function postForm<T>(path: string, form: FormData): Promise<T> {
 export async function write<T>(path: string, body: unknown): Promise<T> {
   const r = await api<T>(path, { method: "POST", body });
   invalidateTags(r.invalidates);
+  /* 🆕 T754 — لحظةٌ طيّبة (مشاهدةٌ أو تقييمٌ نجح) قد تطلب نافذةَ تقييم المتجر بقيودها (`reviewPrompt.ts`) — بعد النجاح وحدَه */
+  reviewMoment(path, body);
   return r.data;
 }
 

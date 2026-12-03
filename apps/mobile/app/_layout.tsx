@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Stack, useRouter } from "expo-router";
-import { I18nManager, View } from "react-native";
+import { I18nManager, Platform, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -87,8 +87,11 @@ function Shell() {
   const { loading } = useAuth();
   /* 🆕 T727 (المرحلة الثالثة) — **الآيبادُ يدور من أوّل فتحة**: قاعدةُ التدوير «أ» والتصاميمُ الأفقيّة. يحتاج البناءَ 1.15.0 (يعلن
      الاتّجاهاتِ الأربعَ للآيباد في Info.plist) — قبله `isPad` كاذبةٌ و`tabletUiAllowed` كاذبةٌ فلا نداء. والآيفونُ وأندرويد يبقيان عموديّين */
+  /* 🆕 T754 (مراجعة) — والآيبادُ المطفأ بـ`ipad_off` يُقفل عموديّاً: Info.plist يعلن له الاتّجاهاتِ الأربع، فبلا قفلٍ يدور
+     تصميمُ الهاتف بعرض الآيباد كلِّه — حالٌ لم تُجرَّب. القفلُ يُبقيه عموديّاً كما عاش 1.14.1 */
   useEffect(() => {
     if (tabletUiAllowed()) void ScreenOrientation.unlockAsync().catch(() => {});
+    else if (Platform.OS === "ios" && Platform.isPad) void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
   }, []);
   const { tokens, themeId, me } = useApp();
   /* 🆕 بناء 1.14.0 — RevenueCat يعرف العضوَ بمعرّفه (`Purchases.logIn(uid)`) فيُنسب الشراءُ إليه في الويبهوك؛ والخروجُ يفكّه */

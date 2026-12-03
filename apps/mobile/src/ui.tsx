@@ -442,6 +442,23 @@ export type ToastNote = { text: string; tone: ToastTone };
 export function toastReducer(_: ToastNote | null, next: string | ToastNote | null): ToastNote | null {
   return next == null ? null : typeof next === "string" ? { text: next, tone: "error" } : next;
 }
+/**
+ * 🆕 T754 (مراجعة) — **سطحُ الكبسولة الواحد** لإشعار `Toast` ولشريط «لا اتصال» (`OfflineBar`): لونُ الأرضيّة والحدُّ والزاويةُ والظلُّ
+ * من مكانٍ واحد، فلا يولد للإشعار شكلٌ ثانٍ. بلا `elevation`: على أندرويد ترفع الارتفاعُ الكبسولةَ فوق ما يُرسم بعدها (الدُّرج،
+ * غطاءُ الإقلاع) — `Toast` يضيفها لنفسه كما كان.
+ */
+export function pillSurface(tokens: { elevated: string }, edge: string) {
+  return {
+    borderRadius: radius.pill,
+    backgroundColor: tokens.elevated,
+    borderWidth: 1,
+    borderColor: edge,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+  } as const;
+}
 export function Toast({ text, bottom, action, tone = "error" }: { text: string; bottom: number; action?: { label: string; onPress: () => void }; tone?: ToastTone }) {
   const { tokens } = useApp();
   const ink = tone === "success" ? tokens.success : tone === "info" ? tokens.fg : tokens.error;
@@ -454,14 +471,7 @@ export function Toast({ text, bottom, action, tone = "error" }: { text: string; 
           paddingStart: 16,
           paddingEnd: 16,
           paddingVertical: 10,
-          borderRadius: radius.pill,
-          backgroundColor: tokens.elevated,
-          borderWidth: 1,
-          borderColor: edge,
-          shadowColor: "#000",
-          shadowOpacity: 0.45,
-          shadowRadius: 24,
-          shadowOffset: { width: 0, height: 12 },
+          ...pillSurface(tokens, edge),
           elevation: 12,
         }}
       >

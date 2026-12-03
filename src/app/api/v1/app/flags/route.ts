@@ -52,9 +52,14 @@ const TR_ALL = true;
    وجهازٍ حقيقيّ. التشغيل: `true` هنا ثمّ رقعةُ ويب `[deploy]` — يعمل من الفتح التالي للتطبيق، ولا يصل إلّا آيبادٍ حقيقيّاً. */
 const IPAD_ALL = false;
 
+/* 🆕 T754 — **مفتاحُ إيقاف الآيباد** للبناء 1.15.0 فما بعده: هناك شكلُ الآيباد مشغَّلٌ في الشيفرة من أوّل فتح (كي لا يرى مراجعُ آبل
+   شاشاتِ الجوال ممطوطة قبل أن يصل المفتاح)، و`ipad` أعلاه لم يعد يُقرأ. **عند عيبٍ على الآيباد**: `true` هنا ثمّ رقعةُ ويب `[deploy]` —
+   يعود الآيبادُ إلى شكل الجوال من الفتح التالي للتطبيق، بلا بناء */
+const IPAD_OFF = false;
+
 export async function GET(req: Request) {
   const m = new URL(req.url).searchParams.get("m") ?? "";
   const k4 = K4_ALL || K4_MODELS.includes(m);
   const vd = VD_ALL || VD_MODELS.includes(m);
-  return handle(async () => ok({ ...FLAGS, k4, vd, tr: TR_ALL, ipad: IPAD_ALL }, []), { cacheControl: "public, max-age=60, s-maxage=60", open: true });
+  return handle(async () => ok({ ...FLAGS, k4, vd, tr: TR_ALL, ipad: IPAD_ALL, ipad_off: IPAD_OFF }, []), { cacheControl: "public, max-age=60, s-maxage=60", open: true });
 }

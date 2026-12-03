@@ -20,7 +20,8 @@ import { HOME_KEY, fetchHome } from "../home/useHome";
 import { openProfile } from "../member/open";
 import { FeedbackSheet } from "../settings/FeedbackSheet";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
-import type { NativeRoot } from "../shell";
+import { shell, type NativeRoot } from "../shell";
+import { unlockAdmin } from "./adminLock";
 import { num } from "@/core/i18n";
 import { WANT_MS, drawerP, drawerStore, drawerWidth } from "./store";
 import { queryClient, qk } from "../api";
@@ -149,7 +150,14 @@ export function DrawerHost() {
   }, []);
   return (
     <>
-      {me && (ready || from) ? <SideDrawer from={from} onFollows={openFollows} onFeedback={() => setFeedback(true)} /> : null}
+      {me && (ready || from) ? (
+        <SideDrawer
+          from={from}
+          onFollows={openFollows}
+          onFeedback={() => setFeedback(true)}
+          onAdminLocked={(why) => toast.current?.say(why === "nolock" ? t.drawerAdminNoLock : t.drawerAdminLocked, undefined, undefined, "info")}
+        />
+      ) : null}
       {me && feedback ? <FeedbackSheet onClose={() => setFeedback(false)} onSent={(text) => toast.current?.say(text, undefined, undefined, "success")} /> : null}
       <ToastHost hostRef={toast} bottom={insets.bottom + 24} />
     </>
@@ -160,10 +168,13 @@ function SideDrawer({
   from,
   onFollows,
   onFeedback,
+  onAdminLocked,
 }: {
   from: ReturnType<typeof drawerStore.get>;
   onFollows: (f: { dir: "followers" | "following"; count: number; counts?: { followers: number; following: number }; root: NativeRoot }) => void;
   onFeedback: () => void;
+  /** 🆕 T600 — لم يتحقّق القفل: الإشعارُ في مضيف القائمة (القائمةُ نفسُها أُغلقت) */
+  onAdminLocked: (why: "denied" | "nolock") => void;
 }) {
   const { t, tokens, locale, me, themeId } = useApp();
   const router = useRouter();
@@ -233,6 +244,21 @@ function SideDrawer({
   const veilStyle = useAnimatedStyle(() => ({ opacity: drawerP.value }));
 
   const go = (href: Href) => close(() => router.push(href));
+  /* 🆕 T600 — **بابُ الإدارة** (أحمد ٢٧ نوفمبر «أ»: «نفذها و ابغاها في التطبيق شغاله»، و٣ ديسمبر «أ» بقفل البصمة): صفحاتُ `/admin`
+     نفسُها طبقةً فوق القائمة بجلسة التطبيق (لا نسخةَ أصليّةً ثانيةً تُصان مرّتين). الصفُّ يظهر بـ`me.admin` وحدَه، **والحارسُ ليس هنا**:
+     غلافُ `/admin` يعيد «غير موجود» لغير المدير، وكلُّ دالّةٍ تسأل `am_admin` بنفسها (D-011). البصمةُ قبل الفتح (`adminLock.ts`)، وإن
+     لم تتحقّق بقي البابُ مقفولاً بإشعار. الرجوعُ كبابِ الإعدادات (`useOpenWeb`): طبقةٌ فوق الجذر الذي فُتحت منه القائمة، وإلّا فالويبُ جذراً */
+  const openAdmin = () =>
+    close(() => {
+      void unlockAdmin(t.drawerAdminUnlock, t.cancelLabel).then((res) => {
+        if (res !== "ok") return onAdminLocked(res);
+        void shell.open("/admin/command", { returnTo: from ?? "home" }).then((layered) => {
+          if (layered) return;
+          if (router.canDismiss()) router.dismissAll();
+          else router.replace("/web");
+        });
+      });
+    });
   const openMe = () => close(() => (me?.username ? openProfile(router, me.username, from ?? "home") : router.push("/settings/profile")));
 
   const name = h?.display_name ?? me?.nickname ?? me?.username ?? "";
@@ -422,6 +448,8 @@ function SideDrawer({
             <View style={{ flex: 1 }} />
             {plus || pitchPlus ? plusCard : null}
             {divider}
+            {/* T600 — للمديرَين وحدهما، أوّلَ الصفوف الصغيرة لأنّها أكثرُ ما يفتحانه */}
+            {me?.admin ? row("shield", t.drawerAdmin, openAdmin, { small: true }) : null}
             {row("settings", t.drawerSettings, () => go("/settings"), { small: true })}
             {row("help", t.drawerHelp, () => go("/settings/help"), { small: true })}
             {/* 🆕 T320 — آخرَ الثلاثة (خالد: «خليها الاقتراح اخر شيء») — نصُّ صفِّ الإعدادات وأيقونتُه نفسُهما */}

@@ -9,6 +9,7 @@ import { PageWash, Text } from "./ui";
 import { Icon, type IconName } from "./icons";
 import { radius } from "./theme";
 import { dockOf, useDockVersion } from "./navDock";
+import { OfflineBar } from "./OfflineBar";
 
 /**
  * ====== الشريطُ السفليُّ في الشاشات الأصليّة — D-961 (١٤ سبتمبر ٢٠٢٦) ======
@@ -175,6 +176,8 @@ export function TabDock({ active }: { active: NavKey }) {
       pointerEvents={dock?.locked ? "none" : "box-none"}
       style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion]}
     >
+      {/* 🆕 T754 — «لا اتصال» («ج») فوق الشريط بثماني نقاط، يهبط معه حين يختفي (`OfflineBar.tsx`) */}
+      <OfflineBar bottom={navH + 8} />
       <BottomNav
         active={active}
         onGo={(k) => {
