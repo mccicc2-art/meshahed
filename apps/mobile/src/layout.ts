@@ -64,3 +64,25 @@ export function useLayout(): Layout {
   const tier = tierFor(width);
   return { tier, tablet: tier !== "phone", width, height };
 }
+
+/**
+ * 🆕 T726 (المرحلة الثانية — التبويبات الخمسة) — **جهازٌ لوحيٌّ لهذا التشغيل؟** للثوابت التي تُحسب مرّةً عند تحميل الملفّ
+ * (حشوةُ الصفحة ومقاساتُ البطاقات في الرئيسيّة ومكتبتي واكتشف والمجتمع والبحث): آيبادٌ مسموحٌ له (`tabletUiAllowed`)
+ * وأقصرُ ضلعَي شاشته ٧٠٠ فأكثر (أصغرُ آيبادٍ اليوم ٧٤٤) — فالقيمةُ ثابتةٌ طوالَ التشغيل ولا تتبع النافذة.
+ * ⚖️ **انحرافٌ معروفٌ عن القاعدة «أ»** ومقبولٌ عمداً: في الشاشة المقسومة الأضيقِ من ٧٠٠ تبقى الحشوةُ ٣٦ والبطاقاتُ بمقاس
+ * الآيباد (تخطيطُ الشبكة نفسُه يتبع العرض). البديلُ خطّافٌ في كلّ مكوّنٍ يقرأ الثابت (عشراتُ المواضع ودوالُّ التخطيط خارج
+ * المكوّنات مثل `getItemLayout`) — كلفةٌ ومخاطرةُ تراجعٍ على الجوال بلا ربحٍ يُرى: الحشوةُ ٣٦ في ثلث الشاشة مقروءة.
+ */
+let tabletRun: boolean | null = null;
+export function tabletDevice(): boolean {
+  if (tabletRun === null) {
+    const { width, height } = Dimensions.get("screen");
+    tabletRun = tabletUiAllowed() && Math.min(width, height) >= TABLET_MIN_W;
+  }
+  return tabletRun;
+}
+
+/** قيمةُ الجوال أو قيمةُ الآيباد — للثوابت في رأس الملفّ. على الجوال والأندرويد تعيد الأولى دائماً، فلا يتغيّر عليهما شيء */
+export function tp<T>(phone: T, tablet: T): T {
+  return tabletDevice() ? tablet : phone;
+}

@@ -10,6 +10,7 @@ import { useCardState } from "../cardStore";
 import type { CuratedCard } from "../contracts";
 import { queryClient } from "../api";
 import { primeTitle, unprimeTitle } from "../title/seed";
+import { tp } from "../layout";
 
 /**
  * ====== بطاقةُ صفٍّ في «اكتشف» — نسخةُ بطاقة `RankedRail` (الويب) ======
@@ -23,7 +24,8 @@ import { primeTitle, unprimeTitle } from "../title/seed";
  * **وخيطُ الحالة** (`StatusThread`) نفسُه: «عندك» سماويّ · تقدّمٌ أصفر · تمّ أخضر ·
  * موقوفٌ أحمر — من كاش `me:library` لا من نداءٍ (D-322: قراءةُ خريطةٍ لا نداء).
  */
-export const RAIL_CARD_W = 112;
+/* 🆕 T726 — بطاقةُ صفوف اكتشف ١٤٢×٢١٣ على الآيباد (التصميم المعتمد)، و١١٢ على الجوال */
+export const RAIL_CARD_W = tp(112, 142);
 
 /**
  * 🆕 **شبكةُ الملصقات تملأ عرضَها** (خطّةُ Loopz+ v2، المرحلة ٠ — لقطةُ أحمد لصفحة الشخص: «فيه فراغ عاليمين»). عددُ الأعمدة كما

@@ -40,6 +40,7 @@ import { byTitle, normalizeSearch } from "@/core/arabic";
 import type { TabPref } from "@/core/tabPrefs";
 import type { LibraryItem, LibraryPayload, LibraryStatus, LibraryTab, ShowRefBody, SetDroppedBody, ToggleMovieBody, WatchStateBody, FollowBody, UnfollowBody } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
+import { tp } from "../layout";
 
 /**
  * ====== المكتبةُ أصليّةً — تجربةُ المقارنة (Phase 11 · B2، D-936) ======
@@ -91,14 +92,16 @@ import { openProfile, profileHandleOf } from "../member/open";
  * الشاشة** — فالرجوعُ من العمل يعود إلى ما كان قبل المكتبة في تاريخ الويب.
  */
 const HEADER_H = 64;
-const PAGE_PAD = 16;
+/* 🆕 T726 — حشوةُ الصفحة ٣٦ على الآيباد كما في التصاميم المعتمدة (لا عمودَ ضيّقٌ وفراغان)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 /** تلميحاتُ المكتبة بحسب ما تعرضه — قوائمُ ثابتةُ المرجع (`useHintTurn` يقرؤها عند الزيارة) */
 const HOLD_HINT = ["library-hold"] as const;
 const LISTS_HINT = ["lists-tab"] as const;
 const NO_HINT = [] as const;
 const GAP = 12;
-const MIN_COL = 96;
-const RAIL_W = 118;
+/* 🆕 T726 — على الآيباد ملصقُ الشبكة ١٤٠ فأعرض وملصقُ الصفّ ١٥٠ (التصميم المعتمد ١٤٩٫٥) */
+const MIN_COL = tp(96, 140);
+const RAIL_W = tp(118, 150);
 const STATUS_ORDER: LibraryStatus[] = ["watching", "unstarted", "completed", "dropped"];
 
 type Tab = LibraryTab;

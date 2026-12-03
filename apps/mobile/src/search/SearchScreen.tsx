@@ -30,6 +30,7 @@ import { useTourAnchor } from "../tour/anchors";
 import { tourStore } from "../tour/store";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { sectionOrder, type SearchSection } from "@/core/searchOrder";
+import { tp } from "../layout";
 
 /**
  * ====== شاشةُ البحث أصليّةً — Phase 11-G · G1–G3 (٢٢ سبتمبر ٢٠٢٦) ======
@@ -53,7 +54,8 @@ import { sectionOrder, type SearchSection } from "@/core/searchOrder";
  * القائمةَ فلا يُرى منها إلّا صفّان. الحقلُ يُركَّز بلمسه، **أو بضغطةٍ ثانيةٍ على «بحث» في الشريط السفليّ**
  * (اختيارُ أحمد بدل فقاعةٍ عائمة: لا عنصرَ جديداً ولا شيءَ يغطّي القائمة).
  */
-const PAGE_PAD = 16;
+/* 🆕 T726 — حشوةُ الصفحة ٣٦ على الآيباد كما في التصاميم المعتمدة (لا عمودَ ضيّقٌ وفراغان)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const HEADER_H = 64;
 /* 🆕 T621 (س٧٤ «أ») — «نقاشات» سادسةً … ↪️ T636 (أحمد ٢٩ نوفمبر: «تبويب النقاش احذفها» · «١أ» ومعه قسمُه في «الكل»): خمسةٌ تملأ
    العرضَ بلا تمريرٍ أفقيّ. بحثُ الغرف باقٍ في الخادم (`type=talk`) لتطبيقٍ أقدم */

@@ -6,12 +6,13 @@ import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
 import { Sheet } from "../library/Sheet";
-import { LIST_CARD_H, ListCard, useListCardW } from "../library/ListCard";
+import { FAN_CARD_H, FAN_FULL_MIN_W, FAN_MIN_W, LIST_CARD_H, ListCard, useListCardW, type FanSize } from "../library/ListCard";
 import type { DiscoverListsPayload, LibraryListCard } from "../contracts";
 import { scrollJank } from "../scrollJank";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { useAppAway } from "../appActive";
 import { NewListBar } from "../newlist/NewListBar";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== تبويبُ «القوائم» في «اكتشف» — نسخةُ `ListsDiscovery` (الويب) ======
@@ -25,7 +26,10 @@ import { NewListBar } from "../newlist/NewListBar";
  * 🆕 T602 — سقطت رقاقاتُ المصدر (الكل · منسّقة · المجتمع): الأقسامُ تقولها. **ولا فلترَ عالمٍ هنا**:
  * «الكل» على الصفّ يكفي.
  */
-const PAGE_PAD = 16;
+/* 🆕 T726 — حشوةُ الصفحة ٣٦ على الآيباد كما في التصاميم المعتمدة (لا عمودَ ضيّقٌ وفراغان)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
+/** T726 — الفراغُ بين بطاقات المروحة ١٤ (التصميم المعتمد) */
+const RAIL_GAP_TAB = 14;
 
 /** D-1085 — خيارُ الاستعلام الواحد، يشاركه `prefetchDiscover` */
 export const listsQuery = {
@@ -37,7 +41,18 @@ export const listsQuery = {
 export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void }) {
   const { t, tokens, me } = useApp();
   /* T608 (q57) — العرضُ ثابتُ البطاقة المشترك (٣٣٠ لا ٢٦٠) ويُقصّ على الشاشة الضيّقة */
-  const cardW = useListCardW();
+  const phoneW = useListCardW();
+  /* 🆕 T726 (قوائم اكتشف «ب» — أحمد ٣ ديسمبر: «خل 3 قوائم ظاهره والباقي يظهر بالايماء») — على الآيباد **بطاقةُ المروحة** بعرضٍ
+     يُحسب من النافذة: ثلاثٌ كاملةٌ في الأفقيّ العريض (١١٨٠ فأكثر) واثنتان دونه، وطرفُ التالية (٧٠) يدعو للسحب. والنافذةُ الضيّقةُ
+     (الشاشةُ المقسومة تحت ٧٠٠) تأخذ بطاقةَ الجوال كما تقول القاعدة «أ» */
+  const { tablet, width } = useLayout();
+  /* ⚖️ وإن ضاقت البطاقةُ عن المروحة المضغوطة (آيباد ميني عموديّاً ٧٤٤) قلّ العددُ — عمودُ الكلام يحمل ♥ 💬 ★ ↗ ولا يُقصّ (مراجعةُ الوكيل) */
+  const fanW = (n: number) => Math.floor((width - PAGE_PAD - 70 - RAIL_GAP_TAB * n) / n);
+  let perRow = width >= 1180 ? 3 : 2;
+  while (perRow > 1 && fanW(perRow) < FAN_MIN_W) perRow--;
+  const cardW = tablet ? fanW(perRow) : phoneW;
+  const fan: FanSize | undefined = tablet ? (cardW >= FAN_FULL_MIN_W ? "full" : "compact") : undefined;
+  const cardH = tablet ? FAN_CARD_H : LIST_CARD_H;
   /* 🆕 D-996 — «الكلّ» للعالم ورقةٌ أصليّة (كان باباً إلى `/news?tab=lists&fr=`): الردُّ يحمل
      مجموعاتِ العالم كاملةً، فالورقةُ تعرضها شبكةً بالبطاقة نفسِها ولا تطلب شيئاً */
   const [allOf, setAllOf] = useState<{ name: string; sets: LibraryListCard[] } | null>(null);
@@ -66,7 +81,7 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
             </Pressable>
           ) : null}
         </View>
-        <ListsRailList lists={lists} cardW={cardW} onOpenWeb={onOpenWeb} />
+        <ListsRailList lists={lists} cardW={cardW} fan={fan} onOpenWeb={onOpenWeb} />
       </View>
     );
 
@@ -76,9 +91,9 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
           نفسُها تقوله. وبابا الإنشاء أوّلُ ما في التبويب */}
       {me ? <NewListBar from="discover" style={{ marginHorizontal: PAGE_PAD }} /> : null}
       {!p ? (
-        <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: PAGE_PAD }}>
+        <View style={{ flexDirection: "row", gap: tablet ? RAIL_GAP_TAB : 10, paddingHorizontal: PAGE_PAD }}>
           {[0, 1].map((i) => (
-            <View key={i} style={{ width: cardW, height: LIST_CARD_H, borderRadius: 14, backgroundColor: tokens.surface2 }} />
+            <View key={i} style={{ width: cardW, height: cardH, borderRadius: 14, backgroundColor: tokens.surface2 }} />
           ))}
         </View>
       ) : (
@@ -137,7 +152,7 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
 }
 
 /** صفُّ قوائمٍ أفقيّ — مكوّنٌ لا دالّة (D-1492): لكلِّ صفٍّ تثبيتُه على الآيفون بالعربيّ (`useRtlRailPin`، D-1478)، والخطّافُ لا يُنادى في دالّةٍ تُستدعى لكلِّ صفّ */
-function ListsRailList({ lists, cardW, onOpenWeb }: { lists: LibraryListCard[]; cardW: number; onOpenWeb: (path: string) => void }) {
+function ListsRailList({ lists, cardW, fan, onOpenWeb }: { lists: LibraryListCard[]; cardW: number; fan: FanSize | undefined; onOpenWeb: (path: string) => void }) {
   const { t } = useApp();
   const { props: pin } = useRtlRailPin<LibraryListCard>(scrollJank("discover", "h").onScrollBeginDrag, scrollJank("discover", "h").onMomentumScrollBegin);
   return (
@@ -169,11 +184,12 @@ function ListsRailList({ lists, cardW, onOpenWeb }: { lists: LibraryListCard[]; 
               event: item.event,
             }}
             onPress={() => onOpenWeb(`/lists/${item.id}`)}
+            fan={fan}
           />
         </View>
       )}
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={railGrow({ paddingHorizontal: PAGE_PAD, gap: 10 })}
+      contentContainerStyle={railGrow({ paddingHorizontal: PAGE_PAD, gap: fan ? RAIL_GAP_TAB : 10 })}
       initialNumToRender={3}
       windowSize={5}
     />

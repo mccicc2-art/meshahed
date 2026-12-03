@@ -44,6 +44,7 @@ import { displayNameOf } from "@/core/people";
 import type { CommunityFeedPagePayload, CommunityFeedRow, CommunityPostRow, CommunityLeaderRow, CommunityListCard, CommunityPayload, CommunityPeopleAllPayload, CommunityPrefs } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
 import { shareLink } from "../shareSheet";
+import { tp } from "../layout";
 
 /**
  * ====== «المجتمع» أصليّاً — Phase 11-M · M1 (D-1168 · D-1171) ======
@@ -68,7 +69,8 @@ type Tab = CommunityPagerTab;
 const feedSort = (p: CommunityPrefs, barHidden = false): "latest" | "smart" | "foryou" =>
   barHidden ? (p.strangers ? "foryou" : "latest") : p.sort === "smart" ? "smart" : "latest";
 const HEADER_H = 64;
-const PAGE_PAD = 16;
+/* 🆕 T726 — حشوةُ الصفحة ٣٦ على الآيباد كما في التصاميم المعتمدة (لا عمودَ ضيّقٌ وفراغان)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const ALL_TABS: Tab[] = ["activity", "talk", "people"];
 export const COMMUNITY_KEY = ["community"] as const;
 /** D-1613b — أكثرُ من هذا جديداً منذ آخر زيارة ⇐ الخطُّ يفتح من أعلاه بلا فاصل («ب») */

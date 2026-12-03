@@ -65,6 +65,23 @@ const VEIL_DARK = require("../../assets/list-veil-dark.png");
 export const LIST_CARD_W = 330;
 export const LIST_CARD_H = 154;
 /** T608 — عرضُ بطاقة الصفّ: ٣٣٠ ويُقصّ على الشاشة الضيّقة فتبقى ٥٦ للهامش وطرف البطاقة التالية (وصفةُ «اكتشف» منذ D-955) */
+/* 🆕 T726 (المرحلة الثانية — أحمد ٣ ديسمبر، قوائم اكتشف «ب»: «تصميمك اللي قبل للايباد بس اظهر العملين فالخلف بشكل بسيط زياده») —
+   **بطاقةُ المروحة للآيباد**: ثلاثةُ ملصقاتٍ ٨٢×١٢٣ مائلةٌ في جهة النهاية (الأماميُّ أقربُها إلى الكلام، والعملان خلفه متباعدان
+   وعتمتُهما خفيفة ٥٪ و١٠٪ كي يُريا)، والكلامُ في عمودٍ صلبٍ من جهة البداية لا فوق صورة — فلا حجابَ. القامةُ ١٦٤ */
+export const FAN_CARD_H = 164;
+/**
+ * الملصقاتُ من الخلف إلى الأمام: بُعدُها عن حافّة النهاية، وميلُها في RTL (يُقلب في LTR)، وعتمتُها — و`reserve` ما تحجزه من جهة النهاية.
+ * ⚖️ **مروحتان** (مراجعةُ الوكيل): الكاملةُ كما رُسمت (البطاقةُ ٤٠٠ فأعرض: الأفقيُّ ١٣٦٦ والعموديُّ ١٠٢٤) والمضغوطةُ للبطاقة الأضيق
+ * (١١ إنشاً و١٠٫٩ وثلاثُ بطاقاتٍ في ١١٨٠) — وإلّا ضاق عمودُ الكلام عن علامات ♥ 💬 ★ ↗ (تحتاج ١٣٦). والخلفيُّ على ١٤ لا ١٠ كي لا يُقصّ ظلُّه عند الحافّة
+ */
+export type FanSize = "full" | "compact";
+const FANS: Record<FanSize, { reserve: number; slots: readonly { end: number; rot: number; dim: number }[] }> = {
+  full: { reserve: 214, slots: [{ end: 14, rot: -9, dim: 0.1 }, { end: 64, rot: -2, dim: 0.05 }, { end: 116, rot: 6, dim: 0 }] },
+  compact: { reserve: 180, slots: [{ end: 12, rot: -9, dim: 0.1 }, { end: 46, rot: -2, dim: 0.05 }, { end: 82, rot: 6, dim: 0 }] },
+};
+/** أضيقُ بطاقةٍ تأخذ المروحةَ الكاملة، وأضيقُ بطاقةٍ تأخذ المضغوطة (عمودُ كلامٍ ١٤٠ فأكثر: عموديُّ ٨١٠ و٨٢٠ يبقى ببطاقتين) */
+export const FAN_FULL_MIN_W = 400;
+export const FAN_MIN_W = 336;
 export function useListCardW() {
   const { width } = useWindowDimensions();
   return Math.min(LIST_CARD_W, width - 56);
@@ -129,6 +146,7 @@ export function ListCard({
   three: threeProp = false,
   wide = false,
   hideSave = false,
+  fan,
 }: {
   card: ListCardData;
   onPress: () => void;
@@ -151,6 +169,8 @@ export function ListCard({
   /** 🆕 T620 (س٧١ — أحمد: «علامة الحفظ احذفها من هنا») — بلا إشارة الحفظ في «مكتبتي»: المحفوظةُ هناك محفوظةٌ أصلاً، والإلغاءُ من صفحة القائمة.
    *  الأسطحُ الأخرى (اكتشف · المجتمع · الرئيسيّة) تُبقيها لأنّها بابُ الحفظ الوحيد في البطاقة */
   hideSave?: boolean;
+  /** 🆕 T726 — بطاقةُ المروحة (صفوفُ قوائم اكتشف على الآيباد) بحجمها — انظر `FAN_CARD_H` و`FANS` */
+  fan?: FanSize;
 }) {
   const { t, tokens, locale, themeId } = useApp();
   const { width: winW } = useWindowDimensions();
@@ -181,7 +201,13 @@ export function ListCard({
       : [posters[0] ?? null, evPoster ?? posters[1] ?? null]
     : posters.slice(0, three ? 3 : 2);
   /* T608 — الشريطُ موجودٌ حين يكون غلافٌ أو ملصقٌ واحدٌ على الأقلّ؛ وإلّا فالكلامُ يأخذ البطاقةَ كلَّها */
-  const strip = !!card.cover || slots.some(Boolean) || !!ev;
+  /* 🆕 T726 — المروحةُ من الخلف إلى الأمام: ملصقُ الحدث هو الأماميُّ وعليه الشارة (كخانة الحدث في الشريط)، والعملان خلفه من القائمة.
+     وبلا ملصقٍ واحدٍ (غلافٌ وحدَه أو قائمةٌ فارغة) تعود البطاقةُ إلى شريطها — المروحةُ الفارغةُ لا معنى لها */
+  /* والحدثُ بلا ملصقٍ يأخذ الثالثَ من القائمة كالشريط (`evPoster ?? posters[2]`)، والشارةُ على الأماميّ دائماً — ولو فارغاً بلون السطح */
+  const fanPosters: (string | null)[] = ev ? [posters[1] ?? null, posters[0] ?? null, evPoster ?? posters[2] ?? null] : [posters[2] ?? null, posters[1] ?? null, posters[0] ?? null];
+  const fanOn = !!fan && (fanPosters.some(Boolean) || !!ev);
+  const fanCfg = FANS[fan ?? "full"];
+  const strip = !fanOn && (!!card.cover || slots.some(Boolean) || !!ev);
   /* T608 — القامةُ ثابتة، فالسطورُ تُحسب بحجم الخطّ: درجةُ Loopz × خطُّ الجهاز (بسقفه) — فوق ١٫٠٥ يقصر العنوانُ والوصفُ كي لا
      يُقصّ شريطُ ♥ ★ في القاع (مراجعةُ أندرويد: «كبير» أو خطُّ جهازٍ ١٫٣ كان يدفعه خارج البطاقة) */
   const big = useFontScale() * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) > 1.05;
@@ -297,7 +323,8 @@ export function ListCard({
       accessibilityRole="button"
       accessibilityLabel={ev ? `${card.name} · ${ev.badge}` : card.name}
       style={({ pressed }) => ({
-        height: LIST_CARD_H,
+        /* T726 — القامةُ من الصفّ لا من المروحة: قائمةٌ بغلافٍ وحدَه تعود إلى شريطها بقامة جاراتها ١٦٤ (مراجعةُ الوكيل) */
+        height: fan ? FAN_CARD_H : LIST_CARD_H,
         borderRadius: radius.card,
         borderWidth: 1,
         borderStyle: card.dashed ? "dashed" : "solid",
@@ -311,7 +338,31 @@ export function ListCard({
       })}
     >
       {/* الأرضيّة: الغلافُ أو الملصقان في النصف الحرّ من جهة النهاية (T606) — كلاهما يبدأ حيث ينتهي الحجابُ الصلب */}
-      {card.cover ? (
+      {fanOn ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {fanCfg.slots.map((sl, i) => {
+            const uri = fanPosters[i];
+            const front = i === fanCfg.slots.length - 1;
+            if (!uri && !(ev && front)) return null;
+            return (
+              <View
+                key={i}
+                style={[
+                  styles.fanPoster,
+                  { end: sl.end, backgroundColor: c.surface2, transform: [{ rotate: `${I18nManager.isRTL ? sl.rot : -sl.rot}deg` }] },
+                ]}
+              >
+                {/* الظلُّ في الغلاف الخارجيّ والقصُّ في الداخليّ: آيفون لا يرسم ظلَّ عنصرٍ يقصّ نفسَه */}
+                <View style={[StyleSheet.absoluteFill, { borderRadius: 9, overflow: "hidden" }]}>
+                  {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" /> : null}
+                  {sl.dim ? <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(5,5,5,${sl.dim})` }]} /> : null}
+                  {ev && front ? <EventBadge text={ev.badge} bg={c.accent} fg={c.onAccent} /> : null}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ) : card.cover ? (
         <Image source={{ uri: card.cover }} style={{ position: "absolute", top: 0, bottom: 0, end: 0, width: STRIP }} contentFit="cover" transition={150} />
       ) : slots.length > 0 ? (
         <View style={{ position: "absolute", top: 0, bottom: 0, end: 0, width: STRIP, flexDirection: "row", justifyContent: "flex-start" }}>
@@ -347,7 +398,7 @@ export function ListCard({
         />
       ) : null}
 
-      <View style={{ flex: 1, padding: PAD, paddingEnd: reserveEnd ? STRIP + 8 : PAD }}>
+      <View style={{ flex: 1, padding: PAD, paddingEnd: fanOn ? fanCfg.reserve : reserveEnd ? STRIP + 8 : PAD }}>
         {/* 🆕 T631 (س٨١ «ب» — أحمد ٢٩ نوفمبر: «خلّ العنوان يطلع كامل ويكون فوق البوستر، وأعطه ظلّ بحيث يوضح العنوان») — **العنوانُ بعرض
             البطاقة فوق الملصقات بظلٍّ** (هامشٌ سالبٌ بقدر الشريط): ينقض «لا كلامَ فوق صورةٍ مزدحمة» من T602 بكلمة صاحبه، واختار الظلَّ
             وحدَه بلا حزامٍ داكن. ويبقى في عمود الكلام حين يكون في الزاوية زرُّ الشرط (الذكيّة) أو شارةُ الحدث فوق الملصق */}
@@ -505,6 +556,18 @@ const styles = StyleSheet.create({
   mark: { flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0 },
   /* T630 — خانةُ ★ أوسعُ بربع: رقمُها «8.5» أعرضُ من «12» (المراجعتان: ٣٨ نقطةً مقابل ٣٠) — فتتّسع في عمود ١٣٦ على أندرويد ٣٦٠ */
   rateSlot: { flex: 1.25 },
+  /* T726 — ملصقُ المروحة: ٨٢×١٢٣ على بُعد ١٦ من الأعلى، بظلٍّ يفصله عمّا خلفه (أندرويد خارجها: البطاقةُ للآيباد وحده) */
+  fanPoster: {
+    position: "absolute",
+    top: 16,
+    width: 82,
+    height: 123,
+    borderRadius: 9,
+    shadowColor: "#000",
+    shadowOpacity: 0.55,
+    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 8 },
+  },
 });
 
 /**

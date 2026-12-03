@@ -3,6 +3,7 @@ import { I18nManager, Platform, Pressable, ScrollView, View, type ScrollViewInst
 import { useApp } from "../state";
 import { Text, firstStrongRtl } from "../ui";
 import { Icon, type IconName } from "../icons";
+import { tp } from "../layout";
 
 /**
  * قسمُ الرئيسية — نظيرُ `PosterRail`/`Section` في `app/page.tsx` (Phase 11-H · H2):
@@ -13,7 +14,8 @@ import { Icon, type IconName } from "../icons";
  * ⚖️ D-863/D-868 — رأسٌ فيه «الكلّ» واحدة: الأداةُ (زرُّ الترتيب) و«الكلّ»
  * يجتمعان، **ولا يجتمع بابُ ورقةٍ مع رابطٍ بالكلمة نفسِها.**
  */
-export const PAGE_PAD = 16;
+/* 🆕 T726 — حشوةُ الصفحة ٣٦ على الآيباد كما في التصاميم المعتمدة (لا عمودَ ضيّقٌ وفراغان)، والجوالُ ١٦ كما هو */
+export const PAGE_PAD = tp(16, 36);
 export const RAIL_GAP = 12;
 /* عرضُ بطاقة «تابِع المشاهدة» (١٨٤ — D-1278) انتقل إلى `posterSizes.ts` مع مقاسات الملصق (D-1379) */
 

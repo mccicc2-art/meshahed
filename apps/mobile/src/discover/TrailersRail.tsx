@@ -14,6 +14,7 @@ import type { CuratedTab, FollowBody, TrackResult, TrailerCard, TrailersRailPayl
 import { scrollJank } from "../scrollJank";
 import { shell } from "../shell";
 import { flag } from "../flags";
+import { tp } from "../layout";
 
 /**
  * 🆕 T666 — **رُفض التشغيلُ بأمرنا بعد ضغطةٍ حقيقيّة في هذه التشغيلة** ⇒ الصفُّ يعود إلى ثقب اللمس (D-982) حتى يُغلق التطبيق:
@@ -65,7 +66,8 @@ const jank = scrollJank("discover", "h");
  * والتاليةُ تلوح من الحافّة كما في الويب. **«ترايلرات لك» بالنصّ نفسِه والأيقونةِ
  * نفسِها** (`t.trailersForYou` · `play`). ⚠️ **الصمتُ عند الفراغ أو الفشل** (D-222).
  */
-const PAGE_PAD = 16;
+/* 🆕 T726 — حشوةُ الصفحة ٣٦ على الآيباد كما في التصاميم المعتمدة (لا عمودَ ضيّقٌ وفراغان)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 const GAP = 12;
 /** 🆕 T667 — أقصى ما يُخرَج من بطاقاتٍ مرفوضةٍ في الجلسة (انظر `drop`) */
 const MAX_GONE = 3;

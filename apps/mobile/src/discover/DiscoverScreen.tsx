@@ -55,6 +55,7 @@ import { DockLink } from "../navDock";
 import { regionName } from "@/core/region";
 import type { CuratedCard, CuratedRailKey, CuratedRailPayload, CuratedTab, LibraryPayload, PersonalRailsPayload, SavedFilterBody, SavedFilterResult, SmartListBody, SmartRuleBody, DiscoverViewPayload } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
+import { tp } from "../layout";
 
 /**
  * ====== «اكتشف» أصليّةً — Phase 11-C · C1 (D-955) ======
@@ -77,7 +78,8 @@ import { openProfile, profileHandleOf } from "../member/open";
  */
 type Tab = "shows" | "movies" | "anime" | "lists";
 const HEADER_H = 64;
-const PAGE_PAD = 16;
+/* 🆕 T726 — حشوةُ الصفحة ٣٦ على الآيباد كما في التصاميم المعتمدة (لا عمودَ ضيّقٌ وفراغان)، والجوالُ ١٦ كما هو */
+const PAGE_PAD = tp(16, 36);
 /** تلميحاتُ «اكتشف» بترتيب ظهورها — واحدةٌ في الزيارة (`useHintTurn`) */
 const DISCOVER_HINTS = ["library-hold", "swipe-tabs"] as const;
 const GAP = 12;
