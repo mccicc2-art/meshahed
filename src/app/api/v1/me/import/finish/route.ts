@@ -26,5 +26,6 @@ export async function POST(req: NextRequest) {
     /* ثلاثون سطراً في اليوم سقفٌ — كما في فعل الويب */
     if (body && allow(`${auth.user.id}:import-run-log`, 30, 86_400_000)) await recordImportRun(auth.user.id, body, "app");
     return ok({ done: true }, ["home", "me:library", "me:stats", "me:reports", "me:ratings", "me:diary", "me:invites"]);
-  });
+    /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */
+  }, { open: "named" });
 }

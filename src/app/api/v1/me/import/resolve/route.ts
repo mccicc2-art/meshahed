@@ -23,5 +23,6 @@ export async function POST(req: NextRequest) {
     if (!body || !Array.isArray(body.requests)) return fail("invalid_input", { field: "requests" });
     const results = await resolveImportItems(body.requests as ResolveRequest[]);
     return ok({ results }, []);
-  });
+    /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */
+  }, { open: "named" });
 }

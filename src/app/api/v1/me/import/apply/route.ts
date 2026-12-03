@@ -40,5 +40,6 @@ export async function POST(req: NextRequest) {
     const source = isPlatformKind(body.source) ? body.source : undefined;
     const done = await applyImportChunk({ shows, movies, lists, favorites, favoritesName, keep: body.keep === true, reviewFrom, ...(source ? { source } : {}) });
     return ok(done, []);
-  });
+    /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */
+  }, { open: "named" });
 }

@@ -29,7 +29,8 @@ export async function GET(req: NextRequest) {
     const state = req.nextUrl.searchParams.get("state") ?? "";
     if (!B64URL.test(challenge) || !state.startsWith(TRAKT_APP_STATE) || state.length > 80) return fail("invalid_input");
     return ok({ url: traktAuthorizeUrl(TRAKT_REDIRECT, state, challenge) }, []);
-  });
+    /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */
+  }, { open: "named" });
 }
 
 export async function POST(req: NextRequest) {
@@ -58,5 +59,6 @@ export async function POST(req: NextRequest) {
       { shows: done.shows, episodes: done.episodes, movies: done.movies, reviews: done.reviews, unmatched: done.unmatched.slice(0, 200), pending: done.pending },
       ["home", "me:library", "me:stats", "me:ratings", "me:diary"],
     );
-  });
+    /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */
+  }, { open: "named" });
 }

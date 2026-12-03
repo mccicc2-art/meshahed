@@ -35,7 +35,7 @@ import { IdentityBadges, NameRow } from "../IdentityBadges";
 import { useImageCrop } from "../imageCrop";
 import { Chip } from "../library/Chip";
 import { Segmented } from "../library/ToolsSheet";
-import { DeviceMark, PlatformMark } from "../links/DeviceMark";
+import { PlatformMark } from "../links/DeviceMark";
 import { LINKS_KEY, linksQueryFn } from "../links/api";
 import { mark } from "../perfMarks";
 import { posterFor } from "../poster";
@@ -48,8 +48,8 @@ import { radius, space } from "../theme";
 import { BackButton, Button, Loading, Text } from "../ui";
 import { useDebounced } from "../search/useSearch";
 import { SearchField } from "../search/SearchField";
-import { isLightTheme } from "@/core/themes";
 import { EpisodeSheet } from "./EpisodeSheet";
+import { ImportPage, useWelcomeImport } from "./ImportPage";
 import { InviteCard } from "./InviteCard";
 import { pendingInvite } from "../invite/pending";
 import { Preparing, type PrepStage } from "./Preparing";
@@ -58,7 +58,16 @@ import { WELCOME_KEY } from "../prime";
 import { opening } from "../opening/opening";
 
 /**
- * ====== الترحيبُ أصليّاً (D-1347) — 🆕 T731: سبعُ صفحات (أحمد ٣ ديسمبر) ======
+ * ====== الترحيبُ أصليّاً (D-1347) — 🆕 T731: سبعُ صفحات (أحمد ٣ ديسمبر) — 🆕 T735: بترتيبٍ جديد ======
+ *
+ * 🆕 T735 (أحمد ٣ ديسمبر بعد أن رأى T731 على جواله: «ادمج الثلاث في اختر أعمالك»، ثمّ «١أ ٢أ ٣أ ٤أ»):
+ *   ١ هذا أنت · ٢ «استورد سجلّك» (Trakt بالدخول، والبقيّةُ بملفّ تصدير — `ImportPage`) · ٣ «اختر أعمالك» (شبكةٌ واحدةٌ بدل
+ *   ثلاث صفحات؛ ما استورده محدَّدٌ مسبقاً) · ٤ «أين وصلت؟» (ما اختاره باليد: المسلسلُ والأنمي «أنهيته · شاهدت جزءاً · لم أبدأ»،
+ *   والفيلمُ «شاهدته · لم أشاهده»، والبدايةُ «أنهيته» لكلِّها — وتُتخطّى إن لم يختر شيئاً باليد) · ٥ «اربط منصّاتك» للتتبّع
+ *   من الآن · ٦ أشخاص بذوقك · ٧ نجهّز حسابك. لماذا: من يعرف سجلَّه ينقله أوّلاً ولا يبحث عنه عملاً عملاً، ومن يختار باليد يقول
+ *   أين وصل مرّةً واحدةً لكلِّ عمل بدل أن يوزّعه على ثلاث صفحات. والربطُ بعدها لأنّه للجديد لا للماضي.
+ *
+ * ما يلي وصفُ T731 كما كُتب (الترتيبُ تغيّر، والآليّةُ — الكتابةُ في الخلفية والختمُ في آخر ضغطة — كما هي):
  *
  * «نضمن بعد ما ينتهي منها تكون رئيسيته بأفضل صورة»: الرئيسيّةُ كانت تُفتح بلا «أكمل المشاهدة» ولا ما ينوي مشاهدته، والتجهيزُ
  * سبعُ ثوانٍ بلا نسبة. الآن:
@@ -75,10 +84,10 @@ import { opening } from "../opening/opening";
  * ⚖️ **بابُ الخروج الوحيد «بدّل الحساب»** (D-885/D-1341) — تحت زرِّ الصفحة الأولى.
  */
 const ME = 1;
-const LINK = 2;
-const WATCHED = 3;
-const NOW = 4;
-const PLAN = 5;
+const IMPORT = 2;
+const PICK = 3;
+const STATUS = 4;
+const LINK = 5;
 const PEOPLE = 6;
 /** شريطُ التقدّم يعدّ الصفحاتِ الستَّ الأولى — السابعةُ شاشةُ التجهيز */
 const BAR = 6;
@@ -114,8 +123,6 @@ type NameState = WelcomeUsernamePayload["state"];
 type NameCheck = NameState | "idle" | "checking";
 type Sel = { item: WelcomeSeedItem; state: WelcomeLibraryState; upTo: WelcomeUpTo | null; from: string | null };
 const keyOf = (it: { id: number; mediaType: string }) => `${it.mediaType}-${it.id}`;
-/** حالُ كلِّ صفحة: «شاهدته» · «أشاهده» · «أنوي» */
-const STATE_OF: Record<number, WelcomeLibraryState> = { [WATCHED]: "done", [NOW]: "some", [PLAN]: "none" };
 
 export function WelcomeScreen() {
   const { t, tokens, locale, me } = useApp();
@@ -229,8 +236,8 @@ export function WelcomeScreen() {
   }, [uploading, t, pickCropped]);
 
   /* ===== ٢ «اربط منصّاتك» ===== الحالُ من مدار الربط نفسِه؛ يُعاد جلبُه حين يعود من صفحة المنصّة وكلَّ أربع ثوانٍ وهو هنا */
-  /* مدارُ الربط نفسُه (`useLinks`) — مُطفأٌ قبل الصفحة الثانية: قبل حفظ الهويّة يُرفض السؤالُ ولا معنى له */
-  const links = useQuery({ queryKey: LINKS_KEY, queryFn: linksQueryFn, staleTime: 30_000, enabled: step >= LINK && !nameOnlyMode(data) });
+  /* مدارُ الربط نفسُه (`useLinks`) — مُطفأٌ قبل «اختر أعمالك»: قبل حفظ الهويّة يُرفض السؤال، ومنه شارةُ المنصّة لمن رجع بعد الربط */
+  const links = useQuery({ queryKey: LINKS_KEY, queryFn: linksQueryFn, staleTime: 30_000, enabled: step >= PICK && !nameOnlyMode(data) });
   const linked = useMemo(() => (links.data?.platforms ?? []).filter((p) => !p.stopped), [links.data]);
   const linkedNames = linked.map((p) => platformName(p.platform, ar));
   const importing = linked.length > 0 && step === LINK;
@@ -257,32 +264,44 @@ export function WelcomeScreen() {
     [router],
   );
 
-  /* ===== ٣–٥ الاختيار ===== كلُّ عملٍ في حالٍ واحدة (`sel`)، ومعه مصدرُه إن نقلته منصّة */
+  /* ===== ٢ «استورد سجلّك» ===== الحالُ هنا لا في الصفحة: الاستيرادُ يكمل إن انتقل، وينتهي فتُقرأ المكتبةُ ثانيةً */
+  const imp = useWelcomeImport();
+
+  /* ===== ٣ «اختر أعمالك» · ٤ «أين وصلت؟» ===== كلُّ عملٍ في حالٍ واحدة (`sel`)، ومعه مصدرُه إن نُقل */
   const [sel, setSel] = useState<Record<string, Sel>>({});
   /** ما نُقل وبحاله — لا يُعاد كتابتُه إن لم يتغيّر، ويُحذف إن ألغاه */
   const imported = useRef<Record<string, { state: WelcomeLibraryState; upTo: WelcomeUpTo | null }>>({});
   const dropped = useRef<Set<string>>(new Set());
   const total = Object.keys(sel).length;
+  /** 🆕 T735 — ما اختاره باليد (لا ما نُقل): هو وحدَه يُسأل عنه في «أين وصلت؟» — المنقولُ وصل بحاله وحلقاته */
+  const handPicked = Object.entries(sel)
+    .filter(([k]) => !(k in imported.current))
+    .map(([, x]) => x);
+  /** «أين وصلت؟» تُعرض حين يكون فيها ما يُسأل عنه — وإلّا فمن «اختر أعمالك» إلى «اربط منصّاتك» مباشرةً */
+  const hasStatus = handPicked.length > 0;
+  const nextOf = (s: number) => (s === PICK && !hasStatus ? LINK : s + 1);
+  const prevOf = (s: number) => (s === LINK && !hasStatus ? PICK : s - 1);
 
-  /* ما في المكتبة الآن (ما نقلته منصّة) يُحدَّد مسبقاً — عند كلِّ دخولٍ لصفحات الاختيار، فالنقلُ الجاري يلحق */
-  const picking = step === WATCHED || step === NOW || step === PLAN;
-  /* 🆕 مراجعةُ T731 — يُقرأ دائماً لا بعد الربط وحدَه: من أُغلق التطبيقُ عليه بعد كتابةٍ سابقة يرى ما كُتب ويقدر يلغيه.
-     والشارةُ باسم المنصّة حين تكون واحدة — منصّتان لا يُعرف لأيِّهما العمل */
+  /* ما في المكتبة الآن (ما استورده أو نقلته منصّة) يُحدَّد مسبقاً — عند دخول «اختر أعمالك»، وبعد كلِّ استيرادٍ يتمّ (`imp.tick`) */
+  /* 🆕 مراجعةُ T731 — يُقرأ دائماً لا بعد النقل وحدَه: من أُغلق التطبيقُ عليه بعد كتابةٍ سابقة يرى ما كُتب ويقدر يلغيه.
+     والشارةُ باسم المصدر حين يكون واحداً — مصدران لا يُعرف لأيِّهما العمل */
   const soleSource = linked.length === 1 ? (linkedNames[0] ?? null) : null;
+  const fromName = imp.total > 0 ? (linked.length ? null : imp.soleName) : soleSource;
+  const picking = step === PICK;
   useEffect(() => {
     if (!picking) return;
     let alive = true;
     api<WelcomeLibraryPayload>("/api/v1/welcome/library")
       .then((r) => {
         if (!alive) return;
-        const from = soleSource;
+        const from = fromName;
         setSel((prev) => {
           let next = prev;
           for (const it of r.data.items) {
             const k = keyOf(it);
             if (k in imported.current || dropped.current.has(k)) continue;
             imported.current[k] = { state: it.state, upTo: it.upTo ?? null };
-            if (k in next) continue;
+            /* وما اختاره باليد ثمّ وصل في الاستيراد يأخذ حالَه المنقولة (أدقُّ من «أنهيته») ولا يُسأل عنه */
             if (next === prev) next = { ...prev };
             next[k] = { item: it, state: it.state, upTo: it.upTo ?? null, from };
           }
@@ -294,30 +313,31 @@ export function WelcomeScreen() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picking, step, soleSource]);
+  }, [picking, fromName, imp.tick]);
 
   const [sheet, setSheet] = useState<WelcomeSeedItem | null>(null);
-  const toggle = useCallback(
-    (it: WelcomeSeedItem, state: WelcomeLibraryState) => {
-      haptic.pick();
-      const k = keyOf(it);
-      const cur = sel[k];
-      if (cur && cur.state === state) {
-        setSel((p) => {
-          const n = { ...p };
-          delete n[k];
-          return n;
-        });
+  /** «اختر أعمالك»: ضغطةٌ تختار العملَ «أنهيته» (٣أ) وضغطةٌ ثانيةٌ تلغيه */
+  const togglePick = useCallback((it: WelcomeSeedItem) => {
+    haptic.pick();
+    const k = keyOf(it);
+    setSel((p) => {
+      if (p[k]) {
+        const n = { ...p };
+        delete n[k];
         if (k in imported.current) dropped.current.add(k);
-        return;
+        return n;
       }
       dropped.current.delete(k);
-      setSel((p) => ({ ...p, [k]: { item: it, state, upTo: state === "some" ? (cur?.state === "some" ? cur.upTo : null) : null, from: cur?.from ?? null } }));
-      /* «أشاهده» على مسلسلٍ يفتح ورقةَ الحلقات — ولا يُلزم بها */
-      if (state === "some" && it.mediaType === "tv") setSheet(it);
-    },
-    [sel],
-  );
+      return { ...p, [k]: { item: it, state: "done", upTo: null, from: null } };
+    });
+  }, []);
+  /** «أين وصلت؟»: الحالُ من الرقاقات — و«شاهدت جزءاً» على مسلسلٍ يفتح ورقةَ الحلقات (ولا يُلزم بها) */
+  const setStatus = useCallback((it: WelcomeSeedItem, state: WelcomeLibraryState) => {
+    haptic.pick();
+    const k = keyOf(it);
+    setSel((p) => (p[k] ? { ...p, [k]: { ...p[k], state, upTo: state === "some" ? p[k].upTo : null } } : p));
+    if (state === "some" && it.mediaType === "tv") setSheet(it);
+  }, []);
 
   /* ===== الكتابةُ في الخلفية (٥أ) =====
      🆕 مراجعةُ T731 — **كتابةٌ واحدةٌ في كلِّ وقت، بالترتيب**: كلُّ كتابةٍ تنتظر سابقتَها وتبني جسمَها من الاختيار **ساعةَ تبدأ**
@@ -458,7 +478,7 @@ export function WelcomeScreen() {
             await leave();
             return;
           }
-          go(LINK);
+          go(IMPORT);
           return;
         }
         if (r.reason === "failed") setError(t.obFinishFailed);
@@ -525,7 +545,7 @@ export function WelcomeScreen() {
         setStep(ME);
       } else if (r.step === "pick") {
         setError(t.ob2MinOne);
-        setStep(WATCHED);
+        setStep(PICK);
       } else setError(t.obFinishFailed);
     } catch {
       setError(t.obFinishFailed);
@@ -542,12 +562,12 @@ export function WelcomeScreen() {
       if (Platform.OS !== "android") return;
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
         if (pending || saving) return true;
-        if (step > ME) go(step - 1);
+        if (step > ME) go(step === LINK && !hasStatus ? PICK : step - 1);
         else BackHandler.exitApp();
         return true;
       });
       return () => sub.remove();
-    }, [step, pending, saving, go]),
+    }, [step, pending, saving, go, hasStatus]),
   );
 
   const switchAccount = useCallback(() => {
@@ -587,21 +607,31 @@ export function WelcomeScreen() {
   }
 
   const title =
-    step === ME ? t.obMeTitle : step === LINK ? t.ob2LinkTitle : step === WATCHED ? t.ob2WatchedTitle : step === NOW ? t.ob2NowTitle : step === PLAN ? t.ob2PlanTitle : t.ob2PeopleTitle;
+    step === ME
+      ? t.obMeTitle
+      : step === IMPORT
+        ? t.ob3ImportTitle
+        : step === PICK
+          ? t.ob3PickTitle
+          : step === STATUS
+            ? t.ob3StatusTitle
+            : step === LINK
+              ? t.ob2LinkTitle
+              : t.ob2PeopleTitle;
   const hint = nameOnly
     ? t.obNameOnlyHint
     : step === ME
       ? t.ob2MeHint
-      : step === LINK
-        ? linked.length
-          ? t.ob2LinkHintOn(linkedNames.join(" · "))
-          : t.ob2LinkHint
-        : step === WATCHED
-          ? t.ob2WatchedHint
-          : step === NOW
-            ? t.ob2NowHint
-            : step === PLAN
-              ? t.ob2PlanHint
+      : step === IMPORT
+        ? t.ob3ImportHint
+        : step === PICK
+          ? t.ob3PickHint
+          : step === STATUS
+            ? t.ob3StatusHint
+            : step === LINK
+              ? linked.length
+                ? t.ob2LinkHintOn(linkedNames.join(" · "))
+                : t.ob2LinkHint
               : t.ob2PeopleHint;
 
   /* الاسم: سطرٌ واحدٌ تحت الحقل يقول حالَه */
@@ -619,46 +649,49 @@ export function WelcomeScreen() {
               ? t.willSaveAs(cleanHandle)
               : t.obUserRule;
 
-  const onPage = (s: number) => Object.values(sel).filter((x) => x.state === STATE_OF[s]).length;
-  const pageCount = step === WATCHED || step === NOW || step === PLAN ? onPage(step) : 0;
   const nameBlocked = step === ME && (!cleanHandle || !handleOk);
-  const minBlocked = step === PLAN && total === 0;
+  /* عملٌ واحدٌ على الأقلّ — اختاره أو استورده — قبل أن يترك «اختر أعمالك» (٤أ في T731) */
+  const minBlocked = step === PICK && total === 0;
   const locked = saving || uploading || nameBlocked || minBlocked;
   /* 🆕 الزرُّ المعطَّلُ يقول سببَه (أحمد: «لم يكن واضحاً لماذا لا أستطيع ضغط كمّل») */
-  const why = nameBlocked && check !== "checking" ? (!cleanHandle ? t.ob2NeedName : t.ob2NeedFree) : minBlocked ? t.ob2MinOne : null;
+  const why =
+    nameBlocked && check !== "checking" ? (!cleanHandle ? t.ob2NeedName : t.ob2NeedFree) : minBlocked ? t.ob2MinOne : step === IMPORT && imp.busy ? t.ob3ImportBg : null;
   const cta = nameOnly
     ? t.setSave
     : step === PEOPLE
       ? toFollow.size > 0
         ? t.ob2StartN(toFollow.size)
         : t.ob2Start
-      : pageCount > 0
-        ? t.ob2NextN(pageCount)
-        : t.ob2Next;
+      : step === IMPORT && imp.total > 0
+        ? t.ob3NextWorks(imp.total)
+        : step === PICK && handPicked.length > 0
+          ? t.ob2NextN(handPicked.length)
+          : t.ob2Next;
+  /** إلى الأمام: والمكتبةُ تبدأ كتابتَها حين يترك صفحتَي الاختيار إلى الربط (٥أ في T731) — وتُعاد إن رجع وغيّر */
+  const forward = (how: "next" | "skip") => {
+    const next = nextOf(step);
+    if (next === LINK) void writeLibrary();
+    go(next, how);
+  };
   const onCta = () => {
     if (nameOnly) return void saveIdentity("leave");
     if (step === ME) return void saveIdentity("next");
-    if (step === PLAN) {
-      /* ٥أ — المكتبةُ تبدأ كتابتَها الآن وهو في صفحة الأشخاص */
-      void writeLibrary();
-      return go(PEOPLE);
-    }
     if (step === PEOPLE) return void finish();
-    go(step + 1);
+    forward("next");
   };
-  /* «تخطّي» في الصفحات الاختياريّة — ولا يتخطّى الحدَّ الأدنى في الخامسة */
-  const canSkip = !nameOnly && (step === LINK || step === WATCHED || step === NOW || (step === PLAN && total > 0));
-  const skip = () => {
-    if (step === PLAN) void writeLibrary();
-    go(step + 1, "skip");
-  };
+  /* «تخطّي» في الصفحات الاختياريّة — ولا يتخطّى الحدَّ الأدنى في «اختر أعمالك» */
+  const canSkip = !nameOnly && (step === IMPORT || step === STATUS || step === LINK || (step === PICK && total > 0));
+  const skip = () => forward("skip");
+  /* سطرُ «اختر أعمالك»: ما استورده الآن بعدّه التامّ (قد يزيد على المئتين اللتين تُقرآن)، وإلّا فما وُجد في مكتبته */
+  const importedN = imp.total > 0 ? imp.total : Object.keys(sel).filter((k) => k in imported.current).length;
+  const fromLine = importedN > 0 ? (fromName ? t.ob2From(fromName, importedN) : t.ob3FromMany(importedN)) : null;
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
       {/* الرأس: رجوعٌ في البداية · شريطُ الصفحات · «تخطّي» في النهاية — بخاناتٍ ثابتةٍ فلا يقفز الشريط */}
       {nameOnly ? null : (
         <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm, gap: space.sm }}>
-          <View style={{ width: 44, alignItems: "center" }}>{step > ME ? <BackButton onPress={() => go(step - 1)} label={t.obBack} /> : null}</View>
+          <View style={{ width: 44, alignItems: "center" }}>{step > ME ? <BackButton onPress={() => go(prevOf(step))} label={t.obBack} /> : null}</View>
           <View accessible accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: BAR, now: step }} accessibilityLabel={t.obStep(step, BAR)} style={{ flex: 1, flexDirection: "row", gap: 6 }}>
             {Array.from({ length: BAR }, (_, i) => (
               <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < step ? tokens.accent : tokens.divider }} />
@@ -740,7 +773,23 @@ export function WelcomeScreen() {
           </>
         ) : null}
 
-        {/* ٢ — اربط منصّاتك */}
+        {/* ٢ — استورد سجلّك (🆕 T735) */}
+        {step === IMPORT ? <ImportPage imp={imp} /> : null}
+
+        {/* ٣ — اختر أعمالك: شبكةٌ واحدة (🆕 T735 — كانت ثلاث صفحات) */}
+        {step === PICK ? <PickPage tile={tile} sel={sel} pinned={handPicked} onToggle={togglePick} fromLine={fromLine} fallback={data.seeds} /> : null}
+
+        {/* ٤ — أين وصلت؟ (🆕 T735) — ما اختاره باليد وحدَه، صفٌّ لكلِّ عمل */}
+        {step === STATUS ? (
+          <View>
+            {handPicked.map((x, i) => (
+              <StatusRow key={keyOf(x.item)} x={x} first={i === 0} onState={setStatus} onEpisodes={(it) => setSheet(it)} />
+            ))}
+            <Text size={12} muted style={{ textAlign: "center", marginTop: space.lg, lineHeight: 19 }}>{t.ob3PlanNote}</Text>
+          </View>
+        ) : null}
+
+        {/* ٥ — اربط منصّاتك: للتتبّع من الآن (🆕 T735 — بعد «أين وصلت؟»، و«مصادر أخرى» صارت صفحةَ الاستيراد) */}
         {step === LINK ? (
           <View style={{ gap: space.lg }}>
             {importing ? (
@@ -769,44 +818,7 @@ export function WelcomeScreen() {
               </View>
               {linked.length > 0 && !me?.plus ? <Text size={12} muted style={{ textAlign: "center", marginTop: space.md }}>{t.ob2FreeOne}</Text> : null}
             </View>
-            <View>
-              <Text size={15} weight="800" style={{ marginBottom: space.md }}>{t.ob2Others}</Text>
-              <View style={{ backgroundColor: tokens.surface, borderRadius: radius.card, padding: space.lg, overflow: "hidden" }}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
-                  {OTHERS.map((o) => (
-                    <View key={o.name} style={{ width: 64, alignItems: "center", gap: 6 }}>
-                      {o.device ? <DeviceMark kind={o.device} size={56} /> : <NameMark name={o.name} color={o.color} />}
-                      <Text size={11} muted numberOfLines={1} style={{ writingDirection: "ltr" }}>{o.name}</Text>
-                    </View>
-                  ))}
-                </ScrollView>
-                <View style={{ height: 1, backgroundColor: tokens.divider, marginVertical: space.lg }} />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-                    <Icon name="download" size={18} color={tokens.success} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text size={14} weight="700">{t.ob2File}</Text>
-                    <Text size={12} muted style={{ marginTop: 2 }}>{t.ob2FileSub}</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
           </View>
-        ) : null}
-
-        {/* ٣–٥ — الاختيار */}
-        {step === WATCHED || step === NOW || step === PLAN ? (
-          <PickPage
-            key={step}
-            page={step}
-            tile={tile}
-            sel={sel}
-            onToggle={toggle}
-            onEpisodes={(it) => setSheet(it)}
-            importedFrom={soleSource}
-            fallback={data.seeds}
-          />
         ) : null}
 
         {/* ٦ — أشخاص بذوقك: زرُّ المتابعة القائم («تابِع» / «تتابعه»)، والسببُ ملصقاتٌ وعدد */}
@@ -904,117 +916,70 @@ export function WelcomeScreen() {
   );
 }
 
-/* ===== شريطُ «وغيرها من الإعدادات» =====
-   قاعدةُ الشعارات: Plex وKodi بشعارهما المأذون (`DeviceMark`)، وJellyfin وStremio برمزٍ عامٍّ بلونهما (`DeviceMark` أيضاً)،
-   والبقيّةُ اسمٌ مكتوبٌ في الإطار نفسِه (`NameMark`) — لا شعارَ بلا إذن */
-const OTHERS: { name: string; device?: "plex" | "kodi" | "jellyfin" | "stremio"; color?: string }[] = [
-  { name: "IMDb", color: "#F5C518" },
-  { name: "Trakt" },
-  { name: "Letterboxd" },
-  { name: "Plex", device: "plex" },
-  { name: "TV Time", color: "#FFD000" },
-  { name: "Kodi", device: "kodi" },
-  { name: "Simkl" },
-  { name: "MyAnimeList", color: "#6B8DE3" },
-  { name: "Jellyfin", device: "jellyfin" },
-  { name: "Stremio", device: "stremio" },
-  { name: "Bingers" },
+/* ===== ٣ «اختر أعمالك» ===== تبويبٌ واحدٌ لكلِّ رفّ، و«رائج الآن» أوّلاً: ما يعرفه أكثرُ الناس قبل أن يبحثوا */
+const TABS: { id: WelcomeTitlesTab; label: (t: ReturnType<typeof useApp>["t"]) => string }[] = [
+  { id: "now", label: (t) => t.ob2TabNow },
+  { id: "shows", label: (t) => t.ob2TabShows },
+  { id: "movies", label: (t) => t.ob2TabMovies },
+  { id: "anime", label: (t) => t.ob2TabAnime },
 ];
 
-/** اسمُ خدمةٍ في إطار `PlatformMark` نفسِه (السطحُ والحدُّ والزاوية) — كتابةٌ لا شعار */
-function NameMark({ name, color }: { name: string; color?: string }) {
-  const { tokens, themeId } = useApp();
-  /* الأصفرُ لا يُقرأ على السطح الفاتح (`daylight`) — هناك بلون النصّ */
-  const ink = color && !isLightTheme(themeId) ? color : undefined;
-  const short = name === "MyAnimeList" ? "MAL" : name;
-  return (
-    <View style={{ width: 56, height: 56, borderRadius: radius.md, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
-      <Text size={short.length > 6 ? 10 : 13} weight="800" color={ink} numberOfLines={2} style={{ textAlign: "center", writingDirection: "ltr" }}>{short}</Text>
-    </View>
-  );
-}
-
-/* ===== صفحاتُ الاختيار الثلاث ===== */
-const TABS: Record<number, { id: WelcomeTitlesTab; label: (t: ReturnType<typeof useApp>["t"]) => string }[]> = {
-  [WATCHED]: [
-    { id: "shows", label: (t) => t.ob2TabShows },
-    { id: "movies", label: (t) => t.ob2TabMovies },
-    { id: "anime", label: (t) => t.ob2TabAnime },
-  ],
-  [NOW]: [
-    { id: "shows", label: (t) => t.ob2TabShows },
-    { id: "anime", label: (t) => t.ob2TabAnime },
-    { id: "now", label: (t) => t.ob2TabAiring },
-  ],
-  [PLAN]: [
-    { id: "now", label: (t) => t.ob2TabNow },
-    { id: "cinema", label: (t) => t.ob2TabCinema },
-    { id: "soon", label: (t) => t.ob2TabSoon },
-  ],
-};
-
 function PickPage({
-  page,
   tile,
   sel,
+  pinned,
   onToggle,
-  onEpisodes,
-  importedFrom,
+  fromLine,
   fallback,
 }: {
-  page: number;
   tile: number;
   sel: Record<string, Sel>;
-  onToggle: (it: WelcomeSeedItem, state: WelcomeLibraryState) => void;
-  onEpisodes: (it: WelcomeSeedItem) => void;
-  importedFrom: string | null;
+  /** ما اختاره باليد — يُعرض أوّلاً فلا يضيع اختيارٌ خارج التبويب الظاهر. المنقولُ لا يُثبَّت: قد يكون مئات */
+  pinned: Sel[];
+  onToggle: (it: WelcomeSeedItem) => void;
+  /** «حدّدنا ١٢٤ عملاً من سجلّ Trakt» — أو لا شيء */
+  fromLine: string | null;
   /** أعمالُ الترحيب من `GET /welcome` — إن لم يعرف الخادمُ مسارَ القوائم بعد (تحديثُ الجوال سبق الموقع) */
   fallback: WelcomeSeedItem[];
 }) {
   const { t, tokens } = useApp();
-  const tabs = TABS[page];
-  const [tab, setTab] = useState<WelcomeTitlesTab>(tabs[0].id);
+  const [tab, setTab] = useState<WelcomeTitlesTab>(TABS[0].id);
   const [q, setQ] = useState("");
   const term = useDebounced(q.trim());
   const searching = term.length >= 2;
-  const kind = page === NOW ? "tv" : "all";
-  const state = STATE_OF[page];
   const list = useQuery({
-    queryKey: ["welcome:titles", searching ? "q" : tab, searching ? term : "", kind] as const,
+    queryKey: ["welcome:titles", searching ? "q" : tab, searching ? term : "", "all"] as const,
     queryFn: async () => {
       try {
-        return (await api<WelcomeTitlesPayload>(`/api/v1/welcome/titles?tab=${tab}&kind=${kind}${searching ? `&q=${encodeURIComponent(term)}` : ""}`)).data.items;
+        return (await api<WelcomeTitlesPayload>(`/api/v1/welcome/titles?tab=${tab}&kind=all${searching ? `&q=${encodeURIComponent(term)}` : ""}`)).data.items;
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
         const shelf = tab === "movies" ? "movie" : tab === "anime" ? "anime" : "show";
-        return searching ? [] : fallback.filter((x) => (kind === "tv" ? x.mediaType === "tv" : !x.shelf || x.shelf === shelf || page === PLAN));
+        return searching ? [] : fallback.filter((x) => tab === "now" || !x.shelf || x.shelf === shelf);
       }
     },
     staleTime: 10 * 60_000,
   });
 
-  /* ما اختاره في هذه الصفحة أوّلاً (ومنه ما نُقل)، ثمّ القائمة — فلا يضيع اختيارٌ خارج التبويب الظاهر */
-  const mine = Object.values(sel).filter((s) => s.state === state);
-  const fromCount = mine.filter((s) => s.from).length;
   const shown = useMemo(() => {
     const rows = list.data ?? [];
     if (searching) return rows;
     const keys = new Set(rows.map(keyOf));
-    return [...mine.filter((s) => !keys.has(keyOf(s.item))).map((s) => s.item), ...rows];
+    return [...pinned.filter((s) => !keys.has(keyOf(s.item))).map((s) => s.item), ...rows];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list.data, searching, mine.length]);
+  }, [list.data, searching, pinned.length]);
 
   return (
     <View>
-      {fromCount > 0 && importedFrom ? (
-        <Text size={13} weight="600" muted style={{ marginBottom: space.md }}>{t.ob2From(importedFrom, fromCount)}</Text>
+      {fromLine ? (
+        <Text size={13} weight="600" muted style={{ marginBottom: space.md }}>{fromLine}</Text>
       ) : null}
       <View style={{ marginBottom: space.sm }}>
-        <SearchField value={q} onChange={setQ} placeholder={page === NOW ? t.ob2SearchShows : t.ob2Search} />
+        <SearchField value={q} onChange={setQ} placeholder={t.ob2Search} />
       </View>
       {searching ? null : (
         <View style={{ marginBottom: space.md }}>
-          <Segmented items={tabs.map((x) => ({ id: x.id, label: x.label(t) }))} value={tab} onChange={(v) => setTab(v as WelcomeTitlesTab)} />
+          <Segmented items={TABS.map((x) => ({ id: x.id, label: x.label(t) }))} value={tab} onChange={(v) => setTab(v as WelcomeTitlesTab)} />
         </View>
       )}
       {list.isLoading && !shown.length ? (
@@ -1029,15 +994,15 @@ function PickPage({
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP }}>
           {shown.map((s) => {
             const cur = sel[keyOf(s)];
-            const on = cur?.state === state;
+            const on = !!cur;
             const url = posterFor(s.posterPath, tile);
             return (
-              <Pressable key={keyOf(s)} onPress={() => onToggle(s, state)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={s.title} style={{ width: tile }}>
+              <Pressable key={keyOf(s)} onPress={() => onToggle(s)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={s.title} style={{ width: tile }}>
                 <View style={{ width: tile, height: Math.round(tile * 1.5), borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 2, borderColor: on ? tokens.accent : tokens.border, alignItems: "center", justifyContent: "center" }}>
                   {url ? <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="film" size={22} color={tokens.muted} />}
                   {on ? (
                     <View style={{ position: "absolute", top: 6, start: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
-                      <Icon name={state === "none" ? "plus" : "check-line"} size={14} color={tokens.onAccent} />
+                      <Icon name="check-line" size={14} color={tokens.onAccent} />
                     </View>
                   ) : null}
                   {on && cur?.from ? (
@@ -1047,18 +1012,67 @@ function PickPage({
                   ) : null}
                 </View>
                 <Text size={12} numberOfLines={2} style={{ marginTop: 6, lineHeight: 17 }}>{s.title}</Text>
-                {page === NOW && on ? (
-                  <Pressable onPress={() => onEpisodes(s)} hitSlop={6} accessibilityRole="button">
-                    <Text size={11.5} weight="700" color={cur?.upTo ? tokens.fg : tokens.accent} numberOfLines={1} style={{ marginTop: 2 }}>
-                      {cur?.upTo ? t.ob2AtEp(cur.upTo.season, cur.upTo.episode) : `${t.ob2SetEp} ›`}
-                    </Text>
-                  </Pressable>
-                ) : null}
               </Pressable>
             );
           })}
         </View>
       )}
+    </View>
+  );
+}
+
+/* ===== ٤ «أين وصلت؟» ===== صفٌّ لكلِّ عمل: ملصقٌ في البداية، والعنوانُ ونوعُه وسنتُه، ثمّ الرقاقات (عائلةُ `Chip` الواحدة بمقاسها
+   الأوسط) — ثلاثٌ للمسلسل والأنمي واثنتان للفيلم (أحمد «١أ ٢أ»). و«شاهدت جزءاً» يُظهر تحته موضعَه أو «حدّد آخر حلقة ›» */
+function StatusRow({
+  x,
+  first,
+  onState,
+  onEpisodes,
+}: {
+  x: Sel;
+  first: boolean;
+  onState: (it: WelcomeSeedItem, state: WelcomeLibraryState) => void;
+  onEpisodes: (it: WelcomeSeedItem) => void;
+}) {
+  const { t, tokens } = useApp();
+  const it = x.item;
+  const tv = it.mediaType === "tv";
+  const url = posterFor(it.posterPath, 52);
+  const kind = it.shelf === "anime" ? t.ob3KindAnime : tv ? t.ob3KindShow : t.ob3KindMovie;
+  const meta = it.year ? `${kind} · ${it.year}` : kind;
+  const options: { state: WelcomeLibraryState; label: string }[] = tv
+    ? [
+        { state: "done", label: t.ob3Finished },
+        { state: "some", label: t.ob3Partway },
+        { state: "none", label: t.ob3NotStarted },
+      ]
+    : [
+        { state: "done", label: t.ob3Watched },
+        { state: "none", label: t.ob3NotWatched },
+      ];
+  /* فيلمٌ لا «جزءَ» له: حالٌ قديمةٌ «some» عليه تُقرأ «شاهدته» */
+  const current = !tv && x.state === "some" ? "done" : x.state;
+  return (
+    <View style={{ flexDirection: "row", gap: space.md, paddingVertical: space.md, borderTopWidth: first ? 0 : 1, borderTopColor: tokens.divider }}>
+      <View style={{ width: 52, height: 78, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+        {url ? <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="film" size={18} color={tokens.muted} />}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text size={15} weight="700" numberOfLines={1}>{it.title}</Text>
+        <Text size={12} muted style={{ marginTop: 1 }}>{meta}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm }}>
+          {options.map((o) => (
+            <Chip key={o.state} size="md" active={current === o.state} label={o.label} onPress={() => onState(it, o.state)} />
+          ))}
+        </View>
+        {tv && x.state === "some" ? (
+          <Pressable onPress={() => onEpisodes(it)} hitSlop={6} accessibilityRole="button" style={{ marginTop: space.sm, alignSelf: "flex-start" }}>
+            <Text size={12} weight="700" color={x.upTo ? tokens.fg : tokens.accent} numberOfLines={1}>
+              {x.upTo ? `${t.ob3ReachedAt(x.upTo.season, x.upTo.episode)} ›` : `${t.ob2SetEp} ›`}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
