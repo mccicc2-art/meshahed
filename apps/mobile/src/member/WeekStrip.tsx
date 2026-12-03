@@ -7,6 +7,7 @@ import { Text } from "../ui";
 import { Icon } from "../icons";
 import { haptic } from "../haptics";
 import { dayKey, shiftDay, weekRange, weekStartKey, type ActivityItem } from "@/core/activityDays";
+import { useLayout } from "../layout";
 
 /**
  * ====== 🆕 شريطُ الأسبوع في السجلّ (أحمد ٢٦ نوفمبر، استوديو المشاركة «ت٢ ب» و«ق٢أ» و«س٥أ») ======
@@ -19,6 +20,22 @@ import { dayKey, shiftDay, weekRange, weekStartKey, type ActivityItem } from "@/
 const AR_DAYS = ["أحد", "اثن", "ثلا", "أرب", "خمي", "جمع", "سبت"];
 const EN_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CELL_GAP = 6;
+/* 🆕 T732 — على الآيباد (سجلُّ المشاهدة «أ» المعتمد): أسماءُ الأيّام كاملة، والخانةُ لا تزيد على ٩٦ والأيّامُ موزّعةٌ على العرض —
+   كانت سبعُ خاناتٍ بعرض الصفحة تبلغ ١٨٠ نقطةً وطولُها ٢٧٠، فيصير الشريطُ وحدَه نصفَ الشاشة */
+const TAB_CELL_MAX = 96;
+
+/** 🆕 T732 — **اسمُ اليوم كاملاً** («الاثنين» · "Monday") — مصدرٌ واحدٌ للشريط وعمود اليوم في السجلّ (`ActivityList`)، والمنسِّقُ يُبنى مرّةً لكلِّ لغة */
+const weekdayFmt = new Map<string, Intl.DateTimeFormat>();
+export function weekdayLong(key: string, locale: string): string {
+  const lang = locale === "ar" ? "ar" : "en";
+  let f = weekdayFmt.get(lang);
+  if (!f) {
+    f = new Intl.DateTimeFormat(lang, { weekday: "long" });
+    weekdayFmt.set(lang, f);
+  }
+  const [y, m, d] = key.split("-").map(Number);
+  return f.format(new Date(y, (m ?? 1) - 1, d ?? 1));
+}
 
 type DayPosters = { key: string; posters: (string | null)[]; count: number };
 
@@ -62,7 +79,11 @@ export function WeekStrip({
     return out;
   }, [items, start]);
 
+  const { tablet } = useLayout();
   const names = locale === "en" ? EN_DAYS : AR_DAYS;
+  const [rowW, setRowW] = React.useState(0);
+  /* عرضُ الخانة على الآيباد من عرض الصفّ نفسِه (الشاشةُ المقسومةُ أضيق) — وعلى الجوال `flex: 1` كما كان */
+  const colW = tablet && rowW ? Math.min(TAB_CELL_MAX, Math.floor((rowW - CELL_GAP * 6) / 7)) : 0;
   /* السهمان: «أقدم» نحو بداية السطر و«أحدث» نحو نهايته — والأيقونةُ تدور مع الاتّجاه */
   const arrow = (older: boolean) => {
     const on = older ? index < maxIndex : index > 0;
@@ -97,7 +118,7 @@ export function WeekStrip({
           {arrow(false)}
         </View>
       </View>
-      <View style={{ flexDirection: "row", gap: CELL_GAP }}>
+      <View onLayout={tablet ? (e) => setRowW(Math.round(e.nativeEvent.layout.width)) : undefined} style={{ flexDirection: "row", gap: CELL_GAP, justifyContent: colW ? "space-between" : undefined }}>
         {days.map((d, i) => {
           const isToday = d.key === today;
           const isSel = selected === d.key;
@@ -112,10 +133,10 @@ export function WeekStrip({
               }}
               accessibilityRole="button"
               accessibilityState={{ selected: isSel }}
-              accessibilityLabel={`${names[i]} ${Number(d.key.slice(8))}`}
-              style={{ flex: 1, alignItems: "center", gap: 4, opacity: dim ? 0.4 : 1 }}
+              accessibilityLabel={`${tablet ? weekdayLong(d.key, locale) : names[i]} ${Number(d.key.slice(8))}`}
+              style={[colW ? { width: colW } : { flex: 1 }, { alignItems: "center", gap: 4, opacity: dim ? 0.4 : 1 }]}
             >
-              <Text size={11} muted>{names[i]}</Text>
+              <Text size={11} muted numberOfLines={tablet ? 1 : undefined}>{tablet ? weekdayLong(d.key, locale) : names[i]}</Text>
               <Text size={14} weight="700" color={isToday ? tokens.accent : tokens.fg} style={{ fontVariant: ["tabular-nums"] }}>
                 {String(Number(d.key.slice(8)))}
               </Text>

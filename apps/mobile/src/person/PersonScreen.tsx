@@ -1,6 +1,6 @@
 import type { NativeRoot } from "../shell";
 import React, { useCallback, useEffect, useMemo, useState, useReducer } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, I18nManager, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,7 +15,7 @@ import { profileUrl } from "@/core/media";
 import { formatDate } from "@/core/when";
 import type { FollowArtistBody, LibraryPayload, ListFromPersonBody, ListFromPersonResult, PersonPayload, PersonWork, UnfollowArtistBody } from "../contracts";
 import { useHomeDoor } from "../homeDoor";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== صفحةُ الشخص أصليّةً — Phase 11-E · E1 (D-983، ١٥ سبتمبر ٢٠٢٦) ======
@@ -41,6 +41,10 @@ import { tp } from "../layout";
 const PAGE_PAD = tp(16, 36);
 const GRID_GAP = 10;
 const BIO_LINES = 5;
+/* 🆕 T732 — رأسُ الآيباد («صفحة الفنان — تصميم الويب «أ»» المعتمد في الاستوديو): الصورةُ ٢٠٠ في عمود البداية، والاسمُ والحقائقُ والزرّان
+   والنبذةُ في عمودٍ بجانبها. النبذةُ ثلاثةُ أسطرٍ و«المزيد» حين تُقصّ فعلاً — يُقاس سطرُها لا عددُ حروفها (العمودُ ٤٤٠–٩٠٠ نقطة) */
+const TAB_PHOTO_W = 200;
+const TAB_BIO_LINES = 3;
 
 type WorksTab = "all" | "movie" | "tv" | "show";
 
@@ -49,9 +53,12 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const { width } = useWindowDimensions();
+  /* 🆕 T732 — النافذةُ تقرّر الشكل (`useLayout`): الشاشةُ المقسومةُ الأضيقُ من ٧٠٠ بشكل الجوال */
+  const { width, tablet } = useLayout();
   const [tab, setTab] = useState<WorksTab>("all");
   const [more, setMore] = useState(false);
+  /* 🆕 T732 — على الآيباد: هل تزيد النبذةُ على أسطرها؟ (نسخةٌ مخفيّةٌ بلا حدٍّ تُقاس) */
+  const [bioClamped, setBioClamped] = useState(false);
   /* 🆕 T602 — الاسمُ في الشريط حين يخرج العنوانُ من الشاشة فقط: كان مكتوباً مرّتين في الإطار الأوّل */
   const [named, setNamed] = useState(false);
   /* D-1326 — النغمةُ تُعلَن حيث يُعرف المعنى: نجاحٌ أخضر · معلومةٌ محايدة · والغائبُ خطأٌ كما كان */
@@ -177,52 +184,109 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
               🆕 D-1625 — **شجرةٌ واحدةٌ بخاناتٍ ثابتة** (أحمد ٢ نوفمبر: «كل شي له مكان ثابت سواءا المعلومة موجودة او لا» — «١أ · ٢ب»):
               كان هيكلٌ بثلاثة أسطر ثمّ شجرةٌ أخرى بعدد حقائقَ متغيّر وزرّين يظهران فجأة. الآن: الاسمُ في سطرين محجوزين، ثلاثُ خاناتٍ
               للحقائق (القسم · العمر · مكان الولادة) سطراً سطراً بـ«…» — فارغةٌ إن غابت — والزرّان في مكانهما من أوّل إطار، معطَّلين حتى يصل */}
-          <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
-            <View style={{ width: 96, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
-              {photo ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : d ? <Icon name="people" size={30} color={tokens.muted} /> : null}
-            </View>
-            <View style={{ flex: 1, minWidth: 0, paddingTop: 4, gap: 4 }}>
-              <View style={{ height: 56 }}>
-                {/* D-1627 — الخانةُ فارغةٌ حتى يصل الاسم، لا شريطَ رماديّ */}
-                {d ? <Text size={22} weight="700" numberOfLines={2} style={{ lineHeight: 28 }}>{d.name}</Text> : null}
+          {tablet ? (
+            <View style={{ flexDirection: "row", gap: 28, alignItems: "flex-start" }}>
+              <View style={{ width: TAB_PHOTO_W, aspectRatio: 2 / 3, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+                {photo ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : d ? <Icon name="people" size={56} color={tokens.muted} /> : null}
               </View>
-              {[0, 1, 2].map((i) => (
-                <View key={i} style={{ height: 17, justifyContent: "center" }}>
-                  {d && factRows[i] ? <Text size={12} muted numberOfLines={1}>{factRows[i]}</Text> : null}
+              <View style={{ flex: 1, minWidth: 0, paddingTop: 4, gap: 6 }}>
+                {/* الخاناتُ ثابتةٌ كالجوال (D-1625): سطرُ الاسم، ثمّ الحقائقُ الثلاث، ثمّ الزرّان معطَّلين حتى يصل */}
+                {/* سطرٌ واحدٌ محجوزٌ كالتصميم، والاسمُ الطويلُ يصغر حتى ٠٫٧ ولا يُزيح ما تحته حين يصل (D-1625) */}
+                <View style={{ height: 40, justifyContent: "center" }}>{d ? <Text size={30} weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ lineHeight: 40 }}>{d.name}</Text> : null}</View>
+                {[0, 1, 2].map((i) => (
+                  <View key={i} style={{ height: 22, justifyContent: "center" }}>
+                    {d && factRows[i] ? <Text size={14} muted numberOfLines={1}>{factRows[i]}</Text> : null}
+                  </View>
+                ))}
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
+                  <Button
+                    style={{ minWidth: 150 }}
+                    label={d?.me.following ? t.followingUser : t.followUser}
+                    variant={d?.me.following ? "ghost" : "primary"}
+                    busy={follow.isPending}
+                    disabled={!d}
+                    onPress={() => { if (d) follow.mutate(!d.me.following); }}
+                  />
+                  <Button style={{ minWidth: 150 }} label={t.worksToListShort} variant="ghost" busy={toList.isPending} disabled={!d} onPress={() => { if (d) toList.mutate(); }} />
                 </View>
-              ))}
+                {d?.biography ? (
+                  <View style={{ marginTop: 14, gap: 8 }}>
+                    {d.biography_is_fallback ? <Text size={12} muted>{t.personBioEnglishOnly}</Text> : null}
+                    <View>
+                      <Text size={15} style={{ lineHeight: 24, writingDirection: d.biography_is_fallback ? "ltr" : undefined }} numberOfLines={more ? undefined : TAB_BIO_LINES}>{d.biography}</Text>
+                      {/* النسخةُ المقيسة: بعرض النصِّ نفسِه وبلا حدّ، لا تُرى ولا تُلمس ولا تُقرأ */}
+                      <Text
+                        size={15}
+                        pointerEvents="none"
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                        onTextLayout={(e) => setBioClamped(e.nativeEvent.lines.length > TAB_BIO_LINES)}
+                        style={{ position: "absolute", top: 0, start: 0, end: 0, opacity: 0, lineHeight: 24, writingDirection: d.biography_is_fallback ? "ltr" : undefined }}
+                      >
+                        {d.biography}
+                      </Text>
+                    </View>
+                    {bioClamped ? (
+                      /* «المزيد» تحت آخر النصّ: تحت النبذة الإنجليزيّة في يسارها وإن كانت الواجهةُ عربيّة */
+                      <Pressable onPress={() => setMore((v) => !v)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: d.biography_is_fallback && I18nManager.isRTL ? "flex-end" : "flex-start" }}>
+                        <Text size={13} weight="600" color={tokens.accent}>{more ? t.showLess : t.showMore}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
             </View>
-          </View>
-          {/* 🆕 T602 (q29 «أ») — **الزرّان في صفٍّ واحد تحت الرأس**: كانا مكدّسَين بعرض عمود الحقائق فثقُلا ولم يُعرف أيُّهما الفعلُ
-              الأوّل. المتابعةُ أوّلاً بلون التمييز، والقائمةُ بجانبها محدَّدة — وكلاهما في مكانه من أوّل إطار، معطَّلٌ حتى يصل (D-1625) */}
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-            <Button
-              style={{ flex: 1 }}
-              label={d?.me.following ? t.followingUser : t.followUser}
-              variant={d?.me.following ? "ghost" : "primary"}
-              busy={follow.isPending}
-              disabled={!d}
-              onPress={() => { if (d) follow.mutate(!d.me.following); }}
-            />
-            <Button style={{ flex: 1 }} label={t.worksToListShort} variant="ghost" busy={toList.isPending} disabled={!d} onPress={() => { if (d) toList.mutate(); }} />
-          </View>
+          ) : (
+            <>
+            <View style={{ flexDirection: "row", gap: 16, alignItems: "flex-start" }}>
+              <View style={{ width: 96, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+                {photo ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : d ? <Icon name="people" size={30} color={tokens.muted} /> : null}
+              </View>
+              <View style={{ flex: 1, minWidth: 0, paddingTop: 4, gap: 4 }}>
+                <View style={{ height: 56 }}>
+                  {/* D-1627 — الخانةُ فارغةٌ حتى يصل الاسم، لا شريطَ رماديّ */}
+                  {d ? <Text size={22} weight="700" numberOfLines={2} style={{ lineHeight: 28 }}>{d.name}</Text> : null}
+                </View>
+                {[0, 1, 2].map((i) => (
+                  <View key={i} style={{ height: 17, justifyContent: "center" }}>
+                    {d && factRows[i] ? <Text size={12} muted numberOfLines={1}>{factRows[i]}</Text> : null}
+                  </View>
+                ))}
+              </View>
+            </View>
+            {/* 🆕 T602 (q29 «أ») — **الزرّان في صفٍّ واحد تحت الرأس**: كانا مكدّسَين بعرض عمود الحقائق فثقُلا ولم يُعرف أيُّهما الفعلُ
+                الأوّل. المتابعةُ أوّلاً بلون التمييز، والقائمةُ بجانبها محدَّدة — وكلاهما في مكانه من أوّل إطار، معطَّلٌ حتى يصل (D-1625) */}
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
+              <Button
+                style={{ flex: 1 }}
+                label={d?.me.following ? t.followingUser : t.followUser}
+                variant={d?.me.following ? "ghost" : "primary"}
+                busy={follow.isPending}
+                disabled={!d}
+                onPress={() => { if (d) follow.mutate(!d.me.following); }}
+              />
+              <Button style={{ flex: 1 }} label={t.worksToListShort} variant="ghost" busy={toList.isPending} disabled={!d} onPress={() => { if (d) toList.mutate(); }} />
+            </View>
 
-          {d?.biography ? (
-            <View style={{ marginTop: 28, gap: 10 }}>
-              <SectionTitle icon="info" label={t.personBioTitle} tokens={tokens} />
-              {d.biography_is_fallback ? (
-                <View style={{ borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 10 }}>
-                  <Text size={12} muted>{t.personBioEnglishOnly}</Text>
-                </View>
-              ) : null}
-              <Text size={14} style={{ lineHeight: 22, writingDirection: d.biography_is_fallback ? "ltr" : undefined }} numberOfLines={more ? undefined : BIO_LINES}>{d.biography}</Text>
-              {d.biography.length > 280 ? (
-                <Pressable onPress={() => setMore((v) => !v)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: "flex-start" }}>
-                  <Text size={13} weight="600" color={tokens.accent}>{more ? t.showLess : t.showMore}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
+            {d?.biography ? (
+              <View style={{ marginTop: 28, gap: 10 }}>
+                <SectionTitle icon="info" label={t.personBioTitle} tokens={tokens} />
+                {d.biography_is_fallback ? (
+                  <View style={{ borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 10 }}>
+                    <Text size={12} muted>{t.personBioEnglishOnly}</Text>
+                  </View>
+                ) : null}
+                <Text size={14} style={{ lineHeight: 22, writingDirection: d.biography_is_fallback ? "ltr" : undefined }} numberOfLines={more ? undefined : BIO_LINES}>{d.biography}</Text>
+                {d.biography.length > 280 ? (
+                  <Pressable onPress={() => setMore((v) => !v)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: "flex-start" }}>
+                    <Text size={13} weight="600" color={tokens.accent}>{more ? t.showLess : t.showMore}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+
+            </>
+          )}
 
           <View style={{ marginTop: 32 }}>
             <SectionTitle icon="play" label={t.personWorksTitle} tokens={tokens} />

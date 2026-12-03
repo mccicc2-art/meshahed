@@ -46,7 +46,6 @@ import { afterInteractions } from "../afterInteractions";
 import { GradesChart, gradeRowsQuery, gradesKey, patchGradeRows, useGradeBins, useGradeRows } from "./GradesChart";
 import { HIST_MIN, PROFILE_RATINGS_CAP, gradeCountsOf, gradeHistogram, gradeIsLocal, ratingsFloor, splitReviews } from "@/core/profileReviews";
 import { displayNameOf } from "@/core/people";
-import { COVER_RATIO } from "@/core/coverRatio";
 import { compactNum, num } from "@/core/i18n";
 import { countNoun } from "@/core/countNoun";
 import { PROFILE_SECTIONS, profileSectionMeta, profileTabMeta, sectionKeyOf } from "@/core/profilePrefs";
@@ -69,7 +68,7 @@ import { usePosterSizes } from "../posterSizes";
 import { useHomeDoor } from "../homeDoor";
 import { avatarSource } from "../avatarSource";
 import { shareLink } from "../shareSheet";
-import { tp } from "../layout";
+import { profileCoverRatio, tp } from "../layout";
 
 /**
  * ====== ملفُّ الشخص أصليّاً — Phase 11-N · N1 (٢٩ سبتمبر ٢٠٢٦) ======
@@ -119,7 +118,11 @@ const mixHex = (a: string, b: string, k: number): string => {
   const c = (i: number) => Math.round(x[i] + (y[i] - x[i]) * k).toString(16).padStart(2, "0");
   return `#${c(0)}${c(1)}${c(2)}`;
 };
-const AV_MAX = 84;
+/* 🆕 T732 — على الآيباد الصورةُ ١١٢ والاسمُ ٢٦ والنبذةُ ١٥ بعرضٍ أقصاه ٦٨٠ («ملفّك» المعتمد في الاستوديو) — والجوالُ كما هو */
+const AV_MAX = tp(84, 112);
+const NAME_SIZE = tp(20, 26);
+const BIO_SIZE = tp(13, 15);
+const BIO_MAX_W = tp<number | undefined>(undefined, 680);
 const AV_MIN = 40;
 /** بلا غلاف لا شيءَ يُكشف فوق الصورة: تنزل قليلاً عن شريط الأزرار فقط */
 const AV_DROP_BARE = 8;
@@ -683,7 +686,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
      صندوقُها من أعلى الشاشة بعرضها ÷ ٢٫٤ — **القصُّ نفسُه الذي رآه في التعديل** — وأسفلُه يذوب إلى لون الصفحة كما كان، والرأسُ
      (الصورةُ والاسمُ والأزرار) في أماكنه. الذوبانُ يبدأ تحت شريط الأزرار في الثيمين (درسُ D-1427 للنهاريّ) ولا يقصر عن `COVER_FADE`
      إن طال الصندوق. والأرقامُ تحت الحافّة الآمنة كما يقرؤها `HomeCover` */
-  const coverBox = Math.round(width / COVER_RATIO);
+  /* 🆕 T732 — النسبةُ من `profileCoverRatio`: ٢٫٤ على الجوال، وعلى الآيباد أقصرُ (٢٣٢ أقصى) — وصندوقُ التعديل يقرأ الدالّةَ نفسَها */
+  const coverBox = Math.round(width / profileCoverRatio(width));
   const coverArtH = Math.max(HEADER_H + 1, coverBox - insets.top);
   /* 🆕 T630 — **الذوبانُ أطول** (أحمد ٢٩ نوفمبر بلقطة: «الصورة ما تنرد للاختفاء… اختفاء سريع وفيها خط أسود، خلها تدرج»): بعد T629 صار
      الغلافُ يذوب في ٤٩ نقطة فقط على آيفونات الجزيرة. في الداكن يبدأ من منتصف شريط الأزرار (الأزرارُ البيضُ على تظليلٍ أغمق — لا ضرر)،
@@ -1100,7 +1104,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                     {!d.person.hide_name && d.person.avatar_url ? (
                       <Image source={avatarSource(d.person.avatar_url)} style={{ width: "100%", height: "100%" }} contentFit="cover" contentPosition={{ top: `${d.person.avatar_pos ?? 50}%`, left: "50%" }} cachePolicy="memory-disk" /* D-1243 — قبل ملصقات الصفوف: كانت تنتظر دورَها خلف ~٢٠ ملصقاً فتظهر دائرةً رماديّةً ~٠٫٣ث */ priority="high" />
                     ) : (
-                      <Icon name="people" size={30} color={tokens.muted} />
+                      <Icon name="people" size={Math.round(AV_MAX * 0.36)} color={tokens.muted} />
                     )}
                   </Pressable>
                 </Animated.View>
@@ -1145,13 +1149,13 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                   <NameRow name={name} gap={4}>
                     {/* 🆕 D-1381 — الاسمُ الطويلُ يصغر حتى ٠٫٦٥ ليظهر كاملاً مع الشارة؛ T510 — والسطرُ ٢٨ كي لا تُقصّ العلامات */}
                     <View pointerEvents="none" style={{ flexShrink: 1, minWidth: 0 }}>
-                      <Text size={20} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={{ lineHeight: 28, textAlign: "center" }}>{name}</Text>
+                      <Text size={NAME_SIZE} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={{ lineHeight: NAME_SIZE + 8, textAlign: "center" }}>{name}</Text>
                     </View>
                     {d.person.hide_name ? null : (
                       /* T510 — الصفُّ يمرّر اللمسَ إلى شارة GOLD وحدها (تفتح لوحةَ الداعمين) */
                       /* ترتيبُ الشارات بينها يتبع خطَّ الاسم أيضاً كبقيّة المواضع (مراجعةُ أندرويد) */
                       <View pointerEvents={identityFlags(d.person).gold ? "box-none" : "none"} style={{ flexDirection: nameIsRtl(name) !== I18nManager.isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
-                        <IdentityBadges flags={identityFlags(d.person)} nameSize={20} onGold={openSupporters} />
+                        <IdentityBadges flags={identityFlags(d.person)} nameSize={NAME_SIZE} onGold={openSupporters} />
                       </View>
                     )}
                   </NameRow>
@@ -1168,7 +1172,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                 style={{ opacity: countsFade, transform: [{ translateY: fold.nameY }] }}
               >
                 {/* 🗑️ T631 — سطرُ «N المتابِعون · N متابَع» حُذف (س٨٢): الرقمُ صار بجانب الصورة، وعددُ من يتابعهم في صفحة المتابعين */}
-                {d.person.bio ? <Text autoDir size={13} pointerEvents="none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 6, lineHeight: 19, textAlign: "center" }}>{d.person.bio}</Text> : null}
+                {d.person.bio ? <Text autoDir size={BIO_SIZE} pointerEvents="none" style={{ paddingHorizontal: PAGE_PAD, marginTop: 6, lineHeight: BIO_SIZE + 6, textAlign: "center", maxWidth: BIO_MAX_W, alignSelf: BIO_MAX_W ? "center" : undefined }}>{d.person.bio}</Text> : null}
               </Animated.View>
               {/* 🆕 T510 — **سطرُ «♡ داعم لوبز منذ …» حُذف** (أحمد ٢٢ نوفمبر: «سطر الداعمين الذهبي احذفه .. إذا أحد ضغط على قولد يوديه
                   لصفحة الداعمين»): نقضٌ لـD-gold-perks «٣ ب» بيد صاحبه — والبابُ إلى اللوحة صار شارةَ GOLD نفسَها (`onGold`) */}

@@ -20,7 +20,7 @@ import type { MyActivityPayload } from "@/core/contracts/profile";
 import { useHomeDoor } from "../homeDoor";
 import { HistoryShareSheet } from "./HistoryShareSheet";
 import { Icon } from "../icons";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== «النشاط» أصليّاً — سجلُّك أنت (🆕 D-1213، ١ أكتوبر ٢٠٢٦) ======
@@ -37,6 +37,8 @@ export const myActivityKey = ["me:activity"] as const;
 
 export function MyActivityScreen({ from, scope }: { from: NativeRoot | "web"; scope?: Scope }) {
   const { t, tokens, me } = useApp();
+  /* 🆕 T732 — على الآيباد تملأ الرقاقاتُ العرضَ بخاناتٍ متساوية (سجلُّ المشاهدة «أ» المعتمد)؛ وعلى الجوال تتمرّر كما كانت */
+  const { tablet } = useLayout();
   /* 🆕 T526 — الرقاقةُ هنا لا في القائمة: اللوحُ يُسحب إليها */
   const [tab, setTab] = useState<Scope>(scope ?? "all");
   const [aim, setAim] = useTabAim<Scope>(tab);
@@ -166,7 +168,7 @@ export function MyActivityScreen({ from, scope }: { from: NativeRoot | "web"; sc
           {/* «ت٥أ» (أحمد ٢٦ نوفمبر): النطاقاتُ عائلةُ المقسّم بخطٍّ أصفر تتمرّر — لا كبسولات */}
           <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 6, paddingBottom: 4 }}>
             <Segmented
-              scroll
+              scroll={!tablet}
               items={SCOPES.map((s) => ({ id: s, label: scopeLabel(s, t) }))}
               value={lit}
               onChange={(v) => {

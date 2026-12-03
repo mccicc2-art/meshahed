@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -19,7 +19,7 @@ import type { ToastHostRef } from "../HoldHost";
 import type { ProfileEditPayload, ProfileImagePayload, ProfileSaveBody } from "../contracts";
 import { SettingsScreen, Row, Field, LinkedRow, RowsSkeleton } from "./ui";
 import { radius } from "../theme";
-import { COVER_RATIO } from "@/core/coverRatio";
+import { profileCoverRatio } from "../layout";
 import { SETTINGS_KEY, messageOf, useOpenWeb } from "./api";
 
 /**
@@ -121,7 +121,10 @@ export function ProfileScreen() {
   setRef.current = set;
   /* 🆕 T492 — **صندوقُ التعديل بنسبة صفحة الملفّ** (`COVER_RATIO` — بلاغُ خالد: «ابعاد الغلاف ف الملف غير عن ابعاد الغلاف ف التعديل»):
      كان ارتفاعاً ثابتاً ١٢٨ (≈٢٫٨ إلى ١)، فما يضبطه صاحبُه هنا يُرى مكبَّراً هناك. الارتفاعُ من عرضه المقيس، والسحبُ يقرؤه */
-  const [coverH, setCoverH] = useState(COVER_H0);
+  /* 🆕 T732 — النسبةُ من `profileCoverRatio`: على الآيباد غلافُ الملفّ أقصر من ٢٫٤، والصندوقُ هنا يتبعه (القرارُ نفسُه — T492) */
+  const [coverBoxW, setCoverBoxW] = useState(0);
+  const { width: winW } = useWindowDimensions();
+  const coverH = coverBoxW ? Math.round(coverBoxW / profileCoverRatio(winW)) : COVER_H0;
   const cover = usePosDrag(v?.coverPos ?? 50, coverH, !!v?.coverUrl, (n) => setRef.current("coverPos", n));
   const avatar = usePosDrag(v?.avatarPos ?? 50, AVATAR, !!v?.avatarUrl, (n) => setRef.current("avatarPos", n));
 
@@ -262,7 +265,7 @@ export function ProfileScreen() {
       <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, padding: 10, gap: 12 }}>
         <GestureHandlerRootView>
           <GestureDetector gesture={cover.gesture}>
-          <View onLayout={(e) => setCoverH(Math.round(e.nativeEvent.layout.width / COVER_RATIO))} style={{ height: coverH, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+          <View onLayout={(e) => setCoverBoxW(e.nativeEvent.layout.width)} style={{ height: coverH, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
             {v.coverUrl ? (
               <PosImage uri={v.coverUrl} value={v.coverPos} pos={cover.pos} boxH={coverH} />
             ) : (
