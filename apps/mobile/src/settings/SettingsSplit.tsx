@@ -9,7 +9,7 @@ import { useLayout } from "../layout";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { SettingsIndexScreen } from "./SettingsIndexScreen";
 import { SettingsPane, type SettingsPaneCtx } from "./ui";
-import { SCREENS, type SettingsSection } from "./sections";
+import { PARENT_ROW, SCREENS, type SettingsSection } from "./sections";
 
 /**
  * ====== 🆕 T729 — الإعداداتُ على الآيباد: القائمةُ بجانب القسم (التصميمُ المعتمد، المرحلة الثالثة «ج») ======
@@ -20,8 +20,11 @@ import { SCREENS, type SettingsSection } from "./sections";
  * ⚖️ قسمٌ يحرس تعديلاتٍ لم تُحفظ (تعديلُ الملف والودجت): رجوعُ الشريط يمرّ على رجوعه الحارس (`onBack`) فيسأل قبل أن يغادر،
  *    وتبديلُ القسم من القائمة يسأل السؤالَ نفسَه بكلماته (`unsaved`) قبل أن يبدّل — لا تُرمى تعديلاتٌ بلا سؤال.
  * والقسمُ المفتوح في رابط الصفحة (`?section=`) فيبقى حين تضيق النافذةُ تحت ٧٠٠ ثمّ تتّسع.
+ * 🆕 T752 — **شجرةٌ واحدةٌ في العرضين** (`split`): حين تضيق النافذةُ تحت ٧٠٠ تختفي القائمةُ والشريطُ الواحد ويرسم القسمُ شريطَه بنفسه
+ *    (السياقُ فارغ) — **والقسمُ نفسُه لا يُعاد تركيبُه**، فتعديلاتُ الملف والودجت لا تضيع حين يُسحب Split View فوق ٧٠٠ أو تحته
+ *    (كانت الصفحةُ تُبدَّل بين `SettingsSplit` والشاشة العارية فتُرمى التعديلاتُ بلا سؤال — فحصُ الآيباد).
  */
-export function SettingsSplit({ initial }: { initial: SettingsSection }) {
+export function SettingsSplit({ initial, split = true }: { initial: SettingsSection; split?: boolean }) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -30,13 +33,19 @@ export function SettingsSplit({ initial }: { initial: SettingsSection }) {
   const guard = useRef<(() => void) | null>(null);
   const dirty = useRef(false);
   const [pending, setPending] = useState<SettingsSection | null>(null);
+  /* T752 — القسمُ يتبع الرابط إن تغيّر في مكانه (رابطٌ عميقٌ إلى المسار نفسِه)؛ `show` يكتب القيمةَ نفسَها فلا دورة */
+  useEffect(() => setSection(initial), [initial]);
+  /* وسؤالُ «تغييراتٌ لم تُحفظ» يُغلق إن ضاقت النافذةُ فاختفت القائمة: لا قائمةَ يُبدَّل منها */
+  useEffect(() => {
+    if (!split) setPending(null);
+  }, [split]);
   /* القسمُ في الرابط؛ و`widget` (تخطيطٌ فتحه رابطٌ إلى الودجت) يسقط حين يُبدَّل القسم فلا يعود مع فتحه ثانيةً */
   const navigation = useNavigation();
   const show = useCallback(
     (s: SettingsSection) => {
       setSection(s);
       /* شاشتُنا نفسُها لا ما في القمّة (`router.setParams` يكتب في القمّة) */
-      navigation.setParams({ section: s, widget: undefined } as never);
+      navigation.setParams({ section: s, widget: undefined, tab: undefined } as never);
     },
     [navigation],
   );
@@ -46,17 +55,19 @@ export function SettingsSplit({ initial }: { initial: SettingsSection }) {
     else router.replace("/web");
   }, [router]);
   useEffect(() => {
-    if (Platform.OS !== "android") return;
+    /* بلا تقسيم القسمُ يسجّل رجوعَه بنفسه (`SettingsScreen`) */
+    if (Platform.OS !== "android" || !split) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       back();
       return true;
     });
     return () => sub.remove();
-  }, [back]);
+  }, [back, split]);
   const menu = useMemo<SettingsPaneCtx>(
     () => ({
       role: "menu",
-      active: section,
+      /* T752 — صفحةٌ ليست صفّاً تضيء صفَّ أبيها (المميزات ← «عن Loopz»)، وبلا أبٍ لا يضيء شيء */
+      active: PARENT_ROW[section] ?? section,
       pick: (s) => {
         if (s === section) return;
         if (dirty.current) setPending(s as SettingsSection);
@@ -69,16 +80,19 @@ export function SettingsSplit({ initial }: { initial: SettingsSection }) {
   const Screen = SCREENS[section];
   const menuW = Math.round(Math.min(380, Math.max(300, width * 0.28)));
   return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: insets.top }}>
-      <TopBar title={t.settingsNavHeading} onBack={back} backLabel={t.closeLabel} />
-      <View style={{ flex: 1, flexDirection: "row", borderTopWidth: 1, borderTopColor: tokens.divider }}>
-        <View style={{ width: menuW, borderEndWidth: 1, borderEndColor: tokens.divider }}>
-          <SettingsPane.Provider value={menu}>
-            <SettingsIndexScreen />
-          </SettingsPane.Provider>
-        </View>
+    <View style={{ flex: 1, backgroundColor: tokens.bg, paddingTop: split ? insets.top : 0 }}>
+      {/* الخاناتُ ثابتةُ المواضع في العرضين (فارغةٌ بلا تقسيم) كي يبقى القسمُ في مكانه من الشجرة فلا يُعاد تركيبُه */}
+      {split ? <TopBar title={t.settingsNavHeading} onBack={back} backLabel={t.closeLabel} /> : null}
+      <View style={[{ flex: 1, flexDirection: "row" }, split ? { borderTopWidth: 1, borderTopColor: tokens.divider } : null]}>
+        {split ? (
+          <View style={{ width: menuW, borderEndWidth: 1, borderEndColor: tokens.divider }}>
+            <SettingsPane.Provider value={menu}>
+              <SettingsIndexScreen />
+            </SettingsPane.Provider>
+          </View>
+        ) : null}
         <View style={{ flex: 1 }}>
-          <SettingsPane.Provider value={detail}>
+          <SettingsPane.Provider value={split ? detail : null}>
             {/* المفتاحُ القسمُ: كلُّ قسمٍ يبدأ بحالته من جديد، وسقوطُ قسمٍ لا يُسقط القائمة */}
             <ErrorBoundary key={section} screen="settings">
               <Screen />

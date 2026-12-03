@@ -41,7 +41,7 @@ import type {
 import { openProfile, profileHandleOf } from "../member/open";
 import { profileHref } from "@/core/people";
 import { useHomeDoor } from "../homeDoor";
-import { tp } from "../layout";
+import { tp, useLayout } from "../layout";
 
 /**
  * ====== صفحةُ القائمة — شاشةٌ أصليّة (D-1036 · الشريحةُ الأولى: القراءة) ======
@@ -407,7 +407,11 @@ export function ListScreen({ id, from, invite = false }: { id: string; from: Nat
   /* 🆕 T606 (q44 «أ» — أحمد: «قلّل ارتفاع الغلاف قليلاً ٢٠٪ تقريباً») — ٠٫٧٢ ⇐ ٠٫٥٨ من العرض: الشبكةُ تصعد.
      **ولا يصعد الكلامُ تحت الشريط**: اسمٌ بسطرين ونبذةٌ بسطرين وصفُّ الحال قد تطول عن الغلاف الأقصر، فيطول الغلافُ بقدرها وحدها */
   const [infoH, setInfoH] = useState(0);
-  const coverH = Math.max(insets.top + Math.round(width * 0.58), infoH ? insets.top + TOP_BAR_H + 8 + infoH : 0);
+  /* 🆕 T752 (الآيباد، الصورةُ المعتمدة v2-list) — **الغلافُ بسقفٍ على الآيباد**: ٠٫٥٨ من العرض كانت ٧٩٢ نقطةً أفقياً (٧٧٪ من الشاشة)
+     فتبدأ الشبكةُ تحت الحافّة. المرسومُ ≈٢٩٠ أفقياً و≈٣٦٠ عموديّاً — ويبقى حدُّ الكلام الأدنى (`infoH`) فوقه */
+  const { tablet, tier } = useLayout();
+  const artH = tablet ? Math.min(Math.round(width * 0.58), tier === "tabletLandscape" ? 290 : 360) : Math.round(width * 0.58);
+  const coverH = Math.max(insets.top + artH, infoH ? insets.top + TOP_BAR_H + 8 + infoH : 0);
   /* الشريطُ فوق الغلاف شفّافٌ وأزرارُه بيضاء؛ إذا صعد الغلافُ صار شريطَ الصفحة بلونها واسمِ القائمة (الرجوعُ في مكانه دائماً — D-1624) */
   const [solid, setSolid] = useState(false);
   const listRef = useRef<FlatList<ListDetailItem>>(null);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, type TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +22,7 @@ import { Avatar } from "../community/CommunityCards";
 import { errorText } from "../community/communityActs";
 import { MESSAGES_KEY } from "./live";
 import { dropBadges, patchConversation, patchKeep, presenceOf, useDoors, useMessages, type Origin } from "./common";
+import { useDraft } from "./drafts";
 import { displayNameOf, profileHref } from "@/core/people";
 import { timeAgo } from "@/core/when";
 import type { LastSeenPayload, MessagesPayload, MsgDeleteKind, MsgEvent, MsgImage, MsgPeerBody, MsgReplyRef, MsgShareBody, MsgTextBody, SearchTitle } from "../contracts";
@@ -183,7 +184,8 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
   }, [unread, peer]);
 
   /* ——— الردّ ——— */
-  const [text, setText] = useState("");
+  /* T752 — المسوّدةُ لمحادثتها: تبقى إن أُعيد تركيبُ المحادثة (عبورُ ٧٠٠ على الآيباد) */
+  const [text, setText] = useDraft(`dm:${peer}`);
   const [sending, setSending] = useState(false);
   const tmp = useRef(0);
   /* 🆕 D-1387 — صورةُ الرسالة: تُصغَّر وتُرفع فورَ اختيارها (`path` حين يعود الخادم)، وتُرى فوق الحقل بـ✕ قبل الإرسال (`chatDock`) */
@@ -217,7 +219,7 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
         say(errorText(t, e));
       })
       .finally(() => setSending(false));
-  }, [picked, sending, text, peer, say, t]);
+  }, [picked, sending, text, peer, say, t, setText]);
   /* 🆕 D-1402 — العارضُ يعرف الرسالةَ كلَّها: صاحبُها ووقتُها وتعليقُها، و«رد…» يقتبسها */
   const [viewer, setViewer] = useState<{ e: MsgEvent; image: MsgImage } | null>(null);
 
@@ -284,7 +286,7 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
       if (image) setPic((cur) => cur ?? image);
       if (quoted) setReplyTo((cur) => cur ?? quoted);
     });
-  }, [text, pic, sending, conv, person, peer, deliver, quoteOf, replyTo, setPic]);
+  }, [text, pic, sending, conv, person, peer, deliver, quoteOf, replyTo, setPic, setText]);
 
   /* 🆕 D-1387 — الـGIF يُرسَل بضغطته (بلا خطوة تأكيد)، ويدخل «الأخيرة» في المنتقي حين يُقبل */
   const sendGif = useCallback(

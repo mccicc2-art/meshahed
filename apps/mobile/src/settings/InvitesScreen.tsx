@@ -92,6 +92,8 @@ export function InvitesScreen() {
   const inner = tab === "partners" && (form || !direct);
   useEffect(() => {
     navigation.setOptions({ gestureEnabled: !inner });
+    /* T752 — والصفحةُ صارت في لوح تقسيم الآيباد: تبديلُ القسم من القائمة يزيلها وهي في نموذج الشركاء — فيعود السحبُ كما كان */
+    return () => navigation.setOptions({ gestureEnabled: true });
   }, [navigation, inner]);
   return (
     <SettingsScreen title={tab === "partners" ? t.invTabPartners : t.rwTitle} toast={toast} onBack={onBack}>

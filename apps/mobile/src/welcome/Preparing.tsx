@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { Logo } from "../Logo";
 import { Icon } from "../icons";
 import { Text } from "../ui";
 import { useApp } from "../state";
 import { statusBarStyleOf } from "../theme";
+import { useLayout } from "../layout";
 
 /**
  * ====== شاشةُ التجهيز — الشعارُ يُرسم على مساره (D-1348) ======
@@ -50,6 +51,7 @@ export function Preparing({
   sub,
   percent,
   stages,
+  backdrop,
 }: {
   label: string;
   once?: boolean;
@@ -59,7 +61,10 @@ export function Preparing({
   /** ٠–١٠٠ */
   percent?: number;
   stages?: PrepStage[];
+  /** 🆕 T752 — ملصقٌ مموّهٌ خلف بطاقة الآيباد (خلفيّةُ لوح الترحيب نفسُها) */
+  backdrop?: string | null;
 }) {
+  const { tablet } = useLayout();
   const { tokens, themeId } = useApp();
   const [still, setStill] = useState(false);
   const [drawn, setDrawn] = useState(false);
@@ -107,6 +112,21 @@ export function Preparing({
       accessibilityValue={pct == null ? undefined : { min: 0, max: 100, now: pct }}
       style={{ flex: 1, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}
     >
+      {/* 🆕 T752 (الآيباد، الصورةُ المعتمدة r23-ob-7) — **بطاقةٌ في الوسط بعرض ٤٨٠ فوق ملصقٍ مموّه**: كان الشريطُ والقائمةُ يمتدّان
+          على عرض الشاشة (١٢٨٦ أفقياً). الخلفيّةُ والغطاءُ وصفةُ لوح الترحيب (`WelcomeScreen` — `shade`): الغطاءُ أثقلُ في الثيمات الفاتحة */}
+      {tablet && title ? (
+        <>
+          {backdrop ? <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" /> : null}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: tokens.bg, opacity: dark ? 0.93 : 0.8 }]} />
+        </>
+      ) : null}
+      <View
+        style={
+          tablet && title
+            ? { width: "100%", maxWidth: 480, alignItems: "center", paddingVertical: 40, paddingHorizontal: 28, borderRadius: 24, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg }
+            : { alignSelf: "stretch", alignItems: "center" }
+        }
+      >
       {still ? (
         <Logo size={SIZE} />
       ) : drawn ? (
@@ -115,7 +135,7 @@ export function Preparing({
         <Image source={dark ? DARK : LIGHT} style={{ width: SIZE, height: SIZE }} contentFit="contain" autoplay cachePolicy="memory" onDisplay={() => start(DRAWN_MS)} />
       )}
       {title ? (
-        <View style={{ alignSelf: "stretch", paddingHorizontal: 40, marginTop: 28, alignItems: "center" }}>
+        <View style={{ alignSelf: "stretch", paddingHorizontal: tablet ? 0 : 40, marginTop: 28, alignItems: "center" }}>
           <Text size={22} weight="800" style={{ textAlign: "center" }}>{title}</Text>
           {sub ? <Text size={14} muted style={{ textAlign: "center", marginTop: 6 }}>{sub}</Text> : null}
           {pct != null ? (
@@ -140,6 +160,7 @@ export function Preparing({
           ) : null}
         </View>
       ) : null}
+      </View>
     </View>
   );
 }

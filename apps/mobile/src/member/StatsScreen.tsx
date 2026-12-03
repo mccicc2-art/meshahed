@@ -67,7 +67,7 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { tablet, width } = useLayout();
+  const { tier, width } = useLayout();
   const mine = username == null;
   /* المدى حالةٌ في الشاشة لا في الرابط: التطبيقُ لا يشارك روابطَ شاشاته، ولكلِّ مدًى مفتاحُه فالعودةُ إليه فوريّة من الكاش */
   const [range, setRange] = useState<MyStatsRange>("all");
@@ -181,7 +181,8 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
           ) : (
             <>
               {/* 🆕 T644 «ج» — رأسٌ ثمّ كتلةُ الوقت ثمّ الأرقامُ ثمّ خاناتُ الذوق (🗑️ `HeroCard` و`TasteCard`: جدولان صارا خانات) */}
-              {tablet ? (
+              {/* ↪️ T752 (الصورةُ المعتمدة v2-member-stats عموديّاً) — العمودان أفقياً وحده؛ عموديّاً عمودٌ واحدٌ كالجوال بعرض الصفحة */}
+              {tier === "tabletLandscape" ? (
                 /* 🆕 T730 (إحصائيات عضو على الآيباد — التصميمُ المعتمد) — **عمودان**: الرأسُ والوقتُ والأرقامُ في جهة البداية (ثلثُ العرض
                    تقريباً)، وخاناتُ الذوق بجانبها تأخذ الباقي — المكوّناتُ نفسُها بلا نسخة */
                 <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 20 }}>

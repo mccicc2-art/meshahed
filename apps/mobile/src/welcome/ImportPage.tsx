@@ -74,7 +74,6 @@ export function useWelcomeImport() {
     setGot((p) => ({ ...p, [source]: (p[source] ?? 0) + works }));
     setTick((n) => n + 1);
     haptic.success();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** المطابقةُ ثمّ الكتابة — الشريطُ نصفان: المطابقةُ ٠–٥٠ والكتابةُ ٥٠–١٠٠، فلا يعود إلى الصفر في منتصفه */

@@ -200,7 +200,7 @@ export function ReportBody({
   const repairCard = s.impossible.days > 0 || (s.bulk?.groups ?? 0) > 0 ? <ImpossibleDayCard onDone={onRepaired} impossible={s.impossible.days > 0} bulk={s.bulk} /> : null;
 
   /* ———— ما تحت الافتتاح: للمشترك كاملاً، ولغيره معاينةٌ خلف الحجاب ———— */
-  const { tablet, width } = useLayout();
+  const { tier, width } = useLayout();
   const lockedPart = (withHeat: boolean) => (
     <>
       <H3>{en ? "Your period at a glance" : "لمحة عن مدّتك"}</H3>
@@ -243,7 +243,9 @@ export function ReportBody({
     </>
   );
 
-  if (plus && tablet) {
+  /* ↪️ T752 (الصورتان المعتمدتان v2-report و r28-report-year عموديّاً) — العمودان أفقياً وحده: عموديّاً عمودٌ واحد وتقويمُ المدّة بعرض الصفحة
+     تحت الخانات — كان العمودُ في الميني (٧٤٤) يترك للخانات الثلاث نحو ٣٠٨ فتُقصّ «أكتوبر · 74h» */
+  if (plus && tier === "tabletLandscape") {
     /* 🆕 T730 (إحصائياتك على الآيباد — التصميمُ المعتمد) — **عمودان**: الأرقامُ والملصقاتُ في جهة البداية، وتقويمُ المدّة الملوّن بجانبها
        في جهة النهاية (٣٤٠–٤٠٠) — الرسمُ الذي يُنظر إليه بجانب ما يُقرأ، لا تحته. لغير المشترك يبقى عموداً واحداً: الحجابُ قطعةٌ واحدة */
     return (

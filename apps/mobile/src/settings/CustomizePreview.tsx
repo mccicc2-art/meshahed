@@ -90,7 +90,7 @@ export function CustomizePreview({
 /* ——————————————— الرئيسيّة ——————————————— */
 
 function HomeMini({ who, prefs, values }: { who: PreviewWho; prefs: HomePrefs; values: Map<string, string> }) {
-  const { t, tokens } = useApp();
+  const { t } = useApp();
   const meta = homeSectionMeta(t);
   const statMeta = headerStatMeta(t);
   return (

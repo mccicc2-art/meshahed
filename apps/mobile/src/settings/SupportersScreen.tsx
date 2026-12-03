@@ -70,6 +70,7 @@ export function SupportersScreen() {
   const account = settings.data?.account;
   const q = useQuery({ queryKey: SUPPORTERS_KEY, queryFn: async () => (await api<SupportersPayload>("/api/v1/supporters")).data, staleTime: 60_000 });
   const [order, setOrder] = useState<"oldest" | "newest">("oldest");
+  const [gridW, setGridW] = useState(0);
   const [busy, setBusy] = useState(false);
   const d = q.data;
 
@@ -113,8 +114,9 @@ export function SupportersScreen() {
 
   const list = order === "oldest" ? d.list : [...d.list].reverse();
   const meGold = !!d.me?.gold;
-  /* ثلاثُ خاناتٍ في الصفّ بعرض الشاشة (هامشُ الصفحة ١٦ وفجوتان ١٠) */
-  const cell = Math.floor((width - 32 - 20) / 3);
+  /* ثلاثُ خاناتٍ في الصفّ (فجوتان ١٠) — من عرض الشبكة المقيس: الصفحةُ صارت في لوح تقسيم الآيباد (T752) فعرضُ الشاشة أكبرُ من لوحها؛
+     وقبل القياس من عرض الشاشة (هامشُ الصفحة ١٦) كما كان */
+  const cell = Math.floor(((gridW || width - 32) - 20) / 3);
 
   return (
     <SettingsScreen title={w.title} toast={toast}>
@@ -156,7 +158,7 @@ export function SupportersScreen() {
       {list.length === 0 ? (
         <Text muted style={{ textAlign: "center", paddingVertical: 24 }}>{w.empty}</Text>
       ) : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }} onLayout={(e) => setGridW(Math.floor(e.nativeEvent.layout.width))}>
           {list.map((s) => (
             <Pressable
               key={s.username}

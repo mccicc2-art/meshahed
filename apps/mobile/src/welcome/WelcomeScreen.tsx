@@ -323,7 +323,6 @@ export function WelcomeScreen() {
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picking, fromName, imp.tick]);
 
   const [sheet, setSheet] = useState<WelcomeSeedItem | null>(null);
@@ -639,7 +638,17 @@ export function WelcomeScreen() {
       { label: t.ob2PrepHome, done: prep.done },
       { label: t.ob2PrepPicks, done: prep.home },
     ];
-    return <Preparing label={t.obSaving} title={nameOnly ? undefined : t.ob2PrepTitle} sub={t.ob2PrepSub} percent={nameOnly ? undefined : prep.pct} stages={nameOnly ? undefined : stages} />;
+    return (
+      <Preparing
+        label={t.obSaving}
+        title={nameOnly ? undefined : t.ob2PrepTitle}
+        sub={t.ob2PrepSub}
+        percent={nameOnly ? undefined : prep.pct}
+        stages={nameOnly ? undefined : stages}
+        /* T752 — خلفيّةُ بطاقة الآيباد: ملصقُ لوح الترحيب نفسُه */
+        backdrop={tablet ? posterFor(data?.seeds.find((x) => x.posterPath)?.posterPath ?? null, 92) : null}
+      />
+    );
   }
 
   if (!data) {

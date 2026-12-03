@@ -242,8 +242,11 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
 
   const scroller = useRef<ScrollViewInstance>(null);
 
-  const { tablet } = useLayout();
-  const sideW = tablet ? Math.round(Math.min(380, Math.max(300, width * 0.3))) : 0;
+  const { tablet, tier } = useLayout();
+  /* ↪️ T752 (الصورةُ المعتمدة v2-calendar عموديّاً) — العمودُ الجانبيُّ أفقياً وحده: عموديّاً الشبكةُ بعرض الصفحة وتحتها اليومُ المختار، ثمّ
+     مفتاحا الاقتراح وبطاقةُ تقويم الجهاز جنباً إلى جنب — كان العمودُ في العموديّ يضيّق الخانات (٤٤ في الميني ٧٤٤) */
+  const sideW = tier === "tabletLandscape" ? Math.round(Math.min(380, Math.max(300, width * 0.3))) : 0;
+  const portraitTab = tablet && !sideW;
   const SIDE_GAP = 24;
   const cellW = Math.floor((width - PAGE_PAD * 2 - (sideW ? sideW + SIDE_GAP : 0) - GAP * 6) / 7);
   /* D-1616 — ملصقُ الخانة: عرضُها بلا حشوتها، ونسبةُ ٢:٣ كملصقات «أسبوعك» */
@@ -359,7 +362,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
 
     </>
   ) : null;
-  const below = d ? (
+  const dayList = d ? (
     <>
       {/* 🆕 T643 — **قائمةُ اليوم المختار وحدَه** تحت الشبكة (كانت قائمةَ الشهر كلِّه)، وبلا اختيارٍ سطرٌ يدلّ على الضغط */}
       <View style={{ marginTop: 16 }}>
@@ -385,7 +388,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
           <Text size={13} muted style={{ textAlign: "center", paddingVertical: 8 }}>{d.words.pick}</Text>
         ) : null}
       </View>
-
+    </>
+  ) : null;
+  const prefsBlock = d ? (
+    <>
       {/* 🆕 T643 (أحمد: «ضيف خيار تحت الجدول إلغاء أعمال السينما و خيار إلغاء القادم على ذوقك») — مفتاحا ما يقترحه لوبز، الإعدادُ نفسُه في
           «أسبوعك» (`ui_state.week`): يُطفأ هنا فيُطفأ هناك. خادمٌ أقدمُ بلا `suggest_prefs` لا تُرسم */}
       {shownPrefs && d.words ? (
@@ -398,7 +404,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
           </View>
         </View>
       ) : null}
-
+    </>
+  ) : null;
+  const feedBlock = d ? (
+    <>
       {/* 🆕 T621 (س٧٢ «أ») — البطاقةُ تحت الشبكة كما في اللوحة المعتمدة: الكلامُ في البداية والرمزُ في الطرف */}
       {d.feed ? (<>
       <Pressable
@@ -420,12 +429,30 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       </>) : null}
     </>
   ) : null;
+  const below = (
+    <>
+      {dayList}
+      {prefsBlock}
+      {feedBlock}
+    </>
+  );
   const body = d ? (
     sideW ? (
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: SIDE_GAP }}>
         <View style={{ width: width - PAGE_PAD * 2 - sideW - SIDE_GAP }}>{grid}</View>
         <View style={{ width: sideW, marginTop: -16 }}>{below}</View>
       </View>
+    ) : portraitTab && shownPrefs && d.words && d.feed ? (
+      <>
+        {grid}
+        {dayList}
+        {/* عموديّاً: مفتاحا الاقتراح في البداية وبطاقةُ تقويم الجهاز في الطرف (المرسوم) — وحين يغيب أحدُهما (خادمٌ أقدم) يبقيان مكدّسَين بعرضهما.
+            الحاشيةُ العليا للصفّ، فيبدآن من خطٍّ واحد */}
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: SIDE_GAP, marginTop: 20 }}>
+          <View style={{ flex: 1, minWidth: 0, marginTop: -20 }}>{prefsBlock}</View>
+          <View style={{ flex: 1, minWidth: 0, marginTop: -16 }}>{feedBlock}</View>
+        </View>
+      </>
     ) : (
       <>
         {grid}

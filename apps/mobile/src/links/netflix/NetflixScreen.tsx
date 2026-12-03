@@ -412,6 +412,16 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
             </View>
           </View>
         </>
+      ) : lay.tablet ? (
+        /* 🆕 T752 (الصورُ المعتمدة ap-platform و r24-sync-* و r15-platform-* عموديّاً) — عمودٌ في الوسط بعرض ٧٢٠: كانت الصفحةُ بعرض الشاشة (٩٥٢) */
+        <View style={{ width: "100%", maxWidth: 720, alignSelf: "center", gap: 16 }}>
+          {head}
+          {stats}
+          {syncCard}
+          {history}
+          {linkGroup}
+          {autoGroup}
+        </View>
       ) : (
         <>
           {head}

@@ -1,5 +1,6 @@
 import { AppState } from "react-native";
 import { afterInteractions } from "./afterInteractions";
+import { clearDrafts } from "./messages/drafts";
 import { dehydrate, hydrate, type DehydratedState, type Query } from "@tanstack/react-query";
 import { File, Paths } from "expo-file-system";
 import { queryClient } from "./api";
@@ -179,6 +180,8 @@ export function forgetCache() {
   ownProfile = null;
   queryClient.clear();
   dropFile();
+  /* T752 — ومسوّداتُ الرسائل غير المرسلة (ذاكرةٌ لا قرص) */
+  clearDrafts();
 }
 
 /**

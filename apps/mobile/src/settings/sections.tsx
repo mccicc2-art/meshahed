@@ -23,6 +23,7 @@ import { PrimeScreen } from "../links/prime/PrimeScreen";
 import { AtvScreen } from "../links/appletv/AtvScreen";
 import { DisneyScreen } from "../links/disney/DisneyScreen";
 import { useLinks } from "../links/api";
+import { LegalScreen } from "./LegalScreen";
 
 
 /**
@@ -76,6 +77,9 @@ export const SCREENS = {
   disney: DisneyScreen,
   /* «سيرفرات البيت» (هجرة ٢٣٥) — رابطٌ قديمٌ قد يفتحها: قبل الهجرة شاشتُها، وبعدها المدار */
   "home-servers": HomeServersEntry,
+  /* 🆕 T752 — الخصوصيّةُ والشروطُ قسمان في تقسيم الآيباد (الصورةُ المعتمدة r15-legal): مسارُهما `/legal/[doc]` يبقى للجوال ولشاشة الدخول */
+  "legal-privacy": () => <LegalScreen doc="privacy" />,
+  "legal-terms": () => <LegalScreen doc="terms" />,
 } as const;
 
 /** بابُ «سيرفرات البيت» القديم: الشاشةُ نفسُها قبل الهجرة، والمدارُ بعدها */
@@ -87,5 +91,13 @@ function HomeServersEntry() {
 
 export type SettingsSection = keyof typeof SCREENS;
 
-/** 🆕 T729 — أقسامُ القائمة وحدَها تنقسم على الآيباد (القائمةُ تضيء صفَّها)؛ صفحاتُ الربط وأخواتُها تبقى صفحةً كاملة */
+/** 🆕 T729 — أقسامُ القائمة (صفوفُها تضيء في تقسيم الآيباد) */
 export const MENU_SECTIONS = new Set<string>(["profile", "account", "appearance", "notifications", "content", "widget", "privacy", "import", "about"]);
+/**
+ * 🆕 T752 (الآيباد — الصورُ المعتمدة r15-set-customize/-help/-features/-verify/-supporters/-legal و r24-rewards) — **صفحاتٌ تُفتح داخل التقسيم
+ * وليست صفوفاً في القائمة**: كانت تُفتح صفحةً كاملةً بصفوفٍ عرضُها نحو ١٢٩٠. تُرسم في لوح القسم، والقائمةُ تضيء صفَّ أبيها إن كان لها أب.
+ * صفحاتُ الربط والمنصّات تبقى صفحةً كاملة (تصاميمُها المعتمدة كاملة).
+ */
+export const SPLIT_SECTIONS = new Set<string>([...MENU_SECTIONS, "home", "help", "features", "verify", "supporters", "invites", "legal-privacy", "legal-terms"]);
+/** T752 — صفُّ القائمة الذي يضيء لصفحةٍ ليست صفّاً: «المميزات» والقانونيّتان تحت «عن Loopz»، والتوثيقُ تحت «الحساب» */
+export const PARENT_ROW: Partial<Record<string, string>> = { features: "about", "legal-privacy": "about", "legal-terms": "about", verify: "account" };

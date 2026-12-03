@@ -6,6 +6,7 @@ import { api } from "./api";
 import { posterFor } from "./poster";
 import { useApp } from "./state";
 import { radius } from "./theme";
+import { useLayout } from "./layout";
 
 /**
  * 🆕 **جدارُ الملصقات — خرج من شاشة الدخول** (خطّةُ Loopz+ v2، المرحلة ٠): صار له قارئٌ ثانٍ، صفحةُ «اربط أجهزتك» قبل
@@ -22,25 +23,30 @@ const TILE_H = 138;
 const TILE_GAP = 10;
 const ROWS = 4;
 const LOOP_MS = 70_000;
+/* 🆕 T752 (الآيباد، الصورةُ المعتمدة r15-signin) — **الجدارُ يملأ الشاشةَ كلَّها بملصقاتٍ أكبر**: ١٣٦×٢٠٤ في خمسة صفوف من أعلى الشاشة،
+   وكلُّ صفٍّ يُكرَّر حتى يتجاوز عرضَ الشاشة + ٢٤٠ — كان صفُّ الجوال (٦ × ١٠٢ = ٦١٢، مرّتين ١٢٢٤) أقصرَ من ١٣٦٦ فيبقى طرفُه فارغاً
+   ويمرّ شريطٌ أسودُ مع كلّ دورة. والستارةُ تخفّ أعلاه (الملصقاتُ تُرى) وتشتدّ أسفلَه حيث النقاطُ والأزرار */
+const TAB = { w: 136, h: 204, gap: 14, rows: 5 };
 
-function WallRow({ posters, reverse, still }: { posters: string[]; reverse: boolean; still: boolean }) {
+function WallRow({ posters, reverse, still, w = TILE_W, h = TILE_H, gap = TILE_GAP }: { posters: string[]; reverse: boolean; still: boolean; w?: number; h?: number; gap?: number }) {
   const x = useRef(new Animated.Value(0)).current;
-  const span = posters.length * (TILE_W + TILE_GAP);
+  const span = posters.length * (w + gap);
   useEffect(() => {
     if (still || span === 0) return;
     x.setValue(0);
-    const loop = Animated.loop(Animated.timing(x, { toValue: 1, duration: LOOP_MS, easing: Easing.linear, useNativeDriver: true }));
+    /* T752 — السرعةُ ثابتة: الدورةُ ٧٠ ثانيةً لصفِّ الجوال (٦ ملصقات)، والصفُّ الأطولُ (الآيباد) يأخذ وقتاً بقدر طوله — كان يُسرع ٢٫٥–٤ أضعاف */
+    const loop = Animated.loop(Animated.timing(x, { toValue: 1, duration: Math.round((LOOP_MS * span) / (6 * (TILE_W + TILE_GAP))), easing: Easing.linear, useNativeDriver: true }));
     loop.start();
     return () => loop.stop();
   }, [x, span, still]);
   const translateX = x.interpolate({ inputRange: [0, 1], outputRange: reverse ? [-span, 0] : [0, -span] });
   return (
-    <Animated.View style={{ flexDirection: "row", marginBottom: TILE_GAP, transform: [{ translateX }] }}>
+    <Animated.View style={{ flexDirection: "row", marginBottom: gap, transform: [{ translateX }] }}>
       {[...posters, ...posters].map((p, i) => (
         <Image
           key={`${p}-${i}`}
-          source={{ uri: posterFor(p, TILE_W) ?? undefined }}
-          style={{ width: TILE_W, height: TILE_H, borderRadius: radius.poster, marginRight: TILE_GAP }}
+          source={{ uri: posterFor(p, w) ?? undefined }}
+          style={{ width: w, height: h, borderRadius: radius.poster, marginRight: gap }}
           contentFit="cover"
           transition={400}
         />
@@ -59,31 +65,49 @@ export function withAlpha(hex: string, a: number): string {
 
 export function PosterWall({ posters, height: part = 0.72, top = false }: { posters: string[]; height?: number; top?: boolean }) {
   const { tokens } = useApp();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const { tablet } = useLayout();
+  const T = tablet ? TAB : { w: TILE_W, h: TILE_H, gap: TILE_GAP, rows: ROWS };
   const [still, setStill] = useState(false);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then((v) => setStill(!!v));
   }, []);
   const rows = useMemo(() => {
-    const per = Math.max(1, Math.ceil(posters.length / ROWS));
-    return Array.from({ length: ROWS }, (_, r) => {
-      const slice = posters.slice(r * per, r * per + per);
-      return slice.length >= 3 ? slice : posters.slice(0, per);
+    const per = Math.max(1, Math.ceil(posters.length / T.rows));
+    return Array.from({ length: T.rows }, (_, r) => {
+      let row = posters.slice(r * per, r * per + per);
+      if (row.length < 3) row = posters.slice(0, per);
+      /* الصفُّ أطولُ من الشاشة دائماً (بهامش الميل ٢٤٠) — فلا يُرى طرفُه الفارغ أثناء الانزلاق — وبالعدد اللازم وحده (لا مضاعفاتٍ تتجاوزه) */
+      const need = Math.ceil((width + 240) / (T.w + T.gap));
+      if (tablet && row.length > 0 && row.length < need) {
+        const base = row;
+        /* مضاعفٌ كاملٌ للصفّ: نصفُه الأخيرُ يلاصق أوّلَه في الحلقة، فملصقٌ ناقصٌ في الطرف يُري الملصقَ نفسَه مرّتين متجاورتين */
+        const n = Math.ceil(need / base.length) * base.length;
+        row = Array.from({ length: n }, (_, i) => base[i % base.length]);
+      }
+      return row;
     });
-  }, [posters]);
+  }, [posters, T.rows, T.w, T.gap, tablet, width]);
   /* ستارةٌ من شرائحَ متدرّجة (لا مكتبةَ تدرّجٍ في التطبيق): شفّافةٌ أعلى الجدار حيث يذوب في الخلفيّة، وأكثفُ أسفلَه
      حيث النقاطُ والزرّ — فالنصُّ يُقرأ والملصقاتُ تُرى. */
   const BANDS = 10;
   return (
-    <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, ...(top ? { top: 0 } : { bottom: 0 }), height: height * part, overflow: "hidden" }}>
-      <View style={{ position: "absolute", left: -60, right: -60, bottom: -40, opacity: 0.55, transform: [{ rotate: "-6deg" }], direction: "ltr" }}>
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, ...(top || tablet ? { top: 0 } : { bottom: 0 }), height: tablet ? height : height * part, overflow: "hidden" }}>
+      <View style={{ position: "absolute", left: -60, right: -60, ...(tablet ? { top: -(40 + Math.ceil(width * 0.06)) } : { bottom: -40 }), opacity: 0.55, transform: [{ rotate: "-6deg" }], direction: "ltr" }}>
         {rows.map((r, i) => (
-          <WallRow key={i} posters={r} reverse={i % 2 === 1} still={still} />
+          <WallRow key={i} posters={r} reverse={i % 2 === 1} still={still} w={T.w} h={T.h} gap={T.gap} />
         ))}
       </View>
       <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}>
         {Array.from({ length: BANDS }, (_, i) => (
-          <View key={i} style={{ flex: 1, backgroundColor: withAlpha(tokens.bg, i === 0 ? 1 : Math.max(0.5, 0.95 - i * 0.07)) }} />
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              /* الآيباد: خفيفةٌ أعلى الشاشة (٠٫٣٥) وتشتدّ حتى ٠٫٩ أسفلَها — والجوالُ كما كان (صلبةٌ في الشريحة الأولى حيث يذوب الجدار) */
+              backgroundColor: withAlpha(tokens.bg, tablet ? Math.min(0.9, 0.35 + i * 0.062) : i === 0 ? 1 : Math.max(0.5, 0.95 - i * 0.07)),
+            }}
+          />
         ))}
       </View>
     </View>

@@ -17,6 +17,7 @@ import { Avatar } from "../community/CommunityCards";
 import { errorText } from "../community/communityActs";
 import { MESSAGES_KEY } from "./live";
 import { dropBadges, useDoors, useMessages, type Origin } from "./common";
+import { useDraft } from "./drafts";
 import { ChatBackdrop, useChatBg } from "./chatBg";
 import { copyableOf, copyTextOf, dayKeyOf, dayLabelOf, stampOf } from "./chatFormat";
 import { ReplyQuote, TitleQuote, replyRefOf } from "./ReplyQuote";
@@ -122,7 +123,8 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
   }, [unread, id]);
 
   /* ——— الكتابة ——— */
-  const [text, setText] = useState("");
+  /* T752 — المسوّدةُ لمحادثتها: تبقى إن أُعيد تركيبُ المحادثة (عبورُ ٧٠٠ على الآيباد) */
+  const [text, setText] = useDraft(`g:${id}`);
   const [sending, setSending] = useState(false);
   const tmp = useRef(0);
   const { pic, setPic, pickImage } = usePicUpload(say);
@@ -182,7 +184,7 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
       if (image) setPic((cur) => cur ?? image);
       if (quoted) setReplyTo((cur) => cur ?? quoted);
     });
-  }, [text, pic, sending, g, me, quoteRef, replyTo, deliver, setPic]);
+  }, [text, pic, sending, g, me, quoteRef, replyTo, deliver, setPic, setText]);
 
   const sendGif = useCallback(
     (gif: string) => {
@@ -228,7 +230,7 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
       setText((cur) => cur || body);
       if (quoted) setReplyTo((cur) => cur ?? quoted);
     });
-  }, [g, picked, sending, text, me, quoteRef, replyTo, deliver]);
+  }, [g, picked, sending, text, me, quoteRef, replyTo, deliver, setText]);
 
   /* 🆕 D-1436 — المنشن: أسماءُ الأعضاء (غيري) لرسم `@اسم` وللقائمة التي تظهر حين تكتب `@` (🆕 D-1443 — `mentions.tsx` يقرؤه النقاشُ أيضاً) */
   const mentionables = useMemo(() => {
