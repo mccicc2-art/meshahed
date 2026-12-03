@@ -1,4 +1,4 @@
-import { externalRatings } from "@/lib/omdb";
+import { externalRatings, withStoredImdb } from "@/lib/omdb";
 import { resolveImdbId } from "@/lib/titleExtras";
 import { elcinemaOf } from "@/lib/elcinema";
 
@@ -83,7 +83,8 @@ export async function HeroRatings({
   /* D-956 — **الترتيبُ مستخرَجٌ إلى `resolveImdbId`** (`src/lib/titleExtras.ts`) ليقرأه
      مسارُ التطبيق أيضاً؛ ما هنا نداءٌ للوصفة الواحدة لا نسخةٌ منها. */
   const iid = await resolveImdbId(tvId ? "tv" : "movie", (tvId ?? movieId) ?? 0, name ?? null, year ?? null, imdbId, tvImdbIdPromise);
-  const ext = await externalRatings(iid);
+  /* 🆕 T734 — ورقمُنا المخزَّن حين تقول OMDb «لا تقييم» — الوصفةُ نفسُها في صفحة التطبيق (`titleExtras`) */
+  const ext = await withStoredImdb(iid, await externalRatings(iid));
   /* `externalRatings` صارت تُميّز «لا تقييم» عن «لم نصل» (D-172)، فتعود
      بكائنٍ فارغ بدل `null`. والترويسة لا ترسم صفّاً فارغاً.
      ⚠️ **والتصنيفُ يدخل الشرط** (D-286): عملٌ بلا تقييمٍ وله تصنيفٌ

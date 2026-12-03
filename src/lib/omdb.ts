@@ -112,6 +112,46 @@ export async function externalRatings(imdbId: string | null | undefined): Promis
 }
 
 /**
+ * 🆕 T734 — **رقمُ IMDb المخزَّن عندنا حين تقول OMDb «لا تقييم»** (بلاغُ أحمد ٣ ديسمبر بلقطة «Ebenezer»: TMDB 7.5 في صفحة
+ * العمل، وIMDb عنده 7.2 من ١٦ ألف صوت — **والرقمُ نفسُه في `imdb_ratings` منذ ١ ديسمبر**).
+ *
+ * ⚖️ **ولماذا هنا لا في `externalRatings`**: مسارُ القوائم (`attachImdbRatings`) يناديها لكلِّ عملٍ في دفعات ويكمّل من
+ * البِركة بنفسه بعد ذلك؛ قراءةٌ لكلِّ نداءٍ داخلها تضاعف الاستعلامات هناك. صفحةُ العمل (التطبيق والويب) عملٌ واحد، فتكمّل هنا.
+ *
+ * 🔑 **الترتيب**: OMDb أوّلاً (الأحدث)، ثمّ صفُّنا المخزَّن (`imdb_ratings` بمعرّف IMDb)، ثمّ بِركةُ IMDb (`imdb_pool`).
+ * OMDb تتأخّر عن IMDb في الجديد، **وردُّها «لا تقييم» قد يبقى في ذاكرة الجلب يوماً** — فغيابُها وحده لم يعد يقيناً
+ * يُظهر بديلَ TMDB (D-172): الغيابُ المؤكَّد غيابٌ في المصادر الثلاثة. والتصنيفُ العمريُّ والجوائز من ردّ OMDb تبقى كما هي.
+ */
+export async function withStoredImdb(
+  iid: string | null | undefined,
+  ext: ExternalRatings | null,
+): Promise<ExternalRatings | null> {
+  if (ext?.imdb || !iid || !/^tt\d+$/.test(iid)) return ext;
+  try {
+    const supabase = await createClient();
+    const [{ data: stored }, { data: pool }] = await Promise.all([
+      supabase
+        .from("imdb_ratings")
+        .select("imdb_rating, imdb_votes")
+        .eq("imdb_id", iid)
+        .not("imdb_rating", "is", null)
+        .order("updated_at", { ascending: false })
+        .limit(1),
+      supabase.from("imdb_pool").select("rating, votes").eq("tconst", iid).not("rating", "is", null).limit(1),
+    ]);
+    const s = (stored as { imdb_rating: number | string | null; imdb_votes: number | null }[] | null)?.[0];
+    const p = (pool as { rating: number | string | null; votes: number | null }[] | null)?.[0];
+    const rating = s?.imdb_rating ?? p?.rating ?? null;
+    const n = rating == null ? NaN : Number(rating);
+    if (!Number.isFinite(n) || n <= 0) return ext;
+    const votes = s ? s.imdb_votes : (p?.votes ?? null);
+    return { ...(ext ?? NO_IMDB_RATING), imdb: n.toFixed(1), votes: votes != null && votes > 0 ? Number(votes) : null };
+  } catch {
+    return ext;
+  }
+}
+
+/**
  * 🔴 🆕 **جسرٌ ثانٍ إلى IMDb: الاسمُ والسنة** (D-414، بلاغُ أحمد بثلاث
  * لقطات — IMDb وGoogle وJustWatch كلُّها تعرف «في ال لا لا لاند»:
  * «كلّهم يعرفونه، أنت اللي ما عرفت تسحب بياناته»).

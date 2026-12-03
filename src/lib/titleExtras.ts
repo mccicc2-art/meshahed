@@ -3,7 +3,7 @@ import { getLocale } from "@/lib/locale";
 import { getDict, type Locale } from "@/core/i18n";
 import { parseAwards, type Awards } from "@/core/omdbAwards";
 
-import { externalRatings, imdbIdByName, type ExternalRatings } from "@/lib/omdb";
+import { externalRatings, imdbIdByName, withStoredImdb, type ExternalRatings } from "@/lib/omdb";
 import { imdbOverride } from "@/core/imdbOverrides";
 import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
 import { elcinemaOf, elcinemaPlatformName } from "@/lib/elcinema";
@@ -184,7 +184,10 @@ export async function titleExtras(kind: "tv" | "movie", id: number): Promise<Tit
     language === "ar" ? elcinemaOf(kind, id) : Promise.resolve(null),
   ]);
   const [ratings, links] = await Promise.all([
-    externalRatings(iid ?? null).catch(() => null),
+    /* 🆕 T734 — OMDb ثمّ رقمُنا المخزَّن حين تقول «لا تقييم» (`withStoredImdb`) — فلا يظهر بديلُ TMDB لعملٍ نعرف رقمَه */
+    externalRatings(iid ?? null)
+      .catch(() => null)
+      .then((r) => withStoredImdb(iid ?? null, r)),
     watch ? getProviderLinks(id, kind, watch.region).catch(() => ({}) as Record<number, string>) : Promise.resolve({} as Record<number, string>),
   ]);
   const favSet = favs instanceof Set ? favs : new Set<string>();
