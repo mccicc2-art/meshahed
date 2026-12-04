@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Release 421 (registry task 755): T755 iPad list cards «ب١» everywhere + members board gap, as xz+base64 `git diff --binary` on 8d7ce2c3
+# Release 422 (registry task 756): T756 sign-in poster wall fills the iPad portrait screen, as xz+base64 `git diff --binary` on bcd5a1aa
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
-cat "$D/r421-0.b64" | tr -d '\n' | base64 -d | xz -d > /tmp/r421.patch
-echo "bcf33567afb28539c4befd54fcfe78004bf1db3269959752672790b6376594fd  /tmp/r421.patch" | sha256sum -c -
-git apply --index /tmp/r421.patch
+cat "$D/r422-0.b64" | tr -d '\n' | base64 -d | xz -d > /tmp/r422.patch
+echo "fcbe01dd91401169a0791898b67fc5f421f6cf1c037598d4d5adc3d7da70e457  /tmp/r422.patch" | sha256sum -c -
+git apply --index /tmp/r422.patch
 git status --short
