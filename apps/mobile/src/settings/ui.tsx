@@ -189,6 +189,19 @@ export function SplitCols({ start, end, startFlex = 1, portraitMax }: { start: R
 }
 
 /** `SettingsGroup` — عنوانٌ خافتٌ فوق بطاقةٍ بفواصل؛ الأبناءُ صفوفٌ والفاصلُ بين كلِّ اثنين */
+/**
+ * 🆕 T762 — **عنوانُ قسمٍ في الصفحة وسطرُه** (كان `SectionTitle` في صفحة الربط — T758): صفحاتٌ تُقرأ أقساماً لا مجموعاتِ إعداد
+ * (الربط · الاستيراد) عنوانُها هذا الواحد؛ و`Group label` الصغيرُ يبقى لقوائم الإعدادات. شكلان لشيئين، لا نسختان من شيء.
+ */
+export function PageSectionTitle({ title, sub }: { title: string; sub?: string }) {
+  return (
+    <View style={{ paddingHorizontal: 4 }}>
+      <Text size={16} weight="800">{title}</Text>
+      {sub ? <Text size={12.5} muted style={{ marginTop: 3 }}>{sub}</Text> : null}
+    </View>
+  );
+}
+
 export function Group({ label, children }: { label?: string; children: React.ReactNode }) {
   const { tokens } = useApp();
   const rows = React.Children.toArray(children).filter(Boolean);

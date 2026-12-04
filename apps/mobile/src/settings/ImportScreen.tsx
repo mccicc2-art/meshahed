@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import { useApp } from "../state";
 import { Text, Button } from "../ui";
@@ -9,7 +9,7 @@ import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
 import { api, downloadTo, ApiError } from "../api";
 import type { ToastHostRef } from "../HoldHost";
-import { SettingsScreen, Group, Row, SplitCols, useSplitCols } from "./ui";
+import { SettingsScreen, Group, Row, SplitCols, useSplitCols, PageSectionTitle } from "./ui";
 import { messageOf } from "./api";
 import { num } from "@/core/i18n";
 import type { RawRecord } from "@/core/importParse";
@@ -46,6 +46,9 @@ type Phase = "idle" | "reading" | "matching" | "writing" | "done";
 /** 🆕 المهمّة ٧٣٨ — حصصُ خطِّ الاستيراد: قراءةُ الملفّ · المطابقةُ في TMDB · الكتابةُ في المكتبة */
 const IMPORT_STAGES = { reading: [0, 12], matching: [12, 55], writing: [55, 97] } as const;
 type Result = ImportResult & { spoilerNote: boolean };
+
+/** 🆕 T762 — حرفان محايدان لكلِّ تطبيق لا شعارُه (الشعاراتُ تحتاج إذناً — كما في الربط): الاسمُ مكتوباً تحته */
+const MONO: Record<SourceId, string> = { imdb: "IM", mal: "MA", letterboxd: "Lb", simkl: "Si", bingers: "Bi", tvtime: "TV" };
 
 /** ورقةٌ واحدةٌ مفتوحةٌ في كلِّ مرّة (iOS لا يقدّم نافذتين في آنٍ): دليلُ تطبيق، أو الرفعُ (تقدّمُه وحصيلتُه)، أو «استيراداتك» */
 type Open = SourceId | "upload" | "history" | "fix" | null;
@@ -304,62 +307,104 @@ export function ImportScreen() {
   const last = runs[0] ?? null;
   const phaseLabel = phase === "reading" ? t.importReading : phase === "matching" ? t.importMatching : phase === "writing" ? t.importWriting : "";
 
-  /* الجوّالُ بترتيبه: الأدلّةُ ثمّ التصدير — وفي العمودين يلحق التصديرُ بالاستيراد */
-  const exportGroup = (
-    <Group>
-      <Row icon="download" title={t.dataExportTitle} value={exporting ? t.dataExportBusy : undefined} busy={exporting} onPress={() => void exportData()} />
-    </Group>
+  /* 🆕 T762 — «بياناتك» قسمٌ واحد (أحمد ٥ ديسمبر «الاستيراد أ»): سجلُّ الاستيراد والتصديرُ معاً — ما دخل وما يخرج */
+  const dataGroup = (
+    <View>
+      <PageSectionTitle title={t.importDataSection} />
+      <View style={{ height: 8 }} />
+      <Group>
+        {last ? (
+          <Row
+            icon="clock"
+            title={t.importLastRun(importRunTitle(last.source, t))}
+            subtitle={`${importRunWhen(last.createdAt, locale === "en" ? "en" : "ar")} · ${importRunCounts(last, t, (n) => num(n, locale))}`}
+            onPress={() => setOpen("history")}
+          />
+        ) : null}
+        <Row
+          icon="share"
+          title={t.importExportRow}
+          subtitle={exporting ? t.dataExportBusy : t.importExportRowHint}
+          busy={exporting}
+          onPress={() => void exportData()}
+        />
+      </Group>
+    </View>
   );
 
   return (
     <SettingsScreen title={t.setImport} toast={toast}>
-      {/* 🆕 T753 — الآيباد بالعرض: الاستيرادُ والتصديرُ في عمود، و«كيف أحصل على ملفي؟» (الأدلّة) بجانبه */}
+      {/* 🆕 T753 — الآيباد بالعرض: بطاقةُ النقل و«بياناتك» في عمود، و«كيف أحصل على ملفي؟» بجانبه */}
       <SplitCols
         start={<>
-      <View>
-        <Group label={t.importSection}>
-          {/* خانةُ الرفع الواحدة — 🆕 بطاقةٌ بزرٍّ أساسيّ لا صفٌّ بسهم (أحمد ٢٢ نوفمبر «١ أ»: هكذا اتّفقنا وهكذا هي في الويب؛
-              صفٌّ كصفوف الأدلّة تحته لا يُفرَّق عنها). والتقدّمُ في سطرها حين تُغلق الورقة، والزرُّ يفتحها ما دام عملٌ جارياً */}
-          <View style={{ padding: 14, gap: 12 }}>
-            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-              <Icon name="download" size={20} color={tokens.muted} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text size={15} weight="600">{t.importUploadTitle}</Text>
-                <Text size={12} weight="500" muted style={{ marginTop: 2, lineHeight: 18 }}>{t.importUploadHint}</Text>
-              </View>
+      {/* ===== 🆕 T762 — بطاقةُ النقل: الرفعُ هو الفعلُ الأوّل فصار بطاقةً بعنوانٍ وزرٍّ أساسيّ، وTrakt طريقُها الثاني تحت خطٍّ فيها ===== */}
+      <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, overflow: "hidden" }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 16, gap: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: `${tokens.accent}1F`, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="download" size={22} color={tokens.accent} />
             </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text size={18} weight="800">{t.importHeroTitle}</Text>
+              <Text size={13} weight="500" muted style={{ marginTop: 2, lineHeight: 19 }}>{t.importHeroHint}</Text>
+            </View>
+          </View>
+          <View style={{ gap: 10 }}>
             {/* أثناءَ العمل يحمل الزرُّ التقدّمَ ويبقى فعّالاً (لا `busy` الذي يعطّله): ضغطُه يفتح الورقةَ وفيها «إيقاف» */}
             <Button
               label={busy ? `${phaseLabel} ${num(pct, locale)}%` : t.importUploadPick}
               onPress={() => (busy || phase === "done" || error ? setOpen("upload") : void pick(null))}
             />
+            {/* الطمأنةُ سطرٌ تحت الزرّ لا جملةٌ في الوصف: تُقرأ لحظةَ القرار */}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+              <Icon name="shield" size={14} color={tokens.muted} />
+              <Text size={12} weight="500" muted style={{ flexShrink: 1, textAlign: "center" }}>{t.importPrivacyLine}</Text>
+            </View>
           </View>
-          {/* **وTrakt صفٌّ في السجلِّ نفسِه**، و«آخر استيراد» تحته (أحمد ٢٢ نوفمبر «مكانها تحت تراكت»). 🆕 رمزُه الربطُ لا
-              سهمُ المشاركة: السهمُ الصاعد يُقرأ «تصدير» */}
-          <Row icon="link" title={t.importTraktTitle} subtitle={traktBusy ? t.importTraktWorking : t.importTraktHint} busy={traktBusy} onPress={() => void connectTrakt()} />
-          {last ? (
-            <Row
-              icon="history"
-              title={t.importLastRun(importRunTitle(last.source, t))}
-              subtitle={`${importRunWhen(last.createdAt, locale === "en" ? "en" : "ar")} · ${importRunCounts(last, t, (n) => num(n, locale))}`}
-              onPress={() => setOpen("history")}
-            />
-          ) : null}
-        </Group>
+        </View>
+        <View style={{ height: 1, backgroundColor: tokens.divider }} />
+        {/* رمزُه الربطُ لا سهمُ المشاركة: السهمُ الصاعد يُقرأ «تصدير» */}
+        <Row icon="link" title={t.importTraktRow} subtitle={traktBusy ? t.importTraktWorking : t.importTraktRowHint} busy={traktBusy} onPress={() => void connectTrakt()} />
       </View>
-      {two ? exportGroup : null}
+      {two ? dataGroup : null}
         </>}
         end={<>
+      {/* ===== 🆕 T762 — الأدلّةُ شبكةُ ستِّ خانات: تُرى كلُّها في نظرة، وكلُّ خانةٍ تفتح ورقةَ خطواتها كما كان الصفّ ===== */}
       <View>
-        <Group label={t.importGuidesLabel}>
+        <PageSectionTitle title={t.importGuidesLabel} sub={t.importGuidesSub} />
+        <View style={{ height: 10 }} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {guides.map((g) => (
-            /* 🆕 الاسمُ وحدَه (أحمد ٢٢ نوفمبر «٣ أ»): الخطواتُ كاملةً في الورقة، وسطرُها في الصفّ كان يُقصّ بـ«…» */
-            <Row key={g.id} icon="book" title={g.title} onPress={() => setOpen(g.id)} />
+            <Pressable
+              key={g.id}
+              accessibilityRole="button"
+              accessibilityLabel={g.title}
+              onPress={() => {
+                haptic.pick();
+                setOpen(g.id);
+              }}
+              style={({ pressed }) => ({
+                flexBasis: "30%",
+                flexGrow: 1,
+                height: 78,
+                borderRadius: radius.card,
+                backgroundColor: tokens.surface,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 7,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+                <Text size={12} weight="700" muted>{MONO[g.id]}</Text>
+              </View>
+              <Text size={12.5} weight="600" numberOfLines={1} style={{ paddingHorizontal: 6 }}>{g.title}</Text>
+            </Pressable>
           ))}
-        </Group>
-        <Text size={12} muted style={{ paddingHorizontal: 4, marginTop: 8, lineHeight: 19 }}>{t.importHint}</Text>
+        </View>
+        <Text size={12} weight="500" muted style={{ paddingHorizontal: 4, marginTop: 10, lineHeight: 19 }}>{t.importOtherNote}</Text>
       </View>
-      {two ? null : exportGroup}
+      {two ? null : dataGroup}
         </>}
       />
 

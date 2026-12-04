@@ -17,7 +17,9 @@ import type { CustomizePayload, CustomizeSaveBody, CustomizeSaveResult, HomePayl
 import { HOME_KEY } from "../home/useHome";
 import { profileKey } from "../member/profileData";
 import { radius } from "../theme";
-import { CustomizePreview, type PreviewWho } from "./CustomizePreview";
+import { CustomizePreview, type PreviewArt, type PreviewWho } from "./CustomizePreview";
+import { posterFor } from "../poster";
+import { backdropUrl } from "@/core/media";
 import { SettingsScreen, Group, Row, Toggle, RowsSkeleton, StatusPill, SplitCols, useSplitCols } from "./ui";
 import { SETTINGS_KEY, messageOf, useOpenWeb } from "./api";
 import {
@@ -88,8 +90,6 @@ const SWIPE_SPEED = 500;
 const WORDS = {
   ar: {
     max: `${STATS_PICK_MAX} أرقام على الأكثر`,
-    statsHint: "اختر حتى ٤ بترتيب اللمس — ولا شيء يُخفي البطاقة",
-    statsHidden: "البطاقةُ مخفيّة",
     profileStatsHint: "اختر ما يظهر في بطاقة صفحتك — ولا شيء يُخفيها",
     asOthers: "هذه صفحتك كما يراها غيرك",
     openPage: "افتح صفحتك",
@@ -105,11 +105,12 @@ const WORDS = {
     pageTabsHint: "رتّبها بالسحب، والمخفيُّ يغيب عن شريط الصفحة",
     rowsOf: (name: string) => `صفوف «${name}»`,
     rowsHint: "المطفأُ يغيب بعنوانه",
+    slotTitle: (n: number) => `الخانة ${n}`,
+    slotHint: "اختر ما يظهر فيها",
+    inSlot: (n: number) => `الخانة ${n}`,
   },
   en: {
     max: `${STATS_PICK_MAX} numbers at most`,
-    statsHint: "Pick up to 4 in tap order — none hides the card",
-    statsHidden: "The card is hidden",
     profileStatsHint: "Pick what your page's card shows — none hides it",
     asOthers: "This is your page as others see it",
     openPage: "Open your page",
@@ -125,6 +126,9 @@ const WORDS = {
     pageTabsHint: "Drag to reorder; hidden ones leave the page's bar",
     rowsOf: (name: string) => `${name} rows`,
     rowsHint: "A row switched off goes with its heading",
+    slotTitle: (n: number) => `Slot ${n}`,
+    slotHint: "Choose what it shows",
+    inSlot: (n: number) => `slot ${n}`,
   },
 } as const;
 
@@ -165,6 +169,8 @@ export function CustomizeScreen() {
   const [ask, setAsk] = useState(false);
   const [askReset, setAskReset] = useState(false);
   const [locked, setLocked] = useState(false);
+  /** 🆕 T762 — الخانةُ التي فُتحت ورقةُ اختيارها (من الصفر) */
+  const [slotAt, setSlotAt] = useState<number | null>(null);
 
   const homeDirty = !!home && !!base && JSON.stringify(home) !== JSON.stringify(base.home);
   const profileDirty = !!profile && !!base && JSON.stringify(profile) !== JSON.stringify(base.profile);
@@ -258,7 +264,8 @@ export function CustomizeScreen() {
   const back = () => (dirty ? setAsk(true) : leave());
 
   /* اسمُ العضو ووجهُه من كاشَين قائمَين (ترويسةُ الرئيسيّة ثمّ الإعدادات) — للمعاينة ولزرّ «افتح صفحتك» */
-  const head = queryClient.getQueryData<HomePayload>(HOME_KEY)?.header;
+  const homeCache = queryClient.getQueryData<HomePayload>(HOME_KEY);
+  const head = homeCache?.header;
   const account = queryClient.getQueryData<SettingsPayload>(SETTINGS_KEY)?.account;
   const username = head?.username ?? account?.username ?? null;
 
@@ -274,6 +281,7 @@ export function CustomizeScreen() {
   const posterLabel: Record<Density, string> = { compact: t.custPosterS, comfortable: t.custPosterM, large: t.custPosterL };
   const statMeta = headerStatMeta(t);
   const values = new Map((head?.stats ?? []).map((s) => [s.key as string, s.value]));
+  const art = homeCache ? previewArt(homeCache) : undefined;
   const visibleTabs = orderedProfileTabs(profile).filter((k) => !profile.hiddenTabs.includes(k));
   const tabNames: Record<Tab, string> = { home: t.custTabHome, profile: t.custTabProfile, library: t.navLibrary, discover: t.navNews, community: t.navPeople };
   const who: PreviewWho = {
@@ -301,11 +309,26 @@ export function CustomizeScreen() {
 
   /* ── الأرقام ── */
   const homePick: HeaderStatKey[] = home.stats ? home.statsPick : [];
-  const tapHomeStat = (k: HeaderStatKey) => {
-    const next = homePick.includes(k) ? homePick.filter((x) => x !== k) : [...homePick, k];
-    if (next.length > STATS_PICK_MAX) return toast.current?.say(w.max, undefined, undefined, "info");
+  /* 🆕 T762 — **الخاناتُ تُحرَّر في مكانها** (أحمد ٥ ديسمبر «التخصيص ج»): عنصرٌ في خانةٍ أخرى يُبادَل معها لا يُكرَّر، وخانةٌ
+     فارغةٌ تُملأ في آخر الشريط (لا ثقب). لا شيء ⇒ البطاقةُ مخفيّة، والقائمةُ المحفوظةُ تبقى عند الخادم فتعود إن رجع إليها */
+  const setSlot = (at: number, k: HeaderStatKey) => {
+    const cur = [...homePick];
+    const from = cur.indexOf(k);
+    setSlotAt(null);
+    if (from === at) return;
+    if (at >= cur.length) {
+      if (from >= 0) cur.splice(from, 1);
+      if (cur.length >= STATS_PICK_MAX) return toast.current?.say(w.max, undefined, undefined, "info");
+      cur.push(k);
+    } else if (from >= 0) {
+      [cur[at], cur[from]] = [cur[from], cur[at]];
+    } else cur[at] = k;
     haptic.pick();
-    /* لا شيء ⇒ البطاقةُ مخفيّة، والقائمةُ المحفوظةُ تبقى (لا تقلّ عن رقمٍ عند الخادم) فتعود كما كانت إن رجع إليها */
+    setHome({ ...home, stats: true, statsPick: cur });
+  };
+  const clearSlot = (at: number) => {
+    const next = homePick.filter((_, i) => i !== at);
+    haptic.pick();
     setHome(next.length ? { ...home, stats: true, statsPick: next } : { ...home, stats: false });
   };
   const profileStatMeta: Record<ProfileStatKey, { icon: string; label: string }> = {
@@ -372,6 +395,59 @@ export function CustomizeScreen() {
         />
       </View>
     </Sheet>
+  ) : slotAt !== null && tab === "home" ? (
+    /* 🆕 T762 — ورقةُ الخانة: العناصرُ التسعةُ شبكةً، وما في خانةٍ أخرى باهتٌ برقم خانته (لمسُه يبادلهما) */
+    <Sheet
+      title={w.slotTitle(slotAt + 1)}
+      onClose={() => setSlotAt(null)}
+      header={
+        <View>
+          <Text size={15} weight="700">{w.slotTitle(slotAt + 1)}</Text>
+          <Text size={12} muted style={{ marginTop: 2 }}>{w.slotHint}</Text>
+        </View>
+      }
+    >
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {HEADER_STATS.map((k) => {
+          const at = homePick.indexOf(k);
+          const here = at === slotAt;
+          const elsewhere = at >= 0 && !here;
+          const value = values.get(k);
+          return (
+            <Pressable
+              key={k}
+              onPress={() => setSlot(slotAt, k)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: here }}
+              accessibilityLabel={elsewhere ? `${statMeta[k].label} — ${w.inSlot(at + 1)}` : statMeta[k].label}
+              style={({ pressed }) => ({
+                flexBasis: "30%",
+                flexGrow: 1,
+                minHeight: 66,
+                borderRadius: radius.md,
+                borderWidth: here ? 1.5 : 1,
+                borderColor: here ? tokens.accent : tokens.border,
+                backgroundColor: here ? tokens.accent + "1A" : tokens.surface,
+                paddingVertical: 8,
+                paddingHorizontal: 6,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                opacity: pressed ? 0.7 : elsewhere ? 0.45 : 1,
+              })}
+            >
+              <Icon name={iconOr(statMeta[k].icon, "list")} size={18} color={here ? tokens.accent : tokens.fg} />
+              <Text size={13} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{statMeta[k].label}</Text>
+              {elsewhere ? (
+                <Text size={10.5} muted numberOfLines={1}>{w.inSlot(at + 1)}</Text>
+              ) : value ? (
+                <Text size={10.5} muted numberOfLines={1}>{value}</Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </Sheet>
   ) : null;
 
   const poster = (value: Density, onPick: (v: Density) => void) => (
@@ -406,7 +482,21 @@ export function CustomizeScreen() {
           {/* 🆕 T724 — خمسةٌ تتمرّر بعرض كلماتها (`scroll` — الشكلُ نفسُه)، والمعاينةُ للرئيسيّة والملفّ وحدهما */}
           <Segmented scroll={tabsShown.length > 2} items={tabsShown.map((k) => ({ id: k, label: tabNames[k] }))} value={tab} onChange={(v) => setTab(v as Tab)} />
           {tab === "home" || tab === "profile" ? (
-            <CustomizePreview kind={tab} who={who} home={home} profile={profile} open={previewOpen} onToggle={togglePreview} values={values} />
+            <CustomizePreview
+              kind={tab}
+              who={who}
+              home={home}
+              profile={profile}
+              open={previewOpen}
+              onToggle={togglePreview}
+              values={values}
+              art={art}
+              onSlot={(at) => {
+                haptic.pick();
+                setSlotAt(at);
+              }}
+              onClearSlot={clearSlot}
+            />
           ) : null}
         </>
       }
@@ -430,15 +520,7 @@ export function CustomizeScreen() {
               {/* 🆕 T753 — الآيباد بالعرض: الأرقامُ والعرضُ والملصقاتُ في عمود، وترتيبُ الأقسام (أطولُها) بجانبها؛ الجوّالُ بترتيبه */}
               <SplitCols
                 start={<>
-              {/* 🆕 T540 — أرقامُ ترويسة الرئيسيّة مجّانيّة (أحمد ٢٤ نوفمبر «٢ ب»): بلا شارة PLUS */}
-              <Section label={t.custHeaderSection} hint={w.statsHint}>
-                {homePick.length === 0 ? (
-                  <View style={{ minHeight: 44, borderRadius: radius.md, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
-                    <Text size={13} muted>{w.statsHidden}</Text>
-                  </View>
-                ) : null}
-                <PickGrid all={HEADER_STATS} picked={homePick} meta={statMeta} values={values} onTap={tapHomeStat} />
-              </Section>
+              {/* 🆕 T762 — أرقامُ الترويسة صارت خاناتٍ في المعاينة نفسِها (`CustomizePreview` · `onSlot`) — مجّانيّةٌ كما كانت (T540) */}
 
                 {two ? null : (<>
               <Section label={t.custSectionsTitle} hint={t.custSectionsHint} plus={locks}>
@@ -759,4 +841,40 @@ function PosterTile({ size, label, active, onPress }: { size: Density; label: st
       <Text size={13} weight={active ? "700" : "600"} color={active ? tokens.accent : tokens.fg}>{label}</Text>
     </Pressable>
   );
+}
+
+/**
+ * 🆕 T762 — ملصقاتُ المعاينة من كاش الرئيسيّة (`HOME_KEY`) بلا نداء: صفوفُ الملصقات من «للمشاهدة» ومسلسلاتك وأفلامك والقادم
+ * (بلا تكرار)، و«أكمل المشاهدة» بخلفيّاتها كبطاقاتها، والأسبوعُ بأوّل عملٍ في كلِّ يوم. ما غاب يبقى مستطيلاً.
+ */
+function previewArt(h: HomePayload): PreviewArt {
+  const s = h.sections;
+  const p = (path: string | null | undefined) => (path ? posterFor(path, 58) : null);
+  const seen = new Set<string>();
+  const posters: string[] = [];
+  for (const c of [...(s?.towatch?.items ?? []), ...(s?.shows?.items ?? []), ...(s?.movies?.items ?? []), ...(s?.upcoming ?? [])]) {
+    const u = p(c.poster_path);
+    if (u && !seen.has(u)) {
+      seen.add(u);
+      posters.push(u);
+    }
+    if (posters.length >= 12) break;
+  }
+  const cards = s?.continue ?? [];
+  const cont = cards
+    .map((c) => (c.type === "show" ? (c.backdrop_path ? backdropUrl(c.backdrop_path, "w300") : p(c.poster_path)) : p(c.next?.poster_path)))
+    .filter((u): u is string => !!u)
+    .slice(0, 3);
+  const contPosters = cards
+    .map((c) => p(c.type === "show" ? c.poster_path : c.next?.poster_path))
+    .filter((u): u is string => !!u)
+    .slice(0, 3);
+  const days = s?.week?.days ?? [];
+  const entries = s?.week?.entries ?? [];
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = days[i];
+    const e = d ? entries.find((x) => x.date === d.date && x.poster_path) : undefined;
+    return e ? p(e.poster_path) : null;
+  });
+  return { posters, cont, contPosters, week };
 }

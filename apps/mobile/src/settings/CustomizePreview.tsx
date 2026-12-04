@@ -7,7 +7,7 @@ import { Icon, iconOr, type IconName } from "../icons";
 import { radius } from "../theme";
 import { Chevron } from "./ui";
 import type { Density } from "@/core/density";
-import { headerStatMeta, homeSectionMeta, sectionView, type HomePrefs, type HomeSection } from "@/core/homePrefs";
+import { headerStatMeta, homeSectionMeta, sectionView, STATS_PICK_MAX, type HeaderStatKey, type HomePrefs, type HomeSection } from "@/core/homePrefs";
 import { orderedProfileTabs, profileSectionMeta, profileTabMeta, type ProfilePrefs } from "@/core/profilePrefs";
 
 /**
@@ -17,7 +17,8 @@ import { orderedProfileTabs, profileSectionMeta, profileTabMeta, type ProfilePre
  * 🔑 **تقرأ مسودّةَ الشاشة نفسَها** فتتبدّل مع الإصبع قبل الحفظ — وبها يجرّب غيرُ المشترك ما يبيعه بلس ثمّ يُمنع عند
  * «حفظ» (حكمُ أحمد: «التجربة في المعاينة ثم المنع عند الحفظ»).
  *
- * ⚠️ **رسمٌ لا نسخةٌ من الصفحة** (حجّةُ D-441 قائمة): لا ملصقَ يُجلب ولا نداء — مستطيلاتٌ بلون `surface2`.
+ * ⚠️ **رسمٌ لا نسخةٌ من الصفحة** (حجّةُ D-441 قائمة): لا نداء — مستطيلاتٌ بلون `surface2`، 🆕 T762 وفيها ملصقاتُك من كاش
+ * الرئيسيّة حين يكون (`PreviewArt`).
  * وما يجب أن يَصدُق فيها: **ما يظهر · بأيِّ ترتيب · بأيِّ شكل (وضعُ العرض) · بأيِّ مقاس**.
  *
  * ⚖️ **وزيادتان على الويب، وكلتاهما لأنّ الخيارَ في هذه الشاشة**: (١) وضعُ العرض — «مزدوج» (D-1321) يُرى هنا قبل
@@ -32,7 +33,16 @@ import { orderedProfileTabs, profileSectionMeta, profileTabMeta, type ProfilePre
 /** ارتفاعُ صندوق المعاينة المفتوح — ثلثُ شاشةٍ متوسّطة، والباقي للخيارات */
 export const PV_H = 260;
 const POSTER_W: Record<Density, number> = { compact: 40, comfortable: 48, large: 58 };
-const WORDS = { ar: { fold: "طيّ", show: "إظهار" }, en: { fold: "Hide", show: "Show" } } as const;
+const WORDS = {
+  ar: { fold: "طيّ", show: "إظهار", slotHint: "المس خانة لتغييرها", add: "أضِف", remove: "أزِل", slot: (n: number) => `الخانة ${n}`, empty: "فارغة" },
+  en: { fold: "Hide", show: "Show", slotHint: "Tap a slot to change it", add: "Add", remove: "Remove", slot: (n: number) => `Slot ${n}`, empty: "Empty" },
+} as const;
+
+/**
+ * 🆕 T762 — **ملصقاتٌ حقيقيّة من كاش الرئيسيّة** (أحمد ٥ ديسمبر «التخصيص ج»): الرسمُ بمستطيلاتٍ رماديّة كان يُري الترتيبَ ولا
+ * يُري صفحتَه — والملصقاتُ في الكاش أصلاً (`HOME_KEY`)، فلا نداءَ جديداً. ما غاب منها (حسابٌ جديد · كاشٌ لم يُملأ) يبقى مستطيلاً.
+ */
+export type PreviewArt = { posters: string[]; cont: string[]; /** ملصقاتُ «أكمل المشاهدة» الطوليّة — للوضع المختصر (الخلفيّةُ العرضيّة لا تملأ ملصقاً) */ contPosters: string[]; week: (string | null)[] };
 
 export type PreviewWho = {
   name: string;
@@ -53,6 +63,9 @@ export function CustomizePreview({
   open,
   onToggle,
   values,
+  art,
+  onSlot,
+  onClearSlot,
 }: {
   kind: "home" | "profile";
   who: PreviewWho;
@@ -62,24 +75,33 @@ export function CustomizePreview({
   onToggle: () => void;
   /** قيمُ أرقام الرئيسيّة من كاشها — ما لم يُجلب بعدُ يُرسم «—» */
   values: Map<string, string>;
+  art?: PreviewArt;
+  /** 🆕 T762 — خاناتُ الترويسة تُحرَّر هنا: لمسُ خانةٍ يفتح ورقةَ اختيارها، و«×» يُزيل ما فيها */
+  onSlot?: (at: number) => void;
+  onClearSlot?: (at: number) => void;
 }) {
   const { t, tokens, locale } = useApp();
   const w = WORDS[locale === "en" ? "en" : "ar"];
+  const slots = kind === "home" && onSlot ? (
+    <HeaderSlots who={who} prefs={home} values={values} onSlot={onSlot} onClear={onClearSlot ?? (() => undefined)} />
+  ) : null;
   return (
     <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, overflow: "hidden" }}>
       <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={t.custPreview} hitSlop={4} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 12 }}>
         <Icon name="grid" size={13} color={tokens.muted} />
         <Text size={12} weight="600" muted numberOfLines={1} style={{ flex: 1 }}>
-          {kind === "profile" ? `${t.custPreview} · ${t.custPreviewVisitor}` : t.custPreview}
+          {kind === "profile" ? `${t.custPreview} · ${t.custPreviewVisitor}` : slots ? `${t.custPreview} · ${w.slotHint}` : t.custPreview}
         </Text>
         <Text size={12} weight="700" color={tokens.accent}>{open ? w.fold : w.show}</Text>
         <Chevron open={open} />
       </Pressable>
+      {/* 🆕 T762 — الخاناتُ خارجَ الطيّ: تُحرَّر والمعاينةُ مطويّة، وهي رأسُ الصفحة فما يلي في الصندوق يكمل من تحتها */}
+      {slots}
       {open ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: PV_H, marginHorizontal: 8, marginBottom: 8, borderRadius: radius.md, backgroundColor: tokens.bg, borderWidth: 1, borderColor: tokens.divider, overflow: "hidden" }}>
           {/* تمريرٌ داخل الصندوق — `nestedScrollEnabled` لأندرويد: الصندوقُ فوق تمرير الصفحة لا داخله، والخاصّيّةُ احتياطٌ إن نُقل */}
           <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-            {kind === "home" ? <HomeMini who={who} prefs={home} values={values} /> : <ProfileMini who={who} prefs={profile} />}
+            {kind === "home" ? <HomeMini who={who} prefs={home} values={values} art={art} bare={!!slots} /> : <ProfileMini who={who} prefs={profile} />}
           </ScrollView>
         </View>
       ) : null}
@@ -89,57 +111,71 @@ export function CustomizePreview({
 
 /* ——————————————— الرئيسيّة ——————————————— */
 
-function HomeMini({ who, prefs, values }: { who: PreviewWho; prefs: HomePrefs; values: Map<string, string> }) {
+function HomeMini({ who, prefs, values, art, bare }: { who: PreviewWho; prefs: HomePrefs; values: Map<string, string>; art?: PreviewArt; /** الرأسُ مرسومٌ فوق الصندوق (الخانات) */ bare?: boolean }) {
   const { t } = useApp();
   const meta = homeSectionMeta(t);
   const statMeta = headerStatMeta(t);
   return (
     <View style={{ padding: 10, gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Face url={who.avatarUrl} pos={who.avatarPos} size={26} />
-        <Text size={13} weight="700" numberOfLines={1} style={{ flex: 1 }}>{who.name}</Text>
-      </View>
-      {prefs.stats ? (
+      {bare ? null : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Face url={who.avatarUrl} pos={who.avatarPos} size={26} />
+          <Text size={13} weight="700" numberOfLines={1} style={{ flex: 1 }}>{who.name}</Text>
+        </View>
+      )}
+      {prefs.stats && !bare ? (
         <StatsStrip items={prefs.statsPick.map((k) => ({ key: k, label: statMeta[k].label, value: values.get(k) ?? "—" }))} />
       ) : null}
       {prefs.order.map((k) => (
         <View key={k} style={{ gap: 5 }}>
           {/* 🆕 R266 — مبدّلُ العرض في رأس «أكمل المشاهدة» كالرئيسيّة، ويغيب بمفتاحه. الرمزُ يصف الحال (D-1321) */}
           <Head icon={meta[k].icon} label={meta[k].label} note={k === "week" ? null : t.allWord} lead={k === "continue" && prefs.viewSwitch ? (prefs.view === "mixed" ? "view-rows" : "view-cards") : undefined} />
-          <HomeBody section={k} prefs={prefs} />
+          <HomeBody section={k} prefs={prefs} art={art} />
         </View>
       ))}
     </View>
   );
 }
 
-function HomeBody({ section, prefs }: { section: HomeSection; prefs: HomePrefs }) {
+function HomeBody({ section, prefs, art }: { section: HomeSection; prefs: HomePrefs; art?: PreviewArt }) {
   const { tokens } = useApp();
+  const posters = art?.posters ?? [];
   if (section === "week") {
+    /* أوّلُ الشريط «اليوم» كما في `WeekStrip` (الخادمُ يبدأ الأيّامَ باليوم)؛ وبملصقاتٍ يطول الشريطُ ليُرى ما فيها */
+    const tall = (art?.week ?? []).some(Boolean);
     return (
       <View style={{ flexDirection: "row", gap: 3 }}>
         {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-          <View key={n} style={{ flex: 1, height: 22, borderRadius: 5, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: n === 2 ? tokens.accent : tokens.border }} />
+          <View key={n} style={{ flex: 1, height: tall ? 40 : 22, borderRadius: 5, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: n === 0 ? tokens.accent : tokens.border }}>
+            <Art uri={art?.week[n] ?? null} />
+          </View>
         ))}
       </View>
     );
   }
   if (section === "continue") {
     return sectionView(prefs.view, "continue") === "compact" ? (
-      <Lines lead="poster" />
+      <Lines lead="poster" art={art?.contPosters.length ? art.contPosters : posters} />
     ) : (
       <View style={{ flexDirection: "row", gap: 4, overflow: "hidden" }}>
         {[0, 1, 2].map((n) => (
-          <View key={n} style={{ width: 100, height: 56, borderRadius: 8, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }} />
+          <View key={n} style={{ width: 100, height: 56, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }}>
+            <Art uri={art?.cont[n] ?? null} />
+          </View>
         ))}
       </View>
     );
   }
-  if (section === "towatch") return sectionView(prefs.view, "towatch") === "compact" ? <Lines lead="poster" /> : <Posters density={prefs.density} />;
+  if (section === "towatch") return sectionView(prefs.view, "towatch") === "compact" ? <Lines lead="poster" art={posters} /> : <Posters density={prefs.density} art={posters} />;
   /* «القادم» سطورٌ في الوضعين — والفرقُ صدرُ السطر: ملصقٌ في البصريّ ومربّعُ الموعد في المختصر */
-  if (section === "upcoming") return <Lines lead={sectionView(prefs.view, "upcoming") === "compact" ? "chip" : "poster"} />;
-  return <Posters density={prefs.density} />;
+  if (section === "upcoming") return <Lines lead={sectionView(prefs.view, "upcoming") === "compact" ? "chip" : "poster"} art={posters.slice(3)} />;
+  /* الأقسامُ الأخرى تبدأ من موضعٍ مختلف في الملصقات، فلا تتكرّر الصفوفُ نفسُها تحت بعضها */
+  const from = Math.max(0, HOME_SECTION_OFFSET[section] ?? 0);
+  return <Posters density={prefs.density} art={posters.length ? [...posters.slice(from % posters.length), ...posters.slice(0, from % posters.length)] : posters} />;
 }
+
+/** إزاحةُ كلِّ قسمٍ في ملصقات المعاينة — تنويعٌ لا معنى (للعين وحدها) */
+const HOME_SECTION_OFFSET: Partial<Record<HomeSection, number>> = { cinema: 4, friends: 1, recap: 6, shows: 2, movies: 5, ratings: 3, lists: 7 };
 
 /* ——————————————— الملفّ ——————————————— */
 
@@ -217,6 +253,87 @@ function ProfileMini({ who, prefs }: { who: PreviewWho; prefs: ProfilePrefs }) {
   );
 }
 
+/* ——————————————— 🆕 T762 — خاناتُ الترويسة ——————————————— */
+
+/**
+ * **أربعُ خاناتٍ في صفٍّ واحد تُحرَّر في مكانها** (صفٌّ لا شبكةُ ٢×٢: الرأسُ مثبّتٌ فوق الخيارات، وسطرٌ ثانٍ يأكل ثلثَ ما يُمرَّر —
+ * مراجعةُ الوكيل الثاني) (أحمد ٥ ديسمبر «التخصيص ج»): كانت شبكةَ تسعة أرقامٍ تُلمس بترتيبٍ يُحفظ في الرأس، والأثرُ
+ * في معاينةٍ بعيدة. الآن الترويسةُ نفسُها: الملآنةُ قيمتُها واسمُها و«×» يُزيلها (فتنضمّ التي بعدها — لا ثقبَ في الشريط)،
+ * وأوّلُ فارغةٍ «+ أضِف عنصرًا» بإطارٍ متقطّع، والباقي فارغٌ هادئ. لا شيء ⇐ البطاقةُ مخفيّة (كما كان).
+ */
+function HeaderSlots({ who, prefs, values, onSlot, onClear }: { who: PreviewWho; prefs: HomePrefs; values: Map<string, string>; onSlot: (at: number) => void; onClear: (at: number) => void }) {
+  const { t, tokens, locale } = useApp();
+  const w = WORDS[locale === "en" ? "en" : "ar"];
+  const statMeta = headerStatMeta(t);
+  const pick: HeaderStatKey[] = prefs.stats ? prefs.statsPick : [];
+  return (
+    <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Face url={who.avatarUrl} pos={who.avatarPos} size={30} />
+        <Text size={14} weight="700" numberOfLines={1} style={{ flex: 1 }}>{who.name}</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {Array.from({ length: STATS_PICK_MAX }, (_, i) => {
+          const k = pick[i];
+          const first = i === pick.length;
+          /* الفارغةُ كلُّها تضيف إلى أوّل فارغة: الشريطُ بلا ثقوب، فـ«الخانة ٤» وهي وحدَها الثالثة تُكتب الثالثة */
+          const at = k ? i : pick.length;
+          return (
+            <Pressable
+              key={i}
+              onPress={() => onSlot(at)}
+              accessibilityRole="button"
+              accessibilityLabel={k ? `${w.slot(i + 1)}: ${statMeta[k].label} ${values.get(k) ?? ""}` : `${w.slot(at + 1)}: ${w.empty}`}
+              accessibilityHint={k ? undefined : w.add}
+              accessibilityActions={k ? [{ name: "remove", label: w.remove }] : undefined}
+              onAccessibilityAction={k ? (e) => e.nativeEvent.actionName === "remove" && onClear(i) : undefined}
+              style={({ pressed }) => ({
+                flexBasis: "22%",
+                flexGrow: 1,
+                height: 56,
+                paddingTop: k ? 8 : 0,
+                paddingHorizontal: 4,
+                borderRadius: radius.md,
+                borderWidth: first ? 1.5 : 1,
+                borderStyle: first ? "dashed" : "solid",
+                borderColor: first ? tokens.muted : k ? tokens.border : tokens.divider,
+                backgroundColor: k ? tokens.bg : "transparent",
+                alignItems: "center",
+                justifyContent: "center",
+                flexDirection: first ? "row" : "column",
+                gap: first ? 6 : 1,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              {k ? (
+                <>
+                  <Text size={15} weight="800" numberOfLines={1}>{values.get(k) ?? "—"}</Text>
+                  <Text size={11.5} weight="500" muted numberOfLines={1}>{statMeta[k].label}</Text>
+                  {/* «×» في زاويتها — لمسةٌ تُزيل دون ورقة */}
+                  <Pressable
+                    onPress={() => onClear(i)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${w.remove} ${statMeta[k].label}`}
+                    style={{ position: "absolute", top: 3, end: 3, width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Icon name="close" size={10} color={tokens.muted} />
+                  </Pressable>
+                </>
+              ) : first ? (
+                <>
+                  <Icon name="plus" size={14} color={tokens.muted} />
+                  <Text size={13} weight="700" muted>{w.add}</Text>
+                </>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 /* ——————————————— القطعُ المشتركة ——————————————— */
 
 function Face({ url, pos, size }: { url: string | null; pos: number | null; size: number }) {
@@ -256,27 +373,36 @@ function StatsStrip({ items }: { items: { key: string; label: string; value: str
 }
 
 /** صفُّ ملصقاتٍ مصغّرة — نحو ٤٠٪ من الحقيقيّ (١٠٠ · ١١٨ · ١٤٠)، فالفرقُ بين المقاسات يُرى لا يُقرأ */
-function Posters({ density }: { density: Density }) {
+function Posters({ density, art = [] }: { density: Density; art?: string[] }) {
   const { tokens } = useApp();
   const w = POSTER_W[density];
   return (
     <View style={{ flexDirection: "row", gap: 4, overflow: "hidden" }}>
       {Array.from({ length: 8 }, (_, n) => (
-        <View key={n} style={{ width: w, height: Math.round(w * 1.5), borderRadius: 6, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }} />
+        <View key={n} style={{ width: w, height: Math.round(w * 1.5), borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }}>
+          <Art uri={art[n] ?? null} />
+        </View>
       ))}
     </View>
   );
 }
 
+/** صورةٌ تملأ مستطيلَها — أو لا شيء فيبقى المستطيلُ كما كان */
+function Art({ uri }: { uri: string | null }) {
+  return uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" recyclingKey={uri} /> : null;
+}
+
 /** سطران مضغوطان — صدرُهما ملصقٌ صغير أو مربّعُ موعد */
-function Lines({ lead }: { lead: "poster" | "chip" }) {
+function Lines({ lead, art = [] }: { lead: "poster" | "chip"; art?: string[] }) {
   const { tokens } = useApp();
   return (
     <View style={{ gap: 4 }}>
       {[0, 1].map((n) => (
         <View key={n} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 8, borderWidth: 1, borderColor: tokens.border, paddingVertical: 4, paddingHorizontal: 6 }}>
           {lead === "poster" ? (
-            <View style={{ width: 20, height: 30, borderRadius: 4, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }} />
+            <View style={{ width: 20, height: 30, borderRadius: 4, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }}>
+              <Art uri={art[n] ?? null} />
+            </View>
           ) : (
             <View style={{ width: 26, height: 26, borderRadius: 6, backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.accent }} />
           )}

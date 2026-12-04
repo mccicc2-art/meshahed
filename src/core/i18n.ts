@@ -165,12 +165,12 @@ const ar = {
   tourCommunityBody: "ثلاثة تبويبات: نشاط من تتابعهم، نقاشات الأعمال، والأعضاء.",
   /* 🆕 T357 — **نصوصُ التطبيق حين يختلف عن الويب** (مراجعةُ أحمد ٩ نوفمبر، واعتمدها بنصّها): في التطبيق قائمةٌ جانبيّة
      فيها الإعداداتُ واللغة، والرسائلُ لها خطوتُها، والجولةُ ثمانٍ بخطوة «الربط». ⚠️ أسماءُ الصفوف والتبويبات هنا كما في
-     التطبيق («أسبوعك»، «التخصيص»، «الرئيسية» و«الملف»، «شاهدت الحلقة؟») — تغييرُ أحدها هناك يُكذّب جملةً هنا */
+     التطبيق («مواعيدك»، «التخصيص»، «الرئيسية» و«الملف»، «شاهدت الحلقة؟») — تغييرُ أحدها هناك يُكذّب جملةً هنا */
   tourSuggestTitleApp: "جولة سريعة في Loopz — ٨ بطاقات، دقيقة واحدة.",
   tourTrackBodyApp:
     "أعمالك التي اخترتها هنا. افتح عملاً وأشّر حلقةً أو موسماً كاملاً، والفيلم بضغطة واحدة. وفي تبويب «القوائم» قوائمك، ومنها ما تشاركه مع أصدقائك.",
   tourHomeBodyApp:
-    "«أكمل المشاهدة» لما بدأته، و«للمشاهدة» لما تنويه. واضغط «أسبوعك» لترى مواعيد حلقاتك في التقويم. والإشعارات في أعلى الشاشة.",
+    "«أكمل المشاهدة» لما بدأته، و«للمشاهدة» لما تنويه. واضغط «مواعيدك» لترى حلقاتك في التقويم. والإشعارات في أعلى الشاشة.",
   tourMenuTitle: "قائمتك",
   tourMenuLead: "اضغط صورتك لتفتح القائمة.",
   tourMenuBody:
@@ -666,6 +666,17 @@ const ar = {
   importUploadPick: "اختر الملف",
   importGuidesLabel: "كيف أحصل على ملفي؟",
   importGuideUpload: "ارفع الملف الآن",
+  /* 🆕 T762 — صفحةُ الاستيراد «أ» (أحمد ٥ ديسمبر): بطاقةُ النقل في الأعلى، والتطبيقاتُ شبكة، و«بياناتك» في قسمٍ واحد */
+  importHeroTitle: "انقل مكتبتك إلى لوبز",
+  importHeroHint: "ارفع ملف التصدير من أي تطبيق، ونعرف مصدره بأنفسنا.",
+  importPrivacyLine: "يُقرأ الملف على جهازك، ولا يُرسل منه إلا ما يلزم",
+  importTraktRow: "اربط Trakt",
+  importTraktRowHint: "نجلب مشاهداتك وتقييماتك مباشرة، بلا ملف",
+  importGuidesSub: "اختر التطبيق الذي تنتقل منه لترى خطواته",
+  importOtherNote: "تطبيق آخر؟ ابحث في إعداداته عن «تصدير» أو «Export». ما في مكتبتك يبقى، ويُضاف الناقص فقط.",
+  importDataSection: "بياناتك",
+  importExportRow: "صدّر مكتبتك",
+  importExportRowHint: "ملف واحد بكل ما في لوبز",
   /* 🆕 T507 — «استيراداتك» (أحمد ٢٢ نوفمبر «١أ — واذا ضغط عليه تظهر له استيراداته») */
   importLastRun: (name: string) => `آخر استيراد: ${name}`,
   importRunsTitle: "استيراداتك",
@@ -2042,7 +2053,7 @@ const ar = {
   custStatsPickHint: "اختر من ٢ إلى ٤ أرقام تظهر في البطاقة، ورتّبها كما تحب.",
   shortEpisodes: "حلقات",
   custOrderHint: "رتّب الأقسام كما يعجبك، أو أخفِ ما لا تريده.",
-  custWeekStrip: "تقويم الأسبوع",
+  custWeekStrip: "مواعيدك",
   custMoveUp: "تحريك لأعلى",
   custMoveDown: "تحريك لأسفل",
   custHide: "إخفاء القسم",
@@ -3306,13 +3317,14 @@ const ar = {
   storySharePage: "شارك",
   shareReportSub: "صورةٌ فيها رقمُك وأكثرُ ما شاهدت",
   shareBusy: "جارٍ التوليد…",
-  weekTitle: "أسبوعك",
+  /* 🆕 T762 — «مواعيدك» لا «أسبوعك» (أحمد ٥ ديسمبر «أ»): الشريطُ أربعةَ عشرَ يوماً وفيه السينما والمقترح، وبابُه صفحةُ التقويم — فالاسمُ واحدٌ في الموضعين */
+  weekTitle: "مواعيدك",
   weekSub: "حلقات أعمالك في الأسبوعين القادمين.",
   weekNothing: "ما فيه حلقات قادمة هذا الأسبوع.",
   /* 🆕 T606 — «أسبوعك» حين يفرغ: مقترحاتٌ في أيّامها (س٤٢ «ب») */
   weekSuggestLine: "ما فيه حلقات لك · هذا ما يقترب",
   weekSuggestTag: { cinema: "في السينما", release: "يُعرض", starts: "يبدأ" } as Record<"cinema" | "release" | "starts", string>,
-  weekSuggestPrefs: "ما يظهر في أسبوعك",
+  weekSuggestPrefs: "ما يظهر في مواعيدك",
   weekSuggestPrefsHint: "في الأيّام التي ليس فيها حلقاتٌ لك — أطفئ الاثنين لإيقافه",
   weekSuggestCinema: "ما ينزل في السينما",
   weekSuggestCinemaHint: "أفلامٌ تنزل صالاتِ السعوديّة في يومها",
@@ -3380,7 +3392,7 @@ const ar = {
   weeklyRanksWeek: (when: string) => `أسبوع ${when}`,
   weeklyRanksHint: "الثلاثةُ الأوائل يحصلون على أيّامِ Loopz Plus كلَّ أسبوع.",
   smartListHint: "تمتلئ وحدَها من مكتبتك: اضغط «قائمة ذكيّة» واختر شروطك هنا.",
-  calTitle: "تقويم أعمالك",
+  calTitle: "مواعيدك",
   /* 🆕 T761 — مفتاحُ التقويم: الشريحةُ الأولى (السينما ولذوقك بكلمة وسم الملصق نفسِها من `CAL_WORDS`) */
   calLegendMine: "أعمالك",
   calLegendFilter: (label: string) => `${label}، تصفية التقويم`,
@@ -4568,7 +4580,7 @@ const en: Dict = {
   tourTrackBodyApp:
     "The titles you picked are here. Open one and mark an episode or a whole season; a movie takes one tap. Your lists are in the Lists tab, including the ones you share with friends.",
   tourHomeBodyApp:
-    "\u201cContinue Watching\u201d for what you started, \u201cTo watch\u201d for what you plan. Tap \u201cYour week\u201d to see your episodes in the calendar. Notifications are at the top.",
+    "\u201cContinue Watching\u201d for what you started, \u201cTo watch\u201d for what you plan. Tap \u201cYour schedule\u201d to see your episodes in the calendar. Notifications are at the top.",
   tourMenuTitle: "Your menu",
   tourMenuLead: "Tap your picture to open the menu.",
   tourMenuBody:
@@ -4947,6 +4959,16 @@ const en: Dict = {
   importUploadPick: "Choose a file",
   importGuidesLabel: "How do I get my file?",
   importGuideUpload: "Upload the file now",
+  importHeroTitle: "Bring your library to Loopz",
+  importHeroHint: "Upload the export file from any app — we work out where it came from.",
+  importPrivacyLine: "The file is read on your device; only what's needed is sent",
+  importTraktRow: "Connect Trakt",
+  importTraktRowHint: "We bring in your watches and ratings directly, no file needed",
+  importGuidesSub: "Pick the app you're moving from to see its steps",
+  importOtherNote: "Another app? Look in its settings for “Export”. What's already in your library stays; only what's missing is added.",
+  importDataSection: "Your data",
+  importExportRow: "Export your library",
+  importExportRowHint: "One file with everything in Loopz",
   importLastRun: (name: string) => `Last import: ${name}`,
   importRunsTitle: "Your imports",
   importRunsHint: "What came into your library, and from where.",
@@ -5878,7 +5900,7 @@ const en: Dict = {
   shortEpisodes: "Episodes",
   custOrderHint:
     "Arrange the sections however you like, or hide the ones you don't want.",
-  custWeekStrip: "Week calendar",
+  custWeekStrip: "Your schedule",
   custMoveUp: "Move up",
   custMoveDown: "Move down",
   custHide: "Hide section",
@@ -6930,12 +6952,12 @@ const en: Dict = {
   storySharePage: "Share",
   shareReportSub: "An image with your number and what you watched most",
   shareBusy: "Building\u2026",
-  weekTitle: "Your week",
+  weekTitle: "Your schedule",
   weekSub: "Episodes from your shows over the next two weeks.",
   weekNothing: "No episodes due this week.",
   weekSuggestLine: "No episodes for you · coming up",
   weekSuggestTag: { cinema: "In cinemas", release: "Out", starts: "Starts" } as Record<"cinema" | "release" | "starts", string>,
-  weekSuggestPrefs: "What shows in your week",
+  weekSuggestPrefs: "What shows in your schedule",
   weekSuggestPrefsHint: "On days with no episodes of yours — turn both off to stop it",
   weekSuggestCinema: "New in cinemas",
   weekSuggestCinemaHint: "Films opening in Saudi cinemas, on their day",
@@ -6966,7 +6988,7 @@ const en: Dict = {
   weeklyRanksWeek: (when: string) => `Week of ${when}`,
   weeklyRanksHint: "The top three get Loopz Plus days every week.",
   smartListHint: "Fills itself from your library: tap Smart list and pick your rules right here.",
-  calTitle: "Your calendar",
+  calTitle: "Your schedule",
   calLegendMine: "Yours",
   calLegendFilter: (label: string) => `${label}, filter the calendar`,
   calSub: "When your episodes and films land.",

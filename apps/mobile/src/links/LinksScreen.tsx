@@ -12,7 +12,7 @@ import { haptic } from "../haptics";
 import { radius } from "../theme";
 import type { ToastHostRef } from "../HoldHost";
 import { Sheet } from "../library/Sheet";
-import { SettingsScreen, Group, Row, RowsSkeleton, Toggle, OptionRow, OptionList } from "../settings/ui";
+import { SettingsScreen, Group, Row, RowsSkeleton, Toggle, OptionRow, OptionList, PageSectionTitle } from "../settings/ui";
 import { messageOf } from "../settings/api";
 import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
 import { UnlinkSheet } from "./UnlinkSheet";
@@ -402,7 +402,7 @@ export function LinksScreen() {
       <View style={row ? { flex: 1, minWidth: 0, gap: 24 } : { gap: 24, marginTop: 8 }}>
       {/* ───── مشغّلات وخوادم ───── */}
       <View style={{ gap: 10 }}>
-        <SectionTitle title={t.linksDevices} sub={free && full && unlinked.length ? t.linksSlotFull : t.linksDevicesSub} />
+        <PageSectionTitle title={t.linksDevices} sub={free && full && unlinked.length ? t.linksSlotFull : t.linksDevicesSub} />
         {unlinked.length ? (
           /* 🆕 T625 (تسجيلُ أحمد ٢٨ نوفمبر: «المفروض تبدأ من اليمين») — في الآيفون بالعربيّ كان الصفُّ يفتح من آخره (Kodi يساراً
              وStremio مقصوصٌ يميناً): Fabric يقلب الصفَّ فتصير بدايتُه المرئيّةُ «نهايتَه» في إحداثيّات JS — فيُثبَّت عليها مرّةً
@@ -462,7 +462,7 @@ export function LinksScreen() {
       {/* ───── 🆕 منصّاتُ البثّ (هجرة ٢٦٥) — المربوطةُ في المدار، وغيرُها هنا. 🆕 T551 — للجميع في خاناتهم: بلا قفلٍ ولا بهتان ───── */}
       {platformsOff.length ? (
         <View style={{ gap: 10 }}>
-          <SectionTitle title={t.nfxSection} sub={t.nfxSectionSub} />
+          <PageSectionTitle title={t.nfxSection} sub={t.nfxSectionSub} />
           {/* المسافةُ ١٤ كصفّ المشغّلات حين تتّسع، وتضيق حتى ٦ كي لا تخرج الخامسةُ عن الشاشة (خمسُ منصّاتٍ على آيفون ٣٧٥ = ٣٣٥ نقطة) */}
           <View style={{ flexDirection: "row", gap: Math.max(6, Math.min(14, Math.floor((cw - 8 - platformsOff.length * (LIST_TILE + 8)) / Math.max(1, platformsOff.length - 1)))), paddingHorizontal: 4 }}>
             {platformsOff.map((k) => (
@@ -721,12 +721,3 @@ function KeepSheet({ d, onClose, onError }: { d: DeviceLinksState; onClose: () =
   );
 }
 
-/** 🆕 T758 — عنوانُ قسمٍ في صفحة الربط وسطرُه: ما يفعله القسمُ بكلمات (كان العنوانُ وحدَه «من تطبيقاتك» فلا يُفرَّق بين القسمين) */
-function SectionTitle({ title, sub }: { title: string; sub: string }) {
-  return (
-    <View style={{ paddingHorizontal: 4 }}>
-      <Text size={16} weight="800">{title}</Text>
-      <Text size={12.5} muted style={{ marginTop: 3 }}>{sub}</Text>
-    </View>
-  );
-}

@@ -6,6 +6,8 @@ import { Icon, iconOr } from "../icons";
 import { Sheet } from "../library/Sheet";
 import { DragList } from "../library/DragList";
 import { radius } from "../theme";
+import { haptic } from "../haptics";
+import { SwitchPill } from "../settings/ui";
 import { HOME_SECTIONS, homeSectionMeta, type HomeSection } from "@/core/homePrefs";
 
 /**
@@ -18,18 +20,12 @@ import { HOME_SECTIONS, homeSectionMeta, type HomeSection } from "@/core/homePre
  * `needsPlus` والشاشةُ تفتح `/plus`.
  */
 
-/** كلماتُ القائمة المحلّيّة — `i18n.ts` محجوزٌ لمهمّةٍ أخرى في السجلّ (٢٧٤)، كـ`RATERS_WORDS` */
-const ARRANGE_WORDS = {
-  ar: { hidden: (n: number) => `مخفية · ${n}` },
-  en: { hidden: (n: number) => `Hidden · ${n}` },
-} as const;
-
 /**
  * 🆕 D-1630 — **القائمةُ نفسُها في الصفحة وفي الورقة** (أحمد ٦ نوفمبر: «رتّب البطايق واختر الأقسام ابغاها موجوده ظاهره في
  * نفس الصفحة»). كانت `ArrangeSheet` ورقةً تُفتح من صفٍّ في «التخصيص»؛ صار جسمُها مكوّناً يُرسم في الصفحة مباشرةً
  * (أقسامُ الرئيسيّة · تبويباتُ الملفّ · أقسامُ نظرته العامّة) **والورقةُ تلفّه هو** — قائمتان بشكلين عطلٌ (القاعدة ٣).
  * ثلاثةُ تحسيناتٍ معتمدة:
- * - **المخفيُّ مطويٌّ** تحت «مخفية · n ▾»: القائمةُ تقول ما يظهر، والمخفيُّ ضغطةٌ لمن أراده.
+ * - ~~المخفيُّ مطويٌّ~~ — 🆕 T762: المخفيُّ في الذيل باهتاً بمفتاحٍ مطفأ (أدناه).
  * - **آخرُ ظاهرٍ لا يُخفى** (`min`): صفحةٌ بلا قسمٍ واحد شاشةٌ فارغةٌ لا يعرف صاحبُها كيف وصلها.
  * - **أعلى/أسفل لقارئ الشاشة** (`accessibilityActions`): السحبُ إيماءةٌ لا يؤدّيها VoiceOver، فالترتيبُ له بفعلين.
  * `thumbs` يرسم صورةً مصغّرةً (رمزُ القسم في مربّعٍ ملوّن) أمام كلِّ صفّ — ما طلبه «ب»: لكلِّ خيارٍ معاينتُه.
@@ -55,9 +51,7 @@ export function ArrangeList<K extends string>({
   thumbs?: boolean;
   maxHeight?: number;
 }) {
-  const { t, tokens, locale } = useApp();
-  const w = ARRANGE_WORDS[locale === "en" ? "en" : "ar"];
-  const [showHidden, setShowHidden] = useState(false);
+  const { t, tokens } = useApp();
   const hidden = all.filter((k) => !picked.includes(k));
   const full = max !== undefined && picked.length >= max;
   const atMin = picked.length <= min;
@@ -69,9 +63,23 @@ export function ArrangeList<K extends string>({
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
   };
-  const iconBtn = (name: "eye" | "eye-off", label: string, onPress: () => void, disabled = false) => (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.3 : 1 }}>
-      <Icon name={name} size={18} color={tokens.fg} />
+  /* 🆕 T762 — **مفتاحٌ لا عين** (أحمد ٥ ديسمبر «التخصيص ج»): الظاهرُ مفتاحُه مضاء والمخفيُّ مطفأٌ باهتٌ في البطاقة نفسِها — كان
+     المخفيُّ مطويّاً تحت «مخفية · n» فلا يُرى ما يمكن إظهاره، والعينُ تُقرأ «معاينة» لا «إظهار». والمفتاحُ رسمُ `SwitchPill` الواحد */
+  const toggle = (k: K, on: boolean, disabled: boolean) => (
+    <Pressable
+      onPress={() => {
+        haptic.pick();
+        onChange(on ? picked.filter((x) => x !== k) : [...picked, k]);
+      }}
+      disabled={disabled}
+      hitSlop={8}
+      accessibilityRole="switch"
+      accessibilityLabel={meta[k].label}
+      accessibilityHint={on ? t.custHide : t.custShow}
+      accessibilityState={{ checked: on, disabled }}
+      style={{ opacity: disabled ? 0.35 : 1 }}
+    >
+      <SwitchPill checked={on} />
     </Pressable>
   );
   const label = (k: K, shown: boolean) => (
@@ -83,7 +91,7 @@ export function ArrangeList<K extends string>({
       ) : (
         <Icon name={iconOr(meta[k].icon, "list")} size={18} color={shown ? tokens.accent : tokens.muted} />
       )}
-      <Text size={15} weight="600" numberOfLines={1} style={[{ flex: 1 }, shown ? null : { textDecorationLine: "line-through" }]}>{meta[k].label}</Text>
+      <Text size={15} weight="600" numberOfLines={1} color={shown ? tokens.fg : tokens.muted} style={{ flex: 1 }}>{meta[k].label}</Text>
     </>
   );
   return (
@@ -111,35 +119,22 @@ export function ArrangeList<K extends string>({
             >
               {label(k as K, true)}
             </View>
-            {iconBtn("eye-off", t.custHide, () => onChange(picked.filter((x) => x !== k)), atMin)}
+            {/* آخرُ ظاهرٍ لا يُطفأ (`min`): صفحةٌ بلا قسمٍ واحد شاشةٌ فارغة */}
+            {toggle(k as K, true, atMin)}
           </View>
         )}
       />
-      {hidden.length ? (
-        <View style={{ paddingTop: 4 }}>
-          <Pressable
-            onPress={() => setShowHidden((v) => !v)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showHidden }}
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 12 }}
-          >
-            <Text size={13} weight="600" muted>{w.hidden(hidden.length)}</Text>
-            <View style={{ transform: [{ rotate: showHidden ? "180deg" : "0deg" }] }}>
-              <Icon name="chevron-down" size={14} color={tokens.muted} />
-            </View>
-          </Pressable>
-          {showHidden ? (
-            <View style={{ gap: 6, paddingHorizontal: 4, paddingBottom: 6 }}>
-              {hidden.map((k) => (
-                <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingStart: 12, paddingEnd: 4, borderRadius: radius.md, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, opacity: 0.6 }}>
-                  {label(k, false)}
-                  {iconBtn("eye", t.custShow, () => onChange([...picked, k]), full)}
-                </View>
-              ))}
-            </View>
-          ) : null}
+      {/* المخفيُّ في ذيل البطاقة نفسِها باهتاً، بلا مقبض (لا يُرتَّب ما لا يظهر) — ومكانُ المقبض فارغٌ فتصطفّ المفاتيحُ عمودًا واحدًا */}
+      {hidden.map((k) => (
+        /* حوافُّ صفِّ `DragList` نفسُها (٤ + ٤ + ٨) والمسافةُ ١٢ قبل مكان المقبض — فتصطفّ الرموزُ والمفاتيحُ مع الظاهر */
+        <View key={k} style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>{label(k, false)}</View>
+            {toggle(k, false, full)}
+          </View>
+          <View style={{ width: 44, marginStart: 12 }} />
         </View>
-      ) : null}
+      ))}
     </View>
   );
 }
