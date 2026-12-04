@@ -11,7 +11,8 @@ import { Sheet } from "../library/Sheet";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { LinkCard } from "../settings/LinkCard";
 import { Icon } from "../icons";
-import { radius } from "../theme";
+import { radius, statusBarStyleOf } from "../theme";
+import { Chip } from "../library/Chip";
 import { shell, type NativeRoot } from "../shell";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
@@ -46,7 +47,7 @@ const GAP = 4;
 export const calendarKey = (month: string | null) => ["me:calendar", month ?? "now"] as const;
 
 export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, themeId } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -103,6 +104,16 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   /* مراجعةُ T643 — الكتاباتُ متسلسلة: لمستان سريعتان كانتا قد تصلان بغير ترتيبهما فيحفظ الخادمُ الأقدم */
   const prefsChain = useRef<Promise<unknown>>(Promise.resolve());
   const shownPrefs = prefsDraft ?? d?.suggest_prefs ?? null;
+  /* 🆕 T761 — **مفتاحُ التقويم** (أحمد ٥ ديسمبر: «١أ · ٢ب · ٣ب · ب»): ثلاثُ رقائق في سطرٍ بدل جملة «متى تنزل حلقاتُك…» — أعمالك ·
+     سينما · لذوقك، كلٌّ بنقطة لونها. لمسةٌ تصفّي الشبكة (ما سواها يخفت ويرمدّ إطارُه)، ولمسةٌ ثانيةٌ تلغيها.
+     الألوانُ هادئة (أحمد: «الألوان القويّة سيّئة»): إطارُ مكتبتك كهرمانيٌّ كما كان، وإطارُ الاقتراح رماديٌّ كما كان — اللونُ في النقاط
+     ووسمِ الملصق ونقطةِ الرقاقة فقط. وفي النهاريّ أغمقُ قليلاً لتُقرأ على الأبيض. شريطُ الوسم داكنٌ في كلِّ ثيم فلونُه الفاتحُ ثابت */
+  const [only, setOnly] = useState<"mine" | "cinema" | "taste" | null>(null);
+  /* ثيمٌ فاتح ⇐ شريطُ حالةٍ داكن — المصدرُ نفسُه الذي يقرّر لونَ شريط الحالة */
+  const day = statusBarStyleOf(themeId) === "dark";
+  const CAT = { mine: tokens.accent2, cinema: day ? "#DB2777" : "#E879AA", taste: day ? "#0284C7" : "#60B4E6" };
+  const STRIP = { cinema: "#E879AA", taste: "#60B4E6" };
+  const catOf = (tag: "cinema" | "release" | "starts") => (tag === "cinema" ? ("cinema" as const) : ("taste" as const));
   const flipPref = (k: "cinema" | "taste") => {
     if (!shownPrefs) return;
     haptic.pick();
@@ -274,8 +285,40 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   /* 🆕 T730 (التقويم على الآيباد — التصميمُ المعتمد) — **الشبكةُ وبجانبها لوحةٌ**: شبكةُ الشهر في جهة البداية بعرضٍ يُحسب لها وحدَها،
      وما كان تحتها (قائمةُ اليوم المختار · ما يقترحه لوبز · «أضف تقويمك إلى جهازك») عمودٌ في جهة النهاية (٣٠٠–٣٨٠) — فلا يُدفع تحت
      شبكةٍ تملأ الشاشة. والجوالُ كما كان: الشبكةُ ثمّ ما تحتها */
+  /* المفتاحُ بكلمات الخادم (وسمُ الملصق نفسُه) — خادمٌ أقدمُ بلا `words` أو اقتراحاتٌ مطفأةٌ كلُّها ⇐ لا مفتاح (رقاقةٌ وحيدةٌ لا تصفّي شيئاً) */
+  const legend0 = d?.words
+    ? (["mine", "cinema", "taste"] as const).filter((k) => k === "mine" || (k === "cinema" ? shownPrefs?.cinema !== false : shownPrefs?.taste !== false))
+    : [];
+  const legend = legend0.length > 1 ? legend0 : [];
+  /* تصفيةٌ على رقاقةٍ اختفت (أُطفئ نوعُها من الإعداد) تسقط وحدها — وإلّا بقيت الشبكةُ باهتةً بلا رقاقةٍ تُلغيها */
+  const onlyOn = only && (legend as readonly string[]).includes(only) ? only : null;
   const grid = d ? (
     <>
+      {legend.length ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+        {legend.map((k) => {
+          const label = k === "mine" ? t.calLegendMine : tagOf(k === "cinema" ? "cinema" : "release");
+          return (
+            /* تتمدّد بالتساوي على الجوال، وتلتفّ سطراً ثانياً في الشاشة الضيّقة والخطِّ المكبَّر بدل قصِّ الكلمة */
+            <View key={k} style={{ flexGrow: 1 }}>
+              <Chip
+                size="md"
+                block
+                label={label}
+                active={onlyOn === k}
+                a11yLabel={t.calLegendFilter(label)}
+                leading={<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: CAT[k] }} />}
+                hitSlop={{ top: 6, bottom: 6 }}
+                onPress={() => {
+                  haptic.pick();
+                  setOnly(only === k ? null : k);
+                }}
+              />
+            </View>
+          );
+        })}
+      </View>
+      ) : null}
       <View style={{ flexDirection: "row", gap: GAP, marginBottom: 4 }}>
         {d.weekdays.map((h, i) => (
           <Text key={i} size={10} muted style={{ width: cellW, textAlign: "center", lineHeight: 14 }} numberOfLines={1}>{h}</Text>
@@ -294,7 +337,9 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
           return (
             <View key={row[0]?.date} style={{ flexDirection: "row", gap: GAP }}>
               {row.map((c) => {
-                const sug = c.in_month && c.count === 0 ? sugByDay.get(c.date) : undefined;
+                const sug0 = c.in_month && c.count === 0 ? sugByDay.get(c.date) : undefined;
+                /* تحت التصفية يتقدّم ما يطابقها: الملصقُ والوسمُ من النوع المختار لا من غيره */
+                const sug = sug0 && onlyOn && onlyOn !== "mine" ? [...sug0].sort((a, b) => Number(catOf(b.tag) === onlyOn) - Number(catOf(a.tag) === onlyOn)) : sug0;
                 const has = c.count > 0 || !!sug;
                 const first = c.count > 0 ? d.groups.find((g) => g.date === c.date)?.items[0] : sug ? { title: sug[0].title, poster_path: sug[0].poster_path, media: sug[0].kind } : undefined;
                 const total = c.count + (sug?.length ?? 0);
@@ -313,7 +358,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                             {sug ? (
                               <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingVertical: 2, backgroundColor: "rgba(0,0,0,0.72)", alignItems: "center" }}>
                                 {/* الشريطُ داكنٌ في كلِّ ثيم، فالوسمُ أصفرُ فاتحٌ ثابت (أصفرُ النهار الداكن يضعف عليه) */}
-                                <Text size={10} weight="700" color="#FFD84D" numberOfLines={1} adjustsFontSizeToFit style={{ lineHeight: 12 }}>{tagOf(sug[0].tag)}</Text>
+                                <Text size={10} weight="700" color={STRIP[catOf(sug[0].tag)]} numberOfLines={1} adjustsFontSizeToFit style={{ lineHeight: 12 }}>{tagOf(sug[0].tag)}</Text>
                               </View>
                             ) : null}
                           </View>
@@ -322,7 +367,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                         )}
                         <View style={{ flexDirection: "row", gap: 3, height: 5, marginTop: 5 }}>
                           {Array.from({ length: libDots }, (_, i) => <View key={`l${i}`} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: tokens.accent2 }} />)}
-                          {Array.from({ length: sugDots }, (_, i) => <View key={`s${i}`} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: tokens.muted }} />)}
+                          {Array.from({ length: sugDots }, (_, i) => <View key={`s${i}`} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: sug?.[i] ? CAT[catOf(sug[i].tag)] : tokens.muted }} />)}
                         </View>
                       </>
                     ) : (
@@ -332,7 +377,11 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                 );
                 /* الإطارُ الأعرضُ للمختار يأكل من الحشوة لا من الملصق (D-1623) — فلا تقفز الشبكةُ عند الضغط */
                 const base = { width: cellW, borderRadius: 10, paddingHorizontal: on ? 3 : 4, paddingVertical: on ? 7 : 8, alignItems: "center" as const, borderWidth: on ? 2 : 1 };
-                const tone = sug
+                /* T761 — خارجَ التصفية: يخفت (٠٫٣) وإطارُه رماديّ — غيرُ «الباهت» المتقطّع الذي يعني موعداً متوقَّعاً */
+                const match = !onlyOn || (onlyOn === "mine" ? c.count > 0 : !!sug?.some((x) => catOf(x.tag) === onlyOn));
+                const tone = !match
+                  ? { borderColor: on ? tokens.accent : tokens.border, backgroundColor: tokens.surface }
+                  : sug
                   ? { borderColor: on ? tokens.accent : tokens.border, backgroundColor: tokens.surface }
                   : c.expected
                     ? { borderColor: on ? tokens.accent : tokens.accent2 + "8C", borderStyle: "dashed" as const }
@@ -347,12 +396,12 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                     accessibilityLabel={`${c.day} · ${first?.title ?? ""}${sug ? ` · ${tagOf(sug[0].tag)}` : ""}${total > 1 ? ` · ${total}` : ""}`}
-                    style={({ pressed }) => [base, tone, { opacity: pressed ? 0.7 : 1 }]}
+                    style={({ pressed }) => [base, tone, { opacity: (match || on ? 1 : 0.3) * (pressed ? 0.7 : 1) }]}
                   >
                     {face}
                   </Pressable>
                 ) : (
-                  <View key={c.date} style={[base, c.in_month ? { borderColor: tokens.border, backgroundColor: tokens.surface, opacity: 0.6 } : { borderColor: "transparent" }]}>{face}</View>
+                  <View key={c.date} style={[base, c.in_month ? { borderColor: tokens.border, backgroundColor: tokens.surface, opacity: onlyOn ? 0.3 : 0.6 } : { borderColor: "transparent" }]}>{face}</View>
                 );
               })}
             </View>
@@ -512,10 +561,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
               <OneTimeHint id="calendar-intro" text={t.hintCalendar} />
             </View>
           ) : null}
-          <Text size={12} muted style={{ marginBottom: 16, lineHeight: 18 }}>
-            {/* 🆕 D-1614 — سطرُ الأفق من الخادم (المعلنُ والمتوقَّع)؛ خادمٌ أقدمُ ⇐ السطرُ المحفوظ */}
-            {t.calSub} {d.horizon ?? t.calHorizon}
-          </Text>
+          {/* 🗑️ T761 — جملةُ «متى تنزل حلقاتُك… والباهتُ متوقَّع» حُذفت (أحمد ٥ ديسمبر «٢ب»): مكانها مفتاحُ التقويم أعلى الشبكة */}
           {d.locked ? (
             /* 🔒 بوّابةُ البلس بوصفة `StatsScreen`: المحتوى باهتٌ تحتها — لا ضبابَ في التطبيق فالخفوتُ يقوم مقامه */
             <View>

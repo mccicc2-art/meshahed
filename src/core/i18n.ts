@@ -3381,6 +3381,9 @@ const ar = {
   weeklyRanksHint: "الثلاثةُ الأوائل يحصلون على أيّامِ Loopz Plus كلَّ أسبوع.",
   smartListHint: "تمتلئ وحدَها من مكتبتك: اضغط «قائمة ذكيّة» واختر شروطك هنا.",
   calTitle: "تقويم أعمالك",
+  /* 🆕 T761 — مفتاحُ التقويم: الشريحةُ الأولى (السينما ولذوقك بكلمة وسم الملصق نفسِها من `CAL_WORDS`) */
+  calLegendMine: "أعمالك",
+  calLegendFilter: (label: string) => `${label}، تصفية التقويم`,
   calSub: "متى تنزل حلقاتُك وأفلامُك.",
   calHorizon: "نعرف موعدَ القادم وحدَه، فالأشهرُ البعيدة تمتلئ كلّما اقتربت.",
   calEmpty: "ما فيه شيء معروفٌ في هذا الشهر بعد.",
@@ -6964,6 +6967,8 @@ const en: Dict = {
   weeklyRanksHint: "The top three get Loopz Plus days every week.",
   smartListHint: "Fills itself from your library: tap Smart list and pick your rules right here.",
   calTitle: "Your calendar",
+  calLegendMine: "Yours",
+  calLegendFilter: (label: string) => `${label}, filter the calendar`,
   calSub: "When your episodes and films land.",
   calHorizon: "We only know the next one, so later months fill in as they get closer.",
   calEmpty: "Nothing known for this month yet.",
