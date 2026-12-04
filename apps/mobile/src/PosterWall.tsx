@@ -67,7 +67,12 @@ export function PosterWall({ posters, height: part = 0.72, top = false }: { post
   const { tokens } = useApp();
   const { width, height } = useWindowDimensions();
   const { tablet } = useLayout();
-  const T = tablet ? TAB : { w: TILE_W, h: TILE_H, gap: TILE_GAP, rows: ROWS };
+  /* 🔴 T756 (اختبارُ الآيباد ٤ ديسمبر: الربعُ السفليُّ أسودُ عموديّاً) — **عددُ صفوف الآيباد من قامة الشاشة لا خمسةٌ ثابتة**: خمسةُ صفوفٍ
+     (٥ × ٢١٨ = ١٠٩٠) مرفوعةٌ ٤٠ + ٦٪ من العرض ومائلةٌ ٦° كانت تنتهي نحو ٩٧٠ في شاشةٍ قامتُها ١٣٦٦. الآن تكفي القامةَ كلَّها + الرفعَ +
+     ما يأكله الميلُ من الطرفين (ظلُّ ٦° على نصف العرض ≈ ١١٪ منه) + هامش ٤٠، ولا أقلَّ من خمسة. الجوالُ على صفوفه الأربعة كما كان.
+     والجدارُ أعرضُ بـ٨٠ من كلّ جهةٍ على الآيباد (لا ٦٠): زاويتُه السفلى اليسرى في ١٣ إنشاً كانت تقع على حدّ الشاشة تماماً (مراجعةُ الوكيل) */
+  const base = tablet ? TAB : { w: TILE_W, h: TILE_H, gap: TILE_GAP, rows: ROWS };
+  const T = tablet ? { ...base, rows: Math.max(TAB.rows, Math.ceil((height + 40 + Math.ceil(width * 0.06) + Math.ceil(width * 0.11) + 40) / (TAB.h + TAB.gap))) } : base;
   const [still, setStill] = useState(false);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then((v) => setStill(!!v));
@@ -76,7 +81,8 @@ export function PosterWall({ posters, height: part = 0.72, top = false }: { post
     const per = Math.max(1, Math.ceil(posters.length / T.rows));
     return Array.from({ length: T.rows }, (_, r) => {
       let row = posters.slice(r * per, r * per + per);
-      if (row.length < 3) row = posters.slice(0, per);
+      /* T756 — صفوفُ الآيباد الزائدة تأخذ الملصقاتِ دائريّاً من حيث انتهى ما قبلها، لا صفَّ البداية نفسَه (فلا يتكرّر صفٌّ كاملٌ تحت أخيه) */
+      if (row.length < 3) row = tablet && posters.length ? Array.from({ length: Math.max(3, per) }, (_, i) => posters[(r * per + i) % posters.length]) : posters.slice(0, per);
       /* الصفُّ أطولُ من الشاشة دائماً (بهامش الميل ٢٤٠) — فلا يُرى طرفُه الفارغ أثناء الانزلاق — وبالعدد اللازم وحده (لا مضاعفاتٍ تتجاوزه) */
       const need = Math.ceil((width + 240) / (T.w + T.gap));
       if (tablet && row.length > 0 && row.length < need) {
@@ -93,7 +99,7 @@ export function PosterWall({ posters, height: part = 0.72, top = false }: { post
   const BANDS = 10;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, ...(top || tablet ? { top: 0 } : { bottom: 0 }), height: tablet ? height : height * part, overflow: "hidden" }}>
-      <View style={{ position: "absolute", left: -60, right: -60, ...(tablet ? { top: -(40 + Math.ceil(width * 0.06)) } : { bottom: -40 }), opacity: 0.55, transform: [{ rotate: "-6deg" }], direction: "ltr" }}>
+      <View style={{ position: "absolute", left: tablet ? -80 : -60, right: tablet ? -80 : -60, ...(tablet ? { top: -(40 + Math.ceil(width * 0.06)) } : { bottom: -40 }), opacity: 0.55, transform: [{ rotate: "-6deg" }], direction: "ltr" }}>
         {rows.map((r, i) => (
           <WallRow key={i} posters={r} reverse={i % 2 === 1} still={still} w={T.w} h={T.h} gap={T.gap} />
         ))}
