@@ -5,8 +5,8 @@ import { api } from "../api";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
-import { Sheet } from "../library/Sheet";
-import { FAN_CARD_H, FAN_FULL_MIN_W, FAN_MIN_W, ListCard, useListCardW, type FanSize } from "../library/ListCard";
+import { Sheet, useSheetWidth } from "../library/Sheet";
+import { FAN_CARD_H, FAN_MIN_W, ListCard, useListCardW } from "../library/ListCard";
 import type { DiscoverListsPayload, LibraryListCard } from "../contracts";
 import { scrollJank } from "../scrollJank";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
@@ -40,12 +40,14 @@ export const listsQuery = {
 
 export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void }) {
   const { t, tokens, me } = useApp();
-  /* T608 (q57) — العرضُ ثابتُ البطاقة المشترك (٣٣٠ لا ٢٦٠) ويُقصّ على الشاشة الضيّقة */
+  /* T608 (q57) — العرضُ ثابتُ البطاقة المشترك (`listCardW`: ٣٥٤ للجوال منذ T751) ويُقصّ على الشاشة الضيّقة */
   const phoneW = useListCardW();
   /* 🆕 T726 (قوائم اكتشف «ب» — أحمد ٣ ديسمبر: «خل 3 قوائم ظاهره والباقي يظهر بالايماء») — على الآيباد **بطاقةُ المروحة** بعرضٍ
      يُحسب من النافذة: ثلاثٌ كاملةٌ في الأفقيّ العريض (١١٨٠ فأكثر) واثنتان دونه، وطرفُ التالية (٧٠) يدعو للسحب. والنافذةُ الضيّقةُ
      (الشاشةُ المقسومة تحت ٧٠٠) تأخذ بطاقةَ الجوال كما تقول القاعدة «أ» */
   const { tablet, width } = useLayout();
+  /* 🆕 T755 — عرضُ ورقة «الكل» (على الآيباد ٦٤٠ لا عرضُ النافذة) — منه تقديرُ بطاقتها */
+  const sheetW = useSheetWidth();
   /* ⚖️ وإن ضاقت البطاقةُ عن المروحة المضغوطة (آيباد ميني عموديّاً ٧٤٤) قلّ العددُ — عمودُ الكلام يحمل ♥ 💬 ★ ↗ ولا يُقصّ (مراجعةُ الوكيل) */
   const fanW = (n: number) => Math.floor((width - PAGE_PAD - 70 - RAIL_GAP_TAB * n) / n);
   let perRow = width >= 1180 ? 3 : 2;
@@ -56,7 +58,10 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
      — والحدُّ من الحساب لا تقديراً: ١٤ حشوةً + ١٨٠ مروحةً + ١٣٦ للعلامات = ٣٣٠ (مراجعةُ الوكيل: ٣٢٠ كانت تقصّ ★ و↗ في عرض ٣٨٤ —
      جالكسي S24 ألترا). ما دونها يبقى على البطاقة القائمة */
   /* ↪️ T751 — على الجوال لا تُمرَّر المروحة: البطاقةُ تختار مقاسَها من عرضها (مروحةُ الجوال في كلّ مكانٍ فيه قوائم)، وقامتُها ١٦٤ دائماً */
-  const fan: FanSize | undefined = tablet ? (cardW >= FAN_FULL_MIN_W ? "full" : "compact") : undefined;
+  /* ↪️ T755 (أحمد ٤ ديسمبر: «اعتمد» على صورة المقارنة) — **ولا مروحةَ مفروضةً على الآيباد أيضاً**: مروحةُ T726 (٨٢×١٢٣ أعلى البطاقة بلا عدد)
+     كانت الشكلَ الوحيدَ المختلف بعد أن صارت قوائمُ الآيباد كلُّها «ب١»؛ الآن تختار البطاقةُ مقاسَها من عرضها (`widthHint` = عرضُ الخانة)
+     كبقيّة الشاشات — ٤٠٩ في ١٣ إنشاً أفقيّاً تأخذ الكبير، والخانةُ الأضيق (حدُّها `FAN_MIN_W` ٣٣٦) تأخذ مقاساً أصغرَ بالنسبة نفسِها.
+     فسقط تمريرُ `fan` من هنا */
   const cardH = FAN_CARD_H;
   /* 🆕 D-996 — «الكلّ» للعالم ورقةٌ أصليّة (كان باباً إلى `/news?tab=lists&fr=`): الردُّ يحمل
      مجموعاتِ العالم كاملةً، فالورقةُ تعرضها شبكةً بالبطاقة نفسِها ولا تطلب شيئاً */
@@ -86,7 +91,7 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
             </Pressable>
           ) : null}
         </View>
-        <ListsRailList lists={lists} cardW={cardW} fan={fan} onOpenWeb={onOpenWeb} />
+        <ListsRailList lists={lists} cardW={cardW} onOpenWeb={onOpenWeb} />
       </View>
     );
 
@@ -116,8 +121,11 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
           <FlatList
             data={allOf.sets}
             keyExtractor={(l) => l.id}
-            numColumns={2}
-            columnWrapperStyle={{ gap: 10 }}
+            /* 🆕 T755 («كل القوائم بالشكل الجديد») — **عمودٌ واحدٌ في ورقة الآيباد**: عمودان في ٦٤٠ يتركان للبطاقة ~٢٩٩ وهي دون أصغر مروحة
+               (٣١٨) فتعود إلى شريطها القديم؛ بطاقةٌ بعرض الورقة تأخذ المروحةَ الكبيرة. الجوالُ عمودان كما كان. `key` لأنّ `numColumns` لا يتبدّل حيّاً */
+            key={tablet ? "one" : "two"}
+            numColumns={tablet ? 1 : 2}
+            columnWrapperStyle={tablet ? undefined : { gap: 10 }}
             contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
             style={{ maxHeight: 560 }}
             showsVerticalScrollIndicator={false}
@@ -147,8 +155,9 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
                     setAllOf(null);
                     onOpenWeb(`/lists/${item.id}`);
                   }}
-                  /* T751 — عمودان في الورقة (حشوتُها ١٦ والفاصلُ ١٠): البطاقةُ أضيقُ من المروحة فتبقى على شريطها من أوّل إطار */
-                  widthHint={Math.floor((width - 42) / 2)}
+                  /* T751 — عمودان في الورقة (حشوتُها ١٦ والفاصلُ ١٠): البطاقةُ أضيقُ من المروحة فتبقى على شريطها من أوّل إطار.
+                     ↪️ T755 — من عرض الورقة لا النافذة (على الآيباد الورقةُ ٦٤٠)، وعمودٌ واحدٌ هناك */
+                  widthHint={tablet ? sheetW - 32 : Math.floor((sheetW - 42) / 2)}
                 />
               </View>
             )}
@@ -160,7 +169,7 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
 }
 
 /** صفُّ قوائمٍ أفقيّ — مكوّنٌ لا دالّة (D-1492): لكلِّ صفٍّ تثبيتُه على الآيفون بالعربيّ (`useRtlRailPin`، D-1478)، والخطّافُ لا يُنادى في دالّةٍ تُستدعى لكلِّ صفّ */
-function ListsRailList({ lists, cardW, fan, onOpenWeb }: { lists: LibraryListCard[]; cardW: number; fan: FanSize | undefined; onOpenWeb: (path: string) => void }) {
+function ListsRailList({ lists, cardW, onOpenWeb }: { lists: LibraryListCard[]; cardW: number; onOpenWeb: (path: string) => void }) {
   /* T750 — المسافةُ بين البطاقات ١٤ للآيباد و١٠ للجوال كما كانت (المروحةُ صارت على الجوال أيضاً) */
   const { tablet } = useLayout();
   const { t } = useApp();
@@ -195,7 +204,6 @@ function ListsRailList({ lists, cardW, fan, onOpenWeb }: { lists: LibraryListCar
               event: item.event,
             }}
             onPress={() => onOpenWeb(`/lists/${item.id}`)}
-            fan={fan}
             widthHint={cardW}
           />
         </View>

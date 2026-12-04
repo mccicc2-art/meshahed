@@ -1173,7 +1173,10 @@ function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode:
 /** 🆕 T619 — صفُّ الوجوه (س٦١ «ب»): يلامس حافّتي الشاشة كصفّ القوائم، ويُرى منه خمسةٌ ونصف */
 function FaceRow({ rows, mode, doors, inset = false }: { rows: CommunityLeaderRow[]; mode: "featured" | "rising" | "top"; doors: CardDoors; /** 🆕 T753 — داخل عمود (لوحةُ الأعضاء أفقياً على الآيباد): لا يلامس حافّتي الشاشة */ inset?: boolean }) {
   return (
-    <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={inset ? undefined : { marginHorizontal: -PAGE_PAD }}>
+    /* 🔴 T755 — **`flexGrow: 0` في العمود** (لقطةُ الآيباد أفقياً: فراغٌ ~١٣٠ تحت «أعضاء مميّزون» قبل «الأكثر مشاركة»): الصفُّ الأفقيُّ
+       `ScrollView` قاعدتُه `flexGrow: 1`، وعمودُ الوجوه يُمدّ إلى قامة عمود المراجعات المجاور فيبتلع الصفُّ الأوّلُ الفرقَ فراغاً تحته.
+       صفرٌ يُبقيه بقامة وجوهه؛ والعمودُ الواحدُ (الجوال والعموديّ) بلا قامةٍ محدّدةٍ فلا يتغيّر فيه شيء */
+    <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={inset ? { flexGrow: 0 } : { marginHorizontal: -PAGE_PAD }}>
       <View style={{ width: inset ? 0 : PAGE_PAD - 8 }} />
       {rows.map((p) => (
         <FaceCell key={p.id} p={p} mode={mode} doors={doors} />
