@@ -167,7 +167,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
     else if (o.ok) toast.current?.say(t.nfxNothingNew, undefined, undefined, "info");
     /* «profile» تقوله بطاقةُ المزامنة بزرّها — لا رسالةَ فوقها. والفشلُ يقول سببَه حين يُعرف */
     else if (o.reason !== "signed-out" && o.reason !== "stopped" && o.reason !== "profile")
-      toast.current?.say(o.why === "login" ? t.disneyFailLogin : o.why === "time" ? t.disneyFailTime : t.nfxSyncFailed, undefined, o.why ? 6000 : undefined, "error");
+      toast.current?.say(o.why === "login" ? t.disneyFailLogin : o.why === "time" ? t.disneyFailTime : o.why === "page" ? t.syncFailPageOf(drv.name) : t.nfxSyncFailed, undefined, o.why ? 6000 : undefined, "error");
   }, [sync.last, uid, t, drv]);
 
   /* غيرُ مربوطة ⇐ ورقةُ الموافقة أوّلَ ما تُفتح الصفحة (🆕 T551 — للجميع) */

@@ -3,6 +3,7 @@ import { useApp } from "../../state";
 import { NETFLIX_SIGNOUT, NETFLIX_VIEWED, NetflixWeb, type NetflixWebRef, type NfxReady } from "./bridge";
 import { afterOf, fetchLinks, netflixOf, readLocal, runNetflixSync, syncDue, writeLocal, type SyncOutcome, type SyncPhase } from "./sync";
 import { mark } from "../../perfMarks";
+import { AppState } from "react-native";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
 import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
 
@@ -94,6 +95,10 @@ export function requestNetflixSignOut(): Promise<void> {
   });
 }
 
+/** 🆕 المهمّة ٧٥٩ — من فتح الصفحة حتى تبدأ القراءة */
+const PAGE_MS = 30_000;
+/** ومن بدء القارئ في الصفحة حتى يجد مفاتيحَها */
+const BOOT_MS = 60_000;
 const JOB_MS = 3 * 60_000;
 const CHECK_GAP_MS = 10 * 60_000;
 
@@ -154,13 +159,35 @@ export function NetflixSyncHost() {
       }
       ask.current = p.auto_add === false;
       opened = true;
+      arm(PAGE_MS);
       line.stage("page");
       setAfter(afterOf(p));
     });
     const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), JOB_MS);
+    /* 🆕 المهمّة ٧٥٩ (أحمد ٤ ديسمبر «١أ») — للصفحة مهلتُها: ثلاثون ثانيةً من فتحها حتى تبدأ القراءة، لا مهلةُ المهمّة كلِّها (ثلاث دقائق
+       ثمّ «حاول لاحقاً» بلا سبب: اثنتا عشرة مزامنةً على iOS في يومٍ وقفت كلُّها هنا، `stg=page`) */
+    seen.current = { state: "", path: "" };
+    let wait: ReturnType<typeof setTimeout> | null = null;
+    let armedAt = 0;
+    const arm = (ms: number) => {
+      if (wait) clearTimeout(wait);
+      armedAt = Date.now();
+      armedFor = ms;
+      wait = setTimeout(noPage, ms);
+    };
+    let armedFor = PAGE_MS;
+    const noPage = () => {
+      if (busy.current || state.job !== job) return;
+      /* التطبيقُ في الخلفيّة (أو عاد منها للتوّ فأطلق مؤقّتاً فات موعدُه): الصفحةُ كانت واقفةً معه لا عالقة — تُعطى مهلتَها من جديد */
+      if (AppState.currentState !== "active" || Date.now() - armedAt > armedFor * 1.5) return arm(PAGE_MS);
+      finish({ ok: false, reason: "unreadable", why: "page" });
+    };
+    pageArm.current = arm;
     return () => {
       alive = false;
       clearTimeout(timer);
+      if (wait) clearTimeout(wait);
+      pageArm.current = null;
       setAfter(undefined);
       busy.current = false;
     };
@@ -168,6 +195,9 @@ export function NetflixSyncHost() {
   }, [job]);
 
   const startedAt = useRef(0);
+  /* آخرُ ما قالته الصفحةُ في هذه المهمّة — لعلامة القياس حين تنتهي مهلتُها */
+  const seen = useRef({ state: "", path: "" });
+  const pageArm = useRef<((ms: number) => void) | null>(null);
   useEffect(() => {
     if (job && job.kind !== "signout") startedAt.current = Date.now();
   }, [job]);
@@ -184,6 +214,10 @@ export function NetflixSyncHost() {
           result: outcome.ok ? "ok" : outcome.reason,
           /* 🆕 المهمّة ٧٣٨ — أين وقفت حين فشلت: الخادم · الصفحة · القراءة · المطابقة · الكتابة */
           ...(outcome.ok ? {} : { stg: line.at() }),
+          /* 🆕 المهمّة ٧٥٩ — صفحةٌ لم تفتح: آخرُ ما قالته ومسارُها (`noboot` = لم يعمل القارئُ فيها أصلاً) — السببُ يُقرأ من أوّل مرّة */
+          /* وخروجٌ من الحساب يحمل مسارَه: أيُّ صفحةٍ عُدّت «صفحةَ دخول» */
+          ...(!outcome.ok && outcome.reason === "signed-out" ? { go: seen.current.path.replace(/[^\w.-]+/g, ".").replace(/^\.+/, "").slice(0, 16) || "-" } : {}),
+          ...(!outcome.ok && outcome.why === "page" ? { why: seen.current.state || "noboot", go: seen.current.path.replace(/[^\w.-]+/g, ".").replace(/^\.+/, "").slice(0, 16) || "-" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
         });
@@ -232,13 +266,16 @@ export function NetflixSyncHost() {
   );
 
   const onPageState = useCallback(
-    (s: string) => {
+    (s: string, path: string) => {
       /* لحظةُ المئة: المهمّةُ اكتملت — ما تقوله الصفحةُ بعدها لا يعلّم الجهازَ «انتهت الجلسة» ولا يبدأ قراءةً ثانية */
       if (!state.job || ending) return;
       if (state.job.kind === "signout") {
         set({ job: null, phase: null });
         return;
       }
+      seen.current = { state: s, path };
+      /* `boot`: الصفحةُ فُتحت والقارئُ يبحث عن مفاتيحها (ملفّاتٌ تُجلب واحداً واحداً) — له مهلتُه، فلا يُحسب بحثُه «صفحةً لم تفتح» */
+      if (s === "boot" && !busy.current) pageArm.current?.(BOOT_MS);
       if (s === "signed-out") {
         if (uid) writeLocal(uid, { expired: true });
         finish({ ok: false, reason: "signed-out" });

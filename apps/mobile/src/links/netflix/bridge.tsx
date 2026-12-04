@@ -35,7 +35,8 @@ export type NfxReady = { guid: string; name: string; historyId: string | null; s
 /** 🆕 `left`: «مَن يشاهد؟» اختفت لتوّها بعد أن ظهرت — يُقال فوراً لتغطّي شاشةُ التحميل نتفليكس، و`browse` يؤكّد بعده */
 /** 🆕 T552 — `pin`: خاناتُ رمز قفل الملفّ على صفحات نتفليكس الداخليّة — لا تُعدّ «مَن يشاهد؟» (خاناتُ رمز البريد عند الدخول
  *  أوهمت بأنّ الملفّ اختير، أحمد ٢٥ نوفمبر) */
-export type NfxPageState = "signed-out" | "page" | "no-profile" | "error" | "gate" | "pin" | "left" | "browse";
+/** `boot`: القارئُ بدأ في صفحة السجلّ ولم يُنهِ بعد — من يقف عندها يُعرف أنّ الصفحةَ فُتحت والقراءةَ هي التي علقت */
+export type NfxPageState = "signed-out" | "page" | "no-profile" | "error" | "gate" | "pin" | "left" | "browse" | "boot";
 
 /** السكربتُ المحقون بعد كلِّ تحميل — لا يقرأ حقلاً في صفحة الدخول ولا يلمس نموذجاً */
 export function netflixBootScript(): string {
@@ -57,11 +58,15 @@ export function netflixBootScript(): string {
     }
     return out;
   };
+  /* 🆕 المهمّة ٧٥٩ — نتفليكس تسبق مسارَ الزائر برمز البلد واللغة (/sa/login · /sa-en/): كان يُعدّ «صفحةً أخرى» فتنتظر المزامنةُ
+     مهلتَها كلَّها ولا يُطلب الدخول (أحمد ٤ ديسمبر). يُنزع الرمزُ قبل أن يُسأل «أهذه صفحةُ الدخول؟» */
+  var bare = function (q) { return (q || "/").replace(new RegExp("^/[a-z]{2}(-[a-z]{2})?(?=/|$)", "i"), "") || "/"; };
+  var isOut = function (q) { var b = bare(q); return b.indexOf("/login") === 0 || b.indexOf("/signup") === 0 || b === "/" || b.indexOf("/LoginHelp") === 0 || b.indexOf("/logout") === 0; };
   var watch = function () {
     var last = "", calm = 0, had = false;
     setInterval(function () {
       var q = location.pathname || "/";
-      if (q.indexOf("/login") === 0 || q.indexOf("/signup") === 0 || q === "/") { calm = 0; return; }
+      if (isOut(q)) { calm = 0; return; }
       var inner = q.indexOf("/browse") === 0 || q.indexOf("/profiles") === 0 || q.indexOf("/ProfilesGate") === 0;
       var gate = !!document.querySelector('[data-uia="profile-gate-screen"]');
       var pin = inner && !gate && !!document.querySelector('[data-uia*="profile-lock" i],[data-uia*="pin-entry" i],[data-uia*="pin-input" i],[data-uia*="pin-number" i],input[inputmode="numeric"],input[maxlength="1"]');
@@ -84,8 +89,9 @@ export function netflixBootScript(): string {
   (async function () {
     try {
       var p = location.pathname || "/";
-      if (p.indexOf("/login") === 0 || p.indexOf("/signup") === 0 || p === "/" || p.indexOf("/LoginHelp") === 0) { post({ t: "state", state: "signed-out", path: p }); return; }
+      if (isOut(p)) { post({ t: "state", state: "signed-out", path: p }); watch(); return; }
       if (p.indexOf("/settings/viewed") !== 0) { post({ t: "state", state: "page", path: p }); watch(); return; }
+      post({ t: "state", state: "boot", path: p });
       var m = window.netflix && window.netflix.reactContext && window.netflix.reactContext.models;
       var act = m && m.profilesModel && m.profilesModel.data && m.profilesModel.data.active;
       if (!act || !act.guid) { post({ t: "state", state: "no-profile", path: p }); return; }
