@@ -37,18 +37,25 @@ export async function platformGET(platform: PlatformKind) {
     if (eps.error || mvs.error) return fail("upstream");
     const showIds = [...new Set((eps.data ?? []).map((r) => r.show_tmdb_id as number))];
     const movieIds = [...new Set((mvs.data ?? []).map((r) => r.movie_tmdb_id as number))];
-    const names = new Map<string, string>();
+    /* 🆕 T758 — الاسمُ والملصقُ معاً من المكتبة: بطاقاتُ «آخر ما أُضيف» وورقتُه تُرسم بملصق العمل وتفتح صفحتَه */
+    const works = new Map<string, { title: string; poster: string | null }>();
     if (showIds.length || movieIds.length) {
       const { data } = await db
         .from("follows")
-        .select("tmdb_id, media_type, title")
+        .select("tmdb_id, media_type, title, poster_path")
         .eq("user_id", uid)
         .in("tmdb_id", [...showIds, ...movieIds]);
-      for (const f of data ?? []) names.set(`${f.media_type}-${f.tmdb_id}`, String(f.title ?? ""));
+      for (const f of data ?? []) works.set(`${f.media_type}-${f.tmdb_id}`, { title: String(f.title ?? ""), poster: (f.poster_path as string | null) ?? null });
     }
     const items: NetflixAddedItem[] = [
-      ...(eps.data ?? []).map((r) => ({ title: names.get(`tv-${r.show_tmdb_id}`) ?? "", season: r.season_number as number, episode: r.episode_number as number, at: String(r.watched_at) })),
-      ...(mvs.data ?? []).map((r) => ({ title: names.get(`movie-${r.movie_tmdb_id}`) ?? "", season: null, episode: null, at: String(r.watched_at) })),
+      ...(eps.data ?? []).map((r) => {
+        const w = works.get(`tv-${r.show_tmdb_id}`);
+        return { title: w?.title ?? "", season: r.season_number as number, episode: r.episode_number as number, at: String(r.watched_at), tmdb_id: r.show_tmdb_id as number, kind: "tv" as const, poster: w?.poster ?? null };
+      }),
+      ...(mvs.data ?? []).map((r) => {
+        const w = works.get(`movie-${r.movie_tmdb_id}`);
+        return { title: w?.title ?? "", season: null, episode: null, at: String(r.watched_at), tmdb_id: r.movie_tmdb_id as number, kind: "movie" as const, poster: w?.poster ?? null };
+      }),
     ]
       .filter((x) => x.title)
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))

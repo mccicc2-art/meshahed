@@ -441,10 +441,18 @@ setInterval(() => {
  * لا `success`) هو اللحظة — وهو المقياسُ الذي تُحكم به K4.
  */
 let freshDone = false;
+/* 🩺 A-101 (المدقّق ٤ ديسمبر) — الساعةُ تجري والتطبيقُ في الخلفيّة، فإقلاعٌ نزل إلى الخلفيّة (أو بدأ فيها) قبل أوّل بياناتٍ
+   يُحسب كلُّه انتظاراً (صفّان بـ٤٠ ثانية بلا أيِّ عطلٍ شبكيّ). `bg=1` يفصل هذه الصفوف عن البطء الحقيقيّ؛ قياسٌ فقط.
+   `background` وحدَها لا `inactive`: الأخيرةُ تمرّ في iOS عند الإقلاع وسحب الإشعارات دون أن يغيب التطبيق */
+let freshBg = AppState.currentState === "background";
+const bgSub = AppState.addEventListener("change", (s) => {
+  if (s === "background") freshBg = true;
+});
 const unsubFresh = queryClient.getQueryCache().subscribe((e) => {
   if (freshDone || e.type !== "updated" || e.action.type !== "success" || e.action.manual) return;
   freshDone = true;
-  mark("boot.fresh", performance.now() - launchT0);
+  mark("boot.fresh", performance.now() - launchT0, freshBg ? { bg: 1 } : undefined);
+  bgSub.remove();
   queueMicrotask(unsubFresh);
 });
 

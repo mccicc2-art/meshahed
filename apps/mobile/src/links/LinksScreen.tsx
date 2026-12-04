@@ -12,11 +12,14 @@ import { haptic } from "../haptics";
 import { radius } from "../theme";
 import type { ToastHostRef } from "../HoldHost";
 import { Sheet } from "../library/Sheet";
-import { SettingsScreen, Group, Row, RowsSkeleton, StatusPill, Toggle, OptionRow, OptionList } from "../settings/ui";
+import { SettingsScreen, Group, Row, RowsSkeleton, Toggle, OptionRow, OptionList } from "../settings/ui";
 import { messageOf } from "../settings/api";
 import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
 import { UnlinkSheet } from "./UnlinkSheet";
-import { linkedSlots as slotsOfAll, Orbit, OrbitCounter, physLeft, slotPoints, slotsOf, type Slot } from "./Orbit";
+import { linkedSlots as slotsOfAll, Orbit, OrbitHint, physLeft, slotPoints, slotsOf, type Slot } from "./Orbit";
+import { SyncCard } from "./SyncCard";
+import { AddedSheet } from "./added";
+import { useAllAdded } from "./hub";
 import { PLATFORMS_HIDDEN, canLinkNetflix, canLinkNow, deviceName, linksWrite, platformName, useLinks } from "./api";
 import { requestNetflixSync } from "./netflix/NetflixSyncHost";
 import { requestOsnSync } from "./osn/OsnSyncHost";
@@ -255,6 +258,14 @@ export function LinksScreen() {
     devRow.current?.scrollToEnd({ animated: false });
   }, []);
 
+  /* 🆕 T758 — حالُ المنصّات لبطاقة المزامنة وعلامات المدار، وما أُضيف منها لورقة «أُضيف إلى مكتبتك» (يُجلب حين تقول البطاقةُ
+     «أُضيفت…» أو تُفتح الورقة — لا في كلِّ فتحٍ للصفحة) */
+  const [health, setHealth] = useState<{ alerts: PlatformKind[]; linked: PlatformKind[]; done: boolean }>({ alerts: [], linked: [], done: false });
+  const [addedOpen, setAddedOpen] = useState(false);
+  const addedRows = useAllAdded((p) => health.linked.includes(p) && (addedOpen || health.done));
+  /* بابُ المنصّة من البطاقة: «سجّل الدخول» و«اختر ملفك» يفتحان صفحتَها على نافذة الدخول مباشرة */
+  const openPlatform = useCallback((p: PlatformKind, act?: "relogin" | "profile") => router.push({ pathname: "/settings/[section]", params: act ? { section: p, act } : { section: p } }), [router]);
+
   if (!d && !q.isError) {
     return (
       <SettingsScreen title={t.linksTitle} toast={toast}>
@@ -365,6 +376,7 @@ export function LinksScreen() {
           {hold ? <HoldSheet kind={hold} onClose={() => setHold(null)} onOpen={() => { setHold(null); open(hold); }} onUnlink={() => { setHold(null); setConfirm(hold); }} /> : null}
           {confirm ? <UnlinkSheet kind={confirm} works={d.devices.find((x) => x.kind === confirm)?.works ?? 0} onClose={() => setConfirm(null)} onConfirm={() => revoke(confirm)} /> : null}
           {keepOpen ? <KeepSheet d={d} onClose={() => setKeepOpen(false)} onError={say} /> : null}
+          {addedOpen ? <AddedSheet rows={addedRows} sub={t.addedSubAll} showSource onClose={() => setAddedOpen(false)} /> : null}
         </>
       }
     >
@@ -372,9 +384,13 @@ export function LinksScreen() {
       <View style={row ? { width: orbitW, gap: 16 } : { gap: 16 }}>
       {/* ───── المدار والعدّاد ───── */}
       <Reanimated.View ref={orbitRef} collapsable={false} style={lay.tablet && !row ? { alignSelf: "center" } : undefined}>
-        <Orbit d={d} width={orbitW} onSlot={onSlot} onHold={(k) => { haptic.pick(); setHold(k); }} onHoldPlatform={(p) => { haptic.pick(); setHoldP(p); }} hot={hot} hotSlot={hotSlot} />
+        <Orbit d={d} width={orbitW} onSlot={onSlot} onHold={(k) => { haptic.pick(); setHold(k); }} onHoldPlatform={(p) => { haptic.pick(); setHoldP(p); }} hot={hot} hotSlot={hotSlot} alerts={health.alerts} />
       </Reanimated.View>
-      <OrbitCounter d={d} />
+      {/* 🆕 T758 — سطرُ المدار ثمّ بطاقةُ المزامنة، بينهما ١٠ (أحمد: «هوامش الصفحة تكون موزونة») */}
+      <View style={{ gap: 10 }}>
+        <OrbitHint d={d} drag={unlinked.length + platformsOff.length > 0 && !full} />
+        <SyncCard d={d} onOpen={openPlatform} onAdded={() => setAddedOpen(true)} onHealth={setHealth} />
+      </View>
       {stopped > 0 ? (
         <Group>
           <Row icon="pause" title={t.keepCard(stopped)} subtitle={d.limit != null ? t.keepSub(d.limit) : undefined} onPress={() => setKeepOpen(true)} />
@@ -382,15 +398,11 @@ export function LinksScreen() {
       ) : null}
       </View>
 
-      <View style={row ? { flex: 1, minWidth: 0, gap: 16 } : { gap: 16 }}>
-      {/* ───── من أجهزتك ───── */}
+      {/* 🆕 T758 — ٢٤ بين الأقسام و١٠ بين العنوان ومحتواه؛ «مجاناً» حُذفت، وإرشادُ السحب صار سطراً واحداً تحت المدار */}
+      <View style={row ? { flex: 1, minWidth: 0, gap: 24 } : { gap: 24, marginTop: 8 }}>
+      {/* ───── مشغّلات وخوادم ───── */}
       <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4 }}>
-          <Text size={16} weight="800">{t.linksDevices}</Text>
-          <StatusPill label={t.linksFreeTag} color={tokens.muted} />
-          <View style={{ flex: 1 }} />
-          {unlinked.length ? <Text size={12} muted>{free && full ? t.linksSlotFull : t.linksDragHint}</Text> : null}
-        </View>
+        <SectionTitle title={t.linksDevices} sub={free && full && unlinked.length ? t.linksSlotFull : t.linksDevicesSub} />
         {unlinked.length ? (
           /* 🆕 T625 (تسجيلُ أحمد ٢٨ نوفمبر: «المفروض تبدأ من اليمين») — في الآيفون بالعربيّ كان الصفُّ يفتح من آخره (Kodi يساراً
              وStremio مقصوصٌ يميناً): Fabric يقلب الصفَّ فتصير بدايتُه المرئيّةُ «نهايتَه» في إحداثيّات JS — فيُثبَّت عليها مرّةً
@@ -450,12 +462,9 @@ export function LinksScreen() {
       {/* ───── 🆕 منصّاتُ البثّ (هجرة ٢٦٥) — المربوطةُ في المدار، وغيرُها هنا. 🆕 T551 — للجميع في خاناتهم: بلا قفلٍ ولا بهتان ───── */}
       {platformsOff.length ? (
         <View style={{ gap: 10 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4 }}>
-            <Text size={16} weight="800">{t.nfxSection}</Text>
-            <View style={{ flex: 1 }} />
-            <Text size={12} muted>{t.linksDragHint}</Text>
-          </View>
-          <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: 4 }}>
+          <SectionTitle title={t.nfxSection} sub={t.nfxSectionSub} />
+          {/* المسافةُ ١٤ كصفّ المشغّلات حين تتّسع، وتضيق حتى ٦ كي لا تخرج الخامسةُ عن الشاشة (خمسُ منصّاتٍ على آيفون ٣٧٥ = ٣٣٥ نقطة) */}
+          <View style={{ flexDirection: "row", gap: Math.max(6, Math.min(14, Math.floor((cw - 8 - platformsOff.length * (LIST_TILE + 8)) / Math.max(1, platformsOff.length - 1)))), paddingHorizontal: 4 }}>
             {platformsOff.map((k) => (
               /* «٢أ» — الإيماءةُ نفسُها: ضغطٌ مطوَّلٌ ثمّ سحبٌ إلى المدار، والضغطةُ القصيرةُ تفتح صفحتَها كما كانت */
               <GestureDetector key={k} gesture={panFor(k)}>
@@ -468,8 +477,8 @@ export function LinksScreen() {
                   <View>
                     <PlatformMark platform={k} size={LIST_TILE} state={platformStopped(k) ? "paused" : "idle"} />
                   </View>
-                  <DeviceLabel name={platformName(k, t)} />
-                  {platformStopped(k) ? <Text size={10} muted>{t.linksStopped}</Text> : null}
+                  {/* 🆕 T758 — بلا اسمٍ تحتها: الخانةُ تكتب اسمَ المنصّة (Disney+ · شاهد) فتكرّر، وانقطع «Prime Vi…». القارئُ الآليُّ يسمعه */}
+                  {platformStopped(k) ? <Text size={10} muted style={{ marginTop: 6 }}>{t.linksStopped}</Text> : null}
                 </Pressable>
               </GestureDetector>
             ))}
@@ -477,8 +486,8 @@ export function LinksScreen() {
         </View>
       ) : null}
 
-      {/* ───── مع Loopz+ ───── */}
-      <Group label={t.linksWithPlus}>
+      {/* ───── التسجيلُ التلقائيّ — 🆕 T758 (أحمد ٤ ديسمبر): تحت منصّات البثّ، بلا عنوان «مع Loopz Plus» ولا وسم؛ المجّانيُّ يرى قفلَه كما كان ───── */}
+      <Group>
         {free ? (
           <Row icon="repeat" title={t.autoMarkTitle} subtitle={t.autoMarkSub} onPress={intro} trailing={<PlusLock />} />
         ) : (
@@ -709,5 +718,15 @@ function KeepSheet({ d, onClose, onError }: { d: DeviceLinksState; onClose: () =
         <Button label={t.keepSave} busy={busy} disabled={!pick.length && !pickP.length} onPress={() => void save()} />
       </View>
     </Sheet>
+  );
+}
+
+/** 🆕 T758 — عنوانُ قسمٍ في صفحة الربط وسطرُه: ما يفعله القسمُ بكلمات (كان العنوانُ وحدَه «من تطبيقاتك» فلا يُفرَّق بين القسمين) */
+function SectionTitle({ title, sub }: { title: string; sub: string }) {
+  return (
+    <View style={{ paddingHorizontal: 4 }}>
+      <Text size={16} weight="800">{title}</Text>
+      <Text size={12.5} muted style={{ marginTop: 3 }}>{sub}</Text>
+    </View>
   );
 }

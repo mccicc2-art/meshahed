@@ -75,7 +75,7 @@ export function DeviceMark({
   kind: DeviceKind;
   size?: number;
   /** `on` مربوطٌ ووصلت منه رسالة (✓ أخضر) · `waiting` صدر رابطُه ولم يتّصل بعد (ساعةٌ رمليّة) · `paused` موقوفٌ بعد النزول · `idle` في القائمة */
-  state?: "idle" | "on" | "waiting" | "paused";
+  state?: "idle" | "on" | "waiting" | "paused" | "alert";
 }) {
   const { tokens } = useApp();
   const logo = LOGO[kind];
@@ -170,9 +170,18 @@ function NuvioWord({ size }: { size: number }) {
  * 🆕 T556 — **علامةُ الحالة في زاوية الشارة**، واحدةٌ للأجهزة والمنصّات (أحمد ٢٦ نوفمبر: نتفليكس في المدار بلا ✓ وجيرانُها بها):
  * ✓ أخضرُ لما اتّصل فعلاً · ساعةٌ رمليّةٌ لما رُبط ولم يتّصل بعد · إيقافٌ لما توقّف. نسختان منها كانتا ستتباعدان مع الوقت.
  */
-function StateBadge({ state }: { state: "idle" | "on" | "waiting" | "paused" }) {
+function StateBadge({ state }: { state: "idle" | "on" | "waiting" | "paused" | "alert" }) {
   const { tokens } = useApp();
   if (state === "idle") return null;
+  /* 🆕 T758 — «alert»: منصّةٌ مربوطةٌ تعذّرت مزامنتُها (انتهت جلستُها أو طلبت ملفّاً) — برتقاليّةٌ بعلامة تعجّب، فتُرى في المدار
+     قبل البطاقة. كانت تبقى خضراءَ ✓ والبطاقةُ تحتها تقول «تعذّرت» */
+  if (state === "alert") {
+    return (
+      <View style={{ position: "absolute", bottom: -5, end: -5, width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.accent2, borderWidth: 2, borderColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
+        <Text size={11} weight="800" color={tokens.bg} style={{ lineHeight: 13 }}>!</Text>
+      </View>
+    );
+  }
   return (
     <View
       style={{
@@ -213,6 +222,15 @@ const NETFLIX_RED = "#E50914";
 /** 🆕 المهمّة ٥٥٧ — «+» وردُ شعار OSN+ كما قيس في osnplus.com (‎#FF00D4)، ويغمق على أبيض `daylight` كي يُقرأ (أحمد ٢٦ نوفمبر «ب») */
 const OSN_PLUS = "#FF00D4";
 const OSN_PLUS_DAY = "#D600B2";
+/** 🆕 T758 — لونُ كلِّ منصّةٍ لوهجها (المدارُ وهي تُربط، وبطاقةُ صفحتها): مصدرٌ واحدٌ بدل سلسلةٍ في كلِّ موضع */
+export const PLATFORM_TINT: Record<PlatformKind, string> = {
+  netflix: "#E50914",
+  osn: "#FF00D4",
+  shahid: "#00CC99",
+  prime: "#00A8E1",
+  appletv: "#8E8E93",
+  disney: "#1F80E0",
+};
 /** 🆕 المهمّة ٥٦٧ — أخضرُ شاهد كما قيس في shahid.mbc.net (`bg-shahidGreen` ‎#00CC99)، وأغمقُ على أبيض `daylight` كي يُقرأ (أحمد «١أ») */
 const SHAHID_GREEN = "#00CC99";
 const SHAHID_GREEN_DAY = "#00996F";
@@ -223,7 +241,7 @@ const PRIME_BLUE_DAY = "#0079A6";
 const DISNEY_BLUE = "#1F80E0";
 const DISNEY_BLUE_DAY = "#0B5DB8";
 
-export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }: { platform?: PlatformKind; size?: number; state?: "idle" | "on" | "waiting" | "paused" }) {
+export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }: { platform?: PlatformKind; size?: number; state?: "idle" | "on" | "waiting" | "paused" | "alert" }) {
   const { tokens, themeId } = useApp();
   const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" || platform === "disney" ? 0.2 : 0.17)));
   return (
@@ -232,8 +250,8 @@ export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }
         width: size,
         height: size,
         borderRadius: radius.md,
-        borderWidth: state === "on" || state === "waiting" ? 1.5 : 1,
-        borderColor: state === "on" || state === "waiting" ? tokens.accent : tokens.border,
+        borderWidth: state === "on" || state === "waiting" || state === "alert" ? 1.5 : 1,
+        borderColor: state === "alert" ? tokens.accent2 : state === "on" || state === "waiting" ? tokens.accent : tokens.border,
         backgroundColor: tokens.surface,
         alignItems: "center",
         justifyContent: "center",

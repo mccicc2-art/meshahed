@@ -52,6 +52,8 @@ export type NfxLocal = {
   added?: NfxAdded[];
   unmatched?: string[];
   partial?: NetflixPartial[];
+  /** 🆕 T758 — أحدثُ مشاهدةٍ رآها العضوُ في «آخر ما أُضيف»: ما بعدها يُوسم «جديد» في زيارته التالية */
+  seen?: string;
 };
 
 const fileOf = (uid: string) => new File(Paths.document, `netflix-${uid.replace(/[^a-z0-9-]/gi, "")}.json`);

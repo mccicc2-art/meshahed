@@ -7,7 +7,7 @@ import { useApp } from "../state";
 import { Icon } from "../icons";
 import { Text } from "../ui";
 import { radius } from "../theme";
-import { DeviceLabel, DeviceMark, PlatformMark } from "./DeviceMark";
+import { DeviceLabel, DeviceMark, PLATFORM_TINT, PlatformMark } from "./DeviceMark";
 import { PLATFORMS_HIDDEN, deviceName, platformName } from "./api";
 import type { DeviceKind, DeviceLinksState, PlatformKind } from "@/core/contracts/deviceLinks";
 import { DEVICE_KINDS, PLATFORM_KINDS } from "@/core/deviceLinks";
@@ -95,8 +95,11 @@ export function Orbit({
   hot,
   hotSlot,
   linking,
+  alerts,
 }: {
   d: DeviceLinksState;
+  /** 🆕 T758 — منصّاتٌ تعذّرت مزامنتُها: علامتُها برتقاليّةٌ بدل ✓ */
+  alerts?: readonly PlatformKind[];
   width: number;
   /** ضغطُ خانة: جهازٌ ⇐ صفحتُه · فارغةٌ ⇐ ورقةُ «أضف جهازاً» · مقفلةٌ ⇐ «اربط أجهزتك» */
   onSlot: (slot: Slot) => void;
@@ -185,9 +188,9 @@ export function Orbit({
             >
               {linking === s.platform ? (
                 /* توهّجُ المنصّة الجارية بأحمرها — حلقةٌ خلف الشارة لا ظلٌّ (ظلُّ أندرويد لا يُلوَّن) */
-                <View style={{ position: "absolute", top: -6, width: TILE + 12, height: TILE + 12, borderRadius: radius.md + 6, backgroundColor: s.platform === "osn" ? "#FF00D433" : s.platform === "shahid" ? "#00CC9933" : s.platform === "prime" ? "#00A8E133" : s.platform === "appletv" ? "#8E8E9333" : s.platform === "disney" ? "#1F80E033" : "#E5091433" }} />
+                <View style={{ position: "absolute", top: -6, width: TILE + 12, height: TILE + 12, borderRadius: radius.md + 6, backgroundColor: PLATFORM_TINT[s.platform] + "33" }} />
               ) : null}
-              <PlatformMark platform={s.platform} size={TILE} state={s.waiting ? "waiting" : "on"} />
+              <PlatformMark platform={s.platform} size={TILE} state={alerts?.includes(s.platform) ? "alert" : s.waiting ? "waiting" : "on"} />
               <DeviceLabel name={platformName(s.platform, t)} />
               {s.waiting && roomy && linking !== s.platform ? <Text size={10} muted numberOfLines={1}>{t.linksWaiting}</Text> : null}
             </Pressable>
@@ -309,13 +312,17 @@ function TravelDots({ from, to, color }: { from: { x: number; y: number }; to: {
 }
 
 /** العدّادُ تحت المدار: «١ من ١ · مع بلس ٥» · «٢ من ٥ في مدارك» */
-export function OrbitCounter({ d }: { d: DeviceLinksState }) {
-  const { t, tokens } = useApp();
+/**
+ * 🆕 T758 — **سطرُ المدار** (التصميمُ المعتمد ٤ ديسمبر) بدل حبّة العدّاد: العددُ وإرشادُ السحب في سطرٍ واحدٍ تحت المدار —
+ * كانت «اضغط مطوّلاً واسحب» تتكرّر فوق القسمين، وحبّةُ «١ في مدارك» تُكتب بالهنديّ فيُقرأ «١» ألفاً. الأرقامُ غربيّةٌ كالتطبيق كلِّه.
+ * `drag`: بقي ما يُسحب إلى المدار — وإلّا العددُ وحدَه.
+ */
+export function OrbitHint({ d, drag }: { d: DeviceLinksState; drag: boolean }) {
+  const { t } = useApp();
   const label = d.limit == null ? t.linksCounterGold(d.used) : d.tier === "free" ? t.linksCounterFree(d.used) : t.linksCounterPlus(d.used, d.limit);
   return (
-    <View style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, paddingHorizontal: 14, paddingVertical: 7 }}>
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: d.used > 0 ? tokens.success : tokens.muted }} />
-      <Text size={13} weight="700">{label}</Text>
-    </View>
+    <Text size={12.5} muted style={{ textAlign: "center", lineHeight: 19 }}>
+      {drag ? `${label} · ${t.linksOrbitHint}` : label}
+    </Text>
   );
 }

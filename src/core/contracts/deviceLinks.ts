@@ -179,6 +179,11 @@ export interface NetflixAddedItem {
   season: number | null;
   episode: number | null;
   at: string;
+  /** 🆕 T758 — العملُ نفسُه لتجميع «أُضيف إلى مكتبتك» بالعمل والموسم، وفتحِ صفحته من البطاقة؛ وملصقُه من المكتبة (`follows`).
+   *  اختياريّةٌ لأنّ نسخةَ الخادم السابقة لا ترسلها — والتطبيقُ يجمع بالاسم حينها */
+  tmdb_id?: number;
+  kind?: "tv" | "movie";
+  poster?: string | null;
 }
 export interface NetflixAddedList {
   items: NetflixAddedItem[];
