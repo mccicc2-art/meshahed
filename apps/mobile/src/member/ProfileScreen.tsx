@@ -604,6 +604,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
      صورة غيري حين له حصادٌ للشهر الماضي** (كقصص انستقرام)، والضغطُ يفتح قصّته. بلا حصاد ⇒ الصورةُ بملء الشاشة كما كانت («٢أ»).
      السؤالُ خفيف (`peek`: الأرقامُ بلا أعمال) ويُخبّأ عشرَ دقائق — ملفٌّ يُزار مراراً لا يعيده */
   /* لا حصادَ لملفٍّ مقفل ولا بين محظورَين (المراجعةُ المستقلّة) — الخادمُ والدالّةُ يفحصان أيضاً، وهذا يوفّر النداء */
+  /* 🆕 T760 — حسابٌ خاصٌّ مغلقٌ دوني (لا حظر): العددُ مخفيٌّ من الخادم — أمّا المحظورُ العامُّ فعددُه حقيقيٌّ ويبقى كما كان */
+  const privateHidden = !!d && d.locked && !d.viewer.is_me && !d.relation.blocked_by_me && !d.relation.blocked_me;
   const harvestFor = d && !d.viewer.is_me && d.viewer.signed_in && !d.locked && !d.relation.blocked_by_me && !d.relation.blocked_me && d.person.username ? d.person.username : null;
   const harvest = useQuery({
     queryKey: memberHarvestKey(harvestFor ?? "", true),
@@ -1168,14 +1170,17 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                   {/* 🆕 T631 (س٨٢ — أحمد ٢٩ نوفمبر: «احذف المتابعون ومتابَع، واكتفِ بهذه العلامة، وتكون يسار الشخص: أيقونة ورقم الذين يتابعونه
                       فقط») — رمزُ الأشخاص وعددُ المتابِعين مقابلَ الأيقونتين، وضغطُه يفتح صفحةَ المتابعين الكاملة. وفي ملفّي نقطةٌ صفراء حين
                       تنتظرني طلبات؛ ومن أخفى قوائمَه: الرقمُ بقفلٍ ولا يُفتح (`hide_follow_lists` — وصاحبُ الملفّ يفتح قوائمَه دائماً) */}
+                  {/* 🆕 T760 (أحمد ٤ ديسمبر «١أ»): الحسابُ الخاصُّ المغلقُ دوني — الخادمُ يخفي العددَ فيصل صفراً (`follow_stats` تحترم
+                      `can_view_profile`)، فكان «👥 0» كاذباً. الآن علامةُ الأشخاص والقفلُ مكانَ الرقم، ولا تُفتح */}
                   <FollowersBtn
                     onArt={coverExt > 0 && coverBelow > 0}
                     ink={artInk}
                     artFade={fold.veil}
                     value={d.counts.followers}
-                    locked={d.person.hide_follow_lists && !d.viewer.is_me}
+                    hidden={privateHidden}
+                    locked={(d.person.hide_follow_lists || privateHidden) && !d.viewer.is_me}
                     dot={d.viewer.is_me && pendingRequests > 0}
-                    label={`${num(d.counts.followers, locale)} ${countNoun(locale, "followers", d.counts.followers, t.followersLabel)}`}
+                    label={privateHidden ? t.privateFollowersAria : `${num(d.counts.followers, locale)} ${countNoun(locale, "followers", d.counts.followers, t.followersLabel)}`}
                     onPress={openFollows}
                   />
                 </Animated.View>
@@ -1290,7 +1295,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
               <View pointerEvents="none" style={{ margin: PAGE_PAD, marginTop: 20, padding: 20, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, alignItems: "center", gap: 8 }}>
                 <Icon name="shield" size={24} color={tokens.muted} />
                 <Text size={15} weight="700">{t.privateCoverTitle}</Text>
-                <Text size={13} muted style={{ textAlign: "center" }}>{t.privateCoverHint}</Text>
+                <Text size={13} muted style={{ textAlign: "center" }}>{d.relation.requested ? t.privateCoverHintRequested : t.privateCoverHint}</Text>
               </View>
             ) : null}
           </View>
@@ -1601,7 +1606,7 @@ function FollowPill({ state, label, busy, onPress, room }: { state: "none" | "fo
  * `hitSlop` خارج أبيه — درسُ T627). يحلّ محلّ سطر الأعداد بكلماته (`CountBtn` — T502 · T625 · T630). القفلُ رمزٌ صغيرٌ على الرمز
  * (كالرسالة المقفلة)، والنقطةُ الصفراءُ طلباتٌ تنتظر صاحبَ الملفّ.
  */
-function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, ink = false, artFade }: { value: number; label: string; locked: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** T709/T710 — الثيمُ فاتح: العددُ بإطارٍ أبيض فوق الغلاف، ويسقط الإطارُ مع الطيّ */ ink?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
+function FollowersBtn({ value, label, locked, hidden = false, dot, onPress, onArt = false, ink = false, artFade }: { value: number; label: string; locked: boolean; /** 🆕 T760 — العددُ مخفيٌّ (حسابٌ خاصٌّ مغلق): القفلُ مكانَ الرقم بعد العلامة */ hidden?: boolean; dot: boolean; onPress: () => void; /** 🆕 T640 — فوق الغلاف الممتدّ: ظلٌّ وغشاوة */ onArt?: boolean; /** T709/T710 — الثيمُ فاتح: العددُ بإطارٍ أبيض فوق الغلاف، ويسقط الإطارُ مع الطيّ */ ink?: boolean; /** حجابُ الطيّ (٠ → ١): الغشاوةُ تختفي حين يصير ما تحت العدد لونَ الصفحة */ artFade?: Animated.AnimatedInterpolation<number> }) {
   const { t, tokens, locale } = useApp();
   /* ⚖️ T644 (أحمد ٢٩ نوفمبر: «هذي العلامة رجعها بدال كلمة متابع») — نقضُ T636 «بلا أيقونة»: علامةُ الأشخاص ثمّ الرقم، بلا كلمة.
      القفلُ قبلهما لمن أخفى قوائمه، ونقطةُ الطلبات على طرف الرقم. السطرُ يُختصر ولا يخرج عن الحافّة (٣٢٠ مع «999K») */
@@ -1609,10 +1614,14 @@ function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, ink =
   /* `art`: فوق الغلاف في الداكن (علامةٌ بيضاءُ وظلّ) · 🆕 T710 `halo`: فوقه في الفاتح — حبرُ الصفحة الداكنُ بإطارٍ أبيض (`INK_HALO`) */
   const body = (art: boolean, halo = false) => (
     <>
-      {locked ? (halo ? <HaloIcon name="lock" size={12} color={tokens.muted} /> : <Icon name="lock" size={12} color={tokens.muted} />) : null}
+      {locked && !hidden ? (halo ? <HaloIcon name="lock" size={12} color={tokens.muted} /> : <Icon name="lock" size={12} color={tokens.muted} />) : null}
       {/* 🆕 T644 (أحمد ٢٩ نوفمبر بلقطة «👥 17»: «هذي العلامة رجعها بدال كلمة متابع» ← «نفذ»): علامةُ الأشخاص في البداية بدل الكلمة —
           بلون الرقم نفسِه، والكلمةُ تبقى لقارئ الشاشة في `accessibilityLabel` */}
       {halo ? <HaloIcon name="people" size={18} color={tokens.fg} /> : <Icon name="people" size={18} color={art ? "rgba(255,255,255,0.92)" : tokens.fg} />}
+      {hidden ? (
+        /* القفلُ بحجم الرقم وبلون الحبر الخافت — يقرأ «مخفيّ» لا «صفر» */
+        halo ? <HaloIcon name="lock" size={16} color={tokens.muted} /> : <Icon name="lock" size={16} color={art ? "rgba(255,255,255,0.85)" : tokens.muted} />
+      ) : (
       <View style={{ flexShrink: 1 }}>
         <Text size={15} weight="700" numberOfLines={1} maxFontSizeMultiplier={1.15} style={[{ flexShrink: 1 }, halo ? INK_HALO : art ? ART_SHADOW : null]}>
           {/* السقفُ على الابنين أيضاً: `Text` يضع سقفَه الافتراضيّ على كلِّ ابنٍ فيغلب سقفَ الأب (مراجعةُ أندرويد) */}
@@ -1621,6 +1630,7 @@ function FollowersBtn({ value, label, locked, dot, onPress, onArt = false, ink =
         </Text>
         {dot ? <View style={{ position: "absolute", top: -1, end: -8, width: 7, height: 7, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
       </View>
+      )}
     </>
   );
   return (

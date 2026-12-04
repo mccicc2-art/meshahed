@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qk, write, ApiError, isGuest, useGuestUpgrade } from "../api";
 import { useApp } from "../state";
+import { haptic } from "../haptics";
 import { openThreadPath } from "../thread/route";
 import { shell, type NativeRoot } from "../shell";
 import { Button, Text, Toast, TopBar, TOP_BAR_H, toastReducer } from "../ui";
@@ -726,7 +727,23 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           <View style={{ paddingHorizontal: PAGE_PAD, alignItems: "center" }}>
             {/* خانةٌ بارتفاعٍ ثابت (D-1625): اسمٌ لم يصل لا يطوي السطر، والاسمُ الذي صغر خطُّه يبقى وسطَها */}
             <View style={{ height: 34, justifyContent: "center", alignSelf: "stretch" }}>
-              <Text size={26} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={{ textAlign: "center" }}>{name}</Text>
+              {/* 🆕 T760 (أحمد ٤ ديسمبر «٢ب — اللمس وليس الضغط المطوّل»): لمسةٌ على الاسم تنسخه، باهتزاز النجاح وإشعار «تم نسخ الاسم».
+                  والإشعارُ كإشعار «نسخ الرابط» في قائمة المشاركة نفسِها */}
+              <Pressable
+                disabled={!name}
+                onPress={() => {
+                  Clipboard.setString(name);
+                  /* نسخٌ نجح = «نجاح» (D-1043: الاهتزازان وحدهما — لا اهتزازَ جديد) */
+                  haptic.success();
+                  setToast({ text: t.titleCopied, tone: "success" });
+                }}
+                accessibilityRole="button"
+                accessibilityHint={t.titleCopyHint}
+                hitSlop={6}
+                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+              >
+                <Text size={26} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={{ textAlign: "center" }}>{name}</Text>
+              </Pressable>
             </View>
             <View style={{ minHeight: 22, marginTop: 4, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, maxWidth: "100%" }}>
               {d ? (

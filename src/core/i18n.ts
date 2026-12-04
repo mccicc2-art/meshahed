@@ -855,7 +855,12 @@ const ar = {
   profileBlockedByMe: "حظرتَ هذا الحساب — لا يرى نشاطك ولا يتابعك، ولا تراه.",
   profileBlockedMe: "هذا الحساب غير متاح.",
   privateCoverTitle: "حساب خاص",
-  privateCoverHint: "تابِعه ليقبل طلبك وترى مكتبته وتقييماته.",
+  /* 🆕 T760 (أحمد ٤ ديسمبر «حسّن الصياغة») — كانت «تابِعه ليقبل طلبك…» تجعل المتابعةَ سببَ القبول، وتُقال حتى لمن طلب فعلاً */
+  privateCoverHint: "تابِعه، وحين يقبل طلبك ترى مكتبته ومراجعاته.",
+  privateCoverHintRequested: "طلبك بانتظار موافقته، وحين يقبله ترى مكتبته ومراجعاته.",
+  privateFollowersAria: "المتابعون مخفيون، حساب خاص",
+  titleCopied: "تم نسخ الاسم",
+  titleCopyHint: "ينسخ الاسم",
   // متابعة الفنانين
   artistsRail: "من فنّانيك",
   followArtistAria: "تابِع هذا الفنان",
@@ -5117,7 +5122,11 @@ const en: Dict = {
   profileBlockedMe: "This account isn’t available.",
   privateCoverTitle: "Private account",
   privateCoverHint:
-    "Follow them — once they accept, you'll see their library and ratings.",
+    "Follow them — once they accept, you'll see their library and reviews.",
+  privateCoverHintRequested: "Your request is waiting — once they accept, you'll see their library and reviews.",
+  privateFollowersAria: "Followers hidden, private account",
+  titleCopied: "Title copied",
+  titleCopyHint: "Copies the title",
   artistsRail: "From your artists",
   followArtistAria: "Follow this artist",
   publicListsRail: "Lists from the community",
