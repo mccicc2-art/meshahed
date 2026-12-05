@@ -41,6 +41,9 @@ export type RawRecord =
      `applyImportChunk` يفهمه أصلاً: `watched:false` يكتب `follows` وحدها */
   | { kind: "movie-watchlist"; name: string; year?: number }
   | { kind: "rating-show"; show: string; rating: number }
+  /* 🆕 T769 — **مسلسلٌ يدخل المكتبة بلا حلقة** («بدأته ولم تكمله» من مزامنة المنصّات — أحمد ٥ ديسمبر «ج»): حلقتُه دون ٩٠٪ فلا تُعلَّم،
+     والمسلسلُ نفسُه يُتابَع. أخو `movie-watchlist` للمسلسلات */
+  | { kind: "show-watchlist"; show: string; year?: number }
   /* عملٌ وصل **بمعرّف TMDB جاهز** (Simkl، D-154) — لا يحتاج مطابقةً
      أصلاً: لا رحلةَ خادم، ولا بحثَ اسمٍ يخطئ. ولهذا `groupForResolve`
      تتجاهله عمداً، و`ImportPanel` يبنيه مباشرةً */
@@ -304,6 +307,8 @@ export function recordKey(r: RawRecord): string {
       return r.nfx ? `nfx:${r.nfx.show}` : `tv:${r.show.toLowerCase()}:${r.year ?? ""}`;
     case "rating-show":
       return `tv:${r.show.toLowerCase()}:`;
+    case "show-watchlist":
+      return `tv:${r.show.toLowerCase()}:${r.year ?? ""}`;
     case "movie-name":
     case "movie-watchlist":
       return `mv:${r.name.toLowerCase()}:${r.year ?? ""}`;
@@ -345,6 +350,7 @@ export function groupForResolve(records: RawRecord[]): GroupedRaw {
     if (r.kind === "ep-name")
       map.set(key, r.nfx ? { kind: "netflix-tv", name: r.show, show: r.nfx.show, s: r.s, e: r.e, title: r.nfx.title } : { kind: "name-tv", name: r.show, year: r.year });
     else if (r.kind === "rating-show") map.set(key, { kind: "name-tv", name: r.show });
+    else if (r.kind === "show-watchlist") map.set(key, { kind: "name-tv", name: r.show, year: r.year });
     else if (r.kind === "movie-name" || r.kind === "movie-watchlist")
       map.set(key, { kind: "name-movie", name: r.name, year: r.year });
     else if (r.kind === "show-tvdb" || r.kind === "ep-tvdbshow") map.set(key, { kind: "tvdb-tv", id: r.tvdbId });

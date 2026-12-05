@@ -205,7 +205,7 @@ export function buildImport(records: RawRecord[], resolved: Map<string, ResolveR
     const hit = resolved.get(recordKey(r));
     if (!hit) {
       const label =
-        r.kind === "ep-name" || r.kind === "rating-show"
+        r.kind === "ep-name" || r.kind === "rating-show" || r.kind === "show-watchlist"
           ? r.show
           : r.kind === "movie-name" || r.kind === "movie-watchlist" || r.kind === "ep-tvdbshow"
             ? r.name
@@ -231,6 +231,9 @@ export function buildImport(records: RawRecord[], resolved: Map<string, ResolveR
       addShow(hit).episodes.push({ s: r.s, e: r.e, at: r.at });
     } else if (r.kind === "rating-show") {
       addShow(hit).rating = r.rating;
+    } else if (r.kind === "show-watchlist") {
+      /* T769 — يُتابَع بلا حلقة: ما شوهد منه قبلُ يبقى (`keep`) */
+      addShow(hit);
     } else if (r.kind === "movie-watchlist") {
       /* لا يدهس مشاهدةً سبقته: من شاهد الفيلم ثم بقي في قائمته،
          المشاهدة هي الحقيقة الأقوى */

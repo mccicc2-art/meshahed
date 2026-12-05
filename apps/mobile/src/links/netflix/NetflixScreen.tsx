@@ -27,6 +27,7 @@ import { NETFLIX_GATE, NETFLIX_LOGIN, NETFLIX_VIEWED, NetflixWeb, type NetflixWe
 import { clearLocal, linkNetflix, readHistory, readLocal, setPlatformAutoAdd, unlinkNetflix, useNetflixAdded, writeLocal, type NfxLocal } from "./sync";
 import { requestNetflixSignOut, requestNetflixSync, useNetflixSync, type NfxSyncState } from "./NetflixSyncHost";
 import { useLayout } from "../../layout";
+import { setStarted, startedKey, useStarted } from "../started";
 
 /**
  * ====== 🆕 صفحةُ نتفليكس — الفكرةُ «ب»، لوحةُ الملخّص (التصاميمُ المعتمدة ٢٥ نوفمبر: «اعتمد») ======
@@ -267,17 +268,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
         })()
       ) : null}
       {overlay === "unmatched" ? <ListSheet title={t.nfxUnmatched} note={t.nfxUnmatchedNote} rows={(local.unmatched ?? []).map((u) => ({ title: u }))} onClose={() => setOverlay(null)} /> : null}
-      {overlay === "partial" ? (
-        <ListSheet
-          title={t.nfxPartial}
-          note={t.nfxPartialNote}
-          rows={(local.partial ?? []).map((p) => ({
-            title: p.show ?? p.title,
-            sub: [p.show && p.season != null && p.episode != null ? `S${p.season} E${p.episode}` : null, p.share != null ? `${Math.round(p.share * 100)}%` : null].filter(Boolean).join(" · ") || undefined,
-          }))}
-          onClose={() => setOverlay(null)}
-        />
-      ) : null}
+      {overlay === "partial" ? <StartedSheet platform={drv.platform} uid={uid} partial={local.partial ?? []} onClose={() => setOverlay(null)} /> : null}
     </>
   );
 
@@ -682,7 +673,68 @@ function AskSheet({ drv, found, busy, onClose, onChoose }: { drv: PlatformDriver
   );
 }
 
-/** قائمةٌ بسيطةٌ في ورقة — ما دخل · لم نطابقه · بدأته ولم تكمله */
+/**
+ * 🆕 T769 — **«بدأته ولم تكمله»** (أحمد ٥ ديسمبر «ج»): مفتاحُ «أضف ما بدأته إلى مكتبتك» فوق القائمة — لكلِّ المنصّات المربوطة ومطفأٌ حتى
+ * يُشغَّل («١ب ٢ب») — وكلُّ صفٍّ أُضيف يقول «أُضيف». صفٌّ واحدٌ لكلِّ عمل (`startedKey`): حلقاتُ المسلسل الواحد صفُّه بأحدثها.
+ */
+function StartedSheet({ platform, uid, partial, onClose }: { platform: PlatformKind; uid: string; partial: NonNullable<NfxLocal["partial"]>; onClose: () => void }) {
+  const { t, tokens } = useApp();
+  const st = useStarted(uid);
+  const [busy, setBusy] = useState(false);
+  const added = new Set(st.added);
+  const seen = new Set<string>();
+  const rows = partial.filter((p) => {
+    const k = startedKey(platform, p);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return (
+    <Sheet title={t.nfxPartial} onClose={onClose} scroll>
+      <View style={{ gap: 12, paddingBottom: 8 }}>
+        <Text size={13} muted style={{ lineHeight: 20 }}>{st.on ? t.startedNoteOn : t.nfxPartialNote}</Text>
+        <Group>
+          <Toggle
+            label={t.startedAutoTitle}
+            hint={t.startedAutoHint}
+            checked={st.on}
+            disabled={busy || !uid}
+            onChange={() => {
+              haptic.pick();
+              setBusy(true);
+              void setStarted(uid, !st.on).finally(() => setBusy(false));
+            }}
+          />
+        </Group>
+        {rows.length ? (
+          <Group>
+            {rows.slice(0, 100).map((p, i) => (
+              <Row
+                key={`${p.show ?? p.title}-${i}`}
+                title={p.show ?? p.title}
+                subtitle={[p.show && p.season != null && p.episode != null ? `S${p.season} E${p.episode}` : null, p.share != null ? `${Math.round(p.share * 100)}%` : null].filter(Boolean).join(" · ") || undefined}
+                trailing={
+                  added.has(startedKey(platform, p)) ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Icon name="check" size={14} color={tokens.success} />
+                      <Text size={13} weight="700" color={tokens.success}>{t.startedAdded}</Text>
+                    </View>
+                  ) : busy && st.on ? (
+                    <ActivityIndicator size="small" color={tokens.muted} />
+                  ) : undefined
+                }
+              />
+            ))}
+          </Group>
+        ) : (
+          <Text size={14} muted style={{ textAlign: "center", paddingVertical: 12 }}>{t.nfxEmpty}</Text>
+        )}
+      </View>
+    </Sheet>
+  );
+}
+
+/** قائمةٌ بسيطةٌ في ورقة — ما دخل · لم نطابقه */
 export function ListSheet({ title, note, rows, onClose }: { title: string; note?: string; rows: { title: string; sub?: string }[]; onClose: () => void }) {
   const { t } = useApp();
   /* 🆕 T758 — الورقةُ تتمرّر: مئةُ صفٍّ كانت تُقصّ عند حدّ الورقة فلا يُرى إلّا أوّلُها */

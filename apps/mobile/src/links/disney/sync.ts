@@ -231,7 +231,17 @@ export async function runDisSync(
     shows: [...new Set([...built.shows, ...(prev.shows ?? [])])].slice(0, SHOWS_KEEP),
     added: [...added, ...(prev.added ?? [])].slice(0, KEEP),
     unmatched: [...new Set([...unmatched, ...(prev.unmatched ?? [])])].slice(0, KEEP),
-    partial: [...built.partial, ...(prev.partial ?? []).filter((p) => !built.partial.some((x) => x.title === p.title && x.season === p.season && x.episode === p.episode))].slice(0, KEEP),
+    /* 🆕 T769 — العملُ مرّةً بمعرّف تشغيله: صفحةٌ لم تُقرأ مرّةً تعطيه اسمَه العربيّ، ومرّةً تُقرأ فالإنجليزيّ — فكان صفّين («Furious» و«غضب
+       قاتل» في لقطة أحمد ٥ ديسمبر). الأحدثُ يبقى */
+    partial: [
+      ...built.partial,
+      ...(prev.partial ?? []).filter(
+        (p) =>
+          !built.partial.some(
+            (x) => ((x as { id?: string }).id && (x as { id?: string }).id === (p as { id?: string }).id) || (x.title === p.title && x.season === p.season && x.episode === p.episode),
+          ),
+      ),
+    ].slice(0, KEEP),
   });
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
   const items = read.home.cw.length + read.home.rewatch.length + [...read.entities.values()].reduce((n, e) => n + e.episodes.length, 0);
