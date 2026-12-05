@@ -177,7 +177,7 @@ const ar = {
     "منها ملفك وسجلّ مشاهدتك وإحصائياتك والربط، وتحتها الإعدادات واللغة والمظهر. وتفتحها أيضاً بسحب الرئيسية جانباً.",
   tourMenuTap: "اضغط «التخصيص».",
   tourShapeBodyApp:
-    "اختر أقسام رئيسيتك وملفك وترتيبها وحجم الملصق، وشاهد النتيجة في المعاينة فوراً. واسحب جانباً لتنتقل بين «الرئيسية» و«الملف».",
+    "اختر أقسام ملفك الشخصي ورئيسيتك وترتيبها وحجم الملصق، وشاهد النتيجة في المعاينة فوراً. واسحب جانباً لتنتقل بين «الملف الشخصي» و«الرئيسية».",
   /* T540 — الأرقامُ وحجمُ الملصق صارا للجميع: ما يبقى لبلس ترتيبُ الأقسام */
   tourShapeSaveFree: "وحفظ ترتيب الأقسام لمشتركي Plus.",
   tourCommunityTitleApp: "المجتمع والرسائل",
@@ -2102,7 +2102,10 @@ const ar = {
   newsArtistAnon: "جديد فنانٍ تتابعه",
   // تخصيص البروفايل (D-129) — نفس المحرّك، سجلٌّ ثانٍ
   custTabHome: "الرئيسية",
-  custTabProfile: "الملف",
+  /* 🆕 T765 — «الملف» وحدَها لا تُفهم (أحمد ٥ ديسمبر «٤أ»): الاسمُ الذي تقوله القائمةُ الجانبيّة */
+  custTabProfile: "الملف الشخصي",
+  /* أقراصُ الويب الخمسة متساويةُ العرض: الاسمُ الكامل يُقصّ في الجوّال — فللويب كلمتُه القصيرة */
+  custTabProfileShort: "الملف",
   custProfileHint:
     "هذه صفحتك كما يراها غيرك. ما تخفيه هنا يختفي عن الزائر — أما الحساب الخاص فمكانه «الخصوصية».",
   custProfileHeader: "أعلى البروفايل",
@@ -2130,6 +2133,8 @@ const ar = {
   custResetHint: "يعيد هذا اللوح إلى الافتراضيّ — ولا يُحفظ حتى تضغط حفظ.",
   custSectionsTitle: "الأقسام",
   custSectionsHint: "اسحب لترتيبها · واضغط العين لإظهارها أو إخفائها",
+  /* 🆕 T765 — التطبيقُ بالمفتاح لا بالعين منذ T762 (والويبُ بالعين بعدُ — فلكلٍّ سطرُه) */
+  custSectionsHintSwitch: "اسحب لترتيبها · والمفتاح لإظهارها أو إخفائها",
   /* 🆕 تخصيصٌ بشكل البروفايل الحالي (D-617): تبويباتٌ تُخفى وأقسامٌ داخلها */
   /* 🆕 كلمةُ مقبض الرأس (D-624): «الكل» بلا سهم — تفتح ورقةً لا صفحة،
      وسهمُ `seeAll` وعدُ انتقالٍ فلا يُستعار هنا (D-217) */
@@ -4587,7 +4592,7 @@ const en: Dict = {
     "Your profile, watch history, stats and Linking are here, with settings, language and appearance below. You can also swipe Home sideways to open it.",
   tourMenuTap: "Tap \u201cCustomize\u201d.",
   tourShapeBodyApp:
-    "Pick your Home and profile sections, their order and poster size, and see it in the preview right away. Swipe sideways to switch between Home and Profile.",
+    "Pick your profile and Home sections, their order and poster size, and see it in the preview right away. Swipe sideways to switch between Profile and Home.",
   tourShapeSaveFree: "Saving the section order is for Plus subscribers.",
   tourCommunityTitleApp: "Community and messages",
   tourCommunityLeadApp:
@@ -5950,6 +5955,7 @@ const en: Dict = {
   newsArtistAnon: "New from an artist you follow",
   custTabHome: "Home",
   custTabProfile: "Profile",
+  custTabProfileShort: "Profile",
   custProfileHint:
     "This is your page as others see it. What you hide here disappears for visitors — a private account lives under Privacy.",
   custProfileHeader: "Top of the profile",
@@ -5969,6 +5975,7 @@ const en: Dict = {
     "Puts this panel back to its defaults — nothing is saved until you press save.",
   custSectionsTitle: "Sections",
   custSectionsHint: "Drag to reorder · Tap to show or hide",
+  custSectionsHintSwitch: "Drag to reorder · Use the switch to show or hide",
   allWord: "All",
   custTabsTitle: "Tabs",
   custTabsHint:

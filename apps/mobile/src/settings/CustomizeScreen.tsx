@@ -6,7 +6,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
-import { Icon, iconOr } from "../icons";
+import { Icon, iconOr, type IconName } from "../icons";
 import { haptic } from "../haptics";
 import { api, qk, queryClient, write } from "../api";
 import { Sheet } from "../library/Sheet";
@@ -14,10 +14,11 @@ import { Segmented } from "../library/ToolsSheet";
 import { ArrangeList } from "../home/SectionOrderSheet";
 import type { ToastHostRef } from "../HoldHost";
 import type { CustomizePayload, CustomizeSaveBody, CustomizeSaveResult, HomePayload, PagesPrefs, SettingsPayload } from "../contracts";
+import type { ProfilePayload } from "@/core/contracts/profile";
 import { HOME_KEY } from "../home/useHome";
 import { profileKey } from "../member/profileData";
 import { radius } from "../theme";
-import { CustomizePreview, type PreviewArt, type PreviewWho } from "./CustomizePreview";
+import { CustomizePreview, PagePreview, previewBoxH, type PreviewArt, type PreviewWho } from "./CustomizePreview";
 import { posterFor } from "../poster";
 import { backdropUrl } from "@/core/media";
 import { SettingsScreen, Group, Row, Toggle, RowsSkeleton, StatusPill, SplitCols, useSplitCols } from "./ui";
@@ -75,7 +76,8 @@ import { COMMUNITY_KEY } from "../community/CommunityScreen";
 const KEY = ["me:customize"] as const;
 type Tab = "home" | "profile" | PageTab;
 type PageTab = "library" | "discover" | "community";
-const TABS: Tab[] = ["home", "profile", "library", "discover", "community"];
+/* 🆕 T765 — **«الملف الشخصي» أوّلاً** (أحمد ٥ ديسمبر «٣أ»): أوّلُ ما يُخصَّص صفحتُك كما يراها غيرُك، وبها تفتح الشاشة */
+const TABS: Tab[] = ["profile", "home", "library", "discover", "community"];
 const isPageTab = (k: Tab): k is PageTab => k === "library" || k === "discover" || k === "community";
 type Draft = { home: HomePrefs; profile: ProfilePrefs; pages: PagesPrefs | null };
 /** طيُّ المعاينة اختيارُ جلسة — يبقى بين فتحتَين للشاشة ولا يُكتب في مكان */
@@ -90,7 +92,6 @@ const SWIPE_SPEED = 500;
 const WORDS = {
   ar: {
     max: `${STATS_PICK_MAX} أرقام على الأكثر`,
-    profileStatsHint: "اختر ما يظهر في بطاقة صفحتك — ولا شيء يُخفيها",
     asOthers: "هذه صفحتك كما يراها غيرك",
     openPage: "افتح صفحتك",
     savedListsHint: "القوائمُ التي حفظتَها من غيرك تظهر في تبويب القوائم",
@@ -105,13 +106,14 @@ const WORDS = {
     pageTabsHint: "رتّبها بالسحب، والمخفيُّ يغيب عن شريط الصفحة",
     rowsOf: (name: string) => `صفوف «${name}»`,
     rowsHint: "المطفأُ يغيب بعنوانه",
+    noRows: "لا صفوف تُخصَّص في هذا التبويب — اختر من المعاينة تبويبًا آخر لترى صفوفه.",
+    noRowsAny: "لا صفوف تُخصَّص في التبويبات الظاهرة.",
     slotTitle: (n: number) => `الخانة ${n}`,
     slotHint: "اختر ما يظهر فيها",
     inSlot: (n: number) => `الخانة ${n}`,
   },
   en: {
     max: `${STATS_PICK_MAX} numbers at most`,
-    profileStatsHint: "Pick what your page's card shows — none hides it",
     asOthers: "This is your page as others see it",
     openPage: "Open your page",
     savedListsHint: "Lists you saved from others appear in the Lists tab",
@@ -126,6 +128,8 @@ const WORDS = {
     pageTabsHint: "Drag to reorder; hidden ones leave the page's bar",
     rowsOf: (name: string) => `${name} rows`,
     rowsHint: "A row switched off goes with its heading",
+    noRows: "This tab has no rows to customize — pick another tab in the preview to see its rows.",
+    noRowsAny: "None of the shown tabs has rows to customize.",
     slotTitle: (n: number) => `Slot ${n}`,
     slotHint: "Choose what it shows",
     inSlot: (n: number) => `slot ${n}`,
@@ -145,7 +149,7 @@ export function CustomizeScreen() {
 
   /* 🆕 D-1488 — بطاقةُ «خصّص ملفك» تفتح الشاشةَ على تبويب الملفّ (`?tab=profile`) */
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<Tab>(() => (TABS as string[]).includes(params.tab ?? "") ? (params.tab as Tab) : "home");
+  const [tab, setTab] = useState<Tab>(() => (TABS as string[]).includes(params.tab ?? "") ? (params.tab as Tab) : "profile");
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const [base, setBase] = useState<Draft | null>(null);
@@ -160,7 +164,7 @@ export function CustomizeScreen() {
       setProfile(d.profile);
       setPages(d.pages ?? null);
       /* خادمٌ أقدمُ بلا الصفحات و`?tab=library`: يعود إلى «الرئيسيّة» لا إلى لوحٍ فارغ (مراجعةُ الوكيل) */
-      if (!d.pages) setTab((x) => (isPageTab(x) ? "home" : x));
+      if (!d.pages) setTab((x) => (isPageTab(x) ? "profile" : x));
     }
   }, [d, base]);
 
@@ -171,6 +175,8 @@ export function CustomizeScreen() {
   const [locked, setLocked] = useState(false);
   /** 🆕 T762 — الخانةُ التي فُتحت ورقةُ اختيارها (من الصفر) */
   const [slotAt, setSlotAt] = useState<number | null>(null);
+  /** 🆕 T765 — التبويبُ المختار في معاينة كلِّ صفحة — صفوفُه تُرى فيها وفي قائمة الصفوف تحتها */
+  const [pageActive, setPageActive] = useState<Partial<Record<PageTab, string>>>({});
 
   const homeDirty = !!home && !!base && JSON.stringify(home) !== JSON.stringify(base.home);
   const profileDirty = !!profile && !!base && JSON.stringify(profile) !== JSON.stringify(base.profile);
@@ -178,7 +184,7 @@ export function CustomizeScreen() {
   const railsDirty = !!pages && !!base?.pages && JSON.stringify([...pages.hidden_rails].sort()) !== JSON.stringify([...base.pages.hidden_rails].sort());
   const pagesDirty = tabsDirty("library") || tabsDirty("discover") || tabsDirty("community") || railsDirty;
   const dirty = homeDirty || profileDirty || pagesDirty;
-  const tabsShown: Tab[] = pages ? TABS : ["home", "profile"];
+  const tabsShown: Tab[] = pages ? TABS : ["profile", "home"];
 
   /* السحبُ الأفقيّ يبدّل التبويب — إيماءةٌ واحدةٌ ثابتة (درسُ D-1094)، والقرارُ على خيط JS */
   const swipeTo = (forward: boolean) => {
@@ -338,12 +344,33 @@ export function CustomizeScreen() {
     stats: { icon: "chart", label: t.custStatsShort },
   };
   const profilePick: ProfileStatKey[] = profile.stats ? profile.statsPick : [];
-  const tapProfileStat = (k: ProfileStatKey) => {
-    const next = profilePick.includes(k) ? profilePick.filter((x) => x !== k) : [...profilePick, k];
-    haptic.pick();
-    /* «٣ب» — بابُ «الإحصائيات» خليّةٌ منها فـ`statsLink` يتبعها */
+  /* 🆕 T765 — **خاناتُ الملفّ بقاعدة خانات الرئيسيّة** (`setSlot` أعلاه): مبادلةٌ لا تكرار، وإضافةٌ في الآخر، ولا شيء ⇒ مخفيّة.
+     «٣ب» — بابُ «الإحصائيات» خليّةٌ منها فـ`statsLink` يتبعها */
+  const putProfile = (next: ProfileStatKey[]) =>
     setProfile(next.length ? { ...profile, stats: true, statsPick: next, statsLink: next.includes("stats") } : { ...profile, stats: false });
+  const setProfileSlot = (at: number, k: ProfileStatKey) => {
+    const cur = [...profilePick];
+    const from = cur.indexOf(k);
+    setSlotAt(null);
+    if (from === at) return;
+    if (at >= cur.length) {
+      if (from >= 0) cur.splice(from, 1);
+      cur.push(k);
+    } else if (from >= 0) {
+      [cur[at], cur[from]] = [cur[from], cur[at]];
+    } else cur[at] = k;
+    haptic.pick();
+    putProfile(cur);
   };
+  const clearProfileSlot = (at: number) => {
+    haptic.pick();
+    putProfile(profilePick.filter((_, i) => i !== at));
+  };
+  /* أرقامُ بطاقة الملفّ من كاش صفحتك إن فُتحت — وإلّا «—» (لا نداءَ لأجل معاينة) */
+  const myProfile = username ? queryClient.getQueryData<ProfilePayload>(profileKey(username)) : undefined;
+  const profileValues = new Map<string, string>(
+    myProfile ? (["shows", "movies", "anime"] as const).map((k) => [k, String(myProfile.counts[k])]) : [],
+  );
 
   const overlay = ask ? (
     <Sheet title={t.setUnsavedTitle} placement="center" onClose={() => setAsk(false)}>
@@ -395,8 +422,8 @@ export function CustomizeScreen() {
         />
       </View>
     </Sheet>
-  ) : slotAt !== null && tab === "home" ? (
-    /* 🆕 T762 — ورقةُ الخانة: العناصرُ التسعةُ شبكةً، وما في خانةٍ أخرى باهتٌ برقم خانته (لمسُه يبادلهما) */
+  ) : slotAt !== null && (tab === "home" || tab === "profile") ? (
+    /* 🆕 T762 — ورقةُ الخانة: العناصرُ شبكةً، وما في خانةٍ أخرى باهتٌ برقم خانته (لمسُه يبادلهما). 🆕 T765 — وللملفّ عناصرُه الأربعة */
     <Sheet
       title={w.slotTitle(slotAt + 1)}
       onClose={() => setSlotAt(null)}
@@ -408,20 +435,23 @@ export function CustomizeScreen() {
       }
     >
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {HEADER_STATS.map((k) => {
-          const at = homePick.indexOf(k);
+        {(tab === "profile" ? PROFILE_STATS : HEADER_STATS).map((k) => {
+          const pick: string[] = tab === "profile" ? profilePick : homePick;
+          const at = pick.indexOf(k);
           const here = at === slotAt;
           const elsewhere = at >= 0 && !here;
-          const value = values.get(k);
+          const value = tab === "profile" ? profileValues.get(k) : values.get(k);
+          const m = tab === "profile" ? profileStatMeta[k as ProfileStatKey] : statMeta[k as HeaderStatKey];
           return (
             <Pressable
               key={k}
-              onPress={() => setSlot(slotAt, k)}
+              onPress={() => (tab === "profile" ? setProfileSlot(slotAt, k as ProfileStatKey) : setSlot(slotAt, k as HeaderStatKey))}
               accessibilityRole="radio"
               accessibilityState={{ selected: here }}
-              accessibilityLabel={elsewhere ? `${statMeta[k].label} — ${w.inSlot(at + 1)}` : statMeta[k].label}
+              accessibilityLabel={elsewhere ? `${m.label} — ${w.inSlot(at + 1)}` : m.label}
               style={({ pressed }) => ({
-                flexBasis: "30%",
+                /* الملفُّ أربعةُ عناصر: ٢×٢ لا ثلاثةٌ وواحدٌ بعرض الورقة */
+                flexBasis: tab === "profile" ? "45%" : "30%",
                 flexGrow: 1,
                 minHeight: 66,
                 borderRadius: radius.md,
@@ -436,8 +466,8 @@ export function CustomizeScreen() {
                 opacity: pressed ? 0.7 : elsewhere ? 0.45 : 1,
               })}
             >
-              <Icon name={iconOr(statMeta[k].icon, "list")} size={18} color={here ? tokens.accent : tokens.fg} />
-              <Text size={13} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{statMeta[k].label}</Text>
+              <Icon name={iconOr(m.icon, "list")} size={18} color={here ? tokens.accent : tokens.fg} />
+              <Text size={13} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{m.label}</Text>
               {elsewhere ? (
                 <Text size={10.5} muted numberOfLines={1}>{w.inSlot(at + 1)}</Text>
               ) : value ? (
@@ -490,12 +520,30 @@ export function CustomizeScreen() {
               open={previewOpen}
               onToggle={togglePreview}
               values={values}
+              profileValues={profileValues}
+              /* ما فوق الصندوق: شريطُ الشاشة والتبويبات ورأسُ المعاينة، ثمّ رأسُ الصفحة والخانات (الملفُّ أطول) */
+              boxH={previewBoxH(winH, tab === "profile" ? 400 : 300)}
               art={art}
               onSlot={(at) => {
                 haptic.pick();
                 setSlotAt(at);
               }}
-              onClearSlot={clearSlot}
+              onClearSlot={tab === "profile" ? clearProfileSlot : clearSlot}
+            />
+          ) : isPageTab(tab) && pages ? (
+            /* 🆕 T765 — **المعاينةُ على الصفحات الثلاث** (أحمد ٥ ديسمبر «١أ»): الشكلُ نفسُه فوق القوائم */
+            <PagePreview
+              tabs={pageVisible(tab, pages, t)}
+              active={activeOf(tab, pages, t, pageActive[tab])}
+              onActive={(k) => {
+                haptic.pick();
+                setPageActive((m) => ({ ...m, [tab]: k }));
+              }}
+              rails={pageRails(tab, activeOf(tab, pages, t, pageActive[tab]), pages, t)}
+              art={art}
+              open={previewOpen}
+              onToggle={togglePreview}
+              boxH={previewBoxH(winH, 230)}
             />
           ) : null}
         </>
@@ -508,6 +556,7 @@ export function CustomizeScreen() {
             pages ? (
               <PagePrefs
                 page={tab}
+                active={activeOf(tab, pages, t, pageActive[tab])}
                 pages={pages}
                 onPages={setPages}
                 locks={locks}
@@ -523,7 +572,7 @@ export function CustomizeScreen() {
               {/* 🆕 T762 — أرقامُ الترويسة صارت خاناتٍ في المعاينة نفسِها (`CustomizePreview` · `onSlot`) — مجّانيّةٌ كما كانت (T540) */}
 
                 {two ? null : (<>
-              <Section label={t.custSectionsTitle} hint={t.custSectionsHint} plus={locks}>
+              <Section label={t.custSectionsTitle} hint={t.custSectionsHintSwitch} plus={locks}>
                 <Card>
                   <ArrangeList all={HOME_SECTIONS} picked={home.order} meta={homeSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setHome({ ...home, order })} />
                 </Card>
@@ -543,7 +592,7 @@ export function CustomizeScreen() {
               {poster(home.density, (density) => setHome({ ...home, density }))}
                 </>}
                 end={two ? (<>
-              <Section label={t.custSectionsTitle} hint={t.custSectionsHint} plus={locks}>
+              <Section label={t.custSectionsTitle} hint={t.custSectionsHintSwitch} plus={locks}>
                 <Card>
                   <ArrangeList all={HOME_SECTIONS} picked={home.order} meta={homeSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setHome({ ...home, order })} />
                 </Card>
@@ -562,9 +611,7 @@ export function CustomizeScreen() {
                 {username ? <Button label={w.openPage} size="sm" variant="ghost" onPress={() => router.push({ pathname: "/u/[username]", params: { username } })} /> : null}
               </View>
 
-              <Section label={t.custProfileHeader} hint={w.profileStatsHint} plus={locks}>
-                <PickGrid all={PROFILE_STATS} picked={profilePick} meta={profileStatMeta} columns={4} onTap={tapProfileStat} />
-              </Section>
+              {/* 🆕 T765 — خاناتُ بطاقة الملفّ صارت في المعاينة نفسِها (`CustomizePreview` · `onSlot`) كخانات الرئيسيّة */}
 
                 {two ? null : (<>
               <Section label={t.custTabsTitle} hint={t.custTabsHint} plus={locks}>
@@ -637,6 +684,39 @@ export function CustomizeScreen() {
   );
 }
 
+/**
+ * 🆕 T765 — **نطاقُ صفوف التبويب**: في «اكتشف» كلُّ تبويبٍ نطاقُه (مسلسلات · أفلام · أنمي)، وفي «مكتبتي» صفوفُ تبويب «القوائم»،
+ * وفي «المجتمع» صفوفُ «الأعضاء» — وما سواها بلا صفوفٍ تُخصَّص (`null`).
+ */
+function railScopeOf(page: PageTab, tabKey: string): RailTab | null {
+  if (page === "discover") return tabKey === "shows" || tabKey === "movies" || tabKey === "anime" ? tabKey : null;
+  if (page === "library") return tabKey === "lists" ? "library" : null;
+  return tabKey === "people" ? "community" : null;
+}
+
+/** التبويباتُ الظاهرةُ بترتيبها — شريطُ المعاينة */
+function pageVisible(page: PageTab, pages: PagesPrefs, t: Dict): { key: string; label: string }[] {
+  const meta = pageTabMeta(page, t);
+  return pages[page].filter((p) => !p.hidden && p.key in meta).map((p) => ({ key: p.key, label: meta[p.key].label }));
+}
+
+/** المختارُ في المعاينة — ما لمسه صاحبُها إن بقي ظاهراً، وإلّا أوّلُ ظاهرٍ له صفوف (فيُرى الجديدُ بلا بحث)، وإلّا أوّلُ ظاهر */
+function activeOf(page: PageTab, pages: PagesPrefs, t: Dict, mine?: string): string {
+  const vis = pageVisible(page, pages, t).map((x) => x.key);
+  if (mine && vis.includes(mine)) return mine;
+  return vis.find((k) => railScopeOf(page, k) != null) ?? vis[0] ?? "";
+}
+
+/** صفوفُ التبويب المختار الظاهرةُ بترتيب السجلّ — للمعاينة */
+function pageRails(page: PageTab, active: string, pages: PagesPrefs, t: Dict): { key: string; label: string; icon: IconName }[] {
+  const sc = railScopeOf(page, active);
+  if (!sc) return [];
+  const hidden = new Set(pages.hidden_rails);
+  return railsOf(sc)
+    .filter((r) => !hidden.has(railToken(sc, r.key)))
+    .map((r) => ({ key: r.key, label: r.label(t, sc), icon: "list" as IconName }));
+}
+
 /** 🆕 T724 — نطاقاتُ الصفوف لكلِّ صفحة (`tab:key` في `loopz_rails`): «اكتشف» ثلاثةُ تبويبات، والصفحتان الأخريان نطاقٌ واحد */
 function railScopes(page: PageTab): RailTab[] {
   return page === "discover" ? ["shows", "movies", "anime"] : [page];
@@ -659,6 +739,7 @@ function pageTabMeta(page: PageTab, t: Dict): Record<string, { icon: string; lab
  */
 function PagePrefs({
   page,
+  active,
   pages,
   onPages,
   locks,
@@ -666,6 +747,8 @@ function PagePrefs({
   words,
 }: {
   page: PageTab;
+  /** 🆕 T765 — التبويبُ المختار في المعاينة: صفوفُه وحدَها هنا (كانت صفوفُ الصفحة كلُّها مكدّسة) */
+  active: string;
   pages: PagesPrefs;
   onPages: (next: PagesPrefs) => void;
   locks: boolean;
@@ -698,7 +781,14 @@ function PagePrefs({
           />
         </Card>
       </Section>
-      {railScopes(page).map((sc) => {
+      {/* 🆕 T765 — صفوفُ التبويب المختار في المعاينة وحدَه؛ وتبويبٌ بلا صفوفٍ تُخصَّص يقول ذلك ويدلّ على مَن له صفوف */}
+      {railScopeOf(page, active) == null ? (
+        <Text size={12.5} muted style={{ paddingHorizontal: 4, lineHeight: 19 }}>
+          {/* الدلالةُ على تبويبٍ آخر حين يوجد ظاهرٌ له صفوف — وإلّا جملةُ الحقيقة وحدَها (مراجعةُ الوكيل) */}
+          {picked.some((k) => railScopeOf(page, k) != null) ? words.noRows : words.noRowsAny}
+        </Text>
+      ) : null}
+      {railScopes(page).filter((sc) => sc === railScopeOf(page, active)).map((sc) => {
         const rails = railsOf(sc);
         if (!rails.length) return null;
         return (
@@ -746,70 +836,6 @@ function Card({ children }: { children: React.ReactNode }) {
   return <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, paddingHorizontal: 8, paddingVertical: 4 }}>{children}</View>;
 }
 
-/**
- * شبكةُ اختيارٍ بالترتيب: كلُّ خانةٍ اسمُها كبيرٌ وقيمتُها صغيرة (الاسمُ ما تختار به، والقيمةُ تأكيد)،
- * والمختارُ يحمل رقمَ موضعه في زاويته. الشكلُ واحدٌ لأرقام الرئيسيّة وبطاقة الملفّ.
- */
-function PickGrid<K extends string>({
-  all,
-  picked,
-  meta,
-  values,
-  columns = 3,
-  onTap,
-}: {
-  all: readonly K[];
-  picked: K[];
-  meta: Record<K, { icon: string; label: string }>;
-  values?: Map<string, string>;
-  columns?: number;
-  onTap: (k: K) => void;
-}) {
-  const { tokens } = useApp();
-  const basis = columns === 4 ? "23%" : "31.5%";
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      {all.map((k) => {
-        const at = picked.indexOf(k);
-        const on = at >= 0;
-        const value = values?.get(k);
-        return (
-          <Pressable
-            key={k}
-            onPress={() => onTap(k)}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={on ? `${meta[k].label} — ${at + 1}` : meta[k].label}
-            style={({ pressed }) => ({
-              flexBasis: basis,
-              flexGrow: 1,
-              minHeight: 64,
-              borderRadius: radius.md,
-              borderWidth: 1.5,
-              borderColor: on ? tokens.accent : tokens.border,
-              backgroundColor: on ? tokens.accent + "1A" : tokens.surface,
-              paddingVertical: 10,
-              paddingHorizontal: 8,
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 3,
-              opacity: pressed ? 0.75 : 1,
-            })}
-          >
-            {on ? (
-              <View style={{ position: "absolute", top: 5, end: 5, width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
-                <Text size={11} weight="800" color={tokens.onAccent}>{at + 1}</Text>
-              </View>
-            ) : null}
-            <Icon name={iconOr(meta[k].icon, "list")} size={16} color={on ? tokens.accent : tokens.muted} />
-            <Text size={13} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{meta[k].label}</Text>
-            {value ? <Text size={11} muted numberOfLines={1}>{value}</Text> : null}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 
 /** خانةُ حجم الملصق — ملصقاتٌ بحجمها الحقيقيّ نسبةً، فالفرقُ يُرى قبل أن يُختار */
 function PosterTile({ size, label, active, onPress }: { size: Density; label: string; active: boolean; onPress: () => void }) {

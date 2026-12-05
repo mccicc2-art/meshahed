@@ -905,9 +905,9 @@ export function HomeScreen() {
             </React.Fragment>
           ))}
           {/* 🆕 D-1488 — «خصّص رئيسيتك» مكانَ «اختر أنواعك» (الأنواعُ لا تُستعمل في الرئيسية؛ بطاقتُها انتقلت إلى «اكتشف»):
-              لمن لم يرتّب أقسامَه بيده، وتختفي بعد أوّل ترتيب. تفتح «الرئيسيّة والملفّ» */}
+              لمن لم يرتّب أقسامَه بيده، وتختفي بعد أوّل ترتيب. 🆕 T765 — على تبويب «الرئيسيّة» صراحةً: الشاشةُ تفتح بلا وجهةٍ على «الملف الشخصي» */}
           {d.customize_hint ? (
-            <Pressable onPress={() => router.push({ pathname: "/settings/[section]", params: { section: "home" } })} accessibilityRole="link" style={{ marginHorizontal: PAGE_PAD, borderWidth: 1, borderStyle: "dashed", borderColor: tokens.border, borderRadius: 12, paddingVertical: 16, paddingHorizontal: 12, alignItems: "center" }}>
+            <Pressable onPress={() => router.push({ pathname: "/settings/[section]", params: { section: "home", tab: "home" } })} accessibilityRole="link" style={{ marginHorizontal: PAGE_PAD, borderWidth: 1, borderStyle: "dashed", borderColor: tokens.border, borderRadius: 12, paddingVertical: 16, paddingHorizontal: 12, alignItems: "center" }}>
               <Text size={14} muted style={{ textAlign: "center" }}>{t.customizeHomeHint}</Text>
             </Pressable>
           ) : null}

@@ -108,7 +108,7 @@ export function CustomizeScreen({
         {(
           [
             { k: "home" as const, label: t.custTabHome },
-            { k: "profile" as const, label: t.custTabProfile },
+            { k: "profile" as const, label: t.custTabProfileShort },
             ...(pages
               ? [
                   { k: "library" as const, label: t.navLibrary },
