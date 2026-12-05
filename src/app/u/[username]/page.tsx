@@ -59,6 +59,7 @@ import { posterFxCss } from "@/core/posterFx";
 import { PosterFxButton } from "@/components/PosterFx";
 import { LoopzAccount } from "@/components/LoopzAccount";
 import { buildLoopzAccount } from "@/lib/loopzAccount";
+import { dateFmt } from "@/core/enDate";
 
 /**
  * 🆕 **مقاسُ صورة الملفّ في درجتين** (D-836).
@@ -1322,7 +1323,7 @@ export default async function PublicProfilePage({
               >
                 <Icon name="calendar" size={12} className="shrink-0" />
                 {t.joinedOn(
-                  new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "ar", {
+                  dateFmt(locale === "en" ? "en-GB" : "ar", {
                     month: "short",
                     year: "numeric",
                     timeZone: "UTC",

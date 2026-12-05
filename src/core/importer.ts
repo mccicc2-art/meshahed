@@ -4,6 +4,8 @@
 // (موسم، حلقة) مع تاريخٍ اختياري — مكتبةُ سنواتٍ من TV Time قد تحمل
 // عشرين ألف حلقة، وكل حرفٍ زائد في الشكل يتضاعف عشرين ألف مرة.
 
+import { dateFmt } from "./enDate.ts";
+
 export interface ImportEpisode {
   s: number;
   e: number;
@@ -229,7 +231,7 @@ export function importRunWhen(iso: string, code: "ar" | "en"): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat(code === "en" ? "en-GB" : "ar", {
+  return dateFmt(code === "en" ? "en-GB" : "ar", {
     day: "numeric",
     month: "short",
     ...(sameYear ? {} : { year: "numeric" as const }),

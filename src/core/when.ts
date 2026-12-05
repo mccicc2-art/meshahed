@@ -1,4 +1,5 @@
 import type { Dict } from "@/core/i18n";
+import { dateFmt } from "./enDate.ts";
 
 const DAY = 86400000;
 
@@ -27,7 +28,7 @@ export function formatDateShort(date: string, t: Dict): string {
   const d = parseISO(date);
   if (!d) return date ?? "";
   const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
-  return new Intl.DateTimeFormat(t.code === "en" ? "en-GB" : "ar", {
+  return dateFmt(t.code === "en" ? "en-GB" : "ar", {
     day: "numeric",
     month: "short",
     ...(sameYear ? {} : { year: "numeric" as const }),

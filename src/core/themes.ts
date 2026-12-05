@@ -748,7 +748,7 @@ function customTheme(chosen: string, accentRaw: string, id: string, look: ThemeL
     ...tpl,
     id,
     ar: "لونك",
-    en: "Your colour",
+    en: "Your color",
     vars: { ...vars, accent, "accent-2": accent2, "on-accent": ink(accent), "on-accent-2": ink(accent2) },
     glowA: `rgba(${r}, ${g}, ${bl}, 0.10)`,
     glowB: `rgba(${r2}, ${g2}, ${b2}, 0.05)`,

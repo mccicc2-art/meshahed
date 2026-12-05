@@ -15,6 +15,7 @@ import {
 } from "@/lib/data";
 import { browseGenreForId, browseGenreName } from "@/core/browse";
 import { runtimeMinutes } from "@/core/watchTime";
+import { dateFmt } from "@/core/enDate";
 import { getDict, type Locale } from "@/core/i18n";
 import { UTC, zoneShiftMs } from "@/core/zone";
 import { resultsByIds } from "@/lib/tmdb";
@@ -120,7 +121,7 @@ export function statsRange(
        «23 أغسطس – 29»** — **ومدىً يُقرأ معكوساً في العربيّة يكذب على
        قارئه.** **و`Intl` تعرف أين يقع الشهرُ في كلِّ لغة**، فتخرج
        «٢٣–٢٩ أغسطس» و«Aug 23 – 29» بلا شرطٍ مكتوبٍ بيدي. */
-    label = new Intl.DateTimeFormat(loc, {
+    label = dateFmt(loc, {
       month: "short",
       day: "numeric",
       timeZone: "UTC",
@@ -450,7 +451,7 @@ export async function buildPeriodStats(
       const [ly, lm] = lastMonth.split("-").map(Number);
       const span = (ly - fy) * 12 + (lm - fm) + 1;
       if (span <= 24) {
-        const fmt = new Intl.DateTimeFormat(loc, { month: "short", timeZone: "UTC" });
+        const fmt = dateFmt(loc, { month: "short", timeZone: "UTC" });
         for (let i = 0; i < span; i += 1) {
           const d = new Date(Date.UTC(fy, fm - 1 + i, 1));
           const prefix = d.toISOString().slice(0, 7);
@@ -467,7 +468,7 @@ export async function buildPeriodStats(
       }
     }
   } else if (period === "year") {
-    const fmt = new Intl.DateTimeFormat(loc, { month: "short", timeZone: "UTC" });
+    const fmt = dateFmt(loc, { month: "short", timeZone: "UTC" });
     for (let m = 0; m < 12; m += 1) {
       const d = new Date(Date.UTC(range.from.getUTCFullYear(), m, 1));
       const prefix = d.toISOString().slice(0, 7);

@@ -140,7 +140,7 @@ export const SECTIONS: Section[] = [
       {
         icon: "palette",
         ar: "ثيمات ملوّنة",
-        en: "Colour themes",
+        en: "Color themes",
         /* 🆕 كان «خمسة ثيمات — لوبز…»: **و«لوبز» والفحمي والعنبر مجّانيّةٌ** (`FREE_THEMES`، D-1387) — فالبيعُ بها كذب */
         arBody: "كل الثيمات للجميع: لوبز والفحمي والعنبر والنهاري، والمحيط والبنفسجي والقرمزي والغابة — تبدّل مظهر التطبيق كاملاً.",
         enBody: "Every theme is free: Loopz, Charcoal, Amber and Daylight, plus Ocean, Violet, Crimson and Forest — each changes the whole look.",
