@@ -13,6 +13,7 @@ import type { WidgetFeed } from "@/core/contracts/widget";
 import { backdropUrl, posterUrl } from "@/core/media";
 import { writtenFeed } from "../widget/feed";
 import { avatarSource } from "../avatarSource";
+import { NoTabletScale } from "../layout";
 
 /**
  * ====== معاينةُ ودجت لوبز — ما سيرسمه الودجتُ بالضبط ======
@@ -171,10 +172,11 @@ export function WidgetPreview({
       </View>
     </View>
   );
-  if (thumb) return frame;
+  /* 🆕 T778 — الودجتُ يُرسم بمقاس شاشة الجهاز الرئيسيّة لا بمقاس التطبيق: سلّمُ الآيباد لا يمسّ ما بداخله */
+  if (thumb) return <NoTabletScale>{frame}</NoTabletScale>;
   return (
     <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface2, alignItems: "center", paddingVertical: 10, gap: 6 }}>
-      {frame}
+      <NoTabletScale>{frame}</NoTabletScale>
       {note ? <Text size={11} muted style={{ textAlign: "center", paddingHorizontal: 12 }}>{note}</Text> : null}
     </View>
   );

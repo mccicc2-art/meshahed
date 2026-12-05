@@ -1,12 +1,12 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Keyboard, Pressable, TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { Alert, FlatList, Keyboard, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { themeById, themeScheme } from "@/core/themes";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Button, Text, TextInput } from "../ui";
 import { Icon } from "../icons";
 import { Chip } from "../library/Chip";
 import { GradesChart } from "../member/GradesChart";

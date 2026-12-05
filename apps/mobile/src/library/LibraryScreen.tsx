@@ -578,7 +578,7 @@ export function LibraryScreen() {
           <Icon name="sliders" size={controlSize.filterIcon} color={toolsOn > 0 ? tokens.fg : tokens.muted} />
           {toolsOn > 0 ? (
             <View style={{ position: "absolute", top: -4, end: -4, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: tokens.elevated, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
-              <Text size={10} weight="800">{String(toolsOn)}</Text>
+              <Text fixed size={10} weight="800">{String(toolsOn)}</Text>
             </View>
           ) : null}
         </Pressable>

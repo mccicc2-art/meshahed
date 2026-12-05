@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
+import { useTabletUI } from "../layout";
 import { gifUrl } from "@/core/media";
 import type { MsgEvent, MsgReplyRef } from "../contracts";
 
@@ -105,10 +106,12 @@ export function replyRefOf(e: MsgEvent): MsgReplyRef | null {
  */
 export function TitleQuote({ title, kind, poster, onClear }: { title: string; kind: "tv" | "movie"; poster: string | null; onClear: () => void }) {
   const { t, tokens } = useApp();
+  /* 🆕 T778 — ملصقُ الاقتباس ٤٨×٧٢ على الآيباد (كان ٣٤×٥١) — مراجعةُ الأحجام */
+  const tab = useTabletUI();
   return (
     <View style={{ flexDirection: "row", alignItems: "stretch", borderRadius: 12, overflow: "hidden", minHeight: 52, backgroundColor: tokens.surface }}>
       <View style={{ width: 4, backgroundColor: tokens.accent }} />
-      {poster ? <Image source={{ uri: poster }} style={{ width: 34, height: 51, borderRadius: 5, margin: 6, marginEnd: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+      {poster ? <Image source={{ uri: poster }} style={{ width: tab ? 48 : 34, height: tab ? 72 : 51, borderRadius: tab ? 6 : 5, margin: 6, marginEnd: 0 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
       <View style={{ flex: 1, minWidth: 0, justifyContent: "center", paddingVertical: 6, paddingHorizontal: 8, gap: 1 }}>
         <Text size={13} weight="700" numberOfLines={1}>{title}</Text>
         <Text size={12} muted numberOfLines={1}>{kind === "tv" ? t.typeSeries : t.typeMovie}</Text>

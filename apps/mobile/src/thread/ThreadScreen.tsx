@@ -1484,6 +1484,7 @@ function TalkCover({
      والسطرُ ١٤ والزرّان ٤٤ والشريحتان ٣٨ — ارتفاعُه يتبع محتواه فيطول قليلاً. **والصورةُ مرفوعةٌ إلى ٢٥٪ من أعلاها** («بطل العمل مو
      ظاهر»): في شريطٍ عرضُه ٨٠٠ وقامتُه ~٢٠٠ كان الوسطُ يُري الأكتافَ والبدلات؛ وجوهُ خلفيّات TMDB في ثلثها الأعلى غالباً. الجوالُ كما هو */
   const big = useLayout().tier !== "phone";
+  /* 🆕 T778 — رأسُ الغرفة رُسم للآيباد بيده واعتُمد كما هو (T773: «كبر الهيدر شوي»): نصوصُه ورموزُه `fixed` فلا يكبّرها سلّمُ الآيباد مرّةً ثانية */
   const w = d.work;
   const h = d.head;
   if (h.kind !== "talk") return null;
@@ -1525,11 +1526,11 @@ function TalkCover({
             <BackChevron color="#F7F7F7" />
           </Pressable>
           <Pressable onPress={onTitle} disabled={general} accessibilityRole={general ? "header" : "link"} style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: "center", opacity: pressed ? 0.75 : 1 })}>
-            <Text size={big ? 23 : 18} weight="700" numberOfLines={1} style={{ textAlign: "center", ...(big ? { lineHeight: 30 } : null) }}>{general ? t.talkGeneralTitle : w.title}</Text>
-            <Text size={big ? 14 : 12} muted numberOfLines={1} style={{ textAlign: "center", marginTop: big ? 3 : 1 }}>{sub}</Text>
+            <Text fixed size={big ? 23 : 18} weight="700" numberOfLines={1} style={{ textAlign: "center", ...(big ? { lineHeight: 30 } : null) }}>{general ? t.talkGeneralTitle : w.title}</Text>
+            <Text fixed size={big ? 14 : 12} muted numberOfLines={1} style={{ textAlign: "center", marginTop: big ? 3 : 1 }}>{sub}</Text>
           </Pressable>
           <Pressable onPress={cover.onShare} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={round}>
-            <Icon name="share" size={big ? 19 : 17} color="#F7F7F7" />
+            <Icon fixed name="share" size={big ? 19 : 17} color="#F7F7F7" />
           </Pressable>
         </View>
         {reviews || latest ? (
@@ -1545,12 +1546,12 @@ function TalkCover({
                     ))}
                   </View>
                 ) : (
-                  <Icon name="people" size={14} color={tokens.accent} />
+                  <Icon fixed name="people" size={big ? 16 : 14} color={tokens.accent} />
                 )}
-                <Text size={chipText} weight="700" numberOfLines={1}>{t.tabTitleReviews}</Text>
-                <Text size={chipText} weight="600" muted style={{ fontVariant: ["tabular-nums"] }}>{reviews.count}</Text>
+                <Text fixed size={chipText} weight="700" numberOfLines={1}>{t.tabTitleReviews}</Text>
+                <Text fixed size={chipText} weight="600" muted style={{ fontVariant: ["tabular-nums"] }}>{reviews.count}</Text>
                 <View style={{ transform: [{ rotate: fwd }] }}>
-                  <Icon name="chevron-down" size={12} color={tokens.muted} />
+                  <Icon fixed name="chevron-down" size={big ? 14 : 12} color={tokens.muted} />
                 </View>
               </Pressable>
             ) : null}
@@ -1562,11 +1563,11 @@ function TalkCover({
                 accessibilityLabel={`${t.talkLatestLead} ${t.talkEpPlain(latest.season!, latest.episode!)}`}
                 style={({ pressed }) => ({ ...chip, flexShrink: 1, minWidth: 0, opacity: pressed ? 0.8 : 1 })}
               >
-                <Text size={chipText} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {t.talkLatestLead} <Text size={chipText} weight="700" color={tokens.accent} style={{ writingDirection: I18nManager.isRTL ? "rtl" : "ltr" }}>{t.talkEpPlain(latest.season!, latest.episode!)}</Text>
+                <Text fixed size={chipText} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {t.talkLatestLead} <Text fixed size={chipText} weight="700" color={tokens.accent} style={{ writingDirection: I18nManager.isRTL ? "rtl" : "ltr" }}>{t.talkEpPlain(latest.season!, latest.episode!)}</Text>
                 </Text>
                 <View style={{ transform: [{ rotate: fwd }] }}>
-                  <Icon name="chevron-down" size={12} color={tokens.muted} />
+                  <Icon fixed name="chevron-down" size={big ? 14 : 12} color={tokens.muted} />
                 </View>
               </Pressable>
             ) : null}
@@ -1604,7 +1605,8 @@ function SideNavButtons({ onBack, onBackLong, onShare }: { onBack: () => void; o
         <BackChevron color="#F7F7F7" />
       </Pressable>
       <Pressable onPress={onShare} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={round}>
-        <Icon name="share" size={17} color="#F7F7F7" />
+        {/* T778 — زرّا اللوح الجانبيّ كزرَّي الرأس (`fixed` ١٩) */}
+        <Icon fixed name="share" size={19} color="#F7F7F7" />
       </Pressable>
     </View>
   );

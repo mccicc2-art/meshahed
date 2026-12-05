@@ -62,6 +62,8 @@ export function WeekStrip({
   const { t, tokens } = useApp();
   /* 🆕 T753 — بالعرض على الآيباد الملصقُ ٦٢ (v2-home المعتمدة) — عمودُ اليوم أعرضُ فيتّسع له؛ بالطول والجوّالِ ٥٦ كما كان */
   const { tier } = useLayout();
+  /* 🆕 T778 — سطرُ اليوم أعلى على الآيباد: سلّمُ الخطّ يكبّر الاسمَ والرقمَ وسطرَهما (٢٠ ⇐ ~٢٣) فلا يُقصّان في صندوقٍ ٢٠ */
+  const rowLH = tier === "phone" ? ROW_LH : 24;
   const posterW = tier === "tabletLandscape" ? 62 : POSTER_W;
   const posterH = Math.round((posterW * POSTER_H) / POSTER_W);
   const [sheetDay, setSheetDay] = useState<HomeWeekDay | null>(null);
@@ -121,7 +123,7 @@ export function WeekStrip({
           if (sug?.length) {
             return (
               <View key={d.date} style={{ borderRadius: 14, borderWidth: 1, borderColor: tokens.accent + "8C", borderStyle: "dashed", padding: DAY_PAD, gap: 4, alignItems: "center" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: ROW_LH }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: rowLH }}>
                   <Text size={12} muted numberOfLines={1} style={{ lineHeight: ROW_LH }}>{d.weekday}</Text>
                   <Text size={15} weight="700" color={numColor} style={{ lineHeight: ROW_LH, fontVariant: ["tabular-nums"] }}>{d.day_num}</Text>
                 </View>
@@ -161,7 +163,7 @@ export function WeekStrip({
           const guess = list.every((e) => e.expected);
           return (
             <View key={d.date} style={{ borderRadius: 14, borderWidth: 1, borderColor: tokens.accent2 + (guess ? "4D" : "8C"), borderStyle: guess ? "dashed" : "solid", backgroundColor: guess ? "transparent" : tokens.accent2 + "12", padding: DAY_PAD, gap: 4, alignItems: "center" }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: ROW_LH }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: rowLH }}>
                 <Text size={12} muted numberOfLines={1} style={{ lineHeight: ROW_LH }}>{d.weekday}</Text>
                 <Text size={15} weight="700" color={numColor} style={{ lineHeight: ROW_LH, fontVariant: ["tabular-nums"] }}>{d.day_num}</Text>
               </View>

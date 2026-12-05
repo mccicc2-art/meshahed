@@ -88,7 +88,7 @@ export function ContentScreen() {
 
   if (!s) {
     return (
-      <SettingsScreen title={t.setContent} toast={toast}>
+      <SettingsScreen wide title={t.setContent} toast={toast}>
         <RowsSkeleton rows={2} />
         <RowsSkeleton rows={2} />
       </SettingsScreen>
@@ -96,7 +96,7 @@ export function ContentScreen() {
   }
   const p = s.content.prefs;
   return (
-    <SettingsScreen title={t.setContent} toast={toast}>
+    <SettingsScreen wide title={t.setContent} toast={toast}>
       {/* T753 — أفقياً في لوح الآيباد: الذوقُ واللغاتُ في البداية، وأسماءُ الأعمال والمنطقةُ في النهاية (الصورةُ المعتمدة r15-set-content) */}
       <SplitCols
         start={

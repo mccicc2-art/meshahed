@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { I18nManager, Pressable, ScrollView, TextInput, View } from "react-native";
+import { I18nManager, Pressable, ScrollView, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { api, write } from "../api";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Button, Text, TextInput } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";

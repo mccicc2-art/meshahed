@@ -287,7 +287,7 @@ export function AccountScreen() {
               badge={verifiedEmail ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
-                    <Icon name="check" size={11} color={tokens.onAccent} />
+                    <Icon fixed name="check" size={11} color={tokens.onAccent} />
                   </View>
                   <Text size={12} muted>{t.appEmailVerified}</Text>
                 </View>

@@ -98,7 +98,7 @@ export function AppearanceScreen() {
   const plus = me?.plus ?? s?.account.plus ?? false;
 
   return (
-    <SettingsScreen title={t.setAppearance} toast={toast}>
+    <SettingsScreen wide title={t.setAppearance} toast={toast}>
       {!s ? (
         <RowsSkeleton rows={4} />
       ) : (

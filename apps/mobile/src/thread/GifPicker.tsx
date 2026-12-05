@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
 import * as SecureStore from "expo-secure-store";
 import { api } from "../api";
 import { useApp } from "../state";
-import { Text } from "../ui";
+import { Text, TextInput } from "../ui";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { Sheet, useSheetWidth } from "../library/Sheet";

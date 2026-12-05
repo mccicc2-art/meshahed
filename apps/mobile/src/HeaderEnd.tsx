@@ -14,7 +14,7 @@ import { queryClient } from "./api";
 import { HOME_KEY } from "./home/useHome";
 import type { HomePayload } from "./contracts";
 import { useTourAnchor } from "./tour/anchors";
-import { tp } from "./layout";
+import { tabletIconSize, tp, useTabletUI } from "./layout";
 
 /**
  * زرُّ الترويسة الواحد — دائرةُ لمسٍ ٤٠ ورمزٌ ١٨ ونقطةُ «غير مقروء» الصفراء في زاويتها.
@@ -44,11 +44,13 @@ export function HeaderIconButton({
   /* 🆕 ١٩ نوفمبر — الرمزُ يكبر مع الخطّ بمعامل النصّ نفسِه (أحمد: «خليها تكبر بنفس النسبة الي حاطينها للي يكبر الخط»): درجةُ Loopz
      × خطُّ الجهاز إلى سقفه ١٫٣ (D-1378). والزرُّ يتّسع له بحاشيةٍ ٦ ولا يتجاوز ٥٢ — ارتفاعُ الرأس ٥٦ */
   const k = useFontScale() * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP);
-  const icon = Math.round(controlSize.headerIcon * k);
+  /* 🆕 T778 — الزرُّ يُقاس من الرمز المرسوم: على الآيباد الرمزُ بسلّمه (٢٢⇐٢٦) هنا، والرمزُ `fixed` فلا يكبر مرّةً ثانيةً داخل زرٍّ لم يتّسع له */
+  const tabUI = useTabletUI();
+  const icon = Math.round((tabUI ? tabletIconSize(controlSize.headerIcon) : controlSize.headerIcon) * k);
   const btn = Math.min(52, Math.max(controlSize.headerBtn, icon + 12));
   return (
     <Pressable ref={ref} onPress={onPress} accessibilityRole="button" accessibilityLabel={count > 0 ? `${label} (${count})` : label} hitSlop={4} style={({ pressed }) => [{ width: btn, height: btn, borderRadius: btn / 2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 }]}>
-      <Icon name={name} size={icon} color={color} />
+      <Icon fixed name={name} size={icon} color={color} />
       {count > 0 ? <View style={{ position: "absolute", top: 7, end: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.accent }} /> : null}
     </Pressable>
   );

@@ -154,7 +154,7 @@ export function HomeServersScreen() {
 
   if (!d) {
     return (
-      <SettingsScreen title={t.homeServersTitle} toast={toast}>
+      <SettingsScreen wide title={t.homeServersTitle} toast={toast}>
         <RowsSkeleton rows={3} />
       </SettingsScreen>
     );
@@ -163,7 +163,7 @@ export function HomeServersScreen() {
   /* ───────── غيرُ المشترك: ما تفعله الميزة وبابُ الاشتراك — ومن بقي له رابطٌ يقدر على إلغائه ───────── */
   if (!d.plus) {
     return (
-      <SettingsScreen title={t.homeServersTitle} toast={toast}>
+      <SettingsScreen wide title={t.homeServersTitle} toast={toast}>
         {how}
         <View style={{ borderRadius: 16, backgroundColor: tokens.surface, padding: 16, gap: 8 }}>
           <Text size={15} weight="700">{t.stremioPlusTitle}</Text>
@@ -184,7 +184,7 @@ export function HomeServersScreen() {
   const steps =
     server === "plex" ? t.homeServerStepsPlex : server === "jellyfin" ? t.homeServerStepsJellyfin : server === "emby" ? t.homeServerStepsEmby : t.homeServerStepsKodi;
   return (
-    <SettingsScreen title={t.homeServersTitle} toast={toast}>
+    <SettingsScreen wide title={t.homeServersTitle} toast={toast}>
       {/* 🆕 T753 — كصفحات الأجهزة: بالعرض الرابطُ في عمود وخطواتُ السيرفر بجانبه، وبالطول عمودٌ ٧٢٠ */}
       <SplitCols
         portraitMax={720}

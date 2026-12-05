@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, TextInput, View, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, View, type ViewInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { GestureHandlerRootView, ScrollView as GHScrollView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state";
-import { Button, Text, TopBar } from "../ui";
+import { Button, Text, TopBar, TextInput } from "../ui";
 import { Icon, type IconName } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
@@ -13,7 +13,7 @@ import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { Chip } from "../library/Chip";
 import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
-import { useLayout } from "../layout";
+import { useLayout, useTabletUI } from "../layout";
 
 /**
  * ====== الإعداداتُ أصليّاً — العائلاتُ الأربع (Phase 11-I) ======
@@ -61,8 +61,11 @@ export function SettingsScreen({
   pinned,
   gestures,
   unsaved,
+  wide,
 }: {
   title: string;
+  /** 🆕 T778 — بعرض اللوح كلِّه على الآيباد (أعمدةُ `SplitCols` · صفحةُ الربط بلوحاتها) — وإلّا فالمحتوى ٧٦٠ في لوح القسم */
+  wide?: boolean;
   /** 🆕 T729 — تعديلاتٌ لم تُحفظ: في لوحتَي الآيباد يسأل تبديلُ القسم من القائمة قبل أن يرميها */
   unsaved?: boolean;
   children: React.ReactNode;
@@ -86,6 +89,7 @@ export function SettingsScreen({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pane = useSettingsPane();
+  const tabUI = useTabletUI();
   useEffect(() => {
     if (pane?.role !== "detail" || !pane.guard) return;
     const g = pane.guard;
@@ -134,7 +138,8 @@ export function SettingsScreen({
       {pinned ? <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: 4, paddingBottom: 10, gap: 10 }}>{pinned}</View> : null}
       <Scroll
         scrollEnabled={!gestures?.locked}
-        contentContainerStyle={{ paddingHorizontal: PAGE_PAD, paddingTop: 4, paddingBottom: insets.bottom + 24, gap: 16 }}
+        /* 🆕 T778 — في لوح القسم على الآيباد المحتوى كلُّه ٧٦٠ (كان شرحُ الصفّ يمتدّ إلى ٩٢٠): يُقرأ بلا التفاتٍ عبر الشاشة، وحافّتُه واحدة */
+        contentContainerStyle={{ paddingHorizontal: PAGE_PAD, paddingTop: 4, paddingBottom: insets.bottom + 24, gap: 16, ...(tabUI && pane?.role === "detail" && !wide ? { maxWidth: 760 + PAGE_PAD * 2, width: "100%" as const } : null) }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -251,6 +256,7 @@ export function Row({
   selected?: boolean;
 }) {
   const { tokens } = useApp();
+  const tab = useTabletUI();
   const color = danger ? tokens.error : tokens.fg;
   const body = (
     <>
@@ -264,7 +270,8 @@ export function Row({
       {trailing !== undefined ? trailing : onPress ? <Chevron busy={busy} /> : null}
     </>
   );
-  const style = { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, minHeight: ROW_H, paddingHorizontal: 14, paddingVertical: 10 };
+  /* 🆕 T778 — الصفُّ على الآيباد ٦٤ والحشوةُ ١٣ (الخطُّ والرمزُ يكبران بسلّمهما) */
+  const style = { flexDirection: "row" as const, alignItems: "center" as const, gap: tab ? 14 : 12, minHeight: tab ? 64 : ROW_H, paddingHorizontal: 14, paddingVertical: tab ? 13 : 10 };
   if (!onPress) return <View style={[style, disabled ? { opacity: 0.5 } : null]}>{body}</View>;
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={selected ? { selected: true } : undefined} style={({ pressed }) => [style, { backgroundColor: pressed ? tokens.surface2 : selected ? tokens.accent + "1F" : "transparent", opacity: disabled ? 0.5 : 1 }]}>
@@ -289,6 +296,7 @@ export function Chevron({ open, busy }: { open?: boolean; busy?: boolean }) {
 /** `SettingsOptionRow` — قرصٌ حلقةٌ ونقطة لا يتبدّل مقاسُه بين الحالتين فلا يزحف النصّ */
 export function OptionRow({ selected, title, subtitle, onSelect, onReselect, disabled }: { selected: boolean; title: string; subtitle?: string; onSelect: () => void; /** 🆕 T649 — لمسُ المختار نفسِه (ورقةُ «متى شاهدتها؟»: «الآن» المختارةُ تُغلق) */ onReselect?: () => void; disabled?: boolean }) {
   const { tokens } = useApp();
+  const tab = useTabletUI();
   return (
     <Pressable
       accessibilityRole="radio"
@@ -302,10 +310,10 @@ export function OptionRow({ selected, title, subtitle, onSelect, onReselect, dis
         haptic.pick();
         onSelect();
       }}
-      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: ROW_H, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.control, backgroundColor: pressed ? tokens.surface2 : "transparent", opacity: disabled ? 0.5 : 1 }]}
+      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: tab ? 64 : ROW_H, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.control, backgroundColor: pressed ? tokens.surface2 : "transparent", opacity: disabled ? 0.5 : 1 }]}
     >
-      <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: selected ? tokens.accent : tokens.border, alignItems: "center", justifyContent: "center" }}>
-        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: selected ? tokens.accent : "transparent" }} />
+      <View style={{ width: tab ? 28 : 24, height: tab ? 28 : 24, borderRadius: tab ? 14 : 12, borderWidth: 2, borderColor: selected ? tokens.accent : tokens.border, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: tab ? 14 : 12, height: tab ? 14 : 12, borderRadius: tab ? 7 : 6, backgroundColor: selected ? tokens.accent : "transparent" }} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={15} weight="600" numberOfLines={1}>{title}</Text>
@@ -338,9 +346,11 @@ export function Toggle({ icon, label, hint, checked, onChange, disabled }: { ico
 /** رسمُ المفتاح وحدَه — لـ`Toggle` ولمن يضعه داخل بطاقةٍ بلا صفّ (بطاقتي في لوحة الداعمين): رسمٌ واحدٌ لا نسختان */
 export function SwitchPill({ checked }: { checked: boolean }) {
   const { tokens } = useApp();
+  /* 🆕 T778 — المفتاحُ على الآيباد ٥٢×٣١ (المعتمد) */
+  const tab = useTabletUI();
   return (
-    <View accessibilityRole="switch" accessibilityState={{ checked }} style={{ width: 44, height: 26, borderRadius: 13, backgroundColor: checked ? tokens.accent : tokens.surface2, padding: 3, alignItems: checked ? "flex-end" : "flex-start", justifyContent: "center" }}>
-      <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: checked ? tokens.onAccent : tokens.muted }} />
+    <View accessibilityRole="switch" accessibilityState={{ checked }} style={{ width: tab ? 52 : 44, height: tab ? 31 : 26, borderRadius: tab ? 15.5 : 13, backgroundColor: checked ? tokens.accent : tokens.surface2, padding: 3, alignItems: checked ? "flex-end" : "flex-start", justifyContent: "center" }}>
+      <View style={{ width: tab ? 25 : 20, height: tab ? 25 : 20, borderRadius: tab ? 12.5 : 10, backgroundColor: checked ? tokens.onAccent : tokens.muted }} />
     </View>
   );
 }
@@ -348,10 +358,12 @@ export function SwitchPill({ checked }: { checked: boolean }) {
 /** هيكلُ الفهرس أثناء أوّل جلب — صفوفٌ `surface2` بارتفاع الصفّ (هيكلُ «اكتشف» — D-1092) */
 export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
   const { tokens } = useApp();
+  /* 🆕 T778 — بقامة الصفّ على الآيباد (٦٤) */
+  const tab = useTabletUI();
   return (
     <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, overflow: "hidden" }}>
       {Array.from({ length: rows }).map((_, i) => (
-        <View key={i} style={{ height: ROW_H, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: tokens.divider }}>
+        <View key={i} style={{ height: tab ? 64 : ROW_H, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: tokens.divider }}>
           <View style={{ width: 20, height: 20, borderRadius: 6, backgroundColor: tokens.surface2 }} />
           <View style={{ height: 14, width: `${45 + (i % 3) * 12}%`, borderRadius: 6, backgroundColor: tokens.surface2 }} />
         </View>

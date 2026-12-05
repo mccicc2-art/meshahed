@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { ThemeScope, useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Button, Text, TextInput } from "../ui";
 import { Chip } from "../library/Chip";
 import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";

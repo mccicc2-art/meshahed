@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { BackHandler, FlatList, Keyboard, Platform, Pressable, TextInput, View } from "react-native";
+import { BackHandler, FlatList, Keyboard, Platform, Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { api, write } from "../api";
 import { useApp } from "../state";
-import { Button, Text, TopBar } from "../ui";
+import { Button, Text, TopBar, TextInput } from "../ui";
 import { radius } from "../theme";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { StatusPill } from "../settings/ui";

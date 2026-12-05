@@ -229,7 +229,7 @@ export function ProfileScreen() {
 
   if (!d || !v) {
     return (
-      <SettingsScreen title={t.setEditProfile}>
+      <SettingsScreen wide title={t.setEditProfile}>
         {/* 🆕 T653 — **والخطأُ يُعاد منه** (فيديو خالد ٣٠ نوفمبر: الصفحةُ بلا حسابٍ تدور ثمّ تقف على جملةٍ بلا مخرج): زرُّ «حاول مجدداً»
             بالنصّ اللونيّ نفسِه الذي في تبويب التقييمات (`member/ProfileScreen`)، لا زرٌّ جديد */}
         {q.isError ? (
@@ -253,7 +253,7 @@ export function ProfileScreen() {
   );
 
   return (
-    <SettingsScreen title={t.setEditProfile} toast={toast} onBack={back} unsaved={dirty} action={saveAction} overlay={overlay}>
+    <SettingsScreen wide title={t.setEditProfile} toast={toast} onBack={back} unsaved={dirty} action={saveAction} overlay={overlay}>
       {/* 🆕 T753 — الآيباد بالعرض: البطاقةُ الرئيسيّة في عمود (٦٠٪) والحساباتُ المرتبطة بجانبها؛ غيرُه عمودٌ واحد كما كان */}
       <SplitCols
         startFlex={1.5}

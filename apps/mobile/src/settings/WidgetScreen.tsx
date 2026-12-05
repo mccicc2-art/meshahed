@@ -200,7 +200,7 @@ export function WidgetScreen() {
 
   if (!d || !store || !cfg) {
     return (
-      <SettingsScreen title={t.widgetScreenTitle}>
+      <SettingsScreen wide title={t.widgetScreenTitle}>
         {q.isError ? <Text muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.apiInternal}</Text> : <RowsSkeleton rows={6} />}
       </SettingsScreen>
     );
@@ -221,7 +221,7 @@ export function WidgetScreen() {
   /* ───────── غيرُ المشترك: الودجتُ شغّالٌ بالأساسيّ، والتخصيصُ بابُ الاشتراك (🆕 W49 — كان مقفولاً، W41) ───────── */
   if (!plus) {
     return (
-      <SettingsScreen title={t.widgetScreenTitle} pinned={two ? undefined : pinned}>
+      <SettingsScreen wide title={t.widgetScreenTitle} pinned={two ? undefined : pinned}>
         <SplitCols
           start={<>
         <View style={{ borderRadius: 16, backgroundColor: tokens.surface, padding: 16, gap: 8 }}>
@@ -288,7 +288,7 @@ export function WidgetScreen() {
   if (!ios && editing === null) {
     const list = placedA ?? [];
     return (
-      <SettingsScreen title={t.widgetScreenTitle} toast={toast} onBack={back} unsaved={dirty}>
+      <SettingsScreen wide title={t.widgetScreenTitle} toast={toast} onBack={back} unsaved={dirty}>
         <Text size={17} weight="700" style={{ paddingHorizontal: 4 }}>{list.length ? `${t.widgetOnScreen} · ${list.length}` : t.widgetOnScreen}</Text>
         {list.length === 0 ? <Text size={13} muted style={{ paddingHorizontal: 4 }}>{t.widgetNoneOnScreen}</Text> : null}
         <View style={{ gap: 10 }}>
@@ -380,7 +380,7 @@ export function WidgetScreen() {
   ) : null);
 
   return (
-    <SettingsScreen title={editorTitle} toast={toast} onBack={back} unsaved={dirty} action={saveAction} pinned={two ? undefined : pinned} overlay={overlay}>
+    <SettingsScreen wide title={editorTitle} toast={toast} onBack={back} unsaved={dirty} action={saveAction} pinned={two ? undefined : pinned} overlay={overlay}>
       {/* 🆕 T753 — الآيباد بالعرض: الإعدادُ في عمود والمعاينةُ بجانبه (بدل تثبيتها فوق القائمة) */}
       <SplitCols
         start={<>

@@ -139,8 +139,10 @@ export function BottomNav({ active, onGo, shell = false }: { active: NavKey; onG
             /* خاناتٌ متساويةُ العرض بشبكةٍ لا بحشوٍ لكلِّ خانة (حجّةُ الويب: «المجتمع» ضِعفا «بحث») */
             style={{ flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", gap: 3, paddingTop: 8 + DOCK_PAD_TOP, paddingBottom: 8 + padBottom }}
           >
-            <Icon name={on ? tb.on : tb.icon} size={TAB_ICON} color={color} />
-            <Text size={TAB_LABEL} weight="600" numberOfLines={1} color={color}>{label[tb.key]}</Text>
+            {/* 🆕 T778 — `fixed`: الشريطُ ٦٦ محسوبٌ من الرمز والكلمة (`navHeight` · إخفاؤه بالانزلاق) — سلّمُ الآيباد كان يطيله ٦ فيبقى شريطٌ ظاهرٌ وهو مخفيّ.
+                 وقرارُ أحمد على الدوك قائم (R266: «لا تكبّر الدوك») */}
+            <Icon fixed name={on ? tb.on : tb.icon} size={TAB_ICON} color={color} />
+            <Text fixed size={TAB_LABEL} weight="600" numberOfLines={1} color={color}>{label[tb.key]}</Text>
           </Pressable>
         );
       })}

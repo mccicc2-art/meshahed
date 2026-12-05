@@ -1,5 +1,6 @@
 import React from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
+import { TextInput } from "../ui";
 import { useApp } from "../state";
 import { Icon } from "../icons";
 import { radius } from "../theme";

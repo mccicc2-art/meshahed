@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useApp } from "../state";
-import { Text } from "../ui";
+import { Text, TextInput } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { num } from "@/core/i18n";

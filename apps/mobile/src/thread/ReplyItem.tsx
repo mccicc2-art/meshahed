@@ -101,12 +101,14 @@ export const ReplyItem = memo(function ReplyItem({
      بسطرٍ ٢٩ (كان ١٦/١٧)، والوجهُ ٤٢ والاسمُ ١٦ والوقتُ ١٤، وصفُّ التفاعل ١٩ بأرقامٍ ١٤ — كان الكلامُ يكبر والوجهُ والاسمُ بمقاس الجوال
      فيبدو الصفُّ صغيراً في شاشةٍ عرضُها ٨٠٠. الجوالُ كما هو حرفاً حرفاً */
   const tab = tier === "tabletLandscape" || tier === "tabletPortrait";
-  const bodySize = tab ? 18 : BODY_SIZE;
-  const bodyLine = tab ? 29 : BODY_LINE;
+  /* 🆕 T778 — النصوصُ والرموزُ بمقاس الجوال هنا، وسلّمُ الآيباد (`Text` · `Icon`) يكبّرها إلى ما اعتُمد في T773 نفسِه (١٨ · ١٦ · ١٤ · ١٩) —
+     كانت مكتوبةً بيدها للآيباد فستكبر مرّتين. السطرُ وحدَه يُكتب: السلّمُ يضرب السطرَ بنسبة الخطّ، و٢٢ يعطي ٢٩ المعتمد */
+  const bodySize = BODY_SIZE;
+  const bodyLine = tab ? 22 : BODY_LINE;
   const AV = tab ? 42 : 34;
-  const nameSize = tab ? 16 : 14;
-  const metaSize = tab ? 14 : 12;
-  const actIcon = tab ? 19 : 16;
+  const nameSize = 14;
+  const metaSize = 12;
+  const actIcon = 16;
   const [revealOne, setReveal] = useState(false);
   /* 🆕 D-1495 — مفتاحُ «حرق الأحداث» في رأس الغرفة يكشف الحرقَ كلَّه؛ والكشفُ بالضغطة على سطرٍ واحدٍ باقٍ كما كان */
   const reveal = revealOne || revealAll;
@@ -148,10 +150,11 @@ export const ReplyItem = memo(function ReplyItem({
           onPress={() => row.share && onTitle?.(row.share.media_type, row.share.tmdb_id)}
           accessibilityRole="link"
           accessibilityLabel={row.share.title ?? ""}
-          style={({ pressed }) => ({ marginTop: 8, alignSelf: "flex-start", maxWidth: 300, flexDirection: "row", alignItems: "center", gap: 10, padding: 8, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: pressed ? tokens.surface2 : tokens.surface })}
+          style={({ pressed }) => ({ marginTop: 8, alignSelf: "flex-start", maxWidth: tab ? 420 : 300, flexDirection: "row", alignItems: "center", gap: tab ? 14 : 10, padding: tab ? 10 : 8, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: pressed ? tokens.surface2 : tokens.surface })}
         >
-          <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-            {row.share.poster_path ? <Image source={{ uri: posterFor(row.share.poster_path, 44) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="film" size={16} color={tokens.muted} />}
+          {/* 🆕 T778 — ملصقُ بطاقة العمل ٧٢ على الآيباد (كان ٤٤ بجانب نصٍّ ١٨) — مراجعةُ الأحجام */}
+          <View style={{ width: tab ? 72 : 44, aspectRatio: 2 / 3, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+            {row.share.poster_path ? <Image source={{ uri: posterFor(row.share.poster_path, tab ? 72 : 44) ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="film" size={16} color={tokens.muted} />}
           </View>
           <View style={{ flexShrink: 1, gap: 2 }}>
             <Text size={14} weight="700" numberOfLines={2}>{row.share.title ?? "—"}</Text>
@@ -176,7 +179,7 @@ export const ReplyItem = memo(function ReplyItem({
       <View style={{ flexDirection: "row", alignItems: "center", gap: tab ? 10 : 8 }}>
         <Pressable onPress={() => onProfile(row)} disabled={p.hide_name} accessibilityRole="link" accessibilityLabel={name}>
           <View style={{ width: AV, height: AV, borderRadius: AV / 2, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-            {p.avatar_url && !p.hide_name ? <Image source={{ uri: p.avatar_url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="people" size={tab ? 18 : 15} color={tokens.muted} />}
+            {p.avatar_url && !p.hide_name ? <Image source={{ uri: p.avatar_url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="people" size={15} color={tokens.muted} />}
           </View>
         </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}>
@@ -188,7 +191,7 @@ export const ReplyItem = memo(function ReplyItem({
         <Text size={metaSize} muted>· {timeAgoShort(row.created_at, t)}</Text>
         {!pending && signedIn && !review ? (
           <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, (a) => onMenu(row, a))} hitSlop={8} accessibilityLabel={t.moreMenuTitle} style={{ marginStart: "auto", width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="dots" size={tab ? 18 : 16} color={tokens.muted} />
+            <Icon name="dots" size={16} color={tokens.muted} />
           </Pressable>
         ) : null}
       </View>
@@ -222,16 +225,16 @@ export const ReplyItem = memo(function ReplyItem({
               <Text size={bodySize} content style={{ lineHeight: bodyLine, marginTop: 4 }}>{row.bulletin_spoiler}</Text>
             ) : (
               <Pressable onPress={() => setReveal(true)} style={{ ...spoilerPill, marginTop: 6 }}>
-                <Icon name="eye-off" size={tab ? 16 : 14} color={tokens.muted} />
-                <Text size={tab ? 15 : 13} muted>{t.spoilerShow}</Text>
+                <Icon name="eye-off" size={14} color={tokens.muted} />
+                <Text size={13} muted>{t.spoilerShow}</Text>
               </Pressable>
             )
           ) : null}
         </View>
       ) : hidden ? (
         <Pressable onPress={() => setReveal(true)} style={{ ...spoilerPill, marginTop: 8 }}>
-          <Icon name="eye-off" size={tab ? 16 : 14} color={tokens.muted} />
-          <Text size={tab ? 15 : 13} muted>{unwatched ? t.epSpoilerUnwatched : t.spoilerShow}</Text>
+          <Icon name="eye-off" size={14} color={tokens.muted} />
+          <Text size={13} muted>{unwatched ? t.epSpoilerUnwatched : t.spoilerShow}</Text>
         </Pressable>
       ) : (
         <>
@@ -309,7 +312,7 @@ export const ReplyItem = memo(function ReplyItem({
             <View style={{ flexDirection: "row", marginHorizontal: -8 }}>
               <Pressable onPress={fold.onToggle} hitSlop={4} accessibilityState={{ expanded: fold.open }} style={pad}>
                 <View style={{ transform: [{ rotate: fold.open ? "180deg" : "0deg" }] }}>
-                  <Icon name="chevron-down" size={tab ? 16 : 14} color={tokens.muted} />
+                  <Icon name="chevron-down" size={14} color={tokens.muted} />
                 </View>
                 <Text size={metaSize} weight="700" muted>{fold.open ? t.talkHideReplies : t.talkShowReplies(fold.count)}</Text>
               </Pressable>

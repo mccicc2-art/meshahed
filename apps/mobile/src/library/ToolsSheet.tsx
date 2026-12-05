@@ -1,8 +1,8 @@
 import React from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { useApp } from "../state";
-import { Text } from "../ui";
+import { Text, TextInput } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { Sheet } from "./Sheet";

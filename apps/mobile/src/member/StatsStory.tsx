@@ -14,7 +14,7 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
-import { useLayout } from "../layout";
+import { NoTabletScale, useLayout } from "../layout";
 import { profileUrl } from "@/core/media";
 import { HARVEST_OFFSET, HARVEST_REPORT_URL, harvestMonth, harvestReportKey, harvestWorthy, markStorySeen, memberHarvestKey } from "../statsDoor";
 import type { NativeRoot } from "../shell";
@@ -87,7 +87,17 @@ type Words = Parameters<typeof countedUnit>[1];
 const ThemCtx = React.createContext(false);
 const useThem = () => React.useContext(ThemCtx);
 
-export function StatsStory({ from, scope = "all", member }: { from: NativeRoot | "web"; scope?: StoryScope; member?: string }) {
+/* 🆕 T778 — القصّةُ لوحٌ بمقاساتٍ محسوبةٍ بيدها (ميزانيّاتُ ارتفاع الصفحات · عمودُ ٦٠٠ على الآيباد): سلّمُ الآيباد لا يمسّها،
+   وإلّا قُصّت علامةُ الاقتباس وطالت الصفحاتُ عن ميزانيّتها (مراجعةُ الوكيل) */
+export function StatsStory(props: { from: NativeRoot | "web"; scope?: StoryScope; member?: string }) {
+  return (
+    <NoTabletScale>
+      <StatsStoryInner {...props} />
+    </NoTabletScale>
+  );
+}
+
+function StatsStoryInner({ from, scope = "all", member }: { from: NativeRoot | "web"; scope?: StoryScope; member?: string }) {
   const { t, tokens, locale, me } = useApp();
   const en = locale === "en";
   const router = useRouter();

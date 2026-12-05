@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -8,7 +8,7 @@ import { qk, queryClient, write } from "../api";
 import { titleQuery } from "../title/seed";
 import { PenEpisodeSheet, type PenEpisode } from "./PenEpisodeSheet";
 import { useApp } from "../state";
-import { Button, Text, type ToastTone } from "../ui";
+import { Button, Text, type ToastTone, TextInput } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";

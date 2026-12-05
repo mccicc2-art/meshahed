@@ -333,7 +333,7 @@ export function ImportScreen() {
   );
 
   return (
-    <SettingsScreen title={t.setImport} toast={toast}>
+    <SettingsScreen wide title={t.setImport} toast={toast}>
       {/* 🆕 T753 — الآيباد بالعرض: بطاقةُ النقل و«بياناتك» في عمود، و«كيف أحصل على ملفي؟» بجانبه */}
       <SplitCols
         start={<>

@@ -67,6 +67,8 @@ function KodiLogo({ size }: { size: number }) {
   );
 }
 
+/* 🆕 T778 — ما داخل الشارة مقيسٌ بالشارة نفسِها (شعاراتُ المنصّات المكتوبة · رمزُ الجهاز · علامةُ الحالة) فهو `fixed`:
+   سلّمُ الآيباد يكبّر الشارةَ كلَّها من مقاسها (`size`)، لا حروفَها وحدَها فتخرج منها. والاسمُ تحتها (`DeviceLabel`) يمرّ بالسلّم */
 export function DeviceMark({
   kind,
   size = 56,
@@ -99,7 +101,7 @@ export function DeviceMark({
       {kind === "kodi" ? (
         <>
           <KodiLogo size={size * 0.64} />
-          <Text size={7} weight="700" muted style={{ position: "absolute", top: size * 0.12, end: size * 0.1, writingDirection: "ltr" }}>
+          <Text fixed size={7} weight="700" muted style={{ position: "absolute", top: size * 0.12, end: size * 0.1, writingDirection: "ltr" }}>
             ™
           </Text>
         </>
@@ -123,7 +125,7 @@ export function DeviceMark({
           <Rect x="0" y="0" width="72" height="72" fill={`url(#dmTint-${kind})`} mask={`url(#dmGlyph-${kind})`} />
         </Svg>
       ) : (
-        <Icon name={GENERIC[kind]} size={glyph} color={tokens.muted} />
+        <Icon fixed name={GENERIC[kind]} size={glyph} color={tokens.muted} />
       )}
       <StateBadge state={state} />
     </View>
@@ -178,7 +180,7 @@ function StateBadge({ state }: { state: "idle" | "on" | "waiting" | "paused" | "
   if (state === "alert") {
     return (
       <View style={{ position: "absolute", bottom: -5, end: -5, width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.accent2, borderWidth: 2, borderColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
-        <Text size={11} weight="800" color={tokens.bg} style={{ lineHeight: 13 }}>!</Text>
+        <Text fixed size={11} weight="800" color={tokens.bg} style={{ lineHeight: 13 }}>!</Text>
       </View>
     );
   }
@@ -198,7 +200,7 @@ function StateBadge({ state }: { state: "idle" | "on" | "waiting" | "paused" | "
         justifyContent: "center",
       }}
     >
-      <Icon name={state === "on" ? "check" : state === "waiting" ? "hourglass" : "pause"} size={10} color={state === "on" ? "#fff" : tokens.muted} />
+      <Icon fixed name={state === "on" ? "check" : state === "waiting" ? "hourglass" : "pause"} size={10} color={state === "on" ? "#fff" : tokens.muted} />
     </View>
   );
 }
@@ -260,49 +262,49 @@ export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }
     >
       {platform === "disney" ? (
         /* 🆕 المهمّة ٦٥٤ — «Disney» بلون النصّ و«+» بأزرقهم (أغمقُ على النهاريّ) — كتابةٌ لا شعار (لا شعارَ بلا إذن)، كـ«OSN+» */
-        <Text size={fs} weight="800" style={{ writingDirection: "ltr" }} numberOfLines={1}>
+        <Text fixed size={fs} weight="800" style={{ writingDirection: "ltr" }} numberOfLines={1}>
           Disney
-          <Text size={fs} weight="800" color={isLightTheme(themeId) ? DISNEY_BLUE_DAY : DISNEY_BLUE}>
+          <Text fixed size={fs} weight="800" color={isLightTheme(themeId) ? DISNEY_BLUE_DAY : DISNEY_BLUE}>
             +
           </Text>
         </Text>
       ) : platform === "appletv" ? (
         /* 🆕 المهمّة ٦٥٢ — «Apple» وتحتها «TV» بلون النصّ (Apple بلا لونٍ غيرِ الأسود والأبيض) — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
         <View style={{ alignItems: "center" }}>
-          <Text size={Math.max(6, Math.round(fs * 0.86))} weight="800" style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.95) }} numberOfLines={1}>
+          <Text fixed size={Math.max(6, Math.round(fs * 0.86))} weight="800" style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.95) }} numberOfLines={1}>
             Apple
           </Text>
-          <Text size={fs} weight="800" style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
+          <Text fixed size={fs} weight="800" style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
             TV
           </Text>
         </View>
       ) : platform === "prime" ? (
         /* 🆕 المهمّة ٦٠٤ — «prime» وتحتها «video» بأزرقهم — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
         <View style={{ alignItems: "center" }}>
-          <Text size={fs} weight="800" color={isLightTheme(themeId) ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
+          <Text fixed size={fs} weight="800" color={isLightTheme(themeId) ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
             prime
           </Text>
-          <Text size={Math.max(6, Math.round(fs * 0.72))} weight="800" color={isLightTheme(themeId) ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.8) }} numberOfLines={1}>
+          <Text fixed size={Math.max(6, Math.round(fs * 0.72))} weight="800" color={isLightTheme(themeId) ? PRIME_BLUE_DAY : PRIME_BLUE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 0.8) }} numberOfLines={1}>
             video
           </Text>
         </View>
       ) : platform === "shahid" ? (
         /* 🆕 المهمّة ٥٦٧ — «شاهد» بالعربيّة بأخضرهم (أحمد «١أ») — كتابةٌ لا شعار (لا شعارَ بلا إذن) */
-        <Text size={fs} weight="800" color={isLightTheme(themeId) ? SHAHID_GREEN_DAY : SHAHID_GREEN} numberOfLines={1}>
+        <Text fixed size={fs} weight="800" color={isLightTheme(themeId) ? SHAHID_GREEN_DAY : SHAHID_GREEN} numberOfLines={1}>
           شاهد
         </Text>
       ) : platform === "osn" ? (
         /* 🆕 «OSN» بلون النصّ و«+» بوردِ شعارهم — كتابةٌ لا نسخةٌ من الشعار (لا شعارَ بلا إذن) */
-        <Text size={fs} weight="800" style={{ writingDirection: "ltr", letterSpacing: 0.4 }} numberOfLines={1}>
+        <Text fixed size={fs} weight="800" style={{ writingDirection: "ltr", letterSpacing: 0.4 }} numberOfLines={1}>
           OSN
-          <Text size={fs} weight="800" color={isLightTheme(themeId) ? OSN_PLUS_DAY : OSN_PLUS}>
+          <Text fixed size={fs} weight="800" color={isLightTheme(themeId) ? OSN_PLUS_DAY : OSN_PLUS}>
             +
           </Text>
         </Text>
       ) : (
         /* 🆕 الكلمةُ بأحمر نتفليكس وبخطّ التطبيق — كتابةٌ لا نسخةٌ من الشعار (أحمد ٢٥ نوفمبر «١أ»: لا شعار بلا إذن). والأحمرُ يُقرأ على
             الداكن والفاتح معاً، فلا يتبع لونَ النصّ */
-        <Text size={fs} weight="800" color={NETFLIX_RED} style={{ writingDirection: "ltr", letterSpacing: 0.4 }} numberOfLines={1}>
+        <Text fixed size={fs} weight="800" color={NETFLIX_RED} style={{ writingDirection: "ltr", letterSpacing: 0.4 }} numberOfLines={1}>
           NETFLIX
         </Text>
       )}

@@ -96,7 +96,7 @@ export function InvitesScreen() {
     return () => navigation.setOptions({ gestureEnabled: true });
   }, [navigation, inner]);
   return (
-    <SettingsScreen title={tab === "partners" ? t.invTabPartners : t.rwTitle} toast={toast} onBack={onBack}>
+    <SettingsScreen wide title={tab === "partners" ? t.invTabPartners : t.rwTitle} toast={toast} onBack={onBack}>
       {tab === "friends" ? <RewardsPage toast={toast} onPartners={goPartners} /> : <PartnersTab q={partner} form={form} setForm={setForm} toast={toast} />}
     </SettingsScreen>
   );

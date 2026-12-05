@@ -12,7 +12,7 @@ import { timeAgoShort } from "@/core/when";
 import { isLightTheme } from "@/core/themes";
 import type { LoopzStory } from "@/core/contracts/loopzAccount";
 import { NewsChip } from "./LoopzNewsCard";
-import { useLayout } from "../layout";
+import { NoTabletScale, useLayout } from "../layout";
 
 /**
  * ====== 🆕 T690 — شاشةُ القصّة (أحمد ١ ديسمبر: «اعتمد شريط الأحداث و شاشة القصة») ======
@@ -36,7 +36,16 @@ type Props = {
   onShare: (s: LoopzStory) => Promise<unknown> | void;
 };
 
+/* 🆕 T778 — لوحُ القصّة بمقاساته المحسوبة: سلّمُ الآيباد لا يمسّه (كقصّة الإحصاءات) */
 export function LoopzStoryViewer(p: Props) {
+  return (
+    <NoTabletScale>
+      <LoopzStoryViewerInner {...p} />
+    </NoTabletScale>
+  );
+}
+
+function LoopzStoryViewerInner(p: Props) {
   const { themeId } = useApp();
   return (
     <ThemeScope themeId={isLightTheme(themeId) ? "loopz" : null}>

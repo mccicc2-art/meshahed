@@ -192,10 +192,11 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
               <View style={{ flex: 1, minWidth: 0, paddingTop: 4, gap: 6 }}>
                 {/* الخاناتُ ثابتةٌ كالجوال (D-1625): سطرُ الاسم، ثمّ الحقائقُ الثلاث، ثمّ الزرّان معطَّلين حتى يصل */}
                 {/* سطرٌ واحدٌ محجوزٌ كالتصميم، والاسمُ الطويلُ يصغر حتى ٠٫٧ ولا يُزيح ما تحته حين يصل (D-1625) */}
-                <View style={{ height: 40, justifyContent: "center" }}>{d ? <Text size={30} weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ lineHeight: 40 }}>{d.name}</Text> : null}</View>
+                <View style={{ height: 40, justifyContent: "center" }}>{d ? <Text fixed size={30} weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ lineHeight: 40 }}>{d.name}</Text> : null}</View>
                 {[0, 1, 2].map((i) => (
+                  /* 🆕 T778 — ١٢ يصير ١٤ بسلّم الآيباد (الاسمُ فوقها ٣٠ رُسم للآيباد بيده فهو `fixed`) */
                   <View key={i} style={{ height: 22, justifyContent: "center" }}>
-                    {d && factRows[i] ? <Text size={14} muted numberOfLines={1}>{factRows[i]}</Text> : null}
+                    {d && factRows[i] ? <Text size={12} muted numberOfLines={1}>{factRows[i]}</Text> : null}
                   </View>
                 ))}
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
@@ -210,7 +211,8 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
                   <Button style={{ minWidth: 150 }} label={t.worksToListShort} variant="ghost" busy={toList.isPending} disabled={!d} onPress={() => { if (d) toList.mutate(); }} />
                 </View>
                 {d?.biography ? (
-                  <View style={{ marginTop: 14, gap: 8 }}>
+                  /* 🆕 T778 — عمودُ قراءةٍ ٧٢٠ على الآيباد: كان سطرُ النبذة يمتدّ إلى ١٠٧٦ (مراجعةُ الأحجام) */
+                  <View style={{ marginTop: 14, gap: 8, maxWidth: 720 }}>
                     {d.biography_is_fallback ? <Text size={12} muted>{t.personBioEnglishOnly}</Text> : null}
                     <View>
                       <Text size={15} style={{ lineHeight: 24, writingDirection: d.biography_is_fallback ? "ltr" : undefined }} numberOfLines={more ? undefined : TAB_BIO_LINES}>{d.biography}</Text>

@@ -16,7 +16,7 @@ import { tabSwipeBlocksPress } from "../TabSlide";
 import { hm as hmFull, primeLabel } from "@/core/statsFormat";
 import { num, type Locale } from "@/core/i18n";
 import type { ReportBucket, ReportPeriod, ReportRepairPayload, ReportStats, ReportTitle } from "@/core/contracts/report";
-import { tp, useLayout } from "../layout";
+import { tp, useLayout, useTabletUI } from "../layout";
 
 /**
  * ====== «تقريرك» أصليّاً (🆕 D-1366 · Phase 11-V · V-C · C5 · الدفعة أ — ١١ أكتوبر ٢٠٢٦) ======
@@ -394,6 +394,8 @@ export function bucketName(b: ReportBucket, period: ReportPeriod, locale: string
 /* T730 — `fixed`: عمودُ الآيباد الجانبيّ لا يعطي ارتفاعاً يُملأ (`flex`)، فالشبكةُ بأقصى قامتها — خاناتٌ شبهُ مربّعة كالتصميم لا شرائط (مراجعةُ الوكيل) */
 function PeriodHeat({ s, pick, onPick, pickedName, fixed = false }: { s: ReportStats; pick: number | null; onPick: (i: number | null) => void; pickedName: string; fixed?: boolean }) {
   const { tokens, locale } = useApp();
+  /* 🆕 T778 — سطرُ المختار ٢٤ على الآيباد: نصُّه ١٣ يصير ١٥ بسلّم الخطّ */
+  const tabUI = useTabletUI();
   const en = locale === "en";
   const peak = Math.max(1, ...s.buckets.map((b) => b.minutes));
   const gap = 6;
@@ -419,7 +421,7 @@ function PeriodHeat({ s, pick, onPick, pickedName, fixed = false }: { s: ReportS
   return (
     <View style={fixed ? { height: rows.length * rowMax + (rows.length - 1) * gap + chrome, paddingTop: 10 } : { flex: 1, minHeight: rows.length * rowMin + (rows.length - 1) * gap + chrome, maxHeight: rows.length * rowMax + (rows.length - 1) * gap + chrome, paddingTop: 10 }}>
       {/* سطرُ المختار أو المقياس — قامتُه ثابتةٌ فلا تقفز الشبكةُ حين يتبدّل */}
-      <View style={{ height: 20, flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+      <View style={{ height: tabUI ? 24 : 20, flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
         {chosen ? (
           <Text size={13} weight="700" numberOfLines={1}>{`${pickedName} · ${chosen.minutes > 0 ? hm(chosen.minutes, locale) : en ? "nothing watched" : "بلا مشاهدة"}`}</Text>
         ) : (

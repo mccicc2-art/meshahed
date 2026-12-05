@@ -32,12 +32,20 @@ const HUB = 78;
    ولا يتجاوز العرضَ: الشارةُ ونصفُها حول الحلقة */
 /* 🆕 T753 — المدارُ على الآيباد أوسع (r15-links-P/L): نصفُ القطر ١٥٠ حين يتّسع العرضُ لذلك — الشاراتُ بحجمها، فالحلقةُ وحدها تكبر */
 /* شكلُ الآيباد (الطبقةُ لا العرضُ وحده): الهاتفُ القابلُ للطيّ أعرضُ من ٥٢٠ وما زال شكلَ الجوال (مراجعةُ الوكيل) */
-const baseR = (width: number) => (width >= 520 && currentLayout().tablet ? 150 : R);
-const radiusOf = (n: number, width: number) => orbitRadius(n, baseR(width), (width - TILE) / 2 - 4);
-const heightOf = (r: number) => r * 2 + TILE + 4 + 40;
+/* 🆕 T778 (استوديو الآيباد «ج» — الشاراتُ ٧٢): على الآيباد الشارةُ ٧٢ والقلبُ ٩٦ ونصفُ القطر ٢٠٥ — كلُّها من دالّةٍ واحدةٍ يقرؤها الرسمُ
+   وإفلاتُ السحب معاً (`slotPoints`)، فلا يختلفان. والشارةُ تحت المدار (`LinksScreen`) ٧٢ أيضاً: حجمٌ واحدٌ في المدار وتحته (T621) */
+/* شكلُ الآيباد (الطبقةُ لا العرض): المدارُ في لوحة الرأس قد يضيق إلى ~٣٦٠ (لوحُ الإعدادات بالعرض) — نصفُ القطر يُقصَر إلى ما يسعه
+   (`orbitRadius` بحدّه) والشارةُ ٧٢ كالتي تحته؛ كان الحدُّ ٥٢٠ يعيده إلى مدار الجوال في الآيباد ١١ والمصغّر (مراجعةُ الوكيل) */
+const big = () => currentLayout().tablet;
+export const orbitTile = (_width?: number) => (big() ? 72 : TILE);
+const hubOf = (_width?: number) => (big() ? 96 : HUB);
+const baseR = (_width?: number) => (big() ? 205 : R);
+const radiusOf = (n: number, width: number) => orbitRadius(n, baseR(width), (width - orbitTile(width)) / 2 - 4);
+/* تحت أسفل خانةٍ اسمُها و«ينتظر»: ٤٠ على الجوال، و٤٨ على الآيباد حيث يكبر الاثنان بسلّم الخطّ */
+const heightOf = (r: number, tile: number) => r * 2 + tile + 4 + (tile > TILE ? 48 : 40);
 /* أقلُّ مسافةٍ بين مركزَي شارتين متجاورتين: الشارةُ واسمُها تحتها (٦ + سطرٌ بـ١٢) وفراغٌ صغير — أقلُّ منها يفيض المدارُ أبكر */
-const MIN_GAP = TILE + 24;
-const ringMaxOf = (width: number) => orbitRingMax(baseR(width), (width - TILE) / 2 - 4, MIN_GAP);
+const minGap = (width: number) => orbitTile(width) + 24;
+const ringMaxOf = (width: number) => orbitRingMax(baseR(width), (width - orbitTile(width)) / 2 - 4, minGap(width));
 
 /**
  * 🆕 **المدارُ يُرسم بإحداثيّاتٍ فيزيائيّة** — الحلقةُ والخطوطُ في SVG لا تنقلب مع العربيّة، أمّا `left` فيقلبه React Native في
@@ -51,7 +59,7 @@ export const physLeft = (x: number) => (SWAP ? { right: x } : { left: x });
 export function slotPoints(n: number, width: number): { x: number; y: number }[] {
   const r = radiusOf(n, width);
   const cx = width / 2;
-  const cy = r + TILE / 2 + 4;
+  const cy = r + orbitTile(width) / 2 + 4;
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
@@ -119,8 +127,10 @@ export function Orbit({
   const slots = withLinking(slotsOf(d, width), linking, d);
   /* فوق الثماني يضيق ما بين الشارات: الساعةُ الرمليّةُ على الشارة تكفي، وسطرُ «بانتظار» يقع على التي تحتها */
   const roomy = slots.length <= 8;
+  const TILE = orbitTile(width);
+  const HUB = hubOf(width);
   const r = radiusOf(slots.length, width);
-  const H = heightOf(r);
+  const H = heightOf(r, TILE);
   const cx = width / 2;
   const cy = r + TILE / 2 + 4;
   const pos = slotPoints(slots.length, width);

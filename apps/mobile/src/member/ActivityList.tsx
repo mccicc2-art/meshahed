@@ -174,7 +174,8 @@ export function ActivityList({
         onLongPress={menuable ? () => (haptic.pick(), setMenu(r)) : undefined}
         accessibilityRole="link"
         style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, opacity: pressed ? 0.7 : 1 }]}>
-        <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+        {/* 🆕 T778 — الملصقُ ٨٠ على الآيباد (كان ٤٤ في صفٍّ عرضُه ٥٠٠ فأكثر) — الصورةُ من الخادم w185 تكفيه */}
+        <View style={{ width: tablet ? 80 : 44, aspectRatio: 2 / 3, borderRadius: tablet ? 8 : 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
           {r.poster ? <Image source={{ uri: r.poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name={r.mediaType === "tv" ? "tv" : "film"} size={14} color={tokens.muted} />}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
@@ -323,9 +324,9 @@ export function ActivityList({
                    (أوّلُ يومٍ تحت خطِّ عنوان الأسبوع فلا خطَّ ثانياً) */
                 <View key={day.key} style={{ flexDirection: "row", gap: 20, marginTop: 14, paddingTop: di ? 16 : 0, borderTopWidth: di ? 1 : 0, borderTopColor: tokens.divider }}>
                   <View style={{ width: DAY_COL_W, alignItems: "center" }}>
-                    <Text size={40} weight="800" style={{ lineHeight: 46, fontVariant: ["tabular-nums"] }}>{String(Number(day.key.slice(8)))}</Text>
-                    <Text size={13} muted numberOfLines={1}>{weekdayLong(day.key, locale)}</Text>
-                    {day.key === today || day.key === yesterday ? <Text size={13} weight="600" color={tokens.accent}>{day.key === today ? t.diaryToday : t.diaryYesterday}</Text> : null}
+                    <Text fixed size={40} weight="800" style={{ lineHeight: 46, fontVariant: ["tabular-nums"] }}>{String(Number(day.key.slice(8)))}</Text>
+                    <Text fixed size={13} muted numberOfLines={1}>{weekdayLong(day.key, locale)}</Text>
+                    {day.key === today || day.key === yesterday ? <Text fixed size={13} weight="600" color={tokens.accent}>{day.key === today ? t.diaryToday : t.diaryYesterday}</Text> : null}
                   </View>
                   {cards ? (
                     <View style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", gap: CARD_GAP, paddingBottom: 6 }}>{day.rows.map(watchCard)}</View>

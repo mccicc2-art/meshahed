@@ -56,7 +56,7 @@ import type {
 } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
 import { useHomeDoor } from "../homeDoor";
-import { tabletUiAllowed, tp, useLayout } from "../layout";
+import { tabletUiAllowed, tp, useLayout, useTabletUI } from "../layout";
 
 /**
  * ====== صفحةُ العمل أصليّةً — Phase 11-D · D1 (D-956) ======
@@ -890,7 +890,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                       </View>
                     )}
                     <Pressable onPress={() => setMore((v) => !v)}>
-                      <Text size={14} muted autoDir numberOfLines={more ? undefined : 4} style={{ lineHeight: 22 }}>{d.overview}</Text>
+                      {/* 🆕 T778 — عمودُ قراءةٍ ٧٢٠ على الآيباد: كان سطرُ القصّة يمتدّ إلى ٩٢٤ (مراجعةُ الأحجام) */}
+                      <Text size={14} muted autoDir numberOfLines={more ? undefined : 4} style={{ lineHeight: 22, ...(tablet ? { maxWidth: 720 } : null) }}>{d.overview}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -1307,7 +1308,9 @@ function StatCell({ children, caption, tip, k, srOn = false, onTip, onPress, lab
   const { tokens } = useApp();
   /* سطرُ الوصف يتّسع بمقياس خطّ التطبيق نفسِه، ولا يكبر بمقياس النظام فوقه (`maxFontSizeMultiplier` ١): ١٤ نقطةً
      ثابتةً مع خطٍّ مضاعَفٍ كانت تُفيض على إطار الأزرار تحتها (مراجعةُ آيفون) */
-  const capH = Math.ceil(14 * useFontScale());
+  /* 🆕 T778 — على الآيباد الوصفُ ١٤ بسلّم الخطّ فخانتُه ١٦ (كانت ١٤ فيُفيض على الأزرار تحتها — مراجعةُ الوكيل) */
+  const tabUI = useTabletUI();
+  const capH = Math.ceil((tabUI ? 16 : 14) * useFontScale());
   const shown = !!k && tip === k && !!caption && !srOn;
   /* مع قارئ الشاشة لا لمسةَ وصفٍ («انقر مرّتين» بلا أثر)؛ والخانةُ بلا لمسةٍ عنصرٌ مقروءٌ لا زرٌّ «معطَّل» (مراجعةُ أندرويد) */
   const press = onPress ?? (k && onTip && !srOn ? () => onTip(k) : undefined);

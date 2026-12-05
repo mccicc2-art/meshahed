@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
-import { FlatList, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { FlatList, Linking, Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { softGet, write } from "../api";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Button, Text, TextInput } from "../ui";
 import { Icon } from "../icons";
 import { Chip } from "../library/Chip";
 import { Sheet } from "../library/Sheet";
@@ -212,7 +212,7 @@ export function WatchWhere({ x, icon = false, bar }: { x: TitleExtrasPayload | u
               <Icon name="tv" size={22} color={bar} />
               {subs > 0 ? (
                 <View style={{ position: "absolute", top: 2, end: 2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
-                  <Text size={11} weight="700" color="#111" style={{ lineHeight: 13 }}>{num(subs, locale)}</Text>
+                  <Text fixed size={11} weight="700" color="#111" style={{ lineHeight: 13 }}>{num(subs, locale)}</Text>
                 </View>
               ) : null}
             </Pressable>
@@ -239,7 +239,7 @@ export function WatchWhere({ x, icon = false, bar }: { x: TitleExtrasPayload | u
               <Icon name="tv" size={20} color="#fff" />
               {subs > 0 ? (
                 <View style={{ position: "absolute", top: -6, end: -6, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: tokens.accent, borderWidth: 2, borderColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
-                  <Text size={11} weight="700" color={tokens.bg} style={{ lineHeight: 13 }}>{num(subs, locale)}</Text>
+                  <Text fixed size={11} weight="700" color={tokens.bg} style={{ lineHeight: 13 }}>{num(subs, locale)}</Text>
                 </View>
               ) : null}
             </Pressable>

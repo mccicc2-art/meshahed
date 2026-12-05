@@ -98,14 +98,16 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
 
   const renderRow = useCallback(
     ({ item: r }: { item: MyRating }) => {
-      const uri = posterFor(r.poster_path, 44);
+      /* 🆕 T778 — الملصقُ ٨٠ على الآيباد (كان ٤٤ في خليّةٍ عرضُها ٣٠٠ فأكثر) */
+      const pw = lay.tablet ? 80 : 44;
+      const uri = posterFor(r.poster_path, pw);
       return (
         <Pressable
           onPress={() => openTitle(r.kind, r.id)}
           accessibilityRole="link"
           style={({ pressed }) => ({ width: cellW, flexDirection: "row", gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, opacity: pressed ? 0.7 : 1 })}
         >
-          <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: pw, aspectRatio: 2 / 3, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
             {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name={r.kind === "tv" ? "tv" : "film"} size={14} color={tokens.muted} />}
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -121,7 +123,7 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
         </Pressable>
       );
     },
-    [openTitle, tokens, cellW],
+    [openTitle, tokens, cellW, lay.tablet],
   );
 
   return (

@@ -182,7 +182,7 @@ export function StremioCard({
           style={({ pressed }) => ({ flexDirection: "row", gap: 12, opacity: pressed ? 0.85 : 1 })}
         >
           <SignalStill s={s} width={STILL_W} />
-          <View style={{ flex: 1, minWidth: 0, height: STILL_H, justifyContent: "space-between" }}>
+          <View style={{ flex: 1, minWidth: 0, minHeight: STILL_H, justifyContent: "space-between" }}>
             <Text size={15} weight="700" numberOfLines={1}>{s.title}</Text>
             {/* 🆕 T497 — السؤالُ يسمّي ما يسأل عنه: «S1 E1 · شاهدت الحلقة؟» و«شاهدت الفيلم؟» */}
             <Text size={13} weight="500" numberOfLines={1}>{s.kind === "movie" ? t.stremioAskMovieLine : `${ep} · ${t.stremioAsk}`}</Text>
@@ -275,7 +275,7 @@ function DoneCard({
           style={({ pressed }) => ({ flexDirection: "row", gap: 12, opacity: pressed ? 0.85 : 1 })}
         >
           <SignalStill s={s} width={STILL_W} />
-          <View style={{ flex: 1, minWidth: 0, height: STILL_H, justifyContent: "space-between" }}>
+          <View style={{ flex: 1, minWidth: 0, minHeight: STILL_H, justifyContent: "space-between" }}>
             <Text size={15} weight="700" numberOfLines={1}>{s.title}</Text>
             {/* التلقائيُّ كما كان (T361): «✓» وحدَها بلون النجاح، والفيلمُ بلا «فيلم ·»، و«خلّصتها». والمُجابُ بـ✓ (T415، الصورةُ المعتمدة):
                 السطرُ كسطر السؤال «فيلم · …» والحالةُ كلُّها بلون النجاح، وسطرُ المصدر كما كان في السؤال */}
@@ -385,7 +385,7 @@ function GroupCard({
           style={({ pressed }) => ({ flexDirection: "row", gap: 12, opacity: pressed ? 0.85 : 1 })}
         >
           <SignalStill s={s} width={STILL_W} />
-          <View style={{ flex: 1, minWidth: 0, height: STILL_H, justifyContent: "space-between" }}>
+          <View style={{ flex: 1, minWidth: 0, minHeight: STILL_H, justifyContent: "space-between" }}>
             <Text size={15} weight="700" numberOfLines={1}>{s.title}</Text>
             <Text size={13} weight="500" numberOfLines={1}>{t.askEpisodesQ(n)}</Text>
             <Text size={12} muted numberOfLines={1}>{`${signalSourceLabel(src, t.shahidName)} · ${rangeLabel(group, t.stremioMovie)} · ${timeAgo(newest, t)}`}</Text>

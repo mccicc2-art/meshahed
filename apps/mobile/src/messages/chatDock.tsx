@@ -14,6 +14,7 @@ import { SYSTEM_FONT_CAP } from "../fontScale";
 import { MSG_TEXT_MAX } from "@/core/contracts/messages";
 import type { MsgImagePayload, SearchTitle, ThreadImagePayload } from "../contracts";
 import { GifPanel, LoopzPanel } from "./PanelModes";
+import { useTabletUI } from "../layout";
 
 /**
  * ====== خانةُ الكتابة في المحادثة — واحدةٌ للخاص والقروب ======
@@ -201,6 +202,10 @@ export function ChatDock({
   /* 🆕 D-1387 — الحقلُ سطرٌ واحدٌ بارتفاع «أرسل» (٤٠) ويكبر ٢٢ مع كلِّ سطرٍ حتى أربعة: النموُّ من الحقل نفسِه (`minHeight`/`maxHeight`)
      لا من `contentSize` — أندرويد يعدّ الحشوَ فيه فكان يُضاف مرّتين فيولد السطرُ الواحدُ بارتفاع ٥٨ (لقطةُ أحمد ١٤ أكتوبر) */
   const [oneLine, setOneLine] = useState(true);
+  /* 🆕 T778 — خانةُ الكتابة على الآيباد بمقاس ما تُرسله (١٨/٢٦ كنصّ الغرفة)، والزرّان ٤٨ — كانت أصغرَ من المنشورات فوقها */
+  const tabUI = useTabletUI();
+  const inLH = tabUI ? 26 : 22;
+  const BTN = tabUI ? 48 : 40;
   /* اللوحةُ لا تُرسم ولوحةُ المفاتيح ظاهرة — تنتظر نزولَها فتأخذ مكانَها */
   const open = attach && kb === 0;
   /* البحثُ ولوحةُ المفاتيح ظاهرة: النتائجُ صفٌّ فوق الخانة كالواتس */
@@ -257,7 +262,7 @@ export function ChatDock({
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={searching ? t.backAria : open ? t.shareReplyPlaceholder : t.msgAttach}
-          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ width: BTN, height: BTN, borderRadius: BTN / 2, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
         >
           <Icon name={searching ? "close" : open ? "keyboard" : "plus"} size={searching ? 16 : open ? 20 : 18} color={tokens.fg} />
         </Pressable>
@@ -273,8 +278,8 @@ export function ChatDock({
           placeholderTextColor={tokens.muted}
           accessibilityLabel={searching ? (mode === "gif" ? t.gifSearch : t.searchPlaceholder) : placeholder ?? t.shareReplyPlaceholder}
           returnKeyType={searching ? "search" : undefined}
-          onLayout={(e) => setOneLine(e.nativeEvent.layout.height < 50)}
-          style={{ flex: 1, minWidth: 0, minHeight: 22 + 18, maxHeight: 4 * 22 + 18, borderRadius: 20, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 14, paddingVertical: 9, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "left", textAlignVertical: "center" }}
+          onLayout={(e) => setOneLine(e.nativeEvent.layout.height < (tabUI ? 56 : 50))}
+          style={{ flex: 1, minWidth: 0, minHeight: inLH + 18, maxHeight: 4 * inLH + 18, borderRadius: 20, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 14, paddingVertical: 9, fontSize: tabUI ? 18 : 15, lineHeight: inLH, color: tokens.fg, textAlign: "left", textAlignVertical: "center" }}
         />
         {searching ? null : (
         <Pressable
@@ -282,7 +287,7 @@ export function ChatDock({
           disabled={!canSend}
           accessibilityRole="button"
           accessibilityLabel={t.shareReplySend}
-          style={({ pressed }) => ({ height: 40, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center", opacity: canSend ? 1 : 0.4, transform: [{ scale: pressed ? 0.95 : 1 }] })}
+          style={({ pressed }) => ({ height: BTN, paddingHorizontal: tabUI ? 20 : 16, borderRadius: radius.pill, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center", opacity: canSend ? 1 : 0.4, transform: [{ scale: pressed ? 0.95 : 1 }] })}
         >
           <Text size={12} weight="700" color={tokens.onAccent}>{t.shareReplySend}</Text>
         </Pressable>

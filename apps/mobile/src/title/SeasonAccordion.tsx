@@ -10,6 +10,7 @@ import { backdropUrl } from "@/core/media";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
+import { useTabletUI } from "../layout";
 import { Chip } from "../library/Chip";
 import { Segmented } from "../library/ToolsSheet";
 import { OneTimeHint } from "../library/OneTimeHint";
@@ -405,6 +406,8 @@ function SeasonBody({
   pending: boolean;
 }) {
   const { t, tokens, locale } = useApp();
+  /* 🆕 T778 — صورةُ الحلقة ١٢٨×٧٢ على الآيباد (كانت ٧٢×٤٠) ونجمةُ التقييم بمساحة لمسٍ ٤٤ — مراجعةُ الأحجام */
+  const tabUI = useTabletUI();
   const qc = useQueryClient();
   /**
    * 🆕 D-1011 — **صفُّ الحلقة يحمل ما يحمله في الويب** (طلبُ أحمد بلقطةٍ مؤشَّرة): صورةُ
@@ -597,14 +600,14 @@ function SeasonBody({
           {on && !pending ? <Icon name="check-line" size={13} color={tokens.onAccent} /> : null}
         </View>
         {/* صورةُ الحلقة — `w300` تكفي مربّعاً ٧٢×٤٠ (D-895: لا نجلب أكبر ممّا نرسم) */}
-        <View style={{ width: 72, height: 40, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+        <View style={{ width: tabUI ? 128 : 72, height: tabUI ? 72 : 40, borderRadius: tabUI ? 8 : 6, overflow: "hidden", backgroundColor: tokens.surface2 }}>
           {e.still_path ? (
-            <Image source={{ uri: backdropUrl(e.still_path, "w300") ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" transition={120} recyclingKey={`${season}-${e.episode_number}`} />
+            <Image source={{ uri: backdropUrl(e.still_path, tabUI ? "w500" : "w300") ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" transition={120} recyclingKey={`${season}-${e.episode_number}`} />
           ) : show.backdrop_path ? (
             /* 🆕 D-1255 — حلقةٌ بلا صورة تلبس خلفيّةَ العمل **باهتةً** (طلبُ أحمد: «يظهر صورة الغلاف حقّ العمل»،
                واختار الباهتة): العريضةُ لا الملصق (الخانةُ ١٦:٩)، ونصفُ شفافيّةٍ يقول «بديلٌ لا صورةُ الحلقة» —
                فصفوفٌ متتاليةٌ بالصورة نفسِها لا تُقرأ عطلاً. بلا خلفيّةٍ يبقى المربّعُ الرماديّ. */
-            <Image source={{ uri: backdropUrl(show.backdrop_path, "w300") ?? undefined }} style={{ width: "100%", height: "100%", opacity: 0.5 }} contentFit="cover" transition={120} recyclingKey={`${season}-bd`} />
+            <Image source={{ uri: backdropUrl(show.backdrop_path, tabUI ? "w500" : "w300") ?? undefined }} style={{ width: "100%", height: "100%", opacity: 0.5 }} contentFit="cover" transition={120} recyclingKey={`${season}-bd`} />
           ) : null}
         </View>
         <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
@@ -636,7 +639,7 @@ function SeasonBody({
           onPress={() => setRating(e.episode_number)}
           hitSlop={6}
           accessibilityLabel={t.epRateAria(season, e.episode_number)}
-          style={{ flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 2 }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 2, ...(tabUI ? { minWidth: 44, minHeight: 44, justifyContent: "center" as const } : null) }}
         >
           <Icon name={typeof e.my_rating === "number" ? "star-filled" : "star"} size={15} color={typeof e.my_rating === "number" ? tokens.accent : tokens.muted} />
           {typeof e.my_rating === "number" ? <Text size={11} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{e.my_rating}</Text> : null}

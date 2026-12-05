@@ -7,6 +7,7 @@ import { useApp } from "./state";
 import { haptic } from "./haptics";
 import { Text } from "./ui";
 import { nameIsRtl } from "./nameDir";
+import { tabletUiSize, useTabletUI } from "./layout";
 import { hasGoldBadge, isAiPersona, isFounder, isPartner, isPlus, isVerified, type PlanBearer } from "@/core/plan";
 
 /**
@@ -104,7 +105,7 @@ function GoldPill({ hgt, label }: { hgt: number; label: string }) {
           <Rect x={r} y={1.5} width={Math.max(0, w - 2 * r)} height={1} fill="rgba(255,255,255,0.55)" />
         </Svg>
       ) : null}
-      <Text size={fs} weight="700" color={GOLD_INK} style={[{ letterSpacing: (1.1 / 9) * fs, lineHeight: fs * 1.15, writingDirection: "ltr" }, fontsReady ? GOLD_WEIGHT : null, wordNudge(fs)]}>GOLD</Text>
+      <Text fixed size={fs} weight="700" color={GOLD_INK} style={[{ letterSpacing: (1.1 / 9) * fs, lineHeight: fs * 1.15, writingDirection: "ltr" }, fontsReady ? GOLD_WEIGHT : null, wordNudge(fs)]}>GOLD</Text>
       <Image source={MARK} style={{ width: (12.5 / 16) * hgt, height: (6.25 / 16) * hgt }} contentFit="contain" accessible={false} />
     </View>
   );
@@ -120,7 +121,7 @@ function WordPill({ text, h, w, tracking, label }: { text: "PLUS" | "PARTNER" | 
   const fs = h * WORD_FS;
   return (
     <View accessibilityRole="image" accessibilityLabel={label} style={{ width: (w / 16) * h, height: h, borderRadius: (5 / 16) * h, borderWidth: Math.max(WORD_BORDER, h * 0.05), borderColor: BRAND, backgroundColor: INK, alignItems: "center", justifyContent: "center" }}>
-      <Text size={fs} weight="700" color={BRAND} style={[{ letterSpacing: (tracking / 9) * fs, lineHeight: fs * 1.15, writingDirection: "ltr" }, fontsReady ? GOLD_WEIGHT : null, wordNudge(fs)]}>{text}</Text>
+      <Text fixed size={fs} weight="700" color={BRAND} style={[{ letterSpacing: (tracking / 9) * fs, lineHeight: fs * 1.15, writingDirection: "ltr" }, fontsReady ? GOLD_WEIGHT : null, wordNudge(fs)]}>{text}</Text>
     </View>
   );
 }
@@ -139,7 +140,11 @@ export function PlusBadge({ height }: { height: number }) {
  * 🆕 T510 — `onGold`: شارةُ GOLD تُضغط فتفتح لوحةَ الداعمين (أحمد ٢٢ نوفمبر: «إذا أحد ضغط على قولد يوديه لصفحة الداعمين») —
  * بدلَ سطر «♡ داعم لوبز منذ …» الذي حُذف من الملفّ. الشكلُ هو هو، واللمسُ يتّسع بـ`hitSlop` لأنّ القرصَ أصغرُ من الإصبع.
  */
-export function IdentityBadges({ flags, nameSize, sealOnly = false, onGold }: { flags: IdentityFlags; nameSize: number; sealOnly?: boolean; onGold?: () => void }) {
+export function IdentityBadges({ flags, nameSize: rawName, sealOnly = false, onGold, nameFixed = false }: { flags: IdentityFlags; nameSize: number; sealOnly?: boolean; onGold?: () => void; /** 🆕 T778 — الاسمُ بجانبها `fixed` (اسمُ الملفّ) فلا تكبر معه */ nameFixed?: boolean }) {
+  /* 🆕 T778 — القرصُ يُقاس من مقاس الاسم المرسوم: على الآيباد الاسمُ يمرّ بسلّم الخطّ، فالقرصُ يكبر معه؛ وكلمتُه `fixed`
+     (قامتُها من القرص نفسِه) كي لا تكبر داخله مرّةً ثانيةً فتخرج من حدّه */
+  const tabUI = useTabletUI();
+  const nameSize = tabUI && !nameFixed ? tabletUiSize(rawName) : rawName;
   const { t } = useApp();
   /* 🆕 D-1563 — «AI» تظهر حتى مع `sealOnly`: هي ما يقول من الكاتب، لا طبقةٌ تُخفى في التنبيهات */
   const ai = !!flags.ai;

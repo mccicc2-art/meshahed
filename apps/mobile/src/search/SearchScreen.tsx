@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore, useReducer } from "react";
-import { BackHandler, Keyboard, Platform, Pressable, ScrollView, TextInput, View, type TextInputInstance } from "react-native";
+import { BackHandler, Keyboard, Platform, Pressable, ScrollView, View, type TextInputInstance } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useBootRoot } from "../bootRoot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,7 +8,7 @@ import { ApiError, api, queryClient } from "../api";
 import type { FollowsPayload } from "@/core/contracts/library";
 import { useApp } from "../state";
 import { shell } from "../shell";
-import { Button, Text, Toast, toastReducer, type ToastNote } from "../ui";
+import { Button, Text, Toast, toastReducer, type ToastNote, TextInput } from "../ui";
 import { useCommunityActs } from "../community/communityActs";
 import { Icon } from "../icons";
 import { radius } from "../theme";

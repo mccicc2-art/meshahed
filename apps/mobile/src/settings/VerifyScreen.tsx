@@ -107,7 +107,7 @@ export function VerifyScreen() {
   const check = (ok: boolean, label: string, note?: string) => (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 14, paddingVertical: 10 }}>
       <View style={{ marginTop: 1, width: 18, height: 18, borderRadius: 9, backgroundColor: ok ? tokens.accent : tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={ok ? "check" : "close"} size={11} color={ok ? tokens.onAccent : tokens.muted} />
+        <Icon fixed name={ok ? "check" : "close"} size={11} color={ok ? tokens.onAccent : tokens.muted} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={14} muted={!ok}>{label}</Text>

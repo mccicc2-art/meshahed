@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, FlatList, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { BackHandler, FlatList, Platform, Pressable, ScrollView, View } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, qk, write, ApiError } from "../api";
 import { useApp } from "../state";
-import { Button, Text, TopBar, type ToastTone } from "../ui";
+import { Button, Text, TopBar, type ToastTone, TextInput } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";

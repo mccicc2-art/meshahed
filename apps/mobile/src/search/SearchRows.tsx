@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon, type IconName } from "../icons";
+import { useTabletUI } from "../layout";
 import { displayNameOf } from "@/core/people";
 import { langName } from "@/core/browse";
 import type { PersonLite } from "@/core/people";
@@ -35,12 +36,15 @@ export function Tail({ color }: { color: string }) {
 
 export function Thumb({ src, shape, icon }: { src: string | null; shape: "poster" | "circle" | "square"; icon: IconName }) {
   const { tokens } = useApp();
+  /* 🆕 T778 — على الآيباد الملصقُ ٨٠×١٢٠ والدائرةُ ٥٦ والمربّعُ ٦٤ (مراجعةُ الأحجام: «البوسترات الصغيرة في نتائج البحث») —
+     الصورةُ من الخادم w185 فتكفي ١٦٠ بكسلاً. يتبع النافذة: الشاشةُ المقسومةُ الضيّقةُ ترجع إلى مقاس الجوال */
+  const tab = useTabletUI();
   const box =
     shape === "circle"
-      ? { width: 40, height: 40, borderRadius: 20 }
+      ? { width: tab ? 56 : 40, height: tab ? 56 : 40, borderRadius: tab ? 28 : 20 }
       : shape === "square"
-        ? { width: 44, height: 44, borderRadius: 8 }
-        : { width: 44, height: 66, borderRadius: 6 };
+        ? { width: tab ? 64 : 44, height: tab ? 64 : 44, borderRadius: 8 }
+        : { width: tab ? 80 : 44, height: tab ? 120 : 66, borderRadius: tab ? 8 : 6 };
   return (
     <View style={[box, { overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }]}>
       {src ? <Image source={{ uri: src }} style={{ width: "100%", height: "100%" }} contentFit="cover" transition={120} /> : <Icon name={icon} size={16} color={tokens.muted} />}
@@ -219,11 +223,13 @@ export function TileGrid({ children, cols, rowGap = 24, colGap = 16 }: { childre
 /** هيكلُ الانتظار — بإيقاع الصفّ نفسِه فلا تقفز الشاشةُ عند الوصول (D-046) */
 export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
   const { tokens } = useApp();
+  /* 🆕 T778 — الهيكلُ بمقاس الصفّ الذي يحلّ مكانه (٨٠×١٢٠ على الآيباد) فلا تقفز الصفحةُ حين تصل النتائج */
+  const tab = useTabletUI();
   return (
     <View style={{ gap: 12 }} accessibilityElementsHidden>
       {Array.from({ length: rows }, (_, i) => (
         <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: ROW_GAP }}>
-          <View style={{ width: 44, height: 66, borderRadius: 6, backgroundColor: tokens.surface2 }} />
+          <View style={{ width: tab ? 80 : 44, height: tab ? 120 : 66, borderRadius: tab ? 8 : 6, backgroundColor: tokens.surface2 }} />
           <View style={{ flex: 1, gap: 8 }}>
             <View style={{ height: 14, width: "40%", borderRadius: 4, backgroundColor: tokens.surface2 }} />
             <View style={{ height: 12, width: "25%", borderRadius: 4, backgroundColor: tokens.surface2 }} />

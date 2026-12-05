@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { PhotoViewer } from "../messages/PhotoViewer";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
@@ -24,7 +24,7 @@ import { PosterFxScope } from "../posterFx";
 import { LoopzAccountScreen } from "./LoopzAccount";
 import { LOOPZ_USERNAME } from "@/core/loopz";
 import { listCardOf } from "./profileListCard";
-import { BackChevron, Button, PageWash, Text, Toast, toastReducer } from "../ui";
+import { BackChevron, Button, PageWash, Text, Toast, toastReducer, TextInput } from "../ui";
 import { Icon, iconOr } from "../icons";
 import { radius, statusBarStyleOf } from "../theme";
 import { StatusBar } from "expo-status-bar";
@@ -70,7 +70,7 @@ import { usePosterSizes } from "../posterSizes";
 import { useHomeDoor } from "../homeDoor";
 import { avatarSource } from "../avatarSource";
 import { shareLink } from "../shareSheet";
-import { PROFILE_COVER_MAX, profileCoverMax, profileCoverRatio, tp } from "../layout";
+import { PROFILE_COVER_MAX, profileCoverMax, profileCoverRatio, tp, useTabletUI } from "../layout";
 
 /**
  * ====== ملفُّ الشخص أصليّاً — Phase 11-N · N1 (٢٩ سبتمبر ٢٠٢٦) ======
@@ -123,7 +123,8 @@ const mixHex = (a: string, b: string, k: number): string => {
 /* 🆕 T732 — على الآيباد الصورةُ ١١٢ والاسمُ ٢٦ والنبذةُ ١٥ بعرضٍ أقصاه ٦٨٠ («ملفّك» المعتمد في الاستوديو) — والجوالُ كما هو */
 const AV_MAX = tp(84, 112);
 const NAME_SIZE = tp(20, 26);
-const BIO_SIZE = tp(13, 15);
+/* ↪️ T778 — ١٣ في الجهازين: سلّمُ الآيباد في `Text` يجعله ١٥ كما كان */
+const BIO_SIZE = 13;
 const BIO_MAX_W = tp<number | undefined>(undefined, 680);
 const AV_MIN = 40;
 /** بلا غلاف لا شيءَ يُكشف فوق الصورة: تنزل قليلاً عن شريط الأزرار فقط */
@@ -1206,13 +1207,13 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                   <NameRow name={name} gap={4}>
                     {/* 🆕 D-1381 — الاسمُ الطويلُ يصغر حتى ٠٫٦٥ ليظهر كاملاً مع الشارة؛ T510 — والسطرُ ٢٨ كي لا تُقصّ العلامات */}
                     <View pointerEvents="none" style={{ flexShrink: 1, minWidth: 0 }}>
-                      <Text size={NAME_SIZE} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={{ lineHeight: NAME_SIZE + 8, textAlign: "center" }}>{name}</Text>
+                      <Text fixed size={NAME_SIZE} weight="700" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={{ lineHeight: NAME_SIZE + 8, textAlign: "center" }}>{name}</Text>
                     </View>
                     {d.person.hide_name ? null : (
                       /* T510 — الصفُّ يمرّر اللمسَ إلى شارة GOLD وحدها (تفتح لوحةَ الداعمين) */
                       /* ترتيبُ الشارات بينها يتبع خطَّ الاسم أيضاً كبقيّة المواضع (مراجعةُ أندرويد) */
                       <View pointerEvents={identityFlags(d.person).gold ? "box-none" : "none"} style={{ flexDirection: nameIsRtl(name) !== I18nManager.isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
-                        <IdentityBadges flags={identityFlags(d.person)} nameSize={NAME_SIZE} onGold={openSupporters} />
+                        <IdentityBadges flags={identityFlags(d.person)} nameSize={NAME_SIZE} nameFixed onGold={openSupporters} />
                       </View>
                     )}
                   </NameRow>
@@ -2038,6 +2039,7 @@ function ReviewsPane({
   onRead: (k: "tv" | "movie", id: number) => void;
 }) {
   const { t, tokens, locale } = useApp();
+  const tabUI = useTabletUI();
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
   /* 🆕 T383 — مراجعاتُ الشخصيّة التي قُلبت إلى نصّها الآخر (مفتاحُ الصفّ نفسُه) */
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
@@ -2146,7 +2148,8 @@ function ReviewsPane({
       </View>
       {/* ٢ — المكتوبةُ: العنوانُ والنجمةُ والنصُّ، والملصقُ آخرَ الصفّ (T731 — يساراً بالعربيّة) */}
       {written.length ? (
-        <View style={{ paddingHorizontal: PAGE_PAD }}>
+        /* 🆕 T778 — على الآيباد عمودُ قراءةٍ ٧٢٠ (كان السطرُ يمتدّ إلى ١٢٢٨) والملصقُ ٩٢ — مراجعةُ الأحجام */
+        <View style={{ paddingHorizontal: PAGE_PAD, ...(tabUI ? { maxWidth: 720 + PAGE_PAD * 2, width: "100%", alignSelf: "center" as const } : null) }}>
           {written.map((r, i) => {
             const k = `${r.media_type}-${r.tmdb_id}`;
             const hidden = r.has_spoiler && !shown.has(k);
@@ -2210,7 +2213,7 @@ function ReviewsPane({
                     ينقض «٢ب» — العينُ تبدأ بالكلام لا بالصورة، كبطاقة المراجعة في المجتمع (`TopReviewCard`) */}
                 <PosterCard
                   item={plainOf(r)}
-                  width={64}
+                  width={tabUI ? 92 : 64}
                   marquee={false}
                   onPress={openCard}
                 />

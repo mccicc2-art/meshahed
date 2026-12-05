@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { Platform, TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useMutation } from "@tanstack/react-query";
 import { write, ApiError } from "../api";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Button, Text, TextInput } from "../ui";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { SYSTEM_FONT_CAP } from "../fontScale";

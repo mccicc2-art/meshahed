@@ -19,7 +19,7 @@ import { shortPath } from "@/core/shareLink";
 import { Chip } from "./Chip";
 import { focusReviewsNext } from "../list/focusReviews";
 import { shareLink } from "../shareSheet";
-import { useLayout } from "../layout";
+import { useLayout, useTabletUI } from "../layout";
 
 /**
  * ====== بطاقةُ القائمة — نسخةُ `ListCardShell` (الويب، D-677) بالبكسل ======
@@ -277,7 +277,11 @@ export function ListCard({
   const strip = !fanOn && (!!card.cover || slots.some(Boolean) || !!ev);
   /* T608 — القامةُ ثابتة، فالسطورُ تُحسب بحجم الخطّ: درجةُ Loopz × خطُّ الجهاز (بسقفه) — فوق ١٫٠٥ يقصر العنوانُ والوصفُ كي لا
      يُقصّ شريطُ ♥ ★ في القاع (مراجعةُ أندرويد: «كبير» أو خطُّ جهازٍ ١٫٣ كان يدفعه خارج البطاقة) */
-  const big = useFontScale() * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) > 1.05;
+  /* 🆕 T778 — الآيبادُ كالخطّ الكبير: سلّمُ الآيباد يكبّر العنوانَ والعددَ والرموز، والبطاقةُ بقامةٍ ثابتة (١٦٤) — فتأخذ ميزانيّةَ أسطر الخطّ الكبير
+     كي لا ينقصّ صفُّ ♥💬★ (مراجعةُ الوكيل: يحتاج ١٦٦–١٦٩) */
+  const tabUI = useTabletUI();
+  const kFont = useFontScale();
+  const big = tabUI || kFont * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) > 1.05;
   /* 🆕 T620 (س٧١ «أ») — المفتاحُ صار سطراً في عمود الكلام تحت العدد، والقامةُ ثابتةٌ ١٥٤: معه يقصر العنوانُ (سطرٌ حين يكون صاحبٌ،
      وسطران لقوائمي) والوصفُ سطراً واحداً — ١٤ + ٤٠ + ٢٠ + ٣٤ + ٣٠ + ١٤ تبلغ القامةَ بلا قصٍّ لشريط ♥ ★ */
   const hasPlay = card.playlist !== null;
@@ -521,7 +525,7 @@ export function ListCard({
               <Image source={avatarSource(card.owner_avatar)} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.surface2 }} contentFit="cover" />
             ) : (
               <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-                <Text size={8} weight="700" color={c.muted}>{card.owner.slice(0, 1)}</Text>
+                <Text fixed size={8} weight="700" color={c.muted}>{card.owner.slice(0, 1)}</Text>
               </View>
             )}
             {/* نصّان أخوان لا نصٌّ واحد: «Loopz» اللاتينيّ أوّلاً كان يقلب السطرَ كلَّه LTR في العربيّ (مراجعةُ الآيفون)، والاسمُ الطويلُ

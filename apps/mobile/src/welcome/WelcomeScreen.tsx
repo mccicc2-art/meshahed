@@ -908,7 +908,7 @@ export function WelcomeScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm, paddingHorizontal: 14, paddingBottom: 12, marginTop: -6 }}>
                   {check === "free" ? (
                     <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.success, alignItems: "center", justifyContent: "center" }}>
-                      <Icon name="check-line" size={12} color="#fff" />
+                      <Icon fixed name="check-line" size={12} color="#fff" />
                     </View>
                   ) : null}
                   <Text size={12} color={nameColor} accessibilityLiveRegion="polite" style={{ lineHeight: 20, flexShrink: 1 }}>{nameLine}</Text>
@@ -1320,7 +1320,7 @@ function StatusRow({
         {url ? <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="film" size={18} color={tokens.muted} />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text size={big ? 16 : 15} weight="700" numberOfLines={1}>{it.title}</Text>
+        <Text size={15} weight="700" numberOfLines={1}>{it.title}</Text>
         <Text size={12} muted style={{ marginTop: 1 }}>{meta}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm }}>
           {options.map((o) => (

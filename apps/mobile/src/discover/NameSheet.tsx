@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 import { useApp } from "../state";
-import { Button } from "../ui";
+import { Button, TextInput } from "../ui";
 import { radius } from "../theme";
 import { Sheet } from "../library/Sheet";
 import { FILTER_NAME_MAX, sanitizeFilterName } from "@/core/savedFilters";

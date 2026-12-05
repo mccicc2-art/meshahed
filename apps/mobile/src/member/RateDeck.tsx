@@ -473,7 +473,7 @@ function StarBadge({ v, size, reduced, style }: { v: number; size: number; reduc
   return (
     <Reanimated.View pointerEvents="none" style={[{ width: size, height: size, alignItems: "center", justifyContent: "center" }, style, a]}>
       <View style={{ position: "absolute" }}>
-        <Icon name="star-filled" size={size} color={tokens.accent} />
+        <Icon fixed name="star-filled" size={size} color={tokens.accent} />
       </View>
       <Text size={Math.round(size * 0.32)} weight="700" color={tokens.onAccent} style={{ marginTop: size * 0.08, writingDirection: "ltr" }}>
         {String(last.current || "")}
@@ -630,7 +630,7 @@ function Scrub({ disabled, onValue, onCommit }: { disabled: boolean; onValue: (v
   return (
     /* 🆕 T753 — على الآيباد الشريطُ ~٦٤٠ في الوسط (r15-rate-q) — بعرض الشاشة كلِّه تصير الدرجةُ الواحدةُ عشرات النقاط تحت الإصبع */
     <View style={{ paddingHorizontal: 14, paddingTop: 4, opacity: disabled && !v ? 0.6 : 1, ...(tablet ? { width: "100%", maxWidth: 640, alignSelf: "center" as const } : null) }}>
-      <Text size={15} weight="600" color={v ? tokens.accent : tokens.muted} style={{ textAlign: "center", height: 22 }}>{word}</Text>
+      <Text size={15} weight="600" color={v ? tokens.accent : tokens.muted} style={{ textAlign: "center", height: tablet ? 26 : 22 }}>{word}</Text>
       <GestureDetector gesture={g}>
         <View
           collapsable={false}

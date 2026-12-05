@@ -2,6 +2,7 @@ import React from "react";
 import { Platform } from "react-native";
 import { Image, type ImageRef } from "expo-image";
 import { imageCacheReady } from "./imageCacheGuard";
+import { tabletIconSize, useTabletUI } from "./layout";
 
 /**
  * ====== مجموعةُ الأيقونات الواحدة — مساراتُ `Icon.tsx` (الويب) مرسومةً مرّةً ======
@@ -227,7 +228,13 @@ void imageCacheReady.then(() => {
  */
 const IOS = Platform.OS === "ios";
 
-export function Icon({ name, size = 18, color }: { name: IconName; size?: number; color: string }) {
+/**
+ * 🆕 T778 — الرمزُ على الآيباد بسلّمه (`tabletIconSize` — ١٤⇐١٦ · ١٦⇐١٩ · ١٨⇐٢١ · ٢٠⇐٢٤)، والجوالُ كما هو.
+ * `fixed` لما يسكن مربّعاً ثابتاً لا يكبر معه (داخلَ شارة الجهاز · شاراتُ العدد الصغيرة · رموزُ الدوك) كي لا يخرج منه
+ */
+export function Icon({ name, size: raw = 18, color, fixed }: { name: IconName; size?: number; color: string; fixed?: boolean }) {
+  const tab = useTabletUI();
+  const size = tab && !fixed ? tabletIconSize(raw) : raw;
   if (IOS) {
     return <Image key={`${name}|${color}`} source={ICONS[name]} style={{ width: size, height: size }} tintColor={color} contentFit="contain" />;
   }

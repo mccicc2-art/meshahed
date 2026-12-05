@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Button, Text, TextInput } from "../ui";
 import { Sheet } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
 import { radius } from "../theme";

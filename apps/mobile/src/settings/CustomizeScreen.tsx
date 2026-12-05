@@ -277,7 +277,7 @@ export function CustomizeScreen() {
 
   if (!d || !home || !profile) {
     return (
-      <SettingsScreen title={t.custTitle}>
+      <SettingsScreen wide title={t.custTitle}>
         {q.isError ? <Text muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.apiInternal}</Text> : <RowsSkeleton rows={6} />}
       </SettingsScreen>
     );
@@ -501,7 +501,7 @@ export function CustomizeScreen() {
   );
 
   return (
-    <SettingsScreen
+    <SettingsScreen wide
       title={t.custTitle}
       toast={toast}
       onBack={back}

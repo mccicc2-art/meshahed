@@ -10,6 +10,7 @@ import type { Density } from "@/core/density";
 import { headerStatMeta, homeSectionMeta, sectionView, STATS_PICK_MAX, type HeaderStatKey, type HomePrefs, type HomeSection } from "@/core/homePrefs";
 import { PROFILE_STATS } from "@/core/profilePrefs";
 import { orderedProfileTabs, profileSectionMeta, profileTabMeta, type ProfilePrefs } from "@/core/profilePrefs";
+import { NoTabletScale } from "../layout";
 
 /**
  * 🆕 D-1322 — **المعاينةُ الحيّة في «التخصيص» أصليّةً** — نظيرُ `CustomizePreview` الويب (D-441)، والدَّينُ المعلَن في
@@ -64,7 +65,16 @@ export type PreviewWho = {
   following: number | null;
 };
 
-export function CustomizePreview({
+/* 🆕 T778 — المعاينةُ نسخةٌ مصغّرةٌ من الصفحة (ملصقاتٌ نحو ٤٠٪ من حجمها): سلّمُ الآيباد لا يمسّها، وإلّا كبرت كتابتُها وحدَها */
+export function CustomizePreview(props: React.ComponentProps<typeof CustomizePreviewInner>) {
+  return (
+    <NoTabletScale>
+      <CustomizePreviewInner {...props} />
+    </NoTabletScale>
+  );
+}
+
+function CustomizePreviewInner({
   kind,
   who,
   home,
@@ -359,7 +369,7 @@ function SlotRow({ items, max, onSlot, onClear }: { items: SlotItem[]; max: numb
                   accessibilityLabel={`${w.remove} ${it.label}`}
                   style={{ position: "absolute", top: 3, end: 3, width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}
                 >
-                  <Icon name="close" size={10} color={tokens.muted} />
+                  <Icon fixed name="close" size={10} color={tokens.muted} />
                 </Pressable>
               </>
             ) : first ? (
@@ -417,7 +427,15 @@ function ProfileHead({ who }: { who: PreviewWho }) {
  * الظاهرةُ بملصقاتك. والإظهارُ والإخفاءُ بالمفتاح في القائمة كالرئيسيّة والملفّ — لا بابَ ثانٍ له هنا.
  * الملصقاتُ ملصقاتُك من كاش الرئيسيّة (`PreviewArt`) — المعاينةُ تُري الترتيبَ والشكل، لا محتوى كلِّ صفٍّ بعينه.
  */
-export function PagePreview({
+export function PagePreview(props: React.ComponentProps<typeof PagePreviewInner>) {
+  return (
+    <NoTabletScale>
+      <PagePreviewInner {...props} />
+    </NoTabletScale>
+  );
+}
+
+function PagePreviewInner({
   tabs,
   active,
   onActive,

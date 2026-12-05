@@ -202,7 +202,7 @@ function Badge({ n }: { n: number }) {
   const { tokens, locale } = useApp();
   return (
     <View style={{ minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
-      <Text size={11} weight="700" color={tokens.onAccent} style={{ fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{num(n, locale)}</Text>
+      <Text fixed size={11} weight="700" color={tokens.onAccent} style={{ fontVariant: ["tabular-nums"], writingDirection: "ltr" }}>{num(n, locale)}</Text>
     </View>
   );
 }
@@ -514,7 +514,7 @@ function SignalItem({ s, meId, onOpen, pending }: { s: SignalRow; meId: string; 
         <Avatar uri={s.person.hide_name ? null : s.person.avatar_url} size={40} />
         {s.person.hide_name || !identityFlags(s.person).verified ? null : (
           <View style={{ position: "absolute", bottom: -3, end: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: tokens.bg, alignItems: "center", justifyContent: "center" }}>
-            <IdentityBadges flags={{ ...identityFlags(s.person), ai: false }} nameSize={18} sealOnly />
+            <IdentityBadges flags={{ ...identityFlags(s.person), ai: false }} nameSize={18} nameFixed sealOnly />
           </View>
         )}
       </Pressable>

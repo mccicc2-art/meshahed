@@ -1,5 +1,5 @@
 import React, { memo, useRef, useState } from "react";
-import { useLayout } from "../layout";
+import { useTabletUI } from "../layout";
 import { talkActivity } from "@/core/talkSort";
 import { I18nManager, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
@@ -67,10 +67,10 @@ export function textIsRtl(text: string): boolean {
 /** 🆕 T602 (q22 «أ») — `big`: نصُّ الرأي أكبرُ بتباعدٍ أوسع (الكلامُ هو البطل)؛ منشوراتُ النقاش تبقى ١٤.
  *  🆕 T625 (أحمد: «خطّ المراجعات في النشاط صغّره درجة») — ١٧/٢٧ ⇐ ١٦/٢٥ */
 function ClampedText({ text, onPress, big = false }: { text: string; onPress: () => void; big?: boolean }) {
-  /* 🆕 T753 — قاعدةُ R15 في «لك» بالطول على الآيباد (r15-comm-lk-P): النصُّ ×١٫١٦ — البطاقةُ بعرض العمود فالسطرُ أطول من الجوّال */
-  const k = useLayout().tier === "tabletPortrait" ? 1.16 : 1;
-  const size = Math.round((big ? 16 : 14) * k);
-  const lh = Math.round((big ? 25 : 21) * k);
+  /* ↪️ T778 — كان ×١٫١٦ بالطول على الآيباد وحده (T753)؛ صار سلّمُ الآيباد في `Text` يكبّر النصَّ في الاتّجاهين (١٤⇐١٨ · ١٦⇐١٩)
+     فيساوي غرفةَ النقاش (قاعدةُ R54: «حجمٌ واحد» في الغرفة والخطّ) — والضربُ هنا كان سيكبّره مرّتين */
+  const size = big ? 16 : 14;
+  const lh = big ? 25 : 21;
   const { t, tokens } = useApp();
   const [long, setLong] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
@@ -198,8 +198,10 @@ function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardA
 /** 🆕 D-1448 — `dark`: لا أخَ ملوّناً لملصقه الداكن (`poster_dark` من الخادم) ⇒ إطارٌ رفيعٌ بلون النصّ فلا يذوب في الخلفيّة */
 function RowPoster({ path, kind, lib, dark = false, onPress, small = false }: { path: string | null; kind: "tv" | "movie"; lib: CommunityPostRow["lib"]; dark?: boolean; onPress: () => void; small?: boolean }) {
   const { tokens } = useApp();
-  /* T602 — `small`: ملصقُ اللافتة تحت الرأي — ↪️ T608 (q56) ٦٤ لا ٥٦، يأخذ الزيادةَ من هامش اللافتة */
-  const w = small ? 64 : POSTER_W;
+  /* T602 — `small`: ملصقُ اللافتة تحت الرأي — ↪️ T608 (q56) ٦٤ لا ٥٦، يأخذ الزيادةَ من هامش اللافتة.
+     🆕 T778 (استوديو الآيباد «ب»): ٨٠ على الآيباد — بعد سلّم الخطّ صار العنوانُ ١٧ بجانب ملصقٍ ٦٤؛ اللافتةُ تطول ٢٤ على الآيباد وحده */
+  const tab = useTabletUI();
+  const w = small ? (tab ? 80 : 64) : POSTER_W;
   const uri = posterFor(path, w);
   return (
     <Pressable onPress={onPress} accessibilityRole="link" style={{ width: w, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2, alignSelf: "flex-start", borderWidth: dark ? 1 : 0, borderColor: tokens.fg + "59" }}>
@@ -667,13 +669,15 @@ export const RoomCard = memo(function RoomCard({ room, doors, hero = false, pin 
      ودبّوسُها علامةٌ ثابتة — مثبّتةٌ للجميع فوق القائمة (أحمد «٢ أ») ولا تُفكّ */
   /* 🆕 R61 — «النقاش العام» بطاقةٌ مختصرةٌ بارتفاع 76 (أحمد ٢١ أكتوبر: «ب»): بلا عملٍ فلا ملصقَ يحتاج طولاً — مربّعٌ 52 فيه
      الرمز، والعنوان، وتحته الوصفُ والعددُ في سطرٍ واحد، والدبّوسُ علامةٌ ثابتة */
+  const tab = useTabletUI();
   if (general) return <GeneralRoomCard room={room} doors={doors} />;
   /* 🆕 D-1494 — **التصميمُ الجديد** (لقطةُ أحمد ٢٠ أكتوبر): بوسترٌ كبيرٌ بطول البطاقة، والغلافُ ظاهرٌ كاملاً تحت ظلٍّ قويٍّ في
      البداية (حيث البوسترُ والنصّ) يخفّ نحو النهاية — كان الغلافُ باهتاً كلُّه (٣٥٪) بلا ظلّ. وثلاثةُ أسطرٍ قصيرة: العنوان ·
      «الحلقة ١٠ · الموسم ٣» · «٧ مشاركات · منذ ٨ دقائق»، ثمّ الوجوه. `hero` يكبّر المقاساتِ وحدَها (القاعدة ٣). */
   /* 🆕 R61 — **البطاقةُ أخفّ** (أحمد ٢١ أكتوبر: «كبيرة الحجم مو عاجبني» ← «١+»): ملصقٌ 64×96 فارتفاعُها نحو 120 بدل 152،
      فتظهر ثلاثُ غرفٍ ونصفٌ بدل اثنتين ونصف. و`hero` (بطاقةُ «الأكثر كلاماً» في الأنشطة) بمقاسها لم تتغيّر */
-  const posterW = hero ? 96 : 64;
+  /* 🆕 T778 (استوديو الآيباد «ب»): على الآيباد ٨٤ (والكبيرة ١٢٠) والوجوه ٣٤ — البطاقةُ عرضُها ٣١٥–٦٣١ فكان الملصقُ ٦٤ ضائعاً فيها */
+  const posterW = hero ? (tab ? 120 : 96) : tab ? 84 : 64;
   const poster = posterFor(room.posterPath, posterW);
   const bg = backdropUrl(room.backdropPath, "w780");
   const title = hero ? t.talkRoomTitle(room.title?.trim() || "", room.mediaType === "tv") : t.talkRoomCard(room.title?.trim() || "");
@@ -718,8 +722,8 @@ export const RoomCard = memo(function RoomCard({ room, doors, hero = false, pin 
         {room.faces.length ? (
           <View style={{ flexDirection: "row", marginTop: "auto" }}>
             {room.faces.slice(0, 3).map((f, i) => (
-              <View key={f.id} style={{ marginStart: i ? -8 : 0, borderWidth: 2, borderColor: tokens.surface, borderRadius: 16 }}>
-                <Avatar uri={f.hide_name ? null : f.avatar_url} size={28} />
+              <View key={f.id} style={{ marginStart: i ? -8 : 0, borderWidth: 2, borderColor: tokens.surface, borderRadius: tab ? 19 : 16 }}>
+                <Avatar uri={f.hide_name ? null : f.avatar_url} size={tab ? 34 : 28} />
               </View>
             ))}
           </View>
@@ -912,7 +916,6 @@ export const FACE_W = 72;
 /** أعلى التعليقات إعجاباً — `TopReviews` الويب: الغلافُ خلفها، والوجهُ في البداية، والملصقُ في النهاية */
 export function TopReviewCard({ r, doors }: { r: CommunityTopReview; doors: CardDoors }) {
   const { t, tokens } = useApp();
-  const bodyK = useLayout().tier === "tabletPortrait" ? 1.16 : 1;
   const [reveal, setReveal] = useState(false);
   const who = displayNameOf(r, t.anonymousUser);
   const bg = backdropUrl(r.backdropPath, "w780");
@@ -952,7 +955,7 @@ export function TopReviewCard({ r, doors }: { r: CommunityTopReview; doors: Card
           </Pressable>
         ) : (
           <Pressable onPress={() => doors.onWeb(reviewPath)} style={{ marginTop: 8 }}>
-            <Text size={Math.round(14 * bodyK)} content numberOfLines={3} style={{ lineHeight: Math.round(21 * bodyK) }}>{r.review}</Text>
+            <Text size={14} content numberOfLines={3} style={{ lineHeight: 21 }}>{r.review}</Text>
           </Pressable>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>

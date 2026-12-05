@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLayout } from "../layout";
+import { useLayout, useTabletUI } from "../layout";
 import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import * as Clipboard from "expo-clipboard";
@@ -819,6 +819,7 @@ export function Bubble({
   onPath?: (path: string) => void;
 }) {
   const { t, tokens } = useApp();
+  const tabUI = useTabletUI();
   /* 🆕 D-1436 — `@عضو` بوزنٍ أثقل ومسطَّر، بلون النصّ نفسِه (على فقاعتي الذهبيّة لونُ التمييز لا يُقرأ). مقاطعُ `Text` داخل
      `Text`: كلُّ مقطعٍ يأخذ خطَّ حروفه (عربيّ/لاتينيّ) كالنصّ الكامل */
   /* 🆕 D-1439 — الروابطُ تُلمس (أحمد ١٦ أكتوبر: «إذا أحد رسل رابط لازم يكون لونه أزرق وأقدر أفتحه»): أزرقُ مسطّرٌ في فقاعات
@@ -970,7 +971,8 @@ export function Bubble({
       </Pressable>
     );
     const art = (child: React.ReactNode) => (
-      <View style={{ width: 40, aspectRatio: 2 / 3, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>{child}</View>
+      /* 🆕 T778 — ملصقُ بطاقة العمل ٦٤ على الآيباد (كان ٤٠) — مراجعةُ الأحجام */
+      <View style={{ width: tabUI ? 64 : 40, aspectRatio: 2 / 3, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>{child}</View>
     );
     /* البطاقةُ بلا ملاحظة: الوقتُ سطرٌ صغيرٌ تحتها من جهة صاحبها */
     const tail = e.note ? (
@@ -990,7 +992,7 @@ export function Bubble({
         </View>
       );
     } else {
-      const poster = posterFor(e.poster_path, 40);
+      const poster = posterFor(e.poster_path, tabUI ? 64 : 40);
       inner = (
         <View style={[side, { gap: 4 }]}>
           {card(

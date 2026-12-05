@@ -1,4 +1,5 @@
-import { Dimensions, Platform, useWindowDimensions } from "react-native";
+import React, { createContext, useContext, useSyncExternalStore } from "react";
+import { Dimensions, Platform, useWindowDimensions, type ScaledSize } from "react-native";
 import { flag } from "./flags";
 import { COVER_RATIO } from "@/core/coverRatio";
 
@@ -111,4 +112,77 @@ export function profileCoverRatio(winW: number): number {
  *  فيبقى مركزُها على آخر الغلاف (قاعدةُ T629) */
 export function profileCoverMax(winW: number): number {
   return tierFor(winW) === "tabletPortrait" ? 260 : PROFILE_COVER_MAX;
+}
+
+/*
+ * ====== 🆕 T778 — **سلّمُ الآيباد للخطّ والرموز** (مراجعةُ الأحجام ٥ ديسمبر، أحمد: «١ نعم» على السلّم و«أ» للرموز) ======
+ *
+ * كان مكوّنُ النصّ يرسم ١٢ على آيباد ١٣ بوصة كما يرسمها على الجوال — نحو ألف نصٍّ بمقاس ١٣ فأقلّ، والصناديقُ والملصقاتُ وحدَها كبرت.
+ * فالسلّمُ هنا مرّةً للجميع، وكلُّ نصٍّ ورمزٍ يمرّ به (`Text` · `Icon` · `Button`): الجوالُ كما هو حرفاً حرفاً.
+ * ⚖️ **يتبع النافذةَ لا الجهاز** (القاعدة «أ»): الشاشةُ المقسومةُ الأضيقُ من ٧٠٠ ترجع إلى مقاس الجوال لأنّ شكلها شكلُ الجوال.
+ * وما رُسم بمقاسٍ ثابت (معاينةُ الودجت كما تظهر على الشاشة الرئيسيّة) يُستثنى بـ`NoTabletScale`، والنصُّ الواحدُ بـ`fixed`.
+ */
+/* يُحسب أوّلَ ما يُسأل لا عند تحميل الملفّ: السماحُ (`tabletUiAllowed`) يُقرأ مرّةً ويثبت، ومفتاحُ الخادم قد لا يكون وصل بعد */
+let tabletUI: boolean | null = null;
+const tierListeners = new Set<() => void>();
+Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
+  if (tabletUI === null) return;
+  const next = tierFor(window.width) !== "phone";
+  if (next === tabletUI) return;
+  tabletUI = next;
+  for (const l of tierListeners) l();
+});
+const tierStore = {
+  subscribe(l: () => void) {
+    tierListeners.add(l);
+    return () => tierListeners.delete(l);
+  },
+  get: () => {
+    if (tabletUI === null) tabletUI = tierFor(Dimensions.get("window").width) !== "phone";
+    return tabletUI;
+  },
+};
+
+/** شاشةٌ بمقاس الآيباد الآن؟ — مخزنٌ واحدٌ لا مستمعٌ لكلّ نصّ: يُعاد الرسمُ حين يتبدّل الشكلُ وحده لا مع كلّ تغيّرٍ في العرض */
+export function useTabletUI(): boolean {
+  const on = useSyncExternalStore(tierStore.subscribe, tierStore.get, tierStore.get);
+  const off = useContext(TabletScaleOff);
+  return on && !off;
+}
+
+/** يُطفئ السلّمَ لما تحته — للرسوم ذات المقاس الثابت (معاينةُ الودجت) */
+export const TabletScaleOff = createContext(false);
+export function NoTabletScale({ children }: { children: React.ReactNode }) {
+  return React.createElement(TabletScaleOff.Provider, { value: true }, children);
+}
+
+/** خطُّ الواجهة: ٩⇐١١ · ١٠⇐١٢ · ١١⇐١٣ · ١٢⇐١٤ · ١٣⇐١٥ · ١٤⇐١٦ · ١٥⇐١٧ · ١٦⇐١٨ · ١٧⇐٢٠ · ١٨ فأكثر ×١٫١٢ (الجدولُ المعتمد) */
+export function tabletUiSize(s: number): number {
+  if (s <= 16) return s + 2;
+  if (s <= 17) return s + 3;
+  return Math.max(20, Math.round(s * 1.12 * 2) / 2);
+}
+
+/**
+ * كلامُ الناس (`content` · `chat`): ١١⇐١٣ · ١٢⇐١٥ · ١٣⇐١٦ · ١٤⇐١٨ · ١٥⇐١٨ · ١٦⇐١٩ · ١٧⇐٢٠ · ١٨ فأكثر ×١٫١٥.
+ * الرقمُ النهائيُّ على الآيباد — درجةُ «كلام الناس أكبر» (D-1484) داخلةٌ فيه، فلا تُزاد فوقه. ١٤⇐١٨ هو نصُّ غرفة النقاش المعتمد (T773).
+ */
+export function tabletContentSize(s: number): number {
+  if (s <= 11) return s + 2;
+  if (s <= 13) return s + 3;
+  if (s <= 15) return 18;
+  if (s <= 17) return s + 3;
+  return Math.round(s * 1.15 * 2) / 2;
+}
+
+/** الرموز: ١٠⇐١٢ · ١١/١٢⇐١٤ · ١٣⇐١٥ · ١٤⇐١٦ · ١٥/١٦⇐١٩ · ١٧/١٨⇐٢١ · ١٩/٢٠⇐٢٤ · ٢٢⇐٢٦ · ٢٤⇐٢٨ · ٢٦ فأكثر ×١٫١ */
+export function tabletIconSize(s: number): number {
+  if (s <= 10) return s + 2;
+  if (s <= 12) return 14;
+  if (s <= 14) return s + 2;
+  if (s <= 16) return 19;
+  if (s <= 18) return 21;
+  if (s <= 20) return 24;
+  if (s <= 24) return s + 4;
+  return Math.round(s * 1.1);
 }

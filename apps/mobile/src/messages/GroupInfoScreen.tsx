@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useNavigation } from "expo-router";
 import { queryClient, write } from "../api";
 import { useApp } from "../state";
-import { BackChevron, Button, Text, type ToastTone } from "../ui";
+import { BackChevron, Button, Text, type ToastTone, TextInput } from "../ui";
 import { Icon, type IconName } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";

@@ -4,6 +4,7 @@ import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useApp } from "./state";
 import { Text } from "./ui";
 import { SYSTEM_FONT_CAP, useFontScale } from "./fontScale";
+import { tabletUiSize, useTabletUI } from "./layout";
 
 /**
  * ====== اسمُ الخطّة: «Loopz Plus» و«Loopz Gold» — T340 ======
@@ -39,6 +40,7 @@ function grad135(x0: number, y0: number, w: number, h: number) {
 export function PlanWordmark({ tier, size }: { tier: "plus" | "gold"; size: number }) {
   const { tokens } = useApp();
   const k = useFontScale();
+  const tabUI = useTabletUI();
   if (tier === "plus") {
     /* الحاويةُ `RNText` لا `Text`: `Text` يختار عائلةَ الخطّ لنصٍّ نصّيٍّ وحده — كلُّ جزءٍ هنا `Text` بعائلته (Poppins) */
     return (
@@ -48,7 +50,8 @@ export function PlanWordmark({ tier, size }: { tier: "plus" | "gold"; size: numb
       </RNText>
     );
   }
-  const fs = size * k * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP);
+  /* 🆕 T778 — «Gold» رسمٌ لا نصّ: يأخذ سلّمَ الآيباد بيده كي يساوي «Loopz Plus» المكتوبَ بجانبه (`Text` يمرّ به وحده) */
+  const fs = (tabUI ? tabletUiSize(size) : size) * k * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP);
   const w = (X_END / UPM) * fs;
   const h = ((ASC + DESC) / UPM) * fs;
   const g = grad135(X_GOLD, -ASC, X_END - X_GOLD, ASC + DESC);

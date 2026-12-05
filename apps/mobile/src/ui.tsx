@@ -7,6 +7,7 @@ import {
   PixelRatio,
   Platform,
   Text as RNText,
+  TextInput as RNTextInput,
   View,
   useWindowDimensions,
   type PressableProps,
@@ -22,6 +23,7 @@ import { ARABIC_RE, familyOf, type Weight } from "./fonts";
 import { deviceLocale } from "./i18n";
 import { isRtl } from "@/core/i18n";
 import { SYSTEM_FONT_CAP, useFontScale } from "./fontScale";
+import { tabletContentSize, tabletUiSize, useTabletUI } from "./layout";
 
 /**
  * ====== العائلاتُ الأساسيّة — مصنعُ زرٍّ واحد، نصٌّ واحد، ملصقٌ واحد ======
@@ -131,6 +133,7 @@ export function Text({
   chat,
   children,
   style: rawStyle,
+  fixed,
   ...rest
 }: TextProps & {
   muted?: boolean;
@@ -143,6 +146,8 @@ export function Text({
   chat?: boolean;
   /** 🆕 D-1234 — النصُّ يبدأ من جهة لغته هو (`dir="auto"` الويب). `content` يتضمّنه؛ يُكتب وحدَه لكلام الناس الذي لا يتبع «خطَّ المحتوى» (النبذة) */
   autoDir?: boolean;
+  /** 🆕 T778 — لا يمرّ بسلّم الآيباد: مقاسٌ اعتُمد للآيباد نفسِه بيده (عنوانُ رأس الغرفة ٢٣ · اسمُ الملفّ ٢٦) */
+  fixed?: boolean;
 }) {
   const { tokens, fontsReady } = useApp();
   /* 🆕 D-1105 — حجمُ الخطّ: المقاسُ وارتفاعُ السطر يُضربان معاً (سطرٌ ثابتٌ تحت خطٍّ أكبر يقصّ الحروف)،
@@ -154,19 +159,25 @@ export function Text({
      وردٌّ ورسالة — كلُّ ما يحمل `content` أو `chat` — يزيد نقطةً قبل ضربه بالمعامل، والسطرُ نقطتين كي لا يضيق تحت الحرف.
      هنا لا في كلِّ شاشة: عشرُ شاشاتٍ تكتب `size={14} content` ولا تُعدَّل واحدةً واحدة (وتُنسى الحادية عشرة) */
   const step = content || chat ? 1 : 0;
+  /* 🆕 T778 — **سلّمُ الآيباد** (`layout.ts`): المقاسُ يُستبدل بمقاسه على الآيباد ثمّ يُضرب بإعداد الخطّ كما كان، والسطرُ بالنسبة نفسِها.
+     كلامُ الناس له سلّمُه (درجتُه داخلةٌ فيه)، فلا تُزاد `step` فوقه */
+  const tab = useTabletUI() && !fixed;
+  const people = content || chat;
+  const px = (n: number) => (tab ? (people ? tabletContentSize(n) : tabletUiSize(n)) : n + step);
   let style = rawStyle;
-  if ((k !== 1 || step) && rawStyle) {
+  if ((k !== 1 || step || tab) && rawStyle) {
     const flat = StyleSheet.flatten(rawStyle);
     if (flat && (flat.fontSize || flat.lineHeight)) {
       const scaled: { fontSize?: number; lineHeight?: number } = {};
-      if (flat.fontSize) scaled.fontSize = (flat.fontSize + step) * k;
-      if (flat.lineHeight) scaled.lineHeight = (flat.lineHeight + step * 2) * k;
+      const from = flat.fontSize ?? size;
+      if (flat.fontSize) scaled.fontSize = px(flat.fontSize) * k;
+      if (flat.lineHeight) scaled.lineHeight = (flat.lineHeight + step * 2) * (tab ? px(from) / (from + step) : 1) * k;
       style = [rawStyle, scaled];
     }
   }
   const base = {
     color: color ?? (muted ? tokens.muted : tokens.fg),
-    fontSize: (size + step) * k,
+    fontSize: px(size) * k,
     fontWeight: weight,
     textAlign: "left" as "left" | "right",
     writingDirection: undefined as "rtl" | "ltr" | undefined,
@@ -282,6 +293,21 @@ function latinPadFit(style: StyleProp<TextStyle>, weight: Weight): TextStyle | n
 }
 
 /**
+ * 🆕 T778 — **خانةُ الكتابة الواحدة** (مراجعةُ أحجام الآيباد): `TextInput` نفسُه، ومقاسُ خطّه وسطرُه على الآيباد بسلّم الخطّ
+ * (١٥⇐١٧ · ١٧⇐٢٠) — كانت الخانةُ بمقاس الجوال والنصُّ حولها أكبر. الجوالُ كما هو حرفاً: الخصائصُ تمرّ كما كُتبت، والمرجعُ (`ref`)
+ * خاصيّةٌ في React 19 فيصل الحقلَ نفسَه. بلا مقاسٍ مكتوب يأخذ ١٤ النظام ⇐ ١٦.
+ */
+export function TextInput(props: React.ComponentPropsWithRef<typeof RNTextInput>) {
+  const tab = useTabletUI();
+  if (!tab) return <RNTextInput {...props} />;
+  const flat = (StyleSheet.flatten(props.style) ?? {}) as TextStyle;
+  const from = typeof flat.fontSize === "number" ? flat.fontSize : 14;
+  const to = tabletUiSize(from);
+  const scaled: TextStyle = typeof flat.lineHeight === "number" ? { fontSize: to, lineHeight: Math.round((flat.lineHeight * to) / from) } : { fontSize: to };
+  return <RNTextInput {...props} style={[props.style, scaled]} />;
+}
+
+/**
  * Phase 11-I — `size:"sm"` هو `buttonClass({size:"sm"})` في الويب (٣٢ ارتفاعاً · نصٌّ ١٢): زرُّ
  * «سحب»/«رفع الحظر» في صفوف الناس. **مقاسٌ في المصنع نفسِه لا زرٌّ ثانٍ** (القاعدة ٣).
  */
@@ -296,6 +322,8 @@ export function Button({
   const { tokens } = useApp();
   const k = useFontScale(); /* D-1105 — نصُّ الزرّ نصُّ واجهة؛ ارتفاعُه أدنى لا ثابت فيتّسع */
   const sm = size === "sm";
+  /* 🆕 T778 — الزرُّ على الآيباد بسلّم الخطّ نفسِه، والصغيرُ ٤٠ ارتفاعاً لا ٣٢ (أدنى ما يُلمس مرتاحاً على شاشةٍ أكبر) */
+  const tab = useTabletUI();
   const bg =
     variant === "primary" ? tokens.accent : variant === "danger" ? tokens.error : "transparent";
   const fg = variant === "primary" ? tokens.onAccent : variant === "danger" ? "#fff" : tokens.fg;
@@ -305,7 +333,7 @@ export function Button({
       disabled={busy || rest.disabled}
       style={({ pressed }) => [
         styles.button,
-        sm ? { minHeight: 32, paddingVertical: 0, paddingHorizontal: space.md } : null,
+        sm ? { minHeight: tab ? 40 : 32, paddingVertical: 0, paddingHorizontal: space.md } : null,
         {
           backgroundColor: bg,
           borderColor: variant === "ghost" ? tokens.border : bg,
@@ -317,7 +345,7 @@ export function Button({
         typeof style === "function" ? undefined : style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : <RNText maxFontSizeMultiplier={SYSTEM_FONT_CAP} style={{ color: fg, fontWeight: "600", fontSize: (sm ? 12 : 15) * k }}>{label}</RNText>}
+      {busy ? <ActivityIndicator color={fg} /> : <RNText maxFontSizeMultiplier={SYSTEM_FONT_CAP} style={{ color: fg, fontWeight: "600", fontSize: (tab ? tabletUiSize(sm ? 12 : 15) : sm ? 12 : 15) * k }}>{label}</RNText>}
     </Pressable>
   );
 }
