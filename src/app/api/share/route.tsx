@@ -16,6 +16,8 @@ import {
   getProfileFavorites,
   getMyAnimeFlags,
   getTitleMetaFor,
+  getWatchedForShow,
+  getEpisodeRatings,
 } from "@/lib/data";
 /* 🆕 **حسابُ الذوق يُستورد لا يُنسخ** (D-720/القاعدة ٦): `buildTaste`
    و`tallyGenres` دالّتان خالصتان تغذّيان صفحةَ الإحصائيات — **وبطاقةٌ
@@ -44,6 +46,11 @@ import { yearPageElement, type YearPage } from "@/lib/yearPages";
 import { shareFooter } from "@/lib/shareFooter";
 import { countedUnit, harvestPersona, monthName, yearPersona } from "@/core/yearPersona";
 import { historyCardElement, HISTORY_CARD, type HistoryCardWork } from "@/lib/historyCard";
+import { episodeCardElement, EPISODE_CARD } from "@/lib/episodeCard";
+import { episodeMapRows } from "@/core/episodeMap";
+import { airedPerSeason, firstEpisodeOf } from "@/core/progress";
+import { getTv } from "@/lib/tmdb";
+import { loopzArt } from "@/lib/curatedArt";
 import { asHistoryPeriod, cardArt, historyTitles, myRatingsFor, parseHide, storyTitles, type HistoryPeriod } from "@/lib/historyShare";
 
 export const runtime = "nodejs";
@@ -100,6 +107,12 @@ export async function GET(request: Request) {
   /* 🆕 بطاقةُ سجلّ المشاهدة («ن٥ ب»): الأسبوعُ أو الشهر، وما أخفاه صاحبُها */
   if (q.get("kind") === "history") {
     return historyImage(locale, asHistoryPeriod(q.get("p")), parseHide(q.get("hide")));
+  }
+  /* 🆕 T782 — «رأيي في … حلقة حلقة»: خريطةُ تقييماتي لحلقات مسلسلٍ واحد */
+  if (q.get("kind") === "episodes") {
+    const id = Number(q.get("id"));
+    if (!Number.isInteger(id) || id <= 0) return new Response("bad id", { status: 400 });
+    return episodesImage(locale, id);
   }
 
   const [profile, follows, followStats, summary, episodes, watchedMovies, ratings, favs, animeFlags] =
@@ -678,4 +691,43 @@ async function historyImage(locale: Locale, period: HistoryPeriod, hide: Set<str
     },
   });
   return new ImageResponse(el, { ...HISTORY_CARD, headers: { "Cache-Control": "private, no-store" } });
+}
+
+/** 🆕 T782 — أقلُّ ما تُرسم له البطاقة: ثلاثُ حلقاتٍ مقيّمة (الزرُّ في التطبيق لا يظهر قبلها، وهذا حارسُ من ينادي المسارَ مباشرةً) */
+const EPISODE_CARD_MIN = 3;
+
+/**
+ * 🆕 T782 — **بطاقةُ «رأيي في … حلقة حلقة»** (`lib/episodeCard`): مواسمُ العمل المبثوثة، وما شاهدتُه منها، وتقييماتي لحلقاته
+ * (`episode_ratings_of` — صفوفي وحدي). الاسمُ والملصقُ بقاعدة لوبز (`cardArt`): الإنجليزيُّ إلّا العربيَّ الأصل.
+ */
+async function episodesImage(locale: Locale, tvId: number) {
+  const [profile, tv, watched, mine] = await Promise.all([getProfile(), getTv(tvId).catch(() => null), getWatchedForShow(tvId), getEpisodeRatings(tvId)]);
+  if (!tv) return new Response("not found", { status: 404 });
+  const ratings = new Map<string, number>();
+  for (const r of mine.values()) if (typeof r.rating === "number") ratings.set(`${r.season_number}:${r.episode_number}`, r.rating);
+  if (ratings.size < EPISODE_CARD_MIN) return new Response("not enough ratings", { status: 409 });
+  const aired = airedPerSeason(tv);
+  const first = firstEpisodeOf(tv);
+  const seasons = (tv.seasons ?? []).map((s) => ({ season_number: s.season_number, aired: aired.get(s.season_number) ?? 0, first_episode: first.get(s.season_number) ?? 1 }));
+  const rows = episodeMapRows(seasons, watched, ratings);
+  const total = rows.reduce((n, r) => n + r.cells.length, 0);
+  const seen = rows.reduce((n, r) => n + r.cells.filter((c) => c.state !== "unwatched").length, 0);
+  const a = await loopzArt({ tmdbId: tvId, mediaType: "tv", title: null, posterPath: tv.poster_path }).catch(() => null);
+  const art = { title: a?.title || tv.name, poster: a?.posterPath ?? tv.poster_path };
+  const [avatar, poster] = await Promise.all([dataUrl(profile?.avatar_url ?? null), dataUrl(posterUrl(art.poster, "w342"))]);
+  const en = locale === "en";
+  /* «41 من 63 حلقة»: المعدودُ بعدد المجموع — حلقات من ٣ إلى ١٠، وحلقة لما سواه */
+  const of = en ? `${total} ${total === 1 ? "episode" : "episodes"}` : total === 1 ? "حلقة واحدة" : total === 2 ? "حلقتين" : `${total} ${total >= 3 && total <= 10 ? "حلقات" : "حلقة"}`;
+  const line = en ? `Watched ${seen} of ${of} · Rated ${ratings.size}` : `شاهدت ${seen} من ${of} · قيّمت ${ratings.size}`;
+  const el = await episodeCardElement({
+    locale,
+    name: profile?.nickname?.trim() || profile?.username || "Loopz",
+    username: profile?.username ?? null,
+    avatar,
+    poster,
+    title: art.title,
+    line,
+    rows,
+  });
+  return new ImageResponse(el, { ...EPISODE_CARD, headers: { "Cache-Control": "private, no-store" } });
 }

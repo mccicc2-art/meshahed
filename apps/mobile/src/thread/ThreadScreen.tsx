@@ -114,7 +114,7 @@ type Item =
 const threadView = new Map<string, { y: number; toggled: string[]; expanded: string[]; at: number }>();
 const VIEW_TTL_MS = 10 * 60_000;
 
-export function ThreadScreen({ route, from, compose = false, focus = null }: { route: ThreadRoute; from: NativeRoot | "web"; compose?: boolean; focus?: string | null }) {
+export function ThreadScreen({ route, from, compose = false, focus = null, episode = null }: { route: ThreadRoute; from: NativeRoot | "web"; compose?: boolean; focus?: string | null; /** 🆕 T782 — غرفةُ حلقةٍ بعينها من صفحة الحلقة */ episode?: EpisodeRef | null }) {
   const { t, tokens, locale } = useApp();
   const router = useRouter();
   const nav = useNavigationContainerRef();
@@ -132,13 +132,14 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
   const up = useGuestUpgrade(guest, q.refetch);
   /* 🆕 D-1495/D-1496 — نقاشُ الحلقات (أحمد ٢٠ أكتوبر): الحلقةُ المختارة (`null` = «الكل» — والغرفةُ تفتح عليها: «خليها الكل»)،
      وترتيبُ «الأحدث ⌄»، ومفتاحُ «حرق الأحداث». حالةُ عرضٍ في الشاشة — التصفيةُ في اليد والخيطُ كاملٌ من الخادم */
-  const [pick, setPick] = useState<EpisodeRef | null>(null);
+  /* 🆕 T782 — صفحةُ الحلقة تفتح غرفتَها مباشرةً («نقاش الحلقة»): تبويبُ «الحلقات» وغرفتُها، والرجوعُ منها إلى القائمة كما كان */
+  const [pick, setPick] = useState<EpisodeRef | null>(episode);
   const [talkSort, setTalkSort] = useState<"latest" | "active">("latest");
   const [revealAll, setRevealAll] = useState(false);
   /* 🆕 D-1508 — **«عام» و«الحلقات»** (أحمد ٢١ أكتوبر): المسلسلُ وحدَه بمستويين — «عام» كلامُ الناس عنه كلِّه، و«الحلقات»
      قائمةٌ تفتح غرفةَ كلِّ حلقة (`pick`). منتقيا الموسم والحلقة (D-1495) سقطا: القائمةُ نفسُها هي المنتقي، والفيلمُ بلا تبويب */
-  const [tab, setTab] = useState<"general" | "episodes">("general");
-  const [epSeason, setEpSeason] = useState<number | null>(null);
+  const [tab, setTab] = useState<"general" | "episodes">(episode ? "episodes" : "general");
+  const [epSeason, setEpSeason] = useState<number | null>(episode ? episode.season : null);
 
   /* `thread.open`: من التركيب إلى أوّل رسمٍ فيه حمولة — `cached` يفصل الكاش عن الشبكة (نهجُ `community.open`) */
   const [endOpen] = useState(() => span("thread.open", { cached: qc.getQueryData(key) ? 1 : 0, screen: route.t }));

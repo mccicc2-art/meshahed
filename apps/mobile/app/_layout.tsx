@@ -23,6 +23,7 @@ import { ShahidSyncHost } from "../src/links/shahid/ShahidSyncHost";
 import { PrimeSyncHost } from "../src/links/prime/PrimeSyncHost";
 import { AtvSyncHost } from "../src/links/appletv/AtvSyncHost";
 import { DisSyncHost } from "../src/links/disney/DisSyncHost";
+import { QuickRateHost } from "../src/quickRate/QuickRate";
 import { StartedHost } from "../src/links/started";
 import { startWidgetFeed } from "../src/widget/feed";
 import { TourHost } from "../src/tour/TourHost";
@@ -158,6 +159,8 @@ function Shell() {
             لأنّه الرجوعُ الذي ينتظره مستخدمُ iOS. أندرويد بلا هذه الإيماءة أصلاً فلا يتغيّر. */}
         <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: "none", gestureEnabled: false }} />
         <Stack.Screen name="title/[kind]/[id]" options={{ headerShown: false }} />
+        {/* 🆕 T782 — صفحةُ الحلقة: تُدفع فوق صفحة العمل من صفِّ الحلقة */}
+        <Stack.Screen name="episode/[id]/[s]/[e]" options={{ headerShown: false }} />
         {/* D-1036 — صفحةُ القائمة الأصليّة: تُدفع فوق «المكتبة»/«اكتشف» كصفحة العمل */}
         <Stack.Screen name="list/[id]" options={{ headerShown: false }} />
         {/* 🆕 T450 — «قائمة جديدة»: صفحةٌ تُدفع فوق «المكتبة»/«اكتشف»/القائمة — والاسمُ الثابت يسبق `[id]` */}
@@ -254,6 +257,8 @@ function Shell() {
       <AtvSyncHost />
       {/* 🆕 هجرة ٢٨٥ — مزامنةُ Disney+ بالطريقة نفسِها (`src/links/disney`) */}
       <DisSyncHost />
+      {/* 🆕 T782 — التقييمُ السريع بعد «شاهدتها» (`src/quickRate`): سطرُ نجومٍ فوق الشريط، من تبويب الحلقات ومن الرئيسيّة */}
+      <QuickRateHost />
       {/* 🆕 T769 — «أضف ما بدأته إلى مكتبتك» بعد كلِّ مزامنة (`src/links/started.ts`) — لا يرسم شيئاً */}
       <StartedHost />
       {/* 🆕 D-1318 — الجولةُ أصليّةً: بطاقةٌ فوق المكدّس وفوق الطبقة، وتصمت في الحالة الشائعة (`src/tour/TourHost.tsx`) */}

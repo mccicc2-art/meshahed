@@ -13,11 +13,11 @@ export function originOf(from: string | undefined): NativeRoot | "web" {
 /**
  * الأبوابُ الثلاثة إلى شاشةٍ واحدة (Phase 11-M · M3). V-B (D-1356) — وإن سقطت فرسالةٌ و«حاول مجدداً» يعيد تركيبَها؛ لا صفحةَ ويبٍ بديلة.
  */
-export function ThreadRouteScreen({ route, from, compose = false, focus = null }: { route: ThreadRoute; from: string | undefined; compose?: boolean; focus?: string | null }) {
+export function ThreadRouteScreen({ route, from, compose = false, focus = null, episode = null }: { route: ThreadRoute; from: string | undefined; compose?: boolean; focus?: string | null; /** 🆕 T782 */ episode?: { season: number; episode: number } | null }) {
   const origin = originOf(from);
   return (
     <ErrorBoundary screen="thread">
-      <ThreadScreen route={route} from={origin} compose={compose} focus={focus} />
+      <ThreadScreen route={route} from={origin} compose={compose} focus={focus} episode={episode} />
     </ErrorBoundary>
   );
 }

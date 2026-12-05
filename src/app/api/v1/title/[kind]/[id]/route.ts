@@ -14,6 +14,7 @@ import {
 import { hasSkipList } from "@/core/filler";
 import { airedPerSeason, airedEpisodeCount, firstEpisodeOf } from "@/core/progress";
 import { seasonPartsFor } from "@/lib/seasonParts";
+import { myEpisodeRatedCount } from "@/lib/episodePage";
 import { handle, positiveInt, limited, fail } from "@/lib/v1";
 import { originAdjectives } from "@/core/region";
 import { getLocale } from "@/lib/locale";
@@ -146,7 +147,7 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = fal
   /* المهمّة ٣١٩ — النداءاتُ نفسُها بالتوازي نفسِه؛ `tm.time` يقرأ متى انتهى كلٌّ (`me` = حالتي كلُّها معاً) */
   /* 🆕 المهمّة ٦٧٤ — المقطعُ يبدأ مع الباقي ولا يُنتظر معه (`trailerOrLate` بعد الأجزاء) */
   const trlP = tm.time("trl", getTrailer("tv", tvId).catch(() => null));
-  const [tv, [following, watched, rating, art, profile]] = await Promise.all([
+  const [tv, [following, watched, rating, art, profile, rated]] = await Promise.all([
     late ? tm.time("tmdb", getTv(tvId)) : Promise.all([tm.time("tmdb", getTv(tvId)), trlP]).then(([v]) => v),
     tm.time(
       "me",
@@ -158,6 +159,8 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = fal
         signedIn ? myArt(tvId, "tv") : null,
         /* D-1623 — وضعُ الإخفاء من الحساب لعملٍ في القوائم وحدَه (`getProfile` مخبّأةٌ للطلب) */
         signedIn && hasSkipList(tvId) ? getProfile().catch(() => null) : null,
+        /* 🆕 T782 — كم حلقةً قيّمتُ: زرُّ «شارك رأيي حلقة حلقة» في ⋯ يظهر من ثلاث (عدٌّ بلا صفوف) */
+        signedIn ? myEpisodeRatedCount(tvId) : 0,
       ]),
     ),
   ]);
@@ -213,6 +216,7 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = fal
       rating: rating?.rating ?? null,
       art,
       skip_mode: profile?.skip_mode ?? null,
+      episodes_rated: rated,
     },
   };
 }

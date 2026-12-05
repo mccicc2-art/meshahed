@@ -10,6 +10,8 @@ import { warmDiscoverOnce } from "../discover/DiscoverScreen";
 import { warmMessagesOnce } from "../messages/common";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, write } from "../api";
+import { quickRate } from "../quickRate/QuickRate";
+import { seasonQuery } from "../title/SeasonAccordion";
 import { useApp } from "../state";
 import { shell } from "../shell";
 import { Loading, PageWash, Text, type ToastTone } from "../ui";
@@ -144,6 +146,8 @@ export function HomeScreen() {
     if (d) warmOwnProfile(d.header.username);
   }, [d]);
   const toastHost = useRef<ToastHostRef>(null);
+  /* T782 — رقمُ آخر تأشيرٍ من «أكمل المشاهدة»: سؤالُ التقييم لا يأتي عن تأشيرٍ سبقه غيرُه */
+  const markSeq = useRef(0);
   const scroll = useRef<ScrollViewInstance>(null);
   /* D-1318 — خطوةُ «ملفك» في الجولة تشير إلى الصورة، والصورةُ في رأس العمود: تُصعَد الصفحةُ قبل أن تُقاس */
   const avatarAnchor = useTourAnchor("home-avatar", () => scroll.current?.scrollTo({ y: 0, animated: true }));
@@ -347,24 +351,31 @@ export function HomeScreen() {
         })
         .finally(() => lock(card.key, false));
       if (finishedAll) return;
-      /* «تراجع» كتوست `ContinueCard` الويبيّ حرفاً: `S1 E2 ✓` والفعلُ يعكس الكتابةَ نفسَها — بعد أن تصل، لا قبلها */
-      toastHost.current?.say(
-        `S${cur.season} E${cur.episode} ✓`,
-        {
-          label: t.undoWatched,
-          onPress: () => {
-            patchCard(card.key, (c) => (c.type === "show" ? restored(c) : c));
-            void saved.then((ok) => {
-              if (!ok) return;
-              write<TrackResult>("/api/v1/track/episode", { ...body, watched: false } satisfies ToggleEpisodeBody)
-                .then(() => qc.invalidateQueries({ queryKey: HOME_KEY }))
-                .catch(onError);
-            });
-          },
-        },
-        6000,
-        "success",
-      );
+      /* «تراجع» يعكس الكتابةَ نفسَها — بعد أن تصل، لا قبلها */
+      let undone = false;
+      const undo = () => {
+        undone = true;
+        patchCard(card.key, (c) => (c.type === "show" ? restored(c) : c));
+        void saved.then((ok) => {
+          if (!ok) return;
+          write<TrackResult>("/api/v1/track/episode", { ...body, watched: false } satisfies ToggleEpisodeBody)
+            .then(() => qc.invalidateQueries({ queryKey: HOME_KEY }))
+            .catch(onError);
+        });
+      };
+      /* 🆕 T782 (أحمد: «التقييم السريع يظهر حتى لو اشرت شفتها من الرئيسية») — إشعارُ «تراجع» يظهر **فوراً** كما كان، ثمّ يحلّ محلَّه
+         سطرُ التقييم السريع (وهو يحمل «تراجع» نفسَه) بشروطٍ ثلاثة (مراجعةُ T782): وصلت الكتابةُ فعلاً، وعُرف من الموسم أنّ الحلقة
+         بلا تقييم — فإن لم يصل الموسمُ في مهلته لا نسأل عن حلقةٍ لعلّها مقيَّمة —، ولم يلمس «تراجع» ولا أشّر بعدها شيئاً آخر */
+      const mine = ++markSeq.current;
+      const said = `${t.seasonEpLine(cur.season, cur.episode)} ✓`;
+      toastHost.current?.say(said, { label: t.undoWatched, onPress: undo }, 6000, "success");
+      const season = qc.fetchQuery(seasonQuery(card.id, cur.season, true)).catch(() => null);
+      const late = new Promise<null>((r) => setTimeout(() => r(null), 4000));
+      const [ok, ss] = await Promise.all([saved, Promise.race([season, late])]);
+      const ep = ss?.episodes.find((e) => e.episode_number === cur.episode) ?? null;
+      if (!ok || undone || mine !== markSeq.current || !ep || ep.my_rating != null) return;
+      if (quickRate.ask({ showId: card.id, showName: card.title, posterPath: card.poster_path, season: cur.season, episode: cur.episode, name: ep.name || t.episodeNum(cur.episode), still: ep.still_path ?? card.backdrop_path, runtime: card.runtime, onUndo: undo }))
+        toastHost.current?.hide?.(said);
     },
     [busyKeys, lock, patchCard, qc, onError, t],
   );

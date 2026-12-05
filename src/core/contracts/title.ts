@@ -75,6 +75,8 @@ export type TvTitlePayload = TitleBase & {
     art?: TitleArtChoice | null;
     /** 🆕 D-1623 — «إخفاء الفلر»/«المسار الذهبي» من الحساب (`all` · `filler` · `golden`)، `null` = لم يختر — لأعمال القوائم وحدَها */
     skip_mode?: string | null;
+    /** 🆕 T782 — كم حلقةً قيّمتُ من هذا العمل: زرُّ «شارك رأيي حلقة حلقة» يظهر من ثلاث. اختياريٌّ: الخادمُ الأقدم لا يرسله */
+    episodes_rated?: number;
   };
 };
 
@@ -131,6 +133,44 @@ export type SeasonEpisode = {
   my_review?: string | null;
   /** 🆕 D-1503 — رايةُ الحرق لتقييمي */
   my_spoiler?: boolean;
+};
+
+/**
+ * 🆕 T782 — `GET /api/v1/title/tv/{id}/episode/{s}/{e}` — **صفحةُ الحلقة** (أحمد ٥ ديسمبر: «ماتقدر تشوف آراء الناس عن الحلقة» — «١ب»):
+ * الحلقةُ نفسُها، وحالتي عليها، ومراجعاتُ من كتب عنها (بحارس `episode_reviews`)، وعددُ ما في غرفة نقاشها، والسابقةُ والتالية.
+ */
+export type EpisodePagePayload = {
+  show: { id: number; name: string; poster_path: string | null; backdrop_path: string | null };
+  season_number: number;
+  episode_number: number;
+  name: string;
+  overview: string;
+  air_date: string | null;
+  runtime: number | null;
+  still_path: string | null;
+  /** `null` = لا رقم (أو لم نعرف) */
+  imdb_rating: number | null;
+  /** حالتي — `false` والفراغُ للزائر */
+  watched: boolean;
+  my_rating: number | null;
+  my_review: string | null;
+  my_spoiler: boolean;
+  reviews: {
+    user_id: string;
+    name: string;
+    username: string | null;
+    avatar_url: string | null;
+    rating: number | null;
+    review: string;
+    has_spoiler: boolean;
+    updated_at: string;
+    mine: boolean;
+  }[];
+  /** منشوراتُ غرفة الحلقة في نقاش العمل (الجذورُ وحدَها) */
+  talk_count: number;
+  prev: { season: number; episode: number } | null;
+  next: { season: number; episode: number } | null;
+  signed_in: boolean;
 };
 
 export type SeasonPayload = {

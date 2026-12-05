@@ -1,0 +1,153 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import { getTv, tvImdbIdStrict, isTmdbNotFound, isTmdbSeasonNotFound } from "@/lib/tmdb";
+import { getSeasonForView } from "@/lib/seasonView";
+import { seasonImdbRatings } from "@/lib/omdb";
+import { getEpisodeRatings, getUser, getWatchedForShow, withIdentities } from "@/lib/data";
+import { airedPerSeason, firstEpisodeOf } from "@/core/progress";
+import { episodeKey } from "@/core/keys";
+import { displayNameOf } from "@/core/people";
+import type { EpisodePagePayload } from "@/core/contracts/title";
+
+/**
+ * ====== 🆕 T782 — صفحةُ الحلقة (أحمد ٥ ديسمبر: «ماتقدر تشوف آراء الناس عن الحلقة» — «١ب»، ثمّ «نفذ») ======
+ *
+ * كلُّ ما في الصفحة من مصادرها القائمة، بالتوازي: الحلقةُ من موسمها (`getSeasonForView` — مخبّأ، وهو نفسُه ما يرسم القائمة)،
+ * ورقمُ IMDb من موسمه (`seasonImdbRatings` — مخبّأ أيضاً)، وحالتي من الجدولين، والمراجعاتُ من `episode_reviews` (هجرة ٢٩٩ — قبلها
+ * لا دالّة فالقائمةُ فارغة لا عطل)، وعددُ غرفة النقاش. **السابقةُ والتالية من المبثوث وحدَه**: لا تُفتح صفحةُ حلقةٍ لم تُعرض.
+ */
+export async function episodePage(tvId: number, season: number, episode: number, anonymousLabel: string): Promise<EpisodePagePayload | null> {
+  const me = await getUser();
+  const [tv, view, watched, mine, reviews, talk, imdb] = await Promise.all([
+    /* عملٌ لا وجودَ له في TMDB ⇐ «غير موجود» (404) لا خطأُ خادم (مراجعةُ T782) */
+    getTv(tvId).catch((e: unknown) => {
+      if (isTmdbNotFound(e)) return null;
+      throw e;
+    }),
+    getSeasonForView(tvId, season).catch((e: unknown) => {
+      if (isTmdbSeasonNotFound(e) || isTmdbNotFound(e)) return null;
+      throw e;
+    }),
+    me ? getWatchedForShow(tvId) : Promise.resolve(new Set<string>()),
+    me ? getEpisodeRatings(tvId, me.id) : Promise.resolve(new Map()),
+    episodeReviews(tvId, season, episode),
+    talkCount(tvId, season, episode),
+    tvImdbIdStrict(tvId)
+      .then((iid) => seasonImdbRatings(iid, season))
+      .catch(() => null),
+  ]);
+  if (!tv || !view) return null;
+  const ep = view.episodes.find((e) => e.episode_number === episode);
+  if (!ep) return null;
+  const aired = airedPerSeason(tv);
+  const first = firstEpisodeOf(tv);
+  const mineRow = mine.get(`${season}-${episode}`);
+  const named = await withIdentities(reviews);
+  return {
+    show: { id: tv.id, name: tv.name, poster_path: tv.poster_path, backdrop_path: tv.backdrop_path },
+    season_number: season,
+    episode_number: episode,
+    name: ep.name,
+    overview: ep.overview,
+    air_date: ep.air_date,
+    runtime: ep.runtime,
+    still_path: ep.still_path,
+    imdb_rating: imdb?.[episode] ?? null,
+    watched: watched.has(episodeKey(season, episode)),
+    my_rating: mineRow?.rating ?? null,
+    my_review: mineRow?.review ?? null,
+    my_spoiler: !!mineRow?.has_spoiler,
+    reviews: named.map((r) => ({
+      user_id: r.id,
+      name: displayNameOf(r, anonymousLabel),
+      username: r.username,
+      avatar_url: r.avatar_url,
+      rating: r.rating,
+      review: r.review,
+      has_spoiler: r.has_spoiler,
+      updated_at: r.updated_at,
+      mine: me?.id === r.id,
+    })),
+    talk_count: talk,
+    ...neighbours(season, episode, aired, first),
+    signed_in: !!me,
+  };
+}
+
+type ReviewRow = {
+  id: string;
+  nickname: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  hide_name: boolean;
+  rating: number | null;
+  review: string;
+  updated_at: string;
+  has_spoiler: boolean;
+};
+
+async function episodeReviews(show: number, season: number, episode: number): Promise<ReviewRow[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("episode_reviews", { p_show: show, p_season: season, p_episode: episode });
+    /* قبل الهجرة ٢٩٩ لا دالّة (PGRST202): الصفحةُ تقول «لا مراجعات بعد» لا عطلاً */
+    if (error || !data) return [];
+    return data as ReviewRow[];
+  } catch {
+    return [];
+  }
+}
+
+async function talkCount(show: number, season: number, episode: number): Promise<number> {
+  try {
+    const supabase = await createClient();
+    const { count } = await supabase
+      .from("title_posts")
+      .select("id", { count: "exact", head: true })
+      .eq("tmdb_id", show)
+      .eq("media_type", "tv")
+      .eq("season", season)
+      .eq("episode", episode)
+      .is("parent_id", null)
+      .eq("hidden", false);
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** السابقةُ والتالية في المبثوث: داخل الموسم، ثمّ آخرُ حلقةٍ من الموسم السابق أو أوّلُ التالي (بلا الخاصّات) */
+export function neighbours(
+  season: number,
+  episode: number,
+  aired: ReadonlyMap<number, number>,
+  first: ReadonlyMap<number, number>,
+): Pick<EpisodePagePayload, "prev" | "next"> {
+  const f = first.get(season) ?? 1;
+  const last = f + (aired.get(season) ?? 0) - 1;
+  const seasons = [...aired.keys()].filter((n) => n >= 1 && (aired.get(n) ?? 0) > 0).sort((a, b) => a - b);
+  let prev: EpisodePagePayload["prev"] = null;
+  let next: EpisodePagePayload["next"] = null;
+  if (episode > f) prev = { season, episode: episode - 1 };
+  else {
+    const ps = seasons.filter((n) => n < season).pop();
+    if (ps != null) prev = { season: ps, episode: (first.get(ps) ?? 1) + (aired.get(ps) ?? 1) - 1 };
+  }
+  if (episode < last) next = { season, episode: episode + 1 };
+  else {
+    const ns = seasons.find((n) => n > season);
+    if (ns != null) next = { season: ns, episode: first.get(ns) ?? 1 };
+  }
+  return { prev, next };
+}
+
+/** 🆕 T782 — كم حلقةً قيّمتُ من العمل (عدٌّ بلا صفوف، وسياسةُ الجدول تحصره في صفوفي) */
+export async function myEpisodeRatedCount(tvId: number): Promise<number> {
+  try {
+    const supabase = await createClient();
+    const { count } = await supabase.from("episode_ratings").select("show_tmdb_id", { count: "exact", head: true }).eq("show_tmdb_id", tvId);
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
+}

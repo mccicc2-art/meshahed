@@ -85,14 +85,15 @@ export type ToastAction = { label: string; onPress: () => void };
  *  D-1323 — و`tone` رابعاً: النجاحُ يُعلَن صراحةً، والغائبُ `error` كما كان. */
 export type ToastHostRef = {
   say: (text: string, action?: ToastAction, ms?: number, tone?: ToastTone) => void;
-  /** 🆕 T653 — يمحو الإشعارَ الظاهر قبل مهلته (إشعارُ «نعيد الاتصال…» حين يعود الحساب وتنفتح القائمة) */
-  hide?: () => void;
+  /** 🆕 T653 — يمحو الإشعارَ الظاهر قبل مهلته (إشعارُ «نعيد الاتصال…» حين يعود الحساب وتنفتح القائمة).
+   *  T782 — `onlyText`: يمحوه إن كان هو نفسَه فقط، فلا يُمحى إشعارٌ آخرُ ظهر بعده */
+  hide?: (onlyText?: string) => void;
 };
 
 /** الإشعارُ الواحد بمؤقّته (٣٫٢ث كما كان) — `say` ثابتةُ المرجع فتمرّ إلى الألواح بلا إعادة رسم */
 export function ToastHost({ hostRef, bottom }: { hostRef: React.Ref<ToastHostRef>; bottom: number }) {
   const [toast, setToast] = useState<{ text: string; action?: ToastAction; ms: number; tone?: ToastTone } | null>(null);
-  useImperativeHandle(hostRef, () => ({ say: (text, action, ms, tone) => setToast({ text, action, ms: ms ?? 3200, tone }), hide: () => setToast(null) }), []);
+  useImperativeHandle(hostRef, () => ({ say: (text, action, ms, tone) => setToast({ text, action, ms: ms ?? 3200, tone }), hide: (onlyText) => setToast((cur) => (onlyText == null || cur?.text === onlyText ? null : cur)) }), []);
   React.useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), toast.ms);

@@ -6,7 +6,8 @@ import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-route
 import { stackAboveRoots } from "../nativeStack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, qk, write, ApiError, isGuest, useGuestUpgrade } from "../api";
+import { api, qk, write, ApiError, isGuest, useGuestUpgrade, downloadTo } from "../api";
+import { File, Paths } from "expo-file-system";
 import { useApp } from "../state";
 import { haptic } from "../haptics";
 import { openThreadPath } from "../thread/route";
@@ -571,6 +572,26 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     }
     sharing.current = false;
   }, [d?.name, sharePath, t]);
+  /* 🆕 T782 — «شارك رأيي حلقة حلقة» (أحمد ٥ ديسمبر: «٢ نعم بشرط إظهار التقييمات» ثمّ «١أ»): الصورةُ تُرسم على الخادم
+     (`/api/v1/me/episode-card/image`) وتُكتب في الكاش ثمّ تُسلَّم لورقة المشاركة — وصفةُ «شارك سجلّك» */
+  const shareEpisodes = useCallback(async () => {
+    if (sharing.current) return;
+    sharing.current = true;
+    haptic.pick();
+    try {
+      for (const f of Paths.cache.list()) {
+        if (f instanceof File && f.name.startsWith("loopz-episodes-")) f.delete();
+      }
+      const file = new File(Paths.cache, `loopz-episodes-${id}-${Date.now()}.png`);
+      await downloadTo(`/api/v1/me/episode-card/image?id=${id}`, file);
+      const Sharing = await import("expo-sharing");
+      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
+      await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: t.shareEpisodesAction });
+    } catch {
+      setToast({ text: t.shareFailed, tone: "error" });
+    }
+    sharing.current = false;
+  }, [id, t]);
   /* «المزيد في الويب» — الصفحةُ نفسُها؛ الرجوعُ منها يعود إلى الشاشة الأصليّة التي سبقتنا (D-949) */
   const openWeb = useCallback(
     /* 🔴 M3-fix — تُنزَل الشاشاتُ كلُّها (`dismissAll`) لا هذه وحدَها: من جذرٍ نحن فوق مجموعة التبويبات، و`back()` كان يكشف
@@ -874,7 +895,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             {tab === "community" ? (
               <CommunityTab key={`${kind}:${id}`} data={community.data} myRating={d.me.rating} onEditReview={editReview} onQuickRate={guest ? undefined : quickRate} locked={unreleased} onOpenPerson={(u) => openProfile(router, u, from)} onOpenTalk={(p) => { const who = profileHandleOf(p); if (who) return openProfile(router, who, from); return openThreadPath(router, p, from) || openWeb("", p); }} onOpenReview={(user) => openThreadPath(router, `/review/${kind}/${id}/${user}`, from)} onLikeReview={likeReview} />
             ) : tab === "episodes" && d.kind === "tv" ? (
-              <SeasonAccordion show={d} watched={watchedSet} onError={fail} onSettled={settle} onWholeMarked={setAskWhen} pending={guest} />
+              <SeasonAccordion show={d} watched={watchedSet} onError={fail} onSettled={settle} onWholeMarked={setAskWhen} pending={guest} from={from} />
             ) : (
               <>
                 {/* 🆕 D-1501 — النبذةُ تبدأ من جهة لغتها (`autoDir`): عربيّةٌ يمينٌ في أيِّ واجهة — TMDB يعيدها أحياناً بلغةٍ غير لغة التطبيق */}
@@ -1084,6 +1105,10 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                ثمّ طلبُ ورقة النظام في اللحظة نفسِها يُرفض في آيفون (لا تُعرض ورقةٌ والنافذةُ تختفي) والرفضُ كان يُبلع. الورقةُ تُعرض فوق اللوح
                ثمّ يُغلق حين تُغلق. والاسمُ «مشاركة الرابط» («١أ»): الفعلُ رابطٌ لا صورةُ بطاقة */
             { key: "share", icon: "share", label: t.shareLinkAction, onPress: () => void share().finally(() => setMenuOpen(null)) },
+            /* 🆕 T782 — بطاقةُ «رأيي حلقة حلقة» من ثلاث حلقاتٍ مقيّمة: قبلها تخرج البطاقةُ شبهَ فارغة */
+            ...(d.kind === "tv" && (d.me.episodes_rated ?? 0) >= 3
+              ? [{ key: "episodes", icon: "grid" as const, label: t.shareEpisodesAction, onPress: () => void shareEpisodes().finally(() => setMenuOpen(null)) }]
+              : []),
             { key: "art", icon: "palette", label: t.artTitle, onPress: () => { setMenuOpen(null); setArt(true); } },
             ...(d.kind === "tv"
               ? [d.me.dropped

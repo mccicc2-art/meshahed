@@ -1,0 +1,28 @@
+import type { NextRequest } from "next/server";
+import { handle, limited, requireUser, positiveInt, fail } from "@/lib/v1";
+import { ok } from "@/core/contracts/result";
+import { GET as shareImage } from "@/app/api/share/route";
+
+/* صورةُ البطاقة تُرسم بـ`ImageResponse` وتقرأ خطوطَها من القرص — كمسارها الأصل */
+export const runtime = "nodejs";
+
+/**
+ * 🆕 T782 — `GET /api/v1/me/episode-card/image?id=` — صورةُ «رأيي في … حلقة حلقة» للتطبيق. **الراسمُ راسمُ الويب نفسُه**
+ * (`/api/share?kind=episodes`) — بابُه للتطبيق لا نسخةٌ منه، كـ`/me/history-card/image`. أقلُّ من ثلاث حلقاتٍ مقيّمة ⇒ `409`.
+ */
+export async function GET(req: NextRequest) {
+  const id = positiveInt(req.nextUrl.searchParams.get("id") ?? "");
+  const gate = await handle(async () => {
+    const auth = await requireUser();
+    if (!auth.ok) return auth;
+    if (!id) return fail("invalid_input");
+    const lim = limited(`v1:episode-image:${auth.user.id}`, 8, 60_000);
+    if (lim) return lim;
+    return ok({ done: true });
+  });
+  if (!gate.ok) return gate;
+  const target = new URL("/api/share", req.url);
+  target.searchParams.set("kind", "episodes");
+  target.searchParams.set("id", String(id));
+  return shareImage(new Request(target));
+}
