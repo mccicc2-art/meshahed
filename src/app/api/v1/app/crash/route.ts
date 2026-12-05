@@ -1,8 +1,11 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { handle, requireUser, limited, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { APP_UA_TAG } from "@/core/platform";
+
+/* 🆕 T785 — كتابةُ السجلّ بعد الردّ بمهلةٍ قصيرة: عميلُ الخدمة بلا مهلة (`service.ts`)، وفي الزحام تعلّق حتى يقطع Vercel الدالّة */
+const WRITE_TIMEOUT_MS = 5_000;
 import { crashKind } from "@/core/crashKind";
 
 /**
@@ -51,39 +54,42 @@ export async function POST(req: NextRequest) {
     const digest = `${screen}:${message.slice(0, 80)}`;
     /* A-10 — التشخيصُ (لمساتُ الودجت، تتبّعُ إشعار الرسائل) بنوعه لا بنوع السقوط: عدُّ الأعطال يبقى أعطالاً */
     const kind = crashKind(screen, message);
-    try {
-      const supabase = await createServiceClient();
-      if (screen === "widget" && stack.length > 300) {
-        const lines = stack.split("\n");
-        const parts: string[] = [];
-        let cur = "";
-        for (const l of lines) {
-          if (cur && cur.length + l.length + 1 > 330) {
-            parts.push(cur);
-            cur = "";
+    /* 🆕 T785 — الكتابةُ بعد الردّ (`after`)، كما في `app/perf`: الأعطالُ تكثر حين يبطؤ كلُّ شيء — فلا ينتظرها الردّ */
+    after(async () => {
+      try {
+        const supabase = await createServiceClient();
+        if (screen === "widget" && stack.length > 300) {
+          const lines = stack.split("\n");
+          const parts: string[] = [];
+          let cur = "";
+          for (const l of lines) {
+            if (cur && cur.length + l.length + 1 > 330) {
+              parts.push(cur);
+              cur = "";
+            }
+            cur = cur ? `${cur}\n${l}` : l;
           }
-          cur = cur ? `${cur}\n${l}` : l;
-        }
-        if (cur) parts.push(cur);
-        for (let i = 0; i < Math.min(parts.length, 12); i++) {
+          if (cur) parts.push(cur);
+          for (let i = 0; i < Math.min(parts.length, 12); i++) {
+            await supabase.rpc("log_runtime_error", {
+              p_route: `/app/${screen}`,
+              p_digest: digest,
+              p_kind: kind,
+              p_message: `${APP_UA_TAG}${version} ${screen} ${i + 1}/${parts.length}: ${i === 0 ? `${message}\n` : ""}${parts[i]}`,
+            }).abortSignal(AbortSignal.timeout(WRITE_TIMEOUT_MS));
+          }
+        } else {
           await supabase.rpc("log_runtime_error", {
             p_route: `/app/${screen}`,
             p_digest: digest,
             p_kind: kind,
-            p_message: `${APP_UA_TAG}${version} ${screen} ${i + 1}/${parts.length}: ${i === 0 ? `${message}\n` : ""}${parts[i]}`,
-          });
+            p_message: `${APP_UA_TAG}${version} ${screen}: ${message}${stack ? `\n${stack}` : ""}`,
+          }).abortSignal(AbortSignal.timeout(WRITE_TIMEOUT_MS));
         }
-      } else {
-        await supabase.rpc("log_runtime_error", {
-          p_route: `/app/${screen}`,
-          p_digest: digest,
-          p_kind: kind,
-          p_message: `${APP_UA_TAG}${version} ${screen}: ${message}${stack ? `\n${stack}` : ""}`,
-        });
+      } catch {
+        /* السجلُّ ليس شرطاً للردّ */
       }
-    } catch {
-      /* السجلُّ ليس شرطاً للردّ */
-    }
+    });
     return ok({ done: true }, []);
     /* D-1341 — يحتاجه من لم يُتمّ الترحيب: لا يُسأل عن الختم */
   }, { open: true });

@@ -1,4 +1,5 @@
 import "server-only";
+import { getUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { PERSON_COLS, type PersonLite } from "@/core/people";
 import { hasPerks } from "@/core/plan";
@@ -60,9 +61,8 @@ const titleOf = (m: MsgRow): GroupTitleRef | null =>
 export async function getGroups(): Promise<{ groups: MsgGroupConversation[]; canCreate: boolean }> {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    /* 🆕 T785 — `getUser()` المشترك (`data.ts`): التحقّقُ الكامل نفسُه، ورحلةٌ واحدةٌ للرمز الواحد في الثواني نفسِها */
+    const user = await getUser();
     if (!user) return { groups: [], canCreate: false };
     const me = user.id;
 

@@ -112,6 +112,7 @@ import { readImportRuns, recordImportRun, writeImportedReviews } from "@/lib/imp
 import { cleanReviewText, reviewDate } from "@/core/importParse";
 import { getTv, getMovie } from "@/lib/tmdb";
 import type { PersonLite, CommunityLite } from "@/lib/data";
+import { getUser } from "@/lib/data";
 
 /**
  * بوابة كل فعل: هوية المستخدم ثم حدّ معدّل الطلبات.
@@ -122,9 +123,8 @@ import type { PersonLite, CommunityLite } from "@/lib/data";
  */
 async function requireUser(bucket = "act", limit = 30, windowMs = 10_000) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  /* 🆕 T785 — `getUser()` المشترك (`data.ts`): التحقّقُ الكامل نفسُه، ورحلةٌ واحدةٌ للرمز الواحد في الثواني نفسِها */
+  const user = await getUser();
   if (!user) throw new Error("غير مسجّل الدخول");
   if (!allow(`${user.id}:${bucket}`, limit, windowMs)) {
     throw new Error("طلبات كثيرة متتالية — تمهّل لحظات / Too many requests, slow down.");

@@ -1,5 +1,5 @@
 import "server-only";
-import { getConversations, type Conversation, type ConvShareEvent } from "@/lib/data";
+import { getConversations, type Conversation, type ConvShareEvent, getUser } from "@/lib/data";
 import { myMutualFollows } from "@/lib/actions";
 import { localizeRows } from "@/lib/localize";
 import type { Locale } from "@/core/i18n";
@@ -36,9 +36,8 @@ export async function buildInbox(
   let canMsg: boolean | null = null;
   if (withId && /^[0-9a-f-]{36}$/i.test(withId)) {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    /* 🆕 T785 — `getUser()` المشترك (`data.ts`): التحقّقُ الكامل نفسُه، ورحلةٌ واحدةٌ للرمز الواحد في الثواني نفسِها */
+    const user = await getUser();
     if (user && user.id !== withId) {
       const [{ data: person }, gate] = await Promise.all([
         withConv.has(withId)

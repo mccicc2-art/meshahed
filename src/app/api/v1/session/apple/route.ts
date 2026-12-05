@@ -2,7 +2,7 @@ import { type NextRequest } from "next/server";
 import { getProfile } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { keepAppleToken, type KeepResult } from "@/lib/apple";
-import { handle, requireUser, fail } from "@/lib/v1";
+import { handle, requireFullUser, fail } from "@/lib/v1";
 import { sharedLimited } from "@/lib/sharedLimit";
 import { ok } from "@/core/contracts/result";
 
@@ -34,7 +34,7 @@ function cleanName(raw: unknown): string {
 export async function POST(req: NextRequest) {
   return handle<Out>(
     async () => {
-      const auth = await requireUser();
+      const auth = await requireFullUser();
       if (!auth.ok) return auth;
       /* 🆕 A-14 — الحدُّ في القاعدة لا في ذاكرة النسخة (`sharedLimited`) */
       const rl = await sharedLimited(`apple:${auth.user.id}`, 6, 60 * 60_000);

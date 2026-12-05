@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { handle, requireUser } from "@/lib/v1";
+import { handle, requireFullUser } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { exportMyData } from "@/lib/actions";
 
@@ -15,7 +15,7 @@ import { exportMyData } from "@/lib/actions";
 export async function GET() {
   let json = "";
   const gate = await handle(async () => {
-    const auth = await requireUser();
+    const auth = await requireFullUser();
     if (!auth.ok) return auth;
     json = await exportMyData();
     return ok({ done: true });

@@ -1,7 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { getUser, getUserId, getOnboardInfo, type OnboardState } from "@/lib/data";
+import { getUser, getSessionUser, getUserId, getOnboardInfo, type OnboardState, type SessionUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { allow, retryAfter } from "@/core/ratelimit";
 import {
@@ -222,8 +222,22 @@ export async function handle<T>(
   }
 }
 
-/** الجلسةُ الكاملة (تحقُّقٌ بلا اختصار) — للكتابات وكلِّ ما هو شخصيّ. */
-export async function requireUser(): Promise<
+/**
+ * هويّةُ الطلب — **بتحقّقٍ محلّيٍّ من توقيع الرمز** (🆕 T785، قرارُ أحمد ٥ ديسمبر «٢أ»؛ الشرحُ عند `getSessionUser`).
+ * كانت رحلةً إلى خادم الدخول أوّلَ كلِّ مسار — ١٢٪ من نداءات الخادم، ووقفت عشرَ ثوانٍ في كلِّ مسارٍ حين ازدحم Supabase.
+ * ما يمسّ الحسابَ كلَّه يستعمل `requireFullUser`.
+ */
+export async function requireUser(): Promise<{ ok: true; user: SessionUser } | Err> {
+  const user = await getSessionUser();
+  if (!user) return fail("unauthenticated");
+  return { ok: true, user };
+}
+
+/**
+ * الجلسةُ الكاملة (رحلةٌ إلى خادم الدخول، تحقُّقٌ بلا اختصار — يُشارَك جوابُها عشرَ ثوانٍ للرمز نفسِه) — لِما يمسّ الحسابَ كلَّه (حذفُه · تصديرُه · اشتراكُه · ربطُ Apple)
+ * ولِما يحتاج حقولاً ليست في الرمز (`created_at` · `identities`). جلسةٌ أُلغيت عند الخادم تُرفض هنا خلال ثوانٍ.
+ */
+export async function requireFullUser(): Promise<
   { ok: true; user: NonNullable<Awaited<ReturnType<typeof getUser>>> } | Err
 > {
   const user = await getUser();

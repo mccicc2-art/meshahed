@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/data";
 import { allow } from "@/core/ratelimit";
 import { notifyReplyLike } from "@/lib/push";
 
@@ -19,9 +20,8 @@ export async function toggleReplyLike(scope: "review" | "news", replyId: string,
     throw new Error("تعذّر إتمام العملية، جرّب مرة أخرى / Something went wrong, try again.");
   }
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  /* 🆕 T785 — `getUser()` المشترك (`data.ts`): التحقّقُ الكامل نفسُه، ورحلةٌ واحدةٌ للرمز الواحد في الثواني نفسِها */
+  const user = await getUser();
   if (!user) throw new Error("غير مسجّل الدخول");
   if (!allow(`${user.id}:act`, 30, 10_000)) throw new Error("طلبات كثيرة متتالية — تمهّل لحظات / Too many requests, slow down.");
   const table = scope === "review" ? "review_reply_likes" : "news_reply_likes";

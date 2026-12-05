@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { handle, requireUser, fail } from "@/lib/v1";
+import { handle, requireFullUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { deleteMyAccount } from "@/lib/actions";
 
@@ -16,7 +16,7 @@ import { deleteMyAccount } from "@/lib/actions";
  */
 export async function POST(req: NextRequest) {
   return handle(async () => {
-    const auth = await requireUser();
+    const auth = await requireFullUser();
     if (!auth.ok) return auth;
     let body: { confirm?: unknown };
     try {

@@ -38,7 +38,7 @@ import {
   getMyPlaylistIds,
   getSavedLists,
   getFriendsWatching,
-  getWatchedForShow,
+  getWatchedKeysForShows,
   getWatchHistory,
   type SavedListBrief,
   type ListItem,
@@ -572,6 +572,10 @@ export async function buildHomeBody({
         .slice(0, 16)
     : [];
 
+  /* 🆕 T785 — **حلقاتُ «أكمل المشاهدة» باستعلامٍ واحد** لا مسلسلاً مسلسلاً (`getWatchedKeysForShows`، T492): كانت `getWatchedForShow`
+     تُنادى لكلِّ بطاقة، فصار `watched_episodes` أكثرَ استعلامٍ في القاعدة (١٨٢ ألفاً) و٤٦٦ نداءً لعضوين في عشر دقائق بعد إصدار
+     ٥ ديسمبر. حدُّ دورة الإعادة يُطبَّق لكلِّ عملٍ بعد الجلب — المعنى نفسُه. فشلُ الجلب = لا مفاتيح، كما كان لكلِّ بطاقة */
+  const earlyKeysP = getWatchedKeysForShows(earlyContinueIds, rewatchSinceMap, true).catch(() => null);
   const [
     follows,
     bootstrapDetails,
@@ -602,11 +606,10 @@ export async function buildHomeBody({
       earlyContinueIds.map(async (id) => {
         const [tv, keys] = await Promise.all([
           getTv(id).catch(() => null),
-          getWatchedForShow(id, rewatchSinceMap.get(id) ?? null).catch(
-            () => new Set<string>(),
-          ),
+          earlyKeysP.then((m) => (m ? (m.get(id) ?? new Set<string>()) : null)),
         ]);
-        const next = tv ? nextUnwatchedEpisode(tv, keys, skipKeysForTv(tv, skipMode)) : null;
+        /* فشلُ الدُّفعة ⇐ لا حلقةَ مقترحة، لا «الحلقة ١» */
+        const next = tv && keys ? nextUnwatchedEpisode(tv, keys, skipKeysForTv(tv, skipMode)) : null;
         return {
           id,
           backdropPath: tv?.backdrop_path ?? null,
@@ -920,15 +923,16 @@ export async function buildHomeBody({
             runtime: null,
           },
       )
-    : await Promise.all(
+    : await (async () => {
+        /* 🆕 T785 — المسارُ الاحتياطيّ (قبل performance.sql): استعلامٌ واحدٌ لبطاقاته كلِّها */
+        const topKeysP = getWatchedKeysForShows(continueTop.map((i) => i.id), rewatchSinceMap, true).catch(() => null);
+        return Promise.all(
         continueTop.map(async (i) => {
           const [tv, keys] = await Promise.all([
             getTv(i.id).catch(() => null),
-            getWatchedForShow(i.id, rewatchSinceMap.get(i.id) ?? null).catch(
-              () => new Set<string>(),
-            ),
+            topKeysP.then((m) => (m ? (m.get(i.id) ?? new Set<string>()) : null)),
           ]);
-          const next = tv ? nextUnwatchedEpisode(tv, keys, skipKeysForTv(tv, skipMode)) : null;
+          const next = tv && keys ? nextUnwatchedEpisode(tv, keys, skipKeysForTv(tv, skipMode)) : null;
           return {
             id: i.id,
             backdropPath: tv?.backdrop_path ?? null,
@@ -939,6 +943,7 @@ export async function buildHomeBody({
           };
         }),
       );
+      })();
 
 
   /* 🆕 D-929 — **لقطةُ الودجت**: ثلاثةُ سطورٍ نصّيّةٍ لا أكثر. الودجتُ

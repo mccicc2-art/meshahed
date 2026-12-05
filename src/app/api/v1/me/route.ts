@@ -3,7 +3,7 @@ import { getProfile, getAmAdmin } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { requalify } from "@/lib/referral";
 import { platformFromUA } from "@/core/platform";
-import { handle, requireUser, clientOnboard } from "@/lib/v1";
+import { handle, requireFullUser, clientOnboard } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { isPlus, isPartner, isVerified, isFounder, isGold } from "@/core/plan";
 import { goldUntilOf } from "@/lib/billing";
@@ -22,7 +22,7 @@ import { TITLE_MODE_COOKIE, accountTitleMode, parseTitleMode } from "@/core/titl
  */
 export async function GET() {
   return handle(async () => {
-    const auth = await requireUser();
+    const auth = await requireFullUser();
     if (!auth.ok) return auth;
     /* 🆕 D-909: **نبضةُ «فُتح التطبيق»** — هذا البابُ يُنادى عند إقلاع
        تطبيق Expo، **وهو الدليلُ الوحيد على تثبيتٍ حقيقيّ**: الويبُ لا

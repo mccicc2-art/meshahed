@@ -1,7 +1,7 @@
 import { getProfile } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { goldUntilOf } from "@/lib/billing";
-import { handle, requireUser, limited } from "@/lib/v1";
+import { handle, requireFullUser, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { isGold, isPlus } from "@/core/plan";
 import type { BillingSyncPayload, RcEnvironment, SubStatus, SubTier } from "@/core/billing";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST() {
   return handle<BillingSyncPayload>(async () => {
-    const auth = await requireUser();
+    const auth = await requireFullUser();
     if (!auth.ok) return auth;
     const lim = limited(`v1:billing-sync:${auth.user.id}`, 20, 60_000);
     if (lim) return lim;

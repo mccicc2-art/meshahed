@@ -2,7 +2,9 @@ import { unreadLinkSignals } from "@/lib/linkSignals";
 import { cleanReviewImages, type ReviewImage } from "@/core/reviewImages";
 import { cache } from "react";
 import { createClient, bearerToken } from "@/lib/supabase/server";
-import { decodeAccessToken, decodeSessionCookie, sessionCookieParts } from "@/lib/sessionCookie";
+import { decodeAccessToken, decodeSessionCookie, sessionAccessToken, sessionCookieParts } from "@/lib/sessionCookie";
+import { createTokenMemo } from "@/lib/authMemo";
+import type { User, UserAppMetadata, UserMetadata } from "@supabase/supabase-js";
 import { PERSON_COLS, type PersonLite } from "@/core/people";
 import { episodeKey } from "@/core/keys";
 import { LOOPZ_ID } from "@/core/loopz";
@@ -60,11 +62,121 @@ export interface WatchedEpisodeRow {
  */
 export const getUser = cache(async () => {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    return user;
+    /* 🆕 T785 — **رحلةٌ واحدةٌ للرمز الواحد في عشر ثوانٍ** (`authMemo.ts`): `cache()` أعلاه لا يجمع النداءاتِ في معالج
+       مسارات الـAPI، فكان الطلبُ الواحدُ يفتح ثلاثاً منها، والتطبيقُ عند الإقلاع خمسة عشر. **والرمزُ القريبُ من نهايته لا
+       يُحفظ**: نداؤه قد يجدّد الجلسةَ ويكتب كوكيزها في ردّ طلبه هو — فيجري كما كان */
+    const token = await currentAccessToken();
+    const claims = token ? decodeAccessToken(token) : null;
+    if (!token || !claims?.exp || claims.exp * 1000 <= Date.now() + FRESH_MARGIN_MS) return await fetchAuthUser();
+    return await fullUserMemo(token, fetchAuthUser);
+  } catch {
+    return null;
+  }
+});
+
+async function fetchAuthUser(): Promise<User | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+}
+
+/* 🆕 T785 — رمزٌ يبقى فيه أقلُّ من ٩٠ ثانيةً يُعامل كالمنتهي: يمرّ بالطريق الكامل الذي يجدّد. **وهو هامشُ مكتبة الدخول
+   نفسُها** (`EXPIRY_MARGIN_MS` في auth-js) — فلا يقع تجديدٌ داخل نداءٍ محفوظٍ يتشاركه طلبٌ آخر */
+const FRESH_MARGIN_MS = 90_000;
+const AUTH_MEMO_MS = 10_000;
+const fullUserMemo = createTokenMemo<User | null>(AUTH_MEMO_MS);
+const sessionMemo = createTokenMemo<SessionUser | null>(AUTH_MEMO_MS);
+
+/** 🆕 T785 — رمزُ الوصول الخام للطلب: الترويسةُ أوّلاً (التطبيق)، ثمّ كوكي الجلسة (الويب) — بترتيب `createClient` نفسِه */
+async function currentAccessToken(): Promise<string | null> {
+  const bearer = await bearerToken();
+  if (bearer) return bearer;
+  const { cookies } = await import("next/headers");
+  const store = await cookies();
+  return sessionAccessToken(sessionCookieParts(store.getAll()));
+}
+
+/**
+ * 🆕 T785 — **هويّةُ الطلب بتحقّقٍ محلّيّ** (قرارُ أحمد ٥ ديسمبر «٢أ»):
+ *
+ * رموزُ مشروعنا موقَّعةٌ بمفتاحٍ غير متناظر (`ES256` — سجلُّ Supabase)، فيُتحقَّق من توقيعها وصلاحيتها **هنا** بالمفتاح العامّ
+ * (`auth.getClaims`، والمفتاحُ يُجلب مرّةً لكلِّ نسخةٍ في عشر دقائق) بلا رحلةٍ إلى خادم الدخول. هذا ما يستعمله `requireUser`.
+ *
+ * ⚖️ **الثمنُ المقبول**: جلسةٌ أُلغيت عند الخادم (خروجٌ من كلِّ الأجهزة، حسابٌ موقوف) يبقى رمزُها صالحاً هنا حتى ينتهي (ساعةٌ على
+ * الأكثر). **فما يمسّ الحسابَ كلَّه** (الحذف · التصدير · الاشتراك · ربطُ Apple) يبقى على التحقّق الكامل: `requireFullUser`.
+ * وRLS في القاعدة تتحقّق من التوقيع مع كلِّ صفٍّ كما كانت.
+ *
+ * رمزٌ منتهٍ أو على وشك → الطريقُ الكامل (`getUser`) الذي يجدّد جلسة الويب — فلا يُطرد من طالت جلسته.
+ */
+export type SessionUser = {
+  id: string;
+  email?: string;
+  phone?: string;
+  is_anonymous?: boolean;
+  user_metadata: UserMetadata;
+  app_metadata: UserAppMetadata;
+};
+
+function sessionUserOf(u: User): SessionUser {
+  return {
+    id: u.id,
+    email: u.email,
+    phone: u.phone,
+    is_anonymous: u.is_anonymous,
+    user_metadata: u.user_metadata ?? {},
+    app_metadata: u.app_metadata ?? {},
+  };
+}
+
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  try {
+    const token = await currentAccessToken();
+    /* لا رمزَ يُقرأ: زائرٌ بلا كوكي ⇐ لا أحد، بلا رحلة. أمّا كوكي جلسةٍ لم يُفكّ (جزءٌ قديم، كوكي مشروعٍ آخر) فيسقط إلى الطريق
+       الكامل — قارئُ المكتبة نفسِها أعلمُ بكوكيزها، كما يفعل `getUserId` */
+    if (!token) {
+      if (await bearerToken()) return null;
+      const { cookies } = await import("next/headers");
+      if (sessionCookieParts((await cookies()).getAll()).length === 0) return null;
+      const u = await getUser();
+      return u ? sessionUserOf(u) : null;
+    }
+    const claims = decodeAccessToken(token);
+    if (!claims?.exp || claims.exp * 1000 <= Date.now() + 5000) {
+      const u = await getUser();
+      return u ? sessionUserOf(u) : null;
+    }
+    return await sessionMemo(token, async () => {
+      const supabase = await createClient();
+      /* ⚖️ **رمزٌ مرفوضٌ ≠ تعذُّرُ الفحص**: توقيعٌ باطلٌ أو رمزٌ مشوَّه (`AuthInvalidJwtError`) يُرفض. أمّا تعذُّرُ جلب المفتاح العامّ
+         (Supabase مزدحم، شبكة) فيسقط إلى الطريق الكامل كما كان — **لا يُطرد عضوٌ لأنّ مفتاحاً لم يصل** */
+      let res: Awaited<ReturnType<typeof supabase.auth.getClaims>>;
+      try {
+        res = await supabase.auth.getClaims(token);
+      } catch {
+        const u = await getUser();
+        return u ? sessionUserOf(u) : null;
+      }
+      const { data, error } = res;
+      /* رفضٌ صريح: توقيعٌ باطل (`AuthInvalidJwtError`)، أو خادمُ الدخول قال ٤٠١/٤٠٣ لرمزٍ بمفتاحٍ لا نعرفه — لا رحلةَ ثانية */
+      const status = (error as { status?: number } | null)?.status;
+      const rejected = !!error && (error.name === "AuthInvalidJwtError" || status === 401 || status === 403);
+      if (error && !rejected) {
+        const u = await getUser();
+        return u ? sessionUserOf(u) : null;
+      }
+      const c = data?.claims;
+      if (error || !c || typeof c.sub !== "string" || !c.sub) return null;
+      return {
+        id: c.sub,
+        email: typeof c.email === "string" ? c.email : undefined,
+        phone: typeof c.phone === "string" ? c.phone : undefined,
+        is_anonymous: c.is_anonymous === true,
+        user_metadata: c.user_metadata ?? {},
+        app_metadata: c.app_metadata ?? {},
+      };
+    });
   } catch {
     return null;
   }
@@ -780,12 +892,15 @@ export async function getMyArtFor(
 
 // PostgREST يرجّع 1000 صف كحد أقصى للطلب الواحد — نقرأ على صفحات حتى لا تضيع حلقات
 async function pageAll<T>(
-  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null }>,
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error?: unknown }>,
+  /** 🆕 T785 — صفحةٌ فشلت ترمي بدل أن تُرجع ما قبلها صامتاً — للدُّفعة التي تخدم أعمالاً كثيرةً معاً */
+  strict = false,
 ): Promise<T[]> {
   const PAGE = 1000;
   const out: T[] = [];
   for (let from = 0; from < 100_000; from += PAGE) {
-    const { data } = await fetchPage(from, from + PAGE - 1);
+    const { data, error } = await fetchPage(from, from + PAGE - 1);
+    if (strict && error) throw new Error("page read failed");
     if (!data || data.length === 0) break;
     out.push(...data);
     if (data.length < PAGE) break;
@@ -848,6 +963,8 @@ export async function getWatchedForShow(
 export async function getWatchedKeysForShows(
   showIds: readonly number[],
   rewatchSince: ReadonlyMap<number, string>,
+  /** 🆕 T785 — صفحةٌ فشلت ترمي (الرئيسيّةُ وعدُّ المخفيّ يسقطان إلى بديلهما)؛ المكتبةُ تبقى على سلوكها */
+  strict = false,
 ): Promise<Map<number, Set<string>>> {
   const out = new Map<number, Set<string>>();
   if (!showIds.length) return out;
@@ -865,6 +982,9 @@ export async function getWatchedKeysForShows(
         .order("season_number", { ascending: true })
         .order("episode_number", { ascending: true })
         .range(from, to),
+    /* 🆕 T785 — حين يطلبه المستدعي: صفحةٌ فشلت ترمي، فيسقط إلى بديله (لا حلقةَ مقترحة · عدُّ القاعدة) بدل أن تُرسم «الحلقة ١»
+       لأعمالٍ قُطعت صفوفُها */
+    strict,
   );
   const sinceMs = new Map([...rewatchSince].map(([id, at]) => [id, Date.parse(at)] as const));
   for (const r of rows) {

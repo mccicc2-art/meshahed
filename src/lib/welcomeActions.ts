@@ -1,7 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
-import { getFollowsOf } from "@/lib/data";
+import { getFollowsOf, getUser } from "@/lib/data";
 import { allow } from "@/core/ratelimit";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,10 +15,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * ⚖️ **والفشلُ خريطةٌ فارغة**: البطاقةُ تُرسم بلا ملصقات — زينةٌ لا شرط.
  */
 export async function peoplePosters(ids: string[]): Promise<Record<string, string[]>> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  /* 🆕 T785 — `getUser()` المشترك (`data.ts`): التحقّقُ الكامل نفسُه، ورحلةٌ واحدةٌ للرمز الواحد في الثواني نفسِها */
+  const user = await getUser();
   if (!user || !allow(`${user.id}:welcome-posters`, 6, 60_000)) return {};
   const want = (Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && UUID.test(id)).slice(0, 6);
   const rows = await Promise.all(

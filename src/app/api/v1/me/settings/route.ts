@@ -3,7 +3,7 @@ import { getProfile, getContentPrefs, getMyDmPolicy } from "@/lib/data";
 import { getT, getWatchRegion, getTitleMode } from "@/lib/locale";
 import { myBlocksList } from "@/lib/actions";
 import { createClient } from "@/lib/supabase/server";
-import { handle, requireUser } from "@/lib/v1";
+import { handle, requireFullUser } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { isPlus, isPartner, isVerified, isFounder, isGold, planNameOf, planReasonOf } from "@/core/plan";
 import { goldUntilOf } from "@/lib/billing";
@@ -30,7 +30,7 @@ const CONTACT_EMAIL = "help@loopztv.com";
  */
 export async function GET() {
   return handle<SettingsPayload>(async () => {
-    const auth = await requireUser();
+    const auth = await requireFullUser();
     if (!auth.ok) return auth;
     const [{ locale, t }, p, region, titleMode, prefs, store, supabase] = await Promise.all([
       getT(),

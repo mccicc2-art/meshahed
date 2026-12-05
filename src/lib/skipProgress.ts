@@ -1,6 +1,6 @@
 import "server-only";
 import { getTv } from "@/lib/tmdb";
-import { getWatchedForShow } from "@/lib/data";
+import { getWatchedKeysForShows } from "@/lib/data";
 import { hasSkipList, parseSkipMode, type SkipMode } from "@/core/filler";
 import { shownProgress, skipKeysForTv } from "@/core/skipProgress";
 
@@ -28,11 +28,13 @@ export async function shownProgressFor(
   if (mode === "all") return out;
   const pick = [...new Set(ids.filter(hasSkipList))].slice(0, CAP);
   if (!pick.length) return out;
+  /* 🆕 T785 — مفاتيحُ الأعمال كلِّها باستعلامٍ واحد لا عملاً عملاً (تشخيصُ بطء الخادم ٥ ديسمبر). فشلُه ⇐ عدُّ القاعدة للكلّ، كما كان لكلِّ عمل */
+  const keysP = getWatchedKeysForShows(pick, rewatchSince, true).catch(() => null);
   await Promise.all(
     pick.map(async (id) => {
       const [tv, keys] = await Promise.all([
         getTv(id).catch(() => null),
-        getWatchedForShow(id, rewatchSince.get(id) ?? null).catch(() => null),
+        keysP.then((m) => (m ? (m.get(id) ?? new Set<string>()) : null)),
       ]);
       if (!tv || !keys) return;
       const skip = skipKeysForTv(tv, mode);

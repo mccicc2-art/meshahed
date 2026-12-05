@@ -74,14 +74,22 @@ export async function ownerHash(sub: string): Promise<string> {
 export function decodeSessionCookie(
   orderedParts: string[],
 ): SessionClaims | null {
+  const token = sessionAccessToken(orderedParts);
+  return token ? decodeAccessToken(token) : null;
+}
+
+/**
+ * 🆕 T785 — **رمزُ الوصول الخامُ من أجزاء الكوكي** — أو `null` عند أيِّ تشوّه. لا يرمي.
+ * يحتاجه التحقّقُ المحلّيُّ (`getSessionUser` في `data.ts`) مفتاحاً لذاكرته وحملاً لـ`getClaims` — **والتوقيعُ يُفحص هناك لا هنا**.
+ */
+export function sessionAccessToken(orderedParts: string[]): string | null {
   try {
     if (orderedParts.length === 0) return null;
     let raw = orderedParts.join("");
     if (raw.startsWith("base64-")) raw = b64ToUtf8(raw.slice(7));
     const session: unknown = JSON.parse(raw);
     const token = (session as { access_token?: unknown })?.access_token;
-    if (typeof token !== "string") return null;
-    return decodeAccessToken(token);
+    return typeof token === "string" && token.split(".").length === 3 ? token : null;
   } catch {
     return null;
   }

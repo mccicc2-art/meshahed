@@ -1,9 +1,12 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { handle, limited, fail } from "@/lib/v1";
 import { getUserId } from "@/lib/data";
 import { ok } from "@/core/contracts/result";
 import { APP_UA_TAG } from "@/core/platform";
+
+/* 🆕 T785 — كتابةُ السجلّ بعد الردّ بمهلةٍ قصيرة: عميلُ الخدمة بلا مهلة (`service.ts`)، وفي الزحام تعلّق حتى يقطع Vercel الدالّة */
+const WRITE_TIMEOUT_MS = 5_000;
 
 /**
  * ====== `POST /api/v1/app/perf` — علاماتُ أداء الشاشات الأصليّة (D-1024 · Phase 11-F · F0) ======
@@ -218,13 +221,17 @@ export async function POST(req: NextRequest) {
       cur += ` ${p}`;
     }
     rows.push(cur);
-    try {
-      const supabase = await createServiceClient();
-      for (const message of rows.slice(0, 4))
-        await supabase.rpc("log_runtime_error", { p_route: "/app/perf", p_digest: `perf:${version}`, p_kind: "perf", p_message: message });
-    } catch {
-      /* السجلُّ ليس شرطاً للردّ */
-    }
+    /* 🆕 T785 — **الكتابةُ بعد الردّ** (`after`): كان الردُّ ينتظرها، فحين ازدحم Supabase بعد إصدار ٥ ديسمبر بقي هذا المسارُ
+       ١١٢–٢١٧ ثانيةً بنداءٍ واحد، وعلاماتُ البطء تكثر حين يبطؤ التطبيق — فتزيد الزحامَ في أسوأ لحظة. ما يُكتب هو نفسُه */
+    after(async () => {
+      try {
+        const supabase = await createServiceClient();
+        for (const message of rows.slice(0, 4))
+          await supabase.rpc("log_runtime_error", { p_route: "/app/perf", p_digest: `perf:${version}`, p_kind: "perf", p_message: message }).abortSignal(AbortSignal.timeout(WRITE_TIMEOUT_MS));
+      } catch {
+        /* السجلُّ ليس شرطاً للردّ */
+      }
+    });
     return ok({ done: true }, []);
     /* D-1341 — يحتاجه من لم يُتمّ الترحيب: لا يُسأل عن الختم */
   }, { open: true });

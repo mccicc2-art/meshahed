@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { handle, limited, requireUser, fail } from "@/lib/v1";
+import { handle, limited, requireFullUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { createClient } from "@/lib/supabase/server";
 import { inviterById, ownerOfCode, referralState } from "@/lib/referral";
@@ -23,7 +23,7 @@ import type { ClaimReferralBody, ClaimReferralPayload, MyReferralPayload, Referr
 export async function GET() {
   return handle<MyReferralPayload>(
     async () => {
-      const auth = await requireUser();
+      const auth = await requireFullUser();
       if (!auth.ok) return auth;
       const lim = limited(`v1:referral:${auth.user.id}`, 30, 60_000);
       if (lim) return lim;
@@ -39,7 +39,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   return handle<ClaimReferralPayload>(
     async () => {
-      const auth = await requireUser();
+      const auth = await requireFullUser();
       if (!auth.ok) return auth;
       /* حدٌّ ضيّق: ستُّ محاولاتٍ في الدقيقة تكفي من يكتب كودَه بيده، ولا تكفي من يجرّب الأكوادَ تخميناً */
       const lim = limited(`v1:referral-claim:${auth.user.id}`, 6, 60_000);
