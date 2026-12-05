@@ -444,9 +444,8 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       {/* 🆕 T643 (أحمد: «ضيف خيار تحت الجدول إلغاء أعمال السينما و خيار إلغاء القادم على ذوقك») — مفتاحا ما يقترحه لوبز، الإعدادُ نفسُه في
           «أسبوعك» (`ui_state.week`): يُطفأ هنا فيُطفأ هناك. خادمٌ أقدمُ بلا `suggest_prefs` لا تُرسم */}
       {shownPrefs && d.words ? (
+        /* 🆕 T775 (أحمد ٥ ديسمبر: «الكلام ذا احذفه») — بلا عنوانٍ ولا شرحٍ فوق المفتاحين: اسمُ كلِّ مفتاحٍ وسطرُه يكفيان */
         <View style={{ marginTop: 20 }}>
-          <Text size={14} weight="700">{d.words.suggestTitle}</Text>
-          <Text size={12} muted style={{ marginTop: 2, marginBottom: 8, lineHeight: 18 }}>{d.words.suggestHint}</Text>
           <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, overflow: "hidden" }}>
             <Toggle icon="film" label={d.words.cinema} hint={d.words.cinemaHint} checked={shownPrefs.cinema} onChange={() => flipPref("cinema")} />
             <Toggle icon="sparkle-star" label={d.words.taste} hint={d.words.tasteHint} checked={shownPrefs.taste} onChange={() => flipPref("taste")} />

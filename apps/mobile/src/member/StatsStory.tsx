@@ -5,7 +5,7 @@ import { File, Paths } from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { api, downloadTo } from "../api";
 import { useApp } from "../state";
@@ -23,7 +23,7 @@ import { rhythmLabel } from "./FullStatsScreen";
 import { countedUnit, monthName, yearPersona } from "@/core/yearPersona";
 import { primeLabel } from "@/core/statsFormat";
 import { num } from "@/core/i18n";
-import { HIntro, HRated, HReview, HTaste, HTime, HTop, HVisitorCard, HarvestHead, Tile, W, bulkNote, counted, storyTime } from "./HarvestPages";
+import { HIntro, HRated, HReview, HTaste, HTime, HTop, HVisitorCard, HarvestHead, Tile, W, bulkNote, counted, hasTaste, storyTime } from "./HarvestPages";
 import type { MemberHarvestPayload, MyReportPayload, ReportStats, ReportTitle, StoryTitle, StoryTitlesPayload } from "@/core/contracts/report";
 
 /**
@@ -125,8 +125,13 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
     enabled: !them,
   });
   const titles = them ? (theirs?.titles ?? null) : (tq.data ?? null);
-  const hasRated = !!titles?.rated && (titles.rated.top.length >= 2 || !!titles.rated.low);
+  /* T774 — «في القمة» بلا أعلى لا يُرسم: قاعٌ وحدَه لا يصنع الصفحة (مراجعةُ الوكيل) */
+  const hasRated = !!titles?.rated && (titles.rated.top.length >= 2 || (titles.rated.top.length >= 1 && !!titles.rated.low));
   const hasReview = !!titles?.review;
+  /* 🆕 T774 — البصمةُ بلا وجهٍ ولا أنواعٍ صفةٌ وحدَها وصفحةٌ فارغة: تسقط، والصفةُ باقيةٌ في البطاقة */
+  const tasteOk = !!s && hasTaste(s, titles);
+  /* T774 — حصادُك ينتظر أعمالَه قبل أن يُروى: قائمةُ الصفحات تكبر حين تصل، فلا يُنقل القارئُ من صفحةٍ إلى أخرى تحت إصبعه */
+  const titlesReady = them || scope !== "month" || tq.isSuccess || tq.isError;
   const PAGES: Page[] = useMemo(
     () =>
       scope === "year"
@@ -134,17 +139,23 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
         : scope === "month"
           ? /* 🆕 T767 (المقترحُ المعتمد «١أ»): المدخل · الوقتُ والأيّام · مسلسلاتُ الشهر · التقييمات · البصمة (الذروة) · المراجعة · البطاقة.
                والزائرُ بلا صفحة الوقت (تقويمُ غيرك لا يُروى) وبطاقتُه تنتهي بـ«اصنع حصادك» */
-            ["intro", ...(them ? [] : (["time"] as Page[])), "top", ...(hasRated ? (["rated"] as Page[]) : []), "taste", ...(hasReview ? (["review"] as Page[]) : []), "card"]
+            ["intro", ...(them ? [] : (["time"] as Page[])), "top", ...(hasRated ? (["rated"] as Page[]) : []), ...(tasteOk ? (["taste"] as Page[]) : []), ...(hasReview ? (["review"] as Page[]) : []), "card"]
           : ALL_PAGES,
-    [scope, titles?.loved.length, hasRated, hasReview, them],
+    [scope, titles?.loved.length, hasRated, hasReview, tasteOk, them],
   );
   const monthLabel = theirs ? monthName(theirs.month, locale) : harvestMonth(locale);
   /* الاسمُ المخفيُّ يبقى مخفيّاً كما في ملفّه («مجهول») لا معرّفاً */
+  /* سنةُ الشهر المحصود — يناير يحصد ديسمبرَ السنةِ الماضية */
+  const harvestYear = theirs && theirs.month > new Date().getMonth() ? new Date().getFullYear() - 1 : new Date().getFullYear();
   const theirName = theirs ? (theirs.person.hide_name ? t.anonymousUser : theirs.person.nickname || theirs.person.username || "") : "";
   const headName = them ? theirName : me?.nickname || me?.username || "";
   const headAvatar = them ? (theirs?.person.hide_name ? null : (theirs?.person.avatar_url ?? null)) : (me?.avatar_url ?? null);
   /* 🆕 T767 — صفحةُ التقييمات تكشف قاعَها بضغطةٍ ثانية؛ وتعود مطويّةً كلّما تُركت */
   const [revealed, setRevealed] = useState(false);
+  /* 🆕 T774 — **قامةُ الصفحة تُقاس مرّةً للقصّة كلّها** لا في كلِّ صفحة: كلُّ صفحةٍ كانت تُرسم فارغةً ثمّ تقيس نفسها فتظهر فجأةً
+     أو يقفز عنوانُها (مراجعةُ الوكيل) — حركةٌ لم يطلبها أحد. الصفحاتُ تُرسم بعد القياس الأوّل وحدَه، ساكنةً من أوّل إطار */
+  const [boxH, setBoxH] = useState(0);
+  const reduced = useReducedMotion();
   const year = new Date().getFullYear();
 
   /* رآها هذا الأسبوع حين فُتحت — لا حين أُكملت: من أغلقها في الصفحة الأولى لا يريدها مرّةً ثانيةً اليوم */
@@ -229,7 +240,8 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
       </SvgGuard>
 
       <View style={{ flex: 1, width, alignSelf: "center" }}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 12 }}>
+      {/* T774 — الرأسُ فوق المحتوى: جدارُ المدخل يمتدّ تحته حتى أعلى الشاشة كما في اللوحة */}
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 12, zIndex: 2, elevation: 2 }}>
         {/* أشرطةُ التقدّم — ما مضى وما أنت فيه بلون التمييز، وما بقي بلون السطح */}
         <View style={{ flexDirection: "row", gap: 4 }}>
           {PAGES.map((p, i) => (
@@ -258,7 +270,7 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
         </View>
       </View>
 
-      {!s || s.empty ? (
+      {!s || s.empty || !titlesReady ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}>
           {(them ? mq.isError : q.isError) ? (
             <>
@@ -270,39 +282,49 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
           )}
         </View>
       ) : id === "card" ? (
-        <Animated.View key={id} entering={FadeIn.duration(220)} style={[{ flex: 1 }, narrowIn]}>
+        /* حصادُ الشهر: عناصرُ صفحته تحمل دخولَها، وتلاشي الصفحة فوقها كان يضاعفه فتومض فارغةً بعد الضغطة (مراجعةُ مصمّم الحركة) */
+        <Animated.View key={id} entering={reduced || month ? undefined : FadeIn.duration(220)} style={[{ flex: 1 }, narrowIn]}>
           {them ? (
             <View style={{ flex: 1, paddingHorizontal: PAD, paddingTop: 8, paddingBottom: insets.bottom + 16 }}>
               <HVisitorCard
+                width={width - PAD * 2}
                 s={s}
                 titles={titles}
                 name={headName}
                 avatar={headAvatar}
                 month={monthLabel}
+                year={harvestYear}
                 onMine={() => router.replace({ pathname: "/stats-story", params: { scope: "month", from } })}
               />
             </View>
           ) : (
-            <CardPage card={card} onAll={toPage} />
+            <CardPage card={card} onAll={toPage} month={month} />
           )}
         </Animated.View>
       ) : month ? (
         /* 🆕 T767 — صفحاتُ حصاد الشهر (`HarvestPages`) */
         <Pressable onPress={tap} style={{ flex: 1 }} accessibilityHint={en ? "Tap to continue" : "اضغط للتالي"}>
-          <Animated.View key={id} entering={FadeIn.duration(220)} style={{ flex: 1, paddingHorizontal: PAD, paddingBottom: insets.bottom + 12 }}>
-            {id === "intro" ? (
-              <HIntro s={s} titles={titles} month={monthLabel} width={width} />
-            ) : id === "time" ? (
-              <HTime s={s} monthName={monthLabel} />
-            ) : id === "top" ? (
-              <HTop s={s} titles={titles} width={width - PAD * 2} note={them ? bulkNote(s, monthLabel, locale) : null} />
-            ) : id === "rated" && titles?.rated ? (
-              <HRated top={titles.rated.top} low={titles.rated.low} revealed={revealed} />
-            ) : id === "review" && titles?.review ? (
-              <HReview r={titles.review} activity={them ? null : (titles.activity ?? null)} />
-            ) : (
-              <HTaste s={s} titles={titles} />
-            )}
+          <View style={{ flex: 1, paddingHorizontal: PAD, paddingBottom: insets.bottom + 12 }}>
+            <View style={{ flex: 1 }} onLayout={(ev) => setBoxH(Math.round(ev.nativeEvent.layout.height))}>
+              {/* T774 — كلُّ صفحةٍ تدخل بعناصرها (`In` في HarvestPages) لا بتلاشٍ فوقها يضاعفه؛ والقامةُ مقيسةٌ قبلها فلا قفز */}
+              {!boxH ? null : (
+              <View key={id} style={{ flex: 1 }}>
+              {id === "intro" ? (
+                <HIntro key={id} s={s} titles={titles} month={monthLabel} width={width} boxH={boxH} bleed={insets.top + 8 + 3 + 48} />
+              ) : id === "time" ? (
+                <HTime key={id} s={s} monthName={monthLabel} width={width - PAD * 2} boxH={boxH} />
+              ) : id === "top" ? (
+                <HTop key={id} s={s} titles={titles} width={width - PAD * 2} boxH={boxH} note={them ? bulkNote(s, monthLabel, locale) : null} />
+              ) : id === "rated" && titles?.rated ? (
+                <HRated key={id} top={titles.rated.top} low={titles.rated.low} revealed={revealed} boxH={boxH} />
+              ) : id === "review" && titles?.review ? (
+                <HReview key={id} r={titles.review} activity={them ? null : (titles.activity ?? null)} boxH={boxH} />
+              ) : (
+                <HTaste key={id} s={s} titles={titles} width={width - PAD * 2} />
+              )}
+              </View>
+              )}
+            </View>
             {/* التلميحُ في الصفحة الأولى وحدَها — بعدها يعرف القارئُ اللعبة (مراجعةُ خبير عدم الملل) */}
             <View style={{ height: 36, alignItems: "center", justifyContent: "center" }}>
               {page === 0 ? (
@@ -311,7 +333,7 @@ export function StatsStory({ from, scope = "all", member }: { from: NativeRoot |
                 </Text>
               ) : null}
             </View>
-          </Animated.View>
+          </View>
         </Pressable>
       ) : (
         <Pressable onPress={tap} style={{ flex: 1 }} accessibilityHint={en ? "Tap to continue" : "اضغط للمتابعة"}>
@@ -767,17 +789,17 @@ function LovedPage({ items }: { items: StoryTitle[] }) {
   );
 }
 
-function CardPage({ card, onAll }: { card: StoryCard; onAll: () => void }) {
+function CardPage({ card, onAll, month }: { card: StoryCard; onAll: () => void; /** T774 — حصادُ الشهر كما في اللوحة: البطاقةُ وزرّاها وحدَهم */ month?: boolean }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, paddingHorizontal: PAD, paddingBottom: insets.bottom + 16, gap: 12 }}>
-      <Kicker>{en ? "Your card is ready" : "بطاقتك جاهزة"}</Kicker>
+      {month ? <View style={{ height: 8 }} /> : <Kicker>{en ? "Your card is ready" : "بطاقتك جاهزة"}</Kicker>}
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
         <View style={{ height: "100%", aspectRatio: 9 / 16, maxWidth: "100%", borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
           {card.uri ? (
-            <Image source={{ uri: card.uri }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
+            <Image source={{ uri: card.uri }} style={{ width: "100%", height: "100%" }} contentFit="contain" transition={200} />
           ) : card.failed ? (
             <Text size={13} muted style={{ textAlign: "center", padding: 16 }}>{en ? "Couldn't draw your card." : "تعذّر رسم بطاقتك."}</Text>
           ) : (
@@ -795,7 +817,7 @@ function CardPage({ card, onAll }: { card: StoryCard; onAll: () => void }) {
         </View>
       </View>
       {card.note ? <Text size={13} muted style={{ textAlign: "center" }}>{card.note}</Text> : null}
-      <Button label={en ? "All numbers and reports" : "كلّ الأرقام والتقارير"} variant="ghost" onPress={onAll} />
+      {month ? null : <Button label={en ? "All numbers and reports" : "كلّ الأرقام والتقارير"} variant="ghost" onPress={onAll} />}
     </View>
   );
 }

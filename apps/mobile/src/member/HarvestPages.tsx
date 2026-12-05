@@ -1,16 +1,16 @@
-import React, { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import React, { useState } from "react";
+import { I18nManager, Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
-import Animated, { FadeIn, FadeInDown, ZoomIn, useReducedMotion } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInDown, Keyframe, useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
-import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { Avatar } from "../community/CommunityCards";
 import { StatusPill } from "../settings/ui";
+import { Logo } from "../Logo";
 import { profileUrl } from "@/core/media";
 import { countedUnit, harvestPersona } from "@/core/yearPersona";
 import { num, type Locale } from "@/core/i18n";
@@ -24,15 +24,17 @@ import { hm } from "./ReportScreen";
  * سبعُ صفحاتٍ لصاحبها (المدخل · الوقتُ والأيّام · مسلسلاتُ الشهر · التقييمات · بصمةُ الذائقة · المراجعةُ الأبرز · البطاقة) وخمسٌ أو
  * ستٌّ للزائر (بلا الوقت، والبطاقةُ تنتهي بـ«اصنع حصادك»). **كلُّ صفحةٍ فكرةٌ واحدةٌ تملأ الشاشة بمحتواها نفسِه** — لا حشو:
  * - **المدخلُ تشويقٌ لا جواب**: جدارُ أعمال الشهر **بلا الأوّل**، وسؤالُ «أيّها؟» يُجاب في الصفحة الثالثة.
- * - **الحركةُ داخل الصفحة لا مؤقّت** (قرارُ «بلا مؤقّت» قائم): عدّادٌ يصعد، والتقويمُ يمتلئ، والثالثُ ثمّ الثاني ثمّ الأوّل، والصفةُ
- *   ختمٌ يقع — وكلُّها تسقط لمن أطفأ الحركة في جهازه.
+ * - 🆕 T774 — **حركةٌ موزونة** (أحمد ٥ ديسمبر: «ابغا فيه حركات و تلاشي لاكن تكون موزونه و ممتعه و ماتكون مزعجه و فيها أغلاط»،
+ *   بعد أن أزالها كلَّها في التسجيل السابق). قواعدُ `In` وحدَها: تلاشٍ وصعودٌ قصير (≤ ١٢) لا تكبيرٌ ولا نابض، المدّةُ ≤ ٤٥٠ م.ث
+ *   والتأخيرُ ≤ ٣٠٠ — فالصفحةُ كاملةٌ قبل أن تقرأ أوّلَ سطر. لا عدّادَ يغيّر عرضَ الرقم، ولا حركةَ على عنصرٍ مائل (الدورانُ في
+ *   غلافٍ خارجيّ والحركةُ في داخله — وإلّا ضاع الميلُ أثناءها)، ولا شيءَ يتحرّك خارج خانته. ومن أطفأ الحركةَ في جهازه يراها ساكنة.
  * - **الصياغةُ محايدة** (أحمد ٥ ديسمبر: «بيشوفها الي يفتح صوره الشخص المفروض الأسلوب ما يكون موجه لصاحب الحساب»): أسماءٌ لا
  *   ضمائر، ولا جنسَ مفترَض — فالجملةُ نفسُها لصاحبها ولزائره.
  * - **المعدودُ بلا تنوين** (`countedUnit`).
  */
 
 type Words = Parameters<typeof countedUnit>[1];
-export const W: Record<"day" | "hour" | "minute" | "ep" | "tv" | "mv" | "streak" | "like" | "reply" | "comment" | "follower" | "work", Words> = {
+export const W: Record<"day" | "hour" | "minute" | "ep" | "tv" | "mv" | "streak" | "like" | "reply" | "comment" | "follower" | "fan" | "work", Words> = {
   like: { one: "إعجاب واحد", two: "إعجابان", few: "إعجابات", many: "إعجاباً", hundred: "إعجاب", en1: "like", enN: "likes" },
   reply: { one: "ردّ واحد", two: "ردّان", few: "ردود", many: "ردّاً", hundred: "ردّ", en1: "reply", enN: "replies" },
   day: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", hundred: "يوم", en1: "day", enN: "days" },
@@ -44,6 +46,8 @@ export const W: Record<"day" | "hour" | "minute" | "ep" | "tv" | "mv" | "streak"
   streak: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", hundred: "يوم", en1: "day", enN: "days" },
   comment: { one: "تعليق واحد", two: "تعليقان", few: "تعليقات", many: "تعليقاً", hundred: "تعليق", en1: "comment", enN: "comments" },
   follower: { one: "متابع جديد", two: "متابعان جديدان", few: "متابعين جدد", many: "متابعاً", hundred: "متابع جديد", en1: "new follower", enN: "new followers" },
+  /* T774 — مربّعُ النشاط: «5 متابعين» ووصفُه «جدد» تحته (اللوحة) — «متابعين جدد» سطراً لا يتّسع في ثلث الصفّ */
+  fan: { one: "متابع واحد", two: "متابعان", few: "متابعين", many: "متابعاً", hundred: "متابع", en1: "follower", enN: "followers" },
   work: { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", hundred: "عمل", en1: "title", enN: "titles" },
 };
 
@@ -63,7 +67,9 @@ export function storyTime(minutes: number, locale: Locale) {
   const rest = m % 60;
   if (h === 0) return counted(Math.max(1, m), W.minute, locale);
   if (h >= 10) return counted(Math.round(m / 60), W.hour, locale);
-  return rest ? `${counted(h, W.hour, locale)} و${counted(rest, W.minute, locale)}` : counted(h, W.hour, locale);
+  /* T774 (كاتب المحتوى) — «ساعة و55 دقيقة» لا «ساعة واحدة و55 دقيقة»: «واحدة» تبقى حين تقف الساعةُ وحدَها */
+  if (rest) return `${h === 1 ? "ساعة" : counted(h, W.hour, locale)} و${counted(rest, W.minute, locale)}`;
+  return counted(h, W.hour, locale);
 }
 
 /** `big` — مربّعُ القصّة: الرقمُ فوق كبيراً والاسمُ تحته بسطرين (q24 «أ»)؛ بلا `big`: العنوانُ فوق والقيمةُ تحته */
@@ -92,40 +98,10 @@ function CountTile({ n, w, label }: { n: number; w: Words; label: string }) {
   const { tokens, locale } = useApp();
   return (
     <View style={{ flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 6, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, alignItems: "center", gap: 2 }}>
-      <Text size={20} weight="800" numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{counted(n, w, locale)}</Text>
+      <Text size={20} weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontVariant: ["tabular-nums"] }}>{counted(n, w, locale)}</Text>
       <Text size={12} muted numberOfLines={1}>{label}</Text>
     </View>
   );
-}
-
-/** عدّادٌ يصعد إلى رقمه (≤٦٠٠ م.ث) — ومن أطفأ الحركةَ يرى الرقمَ مباشرة */
-function useCountUp(target: number, ms = 600): number {
-  const reduced = useReducedMotion();
-  const [v, setV] = useState(reduced ? target : 0);
-  useEffect(() => {
-    if (reduced || target <= 0) {
-      setV(target);
-      return;
-    }
-    const start = Date.now();
-    const id = setInterval(() => {
-      const p = Math.min(1, (Date.now() - start) / ms);
-      setV(Math.round(target * (1 - Math.pow(1 - p, 3))));
-      if (p >= 1) clearInterval(id);
-    }, 32);
-    return () => clearInterval(id);
-  }, [target, ms, reduced]);
-  return v;
-}
-
-/** دخولٌ متأخّر — يسقط لمن أطفأ الحركة */
-function useEnter() {
-  const reduced = useReducedMotion();
-  return {
-    down: (ms: number) => (reduced ? undefined : FadeInDown.delay(ms).duration(320)),
-    fade: (ms: number) => (reduced ? undefined : FadeIn.delay(ms).duration(240)),
-    stamp: (ms: number) => (reduced ? undefined : ZoomIn.delay(ms).springify().damping(12)),
-  };
 }
 
 function Poster({ path, w, h, style }: { path: string | null | undefined; w: number; h?: number; style?: object }) {
@@ -133,27 +109,32 @@ function Poster({ path, w, h, style }: { path: string | null | undefined; w: num
   const uri = path ? posterFor(path, w) : null;
   return (
     <View style={[{ width: w, height: h ?? Math.round(w * 1.5), borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2 }, style]}>
-      {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+      {/* صورةٌ تصل بعد دخول خانتها تظهر بتلاشٍ قصير لا فجأةً (مراجعةُ الوكيل) */}
+      {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} /> : null}
     </View>
   );
 }
 
-/** الملصقُ نفسُه بعرض خانته (صفٌّ من ثلاثة) — وجهٌ ثانٍ لـ`Poster` لا مكوّنٌ آخر */
-function FlexPoster({ path }: { path: string | null | undefined }) {
+/**
+ * الملصقُ نفسُه بعرض خانته — وجهٌ ثانٍ لـ`Poster` لا مكوّنٌ آخر. في صفٍّ يأخذ حصّتَه (`flex`)، وفي عمودٍ (`col`) عرضَ عموده:
+ * T774 — `flex: 1` داخل عمودٍ بلا قامةٍ يصير ارتفاعُه صفراً فيختفي الملصق (تسجيلُ أحمد: «في القمة» بلا ملصقات)
+ */
+function FlexPoster({ path, col }: { path: string | null | undefined; col?: boolean }) {
   const { tokens } = useApp();
-  const uri = path ? posterFor(path, 140) : null;
+  const uri = path ? posterFor(path, 185) : null;
   return (
-    <View style={{ flex: 1, maxWidth: 140, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2 }}>
-      {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+    <View style={[col ? { width: "100%" } : { flex: 1, maxWidth: 140 }, { aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2 }]}>
+      {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={150} /> : null}
     </View>
   );
 }
 
-function RankBadge({ n, size = 28 }: { n: number; size?: number }) {
+function RankBadge({ n, size = 28, side = "start" }: { n: number; size?: number; /** الركنُ الخارجيُّ للملصق — ملصقُ النهاية في المروحة شارتُه في نهايته كي لا يغطّيها الأوّل */ side?: "start" | "end" }) {
   const { tokens, locale } = useApp();
   return (
-    <View style={{ position: "absolute", top: -9, end: -7, width: size, height: size, borderRadius: size / 2, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center", zIndex: 3 }}>
-      <Text size={Math.round(size * 0.5)} weight="800" color="#111111">{num(n, locale)}</Text>
+    /* T774 — الشارةُ في ركن البداية (أعلى اليمين في العربيّة) كما في اللوحة — أوّلُ ما تقع عليه العين */
+    <View style={{ position: "absolute", top: -9, [side]: -7, width: size, height: size, borderRadius: size / 2, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center", zIndex: 3 }}>
+      <Text size={Math.round(size * 0.5)} weight="800" color={tokens.onAccent}>{num(n, locale)}</Text>
     </View>
   );
 }
@@ -166,18 +147,51 @@ function Kick({ children }: { children: string }) {
   );
 }
 
+/**
+ * 🆕 T774 — **الدخولُ الوحيد** في صفحات الحصاد: تلاشٍ، ومعه صعودٌ قصير إن طُلب (`rise`). `d` تأخيرٌ صغيرٌ يرتّب العين
+ * (البطلُ أوّلاً ثمّ ما يسنده) لا يُبقي الصفحةَ فارغة.
+ */
+/* مقاديرُ ثلاثة لا أكثر (مراجعةُ مصمّم الحركة): البطلُ ٣٦٠ وصعودُه ١٠ · السندُ ٢٨٠ وصعودُه ٦ · الصفوفُ ٢٤٠ بلا صعود.
+   والمنحنى «يصل سريعاً ثمّ يستقرّ» — الافتراضيُّ يبدأ بطيئاً فتبقى الصفحةُ فارغةً لحظةً بعد كلِّ ضغطة */
+const OUT = Easing.out(Easing.cubic);
+/* ⚠️ لا خروجَ (`exiting`) في الحصاد: خروجُ عنصرٍ يُبقي آباءه على الشاشة حتى يتمّ، فتطفو قطعٌ من صفحةٍ فوق التالية (مراجعةُ الوكيل) */
+function In({ d = 0, rise = 0, ms = 280, scale, style, children }: { d?: number; rise?: number; ms?: number; /** يبدأ أصغرَ قليلاً (٠٫٩٤) ولا يتجاوز حجمَه — للكشف وحدَه (`Keyframe`: `FadeIn` يتجاهل الحجم) */ scale?: boolean; style?: object; children: React.ReactNode }) {
+  const reduced = useReducedMotion();
+  const entering =
+    reduced
+      ? undefined
+      : scale
+        ? new Keyframe({ 0: { opacity: 0, transform: [{ scale: 0.94 }] }, 100: { opacity: 1, transform: [{ scale: 1 }], easing: OUT } }).duration(ms).delay(d)
+        : rise
+          ? FadeInDown.duration(ms).delay(d).easing(OUT).withInitialValues({ opacity: 0, transform: [{ translateY: rise }] })
+          : FadeIn.duration(ms).delay(d).easing(OUT);
+  return (
+    <Animated.View entering={entering} style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
 /** «10/10» نصٌّ واحدٌ باتّجاهٍ لاتينيّ: صفٌّ من قطعتين ينقلب في العربيّة فيصير «/10 10» */
-function Score({ v, size = 20, dim }: { v: number; size?: number; dim?: boolean }) {
+function Score({ v, size = 20, dim, plain }: { v: number; size?: number; dim?: boolean; /** T774 — «خيبة الشهر» بلون النصّ (اللوحة): التمييزُ للأعلى لا للقاع */ plain?: boolean }) {
   const { tokens, locale } = useApp();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Icon name={dim ? "star" : "star-filled"} size={Math.round(size * 0.8)} color={dim ? tokens.muted : tokens.accent} />
-      <Text size={size} weight="800" color={dim ? tokens.muted : tokens.accent} style={{ writingDirection: "ltr", fontVariant: ["tabular-nums"] }}>
+      <Icon name={dim ? "star" : "star-filled"} size={Math.round(size * (plain ? 0.5 : 0.8))} color={dim || plain ? tokens.muted : tokens.accent} />
+      <Text size={size} weight="800" color={dim ? tokens.muted : plain ? tokens.fg : tokens.accent} style={{ writingDirection: "ltr", fontVariant: ["tabular-nums"] }}>
         {num(v, locale)}
         <Text size={Math.round(size * 0.55)} weight="600" muted>/10</Text>
       </Text>
     </View>
   );
+}
+
+/** اسمٌ يبدأ بحرفٍ من غير لغة الواجهة (لاتينيٌّ في العربيّة أو العكس) — يقف في الجهة الأخرى (D-1234)، فيقف رقمُه معه */
+function otherSide(title: string): boolean {
+  const m = /[A-Za-z\u0600-\u06FF]/.exec(title);
+  if (!m) return false;
+  const latin = /[A-Za-z]/.test(m[0]);
+  return I18nManager.isRTL ? latin : !latin;
 }
 
 /* ══════════════ الرأس ══════════════ */
@@ -189,7 +203,7 @@ export function HarvestHead({ name, avatar, month }: { name: string; avatar: str
     <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
       <Avatar uri={avatar} size={26} />
       {name ? <Text size={14} weight="700" numberOfLines={1} autoDir style={{ flexShrink: 1 }}>{name}</Text> : null}
-      <Text size={13} weight="600" muted numberOfLines={1}>{locale === "en" ? `· ${month} Wrapped` : `· حصاد ${month}`}</Text>
+      <Text size={13} weight="600" muted numberOfLines={1} style={{ flexShrink: 0 }}>{locale === "en" ? `· ${month} Wrapped` : `· حصاد ${month}`}</Text>
     </View>
   );
 }
@@ -207,40 +221,55 @@ export function topItems(s: ReportStats, titles: StoryTitlesPayload | null): Top
   });
 }
 
-export function HIntro({ s, titles, month, width }: { s: ReportStats; titles: StoryTitlesPayload | null; month: string; width: number }) {
+/** جملةٌ برقمٍ مميَّز: «مسلسل واحد أخذ **41%** من الشهر» — القطعةُ المميَّزةُ بلون التمييز داخل السطر نفسِه (اللوحة) */
+function Lit({ parts, size, weight = "700", center }: { parts: { t: string; lit?: boolean }[]; size: number; weight?: "600" | "700" | "800"; center?: boolean }) {
+  const { tokens } = useApp();
+  return (
+    <Text size={size} weight={weight} style={center ? { textAlign: "center" } : undefined}>
+      {parts.map((p, i) => (
+        <Text key={i} size={size} weight={weight} color={p.lit ? tokens.accent : undefined}>
+          {p.t}
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
+export function HIntro({ s, titles, month, width, boxH, bleed }: { s: ReportStats; titles: StoryTitlesPayload | null; month: string; width: number; /** قامةُ الصفحة — تُقاس مرّةً في القصّة */ boxH: number; /** قامةُ الرأس فوقها — الجدارُ يمتدّ تحته (T774) */ bleed: number }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
-  const e = useEnter();
   const all = topItems(s, titles);
   const top = all[0];
   /* الجدارُ بلا الأوّل — هو جوابُ «أيّها؟». وأقلُّ من ثلاثة: يدخل الأوّلُ كي لا يبقى الجدارُ فارغاً */
   const rest = all.slice(1).filter((x) => x.poster);
   /* أقلُّ من ثلاثة: يدخل الأوّلُ كي لا يبقى الجدارُ فارغاً — ويسقط السؤال عندها، فجوابُه على الجدار (المراجعةُ المستقلّة) */
-  const wall = (rest.length >= 3 ? rest : all.filter((x) => x.poster)).slice(0, 6);
-  const spoils = !!top && wall.some((x) => x.key === top.key);
+  const pool = (rest.length >= 3 ? rest : all.filter((x) => x.poster)).slice(0, 6);
   const cols = 3;
   const gap = 4;
   const cw = Math.floor((width - gap * (cols - 1)) / cols);
-  const ch = Math.round(cw * 1.5);
+  /* 🆕 T774 — الجدارُ نحو ثلاثة أخماس الشاشة من أعلاها، يمتدّ تحت الرأس كما في اللوحة، وصفوفُه طويلة (تسجيلُ أحمد: صفٌّ قصيرٌ ثمّ ثلثُ
+     صفحةٍ فارغ). صفّان يقصران عن ١٫٣ من العرض (iPhone SE) يصيران صفّاً واحداً طويلاً. ودون ثلاثة ملصقاتٍ لا جدار — ثلثٌ مملوءٌ
+     وعمودان أسودان. الملصقُ يملأ خانتَه بقصٍّ من جانبيه */
+  const screenWall = Math.round((boxH + bleed) * 0.6);
+  const twoRows = pool.length >= 6 && (screenWall - gap) / 2 >= cw * 1.3;
+  const wall = pool.length >= 3 ? pool.slice(0, twoRows ? 6 : 3) : [];
+  const spoils = !!top && wall.some((x) => x.key === top.key);
   const rows = Math.ceil(wall.length / cols);
+  /* بين ١٫٤ و٢٫٢ من العرض — قصٌّ أكثرُ يمحو الملصق */
+  const ch = Math.max(Math.round(cw * 1.4), Math.min(Math.round(cw * 2.2), Math.floor((screenWall - gap * (rows - 1)) / Math.max(1, rows))));
+  const wallBox = ch * rows + gap * (rows - 1);
   const pct = top && s.minutes > 0 ? Math.round((top.minutes / s.minutes) * 100) : 0;
-  const tease =
-    top && !spoils && pct >= 15 && pct < 100 && s.titles >= 2
-      ? en
-        ? `One ${top.movie ? "movie" : "show"} took ${pct}% of the month`
-        : `${top.movie ? "فيلم" : "مسلسل"} واحد أخذ ${pct}% من الشهر`
-      : null;
+  const tease = top && !spoils && pct >= 15 && pct < 100 && s.titles >= 2;
+  const kind = top?.movie ? (en ? "movie" : "فيلم") : en ? "show" : "مسلسل";
   return (
     <View style={{ flex: 1 }}>
       {wall.length ? (
-        <View style={{ marginHorizontal: -24, height: rows * ch + (rows - 1) * gap, overflow: "hidden" }}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
-            {wall.map((x, i) => (
-              <Animated.View key={x.key} entering={e.down(i * 60)}>
-                <Poster path={x.poster} w={cw} h={ch} style={{ borderRadius: 0 }} />
-              </Animated.View>
+        <View style={{ marginHorizontal: -24, marginTop: -bleed, height: wallBox, overflow: "hidden" }}>
+          <In ms={450} style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
+            {wall.map((x) => (
+              <Poster key={x.key} path={x.poster} w={cw} h={ch} style={{ borderRadius: 0 }} />
             ))}
-          </View>
+          </In>
           {/* الجدارُ يذوب في الأرض نحو الاسم — تدرّجٌ للأرض نفسِها، لا نسخةٌ مموّهة */}
           <Svg width="100%" height="55%" style={{ position: "absolute", bottom: 0, left: 0 }} pointerEvents="none">
             <Defs>
@@ -251,16 +280,34 @@ export function HIntro({ s, titles, month, width }: { s: ReportStats; titles: St
             </Defs>
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#fade)" />
           </Svg>
+          {/* الأرضُ نفسُها تعلو الجدارَ تحت الرأس كي تُقرأ أشرطتُه واسمُه — تدرّجٌ للأرض لا شريطٌ مضاف */}
+          <Svg width="100%" height={bleed + 20} style={{ position: "absolute", top: 0, left: 0 }} pointerEvents="none">
+            <Defs>
+              <LinearGradient id="veil" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={tokens.bg} stopOpacity={0.75} />
+                <Stop offset="1" stopColor={tokens.bg} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#veil)" />
+          </Svg>
         </View>
       ) : null}
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", marginTop: wall.length ? -40 : 0 }}>
-        <Text size={42} weight="800" style={{ textAlign: "center", lineHeight: 54 }}>{en ? "Wrapped" : "حصاد"}</Text>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", marginTop: wall.length ? -28 : 0 }}>
+        <In d={160} ms={360} rise={10} style={{ alignItems: "center" }}>
+        {/* الإنجليزيّةُ «November / Wrapped» كما تُقال، والعربيّةُ «حصاد / نوفمبر» */}
+        {en ? null : <Text size={42} weight="800" style={{ textAlign: "center", lineHeight: 54 }}>حصاد</Text>}
         <Text size={84} weight="800" color={tokens.accent} style={{ lineHeight: 100, textAlign: "center" }}>{month}</Text>
+        {en ? <Text size={42} weight="800" style={{ textAlign: "center", lineHeight: 54 }}>Wrapped</Text> : null}
+        </In>
         {tease ? (
-          <Animated.View entering={e.fade(500)} style={{ alignItems: "center", marginTop: 8 }}>
-            <Text size={18} weight="700" style={{ textAlign: "center" }}>{tease}</Text>
-            <Text size={16} muted style={{ textAlign: "center", marginTop: 2 }}>{en ? "Which one?" : "أيّها؟"}</Text>
-          </Animated.View>
+          <In d={300} ms={240} style={{ alignItems: "center", marginTop: 8 }}>
+            <Lit
+              center
+              size={18}
+              parts={en ? [{ t: `One ${kind} took ` }, { t: `${pct}%`, lit: true }, { t: " of watch time" }] : [{ t: `${kind} واحد أخذ ` }, { t: `${pct}%`, lit: true }, { t: " من وقت الشهر" }]}
+            />
+            <Text size={16} muted style={{ textAlign: "center", marginTop: 4 }}>{en ? `Which ${kind}?` : `أيّ ${kind}؟`}</Text>
+          </In>
         ) : (
           <Text size={17} weight="600" muted style={{ textAlign: "center", marginTop: 8 }}>
             {en ? `${storyTime(s.minutes, locale)} in one month` : `${storyTime(s.minutes, locale)} في شهر واحد`}
@@ -280,18 +327,27 @@ export function bulkNote(s: ReportStats, mName: string, locale: Locale): string 
   const day = bulk.day ? Number(bulk.day.slice(8, 10)) : null;
   return locale === "en"
     ? `${counted(bulk.episodes, W.ep, locale)} marked at once${day ? ` on ${mName} ${day}` : ""} aren't counted here`
-    : `أُضيفت ${counted(bulk.episodes, W.ep, locale)} دفعةً واحدة${day ? ` في ${num(day, locale)} ${mName}` : ""}، ولا تدخل في الحصاد`;
+    : `أُضيفت ${counted(bulk.episodes, W.ep, locale)} دفعة واحدة${day ? ` في ${num(day, locale)} ${mName}` : ""}، ولم تُحسب في الحصاد`;
 }
 
-const WEEK_AR = ["أح", "إث", "ثل", "أر", "خم", "جم", "سب"];
+/* الأسماءُ كاملة (كاتب المحتوى): «إث» خطأُ همزة، و«ثل»/«جم» لا تُقرآن */
+const WEEK_AR = ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
 const WEEK_EN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
-export function HTime({ s, monthName: mName }: { s: ReportStats; monthName: string }) {
+/** نقطةٌ ملوّنةٌ قبل اسم الجزء — مفتاحُ الشريط (اللوحة: «• مسلسلات · 358 حلقة» و«• 4 أفلام») */
+function Keyed({ color, label, muted }: { color: string; label: string; muted?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
+      <Text size={13} weight="600" muted={muted} numberOfLines={1}>{label}</Text>
+    </View>
+  );
+}
+
+export function HTime({ s, monthName: mName, width, boxH }: { s: ReportStats; monthName: string; width: number; boxH: number }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
-  const e = useEnter();
   const hours = Math.max(1, Math.round(s.minutes / 60));
-  const shown = useCountUp(hours);
   const unit = countedUnit(hours, W.hour, locale);
   const movieMin = s.mix.find((m) => m.key === "movies")?.minutes ?? 0;
   const seriesMin = Math.max(0, s.minutes - movieMin);
@@ -308,32 +364,35 @@ export function HTime({ s, monthName: mName }: { s: ReportStats; monthName: stri
   const cells: (typeof days[number] | null)[] = [...Array(lead).fill(null), ...days];
   while (cells.length % 7) cells.push(null);
   const bulk = s.harvestBulk;
-  /* الخانةُ من قامة التقويم نفسِه (بعد الرقم والسطور والمربّعات) — لا يفيض في iPhone SE ولا يتضخّم في الطويل */
-  const [calH, setCalH] = useState(0);
+  const both = seriesMin > 0 && movieMin > 0;
+  /* الخانةُ من قامة الصفحة المقيسة مرّةً (لا قياسٌ داخل الصفحة يرسمها فارغةً ثمّ يملؤها — T774): ما يبقى بعد الرقم والشريط
+     والمربّعات للتقويم، ولا تزيد على عرض عمودها فتبقى مربّعةً كما في اللوحة. لا يفيض في iPhone SE ولا يتضخّم في الطويل */
   const rowsN = cells.length / 7;
-  const cell = calH ? Math.max(22, Math.min(46, Math.floor((calH - 17 - 25 - (rowsN - 1) * 6) / rowsN))) : 0;
+  const fixed = 46 + 96 + (bulk ? 50 : 0) + (both ? 42 : 30) + 14 + 23 + 19 + 12 + 66;
+  const colW = Math.floor((width - 36) / 7);
+  const cell = rowsN ? Math.max(22, Math.min(46, colW, Math.floor((boxH - fixed - (rowsN - 1) * 6) / rowsN))) : 0;
   return (
     <View style={{ flex: 1 }}>
       <Kick>{en ? "Watch time" : "وقت المشاهدة"}</Kick>
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 10 }}>
-        {unit.value ? <Text size={84} weight="800" color={tokens.accent} style={{ lineHeight: 96, fontVariant: ["tabular-nums"] }}>{num(shown, locale)}</Text> : null}
+      <In ms={360} rise={10} style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 10 }}>
+        {unit.value ? <Text size={84} weight="800" color={tokens.accent} style={{ lineHeight: 96, fontVariant: ["tabular-nums"] }}>{num(hours, locale)}</Text> : null}
         <Text size={unit.value ? 26 : 40} weight="800" color={unit.value ? tokens.fg : tokens.accent}>{unit.unit}</Text>
-      </View>
+      </In>
       {bulk ? (
         <View style={{ marginTop: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border }}>
           <Text size={13} muted style={{ textAlign: "center", lineHeight: 19 }}>{bulkNote(s, mName, locale)}</Text>
         </View>
       ) : null}
-      {/* المسلسلاتُ والأفلامُ شريطاً واحداً — ما كان صفراً لا يُرسم */}
-      {seriesMin > 0 && movieMin > 0 ? (
+      {/* المسلسلاتُ والأفلامُ شريطاً واحداً ومفتاحُه تحته — ما كان صفراً لا يُرسم */}
+      {both ? (
         <View style={{ marginTop: 16 }}>
           <View style={{ height: 10, borderRadius: 5, overflow: "hidden", flexDirection: "row", gap: 3 }}>
             <View style={{ flex: seriesMin, backgroundColor: tokens.accent }} />
             <View style={{ flex: movieMin, backgroundColor: tokens.muted }} />
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6 }}>
-            <Text size={13} weight="600">{en ? `Shows · ${counted(s.episodes, W.ep, locale)}` : `مسلسلات · ${counted(s.episodes, W.ep, locale)}`}</Text>
-            <Text size={13} weight="600" muted>{en ? `Movies · ${counted(s.movies, W.mv, locale)}` : `أفلام · ${counted(s.movies, W.mv, locale)}`}</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8, gap: 12 }}>
+            <Keyed color={tokens.accent} label={en ? `Shows · ${counted(s.episodes, W.ep, locale)}` : `مسلسلات · ${counted(s.episodes, W.ep, locale)}`} />
+            <Keyed color={tokens.muted} muted label={counted(s.movies, W.mv, locale)} />
           </View>
         </View>
       ) : (
@@ -341,119 +400,131 @@ export function HTime({ s, monthName: mName }: { s: ReportStats; monthName: stri
           {[s.episodes > 0 ? counted(s.episodes, W.ep, locale) : null, s.movies > 0 ? counted(s.movies, W.mv, locale) : null].filter(Boolean).join(" · ")}
         </Text>
       )}
-      {/* التقويم — يمتلئ يوماً يوماً */}
-      <View style={{ flex: 1, justifyContent: "center", marginTop: 14 }} onLayout={(ev) => setCalH(Math.round(ev.nativeEvent.layout.height))}>
+      <View style={{ flex: 1, justifyContent: "center", marginTop: 14 }}>
         {cell ? (
-        <>
-        <View style={{ flexDirection: "row", gap: 6, marginBottom: 6 }}>
-          {(en ? WEEK_EN : WEEK_AR).map((d) => (
-            <Text key={d} size={11} weight="700" muted style={{ flex: 1, textAlign: "center" }}>{d}</Text>
-          ))}
-        </View>
-        <View style={{ gap: 6 }}>
-          {Array.from({ length: cells.length / 7 }, (_, r) => (
-            <View key={r} style={{ flexDirection: "row", gap: 6 }}>
-              {cells.slice(r * 7, r * 7 + 7).map((b, c) => {
-                const i = r * 7 + c;
-                if (!b) return <View key={i} style={{ flex: 1, height: cell }} />;
-                const lv = level(b.minutes);
-                return (
-                  <Animated.View key={i} entering={e.fade(200 + i * 12)} style={{ flex: 1, height: cell, borderRadius: 9, backgroundColor: shade[lv], alignItems: "center", justifyContent: "center" }}>
-                    <Text size={12} weight="600" color={lv >= 2 ? "#111111" : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{num(Number(b.dayKey!.slice(8, 10)), locale)}</Text>
-                  </Animated.View>
-                );
-              })}
+          <>
+            <View style={{ flexDirection: "row", gap: 6, marginBottom: 6 }}>
+              {(en ? WEEK_EN : WEEK_AR).map((d) => (
+                <Text key={d} size={10} weight="700" muted numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flex: 1, textAlign: "center" }}>{d}</Text>
+              ))}
             </View>
-          ))}
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, marginTop: 8 }}>
-          <Text size={11} muted>{en ? "Less" : "أقل"}</Text>
-          {shade.map((c, i) => (
-            <View key={i} style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: c }} />
-          ))}
-          <Text size={11} muted>{en ? "More" : "أكثر"}</Text>
-        </View>
-        </>
+            <View style={{ gap: 6 }}>
+              {Array.from({ length: rowsN }, (_, r) => (
+                /* التقويمُ يمتلئ أسبوعاً بعد أسبوع — تلاشٍ وحده، والخاناتُ في أماكنها من أوّل إطار */
+                <In key={r} d={Math.min(300, 120 + r * 36)} ms={240} style={{ flexDirection: "row", gap: 6 }}>
+                  {cells.slice(r * 7, r * 7 + 7).map((b, c) => {
+                    const i = r * 7 + c;
+                    if (!b) return <View key={i} style={{ flex: 1, height: cell }} />;
+                    const lv = level(b.minutes);
+                    return (
+                      <View key={i} style={{ flex: 1, height: cell, borderRadius: radius.sm, backgroundColor: shade[lv], alignItems: "center", justifyContent: "center" }}>
+                        <Text size={12} weight="600" color={lv === 3 ? tokens.onAccent : lv === 2 ? "#111111" : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{num(Number(b.dayKey!.slice(8, 10)), locale)}</Text>
+                      </View>
+                    );
+                  })}
+                </In>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, marginTop: 8 }}>
+              <Text size={11} muted>{en ? "Less" : "أقل"}</Text>
+              {shade.map((c, i) => (
+                <View key={i} style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: c }} />
+              ))}
+              <Text size={11} muted>{en ? "More" : "أكثر"}</Text>
+            </View>
+          </>
         ) : null}
       </View>
-      <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+      <In d={300} rise={6} style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
         <CountTile n={s.activeDays} w={W.day} label={en ? "Days watched" : "أيام المشاهدة"} />
-        {s.streak > 1 ? <CountTile n={s.streak} w={W.streak} label={en ? "Longest run" : "أطول تتابع"} /> : null}
+        {s.streak > 1 ? <CountTile n={s.streak} w={W.streak} label={en ? "Longest streak" : "أطول تتابع"} /> : null}
         {s.habits.longestSessionMin > 0 ? (
           <View style={{ flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 6, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, alignItems: "center", gap: 2 }}>
-            <Text size={20} weight="800" numberOfLines={1} adjustsFontSizeToFit>{storyTime(s.habits.longestSessionMin, locale)}</Text>
-            <Text size={12} muted numberOfLines={1}>{en ? "Longest sitting" : "أطول جلسة"}</Text>
+            {/* T774 — رقمٌ ووحدةٌ واحدة كأخويه («3 ساعات») — «5 ساعات و15 دقيقة» لا يتّسع في ثلث الصفّ */}
+            <Text size={20} weight="800" numberOfLines={1} adjustsFontSizeToFit>
+              {s.habits.longestSessionMin >= 60 ? counted(Math.round(s.habits.longestSessionMin / 60), W.hour, locale) : counted(s.habits.longestSessionMin, W.minute, locale)}
+            </Text>
+            <Text size={12} muted numberOfLines={1}>{en ? "Longest session" : "أطول جلسة"}</Text>
           </View>
         ) : null}
-      </View>
+      </In>
     </View>
   );
 }
 
-/* ══════════════ ٣ — مسلسلاتُ الشهر: الثالثُ ثمّ الثاني ثمّ الأوّل ══════════════ */
+/* ══════════════ ٣ — مسلسلاتُ الشهر ══════════════ */
 
-export function HTop({ s, titles, width, note }: { s: ReportStats; titles: StoryTitlesPayload | null; width: number; /** T767 — سطرُ الدفعات للزائر (لا صفحةَ وقتٍ له) */ note?: string | null }) {
+export function HTop({ s, titles, width, boxH, note }: { s: ReportStats; titles: StoryTitlesPayload | null; width: number; boxH: number; /** T767 — سطرُ الدفعات للزائر (لا صفحةَ وقتٍ له) */ note?: string | null }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
-  const e = useEnter();
-  const reduced = useReducedMotion();
   const list = topItems(s, titles).slice(0, 3);
   const [one, two, three] = list;
-  /* الملصقُ من قامة الصفحة: الثابتُ (الوسمُ والاسمُ وسطراه والصفّان) نحو ٢٩٠ والباقي للمروحة */
-  const [box, setBox] = useState(0);
-  useEffect(() => {
-    if (reduced || !one) return;
-    const id = setTimeout(() => haptic.success(), 1000);
-    return () => clearTimeout(id);
-  }, [reduced, one]);
+  /* الملصقُ من قامة الصفحة — والمجموعةُ كلُّها (المروحةُ والاسمُ والصفّان) تتوسّط الصفحة متلاصقةً كما في اللوحة،
+     لا صفّان مدفوعان إلى القاع وفراغٌ بينهما (T774) */
   if (!one) return <View style={{ flex: 1 }} />;
-  if (!box) return <View style={{ flex: 1 }} onLayout={(ev) => setBox(Math.round(ev.nativeEvent.layout.height))} />;
-  const fixed = 120 + (two ? 50 : 0) + (three ? 50 : 0) + 110;
-  const heroW = Math.max(120, Math.min(236, Math.round(width * 0.55), Math.floor((box - fixed) / 1.5) - 30));
-  const sideW = Math.round(heroW * 0.7);
+  const rowsH = (two ? 48 : 0) + (three ? 48 : 0);
+  /* اسمٌ طويلٌ يأخذ سطرين (٨٤) لا سطراً (٤٢) — يُحسب قبل الملصق كي لا يفيض في iPhone SE */
+  const titleH = one.title.length > 16 ? 92 : 46;
+  const fixed = 46 + 40 + titleH + 54 + (note ? 24 : 0) + rowsH + 24;
+  const heroW = Math.max(110, Math.min(250, Math.round(width * 0.6), Math.floor((boxH - fixed) / 1.5)));
+  const sideW = Math.round(heroW * 0.72);
   const pct = s.minutes > 0 ? Math.round((one.minutes / s.minutes) * 100) : 0;
   const allMovies = list.every((x) => x.movie);
-  const kicker = allMovies ? (en ? "Movies of the month" : "أفلام الشهر") : list.some((x) => x.movie) ? (en ? "Titles of the month" : "أعمال الشهر") : en ? "Shows of the month" : "مسلسلات الشهر";
+  const solo = list.length === 1;
+  const kicker = allMovies
+    ? en ? (solo ? "Movie of the month" : "Movies of the month") : solo ? "فيلم الشهر" : "أفلام الشهر"
+    : list.some((x) => x.movie) ? (en ? "Titles of the month" : "أعمال الشهر") : en ? (solo ? "Show of the month" : "Shows of the month") : solo ? "مسلسل الشهر" : "مسلسلات الشهر";
   const line = (x: TopItem) => [storyTime(x.minutes, locale), x.episodes > 1 ? counted(x.episodes, W.ep, locale) : null].filter(Boolean).join(" · ");
+  const share = pct >= 10 && pct < 100 ? (en ? `${pct}% of the time` : `${pct}% من الوقت`) : null;
   return (
-    <View style={{ flex: 1 }} onLayout={(ev) => setBox(Math.round(ev.nativeEvent.layout.height))}>
+    <View style={{ flex: 1 }}>
       <Kick>{kicker}</Kick>
-      <View style={{ height: Math.round(heroW * 1.5) + 40, marginTop: 8 }}>
-        {two ? (
-          <Animated.View entering={e.down(450)} style={{ position: "absolute", top: 46, start: 0, transform: [{ rotate: "6deg" }] }}>
-            <Poster path={two.poster} w={sideW} />
-            <RankBadge n={2} />
-          </Animated.View>
-        ) : null}
-        {three ? (
-          <Animated.View entering={e.down(100)} style={{ position: "absolute", top: 46, end: 0, transform: [{ rotate: "-6deg" }] }}>
-            <Poster path={three.poster} w={sideW} />
-            <RankBadge n={3} />
-          </Animated.View>
-        ) : null}
-        <Animated.View entering={e.stamp(850)} style={{ position: "absolute", top: 0, alignSelf: "center", zIndex: 2 }}>
-          <Poster path={one.poster} w={heroW} />
-          <RankBadge n={1} size={36} />
-        </Animated.View>
-      </View>
-      <Animated.View entering={e.fade(1000)} style={{ alignItems: "center" }}>
-        <Text size={34} weight="800" numberOfLines={2} autoDir style={{ textAlign: "center", lineHeight: 42 }}>{one.title}</Text>
-        <Text size={15} muted style={{ textAlign: "center", marginTop: 4, fontVariant: ["tabular-nums"] }}>{line(one)}</Text>
-        {pct >= 10 && pct < 100 ? (
-          <Text size={15} weight="700" color={tokens.accent} style={{ marginTop: 4 }}>{en ? `${pct}% of the watch time` : `${pct}% من وقت المشاهدة`}</Text>
-        ) : null}
-        {note ? <Text size={12} muted style={{ textAlign: "center", marginTop: 6 }}>{note}</Text> : null}
-      </Animated.View>
-      <View style={{ flex: 1, justifyContent: "flex-end" }}>
-        {[two, three].map((x, i) =>
-          x ? (
-            <View key={x.key} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderTopWidth: 1, borderColor: tokens.divider }}>
-              <Text size={17} weight="800" color={tokens.accent} style={{ width: 18, textAlign: "center" }}>{num(i + 2, locale)}</Text>
-              <Text size={16} weight="700" numberOfLines={1} autoDir style={{ flex: 1, minWidth: 0 }}>{x.title}</Text>
-              <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{line(x)}</Text>
+      <View style={{ flex: 1, justifyContent: "center" }}>
+        {heroW ? (
+          <>
+            <View style={{ height: Math.round(heroW * 1.5) + 20 }}>
+              {two ? (
+                <View style={{ position: "absolute", top: 34, start: 0, transform: [{ rotate: "6deg" }] }}>
+                  <In d={180} rise={6}>
+                    <Poster path={two.poster} w={sideW} />
+                    <RankBadge n={2} />
+                  </In>
+                </View>
+              ) : null}
+              {three ? (
+                <View style={{ position: "absolute", top: 34, end: 0, transform: [{ rotate: "-6deg" }] }}>
+                  <In d={220} rise={6}>
+                    <Poster path={three.poster} w={sideW} />
+                    <RankBadge n={3} side="end" />
+                  </In>
+                </View>
+              ) : null}
+              <View style={{ position: "absolute", top: 8, alignSelf: "center", zIndex: 2 }}>
+                <In rise={10} ms={300}>
+                  <Poster path={one.poster} w={heroW} />
+                  <RankBadge n={1} size={36} />
+                </In>
+              </View>
             </View>
-          ) : null,
-        )}
+            <In d={220} rise={6} style={{ alignItems: "center", marginTop: 14 }}>
+              <Text size={38} weight="800" numberOfLines={2} autoDir style={{ textAlign: "center", lineHeight: 46 }}>{one.title}</Text>
+              {/* سطرٌ واحد كما في اللوحة: الوقتُ والحلقاتُ ثمّ الحصّةُ بلون التمييز */}
+              <Lit center size={15} weight="600" parts={[{ t: line(one) }, ...(share ? [{ t: " · " }, { t: share, lit: true }] : [])]} />
+              {note ? <Text size={12} muted style={{ textAlign: "center", marginTop: 6 }}>{note}</Text> : null}
+            </In>
+            <In d={300} ms={240} style={{ marginTop: 20 }}>
+              {[two, three].map((x, i) =>
+                x ? (
+                  <View key={x.key} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderTopWidth: 1, borderColor: tokens.divider }}>
+                    <Text size={17} weight="800" color={tokens.accent} style={{ width: 18, textAlign: "center" }}>{num(i + 2, locale)}</Text>
+                    <Text size={16} weight="700" numberOfLines={1} autoDir style={{ flex: 1, minWidth: 0 }}>{x.title}</Text>
+                    <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{line(x)}</Text>
+                  </View>
+                ) : null,
+              )}
+            </In>
+          </>
+        ) : null}
       </View>
     </View>
   );
@@ -461,54 +532,75 @@ export function HTop({ s, titles, width, note }: { s: ReportStats; titles: Story
 
 /* ══════════════ ٤ — التقييمات: ضغطةٌ تكشف القاع ══════════════ */
 
-export function HRated({ top, low, revealed }: { top: StoryRated[]; low: StoryRated | null; revealed: boolean }) {
+export function HRated({ top, low, revealed, boxH }: { top: StoryRated[]; low: StoryRated | null; revealed: boolean; boxH: number }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
-  const e = useEnter();
+  /* الشاشةُ القصيرة (iPhone SE): ملصقُ القاع وفراغُه أصغر كي لا تفيض المجموعةُ فتركب «في القمة» وسمَها */
+  const short = boxH < 620;
+  const lowW = short ? 90 : 124;
   return (
     <View style={{ flex: 1 }}>
       <Kick>{en ? "Ratings of the month" : "تقييمات الشهر"}</Kick>
-      <Text size={30} weight="800" style={{ textAlign: "center", marginBottom: 14 }}>{en ? "At the top" : "في القمة"}</Text>
+      {/* T774 (مراجعةُ المصمم) — الأعلى والقاعُ مجموعةٌ واحدةٌ تتوسّط الصفحة: لا ثقلٌ في أعلاها وفراغٌ أسفلها */}
+      <View style={{ flex: 1, justifyContent: "center" }}>
+      <Text size={30} weight="800" style={{ textAlign: "center", marginBottom: short ? 10 : 16 }}>{en ? "At the top" : "في القمة"}</Text>
       <View style={{ flexDirection: "row", gap: 12, justifyContent: "center" }}>
         {top.slice(0, 3).map((t, i) => (
-          <Animated.View key={t.key} entering={e.down(i * 90)} style={{ flex: 1, maxWidth: 140, minWidth: 0 }}>
+          <In key={t.key} d={i * 70} rise={6} style={{ flex: 1, maxWidth: 140, minWidth: 0 }}>
             <View>
-              <FlexPoster path={t.poster_path} />
+              <FlexPoster path={t.poster_path} col />
               <RankBadge n={i + 1} size={26} />
             </View>
-            <Text size={13} weight="700" numberOfLines={2} autoDir style={{ marginTop: 8, lineHeight: 18, minHeight: 36 }}>{t.title}</Text>
-            <View style={{ marginTop: 4 }}>
+            <Text size={13} weight="700" numberOfLines={2} autoDir style={{ marginTop: 12, lineHeight: 18, minHeight: 36 }}>{t.title}</Text>
+            {/* الرقمُ في جهة اسمه: اسمٌ لاتينيٌّ يقف يساراً في العربيّة فيقف رقمُه معه */}
+            <View style={{ marginTop: 10, alignItems: otherSide(t.title) ? "flex-end" : "flex-start" }}>
               <Score v={t.rating} size={18} />
             </View>
-          </Animated.View>
+          </In>
         ))}
       </View>
-      {/* القاعُ في خانةٍ ثابتة: قبل الكشف دعوةٌ، وبعده العملُ — لا شيءَ فوقه يتحرّك */}
+      {/* القاعُ في خانةٍ ثابتةٍ تحت الأعلى مباشرةً (اللوحة): قبل الكشف العنوانُ نفسُه وملصقٌ مغطّى بـ«؟» والدعوةُ مكانَ الاسم، وبعده
+          العملُ في الإطار نفسِه — لا مساحةٌ فارغةٌ تنتظر، ولا شيءَ يتحرّك (T774) */}
       {low ? (
-        <View style={{ flex: 1, justifyContent: "center", borderTopWidth: 1, borderColor: tokens.divider, marginTop: 20 }}>
-          {revealed ? (
-            <Animated.View entering={e.stamp(0)} style={{ gap: 12 }}>
-              <Text size={24} weight="800" muted>{low.rating <= 5 ? (en ? "And the letdown" : "وخيبة الشهر") : en ? "And at the bottom" : "وفي القاع"}</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-                <Poster path={low.poster_path} w={104} />
-                <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
-                  <Text size={22} weight="800" numberOfLines={2} autoDir>{low.title}</Text>
-                  <Score v={low.rating} size={34} dim />
-                </View>
+        <In d={260} style={{ borderTopWidth: 1, borderColor: tokens.divider, marginTop: short ? 22 : 48, paddingTop: short ? 16 : 24, gap: short ? 8 : 12 }}>
+          <Text size={24} weight="800">{low.rating <= 5 ? (en ? "The letdown" : "وخيبة الشهر") : en ? "And at the bottom" : "وفي القاع"}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+            {/* لحظةُ الكشف (الوحيدةُ بإيقاعٍ خاصّ): الخانةُ باقيةٌ لا تفرغ لحظة، و«؟» يخبو والملصقُ يظهر فوقها من ٠٫٩٤ إلى حجمه —
+                لا يتجاوزه ولا يخرج من خانته؛ ثمّ الاسم، ثمّ الرقمُ آخراً كخاتمة */}
+            <View style={{ width: lowW, height: Math.round(lowW * 1.5), borderRadius: radius.poster, backgroundColor: tokens.surface2, overflow: "hidden" }}>
+              {/* «؟» باقٍ تحت الملصق — الملصقُ بأرضيّته يغطّيه حين يظهر، فلا خروجَ ولا فراغ */}
+              <View style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, alignItems: "center", justifyContent: "center" }}>
+                <Text size={40} weight="800" muted>{en ? "?" : "؟"}</Text>
               </View>
-            </Animated.View>
-          ) : (
-            <Text size={15} weight="600" muted style={{ textAlign: "center" }}>{en ? "Tap to reveal the bottom one" : "اضغط لكشف القاع"}</Text>
-          )}
-        </View>
-      ) : (
-        <View style={{ flex: 1 }} />
-      )}
+              {revealed ? (
+                <In key="poster" scale ms={300} style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0 }}>
+                  <Poster path={low.poster_path} w={lowW} />
+                </In>
+              ) : null}
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+              {revealed ? (
+                <>
+                  <In key="title" d={120} ms={260}>
+                    <Text size={24} weight="800" numberOfLines={2} autoDir>{low.title}</Text>
+                  </In>
+                  <In key="score" d={240} rise={6} style={{ alignItems: otherSide(low.title) ? "flex-end" : "flex-start" }}>
+                    <Score v={low.rating} size={34} plain />
+                  </In>
+                </>
+              ) : (
+                <Text size={15} weight="600" muted>{en ? "Tap to reveal" : "اضغط للكشف"}</Text>
+              )}
+            </View>
+          </View>
+        </In>
+      ) : null}
+      </View>
     </View>
   );
 }
 
-/* ══════════════ ٥ — بصمةُ الذائقة: ختمٌ يقع ══════════════ */
+/* ══════════════ ٥ — بصمةُ الذائقة ══════════════ */
 
 export function personaOf(s: ReportStats, titles: StoryTitlesPayload | null, locale: Locale): string {
   const anime = s.mix.find((m) => m.key === "anime")?.pct ?? 0;
@@ -519,62 +611,66 @@ export function personaOf(s: ReportStats, titles: StoryTitlesPayload | null, loc
   );
 }
 
-export function HTaste({ s, titles }: { s: ReportStats; titles: StoryTitlesPayload | null }) {
+/** الصفةُ الاحتياطيّة («رفيق الشاشة») — لا تقول عن صاحبها شيئاً، فلا تكون عنواناً حيث يوجد ما هو أصدق */
+export function isFallback(persona: string): boolean {
+  return persona === "رفيق الشاشة" || persona === "Screen Companion";
+}
+
+/** 🆕 T774 — للبصمة ما تُسنَد به (وجهُ الشهر أو أنواعٌ)؟ بلا سندٍ صفحتُها صفةٌ وحدَها وفراغ (تسجيلُ أحمد) — فتسقط */
+export function hasTaste(s: ReportStats, titles: StoryTitlesPayload | null): boolean {
+  return !!titles?.face || s.taste.genres.length > 0;
+}
+
+export function HTaste({ s, titles, width }: { s: ReportStats; titles: StoryTitlesPayload | null; width: number }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
-  const e = useEnter();
-  const reduced = useReducedMotion();
   const persona = personaOf(s, titles, locale);
   const face = titles?.face ?? null;
   const stars = persona === (en ? "Star Loyalist" : "وفاء للنجوم");
   const g = s.taste.genres[0];
-  useEffect(() => {
-    if (reduced) return;
-    const id = setTimeout(() => haptic.success(), 260);
-    return () => clearTimeout(id);
-  }, [reduced]);
+  /* T774 (كاتب المحتوى) — الصفةُ الاحتياطيّة لا تقول شيئاً وتناقض الأنواعَ تحتها: النوعُ الأوّلُ عنوانٌ بدلها */
+  const headline = isFallback(persona) && g ? g.name : persona;
   const photo = face?.photo ? profileUrl(face.photo, "w185") : null;
   return (
     <View style={{ flex: 1 }}>
       <Kick>{en ? "Taste fingerprint" : "بصمة الذائقة"}</Kick>
-      <Animated.View entering={e.stamp(120)} style={{ alignItems: "center", marginTop: 6 }}>
-        <Text size={56} weight="800" color={tokens.accent} style={{ textAlign: "center", lineHeight: 70 }}>{persona}</Text>
-      </Animated.View>
-      <Animated.View entering={e.fade(500)}>
-        <Text size={16} muted style={{ textAlign: "center", marginTop: 4 }}>
-          {stars
-            ? en ? "The same faces, title after title" : "الوجوه نفسها تتكرّر من عمل إلى عمل"
-            : g ? (en ? `${g.name} · ${g.pct}% of the watching` : `${g.name} · ${g.pct}% من المشاهدة`) : ""}
-        </Text>
-      </Animated.View>
-      <View style={{ flex: 1, justifyContent: "center" }}>
+      {/* T774 (مراجعةُ المصمم) — الصفةُ بطلُ الصفحة: أكبرُ وعلى سطرين كما في اللوحة، والصفةُ والسطرُ والبطاقةُ مجموعةٌ تتوسّط الصفحة */}
+      <View style={{ flex: 1, justifyContent: "center", gap: 28 }}>
+      <In rise={10} ms={360}>
+      <Text size={Math.min(72, Math.round(width * 0.19))} weight="800" color={tokens.accent} numberOfLines={2} adjustsFontSizeToFit style={{ textAlign: "center", lineHeight: Math.round(Math.min(72, width * 0.19) * 1.17) }}>{headline}</Text>
+      <Text size={17} muted style={{ textAlign: "center", marginTop: 4 }}>
+        {stars && face
+          ? en ? "The same faces, title after title" : "الوجوه نفسها تتكرّر من عمل إلى عمل"
+          : g ? (headline === g.name ? (en ? `${g.pct}% of watch time` : `${g.pct}% من المشاهدة`) : en ? `${g.name} · ${g.pct}% of watch time` : `${g.name} · ${g.pct}% من المشاهدة`) : ""}
+      </Text>
+      </In>
         {face ? (
-          <Animated.View entering={e.down(700)} style={{ padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, gap: 14 }}>
+          <In d={180} rise={6} style={{ padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, gap: 14 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <Avatar uri={photo} size={64} />
+              <Avatar uri={photo} size={72} />
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Text size={12} muted>{en ? "Face of the month" : "وجه الشهر"}</Text>
                 <Text size={21} weight="800" numberOfLines={1} autoDir>{face.name}</Text>
                 <Text size={13} weight="600" muted>
                   {/* بعد «في» المثنّى مجرور: «في عملين» لا «في عملان» (المراجعةُ المستقلّة) */}
-                  {en ? `In ${counted(face.works, W.work, locale)} of the month` : `في ${face.works === 2 ? "عملين" : counted(face.works, W.work, locale)} من أعمال الشهر`}
+                  {en ? `In ${counted(face.works, W.work, locale)} this month` : `في ${face.works === 2 ? "عملين" : counted(face.works, W.work, locale)} هذا الشهر`}
                 </Text>
               </View>
             </View>
             {face.titles.length ? (
-              <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flexDirection: "row", gap: 10, justifyContent: "center" }}>
                 {face.titles.map((t) => (
                   <FlexPoster key={t.key} path={t.poster_path} />
                 ))}
               </View>
             ) : null}
-          </Animated.View>
+          </In>
         ) : s.taste.genres.length ? (
-          <Animated.View entering={e.down(600)} style={{ flexDirection: "row", gap: 10 }}>
+          <In d={180} rise={6} style={{ flexDirection: "row", gap: 10 }}>
             {s.taste.genres.slice(0, 3).map((x) => (
               <Tile key={x.slug} label={x.name} value={`${x.pct}%`} big plain />
             ))}
-          </Animated.View>
+          </In>
         ) : null}
       </View>
     </View>
@@ -583,65 +679,95 @@ export function HTaste({ s, titles }: { s: ReportStats; titles: StoryTitlesPaylo
 
 /* ══════════════ ٦ — المراجعةُ الأبرز والنشاط ══════════════ */
 
-export function HReview({ r, activity }: { r: NonNullable<StoryTitlesPayload["review"]>; activity: StoryTitlesPayload["activity"] | null }) {
+export function HReview({ r, activity, boxH }: { r: NonNullable<StoryTitlesPayload["review"]>; activity: StoryTitlesPayload["activity"] | null; boxH: number }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
   const [open, setOpen] = useState(false);
   const act = activity && activity.comments + activity.likes + activity.followers > 0 ? activity : null;
+  /* الملصقُ ممّا يبقى بعد الوسم والاسم والبطاقة والنشاط — لا يغطّي الوسمَ في iPhone SE ولا تُقصّ المربّعاتُ أسفلها (مراجعةُ الوكيل) */
+  /* الشاشةُ القصيرة (iPhone SE): ثلاثةُ أسطرٍ وفراغاتٌ أضيق — كي لا يركب الملصقُ الوسمَ (مراجعةُ المصمم) */
+  const short = boxH < 620;
+  const lines = short ? 3 : 4;
+  const groupGap = short ? 12 : 16;
+  const cardH = lines * 27 + 24 + 32 + (r.text.length > 140 ? 32 : 0) + (r.likes || r.replies ? 26 : 0) + 40;
+  const fixed = 46 + 38 + 30 + groupGap * 2 + cardH + (act ? 82 : 0);
+  const posterW = Math.max(64, Math.min(140, Math.floor((boxH - fixed) / 1.5)));
+  /* «اقرأ المزيد» يفتح النصَّ داخل البطاقة بقامةٍ محدودةٍ تُمرَّر — لا بطاقةٌ تكبر فتدفع الصفحةَ خارج الشاشة */
+  const openH = Math.max(27 * lines, boxH - fixed + lines * 27 - 20);
   return (
     <View style={{ flex: 1 }}>
       <Kick>{en ? "Top review" : "المراجعة الأبرز"}</Kick>
-      <View style={{ alignItems: "center", gap: 6 }}>
-        <Poster path={r.poster_path} w={120} />
-        <Text size={26} weight="800" numberOfLines={1} autoDir style={{ textAlign: "center" }}>{r.title}</Text>
-        <Score v={r.rating} size={20} />
-      </View>
-      <View style={{ flex: 1, justifyContent: "center" }}>
-        <View style={{ padding: 16, borderRadius: radius.lg, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, gap: 10 }}>
-          <Text size={40} weight="800" color={tokens.accent} style={{ lineHeight: 30, height: 24 }}>{en ? "“" : "«"}</Text>
-          <Text size={17} content numberOfLines={open ? 12 : 4} style={{ lineHeight: 27 }}>{r.text}</Text>
+      {/* T774 — الملصقُ والبطاقةُ والنشاطُ مجموعةٌ واحدةٌ تتوسّط الصفحة كما في اللوحة — لا ملصقٌ أعلى وبطاقةٌ في الوسط وفراغٌ بينهما */}
+      <View style={{ flex: 1, justifyContent: "center", gap: groupGap }}>
+        <In ms={360} rise={10} style={{ alignItems: "center", gap: 6 }}>
+          <Poster path={r.poster_path} w={posterW} />
+          <Text size={26} weight="800" numberOfLines={1} autoDir style={{ textAlign: "center" }}>{r.title}</Text>
+          <Score v={r.rating} size={20} />
+        </In>
+        <In d={120} rise={6} style={{ padding: 16, borderRadius: radius.lg, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, gap: 10 }}>
+          <Text size={48} weight="800" color={tokens.accent} style={{ lineHeight: 40, height: 26 }}>”</Text>
+          {open ? (
+            <ScrollView style={{ maxHeight: openH }} nestedScrollEnabled>
+              <Text size={17} content style={{ lineHeight: 27 }}>{r.text}</Text>
+            </ScrollView>
+          ) : (
+            <Text size={17} content numberOfLines={lines} style={{ lineHeight: 27 }}>{r.text}</Text>
+          )}
           {!open && r.text.length > 140 ? (
             <Pressable onPress={() => setOpen(true)} hitSlop={10} accessibilityRole="button" style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
               <Text size={14} weight="700" color={tokens.accent}>{en ? "Read more" : "اقرأ المزيد"}</Text>
             </Pressable>
           ) : null}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-            {r.likes > 0 ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Icon name="heart-filled" size={18} color={tokens.accent} />
-                <Text size={15} weight="700">{counted(r.likes, W.like, locale)}</Text>
-              </View>
-            ) : null}
-            {r.replies > 0 ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Icon name="comment" size={18} color={tokens.fg} />
-                <Text size={15} weight="700">{counted(r.replies, W.reply, locale)}</Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
+          {r.likes > 0 || r.replies > 0 ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+              {r.likes > 0 ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Icon name="heart-filled" size={18} color={tokens.accent} />
+                  <Text size={15} weight="700">{counted(r.likes, W.like, locale)}</Text>
+                </View>
+              ) : null}
+              {r.replies > 0 ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Icon name="comment" size={18} color={tokens.fg} />
+                  <Text size={15} weight="700">{counted(r.replies, W.reply, locale)}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </In>
+        {act ? (
+          <In d={240} ms={240} style={{ gap: 8 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {act.comments > 0 ? <CountTile n={act.comments} w={W.comment} label={en ? "In discussions" : "في النقاشات"} /> : null}
+              {act.likes > 0 ? <CountTile n={act.likes} w={W.like} label={en ? "On reviews" : "على المراجعات"} /> : null}
+              {act.followers > 0 ? <CountTile n={act.followers} w={W.fan} label={en ? "New this month" : "هذا الشهر"} /> : null}
+            </View>
+          </In>
+        ) : null}
       </View>
-      {act ? (
-        <View style={{ gap: 8 }}>
-          <Text size={13} weight="600" muted>{en ? "Activity on Loopz this month" : "النشاط في لوبز هذا الشهر"}</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {act.comments > 0 ? <CountTile n={act.comments} w={W.comment} label={en ? "In discussions" : "في النقاشات"} /> : null}
-            {act.likes > 0 ? <CountTile n={act.likes} w={W.like} label={en ? "On reviews" : "على المراجعات"} /> : null}
-            {act.followers > 0 ? <CountTile n={act.followers} w={W.follower} label={en ? "This month" : "هذا الشهر"} /> : null}
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }
 
 /* ══════════════ ٧ — بطاقةُ الزائر ══════════════ */
 
+/** رقمٌ كبيرٌ ووصفٌ ثابتٌ تحته («358 / الحلقات») — الوصفُ معرَّفٌ يصحّ لكلّ عدد، فلا «حلقتان» رقماً ولا «7 ساعة» (قاعدةُ بطاقات لوبز) */
+function StatTile({ value, label }: { value: number; label: string }) {
+  const { tokens, locale } = useApp();
+  return (
+    <View style={{ flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 6, borderRadius: radius.card, backgroundColor: tokens.surface2, alignItems: "center", gap: 2 }}>
+      <Text size={24} weight="800" numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{num(value, locale)}</Text>
+      <Text size={12} muted numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{label}</Text>
+    </View>
+  );
+}
+
 /**
  * حصادُ غيرك يُختم ببطاقته كما تُرسم له (الصفة والحكم وثلاثة أرقام ووجه الشهر) — **بلا مشاركة** (T747 «٣أ»: البطاقةُ لصاحبها)،
  * وزرُّها «اصنع حصادك»: من رأى حصادَ صديقه يفتح حصادَه.
+ * 🆕 T774 — كما في اللوحة: رأسُها «حصاد نوفمبر 2026»، والمروحةُ تملأ وسطها، والأرقامُ أرقامٌ بوصفٍ ثابت، وذيلُها «وما حصادك أنت؟» وعنوانُ لوبز.
  */
-export function HVisitorCard({ s, titles, name, avatar, month, onMine }: { s: ReportStats; titles: StoryTitlesPayload | null; name: string; avatar: string | null; month: string; onMine: () => void }) {
+export function HVisitorCard({ s, titles, name, avatar, month, year, width, onMine }: { s: ReportStats; titles: StoryTitlesPayload | null; name: string; avatar: string | null; month: string; year: number; /** عرضُ العمود — المروحةُ منه بلا قياسٍ داخل الصفحة */ width: number; onMine: () => void }) {
   const { tokens, locale } = useApp();
   const en = locale === "en";
   const ranked = topItems(s, titles);
@@ -652,34 +778,60 @@ export function HVisitorCard({ s, titles, name, avatar, month, onMine }: { s: Re
   const lead = ranked[0]?.title;
   const hours = Math.max(1, Math.round(s.minutes / 60));
   const face = titles?.face ?? null;
+  const mid = Math.min(150, Math.round((width - 32) * 0.42));
+  const side = Math.round(mid * 0.72);
   return (
     <View style={{ flex: 1, gap: 14 }}>
-      <View style={{ flex: 1, borderRadius: radius.sheet, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 16, alignItems: "center", justifyContent: "space-between" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Avatar uri={avatar} size={30} />
+      <View style={{ flex: 1, borderRadius: radius.sheet, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, paddingHorizontal: 16, paddingVertical: 18, alignItems: "center", justifyContent: "space-between" }}>
+        <View style={{ alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <Avatar uri={avatar} size={28} />
           <Text size={14} weight="700" numberOfLines={1} autoDir style={{ flexShrink: 1 }}>{name}</Text>
-          <Text size={13} muted>{en ? `· ${month}` : `· حصاد ${month}`}</Text>
+          <Text size={13} muted numberOfLines={1} style={{ flexShrink: 0 }}>{en ? `· ${month} ${year} Wrapped` : `· حصاد ${month} ${year}`}</Text>
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
+        {order.length ? (
+        <View style={{ alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: Math.round(mid * 1.5) + 24 }}>
           {order.map((x, i) => {
-            const mid = order.length === 3 ? i === 1 : i === 0;
-            return (
-              <View key={x.key} style={{ zIndex: mid ? 2 : 1, marginHorizontal: mid ? -14 : 0, transform: [{ rotate: mid ? "0deg" : i === 0 ? "-6deg" : "6deg" }, { translateY: mid ? 0 : 16 }] }}>
-                <Poster path={x.poster} w={mid ? 128 : 92} />
-              </View>
-            );
-          })}
+                const center = order.length === 3 ? i === 1 : i === 0;
+                return (
+                  <View key={x.key} style={{ zIndex: center ? 2 : 1, marginHorizontal: center ? -16 : 0, transform: [{ rotate: center ? "0deg" : i === 0 ? "-6deg" : "6deg" }, { translateY: center ? 0 : 14 }] }}>
+                    <In d={center ? 0 : 100} ms={center ? 360 : 280} rise={center ? 10 : 6}>
+                      <Poster path={x.poster} w={center ? mid : side} />
+                    </In>
+                  </View>
+                );
+              })}
         </View>
-        <View style={{ alignItems: "center" }}>
-          <Text size={34} weight="800" color={tokens.accent} style={{ textAlign: "center", lineHeight: 44 }}>{persona}</Text>
-          {lead ? <Text size={17} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{en ? `with ${lead} on top` : `و${lead} في الصدارة`}</Text> : null}
+        ) : null}
+        {/* الصفةُ عنواناً و«في الصدارة: …» تحتها — ومع الصفة الاحتياطيّة العملُ الأوّلُ هو العنوان و«في صدارة نوفمبر» تحته (كاتب المحتوى:
+            «رفيق الشاشة» أكبرُ نصٍّ في البطاقة ولا يقول عن صاحبها شيئاً). «في الصدارة: Bohemian Rhapsody» لا «وBohemian…» الملتصقة */}
+        {/* البطاقةُ بإطارها من أوّل إطار، والمروحةُ أوّلاً ثمّ الصفةُ والأرقام (مراجعةُ مصمّم الحركة: كانت الأرقامُ تسبق الملصقات) */}
+        <In d={180} style={{ alignSelf: "stretch", alignItems: "center" }}>
+          {isFallback(persona) && lead ? (
+            <>
+              <Text size={34} weight="800" color={tokens.accent} numberOfLines={2} autoDir style={{ textAlign: "center", lineHeight: 44 }}>{lead}</Text>
+              <Text size={17} weight="700" style={{ textAlign: "center" }}>{en ? `Top of ${month}` : `في صدارة ${month}`}</Text>
+            </>
+          ) : (
+            <>
+              <Text size={34} weight="800" color={tokens.accent} style={{ textAlign: "center", lineHeight: 44 }}>{persona}</Text>
+              {lead ? <Text size={17} weight="700" numberOfLines={1} style={{ textAlign: "center", maxWidth: "100%" }}>{en ? `Top title: ${lead}` : `في الصدارة: ${lead}`}</Text> : null}
+            </>
+          )}
+        </In>
+        <In d={240} ms={240} style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
+          <StatTile value={hours} label={en ? "Hours watched" : "ساعات المشاهدة"} />
+          {/* الأوسطُ ما غلب وقتَ صاحبه: الحلقاتُ لمن شاهد مسلسلات، والأفلامُ لمن غلبت أفلامُه — لا «2 الحلقات» لمحبّ الأفلام */}
+          {s.episodes > 0 && (s.mix.find((m) => m.key === "movies")?.minutes ?? 0) * 2 <= s.minutes ? <StatTile value={s.episodes} label={en ? "Episodes" : "الحلقات"} /> : <StatTile value={s.movies} label={en ? "Movies" : "الأفلام"} />}
+          <StatTile value={s.activeDays} label={en ? "Days watched" : "أيام المشاهدة"} />
+        </In>
+        {face ? <Text size={14} weight="600" muted numberOfLines={1} autoDir>{en ? `Face of the month: ${face.name}` : `وجه الشهر: ${face.name}`}</Text> : null}
+        <View style={{ alignItems: "center", gap: 4 }}>
+          <Text size={13} weight="600" muted>{en ? "What's yours?" : "وما حصادك أنت؟"}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Logo size={16} />
+            <Text size={13} weight="700" style={{ writingDirection: "ltr" }}>loopztv.com</Text>
+          </View>
         </View>
-        <View style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
-          <CountTile n={hours} w={W.hour} label={en ? "Watched" : "مشاهدة"} />
-          {s.episodes > 0 ? <CountTile n={s.episodes} w={W.ep} label={en ? "Episodes" : "الحلقات"} /> : null}
-          <CountTile n={s.activeDays} w={W.day} label={en ? "Days" : "أيام المشاهدة"} />
-        </View>
-        {face ? <Text size={14} weight="600" muted numberOfLines={1} autoDir>{en ? `Face of the month: ${face.name}` : `وجه الشهر: ${face.name}`}</Text> : <View />}
       </View>
       <Button label={en ? "Make yours" : "اصنع حصادك"} onPress={onMine} />
     </View>
