@@ -148,6 +148,8 @@ function persistable(q: Query, checkKept = true): boolean {
   if (key[0] === "discover:rail") return key[3] === "";
   if (key[0] === "discover:personal") return key[2] === "";
   if (key[0] === "me:links") return key.length === 1;
+  /* 🆕 T781 — شهرٌ خرج بلا اقتراحاتٍ لأنّ الخادمَ تأخّر (`suggest_late`) لا يُحفظ: الإقلاعُ التالي كان سيرسمه ناقصاً */
+  if (key[0] === "me:calendar") return !(q.state.data as { suggest_late?: unknown } | undefined)?.suggest_late;
   return true;
 }
 

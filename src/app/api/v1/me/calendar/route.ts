@@ -106,10 +106,10 @@ export async function GET(req: NextRequest) {
       const known = new Set([...follows.map((f) => `${f.media_type}-${f.tmdb_id}`), ...watchedMovies.map((m) => `movie-${m.id}`)]);
       const firstDays = monthDays(first, today).filter((d) => d.inMonth).map((d) => d.date);
       const sugDates = [...new Set([...firstDays, ...(nextOk ? daysFrom(today, monthEnd(nextOk)) : [])])].sort();
-      const [plans, airedFirst, rank] = await Promise.all([
+      const [plans, airedFirst, { rank, late: suggestLate }] = await Promise.all([
         lockedFirst || past ? Promise.resolve(undefined) : airPlans(follows, { today, until, limit: CAL_PLAN_LIMIT }),
         lockedFirst ? Promise.resolve([]) : readLibraryAired(follows, `${first}-01`, pastTo(first)),
-        weekSuggestReader({ dates: sugDates, favGenres: profile?.favorite_genres ?? [], prefs, known }).catch(() => () => []),
+        weekSuggestReader({ dates: sugDates, favGenres: profile?.favorite_genres ?? [], prefs, known }).catch(() => ({ rank: () => [], late: false })),
       ]);
       const suggestOn = (dates: string[]) => rank(dates, SUGGEST_PER_DAY, SUGGEST_PER_DAY * Math.max(1, dates.length));
       const entries = past ? [] : calendarEntries(follows, { today, until, plans });
@@ -185,6 +185,9 @@ export async function GET(req: NextRequest) {
         ...(suggest.length
           ? { suggest: suggest.map((x) => ({ ...x, label: dayLabel(x.date, locale), ...(x.tag !== "cinema" && where.get(`${x.kind}-${x.id}`) ? { where: where.get(`${x.kind}-${x.id}`) } : {}) })) }
           : {}),
+        /* 🆕 T781 — قراءةُ تقويم لوبز فاتها سقفُ الوقت (نسخةٌ باردةٌ بعد رفع) فخرج الشهرُ بلا اقتراحات: الجوالُ يعيد الطلبَ مرّةً بعد
+           ثوانٍ ولا يحفظ هذا الجوابَ في ملفّه، والقراءةُ تكمل خلف الردّ فتجدها الإعادة */
+        ...(suggestLate && !locked ? { suggest_late: true } : {}),
         /* 🆕 T643 (أحمد: «خيار تحت الجدول إلغاء أعمال السينما و … القادم على ذوقك») — مفتاحا ما يقترحه لوبز (`ui_state.week`، الإعدادُ
            نفسُه في «أسبوعك») وكلماتُ ما تحت الشبكة من الخادم: `i18n.ts` محجوزٌ لمهمّة البناء المدفوع (انظر `CAL_HORIZON`) */
         suggest_prefs: prefs,

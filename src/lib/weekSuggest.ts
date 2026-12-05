@@ -1,4 +1,4 @@
-import { readLoopzCalendar } from "@/lib/loopzCalendar";
+import { readLoopzCalendar, readLoopzCalendarTimed } from "@/lib/loopzCalendar";
 import { getLocale, getTitleMode } from "@/lib/locale";
 import { getContentPrefs } from "@/lib/data";
 import { EMPTY_CONTENT_PREFS } from "@/core/contentPrefs";
@@ -35,28 +35,32 @@ function genresFor(ids: number[], kind: "movie" | "tv"): number[] {
 export const WEEK_SUGGEST_MAX = 6;
 const MAX = WEEK_SUGGEST_MAX;
 
+/** يرتّب ما يقترب لأيّامٍ بعينها — من قراءةٍ واحدة */
+export type WeekRank = (dates: string[], perDay: number, cap: number) => HomeWeekSuggest[];
+
 /**
  * 🆕 T643 (مراجعةُ T643) — **قراءةٌ واحدةٌ وترتيبٌ بعد معرفة الأيّام**: التقويمُ يقرأ تقويمَ لوبز مع قراءاته الأخرى معاً (لا ينتظر أيّامَ
  * مكتبته)، ثمّ يرتّب بالأيّام الحرّة وحدَها. الترتيبُ قبل التصفية كان يُسقط عملاً: صفٌّ واحدٌ لكلِّ عمل (السينما أوّلاً) فيذهب الفيلمُ إلى
  * يومٍ مشغولٍ بحلقتك ثمّ يُصفّى فلا يظهر في يومه الحرّ. `rank` حسابٌ بلا قراءة.
+ * 🆕 T781 — ومعه `late`: القراءةُ فاتها سقفُ الوقت (لا فراغُ القاعدة)، فيقول التقويمُ للجوال أن يعيد الطلب بعد ثوانٍ.
  */
 export async function weekSuggestReader(o: {
   dates: string[];
   favGenres: number[];
   prefs: unknown;
   known: ReadonlySet<string>;
-}): Promise<(dates: string[], perDay: number, cap: number) => HomeWeekSuggest[]> {
+}): Promise<{ rank: WeekRank; late: boolean }> {
   const prefs = sanitizeWeekSuggest(o.prefs);
-  const none = () => [] as HomeWeekSuggest[];
-  if (!o.dates.length || (!prefs.cinema && !prefs.taste)) return none;
+  const none: WeekRank = () => [];
+  if (!o.dates.length || (!prefs.cinema && !prefs.taste)) return { rank: none, late: false };
   const sorted = [...o.dates].sort();
-  const [read, locale, mode, content] = await Promise.all([
-    readLoopzCalendar(sorted[0], sorted[sorted.length - 1]),
+  const [{ read, late }, locale, mode, content] = await Promise.all([
+    readLoopzCalendarTimed(sorted[0], sorted[sorted.length - 1]),
     getLocale().catch(() => "ar" as const),
     getTitleMode().catch(() => "loopz"),
     getContentPrefs().catch(() => EMPTY_CONTENT_PREFS),
   ]);
-  if (!read) return none;
+  if (!read) return { rank: none, late };
   const favs = o.favGenres.slice(0, 4);
   const filter = {
     prefs,
@@ -68,13 +72,14 @@ export async function weekSuggestReader(o: {
   const genresOf = new Map<string, number[]>();
   for (const r of read.rows) if (r.genre_ids?.length && !genresOf.has(`${r.kind}-${r.tmdb_id}`)) genresOf.set(`${r.kind}-${r.tmdb_id}`, r.genre_ids);
   const lang = locale === "en" ? "en" : "ar";
-  return (dates, perDay, cap) =>
+  const rank: WeekRank = (dates, perDay, cap) =>
     dates.length
       ? itemsForMember(read.rows, { latest: read.latest, seen: read.seen, dates: new Set(dates), filter, perDay, cap, locale, mode }).map((x) => {
           const g = genreName(genresOf.get(`${x.kind}-${x.id}`), x.kind, filter.genres[x.kind], lang);
           return g ? { ...x, genre: g } : x;
         })
       : [];
+  return { rank, late: false };
 }
 
 export async function weekSuggestions(o: {

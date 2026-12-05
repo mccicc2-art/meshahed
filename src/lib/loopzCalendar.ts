@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
 import { getUserId, type FollowRow } from "@/lib/data";
@@ -95,6 +96,8 @@ async function buildDay(sb: Sb, today: string): Promise<void> {
   const ran = r.pagesAsked - r.pagesSkipped;
   const ok = r.writeFailed === 0 && r.cinemaOk && r.pagesSkipped === 0 && r.pagesFailed <= ran * MAX_FAILED_SHARE;
   if (ok) await sb.from("loopz_calendar_runs").update({ finished_at: new Date().toISOString(), rows: r.rows }).eq("day", today);
+  /* 🆕 T781 — بناءُ اليوم كُتب: ما حُفظ من القراءة قبله لا يُعاد */
+  if (r.rows) readMemo.clear();
   console.warn(
     `[loopz-cal] day=${today} ok=${ok ? 1 : 0} rows=${r.rows} pages=${r.pagesAsked - r.pagesSkipped}/${r.pagesAsked} pageFail=${r.pagesFailed} ` +
       `missingFilms=${r.missingFilms} writeFail=${r.writeFailed} cinema=${r.cinemaOk ? 1 : 0} ms=${Date.now() - t0}`,
@@ -263,17 +266,62 @@ async function pool<T>(items: T[], run: (x: T) => Promise<void>): Promise<void> 
 
 const COLUMNS = "date,kind,tmdb_id,tag,title_ar,title_en,title_orig,poster_ar,poster_en,genre_ids,lang,popularity,last_seen";
 
+type LoopzCalendarRead = { rows: LoopzCalendarRow[]; latest: string; seen: Pick<LoopzCalendarRow, "kind" | "tmdb_id" | "tag" | "last_seen">[] };
+
+/* 🆕 T781 (أحمد بتسجيل: «اول ما ادخل ماتظهر افلام السنما و ذوقك») — **القراءةُ واحدةٌ للأعضاء كلِّهم فتُحفظ في النسخة عشرَ دقائق**:
+   بعد كلِّ رفعٍ تبدأ النسخُ باردةً ويطلب التطبيقُ نحو خمسة عشر طلباً معاً، فتجاوزت القراءةُ سقفَها (سجلُّ ٥ ديسمبر: الرئيسيّةُ
+   ١١ مرّةً في يومٍ والتقويمُ في طلب أحمد نفسِه) وخرج التقويمُ بلا اقتراحات. الآن ما قُرئ مرّةً يُعاد بلا قاعدة، والطلباتُ المتزامنةُ
+   على المدى نفسِه (أعضاءٌ يفتحون التقويمَ معاً) تتشارك قراءةً واحدة — الرئيسيّةُ تقرأ أسبوعين والتقويمُ شهرين فلكلٍّ مفتاحُه، وما فاته السقفُ يكمل خلف الردّ ويملأ الحفظ للطلب التالي.
+   مفتاحُه اليومُ مع المدى: منتصفُ الليل يبدأ صفحةً جديدة، وبناءٌ يُختم يمسحه (`buildDay`) */
+const READ_MEMO_MS = 10 * 60_000;
+const READ_MEMO_MAX = 24;
+const readMemo = new Map<string, { at: number; p: Promise<LoopzCalendarRead | null> }>();
+
 /**
  * **القراءة** — آخرُ بناءٍ مختومٍ أوّلاً، ثمّ صفوفُ الأيّام المطلوبة **بقاعدة الصحّة في الاستعلام نفسِه** (الماضي كلُّه · والقادمُ ممّا
  * رآه بناءٌ في مهلة `SLACK_DAYS`) بالشعبيّة، وبالصفحات: حدُّ الألف في PostgREST يقصّ بلا خطأ (مراجعةُ T639). بلا بناءٍ مختومٍ بعدُ
  * (أوّلُ يوم) ⇒ اليوم. سقفُ وقتٍ يحمي الرئيسيّةَ من قاعدةٍ بطيئة — **ويُكتب في السجلّ إن بلغه** (كان الفراغُ صامتاً).
+ * 🆕 T781 — `late` يقول إنّ السقفَ هو سببُ الفراغ لا القاعدة، فيعرف المنادي أنّ طلباً بعد ثوانٍ سيجدها.
  */
-export async function readLoopzCalendar(
-  from: string,
-  to: string,
-): Promise<{ rows: LoopzCalendarRow[]; latest: string; seen: Pick<LoopzCalendarRow, "kind" | "tmdb_id" | "tag" | "last_seen">[] } | null> {
+export async function readLoopzCalendarTimed(from: string, to: string): Promise<{ read: LoopzCalendarRead | null; late: boolean }> {
+  const key = `${riyadhToday()}|${from}|${to}`;
+  const hit = readMemo.get(key);
+  let work: Promise<LoopzCalendarRead | null>;
+  if (hit && Date.now() - hit.at < READ_MEMO_MS) work = hit.p;
+  else {
+    work = readFromDb(from, to);
+    readMemo.set(key, { at: Date.now(), p: work });
+    /* الفشلُ لا يُحفظ: الطلبُ التالي يحاول من جديد */
+    void work.then((r) => {
+      if (!r && readMemo.get(key)?.p === work) readMemo.delete(key);
+    });
+    if (readMemo.size > READ_MEMO_MAX) readMemo.delete(readMemo.keys().next().value as string);
+  }
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const work = (async () => {
+  const timeout = new Promise<"timeout">((res) => {
+    timer = setTimeout(() => res("timeout"), READ_BUDGET_MS);
+  });
+  const out = await Promise.race([work, timeout]);
+  if (timer) clearTimeout(timer);
+  if (out === "timeout") {
+    console.warn(`[loopz-cal] read timeout ${READ_BUDGET_MS}ms from=${from} to=${to}`);
+    /* القراءةُ تكمل بعد الردّ فتملأ الحفظ — خارج طلبٍ (نداءٌ من غير مسار) لا يوجد `after` فتكمل ما دامت النسخةُ حيّة */
+    try {
+      after(() => work.then(() => undefined));
+    } catch {
+      /* خارج طلب */
+    }
+    return { read: null, late: true };
+  }
+  return { read: out, late: false };
+}
+
+export async function readLoopzCalendar(from: string, to: string): Promise<LoopzCalendarRead | null> {
+  return (await readLoopzCalendarTimed(from, to)).read;
+}
+
+async function readFromDb(from: string, to: string): Promise<LoopzCalendarRead | null> {
+  try {
     const sb = await createServiceClient();
     const runs = await sb.from("loopz_calendar_runs").select("day").not("finished_at", "is", null).order("day", { ascending: false }).limit(1);
     const today = riyadhToday();
@@ -304,7 +352,7 @@ export async function readLoopzCalendar(
     /* مراجعةُ T639 — **موعدٌ نُقل خارج الأيّام المطلوبة**: صفوفُ المعرّفات نفسِها في كلِّ يومٍ من اليوم فصاعداً (بلا مدى)، فيعرف القارئُ
        أنّ للعمل صفّاً أحدثَ في يومٍ آخر. دفعاتٌ من مئتين (`in` يُبنى في الرابط) — وسقوطُها لا يُسقط القراءة */
     const ids = [...new Set(rows.map((r) => r.tmdb_id))];
-    const seen: Pick<LoopzCalendarRow, "kind" | "tmdb_id" | "tag" | "last_seen">[] = [];
+    const seen: LoopzCalendarRead["seen"] = [];
     const parts = await Promise.all(
       Array.from({ length: Math.ceil(ids.length / IDS_CHUNK) }, (_, i) =>
         sb
@@ -318,17 +366,9 @@ export async function readLoopzCalendar(
     );
     for (const p of parts) if (!p.error) seen.push(...((p.data ?? []) as typeof seen));
     return { rows, latest, seen };
-  })().catch(() => null);
-  const timeout = new Promise<"timeout">((res) => {
-    timer = setTimeout(() => res("timeout"), READ_BUDGET_MS);
-  });
-  const out = await Promise.race([work, timeout]);
-  if (timer) clearTimeout(timer);
-  if (out === "timeout") {
-    console.warn(`[loopz-cal] read timeout ${READ_BUDGET_MS}ms from=${from} to=${to}`);
+  } catch {
     return null;
   }
-  return out;
 }
 
 /* ═══════════════ 🆕 T641 — ما نزل من حلقات المكتبات (`loopz_episode_air`، ٢٨٣) ═══════════════

@@ -47,6 +47,10 @@ import { DayTile } from "./DayTile";
 const PAGE_PAD = tp(16, 36);
 const GAP = 4;
 
+/** 🆕 T781 — مهلةُ إعادة الطلب حين يقول الخادمُ إنّ ما يقترب تأخّر: تكفي القراءةَ لتكمل خلف ردّه */
+const LATE_RETRY_MS = 4000;
+const LATE_RETRIES = 2;
+
 export const calendarKey = (month: string | null) => ["me:calendar", month ?? "now"] as const;
 
 export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
@@ -66,6 +70,22 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   });
   const d = q.data ?? null;
 
+  /* 🆕 T781 (أحمد بتسجيل: «اول ما ادخل ماتظهر افلام السنما و ذوقك») — الخادمُ البارد بعد رفعٍ فاته سقفُ قراءة ما يقترب فأرسل الشهرَ
+     بلا اقتراحات وقال ذلك (`suggest_late`)، والقراءةُ تكمل عنده: يُعاد الطلبُ بعد ثوانٍ (٤ ثمّ ٨) لكلِّ شهر، فتظهر وحدَها بلا ضغط.
+     مرّتان لا أكثر: خادمٌ ما زال متعثّراً لا يُطرق في حلقة. والعدُّ يُحسب حين يُطلق الطلبُ لا حين يُجدول: تغييرُ الشهر قبله لا يضيّعه */
+  const lateTried = useRef(new Map<string, number>());
+  const refetch = q.refetch;
+  const shown = month ?? "now";
+  useEffect(() => {
+    const n = lateTried.current.get(shown) ?? 0;
+    if (!d?.suggest_late || q.isPlaceholderData || q.isFetching || n >= LATE_RETRIES) return;
+    const timer = setTimeout(() => {
+      lateTried.current.set(shown, n + 1);
+      void refetch();
+    }, LATE_RETRY_MS * (n + 1));
+    return () => clearTimeout(timer);
+  }, [d, shown, q.isPlaceholderData, q.isFetching, refetch]);
+
   /* 🆕 T643 (أحمد ٢٩ نوفمبر: «فيها ثقل وقت الفتح و التنقل» — «ب») — **الأشهرُ الأخرى تُجلب في الخلفيّة بعد أوّل رسم**، واحداً بعد
      الآخر لا معاً، فالضغطُ على الشريط يجدها حاضرة. والشهرُ المرسومُ يُحفظ بمفتاحه الصريح أيضاً: ضغطُ اسمه في الشريط لا يطلبه ثانية.
      والتقويمُ في ملفّ الذاكرة (`cachePersist`) فيُفتح من آخر نسخةٍ ثمّ يتجدّد */
@@ -75,7 +95,8 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   useEffect(() => {
     if (!d?.months?.length || q.isPlaceholderData || !q.isFetchedAfterMount || q.isFetching || warmedFor.current === d.month) return;
     warmedFor.current = d.month;
-    if (!qc.getQueryData(calendarKey(d.month))) qc.setQueryData(calendarKey(d.month), d, { updatedAt: q.dataUpdatedAt });
+    /* 🆕 T781 (المراجعة) — جوابٌ تأخّرت اقتراحاتُه لا يُنسخ إلى مفتاح شهره الصريح: إعادةُ «now» تصلحه هو وحدَه فتبقى النسخةُ ناقصة */
+    if (!d.suggest_late && !qc.getQueryData(calendarKey(d.month))) qc.setQueryData(calendarKey(d.month), d, { updatedAt: q.dataUpdatedAt });
     const rest = [d.prev, d.next].filter((m): m is string => !!m && !qc.getQueryData(calendarKey(m)));
     let gone = false;
     void (async () => {

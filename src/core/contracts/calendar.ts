@@ -71,6 +71,8 @@ export interface CalendarPayload {
   suggest?: (HomeWeekSuggest & { label: string })[];
   /** 🆕 T643 — مفتاحا ما يقترحه لوبز (`ui_state.week`) — غائبان من خادمٍ أقدم فلا تُرسم المفاتيحُ تحت الشبكة */
   suggest_prefs?: { cinema: boolean; taste: boolean };
+  /** 🆕 T781 — ما يقترب لم يُقرأ في وقته (لا أنّه فارغ): الجوالُ يعيد الطلبَ مرّةً بعد ثوانٍ ولا يحفظ الجواب. غائبٌ إن قُرئ */
+  suggest_late?: boolean;
   /** 🆕 T643 — كلماتُ ما تحت الشبكة ووسمُ الاقتراح على ملصقه، بلغة القارئ */
   words?: {
     pick: string;
