@@ -1452,12 +1452,19 @@ const ar = {
   talkComments: (n: number) =>
     n === 0 ? "لا تعليقات" : n === 1 ? "تعليقٌ واحد" : n === 2 ? "تعليقان" : n <= 10 ? `${num(n, "ar")} تعليقات` : `${num(n, "ar")} تعليق`,
   talkWriteAboutShow: "اكتب عن المسلسل…",
+  /* 🆕 T766 — غلافُ الغرفة الجديد (أحمد ٥ ديسمبر): النوعُ يتبع العمل، و«أحدث حلقة» لا «آخر حلقة» (لا تحتمل «آخرَ ما شاهدت») */
+  talkWriteAboutAnime: "اكتب عن الأنمي…",
+  talkCoverKind: "نقاش",
+  talkLatestLead: "أحدث حلقة:",
+  /* بلا فاصل آلاف («ح1218» لا «ح1,218» — صانعُ المحتوى): رقمُ حلقةٍ لا مبلغ */
+  talkEpPlain: (season: number, episode: number) => `م${season} · ح${episode}`,
   talkWriteAboutEpisode: (episode: number) => `اكتب عن الحلقة ${num(episode, "ar")}…`,
   talkEpUnwatched: "لم تشاهد هذه الحلقة — التعليقات مغطّاة",
   talkMarkEpWatched: "شاهدتها",
   talkEpWatched: "شاهدتها",
   talkEpShort: (season: number, episode: number) => `م${num(season, "ar")} · ح${num(episode, "ar")}`,
-  talkGeneralEmpty: "لا كلامَ عن المسلسل بعد — ابدأه بأوّل سطر",
+  /* 🆕 T766 — جملةُ الفراغ بلا نوع العمل (تصلح للمسلسل والأنمي) وبفعل نظيرتها «افتح النقاشَ بأوّل سطر» (صانعُ المحتوى) */
+  talkGeneralEmpty: "لم يبدأ النقاش بعد — افتحه بأوّل سطر",
   /* **وفراغُ التبويب غيرُ فراغ الغرفة** (D-259): هذا يقول «لا غرفةَ
      بعد» وذاك يقول «الغرفةُ خالية». **وكان يقرأ نصَّ الآراء** («لم يكتب
      أحدٌ رأياً بعد») — **اسمٌ بقي بعد أن تغيّر ما يسمّيه.**
@@ -5504,12 +5511,16 @@ const en: Dict = {
   talkLatestEpisode: (season: number, episode: number) => `Latest: S${num(season, "en")} E${num(episode, "en")}`,
   talkComments: (n: number) => (n === 0 ? "No comments" : n === 1 ? "1 comment" : `${num(n, "en")} comments`),
   talkWriteAboutShow: "Write about the series…",
+  talkWriteAboutAnime: "Write about the anime…",
+  talkCoverKind: "Discussion",
+  talkLatestLead: "Latest:",
+  talkEpPlain: (season: number, episode: number) => `S${season} · E${episode}`,
   talkWriteAboutEpisode: (episode: number) => `Write about episode ${num(episode, "en")}…`,
   talkEpUnwatched: "You haven't watched this episode — comments are covered",
   talkMarkEpWatched: "Watched it",
   talkEpWatched: "Watched",
   talkEpShort: (season: number, episode: number) => `S${num(season, "en")} · E${num(episode, "en")}`,
-  talkGeneralEmpty: "Nothing about the series yet — start with the first line",
+  talkGeneralEmpty: "The discussion hasn't started yet — open it with the first line",
   talkEpisodeLabel: (n: number) => `Episode ${num(n, "en")}`,
   talkSeasonLabel: (n: number) => `Season ${num(n, "en")}`,
   talkPickSeason: "Pick a season",

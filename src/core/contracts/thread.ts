@@ -79,6 +79,8 @@ export type ThreadWork = {
   backdrop_path: string | null;
   /** تقييمُ المجتمع (`getCommunityRating`) — `count = 0` لا يُرسم */
   community: { avg: number; count: number };
+  /** 🆕 T766 — أنمي (رسومٌ متحرّكة يابانيّة، `isAnime`): رأسُ الغرفة يقول «أنمي» لا «مسلسل» (أحمد ٥ ديسمبر «٢أ»). اختياريٌّ: خادمٌ أقدم لا يرسله */
+  anime?: boolean;
 };
 
 export type ThreadHead =

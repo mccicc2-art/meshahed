@@ -18,7 +18,7 @@ import {
   getWatchedForShow,
   type TitleReview,
 } from "@/lib/data";
-import { getMovie, getTv } from "@/lib/tmdb";
+import { getMovie, getTv, isAnime } from "@/lib/tmdb";
 import { getReplyLikes } from "@/lib/threadLikes";
 import { displayWorkTitle } from "@/lib/wikidata";
 import { getT, getTranslateEnabled } from "@/lib/locale";
@@ -69,6 +69,8 @@ async function workOf(tmdbId: number, kind: Kind, locale: Locale, fallback: stri
     poster_path: myArt?.poster_path ?? d?.poster_path ?? null,
     backdrop_path: myArt?.backdrop_path ?? d?.backdrop_path ?? null,
     community: { avg: Math.round(community.avg * 10) / 10, count: community.count },
+    /* 🆕 T766 — من التفاصيل المجلوبة أصلاً (لا نداءَ ثانٍ) */
+    anime: kind === "tv" && !!details && isAnime(details as { genres?: { id: number }[]; origin_country?: string[] }),
     overview: (d?.overview ?? "").trim(),
     /* 🆕 D-1495 — مواسمُ منتقي الحلقة من التفاصيل المجلوبة أصلاً (لا نداءَ ثانٍ) */
     seasons: kind === "tv" ? seasonsOf(details) : [],
@@ -296,5 +298,5 @@ async function translationsOf(items: { id: string; text: string }[], locale: Loc
 
 /** العملُ كما يعبر العقد — بلا النبذة (رأسُ الغرفة وحدَه يحملها) ولا الاسم الخام */
 function asWork(w: ThreadWork & { overview: string; raw: string }): ThreadWork {
-  return { tmdb_id: w.tmdb_id, media_type: w.media_type, title: w.title, poster_path: w.poster_path, backdrop_path: w.backdrop_path, community: w.community };
+  return { tmdb_id: w.tmdb_id, media_type: w.media_type, title: w.title, poster_path: w.poster_path, backdrop_path: w.backdrop_path, community: w.community, anime: w.anime };
 }
