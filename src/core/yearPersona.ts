@@ -43,6 +43,24 @@ export function yearPersona(
 }
 
 /**
+ * 🆕 T767 — **«وفاء للنجوم»** (أحمد ٥ ديسمبر «١أ»): صفةُ الحصاد حين لا يغلب نوعٌ (الاحتياطيّة «رفيق الشاشة» لا تقول عن صاحبها شيئاً)
+ * **ووجهٌ واحدٌ ظهر في ثلاثة أعمالٍ من أعماله فأكثر** — الوجوهُ نفسُها تتكرّر من عملٍ إلى عمل. الصفةُ النوعيّةُ تبقى أولى منها حين توجد.
+ */
+const STARS = { ar: "وفاء للنجوم", en: "Star Loyalist" };
+export const STARS_MIN_WORKS = 3;
+
+export function harvestPersona(
+  input: { genres: readonly { slug: string; pct: number }[]; animePct: number; thin: boolean; topArtistWorks?: number },
+  locale: Locale,
+  scope: "year" | "all" | "month" = "month",
+): string {
+  const base = yearPersona(input, locale, scope);
+  const fallback = locale === "en" ? ANY.en : ANY.ar;
+  if (base === fallback && (input.topArtistWorks ?? 0) >= STARS_MIN_WORKS) return locale === "en" ? STARS.en : STARS.ar;
+  return base;
+}
+
+/**
  * **المعدود في البطاقة**: الرقمُ كبيرٌ والكلمةُ صغيرةٌ تحته (وحدةٌ لا جملة)، فالتمييزُ بقاعدته — مفردٌ لواحد، ومثنّى **بلا رقم**
  * («مسلسلان» لا «٢ مسلسلان»)، وجمعٌ من ٣ إلى ١٠، ومنوَّنٌ من ١١ إلى ٩٩. يعيد الرقمَ (أو لا شيء للواحد والاثنين) والكلمة.
  *

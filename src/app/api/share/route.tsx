@@ -42,7 +42,7 @@ import { asTimeZone } from "@/core/zone";
 import { yearCardElement, YEAR_CARD } from "@/lib/yearCard";
 import { yearPageElement, type YearPage } from "@/lib/yearPages";
 import { shareFooter } from "@/lib/shareFooter";
-import { countedUnit, monthName, yearPersona } from "@/core/yearPersona";
+import { countedUnit, harvestPersona, monthName, yearPersona } from "@/core/yearPersona";
 import { historyCardElement, HISTORY_CARD, type HistoryCardWork } from "@/lib/historyCard";
 import { asHistoryPeriod, cardArt, historyTitles, myRatingsFor, parseHide, storyTitles, type HistoryPeriod } from "@/lib/historyShare";
 
@@ -489,30 +489,45 @@ async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year
   const profile = await getProfile();
   if (!hasFullStats(profile)) return new Response("plus required", { status: 403 });
   const tz = asTimeZone(profile?.timezone);
-  const stats = await buildPeriodStats(scope, scope === "month" ? offset : 0, locale, tz);
+  /* 🆕 T767 — بطاقةُ حصاد الشهر بأرقام القصّة نفسِها: بلا الحلقات المعلَّمة دفعةً واحدة */
+  const month = scope === "month";
+  const stats = await buildPeriodStats(scope, month ? offset : 0, locale, tz, undefined, { harvest: month });
   if (stats.empty) return new Response("nothing to share", { status: 409 });
 
-  const top = stats.topTitles.filter((x) => x.poster).slice(0, 8);
+  /* 🆕 T767 — الشهرُ: أربعةُ أعمالٍ بالاسم والملصق بقاعدة لوبز (الأجنبيُّ بملصقه الإنجليزيّ) — والأوّلُ اسمُه في السطر تحت الصفة */
+  const top = stats.topTitles.filter((x) => x.poster).slice(0, month ? 4 : 8);
+  const arts = month ? await Promise.all(top.map((x) => cardArt(x))) : null;
   const [posters, avatar] = await Promise.all([
-    Promise.all(top.map((x) => dataUrl(posterUrl(x.poster, "w342")))),
+    Promise.all(top.map((x, i) => dataUrl(posterUrl(arts?.[i]?.poster ?? x.poster, "w342")))),
     dataUrl(profile?.avatar_url ?? null),
   ]);
   const hours = Math.round(stats.minutes / 60);
   /* 🆕 كلُّ الأوقات بالأيّام («128 يوماً» في القصّة) — والساعاتُ إن لم يبلغ يوماً */
   const days = scope === "all" ? Math.floor(stats.minutes / 1440) : 0;
   const shows = stats.titles - stats.movies;
-  const raw: { n: number; w: Parameters<typeof countedUnit>[1] }[] = [
+  const raw: { n: number; w: Parameters<typeof countedUnit>[1] }[] = month
+    ? [
+        /* 🆕 T767 — الشهرُ (المقترحُ المعتمد «١أ»): الساعاتُ · الحلقاتُ · أيّامُ المشاهدة */
+        { n: hours, w: { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة", hundred: "ساعة", en1: "hour", enN: "hours" } },
+        { n: stats.episodes, w: { one: "حلقة واحدة", two: "حلقتان", few: "حلقات", many: "حلقة", hundred: "حلقة", en1: "episode", enN: "episodes" } },
+        { n: stats.activeDays, w: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوم", hundred: "يوم", en1: "day", enN: "days" } },
+      ]
+    : [
     days > 0
       ? { n: days, w: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوم", hundred: "يوم", en1: "day", enN: "days" } }
       : { n: hours, w: { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة", hundred: "ساعة", en1: "hour", enN: "hours" } },
     { n: shows, w: { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسل", hundred: "مسلسل", en1: "show", enN: "shows" } },
     { n: stats.movies, w: { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلم", hundred: "فيلم", en1: "movie", enN: "movies" } },
   ];
-  const persona = yearPersona(
-    { genres: stats.taste.genres, animePct: stats.mix.find((m) => m.key === "anime")?.pct ?? 0, thin: stats.taste.thin },
-    locale,
-    scope,
-  );
+  const personaInput = { genres: stats.taste.genres, animePct: stats.mix.find((m) => m.key === "anime")?.pct ?? 0, thin: stats.taste.thin };
+  const persona = month
+    ? harvestPersona({ ...personaInput, topArtistWorks: stats.taste.artists[0]?.works ?? 0 }, locale, "month")
+    : yearPersona(personaInput, locale, scope);
+  /* 🆕 T767 — «… والهيبة في الصدارة»: سطرُ الحكم تحت الصفة (مراجعةُ خبير المحتوى: الحكمُ أكبرُ من الرقم) */
+  /* «في الصدارة» للأوّل حقّاً — قبل إسقاط ما لا ملصقَ له (المراجعةُ المستقلّة) */
+  const first = stats.topTitles[0];
+  const lead = month && first ? (first.key === top[0]?.key ? arts?.[0]?.title : (await cardArt(first)).title) || first.title : "";
+  const sub = month && lead ? (locale === "en" ? `with ${lead} on top` : `و${lead} في الصدارة`) : undefined;
   const el = await yearCardElement({
     locale,
     year: scope === "all" ? null : stats.range.from.getUTCFullYear(),
@@ -522,6 +537,7 @@ async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year
     username: profile?.username ?? null,
     avatar,
     persona,
+    sub,
     posters: posters.filter((p): p is string => !!p),
     /* لا خانةَ صفر: ما لم يُشاهَد منه شيءٌ لا يُرسم */
     stats: raw.filter((x) => x.n > 0).map((x) => countedUnit(x.n, x.w, locale)),

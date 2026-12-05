@@ -54,6 +54,21 @@ export function collectEnglish(json: Json): Map<string, string> {
 }
 
 /**
+ * 🆕 T768 (أحمد ٥ ديسمبر «٢ ب» بلقطة The Amazing Digital Circus بملصق «السيرك» من شاهد) — **الملصقُ يتبع الاسم**: العملُ
+ * الأجنبيُّ يُعرض باسمه الإنجليزيّ، فملصقُه الإنجليزيُّ معه. كان الردُّ العربيُّ يُبقي `poster_path` العربيّ — وهو ما يرفعه
+ * مساهمو TMDB للعمل بلغتنا، فوصل ملصقُ مسلسلٍ سعوديٍّ آخرَ على صفحة عملٍ أستراليّ. مفتاحُها كمفتاح الأسماء، وما لا ملصقَ له في
+ * الردّ الإنجليزيّ لا يدخل (يبقى ما في الصفّ — ملصقٌ بلغةٍ أخرى أهونُ من فراغ).
+ */
+export function collectEnglishPosters(json: Json): Map<string, string> {
+  const out = new Map<string, string>();
+  walk(json, (o, kind) => {
+    const p = o.poster_path;
+    if (typeof p === "string" && p) out.set(keyOf(kind, o.id), p);
+  });
+  return out;
+}
+
+/**
  * 🔴 D-1267 — **أعمالٌ في الردِّ تحتاج اسماً إنجليزيّاً وليس لها واحدٌ في `english`**.
  *
  * رُصد على الإنتاج بعد D-1266 بدقائق: «رائجُ اليوم» أعاد صفّين من عشرةٍ بلا تصحيح («الملكة الحمراء» وهو
@@ -85,6 +100,8 @@ export function applyLoopzNames<T>(
   english: Map<string, string> | null,
   /** 🆕 الاسمُ العربيُّ الرسميّ من منصّة العمل (`officialNames`) — يُطبَّق في المرور نفسِه فلا نسخةَ ثانية */
   official: ReadonlyMap<string, string> | null = null,
+  /** 🆕 T768 — ملصقاتُ الردّ الإنجليزيّ (`collectEnglishPosters`): العملُ الذي يُعرض بالإنجليزيّة يأخذ ملصقَه الإنجليزيّ */
+  posters: ReadonlyMap<string, string> | null = null,
 ): T {
   if (!json || typeof json !== "object") return json;
   const copy = structuredClone(json);
@@ -97,12 +114,16 @@ export function applyLoopzNames<T>(
       return;
     }
     /* 🆕 قرارُ أحمد ١ ديسمبر ٢٠٢٦ («١ أ ٢ أ»): العملُ الأجنبيُّ الذي سجّلنا اسمَه العربيَّ كما تكتبه منصّتُه
-       (ديزني+، نتفليكس…) يُعرض به في الواجهة العربيّة — يسبق الإنجليزيَّ ولا يسبق أصلَ العمل العربيّ */
+       (ديزني+، نتفليكس…) يُعرض به في الواجهة العربيّة — يسبق الإنجليزيَّ ولا يسبق أصلَ العمل العربيّ.
+       وملصقُه العربيُّ يبقى معه: الاسمُ العربيُّ الرسميُّ وملصقُ منصّته العربيُّ وجهان لقرارٍ واحد */
     const named = official?.get(keyOf(kind, o.id));
     if (named) {
       o[field] = named;
       return;
     }
+    /* T768 — من هنا يُعرض العملُ بالإنجليزيّة، فملصقُه الإنجليزيّ */
+    const poster = posters?.get(keyOf(kind, o.id));
+    if (poster && "poster_path" in o) o.poster_path = poster;
     if (lang === "en") {
       if (original && original.trim()) o[field] = original;
       return;

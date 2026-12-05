@@ -38,6 +38,8 @@ export type YearCardInput = {
   username: string | null;
   avatar: string | null;
   persona: string;
+  /** 🆕 T767 — سطرُ الحكم تحت الصفة في حصاد الشهر («والهيبة في الصدارة»). يغيب في السنة وكلِّ الأوقات */
+  sub?: string;
   /** ملصقاتٌ جاهزةٌ (روابطُ بيانات) بترتيب الدقائق — تُقصّ هنا إلى ٨ أو ٤ */
   posters: string[];
   /** الخاناتُ بترتيب القراءة: ساعاتٌ · مسلسلاتٌ · أفلام — ما كان صفراً لا يصل */
@@ -127,10 +129,11 @@ export async function yearCardElement(c: YearCardInput) {
   const gridTop = Math.round(600 + Math.max(0, (850 - blockH) / 2));
   const statsTop = gridTop + gridH + (gridH ? 40 : 0);
 
-  const [frame, leadT, personaT, ...statT] = await Promise.all([
+  const [frame, leadT, personaT, subT, ...statT] = await Promise.all([
     yearFrame(c),
     shapedText(c.month ? (ar ? "شهري في لوبز" : "My month on Loopz") : c.year === null ? (ar ? "رحلتي في لوبز" : "My Loopz journey") : ar ? "سنتي في لوبز" : "My year on Loopz", { width: INNER, size: 34, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular", align: "center" }),
     shapedText(c.persona, { width: INNER, size: 92, lineHeight: 1.15, maxLines: 2, color: Y, dir, face: "app", align: "center" }),
+    c.sub ? shapedText(c.sub, { width: INNER, size: 40, lineHeight: 1.2, maxLines: 1, color: FG, dir, face: "app", align: "center" }) : Promise.resolve(null),
     ...c.stats.flatMap((s) => [
       s.value ? shapedText(s.value, { width: INNER / 3, size: 96, lineHeight: 1.1, maxLines: 1, color: Y, dir: "ltr", face: "app", align: "center" }) : Promise.resolve(null),
       shapedText(s.unit, { width: INNER / 3, size: s.value ? 32 : 44, lineHeight: 1.2, maxLines: 1, color: s.value ? MUTED : Y, dir, face: s.value ? "app-regular" : "app", align: "center" }),
@@ -146,6 +149,7 @@ export async function yearCardElement(c: YearCardInput) {
       <div style={{ position: "absolute", top: 420, left: SIDE, width: INNER, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
         {img(leadT)}
         {img(personaT)}
+        {img(subT)}
       </div>
 
       {/* ملصقاتُ السنة — صفّان من أربعة أو صفٌّ واحد */}

@@ -193,6 +193,12 @@ export interface PeriodStats {
    * (أحمد ٢٩ نوفمبر — «٢ ب»). `top` أكبرُ دفعةٍ باسم عملها لسطر البطاقة.
    */
   bulk: { groups: number; episodes: number; top: { title: string; episodes: number } | null };
+  /**
+   * 🆕 T767 — **ما أُخرج من الحصاد** (`harvest`، أحمد ٥ ديسمبر «١أ»): حلقاتٌ عُلّمت دفعةً واحدة (`core/watchBulk`) ليست مشاهدةَ
+   * الشهر — موسمٌ كاملٌ بختمٍ واحدٍ صنع «268 ساعة يوم الأحد 8» في حصاد عضو. تسقط من كلِّ رقمٍ في المدّة، ويُقال عددُها سطراً
+   * واحداً. `day` يومُ أكبر دفعةٍ بساعة الحائط (`YYYY-MM-DD`). يغيب خارج الحصاد وحين لا دفعة.
+   */
+  harvestBulk?: { episodes: number; minutes: number; day: string | null };
 
   mix: { key: "shows" | "movies" | "anime"; minutes: number; pct: number }[];
   status: { started: number; completed: number; inProgress: number; rewatched: number };
@@ -209,7 +215,9 @@ export interface PeriodStats {
     countries: { code: string; name: string; pct: number }[];
     radar: { key: string; label: string; score: number }[];
     shift: { label: string; delta: number }[];
-    artists: { name: string; photo: string | null; minutes: number }[];
+    /** 🆕 T767 — `works` عددُ أعمال المدّة التي ظهر فيها (بين أوّل ثلاثةٍ في طاقمها) و`keys` مفاتيحُها بالدقائق — «وجه الشهر» يعرض
+        أعمالَه هو لا أعمالاً أخرى (أحمد ٥ ديسمبر: «صوره عبدالله السدحان ماهي موجوده» تحت أعمالٍ ليست أعماله) */
+    artists: { name: string; photo: string | null; minutes: number; works: number; keys: string[] }[];
     /** بياناتٌ أقلُّ من أن تُقرأ ذوقاً — **ولا استنتاجَ غيرَ موثوق** (شرطُه) */
     thin: boolean;
   };
@@ -306,6 +314,8 @@ export async function buildPeriodStats(
   tz: string = UTC,
   /** 🆕 T747 — عضوٌ آخر: سجلُّه بحارس الملفّ، ومكتبتُه وأعلامُ أنميه من دوالّها العامّة. الشهرُ وحدَه (نافذةُ الدالّة ٦٢ يوماً) */
   target?: { id: string },
+  /** 🆕 T767 — `harvest`: قصّةُ الحصاد — الدفعاتُ خارج الأرقام (`harvestBulk`) */
+  opts: { harvest?: boolean } = {},
 ): Promise<PeriodStats> {
   const t = getDict(locale);
   const range = statsRange(period, offset, locale, tz);
@@ -320,7 +330,7 @@ export async function buildPeriodStats(
   const at = (iso: string) => Date.parse(iso) + tzShift;
 
   const sinceIso = new Date(prevFrom.getTime() - tzShift).toISOString();
-  const [rows, follows, animeFlags] = await Promise.all([
+  const [allRows, follows, animeFlags] = await Promise.all([
     target
       ? getWatchWindowOf(target.id, sinceIso, new Date(range.to.getTime() + 86_400_000 - tzShift).toISOString())
       : getWatchWindow(sinceIso),
@@ -330,6 +340,31 @@ export async function buildPeriodStats(
 
   const fromMs = range.from.getTime();
   const toMs = range.to.getTime() + 86_400_000 - 1;
+  /* 🆕 T767 — الحصادُ بلا الدفعات: تُحذف من السجلّ كلِّه قبل أيِّ حساب (المدّةُ وما قبلها — فالمقارنةُ بالشهر السابق بالقاعدة نفسِها) */
+  let harvestBulk: PeriodStats["harvestBulk"];
+  let rows = allRows;
+  if (opts.harvest) {
+    const groups = bulkGroups(allRows.filter((r) => r.kind === "episode" && !r.source), (r) => r.tmdbId, (r) => r.watchedAt);
+    if (groups.size) {
+      const drop = new Set<HistoryRow>();
+      let episodes = 0;
+      let mins = 0;
+      let biggest: HistoryRow[] = [];
+      for (const list of groups.values()) {
+        for (const r of list) drop.add(r);
+        const inside = list.filter((r) => {
+          const ms = at(r.watchedAt);
+          return ms >= fromMs && ms <= toMs;
+        });
+        episodes += inside.length;
+        mins += inside.reduce((n, r) => n + runtimeMinutes(r.kind, r.runtime), 0);
+        if (inside.length > biggest.length) biggest = inside;
+      }
+      rows = allRows.filter((r) => !drop.has(r));
+      if (episodes > 0)
+        harvestBulk = { episodes, minutes: mins, day: biggest.length ? dayKeyIn(biggest[0].watchedAt, tzShift) : null };
+    }
+  }
   const inRange = (r: HistoryRow) => {
     const ms = at(r.watchedAt);
     return ms >= fromMs && ms <= toMs;
@@ -605,7 +640,7 @@ export async function buildPeriodStats(
   const decadeMin = new Map<number, number>();
   /* 🆕 T748 (أحمد ٣ ديسمبر بلقطة «وجوهك»: «المفروض يحسب بالعمل و ليس بعدد الحلقات») — **الوجهُ بعدد أعماله** لا بدقائقها: كانت
      دقائقُ أنمي طويل («كونان» بمئات الحلقات) تضع ممثّلي أصواته فوق كلِّ وجه. الدقائقُ تحسم التعادلَ وحدَه */
-  const artistMin = new Map<string, { photo: string | null; minutes: number; works: number }>();
+  const artistMin = new Map<string, { photo: string | null; minutes: number; works: number; keys: string[] }>();
   for (const x of touched) {
     const f = meta.get(x.key);
     const seen = new Set<string>();
@@ -636,6 +671,7 @@ export async function buildPeriodStats(
         photo: prev?.photo ?? photos[i] ?? null,
         minutes: (prev?.minutes ?? 0) + x.minutes,
         works: (prev?.works ?? 0) + 1,
+        keys: [...(prev?.keys ?? []), x.key],
       });
     });
   }
@@ -777,6 +813,7 @@ export async function buildPeriodStats(
     elapsedDays,
     impossible: { days: impossibleDays, worstMinutes: worstDayMin },
     bulk: { groups: bulkCount, episodes: bulkEpisodes, top: bulkTop },
+    ...(harvestBulk ? { harvestBulk } : {}),
     mix: (["shows", "movies", "anime"] as const).map((k) => ({
       key: k,
       minutes: mixMin[k],
@@ -811,7 +848,7 @@ export async function buildPeriodStats(
       shift,
       artists: [...artistMin]
         .sort((a, b) => b[1].works - a[1].works || b[1].minutes - a[1].minutes)
-        .map(([name, v]) => ({ name, photo: v.photo, minutes: v.minutes }))
+        .map(([name, v]) => ({ name, photo: v.photo, minutes: v.minutes, works: v.works, keys: v.keys }))
         .slice(0, 3),
       thin,
     },

@@ -56,6 +56,10 @@ export const HARVEST_OFFSET = -1;
 export function harvestMonth(locale: Locale): string {
   return monthName(new Date().getMonth() - 1, locale);
 }
+/** 🆕 T767 — **حصادُ الشهر الماضي بلا الحلقات المعلَّمة دفعةً واحدة** (`h=1`): مفتاحٌ واحدٌ ومسارٌ واحدٌ للرقاقة والقصّة — فلا تَعِد
+ *  الرقاقةُ بحصادٍ تجده القصّةُ خفيفاً فتقفز إلى الصفحة (المراجعةُ المستقلّة)، وتبقى الرقاقةُ تُحمّل القصّةَ سلفاً */
+export const harvestReportKey = () => ["me:reports", "month", HARVEST_OFFSET, "harvest"] as const;
+export const HARVEST_REPORT_URL = `/api/v1/me/report?p=month&o=${HARVEST_OFFSET}&h=1`;
 /** 🆕 T744 (مراجعةُ خبير المحتوى) — **شهرٌ يستحقّ حصاداً**: خمسُ ساعاتٍ وعملان فأكثر. ساعةٌ وعملٌ واحدٌ قصّةٌ حزينةٌ تُصوَّر —
  *  دونها لا رقاقةَ في الصفحة، والبابُ يذهب إلى الصفحة مباشرة */
 export function harvestWorthy(s: { empty: boolean; minutes: number; titles: number } | null | undefined): boolean {

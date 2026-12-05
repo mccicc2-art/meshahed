@@ -6,6 +6,7 @@ import { buildPeriodStats, type PeriodStats, type StatTitle, type StatsRange } f
 import { commentViewKey } from "@/core/postKeys";
 import type { StoryTitlesPayload } from "@/core/contracts/report";
 import { loopzArt } from "@/lib/curatedArt";
+import { getPerson, searchPeople } from "@/lib/tmdb";
 import type { Locale } from "@/core/i18n";
 
 /**
@@ -92,9 +93,20 @@ export async function storyTitles(
         hidden ? rows.filter((r) => !hidden.has(`${r.media_type}-${r.tmdb_id}`)) : rows.map((r) => ({ ...r, review: null })),
       )
     : null;
-  const stats = known ?? (await buildPeriodStats(period, period === "month" ? offset : 0, locale, tz, targetId ? { id: targetId } : undefined));
-  const extra = period === "month" ? await monthExtras(stats.range, targetId && theirs ? { id: targetId, rows: theirs } : undefined) : null;
-  if (stats.empty) return { top: [], loved: [], ...(extra ?? {}) };
+  /* 🆕 T767 — حصادُ الشهر بلا الحلقات المعلَّمة دفعةً واحدة: أعمالُ القصّة وأرقامُها من الحساب نفسِه (`h=1`) */
+  const stats =
+    known ??
+    (await buildPeriodStats(period, period === "month" ? offset : 0, locale, tz, targetId ? { id: targetId } : undefined, { harvest: period === "month" }));
+  const [extra, face, activity] =
+    period === "month"
+      ? await Promise.all([
+          monthExtras(stats.range, targetId && theirs ? { id: targetId, rows: theirs } : undefined),
+          monthFace(stats, locale),
+          targetId ? Promise.resolve(null) : monthActivity(stats.range),
+        ])
+      : [null, undefined, undefined];
+  const more = period === "month" ? { face: face ?? null, activity: activity ?? null } : {};
+  if (stats.empty) return { top: [], loved: [], ...(extra ?? {}), ...more };
   const all = stats.allTitles;
   const rated = theirs
     ? new Map(theirs.filter((r) => r.rating > 0).map((r) => [`${r.media_type}-${r.tmdb_id}`, r.rating]))
@@ -118,7 +130,80 @@ export async function storyTitles(
     };
   };
   const [t, l] = await Promise.all([Promise.all(top.map(shape)), Promise.all(loved.map(shape))]);
-  return { top: t, loved: l, ...(extra ?? {}) };
+  return { top: t, loved: l, ...(extra ?? {}), ...more };
+}
+
+/**
+ * 🆕 T767 — **وجهُ الشهر** (أحمد ٥ ديسمبر «١أ»): الأوّلُ في `taste.artists` (بعدد الأعمال — T748) حين ظهر في عملين فأكثر، وأعمالُه
+ * هو (ثلاثةٌ بالدقائق) بالاسم والملصق بقاعدة لوبز. واسمُه العربيُّ في الواجهة العربيّة من `also_known_as` (TMDB يكتب اسمَ الشخص
+ * بالإنجليزيّة في كلِّ لغة) — وما لم يُعرف يبقى كما هو. النداءان مخبَّآن ساعةً كغيرهما.
+ */
+async function monthFace(stats: PeriodStats, locale: Locale): Promise<StoryTitlesPayload["face"]> {
+  const a = stats.taste.artists[0];
+  if (!a || (a.works ?? 0) < 2) return null;
+  const order = new Map(stats.allTitles.map((x, i) => [x.key, i]));
+  const mine = (a.keys ?? [])
+    .map((k) => stats.allTitles[order.get(k) ?? -1])
+    .filter((x): x is StatTitle => !!x)
+    .sort((x, z) => z.minutes - x.minutes)
+    .slice(0, 3);
+  const [titles, name] = await Promise.all([
+    Promise.all(
+      mine.map(async (x) => {
+        const art = await cardArt(x);
+        return { key: x.key, kind: x.mediaType, id: x.tmdbId, title: art.title, poster_path: art.poster };
+      }),
+    ),
+    locale === "en" ? Promise.resolve(a.name) : arabicName(a.name, a.photo),
+  ]);
+  return { name, photo: a.photo, works: a.works ?? titles.length, titles };
+}
+
+const ARABIC = /[\u0600-\u06FF]/;
+/** حروفٌ فارسيّةٌ وأرديّة — «تام هنکس» ليس اسماً عربيّاً (المراجعةُ المستقلّة) */
+const NOT_ARABIC = /[پچژگکیۀ]/;
+
+/**
+ * الاسمُ العربيُّ لشخصٍ باسمه الإنجليزيّ — أوّلُ اسمٍ بحروفٍ عربيّةٍ (لا فارسيّة) في `also_known_as`، وإلّا الاسمُ نفسُه.
+ * والشخصُ **بصورته أوّلاً** ثمّ باسمه: اسمان متطابقان لممثّلين مختلفين لا يتبادلان اسمَيهما العربيّين
+ */
+async function arabicName(name: string, photo: string | null): Promise<string> {
+  try {
+    const hits = await searchPeople(name, 5);
+    const same = (p: { name: string }) => p.name.trim().toLowerCase() === name.trim().toLowerCase();
+    const who = (photo ? hits.find((p) => p.profile_path === photo) : undefined) ?? hits.find(same);
+    if (!who) return name;
+    const d = (await getPerson(who.id)) as { also_known_as?: string[] } | null;
+    const ar = (d?.also_known_as ?? []).map((x) => x.trim()).find((x) => ARABIC.test(x) && !NOT_ARABIC.test(x) && x.length <= 40);
+    return ar || name;
+  } catch {
+    return name;
+  }
+}
+
+/**
+ * 🆕 T767 — **النشاطُ في لوبز هذا الشهر** (صفحةُ «المراجعة الأبرز» لصاحبها): تعليقاتُه في النقاشات وردودُه على المراجعات،
+ * وإعجاباتُ غيره بمراجعاته، ومتابعوه الجدد. عدٌّ بلا صفوف (`head`)، وكلُّه ممّا تسمح به سياساتُ الجداول لصاحبه — فلا يُحسب لغيره.
+ * السقوطُ صامت: `null` ⇒ لا صفّ.
+ */
+async function monthActivity(range: StatsRange): Promise<StoryTitlesPayload["activity"]> {
+  try {
+    const uid = await getUserId();
+    if (!uid) return null;
+    const db = await createClient();
+    const from = new Date(range.from.getTime() - range.shift).toISOString();
+    const to = new Date(range.to.getTime() + 86_400_000 - range.shift).toISOString();
+    const [posts, replies, likes, followers] = await Promise.all([
+      db.from("title_posts").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("hidden", false).gte("created_at", from).lt("created_at", to),
+      db.from("review_replies").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("hidden", false).gte("created_at", from).lt("created_at", to),
+      db.from("review_likes").select("liker_id", { count: "exact", head: true }).eq("review_user_id", uid).neq("liker_id", uid).gte("created_at", from).lt("created_at", to),
+      db.from("user_follows").select("follower_id", { count: "exact", head: true }).eq("following_id", uid).gte("created_at", from).lt("created_at", to),
+    ]);
+    if (posts.error || replies.error || likes.error || followers.error) return null;
+    return { comments: (posts.count ?? 0) + (replies.count ?? 0), likes: likes.count ?? 0, followers: followers.count ?? 0 };
+  } catch {
+    return null;
+  }
 }
 
 /** T747 — مفاتيحُ مراجعات العضو المخفيّة بالإشراف (الهجرة ٢٩٨). `null` ⇐ لم نعرف (فشلٌ أو دالّةٌ غائبة) — فلا تُروى مراجعةٌ أصلاً */

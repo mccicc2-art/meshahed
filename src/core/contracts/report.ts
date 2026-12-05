@@ -44,6 +44,8 @@ export type ReportStats = {
   impossible: { days: number; worstMinutes: number };
   /** 🆕 T649 — حلقاتٌ عُلّمت دفعةً واحدة (`core/watchBulk`). اختياريٌّ: ردُّ خادمٍ أقدمَ من الحقل لا يكسر التطبيق */
   bulk?: { groups: number; episodes: number; top: { title: string; episodes: number } | null };
+  /** 🆕 T767 — قصّةُ الحصاد (`h=1`): الحلقاتُ المعلَّمة دفعةً واحدة خارج الأرقام، وهذا عددُها ويومُ أكبرها (`YYYY-MM-DD`) */
+  harvestBulk?: { episodes: number; minutes: number; day: string | null };
 
   mix: { key: "shows" | "movies" | "anime"; minutes: number; pct: number }[];
   status: { started: number; completed: number; inProgress: number; rewatched: number };
@@ -58,7 +60,8 @@ export type ReportStats = {
     countries: { code: string; name: string; pct: number }[];
     radar: { key: string; label: string; score: number }[];
     shift: { label: string; delta: number }[];
-    artists: { name: string; photo: string | null; minutes: number }[];
+    /** 🆕 T767 — `works` و`keys` اختياريّان: ردُّ خادمٍ أقدم لا يحملهما */
+    artists: { name: string; photo: string | null; minutes: number; works?: number; keys?: string[] }[];
     thin: boolean;
   };
 
@@ -105,6 +108,13 @@ export type StoryTitlesPayload = {
   rated?: { top: StoryRated[]; low: StoryRated | null };
   /** 🆕 T744 — أكثرُ مراجعةٍ كتبتَها في الشهر تفاعلاً (إعجاباتٌ + ردود)؛ `null` ⇐ لا مراجعةَ تفاعل معها أحد */
   review?: (StoryRated & { text: string; likes: number; replies: number }) | null;
+  /**
+   * 🆕 T767 — **وجهُ الشهر** (حصادُ الشهر): أكثرُ من ظهر في أعماله (بعدد الأعمال — T748)، باسمه العربيّ حين يُعرف (`also_known_as`
+   * في TMDB) وأعمالُه هو بالاسم والملصق بقاعدة لوبز. `null` ⇐ لا أحدَ في عملين فأكثر.
+   */
+  face?: { name: string; photo: string | null; works: number; titles: Omit<StoryRated, "rating">[] } | null;
+  /** 🆕 T767 — **النشاطُ في لوبز هذا الشهر** — لصاحبه وحدَه: تعليقاتُه في النقاشات والردود، وإعجاباتُ مراجعاته، ومتابعوه الجدد */
+  activity?: { comments: number; likes: number; followers: number } | null;
 };
 
 /**

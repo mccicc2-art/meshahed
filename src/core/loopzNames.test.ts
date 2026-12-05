@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyLoopzNames, applyOfficialNames, applyOriginalNames, collectEnglish, missingEnglish, workKey } from "./loopzNames.ts";
+import { applyLoopzNames, applyOfficialNames, applyOriginalNames, collectEnglish, collectEnglishPosters, missingEnglish, workKey } from "./loopzNames.ts";
 import { parseTitleMode, resolveMediaTitle, sampleNames, TITLE_MODES, TITLE_SAMPLES } from "./titleMode.ts";
 
 const arList = {
@@ -143,4 +143,30 @@ test("applyOfficialNames: movie and tv with the same id stay apart, input untouc
   assert.equal(applyOfficialNames(arList, new Map()), arList);
   assert.equal(workKey("movie", 3), "m:3");
   assert.equal(workKey("tv", 3), "t:3");
+});
+
+test("T768 — a foreign work shown in English takes the English poster; Arabic originals and official Arabic names keep theirs", () => {
+  const ar = {
+    results: [
+      { id: 7, name: "السيرك الرقمي", original_name: "The Amazing Digital Circus", original_language: "en", poster_path: "/sirk-shahid.jpg" },
+      { id: 2, name: "عوالم خفية", original_name: "عوالم خفية", original_language: "ar", poster_path: "/ar.jpg" },
+      { id: 5, name: "لعبة الحبار", original_name: "오징어 게임", original_language: "ko", poster_path: "/squid-ar.jpg" },
+      { id: 6, name: "سترينجر ثينغز", original_name: "Stranger Things", original_language: "en", poster_path: "/st-ar.jpg" },
+    ],
+  };
+  const en = {
+    results: [
+      { id: 7, name: "The Amazing Digital Circus", original_name: "The Amazing Digital Circus", original_language: "en", poster_path: "/circus-en.jpg" },
+      { id: 2, name: "Hidden Worlds", original_name: "عوالم خفية", original_language: "ar", poster_path: "/en-of-ar.jpg" },
+      { id: 5, name: "Squid Game", original_name: "오징어 게임", original_language: "ko", poster_path: "/squid-en.jpg" },
+      { id: 6, name: "Stranger Things", original_name: "Stranger Things", original_language: "en", poster_path: null },
+    ],
+  };
+  const official = new Map([["t:5", "لعبة الحبار"]]);
+  const out = applyLoopzNames(ar, collectEnglish(en), official, collectEnglishPosters(en));
+  assert.deepEqual(
+    out.results.map((r) => r.poster_path),
+    ["/circus-en.jpg", "/ar.jpg", "/squid-ar.jpg", "/st-ar.jpg"],
+  );
+  assert.equal(ar.results[0].poster_path, "/sirk-shahid.jpg");
 });

@@ -11,6 +11,7 @@ import { asTimeZone } from "@/core/zone";
 import { buildPeriodStats, getWatchWindowOf, statsRange } from "@/lib/periodStats";
 import { createClient } from "@/lib/supabase/server";
 import { runtimeMinutes } from "@/core/watchTime";
+import { bulkGroups } from "@/core/watchBulk";
 import { storyTitles } from "@/lib/historyShare";
 import type { MemberHarvestPayload } from "@/core/contracts/report";
 
@@ -59,12 +60,15 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
         new Date(r.from.getTime() - r.shift).toISOString(),
         new Date(r.to.getTime() + 86_400_000 - r.shift).toISOString(),
       );
-      const minutes = rows.reduce((n, x) => n + runtimeMinutes(x.kind, x.runtime), 0);
-      const titles = new Set(rows.map((x) => `${x.kind}-${x.tmdbId}`)).size;
+      /* 🆕 T767 — الحلقةُ تسأل عن الحصاد كما تحسبه القصّة: بلا الحلقات المعلَّمة دفعةً واحدة — وإلّا وعدت الحلقةُ بحصادٍ تُغلقه القصّة */
+      const bulk = new Set([...bulkGroups(rows.filter((x) => x.kind === "episode" && !x.source), (x) => x.tmdbId, (x) => x.watchedAt).values()].flat());
+      const kept = rows.filter((x) => !bulk.has(x));
+      const minutes = kept.reduce((n, x) => n + runtimeMinutes(x.kind, x.runtime), 0);
+      const titles = new Set(kept.map((x) => `${x.kind}-${x.tmdbId}`)).size;
       if (minutes < 300 || titles < 2) return ok(none);
       return ok({ available: true, month: r.from.getUTCMonth(), person: personOf(profile), stats: null, titles: null });
     }
-    const s = await buildPeriodStats("month", -1, locale, tz, { id: profile.id });
+    const s = await buildPeriodStats("month", -1, locale, tz, { id: profile.id }, { harvest: true });
     /* عتبةُ الحصاد نفسُها في الجهاز (`harvestWorthy`): شهرٌ خفيفٌ قصّةٌ حزينة */
     if (s.empty || s.minutes < 300 || s.titles < 2) return ok(none);
     const titles = await storyTitles("month", locale, tz, -1, profile.id, s).catch(() => null);

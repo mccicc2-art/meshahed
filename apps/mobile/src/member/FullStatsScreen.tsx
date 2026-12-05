@@ -22,7 +22,7 @@ import { profileUrl } from "@/core/media";
 import type { MyReportPayload, ReportPeriod, ReportStats } from "@/core/contracts/report";
 import { useHomeDoor } from "../homeDoor";
 import { Chip } from "../library/Chip";
-import { HARVEST_OFFSET, harvestMonth, harvestWorthy } from "../statsDoor";
+import { HARVEST_REPORT_URL, harvestMonth, harvestReportKey, harvestWorthy } from "../statsDoor";
 import { tp, useLayout } from "../layout";
 
 /**
@@ -73,8 +73,9 @@ export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: 
   const [period, setPeriod] = useState<ReportPeriod>("year");
   /* T744 — الشهرُ الماضي لرقاقة حصاده: يُجلب مرّةً ويُخبّأ بمفتاح التقرير نفسِه فتُفتح القصّةُ منه فوراً */
   const harvest = useQuery({
-    queryKey: myReportKey("month", HARVEST_OFFSET),
-    queryFn: async () => (await api<MyReportPayload>(`/api/v1/me/report?p=month&o=${HARVEST_OFFSET}`)).data,
+    /* T767 — مفتاحُ القصّة ومسارُها نفسُهما (`h=1`): الرقاقةُ تقيس الحصادَ كما تحسبه القصّة */
+    queryKey: harvestReportKey(),
+    queryFn: async () => (await api<MyReportPayload>(HARVEST_REPORT_URL)).data,
     staleTime: REPORT_STALE,
   });
   const [offset, setOffset] = useState(0);

@@ -3,7 +3,7 @@
 
 import { exactByTitle, normTitle, pickByTitle } from "@/core/nameMatch";
 import { cache } from "react";
-import { applyLoopzNames, applyOfficialNames, collectEnglish, missingEnglish, applyOriginalNames } from "@/core/loopzNames";
+import { applyLoopzNames, applyOfficialNames, collectEnglish, collectEnglishPosters, missingEnglish, applyOriginalNames } from "@/core/loopzNames";
 import { cookies } from "next/headers";
 import { normalizeTerm, type MediaType } from "@/core/media";
 import { REGION_COOKIE, DEFAULT_REGION, normalizeRegion, regionChain } from "@/core/region";
@@ -254,6 +254,8 @@ async function tmdb<T>(
     officialNow(),
   ]);
   const english = en ? collectEnglish(en) : new Map<string, string>();
+  /* 🆕 T768 — والملصقاتُ من الردّ الإنجليزيّ نفسِه: بلا نداءٍ زائد */
+  const posters = en ? collectEnglishPosters(en) : new Map<string, string>();
   /* 🔴 D-1267 — الردّان مخبَّآن كلٌّ على حدة، فقد يحمل العربيُّ عملاً ليس في الإنجليزيّ (قائمةٌ تغيّرت بين
      التخبئتين): يُسأل عنه وحدَه. السقفُ يحمي حين يسقط النداءُ الإنجليزيُّ كلُّه؛ ما بعده يبقى باسمه.
      🆕 T678 — وما له اسمٌ رسميٌّ لا يُسأل عن إنجليزيّه: لن يُعرض */
@@ -264,15 +266,16 @@ async function tmdb<T>(
     await Promise.all(
       missing.map(async (w) => {
         try {
-          const d = await tmdbRaw<{ title?: string; name?: string }>(`/${w.kind === "m" ? "movie" : "tv"}/${w.id}`, { language: "en-US" }, rail);
+          const d = await tmdbRaw<{ title?: string; name?: string; poster_path?: string | null }>(`/${w.kind === "m" ? "movie" : "tv"}/${w.id}`, { language: "en-US" }, rail);
           const name = w.kind === "m" ? d.title : d.name;
           if (name && name.trim()) english.set(w.key, name);
+          if (d.poster_path) posters.set(w.key, d.poster_path);
         } catch {
           /* يبقى باسمه في الردّ — اسمٌ بلغةٍ أخرى أهونُ من قسمٍ فارغ */
         }
       }),
     );
-  return applyLoopzNames(own, english, official);
+  return applyLoopzNames(own, english, official, posters);
 }
 
 async function tmdbRaw<T>(

@@ -32,7 +32,10 @@ export async function GET(req: NextRequest) {
     const period = PERIODS.find((p) => p === raw) ?? "month";
     const offset = period === "all" ? 0 : asOffset(sp.get("o"));
     const [locale, profile] = await Promise.all([getLocale(), getProfile().catch(() => null)]);
-    const s = await buildPeriodStats(period, offset, locale, asTimeZone(profile?.timezone));
+    /* 🆕 T767 — `h=1` قصّةُ الحصاد: الشهرُ بلا الحلقات المعلَّمة دفعةً واحدة (`harvestBulk`). صفحةُ التقرير بدونه كما كانت — بطاقةُ
+       الترميم هناك تعرض الدفعاتِ وتنقلها */
+    const harvest = period === "month" && sp.get("h") === "1";
+    const s = await buildPeriodStats(period, offset, locale, asTimeZone(profile?.timezone), undefined, { harvest });
     return ok({
       /* 🆕 T540 — الإحصاءاتُ الكاملةُ للجميع: `plus` هنا علمُ «مفتوح» الذي يقرؤه التطبيق (والنسخُ القديمةُ تُفتح معه) */
       plus: hasFullStats(profile),
