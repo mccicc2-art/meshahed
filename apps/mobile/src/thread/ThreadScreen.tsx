@@ -803,6 +803,11 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
      الرأسُ نفسُه (`Head`) مقسوماً بـ`part` لا نسخةٌ ثانية. المراجعةُ والخبرُ وصفحةُ الردّ بعمودٍ واحدٍ كما هي */
   /* 🆕 T753 — والمراجعةُ والخبرُ كذلك بالعرض (r15-thread-L): بطاقةُ العمل (وصورةُ الخبر) في العمود الجانبيّ، والنصُّ والردودُ في الوسط */
   const split = tier === "tabletLandscape" && !!d && !(focus && nested) && !inPane;
+  /* 🆕 T773 — الآيباد بالاتّجاهين: هامشٌ أعرض ومقاساتٌ أكبر في الغلاف والردود */
+  const wideUI = tier !== "phone";
+  /* اللوحان بلا شريطٍ علويّ لغرف النقاش وحدَها — المراجعةُ والخبرُ باللوحين يبقى لهما شريطُهما (لا زرَّي رجوعٍ على بطاقتهما) */
+  const sideHead = split && d?.head.kind === "talk";
+  const sideBg = sideHead && !!d && d.work.media_type !== "general" && !!backdropUrl(d.work.backdrop_path, "w780");
   /* 🆕 T766 — الغلافُ الجديد للغرفة على الجوّال (والآيباد بعمودٍ واحد): لا شريطَ علويّ؛ وحين يخرج الغلافُ من الشاشة يظهر شريطٌ
      رفيعٌ ثابتٌ بالرجوع واسم الغرفة والمشاركة، فلا يضيع الرجوعُ في نقاشٍ طويل (مراجعةُ الواجهة) */
   const coverMode = !!d && d.head.kind === "talk" && !split && !(focus && nested) && !inPane;
@@ -893,7 +898,11 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
 
   return (
     <View ref={rootRef} style={{ flex: 1, backgroundColor: tokens.bg }}>
-      {coverMode ? null : (
+      {/* 🆕 T773 — خلفيّةٌ تحت شريط الحالة في اللوحين بلا شريطٍ علويّ: الكلامُ وقائمةُ الحلقات يمرّان تحت الساعة والبطّاريّة وهما يتمرّران (مراجعةُ الوكيل) */}
+      {sideHead ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, zIndex: 5, elevation: 5, backgroundColor: tokens.bg }} /> : null}
+      {/* 🆕 T773 — **ولا شريطَ علويَّ في اللوحين أيضاً** (أحمد ٥ ديسمبر «يسار كافي مثل اول»): الرجوعُ والمشاركةُ على صورة العمل في
+          العمود الجانبيّ، والكلامُ يبدأ من أعلى الشاشة — كان الشريطُ الأسودُ يأخذ سطراً فوق الرسائل ويكرّر الاسمَ الذي في العمود */}
+      {coverMode || sideHead ? null : (
       <View style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
         {/* 🆕 D-1624 — الشريطُ الواحد (أحمد ٢ نوفمبر — «١أ»): الرجوعُ في مكانه في كلِّ صفحة بالسهم الواحد، والاسمُ في الوسط */}
         <TopBar
@@ -970,7 +979,9 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
               <Text size={13} muted style={{ textAlign: "center", lineHeight: 20 }}>{t.talkPickFromListHint}</Text>
             </View>
           ) : null) : <Text size={14} muted style={{ textAlign: "center", paddingVertical: 40, paddingHorizontal: 20, lineHeight: 21 }}>{pick ? t.talkEpisodeEmpty : tvTalk ? t.talkGeneralEmpty : nested ? t.talkRoomEmpty : t.postNoReplies}</Text>) ?? undefined}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: signedIn ? 16 : insets.bottom + 24 }}
+          /* T773 — هامشُ الآيباد ٢٤ (الرسائلُ بكامل العرض بلا عمودٍ ضيّق — «فيه فراغ يمين الرسايل لا يكون موجود»)، وفي اللوحين
+             يبدأ الكلامُ تحت شريط الحالة مباشرةً بعد أن غاب الشريطُ العلويّ */
+          contentContainerStyle={{ paddingHorizontal: wideUI ? 24 : 16, paddingTop: sideHead ? insets.top + 8 : 0, paddingBottom: signedIn ? 16 : insets.bottom + 24 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           onTouchStart={() => attachRef.current && setAttach(false)}
@@ -1030,14 +1041,23 @@ export function ThreadScreen({ route, from, compose = false, focus = null }: { r
       ) : null}
       </View>
       {side ? (
+        <View style={{ width: 360, borderStartWidth: 1, borderStartColor: tokens.border }}>
         <ScrollView
-          style={{ width: 360, flexGrow: 0, borderStartWidth: 1, borderStartColor: tokens.border }}
+          style={{ flex: 1 }}
           /* فوق لوحة المفاتيح وأنت تكتب: آخرُ القائمة يبقى ممكنَ الوصول (مراجعةُ الوكيل) */
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, kb) + 24 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: sideHead ? insets.top : 0, paddingBottom: Math.max(insets.bottom, kb) + 24 }}
           showsVerticalScrollIndicator={false}
         >
           {side}
         </ScrollView>
+        {/* 🆕 T773 — **زرّا الرجوع والمشاركة مثبّتان** فوق العمود لا داخل ما يتمرّر (مراجعةُ الوكيل): قائمةُ «الحلقات» تطول فكان الرجوعُ يخرج
+            من الشاشة ولا شريطَ رفيعَ هنا. مكانُهما أوّلَ مرّةٍ على صورة العمل تماماً، و`box-none` يترك ما بينهما يفتح العمل */}
+        {sideHead ? (
+          <View pointerEvents="box-none" style={{ position: "absolute", top: insets.top + 12 + (sideBg ? 10 : 0), start: 16 + (sideBg ? 10 : 0), end: 16 + (sideBg ? 10 : 0) }}>
+            <SideNavButtons onBack={back} onBackLong={home} onShare={share} />
+          </View>
+        ) : null}
+        </View>
       ) : null}
       </View>
 
@@ -1171,6 +1191,7 @@ function Head({
   onProfile: (p: ThreadPayload["rows"][number]["person"]) => void;
 }) {
   const { t, tokens, locale } = useApp();
+  const padX = useLayout().tier !== "phone" ? 24 : 16;
   const [reveal, setReveal] = useState(false);
   /* 🆕 T383 — رأسُ خيطِ مراجعةِ شخصيّة: نصُّها الآخرُ بالزرّ نفسِه */
   const [flip, setFlip] = useState(false);
@@ -1222,11 +1243,13 @@ function Head({
     <View>
       {h.kind === "talk" && cover && !part ? (
         <TalkCover d={d} cover={cover} onTitle={onTitle} onReviews={onReviews} talk={talk} />
+      ) : h.kind === "talk" && part === "side" ? (
+        <TalkSideCard d={d} onTitle={onTitle} talk={talk} />
       ) : h.kind === "talk" ? (
         /* 🆕 D-1495 — **غلافُ الغرفة الجديد** (لقطةُ أحمد ٢٠ أكتوبر): الغلافُ ظاهرٌ تحت ظلٍّ في البداية والقاع، بوسترٌ أكبر،
            «مسلسل» فوق الاسم، والنبذةُ سطرٌ واحدٌ داخل الغلاف مع «المزيد» — كانت ثلاثةَ أسطرٍ تحته */
         part === "main" ? null : (
-        <Pressable onPress={onTitle} disabled={w.media_type === "general"} accessibilityRole="link" style={part === "side" ? { marginTop: 12, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, overflow: "hidden", backgroundColor: tokens.surface } : { marginHorizontal: -16, overflow: "hidden", backgroundColor: tokens.surface }}>
+        <Pressable onPress={onTitle} disabled={w.media_type === "general"} accessibilityRole="link" style={{ marginHorizontal: -padX, overflow: "hidden", backgroundColor: tokens.surface }}>
           {bg ? (
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
@@ -1295,7 +1318,7 @@ function Head({
           </View>
         </Pressable>
       ) : (
-      <Pressable onPress={onTitle} accessibilityRole="link" style={{ marginHorizontal: -16, flexDirection: "row", gap: 14, padding: 16, overflow: "hidden" }}>
+      <Pressable onPress={onTitle} accessibilityRole="link" style={{ marginHorizontal: -padX, flexDirection: "row", gap: 14, padding: padX, overflow: "hidden" }}>
         {bg ? <Image source={{ uri: bg }} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, opacity: 0.35 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
         <View style={{ width: 78, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2 }}>
           {poster ? <Image source={{ uri: poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
@@ -1326,7 +1349,8 @@ function Head({
               فلا يحتاج شريطاً منفصلاً. وفي قائمة «الحلقات» لا كلامَ يُكشف ولا يُرتَّب فلا سطر */}
           {/* 🆕 T766 — وسطرُ العدد و«حرق» و«الأحدث» حُذف في الغلاف الجديد (أحمد ٥ ديسمبر «١أ»: «الحرق مخفيّ والأحدث احذفها»):
               الحرقُ يُكشف بلمس كلِّ مشاركةٍ مغطّاة كما كان، والترتيبُ بالأحدث، و«في مكتبتك» صارت في سطر الغلاف */}
-          {part === "side" || (cover && !part) || (talk.tv && talk.tv.tab === "episodes" && !talk.pick) ? null : (
+          {/* 🆕 T773 — ولا سطرَ عددٍ وحرقٍ وترتيبٍ في لوح الكلام بالعرض أيضاً، كالجوال (أحمد ٥ ديسمبر) */}
+          {part === "side" || part === "main" || (cover && !part) || (talk.tv && talk.tv.tab === "episodes" && !talk.pick) ? null : (
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: tokens.divider }}>
               {/* 🆕 R54 — «في مكتبتك» / «شاهدته» في سطر العدد نفسِه (أحمد ٢١ أكتوبر بلقطة: «ادمجه مع الخط اللي فيه ٣ بوست») — كان صفّاً وحدَه تحته */}
               <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1456,29 +1480,32 @@ function TalkCover({
   talk: Parameters<typeof Head>[0]["talk"];
 }) {
   const { t, tokens } = useApp();
+  /* 🆕 T773 (أحمد ٥ ديسمبر «كبر الهيدر شوي» على الصورة المعتمدة) — **الغلافُ نفسُه على الآيباد بمقاساتٍ أكبر درجة**: الاسمُ ٢٣ (كان ١٨)
+     والسطرُ ١٤ والزرّان ٤٤ والشريحتان ٣٨ — ارتفاعُه يتبع محتواه فيطول قليلاً. **والصورةُ مرفوعةٌ إلى ٢٥٪ من أعلاها** («بطل العمل مو
+     ظاهر»): في شريطٍ عرضُه ٨٠٠ وقامتُه ~٢٠٠ كان الوسطُ يُري الأكتافَ والبدلات؛ وجوهُ خلفيّات TMDB في ثلثها الأعلى غالباً. الجوالُ كما هو */
+  const big = useLayout().tier !== "phone";
   const w = d.work;
   const h = d.head;
   if (h.kind !== "talk") return null;
   const bg = backdropUrl(w.backdrop_path, "w780");
   const general = w.media_type === "general";
-  const kind = w.media_type === "tv" ? (w.anime ? t.animeBadge : t.typeSeries) : t.typeMovie;
   const tv = talk.tv;
-  /* غرفةُ حلقةٍ لم تُشاهَد: «مغطّاة» في السطر — كانت في سطر العدد الذي حُذف (مراجعةُ الوكيل)، وهي إشارةُ الحرق الوحيدة للغرفة */
-  const covered = !!talk.pick && !!tv && !talk.revealAll && !tv.watchedEps.has(talkEpisodeKey(talk.pick.season, talk.pick.episode)) && talk.count > 0;
-  const sub = general
-    ? h.overview || t.talkGeneralSub
-    : [t.talkCoverKind, kind, covered ? t.talkCovered : h.watched ? t.talkWatchedIt : h.in_library ? t.talkInLibrary : null].filter(Boolean).join(" · ");
+  /* غرفةُ حلقةٍ لم تُشاهَد: «مغطّاة» في السطر — كانت في سطر العدد الذي حُذف (مراجعةُ الوكيل)، وهي إشارةُ الحرق الوحيدة للغرفة (`talkCoverSub`) */
+  const sub = talkCoverSub(d, talk, t);
   const latest = tv && tv.tab === "general" && !talk.pick && tv.latest && tv.latest.season != null && tv.latest.episode != null ? tv.latest : null;
   const reviews = h.reviews && h.reviews.count > 0 && !talk.pick ? h.reviews : null;
   const fwd = I18nManager.isRTL ? "90deg" : "-90deg";
-  const round = { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(5,5,5,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", alignItems: "center" as const, justifyContent: "center" as const };
+  const RB = big ? 44 : 40;
+  const chipText = big ? 14 : 13;
+  const face = big ? 22 : 20;
+  const round = { width: RB, height: RB, borderRadius: RB / 2, backgroundColor: "rgba(5,5,5,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", alignItems: "center" as const, justifyContent: "center" as const };
   /* الشريحةُ بخلفيّةٍ صمّاء (لا شفّافة): تُقرأ على الغلاف الفاتح كما على الداكن */
-  const chip = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, height: 34, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg };
+  const chip = { flexDirection: "row" as const, alignItems: "center" as const, gap: big ? 7 : 6, height: big ? 38 : 34, paddingHorizontal: big ? 14 : 12, borderRadius: radius.pill, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg };
   return (
-    <View onLayout={(e) => cover.onHeight(e.nativeEvent.layout.height)} style={{ marginHorizontal: -16, overflow: "hidden", backgroundColor: tokens.surface }}>
+    <View onLayout={(e) => cover.onHeight(e.nativeEvent.layout.height)} style={{ marginHorizontal: big ? -24 : -16, overflow: "hidden", backgroundColor: tokens.surface }}>
       {bg ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
+          <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" contentPosition={big ? { top: "25%", left: "50%" } : undefined} cachePolicy="memory-disk" />
           <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
             <Defs>
               <SvgGradient id="talk-cover-v2" x1="0" y1="0" x2="0" y2="1">
@@ -1491,18 +1518,18 @@ function TalkCover({
           </Svg>
         </View>
       ) : null}
-      <View style={{ paddingTop: cover.top + 6, paddingHorizontal: 12, paddingBottom: 14, gap: 12 }}>
+      <View style={{ paddingTop: cover.top + (big ? 14 : 6), paddingHorizontal: big ? 16 : 12, paddingBottom: big ? 20 : 14, gap: big ? 16 : 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Pressable onPress={cover.onBack} onLongPress={cover.onBackLong} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.backAria} style={round}>
             {/* رمزُ الرجوع الواحد (D-1624) في زرٍّ دائريّ */}
             <BackChevron color="#F7F7F7" />
           </Pressable>
           <Pressable onPress={onTitle} disabled={general} accessibilityRole={general ? "header" : "link"} style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: "center", opacity: pressed ? 0.75 : 1 })}>
-            <Text size={18} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{general ? t.talkGeneralTitle : w.title}</Text>
-            <Text size={12} muted numberOfLines={1} style={{ textAlign: "center", marginTop: 1 }}>{sub}</Text>
+            <Text size={big ? 23 : 18} weight="700" numberOfLines={1} style={{ textAlign: "center", ...(big ? { lineHeight: 30 } : null) }}>{general ? t.talkGeneralTitle : w.title}</Text>
+            <Text size={big ? 14 : 12} muted numberOfLines={1} style={{ textAlign: "center", marginTop: big ? 3 : 1 }}>{sub}</Text>
           </Pressable>
           <Pressable onPress={cover.onShare} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={round}>
-            <Icon name="share" size={17} color="#F7F7F7" />
+            <Icon name="share" size={big ? 19 : 17} color="#F7F7F7" />
           </Pressable>
         </View>
         {reviews || latest ? (
@@ -1512,7 +1539,7 @@ function TalkCover({
                 {reviews.faces.length ? (
                   <View style={{ flexDirection: "row" }}>
                     {reviews.faces.slice(0, 2).map((uri, i) => (
-                      <View key={i} style={{ width: 20, height: 20, borderRadius: 10, marginStart: i ? -6 : 0, borderWidth: 1.5, borderColor: tokens.bg, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+                      <View key={i} style={{ width: face, height: face, borderRadius: face / 2, marginStart: i ? -6 : 0, borderWidth: 1.5, borderColor: tokens.bg, overflow: "hidden", backgroundColor: tokens.surface2 }}>
                         {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
                       </View>
                     ))}
@@ -1520,8 +1547,8 @@ function TalkCover({
                 ) : (
                   <Icon name="people" size={14} color={tokens.accent} />
                 )}
-                <Text size={13} weight="700" numberOfLines={1}>{t.tabTitleReviews}</Text>
-                <Text size={13} weight="600" muted style={{ fontVariant: ["tabular-nums"] }}>{reviews.count}</Text>
+                <Text size={chipText} weight="700" numberOfLines={1}>{t.tabTitleReviews}</Text>
+                <Text size={chipText} weight="600" muted style={{ fontVariant: ["tabular-nums"] }}>{reviews.count}</Text>
                 <View style={{ transform: [{ rotate: fwd }] }}>
                   <Icon name="chevron-down" size={12} color={tokens.muted} />
                 </View>
@@ -1535,8 +1562,8 @@ function TalkCover({
                 accessibilityLabel={`${t.talkLatestLead} ${t.talkEpPlain(latest.season!, latest.episode!)}`}
                 style={({ pressed }) => ({ ...chip, flexShrink: 1, minWidth: 0, opacity: pressed ? 0.8 : 1 })}
               >
-                <Text size={13} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {t.talkLatestLead} <Text size={13} weight="700" color={tokens.accent} style={{ writingDirection: I18nManager.isRTL ? "rtl" : "ltr" }}>{t.talkEpPlain(latest.season!, latest.episode!)}</Text>
+                <Text size={chipText} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {t.talkLatestLead} <Text size={chipText} weight="700" color={tokens.accent} style={{ writingDirection: I18nManager.isRTL ? "rtl" : "ltr" }}>{t.talkEpPlain(latest.season!, latest.episode!)}</Text>
                 </Text>
                 <View style={{ transform: [{ rotate: fwd }] }}>
                   <Icon name="chevron-down" size={12} color={tokens.muted} />
@@ -1545,6 +1572,91 @@ function TalkCover({
             ) : null}
           </View>
         ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** سطرُ الغلاف: «نقاش · مسلسل/أنمي/فيلم · في مكتبتك/شاهدته/مغطّاة» — واحدٌ للغلاف وبطاقة العمود الجانبيّ */
+function talkCoverSub(d: ThreadPayload, talk: Parameters<typeof Head>[0]["talk"], t: ReturnType<typeof useApp>["t"]): string {
+  const w = d.work;
+  const h = d.head;
+  if (h.kind !== "talk") return "";
+  if (w.media_type === "general") return h.overview || t.talkGeneralSub;
+  const kind = w.media_type === "tv" ? (w.anime ? t.animeBadge : t.typeSeries) : t.typeMovie;
+  const tv = talk.tv;
+  const covered = !!talk.pick && !!tv && !talk.revealAll && !tv.watchedEps.has(talkEpisodeKey(talk.pick.season, talk.pick.episode)) && talk.count > 0;
+  return [t.talkCoverKind, kind, covered ? t.talkCovered : h.watched ? t.talkWatchedIt : h.in_library ? t.talkInLibrary : null].filter(Boolean).join(" · ");
+}
+
+/**
+ * 🆕 T773 — **بطاقةُ العمل في العمود الجانبيّ صارت رأسَ الغرفة** على الآيباد بالعرض (أحمد ٥ ديسمبر: «الافقي ليش حاد هيدر فوق الرسايل؟
+ * يسار كافي مثل اول»): صورةُ العمل كاملةً ١٦:٩ (الوجوهُ ظاهرة) وعليها زرّا الرجوع والمشاركة بدل الشريط العلويّ الذي حُذف، وتحتها
+ * الملصقُ والاسمُ وسطرُ الغلاف والتقييم. النقاشُ العامّ بلا صورة: الزرّان في صفٍّ فوق البطاقة
+ */
+/** زرّا الرجوع والمشاركة الدائريّان للعمود الجانبيّ (T773) — مثبّتان فوق ما يتمرّر */
+function SideNavButtons({ onBack, onBackLong, onShare }: { onBack: () => void; onBackLong: () => void; onShare: () => void }) {
+  const { t } = useApp();
+  const round = { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(5,5,5,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", alignItems: "center" as const, justifyContent: "center" as const };
+  return (
+    <View pointerEvents="box-none" style={{ flexDirection: "row", justifyContent: "space-between" }}>
+      <Pressable onPress={onBack} onLongPress={onBackLong} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.backAria} style={round}>
+        <BackChevron color="#F7F7F7" />
+      </Pressable>
+      <Pressable onPress={onShare} hitSlop={6} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={round}>
+        <Icon name="share" size={17} color="#F7F7F7" />
+      </Pressable>
+    </View>
+  );
+}
+
+function TalkSideCard({ d, onTitle, talk }: { d: ThreadPayload; onTitle: () => void; talk: Parameters<typeof Head>[0]["talk"] }) {
+  const { t, tokens, locale } = useApp();
+  const w = d.work;
+  const general = w.media_type === "general";
+  const bg = general ? null : backdropUrl(w.backdrop_path, "w780");
+  const poster = posterFor(w.poster_path, 104);
+  /* الزرّان مثبّتان فوق العمود (`SideNavButtons` في الشاشة)؛ هنا مكانُهما: على الصورة، أو صفٌّ فارغٌ فوق بطاقة النقاش العامّ */
+  return (
+    <View style={{ marginTop: 12, gap: 12 }}>
+      {bg ? null : <View style={{ height: 40 }} />}
+      <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, overflow: "hidden", backgroundColor: tokens.surface }}>
+        {bg ? (
+          <View style={{ width: "100%", aspectRatio: 16 / 9 }}>
+            {/* الصورةُ والصفُّ تحتها رابطٌ واحدٌ لقارئ الشاشة: الصورةُ تُلمس ولا تُقرأ مرّتين */}
+            <Pressable onPress={onTitle} accessible={false} style={StyleSheet.absoluteFill}>
+              <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
+              {/* ظلٌّ خفيفٌ أعلى الصورة وحدَه ليُقرأ الزرّان فوق صورةٍ فاتحة */}
+              <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100" pointerEvents="none">
+                <Defs>
+                  <SvgGradient id="talk-side-top" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#050505" stopOpacity={0.45} />
+                    <Stop offset="0.35" stopColor="#050505" stopOpacity={0} />
+                  </SvgGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100" height="100" fill="url(#talk-side-top)" />
+              </Svg>
+            </Pressable>
+          </View>
+        ) : null}
+        <Pressable onPress={onTitle} disabled={general} accessibilityRole={general ? "header" : "link"} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
+          <View style={{ width: 58, aspectRatio: general ? 1 : 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+            {general ? (
+              <Image source={require("../../assets/loopz-mark.png")} style={{ width: 36, height: 36, borderRadius: 18 }} contentFit="cover" />
+            ) : poster ? <Image source={{ uri: poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Text size={17} weight="700" numberOfLines={2}>{general ? t.talkGeneralTitle : w.title}</Text>
+            <Text size={12} muted numberOfLines={2}>{talkCoverSub(d, talk, t)}</Text>
+            {!general && w.community.count > 0 ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Icon name="star-filled" size={13} color={tokens.accent} />
+                <Text size={13} weight="700" color={tokens.accent}>{w.community.avg.toFixed(1)}</Text>
+                <Text size={12} muted>· {t.communityRating} ({num(w.community.count, locale)})</Text>
+              </View>
+            ) : null}
+          </View>
+        </Pressable>
       </View>
     </View>
   );

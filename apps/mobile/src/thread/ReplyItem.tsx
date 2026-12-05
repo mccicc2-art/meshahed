@@ -97,9 +97,16 @@ export const ReplyItem = memo(function ReplyItem({
   /* 🆕 T753 — نصُّ الردّ أكبرُ على الآيباد (r15-room المعتمدة): ×١٫٢ بالعرض و×١٫١٦ بالطول — السطرُ الأعرضُ يحتاج حرفاً أكبر
      ليبقى طولُه مقروءاً؛ الأسماءُ والأرقامُ كما هي */
   const { tier } = useLayout();
-  const k = tier === "tabletLandscape" ? 1.2 : tier === "tabletPortrait" ? 1.16 : 1;
-  const bodySize = Math.round(BODY_SIZE * k);
-  const bodyLine = Math.round(BODY_LINE * k);
+  /* 🆕 T773 (أحمد ٥ ديسمبر: «رسايل النقاش صغيرة فالايباد» ثمّ «نفذه» على الصورة) — **الردُّ كلُّه أكبرُ على الآيباد لا نصُّه وحده**: النصُّ ١٨
+     بسطرٍ ٢٩ (كان ١٦/١٧)، والوجهُ ٤٢ والاسمُ ١٦ والوقتُ ١٤، وصفُّ التفاعل ١٩ بأرقامٍ ١٤ — كان الكلامُ يكبر والوجهُ والاسمُ بمقاس الجوال
+     فيبدو الصفُّ صغيراً في شاشةٍ عرضُها ٨٠٠. الجوالُ كما هو حرفاً حرفاً */
+  const tab = tier === "tabletLandscape" || tier === "tabletPortrait";
+  const bodySize = tab ? 18 : BODY_SIZE;
+  const bodyLine = tab ? 29 : BODY_LINE;
+  const AV = tab ? 42 : 34;
+  const nameSize = tab ? 16 : 14;
+  const metaSize = tab ? 14 : 12;
+  const actIcon = tab ? 19 : 16;
   const [revealOne, setReveal] = useState(false);
   /* 🆕 D-1495 — مفتاحُ «حرق الأحداث» في رأس الغرفة يكشف الحرقَ كلَّه؛ والكشفُ بالضغطة على سطرٍ واحدٍ باقٍ كما كان */
   const reveal = revealOne || revealAll;
@@ -114,7 +121,9 @@ export const ReplyItem = memo(function ReplyItem({
   const canAct = signedIn && !row.mine && !pending;
   /* 🆕 R54 — القلبُ على مشاركتك مسموح (مثل تويتر)؛ التصويتُ وحدَه يبقى لغيرك */
   const canLike = signedIn && !pending;
-  const pad = { flexDirection: "row" as const, alignItems: "center" as const, gap: 5, paddingVertical: 6, paddingHorizontal: 8, minHeight: 32 };
+  const pad = { flexDirection: "row" as const, alignItems: "center" as const, gap: tab ? 7 : 5, paddingVertical: 6, paddingHorizontal: 8, minHeight: tab ? 36 : 32 };
+  /* الحرقُ المغطّى بمقاس الصفّ نفسِه */
+  const spoilerPill = { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, alignSelf: "flex-start" as const, paddingVertical: tab ? 8 : 6, paddingHorizontal: tab ? 14 : 10, borderRadius: radius.pill, backgroundColor: tokens.surface2 };
   /* 🆕 R56 — مراجعةُ صفحة العمل في «عام»: بلا أصواتٍ ولا ⋯ (حذفُها وبلاغُها في صفحتها)، وعددُ «💬» ردودُ صفحتها */
   const review = row.review ?? null;
   const votesOn = showVotes && !review;
@@ -154,32 +163,32 @@ export const ReplyItem = memo(function ReplyItem({
   );
 
   /* 🆕 R55 — السطرُ الموصول يُزاح متنُه إلى جانب الوجه فيمرّ الخطُّ في عمود الوجوه ولا يشقّ الكلام (نهجُ تويتر في لقطة أحمد) */
-  const indent = link ? { marginStart: 42 } : null;
+  const indent = link ? { marginStart: AV + (tab ? 10 : 8) } : null;
   const Root = onOpen && !pending ? Pressable : View;
   return (
     <Root
       {...(onOpen && !pending ? { onPress: () => onOpen(row), accessibilityHint: t.talkReplyPage } : {})}
-      style={{ paddingVertical: 12, borderBottomWidth: link === "down" ? 0 : 1, borderBottomColor: tokens.divider, opacity: pending ? 0.6 : 1 }}
+      style={{ paddingVertical: tab ? 16 : 12, borderBottomWidth: link === "down" ? 0 : 1, borderBottomColor: tokens.divider, opacity: pending ? 0.6 : 1 }}
     >
       {/* الخطُّ في منتصف عمود الوجه (٣٤ ⇒ ١٦) — من تحت الوجه إلى آخر السطر، أو من أعلى السطر إلى الوجه */}
-      {link === "down" ? <View pointerEvents="none" style={{ position: "absolute", start: 16, width: 2, top: 50, bottom: 0, backgroundColor: tokens.border }} /> : null}
-      {link === "up" ? <View pointerEvents="none" style={{ position: "absolute", start: 16, width: 2, top: 0, height: 10, backgroundColor: tokens.border }} /> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {link === "down" ? <View pointerEvents="none" style={{ position: "absolute", start: AV / 2 - 1, width: 2, top: AV + (tab ? 20 : 16), bottom: 0, backgroundColor: tokens.border }} /> : null}
+      {link === "up" ? <View pointerEvents="none" style={{ position: "absolute", start: AV / 2 - 1, width: 2, top: 0, height: tab ? 14 : 10, backgroundColor: tokens.border }} /> : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: tab ? 10 : 8 }}>
         <Pressable onPress={() => onProfile(row)} disabled={p.hide_name} accessibilityRole="link" accessibilityLabel={name}>
-          <View style={{ width: 34, height: 34, borderRadius: 17, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-            {p.avatar_url && !p.hide_name ? <Image source={{ uri: p.avatar_url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="people" size={15} color={tokens.muted} />}
+          <View style={{ width: AV, height: AV, borderRadius: AV / 2, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+            {p.avatar_url && !p.hide_name ? <Image source={{ uri: p.avatar_url }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name="people" size={tab ? 18 : 15} color={tokens.muted} />}
           </View>
         </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}>
           <NameRow name={name}>
-          <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
-          {p.hide_name ? null : <IdentityBadges flags={identityFlags(p)} nameSize={14} />}
+          <Text size={nameSize} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Text>
+          {p.hide_name ? null : <IdentityBadges flags={identityFlags(p)} nameSize={nameSize} />}
           </NameRow>
         </View>
-        <Text size={12} muted>· {timeAgoShort(row.created_at, t)}</Text>
+        <Text size={metaSize} muted>· {timeAgoShort(row.created_at, t)}</Text>
         {!pending && signedIn && !review ? (
           <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, (a) => onMenu(row, a))} hitSlop={8} accessibilityLabel={t.moreMenuTitle} style={{ marginStart: "auto", width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="dots" size={16} color={tokens.muted} />
+            <Icon name="dots" size={tab ? 18 : 16} color={tokens.muted} />
           </Pressable>
         ) : null}
       </View>
@@ -200,7 +209,7 @@ export const ReplyItem = memo(function ReplyItem({
           ) : null}
         </View>
       ) : null}
-      {replyingTo ? <Text size={12} muted style={{ marginTop: 2 }}>{t.talkReplyingTo(replyingTo)}</Text> : null}
+      {replyingTo ? <Text size={metaSize} muted style={{ marginTop: 2 }}>{t.talkReplyingTo(replyingTo)}</Text> : null}
 
       {row.bulletin ? (
         <View style={{ marginTop: 6 }}>
@@ -212,17 +221,17 @@ export const ReplyItem = memo(function ReplyItem({
             reveal ? (
               <Text size={bodySize} content style={{ lineHeight: bodyLine, marginTop: 4 }}>{row.bulletin_spoiler}</Text>
             ) : (
-              <Pressable onPress={() => setReveal(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: tokens.surface2 }}>
-                <Icon name="eye-off" size={14} color={tokens.muted} />
-                <Text size={13} muted>{t.spoilerShow}</Text>
+              <Pressable onPress={() => setReveal(true)} style={{ ...spoilerPill, marginTop: 6 }}>
+                <Icon name="eye-off" size={tab ? 16 : 14} color={tokens.muted} />
+                <Text size={tab ? 15 : 13} muted>{t.spoilerShow}</Text>
               </Pressable>
             )
           ) : null}
         </View>
       ) : hidden ? (
-        <Pressable onPress={() => setReveal(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8, alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: tokens.surface2 }}>
-          <Icon name="eye-off" size={14} color={tokens.muted} />
-          <Text size={13} muted>{unwatched ? t.epSpoilerUnwatched : t.spoilerShow}</Text>
+        <Pressable onPress={() => setReveal(true)} style={{ ...spoilerPill, marginTop: 8 }}>
+          <Icon name="eye-off" size={tab ? 16 : 14} color={tokens.muted} />
+          <Text size={tab ? 15 : 13} muted>{unwatched ? t.epSpoilerUnwatched : t.spoilerShow}</Text>
         </Pressable>
       ) : (
         <>
@@ -233,7 +242,7 @@ export const ReplyItem = memo(function ReplyItem({
           ) : null}
           {row.translated && !row.has_spoiler ? (
             <Pressable onPress={() => setOriginal((v) => !v)} hitSlop={8} style={{ alignSelf: "flex-start", marginTop: 4 }}>
-              <Text size={12} weight="700" muted>{original ? t.showTranslation : t.showOriginalText}</Text>
+              <Text size={metaSize} weight="700" muted>{original ? t.showTranslation : t.showOriginalText}</Text>
             </Pressable>
           ) : null}
           {media}
@@ -249,21 +258,21 @@ export const ReplyItem = memo(function ReplyItem({
             <View style={{ flex: 1, alignItems: "flex-start" }}>
               {showLikes && (canLike || row.likes > 0) ? (
                 <Pressable onPress={() => onLike(row)} disabled={!canLike} hitSlop={4} accessibilityLabel={t.likesLabel} accessibilityState={{ selected: row.liked_by_me }} style={pad}>
-                  <Icon name={row.liked_by_me ? "heart-filled" : "heart"} size={16} color={row.liked_by_me ? tokens.accent : tokens.muted} />
-                  {row.likes > 0 ? <Text size={12} color={row.liked_by_me ? tokens.accent : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{num(row.likes, locale)}</Text> : null}
+                  <Icon name={row.liked_by_me ? "heart-filled" : "heart"} size={actIcon} color={row.liked_by_me ? tokens.accent : tokens.muted} />
+                  {row.likes > 0 ? <Text size={metaSize} color={row.liked_by_me ? tokens.accent : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{num(row.likes, locale)}</Text> : null}
                 </Pressable>
               ) : null}
             </View>
             <View style={{ flex: 1, alignItems: "flex-start" }}>
               {signedIn && canReply ? (
                 <Pressable onPress={() => onReply(row)} hitSlop={4} accessibilityLabel={t.talkReply} style={pad}>
-                  <Icon name="comment" size={15} color={tokens.muted} />
-                  {replies > 0 ? <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(replies, locale)}</Text> : null}
+                  <Icon name="comment" size={actIcon - 1} color={tokens.muted} />
+                  {replies > 0 ? <Text size={metaSize} muted style={{ fontVariant: ["tabular-nums"] }}>{num(replies, locale)}</Text> : null}
                 </Pressable>
               ) : replies > 0 ? (
                 <View style={pad}>
-                  <Icon name="comment" size={15} color={tokens.muted} />
-                  <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{num(replies, locale)}</Text>
+                  <Icon name="comment" size={actIcon - 1} color={tokens.muted} />
+                  <Text size={metaSize} muted style={{ fontVariant: ["tabular-nums"] }}>{num(replies, locale)}</Text>
                 </View>
               ) : null}
             </View>
@@ -278,9 +287,9 @@ export const ReplyItem = memo(function ReplyItem({
                     accessibilityState={{ selected: row.my_vote === 1 }}
                     style={{ padding: 6, transform: [{ rotate: "180deg" }] }}
                   >
-                    <Icon name="chevron-down" size={16} color={row.my_vote === 1 ? tokens.accent : tokens.muted} />
+                    <Icon name="chevron-down" size={actIcon} color={row.my_vote === 1 ? tokens.accent : tokens.muted} />
                   </Pressable>
-                  <Text size={12} color={row.my_vote === 1 ? tokens.accent : tokens.muted} style={{ minWidth: 10, textAlign: "center", fontVariant: ["tabular-nums"] }}>{num(row.score, locale)}</Text>
+                  <Text size={metaSize} color={row.my_vote === 1 ? tokens.accent : tokens.muted} style={{ minWidth: 10, textAlign: "center", fontVariant: ["tabular-nums"] }}>{num(row.score, locale)}</Text>
                   <Pressable
                     onPress={() => onVote(row, row.my_vote === -1 ? 0 : -1)}
                     disabled={!canAct}
@@ -290,7 +299,7 @@ export const ReplyItem = memo(function ReplyItem({
                     style={{ padding: 6 }}
                   >
                     {/* 🆕 T482 — المختارُ بالأصفر كأخيه «فوق»: صار الرماديُّ #D6D6D6 فلم يعد الأبيضُ يُميَّز عنه (تباينٌ ١٫٣٦) — واللونُ وحدَه هو العلامة هنا */}
-                    <Icon name="chevron-down" size={16} color={row.my_vote === -1 ? tokens.accent : tokens.muted} />
+                    <Icon name="chevron-down" size={actIcon} color={row.my_vote === -1 ? tokens.accent : tokens.muted} />
                   </Pressable>
                 </View>
               ) : null}
@@ -300,9 +309,9 @@ export const ReplyItem = memo(function ReplyItem({
             <View style={{ flexDirection: "row", marginHorizontal: -8 }}>
               <Pressable onPress={fold.onToggle} hitSlop={4} accessibilityState={{ expanded: fold.open }} style={pad}>
                 <View style={{ transform: [{ rotate: fold.open ? "180deg" : "0deg" }] }}>
-                  <Icon name="chevron-down" size={14} color={tokens.muted} />
+                  <Icon name="chevron-down" size={tab ? 16 : 14} color={tokens.muted} />
                 </View>
-                <Text size={12} weight="700" muted>{fold.open ? t.talkHideReplies : t.talkShowReplies(fold.count)}</Text>
+                <Text size={metaSize} weight="700" muted>{fold.open ? t.talkHideReplies : t.talkShowReplies(fold.count)}</Text>
               </Pressable>
             </View>
           ) : null}
