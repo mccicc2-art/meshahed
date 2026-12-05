@@ -485,6 +485,8 @@ export function ReviewSheet({
     <Sheet
       title={ask}
       onClose={close}
+      /* أحمد ٦ ديسمبر «٢ أ»: الرجوعُ ولوحةُ الصور مفتوحةٌ يغلقها وحدَها ويُبقي ما كُتب — كلوحة المفاتيح التي تحلّ محلّها */
+      onBack={() => (panel ? setPanel(null) : close())}
       scroll
       backdrop={
         glow ? (

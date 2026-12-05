@@ -57,6 +57,7 @@ export function Sheet({
   toast,
   backdrop,
   scroll = false,
+  onBack,
 }: {
   title: string;
   onClose: () => void;
@@ -73,6 +74,9 @@ export function Sheet({
   /** 🆕 T690 — الورقةُ السفليّةُ تمرِّر محتواها (لوحةُ التقييم ولوحةُ المفاتيح مفتوحة): ما لا يتّسع فوق اللوحة يُبلَغ بالتمرير —
    *  زرُّ الحفظ لا يُقصّ تحتها على هاتفٍ صغير (مراجعتا آيفون وأندرويد). اختياريّ: أوراقُ الأدوات والقوائم كما هي */
   scroll?: boolean;
+  /** 🆕 T789 — زرُّ الرجوع في أندرويد وحدَه: ورقةٌ فيها طبقةٌ داخليّة (لوحةُ الصور مكانَ لوحة المفاتيح) تغلق الطبقةَ أوّلاً لا الورقةَ كلَّها.
+   *  الخلفيّةُ وزرُّ الإغلاق يبقيان `onClose` — من لمسهما أراد الخروج */
+  onBack?: () => void;
 }) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
@@ -152,7 +156,7 @@ export function Sheet({
   const panel = useAnimatedStyle(() => ({ transform: [{ translateY: dragY.value }] }));
 
   return (
-    <Modal transparent animationType={center ? "fade" : "slide"} visible onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent animationType={center ? "fade" : "slide"} visible onRequestClose={onBack ?? onClose} statusBarTranslucent>
       {/* K2 — الإيماءاتُ داخل `Modal` تحتاج جذرَها (نافذةٌ أخرى على أندرويد) */}
       <GestureHandlerRootView style={{ flex: 1 }}>
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: center ? "rgba(0,0,0,0.72)" : "rgba(0,0,0,0.6)" }]} onPress={onClose} accessibilityLabel={t.closeLabel} />
