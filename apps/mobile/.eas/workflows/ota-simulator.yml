@@ -1,0 +1,13 @@
+# فرعُ صور المتجر وحدَه (test/ipad-shots) — لا يدخل main.
+# بناءُ محاكي الآيباد على قناة simulator لا تصله تحديثات production، فيبقى على حزمة 3 ديسمبر.
+# هذا ينشر حزمة main الحاليّة على قناة simulator لتطابق لقطاتُ الآيباد صورَ الآيفون. يُشغَّل يدويّاً.
+name: OTA to simulator channel (iPad store screenshots)
+
+jobs:
+  update:
+    name: Publish OTA (simulator channel)
+    type: update
+    params:
+      channel: simulator
+      platform: ios
+      message: "iPad store screenshots: current main"
