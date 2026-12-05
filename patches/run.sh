@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Release 422 (registry task 756): T756 sign-in poster wall fills the iPad portrait screen, as xz+base64 `git diff --binary` on bcd5a1aa
+# Release 435 (registry task 773): T773 iPad discussion room — bigger posts, bigger portrait cover with the image raised, landscape header in the side column; xz+base64 `git diff --binary` on 70092cd9
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
-cat "$D/r422-0.b64" | tr -d '\n' | base64 -d | xz -d > /tmp/r422.patch
-echo "fcbe01dd91401169a0791898b67fc5f421f6cf1c037598d4d5adc3d7da70e457  /tmp/r422.patch" | sha256sum -c -
-git apply --index /tmp/r422.patch
+cat "$D/r435-0.b64" | tr -d '\n' | base64 -d | xz -d > /tmp/r435.patch
+echo "d82409f875a5a61df3d02868f7fcfb1ad9434d3fbdc55cb277b3f3a993727823  /tmp/r435.patch" | sha256sum -c -
+git apply --index /tmp/r435.patch
 git status --short
