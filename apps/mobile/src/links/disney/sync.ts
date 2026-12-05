@@ -99,9 +99,20 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
     mark("nfx.sync", Date.now() - t0, { kind: "disney.read", result: "none", why: web.why() || "-" });
     return null;
   }
-  const toRead = disEntitiesToRead(home, local.shows ?? [], MAX_ENTITIES, new Set(local.snap?.done ?? []));
+  const toRead = disEntitiesToRead(home, local.shows ?? [], MAX_ENTITIES, new Set(local.snap?.done ?? []), Object.keys(local.snap?.pending ?? {}));
   const entities = new Map<string, DisEntity>();
   let miss = 0;
+  /* 🆕 T771 — ما فشلت صفحتُه وأسبابُ الفشل أعداداً (`time` مهلة · `s0` لم تظهر الصفحة · `s404` · `parse` · `nav`) — تشخيصُ «المتدرب» */
+  const failed: string[] = [];
+  const why: Record<string, number> = {};
+  const fail = (id: string, got: unknown) => {
+    /* جاءت الصفحةُ ولم يُفهم شكلُها: `shape` — وإلّا سببُ الجسر */
+    const w = got ? "shape" : web.why() || "-";
+    why[w] = (why[w] ?? 0) + 1;
+    /* لا تُعاد إلّا صفحةٌ لم تظهر في وقتها (مهلة · لم تُرسم · انتقال): «غير موجودة» وشكلٌ غريب لن يتغيّرا بالانتظار */
+    if (w === "time" || w === "s0" || w === "nav") failed.push(id);
+    else miss++;
+  };
   for (let i = 0; i < toRead.length; i++) {
     if (stopped()) return null;
     const left = READ_BUDGET_MS - (Date.now() - t0);
@@ -113,8 +124,26 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
     if (r === "auth") return "auth";
     const en = r ? parseDisEntity(r) : null;
     if (en) entities.set(en.id, en);
-    else miss++;
+    else fail(toRead[i], r);
     pct?.(Math.round(((i + 1) / Math.max(1, toRead.length)) * 100));
+    await pause();
+  }
+  /* 🆕 T771 — كلُّ صفحةٍ فشلت تُعاد مرّةً واحدة بمهلةٍ أطول (٤٠ ثانية) ما بقي وقت: صفحةُ «المتدرب» فشلت مرّةً فضاع الفيلم */
+  let again = 0;
+  for (const id of failed) {
+    if (stopped()) return null;
+    const left = READ_BUDGET_MS - (Date.now() - t0);
+    /* تُترك ١٥ ثانيةً احتياطاً لانتظار الانتقال الكامل داخل الجسر، فلا تطول المزامنة عمّا كانت */
+    if (left < 30_000) {
+      miss++;
+      continue;
+    }
+    again++;
+    const r = await web.read("entity", id, Math.min(40_000, left - 15_000));
+    if (r === "auth") return "auth";
+    const en = r ? parseDisEntity(r) : null;
+    if (en) entities.set(en.id, en);
+    else miss++;
     await pause();
   }
   /* 🆕 القياسُ الأوّل: ما رُسم من الصفّين وكم صفحةً قُرئت — أعدادٌ لا أسماء (`c` متابعة · `r` إعادة مشاهدة · `s` مسلسلات · `m` أفلام · `e` حلقاتٌ بنسبة) */
@@ -124,6 +153,8 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
     src: disShape(home, entities),
     count: toRead.length,
     skip: miss,
+    again,
+    why: Object.entries(why).map(([k, n]) => `${k}:${n}`).join(",") || "-",
   });
   return { home, entities };
 }

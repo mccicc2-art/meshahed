@@ -68,6 +68,8 @@ export interface DisHome {
   cw: DisCw[];
   /** معرّفاتُ صفحات «إعادة مشاهدة» */
   rewatch: string[];
+  /** 🆕 T771 — اسمُ كلِّ بطاقةٍ في «إعادة مشاهدة» كما تُرسم (بلا صفحتها) — احتياطٌ حين لا تُقرأ صفحةُ العمل أبداً */
+  rewatchTitles: Record<string, string>;
   /** هل وُجد الصفُّ وقُرئت شاراتُه — صفٌّ لم يُوجد أو لم يُرسم لا يُبنى عليه شيء (لا سؤالَ عن غياب، ولا لقطةَ جديدة) */
   hasCw: boolean;
   hasRewatch: boolean;
@@ -88,7 +90,13 @@ export function parseDisHome(raw: unknown): DisHome | null {
     cw.push({ playId, title, episode: seasonEpisodeOf(d.episodeTitle), progress: pct(d.progress), ids: [...new Set(ids)] });
   }
   const rewatch = [...new Set((Array.isArray(o.rewatch) ? o.rewatch : []).map(uuid).filter((x): x is string => !!x))];
-  return { cw, rewatch, hasCw: o.hasCw === true, hasRewatch: o.hasRewatch === true };
+  const rewatchTitles: Record<string, string> = {};
+  const rt = obj(o.rewatchTitles);
+  if (rt) for (const id of rewatch) {
+    const t = str(rt[id]);
+    if (t) rewatchTitles[id] = t.slice(0, 120);
+  }
+  return { cw, rewatch, rewatchTitles, hasCw: o.hasCw === true, hasRewatch: o.hasRewatch === true };
 }
 
 /** حلقةٌ في الموسم المفتوح من صفحة المسلسل */
@@ -155,10 +163,12 @@ export function parseDisEntity(raw: unknown): DisEntity | null {
  * أنّه المسلسل)، ثمّ ما ظهر جديداً في «إعادة مشاهدة»، ثمّ المسلسلاتُ المعروفة — فلا يحجب صفٌّ طويلٌ من المنتهي ما يُشاهَد الآن.
  * `done`: ما قُرئ وحُسم من «إعادة مشاهدة» (فيلمٌ سُجّل أو صار من اللقطة) — لا يُعاد.
  */
-export function disEntitiesToRead(home: DisHome, known: string[] = [], max = 20, done: ReadonlySet<string> = new Set()): string[] {
+export function disEntitiesToRead(home: DisHome, known: string[] = [], max = 20, done: ReadonlySet<string> = new Set(), pending: string[] = []): string[] {
   const cw = home.cw.flatMap((c) => (c.ids.length ? [c.ids[c.ids.length - 1]] : []));
   const fresh = home.rewatch.filter((id) => !done.has(id));
-  return [...new Set([...cw, ...fresh, ...known])].slice(0, max);
+  /* T771 — ما فاتته صفحتُه سابقاً يُقرأ قبل غيره: لا يسقط خلف الحدّ فيُسأل عنه وصفحتُه لم تُجرَّب */
+  const waiting = fresh.filter((id) => pending.includes(id));
+  return [...new Set([...cw, ...waiting, ...fresh, ...known])].slice(0, max);
 }
 
 /**
@@ -214,7 +224,16 @@ export interface DisSnapshot {
   rewatch?: string[];
   done: string[];
   cwMovies: DisCwMovie[];
+  /**
+   * 🆕 T771 — **ما ظهر جديداً في «إعادة مشاهدة» ولم تُقرأ صفحتُه** (معرّفُه ← عددُ المزامنات التي فاتته). كان العملُ جديداً في مزامنةٍ واحدةٍ
+   * فقط: إن لم تُقرأ صفحتُه فيها صار في اللقطة «قديماً» وضاع («المتدرب» — أحمد ٥ ديسمبر: «شاهدته بعد المزامنه و كل شي انضاف إلا هو»).
+   * الآن يبقى جديداً حتى تُقرأ صفحتُه، وبعد `PENDING_ASK` مزامناتٍ بلا صفحة يُسأل عنه باسم بطاقته «شاهدته؟».
+   */
+  pending?: Record<string, number>;
 }
+
+/** مزامناتٌ تفوت صفحةَ العمل قبل أن يُسأل عنه باسم بطاقته */
+export const PENDING_ASK = 3;
 
 export interface DisBuild {
   /** ما يُسجَّل (أو يُسأل عنه كلُّه إن كان المفتاحُ مطفأ) */
@@ -258,6 +277,10 @@ export function buildDisRecords(
   const far: Record<string, [number, number]> = { ...(prev?.far ?? {}) };
   const done = new Set(prev?.done ?? []);
   const prevRewatch = prev?.rewatch ? new Set(prev.rewatch) : null;
+  /* T771 — ما فاتته صفحتُه سابقاً يبقى «جديداً» */
+  const prevPending = prev?.pending ?? {};
+  const isNew = (id: string) => prevRewatch != null && (!prevRewatch.has(id) || prevPending[id] != null);
+  const pending: Record<string, number> = {};
   const inCw = new Set(home.cw.flatMap((c) => c.ids));
   let skipped = 0;
   const nameOf = (en: DisEntity) => {
@@ -274,7 +297,7 @@ export function buildDisRecords(
       const fresh =
         all ||
         (prev != null &&
-          (before ? higher(before, f.s, f.e) : inCw.has(en.id) || (home.hasRewatch && home.rewatch.includes(en.id) && prevRewatch != null && !prevRewatch.has(en.id))));
+          (before ? higher(before, f.s, f.e) : inCw.has(en.id) || (home.hasRewatch && home.rewatch.includes(en.id) && isNew(en.id))));
       if (higher(before, f.s, f.e)) far[en.id] = [f.s, f.e];
       if (!fresh) continue;
       records.push({ kind: "ep-name", show: nameOf(en), s: f.s, e: f.e, at, ...(en.year ? { year: en.year } : {}) });
@@ -283,8 +306,22 @@ export function buildDisRecords(
     /* فيلمٌ: منتهٍ يقيناً حين يكون في «إعادة مشاهدة» (صفحتُه لا تقول شيئاً بعد النهاية) */
     if (!home.rewatch.includes(en.id) || done.has(en.id)) continue;
     done.add(en.id);
-    const fresh = all || (prev != null && prevRewatch != null && !prevRewatch.has(en.id));
+    const fresh = all || (prev != null && isNew(en.id));
     if (fresh) records.push({ kind: "movie-name", name: nameOf(en), at, ...(en.year ? { year: en.year } : {}) });
+  }
+
+  /* 🆕 T771 — جديدٌ في «إعادة مشاهدة» ولم تُقرأ صفحتُه في هذه المزامنة: يُحمل إلى التالية جديداً، وبعد `PENDING_ASK` مرّاتٍ يُسأل عنه باسم
+     بطاقته («شاهدته؟» لا كتابة — البطاقةُ لا تقول أفيلمٌ هو أم مسلسل، والسؤالُ يُردّ). بلا اسمٍ يبقى معلّقاً حتى تُقرأ صفحتُه */
+  if (prev != null && home.hasRewatch) {
+    for (const id of home.rewatch) {
+      if (done.has(id) || entities.has(id) || !isNew(id)) continue;
+      const tries = (prevPending[id] ?? 0) + 1;
+      const title = home.rewatchTitles[id];
+      if (tries >= PENDING_ASK && title) {
+        done.add(id);
+        ask.push({ kind: "movie-name", name: title, at });
+      } else pending[id] = Math.min(tries, PENDING_ASK);
+    }
   }
 
   /* «متابعة المشاهدة»: ما دون ٩٠٪ «بدأته ولم تكمله»، والأفلامُ لقطةٌ للمزامنة التالية */
@@ -329,6 +366,8 @@ export function buildDisRecords(
       rewatch: home.hasRewatch ? home.rewatch : prev?.rewatch,
       done: [...done].slice(-2000),
       cwMovies: home.hasCw ? cwMovies : (prev?.cwMovies ?? []),
+      /* صفٌّ لم يُرسم الآن لا يمحو ما ينتظر */
+      pending: home.hasRewatch ? pending : (prev?.pending ?? {}),
     },
     shows,
     skipped,

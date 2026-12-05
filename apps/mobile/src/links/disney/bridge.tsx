@@ -91,7 +91,7 @@ export function disneyBootScript(): string {
     var cs = page.containers || [];
     var cwC = cs.filter(function (c) { return c && c.style && c.style.name === "continue_watching"; })[0];
     var rwC = cs.filter(function (c) { return c && c.visuals && REWATCH.test(String(c.visuals.name || "")); })[0];
-    var out = { kind: "home", cw: [], rewatch: [], hasCw: false, hasRewatch: false };
+    var out = { kind: "home", cw: [], rewatch: [], rewatchTitles: {}, hasCw: false, hasRewatch: false };
     if (cwC) {
       var s1 = await reveal(cwC.id);
       if (s1) {
@@ -108,7 +108,19 @@ export function disneyBootScript(): string {
       var s2 = await reveal(rwC.id);
       if (s2) {
         var rs = s2.querySelectorAll("a[href*='/browse/entity-']");
-        for (var j = 0; j < rs.length; j++) { var m = /entity-([0-9a-f-]{36})/i.exec(rs[j].getAttribute("href") || ""); if (m) out.rewatch.push(m[1]); }
+        for (var j = 0; j < rs.length; j++) {
+          var m = /entity-([0-9a-f-]{36})/i.exec(rs[j].getAttribute("href") || "");
+          if (!m) continue;
+          out.rewatch.push(m[1]);
+          /* T771 — اسمُ البطاقة احتياطاً: إن لم تُقرأ صفحةُ العمل في مزامناتٍ متتالية سُئل عنه باسمه بدل أن يضيع */
+          var ri = propOf(rs[j], "item", 15);
+          /* aria-label لا يُؤخذ: يحمل نصوصاً زائدة («…، اختر للتفاصيل») فيُسأل باسمٍ خاطئ. ولا يُؤخذ اسمٌ إلّا من عنصرٍ يحمل معرّفَ هذه
+             البطاقة نفسها (لا اسمَ الصفّ من غلافٍ أعلى)، ولا اسمَ مسلسل («s1e3» في وصفه): السؤالُ «شاهدته؟» للأفلام وحدها */
+          var rj = "";
+          try { rj = ri ? JSON.stringify(ri) : ""; } catch (e) { rj = ""; }
+          var rt = rj.indexOf(m[1]) >= 0 ? ri.title || (ri.visuals && ri.visuals.title) : null;
+          if (typeof rt === "string" && rt.trim() && !REWATCH.test(rt) && !/ - s\\d{1,4}e\\d{1,5}\\b|"series"/i.test(rj)) out.rewatchTitles[m[1]] = rt.trim();
+        }
         out.hasRewatch = out.rewatch.length > 0;
       }
     }
@@ -121,12 +133,13 @@ export function disneyBootScript(): string {
     var p = el && (el.querySelector("progress") || (el.closest("[data-testid=set-item-tile]") || el).querySelector("progress"));
     return p ? Number(p.value) : null;
   };
-  var readEntity = async function (id) {
+  var readEntity = async function (id, w) {
     var L = await langSoon();
     if (!L) return { status: 0 };
     if (!UUID.test(id)) return { status: 400 };
     go("/" + L + "/browse/entity-" + id);
-    var page = await until(function () { var p = findPage(); return p && p.deeplinkId === "entity-" + id ? p : null; }, 15000);
+    /* T771 — المحاولةُ الثانية تنتظر الصفحةَ أطول (\`w\`) */
+    var page = await until(function () { var p = findPage(); return p && p.deeplinkId === "entity-" + id ? p : null; }, w || 15000);
     if (!page) return { status: /not.?found|cannot be found/i.test(document.title + " " + ((document.body && document.body.innerText) || "").slice(0, 300)) ? 404 : 0 };
     var epC = (page.containers || []).filter(function (c) { return c && c.type === "episodes"; })[0];
     if (epC) { await until(function () { return document.querySelector("[data-testid=set-item-tile]"); }, 6000); await wait(800); }
@@ -211,10 +224,10 @@ export function disneyBootScript(): string {
       if (!how) { try { go(pre + "/home"); await sleep(1200); } catch (e) {} }
       post({ t: "prof", how: how, path: at });
     },
-    read: function (rid, kind, id) {
+    read: function (rid, kind, id, w) {
       busy = busy.then(async function () {
         try {
-          var r = kind === "home" ? await readHome() : await readEntity(id);
+          var r = kind === "home" ? await readHome() : await readEntity(id, w);
           post(r.status === 200 ? { t: "read", id: rid, status: 200, body: JSON.stringify(r.body) } : { t: "read", id: rid, status: r.status });
         } catch (e) { post({ t: "read", id: rid, status: 0 }); }
       });
@@ -371,7 +384,9 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
               clearTimeout(timer);
               resolve(v);
             });
-            web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.read(${rid}, ${JSON.stringify(kind)}, ${JSON.stringify(id ?? "")}); true;`);
+            /* T771 — مهلةٌ أطول من ٣٠ ثانية = محاولةٌ ثانية: تنتظر الصفحةُ في الموقع أطولَ بقدرها (والأولى ١٥ ثانية كما كانت) */
+            const w = kind === "entity" && ms > 30_000 ? ms - 10_000 : 0;
+            web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.read(${rid}, ${JSON.stringify(kind)}, ${JSON.stringify(id ?? "")}, ${w}); true;`);
           });
         const v = await once();
         if (v !== null || lastWhy.current !== "nav") return v;

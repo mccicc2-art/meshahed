@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arabicRetry, buildDisRecords, disEntitiesToRead, disFarthest, disShape, parseDisEntity, parseDisHome, parseInternalTitle, seasonEpisodeOf, type DisEntity } from "./disney.ts";
+import { arabicRetry, buildDisRecords, PENDING_ASK, disEntitiesToRead, disFarthest, disShape, parseDisEntity, parseDisHome, parseInternalTitle, seasonEpisodeOf, type DisEntity } from "./disney.ts";
 
 /* الأشكالُ كما قيست في حساب أحمد ٣٠ نوفمبر (الفحص S0) — المعرّفاتُ معرّفاتُ أعمالٍ في Disney+، لا حسابات */
 const PERCY = "f1c31566-ec05-4d30-b23f-3177442233f4";
@@ -134,6 +134,64 @@ test("linked without import: snapshot only; later sync: only what moved forward 
   assert.deepEqual(buildDisRecords(h2, withLuck, { after: NOW - 1000, prev: base.next, now: NOW }).records.map((r) => r.kind === "movie-name" && r.name), ["Luck"]);
 });
 
+test("T771: a new rewatch movie whose page failed is kept new until its page reads («المتدرب»)", () => {
+  const h = parseDisHome(homeRaw);
+  assert.ok(h);
+  const base = buildDisRecords(h, entities(), { after: NOW - 1000, prev: null, now: NOW });
+  const amateur = "33333333-4444-4555-8666-777777777777";
+  const h2 = parseDisHome({ ...homeRaw, rewatch: [amateur, MOANA2, MOANA] });
+  assert.ok(h2);
+  /* المزامنةُ الأولى بعد المشاهدة: لم تُقرأ صفحتُه ⇐ لا شيء، ويبقى معلّقاً */
+  const miss1 = buildDisRecords(h2, entities(), { after: NOW - 1000, prev: base.next, now: NOW });
+  assert.equal(miss1.records.length, 0);
+  assert.equal(miss1.ask.length, 0);
+  assert.deepEqual(miss1.next.pending, { [amateur]: 1 });
+  assert.ok(miss1.next.rewatch?.includes(amateur));
+  /* التالية قرأت صفحتَه ⇐ يُسجَّل رغم أنّه صار في اللقطة السابقة */
+  const withIt = entities();
+  const en = parseDisEntity(movieRaw(amateur, "المتدرب", "The Amateur", "2025"));
+  assert.ok(en);
+  withIt.set(amateur, en);
+  const ok = buildDisRecords(h2, withIt, { after: NOW - 1000, prev: miss1.next, now: NOW });
+  assert.deepEqual(ok.records.map((r) => r.kind === "movie-name" && r.name), ["The Amateur"]);
+  assert.deepEqual(ok.next.pending, {});
+  assert.ok(ok.next.done.includes(amateur));
+  /* لا يُسجَّل مرّةً ثانية */
+  assert.equal(buildDisRecords(h2, withIt, { after: NOW - 1000, prev: ok.next, now: NOW }).records.length, 0);
+});
+
+test("T771: after three syncs without its page, the movie is asked once by its tile title; without a title it waits", () => {
+  const h = parseDisHome(homeRaw);
+  assert.ok(h);
+  const base = buildDisRecords(h, entities(), { after: NOW - 1000, prev: null, now: NOW });
+  const amateur = "33333333-4444-4555-8666-777777777777";
+  const titled = parseDisHome({ ...homeRaw, rewatch: [amateur, MOANA2, MOANA], rewatchTitles: { [amateur]: "The Amateur", [MOANA]: "Moana" } });
+  const bare = parseDisHome({ ...homeRaw, rewatch: [amateur, MOANA2, MOANA] });
+  assert.ok(titled && bare);
+  assert.deepEqual(titled.rewatchTitles, { [amateur]: "The Amateur", [MOANA]: "Moana" });
+  let prev = base.next;
+  for (let i = 1; i < PENDING_ASK; i++) {
+    const b = buildDisRecords(titled, entities(), { after: NOW - 1000, prev, now: NOW });
+    assert.equal(b.ask.length, 0);
+    assert.equal(b.next.pending?.[amateur], i);
+    prev = b.next;
+  }
+  /* بلا اسمٍ للبطاقة: يبقى معلّقاً لا يُسأل */
+  const noName = buildDisRecords(bare, entities(), { after: NOW - 1000, prev, now: NOW });
+  assert.equal(noName.ask.length, 0);
+  assert.equal(noName.next.pending?.[amateur], PENDING_ASK);
+  /* باسمه: يُسأل مرّةً، لا يُكتب، ثمّ لا يعود */
+  const asked = buildDisRecords(titled, entities(), { after: NOW - 1000, prev, now: NOW });
+  assert.equal(asked.records.length, 0);
+  assert.deepEqual(asked.ask.map((r) => r.kind === "movie-name" && r.name), ["The Amateur"]);
+  assert.deepEqual(asked.next.pending, {});
+  assert.equal(buildDisRecords(titled, entities(), { after: NOW - 1000, prev: asked.next, now: NOW }).ask.length, 0);
+  /* صفٌّ لم يُرسم لا يمحو ما ينتظر */
+  const noRow = parseDisHome({ ...homeRaw, hasRewatch: false, rewatch: [] });
+  assert.ok(noRow);
+  assert.deepEqual(buildDisRecords(noRow, entities(), { after: NOW - 1000, prev, now: NOW }).next.pending, prev.pending);
+});
+
 test("a show read for the first time on a later sync: recorded only when it is being watched now", () => {
   const h = parseDisHome({ hasCw: true, hasRewatch: true, cw: [], rewatch: [] });
   assert.ok(h);
@@ -175,4 +233,12 @@ test("partial and shape", () => {
   assert.equal(b.partial[0]?.share, 0.4);
   assert.equal(b.partial[0]?.show, "Percy Jackson and the Olympians");
   assert.equal(disShape(h, entities()), "c1r0s1m2e3");
+});
+
+test("T771: a pending id is read before the rest of the rewatch row", () => {
+  const late = "44444444-5555-4666-8777-888888888888";
+  const h = parseDisHome({ hasCw: true, hasRewatch: true, cw: [], rewatch: [MOANA2, MOANA, late] });
+  assert.ok(h);
+  assert.deepEqual(disEntitiesToRead(h, [], 2, new Set(), [late]), [late, MOANA2]);
+  assert.deepEqual(disEntitiesToRead(h, [], 2, new Set(), []), [MOANA2, MOANA]);
 });
