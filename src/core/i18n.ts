@@ -3339,7 +3339,8 @@ const ar = {
   weekSuggestPrefs: "ما يظهر في مواعيدك",
   weekSuggestPrefsHint: "في الأيّام التي ليس فيها حلقاتٌ لك — أطفئ الاثنين لإيقافه",
   weekSuggestCinema: "ما ينزل في السينما",
-  weekSuggestCinemaHint: "أفلامٌ تنزل صالاتِ السعوديّة في يومها",
+  /* T779 (أحمد ٥ ديسمبر: «صالات السينما بدون ذكر السعودية بحيث ينتشر في الوطن العربي») */
+  weekSuggestCinemaHint: "أفلام تنزل صالات السينما في يومها",
   weekSuggestTaste: "القادمُ لذوقك",
   weekSuggestTasteHint: "أفلامٌ ومسلسلاتٌ تبدأ من الأنواع التي تحبّها",
   /* 🆕 **تقويمُ أعمالك** (D-828) — بابُ شريط الأسبوع، وعمقُه.
@@ -6983,7 +6984,7 @@ const en: Dict = {
   weekSuggestPrefs: "What shows in your schedule",
   weekSuggestPrefsHint: "On days with no episodes of yours — turn both off to stop it",
   weekSuggestCinema: "New in cinemas",
-  weekSuggestCinemaHint: "Films opening in Saudi cinemas, on their day",
+  weekSuggestCinemaHint: "Films opening in cinemas, on their day",
   weekSuggestTaste: "Coming up for your taste",
   weekSuggestTasteHint: "New films and shows from the genres you like",
   smartListLabel: "Smart list",

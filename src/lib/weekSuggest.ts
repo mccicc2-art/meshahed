@@ -6,6 +6,7 @@ import { itemsForMember } from "@/core/loopzCalendar";
 import type { HomeWeekSuggest } from "@/core/contracts/home";
 import { sanitizeWeekSuggest, type WeekSuggestPrefs } from "@/core/weekSuggest";
 import { BROWSE_GENRES } from "@/core/browse";
+import { genreName } from "@/core/calendarWhere";
 
 /** أنواعُ المفضّلة مخزّنةٌ بمعرّفات TMDB كما اختيرت (أفلامٌ غالباً)، والمسلسلاتُ لها معرّفاتُها («أكشن» ٢٨ ⇐ ١٠٧٥٩) — يُترجَم الطرفان بقاموس التصفّح الواحد */
 function genresFor(ids: number[], kind: "movie" | "tv"): number[] {
@@ -63,8 +64,17 @@ export async function weekSuggestReader(o: {
     known: o.known,
     excludedLangs: content.excludedLanguages,
   };
+  /* 🆕 T776 — نوعُ كلِّ عملٍ بلغة القارئ لشريط اليوم في التقويم: من مفضّلاتك أوّلاً (هو سببُ «لذوقك») */
+  const genresOf = new Map<string, number[]>();
+  for (const r of read.rows) if (r.genre_ids?.length && !genresOf.has(`${r.kind}-${r.tmdb_id}`)) genresOf.set(`${r.kind}-${r.tmdb_id}`, r.genre_ids);
+  const lang = locale === "en" ? "en" : "ar";
   return (dates, perDay, cap) =>
-    dates.length ? itemsForMember(read.rows, { latest: read.latest, seen: read.seen, dates: new Set(dates), filter, perDay, cap, locale, mode }) : [];
+    dates.length
+      ? itemsForMember(read.rows, { latest: read.latest, seen: read.seen, dates: new Set(dates), filter, perDay, cap, locale, mode }).map((x) => {
+          const g = genreName(genresOf.get(`${x.kind}-${x.id}`), x.kind, filter.genres[x.kind], lang);
+          return g ? { ...x, genre: g } : x;
+        })
+      : [];
 }
 
 export async function weekSuggestions(o: {

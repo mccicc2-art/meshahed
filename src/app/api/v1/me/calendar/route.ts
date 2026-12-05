@@ -33,6 +33,7 @@ import { readLibraryAired, refreshLoopzCalendar } from "@/lib/loopzCalendar";
 import { sanitizeWeekSuggest } from "@/core/weekSuggest";
 import { shiftDay } from "@/core/loopzCalendar";
 import { freshenFollows } from "@/lib/homeCore";
+import { whereOf } from "@/lib/calendarWhere";
 import { cacheShowStats } from "@/lib/actions";
 
 /** 🆕 T642 — كم مسلسلاً تُحسب خطّتُه الأسبوعيّة في التقويم (الرئيسيّةُ ٢٤): «أيُّ حلقةٍ تنزل في الشهرين القادمين تظهر» (أحمد) */
@@ -126,6 +127,18 @@ export async function GET(req: NextRequest) {
       const days = monthDays(month, today);
       const suggest = locked ? [] : suggestOn(days.filter((d) => d.inMonth && !byDay.has(d.date)).map((d) => d.date));
       after(() => refreshLoopzCalendar());
+      /* 🆕 T776 (أحمد: «اكتب اسم … المنصه») — **منصّةُ كلِّ عملٍ في الشهر** من توفّر المنطقة العربيّة، بميزانيّة وقتٍ لا ينتظر التقويمُ
+         بعدها. السينما لا تُسأل (مكانُها الصالات)، والمسلسلُ الذي يبدأ يُقال عن شبكته إن كانت منصّةً تعمل هنا */
+      const monthItems = [...byDay.values()].flat();
+      const where = locked
+        ? new Map<string, string>()
+        : await whereOf(
+            /* الاقتراحاتُ أوّلاً — هي ما جاءت المنصّةُ لأجله، والسقفُ لا يُسقطها خلف أعمال المكتبة */
+            [
+              ...suggest.filter((x) => x.tag !== "cinema").map((x) => ({ kind: x.kind, id: x.id, premiere: x.tag === "starts" })),
+              ...monthItems.map((e) => ({ kind: e.media, id: e.tmdbId })),
+            ],
+          ).catch(() => new Map<string, string>());
       const prev = monthShift(month, -1);
       const next = monthShift(month, 1);
 
@@ -162,13 +175,16 @@ export async function GET(req: NextRequest) {
               ...(e.expected ? { expected: true } : {}),
               ...(e.ep ? { ep: e.ep } : {}),
               ...(e.watched ? { watched: true } : {}),
+              ...(where.get(`${e.media}-${e.tmdbId}`) ? { where: where.get(`${e.media}-${e.tmdbId}`) } : {}),
             })),
           })),
         horizon: CAL_HORIZON[locale === "en" ? "en" : "ar"],
         expected_label: CAL_EXPECTED[locale === "en" ? "en" : "ar"],
         intro_hint: !sanitizeUiState(profile?.ui_state).hints.includes("calendar-intro"),
         ...(feed ? { feed: true } : {}),
-        ...(suggest.length ? { suggest: suggest.map((x) => ({ ...x, label: dayLabel(x.date, locale) })) } : {}),
+        ...(suggest.length
+          ? { suggest: suggest.map((x) => ({ ...x, label: dayLabel(x.date, locale), ...(x.tag !== "cinema" && where.get(`${x.kind}-${x.id}`) ? { where: where.get(`${x.kind}-${x.id}`) } : {}) })) }
+          : {}),
         /* 🆕 T643 (أحمد: «خيار تحت الجدول إلغاء أعمال السينما و … القادم على ذوقك») — مفتاحا ما يقترحه لوبز (`ui_state.week`، الإعدادُ
            نفسُه في «أسبوعك») وكلماتُ ما تحت الشبكة من الخادم: `i18n.ts` محجوزٌ لمهمّة البناء المدفوع (انظر `CAL_HORIZON`) */
         suggest_prefs: prefs,

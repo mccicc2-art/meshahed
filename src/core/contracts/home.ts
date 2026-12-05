@@ -118,7 +118,18 @@ export type HomeWeekDay = { date: string; weekday: string; day_num: string };
 /** 🆕 D-1614 — `expected`: موعدٌ متوقَّعٌ من الإيقاع الأسبوعيّ لا معلَن — يُرسم باهتاً. غائبٌ من خادمٍ أقدم */
 export type HomeWeekEntry = { date: string; show_id: number; title: string; poster_path?: string | null; expected?: boolean };
 /** 🆕 T606 — مقترحٌ في «أسبوعك» حين يفرغ: فيلمٌ في السينما (`cinema`)، أو فيلمٌ يُعرض (`release`)، أو مسلسلٌ يبدأ (`starts`) */
-export type HomeWeekSuggest = { date: string; kind: "tv" | "movie"; id: number; title: string; poster_path: string | null; tag: "cinema" | "release" | "starts" };
+export type HomeWeekSuggest = {
+  date: string;
+  kind: "tv" | "movie";
+  id: number;
+  title: string;
+  poster_path: string | null;
+  tag: "cinema" | "release" | "starts";
+  /** 🆕 T776 — نوعُه بلغة القارئ (من مفضّلاتك أوّلاً) — التقويمُ وحدَه يرسله */
+  genre?: string;
+  /** 🆕 T776 — منصّتُه في المنطقة العربيّة («Netflix») — التقويمُ وحدَه، وغائبٌ ما لم تُعرف */
+  where?: string;
+};
 
 /** بطاقةُ عملٍ في صفوف «للمشاهدة» و«القادم» (`MixedItem`) */
 export type HomeMixedCard = {

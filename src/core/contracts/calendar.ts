@@ -31,6 +31,8 @@ export interface CalendarItem {
   ep?: string;
   /** 🆕 T641 — شاهدتَ حلقاتِ هذا اليوم كلَّها — علامةُ ✓ بلون النجاح */
   watched?: boolean;
+  /** 🆕 T776 — منصّتُه في المنطقة العربيّة («Netflix») — غائبٌ ما لم تُعرف ومن خادمٍ أقدم */
+  where?: string;
 }
 
 export interface CalendarGroup {
@@ -79,6 +81,15 @@ export interface CalendarPayload {
     taste: string;
     tasteHint: string;
     tag: { cinema: string; release: string; starts: string };
+    /** 🆕 T776 — كلماتُ شريط اليوم: مكانُ السينما · «على» قبل المنصّة · نوعا العمل · بدايةُ المسلسل · سطرُ «لذوقك» تحت الشريط.
+     *  غائبةٌ من خادمٍ أقدم */
+    cinemaWhere?: string;
+    on?: string;
+    movie?: string;
+    tv?: string;
+    premiere?: string;
+    newEp?: string;
+    tasteNote?: string;
   };
   /** 🆕 T621 — الخادمُ يملك رابطَ الاشتراك (`/api/v1/me/calendar/feed`) — غائبٌ من خادمٍ أقدم فلا تُرسم بطاقةُ «أضف تقويمك» */
   feed?: boolean;

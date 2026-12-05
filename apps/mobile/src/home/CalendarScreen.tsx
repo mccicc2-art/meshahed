@@ -26,6 +26,9 @@ import { HOME_KEY } from "./useHome";
 import { mark } from "../perfMarks";
 import type { UiStateBody } from "@/core/contracts/library";
 import { tp, useLayout } from "../layout";
+import { num } from "@/core/i18n";
+import { ReadingRow } from "../ReadingRow";
+import { DayTile } from "./DayTile";
 
 /**
  * 🆕 **تقويمُ أعمالك شاشةً أصليّة** (D-1317، طلبُ أحمد: «حول التقويم لاصلية») — كانت بابَ ويبٍ يُفتح من عنوان
@@ -258,6 +261,8 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
      مفتاحا الاقتراح وبطاقةُ تقويم الجهاز جنباً إلى جنب — كان العمودُ في العموديّ يضيّق الخانات (٤٤ في الميني ٧٤٤) */
   const sideW = tier === "tabletLandscape" ? Math.round(Math.min(380, Math.max(300, width * 0.3))) : 0;
   const portraitTab = tablet && !sideW;
+  /* 🆕 T776 — ملصقُ شريط اليوم: نحو خُمسَي العرض (يظهر الثالثُ طرفاً فيُعرف أنّ الشريطَ يُسحب)، وفي عمود الآيباد نصفُه */
+  const tileW = sideW ? Math.round(sideW * 0.44) : Math.min(tp(168, 200), Math.round((width - PAGE_PAD) * 0.4));
   const SIDE_GAP = 24;
   const cellW = Math.floor((width - PAGE_PAD * 2 - (sideW ? sideW + SIDE_GAP : 0) - GAP * 6) / 7);
   /* D-1616 — ملصقُ الخانة: عرضُها بلا حشوتها، ونسبةُ ٢:٣ كملصقات «أسبوعك» */
@@ -418,20 +423,60 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
         {!monthHasAny ? (
           <Text size={14} muted style={{ textAlign: "center", paddingVertical: 16 }}>{t.calEmpty}</Text>
         ) : picked && (pickedGroup || pickedSug.length) ? (
+          /* 🆕 T776 (أحمد ٥ ديسمبر «ج · بوسترات كبيرة» و«أ»: مع المنصّة) — **اليومُ شريطُ ملصقاتٍ كبيرة** يُسحب جانباً، لأعمال مكتبتك
+             وما يقترحه لوبز معاً: على الملصق أين يُعرض («صالات السينما» · «على Netflix»)، وتحته الاسمُ ونوعُه أو حلقتُه. كان صفوفاً
+             صغيرةً بكلمةٍ صفراءَ واحدة وفراغٍ أكثرَ من المحتوى */
           <View>
-            <Text size={12} weight="600" muted style={{ marginBottom: 8 }}>
+            <Text size={13} weight="700" muted style={{ marginBottom: 10 }}>
               {(pickedGroup?.is_today ?? d.cells.find((c) => c.date === picked)?.is_today) ? `${locale === "en" ? "Today" : "اليوم"} · ` : ""}
               {pickedGroup?.label ?? pickedSug[0]?.label}
+              {`  ·  ${num((pickedGroup?.items.length ?? 0) + pickedSug.length, locale)}`}
             </Text>
-            <View style={{ gap: 8 }}>
+            {/* الجوالُ: الشريطُ بعرض الشاشة (حاشيتُه داخله)؛ والآيبادُ بالعرض: بعرض عموده */}
+            {/* لكلِّ يومٍ صفُّه (`key`): يبدأ من جهة القراءة، لا من حيث تُرك صفُّ اليوم السابق (مراجعةُ الوكيل) */}
+            <ReadingRow
+              key={picked}
+              style={sideW ? undefined : { marginHorizontal: -PAGE_PAD }}
+              contentContainerStyle={{ gap: 12, paddingHorizontal: sideW ? 0 : PAGE_PAD }}
+            >
               {(pickedGroup?.items ?? []).map((e) => (
                 /* 🆕 T641 — ما نزل في يومٍ مضى يحمل رقمَ حلقته («S2 E6») مكانَ «حلقة جديدة»، و✓ بلون النجاح إن شاهدتَها */
-                <CalRow key={e.key} media={e.media} title={e.title} poster={e.poster_path} dashed={!!e.expected} sub={e.ep ?? (e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? t.calEpisode : t.calRelease)} subLatin={!!e.ep} watched={!!e.watched} onPress={() => openTitle(e.media, e.tmdb_id)} />
+                <DayTile
+                  key={e.key}
+                  w={tileW}
+                  media={e.media}
+                  title={e.title}
+                  poster={e.poster_path}
+                  dashed={!!e.expected}
+                  meta={e.ep ?? (e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? (d.words?.newEp ?? t.calEpisode) : t.calRelease)}
+                  metaLatin={!!e.ep}
+                  watched={!!e.watched}
+                  on={e.where ? { text: `${d.words?.on ?? (locale === "en" ? "On" : "على")} ${e.where}`, color: "#FFFFFF" } : null}
+                  onPress={() => openTitle(e.media, e.tmdb_id)}
+                />
               ))}
-              {pickedSug.map((e) => (
-                <CalRow key={`${e.kind}-${e.id}`} media={e.kind} title={e.title} poster={e.poster_path} sub={tagOf(e.tag)} subAccent onPress={() => openTitle(e.kind, e.id)} />
-              ))}
-            </View>
+              {pickedSug.map((e) => {
+                const cinema = e.tag === "cinema";
+                const kindWord = e.kind === "tv" ? (d.words?.tv ?? "") : (d.words?.movie ?? "");
+                const second = e.tag === "starts" ? d.words?.premiere : e.genre;
+                return (
+                  <DayTile
+                    key={`${e.kind}-${e.id}`}
+                    w={tileW}
+                    media={e.kind}
+                    title={e.title}
+                    poster={e.poster_path}
+                    meta={[kindWord, second].filter(Boolean).join(" · ") || tagOf(e.tag)}
+                    on={{ icon: cinema ? "film" : "sparkle-star", text: cinema ? (d.words?.cinemaWhere ?? tagOf(e.tag)) : tagOf(e.tag), color: STRIP[catOf(e.tag)] }}
+                    on2={!cinema && e.where ? `${d.words?.on ?? (locale === "en" ? "On" : "على")} ${e.where}` : null}
+                    onPress={() => openTitle(e.kind, e.id)}
+                  />
+                );
+              })}
+            </ReadingRow>
+            {pickedSug.some((x) => x.tag !== "cinema") && d.words?.tasteNote ? (
+              <Text size={12} muted style={{ textAlign: "center", marginTop: 12 }}>{d.words.tasteNote}</Text>
+            ) : null}
           </View>
         ) : d.words ? (
           <Text size={13} muted style={{ textAlign: "center", paddingVertical: 8 }}>{d.words.pick}</Text>
@@ -595,36 +640,5 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
       ) : null}
       <ToastHost hostRef={toast} bottom={insets.bottom} />
     </View>
-  );
-}
-
-/**
- * 🆕 T623 — **صفُّ القائمة تحت الشبكة الواحد**: مدخلُ المكتبة، والمتوقَّعُ (`dashed`)، وما يقترب (وسمُه بالأصفر) —
- * 🆕 T643 — **بلا خفوت** (أحمد: «الشفافية» غير واضحة): المتوقَّعُ إطارُه متقطّعٌ وحدَه، والاقتراحُ يُعرف بوسمه —
- * كانت نسختين متطابقتين إلّا في الخفوت ولون السطر الثاني (مراجعةُ آيفون: صفٌّ ثانٍ خطأ)
- */
-function CalRow({ media, title, poster, dashed, sub, subAccent, subLatin, watched, onPress }: { media: "tv" | "movie"; title: string; poster: string | null; dashed?: boolean; sub: string; subAccent?: boolean; subLatin?: boolean; watched?: boolean; onPress: () => void }) {
-  const { tokens, locale } = useApp();
-  const url = posterFor(poster, 36);
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="link"
-      accessibilityLabel={`${title} · ${sub}${watched ? ` · ${locale === "en" ? "Watched" : "شاهدتها"}` : ""}`}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, borderWidth: 1, borderColor: tokens.border, borderStyle: dashed ? "dashed" : "solid", backgroundColor: tokens.surface, padding: 8, opacity: pressed ? 0.5 : 1 })}
-    >
-      <View style={{ width: 36, height: 54, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-        {url ? <Image source={{ uri: url }} style={{ width: 36, height: 54 }} contentFit="cover" /> : <Icon name={media === "tv" ? "tv" : "film"} size={16} color={tokens.muted} />}
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text size={14} weight="500" numberOfLines={1} autoDir>{title}</Text>
-        {/* 🆕 T641 — ✓ قبل رقم الحلقة (الأيقونةُ الواحدة بلون النجاح الواحد)، والرقمُ لاتينيٌّ فيُكتب من اليسار */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
-          {watched ? <Icon name="check" size={13} color={tokens.success} /> : null}
-          <Text size={12} weight={subAccent ? "700" : undefined} muted={!subAccent} color={subAccent ? tokens.accent : undefined} style={subLatin ? { writingDirection: "ltr" } : undefined}>{sub}</Text>
-        </View>
-      </View>
-      <Text size={16} muted>›</Text>
-    </Pressable>
   );
 }
