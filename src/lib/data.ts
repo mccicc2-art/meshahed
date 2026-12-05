@@ -1,6 +1,7 @@
 import { unreadLinkSignals } from "@/lib/linkSignals";
 import { cleanReviewImages, type ReviewImage } from "@/core/reviewImages";
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { createClient, bearerToken } from "@/lib/supabase/server";
 import { decodeAccessToken, decodeSessionCookie, sessionAccessToken, sessionCookieParts } from "@/lib/sessionCookie";
 import { createTokenMemo } from "@/lib/authMemo";

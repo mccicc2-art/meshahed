@@ -1,5 +1,6 @@
 import "server-only";
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { after } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { movieTheatricalDate, nowPlayingMovies, resultsByIds, searchMovieTitles, type SearchResult } from "@/lib/tmdb";

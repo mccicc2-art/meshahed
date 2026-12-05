@@ -49,13 +49,63 @@ function useRecentTitles(on: boolean): SearchTitle[] {
     });
 }
 
-export function GifPanel({ term, compact, onPick }: { term: string; compact: boolean; onPick: (id: string) => void }) {
+/**
+ * 🆕 T788 — **رقمُ الاختيار** على الصورة المختارة (أحمد ٦ ديسمبر «١ ب»: لوحةُ صور المراجعة ولوحةُ الرسائل قطعةٌ واحدة لا نسختان).
+ * الرسائلُ ترسل باللمسة فلا ترسمه؛ لوحةُ صور المراجعة تختار حتى أربعاً فترسم ترتيبَها هنا وعلى صور العمل بالقطعة نفسِها.
+ */
+export function PickBadge({ n }: { n: number }) {
+  const { tokens } = useApp();
+  const on = n >= 0;
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: 5,
+        end: 5,
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: on ? tokens.accent : "rgba(0,0,0,0.35)",
+        borderWidth: on ? 0 : 1.5,
+        borderColor: "rgba(255,255,255,0.85)",
+      }}
+    >
+      {on ? <Text size={11} weight="800" color={tokens.onAccent}>{String(n + 1)}</Text> : null}
+    </View>
+  );
+}
+
+export function GifPanel({
+  term,
+  compact,
+  onPick,
+  width: widthIn,
+  order,
+}: {
+  term: string;
+  compact: boolean;
+  onPick: (id: string) => void;
+  /** عرضُ الحاوية حين تكون أضيقَ من الشاشة (ورقةُ المراجعة في الآيباد) */
+  width?: number;
+  /** اختيارٌ متعدّد (صورُ المراجعة): ترتيبُ الصورة أو ‎-1 — فتُرسم الحافّةُ والرقم، واللمسةُ تبدّل لا ترسل */
+  order?: (id: string) => number;
+}) {
   const { t, tokens } = useApp();
-  const { width } = useWindowDimensions();
+  const { width: screenW } = useWindowDimensions();
+  const width = widthIn ?? screenW;
+  const mark = (id: string) => {
+    if (!order) return null;
+    const n = order(id);
+    return { n, style: n >= 0 ? { borderWidth: 3, borderColor: tokens.accent } : null };
+  };
   const q = term.trim();
   const { hits, loading, more } = useGifSearch(q);
   const pick = (id: string) => {
-    haptic.pick();
+    /* الاختيارُ المتعدّد يهتزّ عند صاحبه (يضيف ولا يهتزّ حين يزيل) — فلا اهتزازان للمسةٍ واحدة */
+    if (!order) haptic.pick();
     onPick(id);
   };
   if (compact) {
@@ -88,16 +138,26 @@ export function GifPanel({ term, compact, onPick }: { term: string; compact: boo
           recent.length ? (
             <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingBottom: 8 }}>
               {recent.map((id) => (
-                <Pressable key={id} onPress={() => pick(id)} style={{ width: 64, height: 64, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+                <Pressable key={id} onPress={() => pick(id)} style={[{ width: 64, height: 64, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }, mark(id)?.style]}>
                   <GifImage id={id} />
+                  {order ? <PickBadge n={order(id)} /> : null}
                 </Pressable>
               ))}
             </ReadingRow>
           ) : null
         }
+        /* الاختيارُ جزءٌ من البيانات المرسومة — وإلّا لم تُعِد القائمةُ رسمَ الرقم بعد اللمسة */
+        extraData={order ? hits.map((g) => order(g.id)).join(",") : undefined}
         renderItem={({ item }) => (
-          <Pressable onPress={() => pick(item.id)} accessibilityLabel={item.alt} style={{ width: colW, height: Math.round(colW / (item.ratio || 1)), margin: 2, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+          <Pressable
+            onPress={() => pick(item.id)}
+            accessibilityLabel={item.alt}
+            accessibilityRole={order ? "checkbox" : undefined}
+            accessibilityState={order ? { checked: order(item.id) >= 0 } : undefined}
+            style={[{ width: colW, height: Math.round(colW / (item.ratio || 1)), margin: 2, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }, mark(item.id)?.style]}
+          >
             <GifImage id={item.id} />
+            {order ? <PickBadge n={order(item.id)} /> : null}
           </Pressable>
         )}
         ListEmptyComponent={<Text size={12} muted style={{ textAlign: "center", paddingTop: 24 }}>{loading ? t.gifLoading : q ? t.gifNone : t.gifOff}</Text>}

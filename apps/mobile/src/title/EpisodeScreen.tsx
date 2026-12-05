@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backdropUrl } from "@/core/media";
 import { formatDateShort } from "@/core/when";
+import { num } from "@/core/i18n";
 import { episodeKey } from "@/core/keys";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
@@ -16,6 +17,8 @@ import { haptic } from "../haptics";
 import { radius } from "../theme";
 import { StarRow } from "./StarRow";
 import { ReviewSheet } from "./TitleCommunity";
+import { ReviewImageCarousel } from "../reviewImages/ReviewImages";
+import type { ReviewImage } from "@/core/reviewImages";
 import { Avatar } from "../community/CommunityCards";
 import { openProfile } from "../member/open";
 import type { NativeRoot } from "../shell";
@@ -97,11 +100,11 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
     onSettled: settle,
   });
   const rate = useMutation({
-    mutationFn: (v: { rating: number | null; review: string | null; spoiler: boolean }) =>
-      write<TrackResult>("/api/v1/track/episode-rate", { showTmdbId: id, season, episode, rating: v.rating, review: v.review, runtime: d?.runtime ?? null, spoiler: v.spoiler } satisfies EpisodeRateBody),
+    mutationFn: (v: { rating: number | null; review: string | null; spoiler: boolean; images?: ReviewImage[] }) =>
+      write<TrackResult>("/api/v1/track/episode-rate", { showTmdbId: id, season, episode, rating: v.rating, review: v.review, runtime: d?.runtime ?? null, spoiler: v.spoiler, ...(v.images ? { images: v.images } : {}) } satisfies EpisodeRateBody),
     onMutate: (v) => {
       qc.setQueryData<EpisodePagePayload>(episodeKeyQ(id, season, episode), (p) =>
-        p ? { ...p, my_rating: v.rating, my_review: v.review, my_spoiler: v.spoiler, watched: v.rating != null ? true : p.watched } : p,
+        p ? { ...p, my_rating: v.rating, my_review: v.review, my_spoiler: v.spoiler, ...(v.images ? { my_images: v.images } : {}), watched: v.rating != null ? true : p.watched } : p,
       );
       if (v.rating != null) patchTitle(true);
     },
@@ -142,13 +145,28 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
           </View>
           <View style={{ paddingHorizontal: 16, marginTop: -28, gap: 6 }}>
             <Text size={13} weight="700" color={tokens.accent} numberOfLines={1}>{`${t.seasonEpLine(season, episode)} · ${d.show.name}`}</Text>
-            <Text size={26} weight="800" style={{ lineHeight: 34 }}>{d.name}</Text>
+            {/* 🆕 T788 (أحمد «أ»: «لازم فيه تقييم المجتمع يظهر للحلقة») — **تقييمُ لوبز كبيراً بجانب العنوان**: متوسّطُ تقييمات الناس وعددُها */}
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+              <Text size={26} weight="800" style={{ lineHeight: 34, flex: 1 }}>{d.name}</Text>
+              {d.community ? (
+                <View style={{ alignItems: "center", paddingTop: 2 }} accessible accessibilityLabel={`${num(d.community.avg, locale)} · ${t.epCommunityLine(d.community.votes)}`}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Icon name="star-filled" size={18} color={tokens.accent} />
+                    <Text size={24} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(d.community.avg, locale)}</Text>
+                  </View>
+                  <Text size={11} weight="600" muted numberOfLines={1}>{t.epCommunityLine(d.community.votes)}</Text>
+                </View>
+              ) : null}
+            </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               {d.air_date ? <Text size={13} muted>{`${formatDateShort(d.air_date, t)}${d.runtime ? ` · ${t.minutesCount(d.runtime)}` : ""}`}</Text> : null}
               {d.watched && typeof d.imdb_rating === "number" ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Text size={10} weight="800" color="#F5C518">IMDb</Text>
-                  <Text size={13} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{d.imdb_rating.toFixed(1)}</Text>
+                /* T788 — شارةُ IMDb الصفراء بخطٍّ أسود (D-1479) ورقمٌ أكبر */
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                  <View style={{ backgroundColor: "#F5C518", borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
+                    <Text size={10} weight="800" color="#000" maxFontSizeMultiplier={1.2}>IMDb</Text>
+                  </View>
+                  <Text size={14} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{d.imdb_rating.toFixed(1)}</Text>
                 </View>
               ) : null}
             </View>
@@ -178,15 +196,18 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
 
             {/* تقييمك */}
             {me ? (
-              <View style={{ marginTop: 14, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, padding: 14, gap: 10 }}>
+              /* 🆕 T788 (أحمد «أ»: «شريط التقييم و المراجعه يصغر كبير منه») — سطرُ «تقييمك · اكتب مراجعة» ثمّ النجومُ أصغر، بلا سطر التلميح */
+              <View style={{ marginTop: 12, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12, gap: 6 }}>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Text size={15} weight="800" style={{ flex: 1 }}>{t.epYourRating}</Text>
-                  <Pressable onPress={() => setSheet(true)} hitSlop={10} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}>
-                    <Text size={14} weight="700" color={tokens.accent}>{d.my_review ? t.epEditReview : t.epWriteReview}</Text>
+                  <Text size={14} weight="800" style={{ flex: 1 }}>{t.epYourRating}</Text>
+                  <Pressable onPress={() => setSheet(true)} hitSlop={10} accessibilityRole="button" style={{ minHeight: 40, justifyContent: "center" }}>
+                    <Text size={13.5} weight="800" color={tokens.accent}>{d.my_review || d.my_images?.length ? t.epEditReview : t.epWriteReview}</Text>
                   </Pressable>
                 </View>
-                <StarRow value={d.my_rating} onChange={(n) => (n == null ? null : rate.mutate({ rating: n, review: d.my_review, spoiler: d.my_spoiler }))} spread hero size={26} />
-                {d.my_review ? <Text size={14} style={{ lineHeight: 22 }}>{d.my_review}</Text> : <Text size={13} muted style={{ textAlign: "center" }}>{t.epPageRateHint}</Text>}
+                <StarRow value={d.my_rating} onChange={(n) => (n == null ? null : rate.mutate({ rating: n, review: d.my_review, spoiler: d.my_spoiler }))} spread size={22} />
+                {d.my_review ? <Text size={14} style={{ lineHeight: 22, marginTop: 4 }} numberOfLines={4}>{d.my_review}</Text> : null}
+                {/* صوري تظهر في بطاقتي كما يراها الناس — وإلّا بدت مراجعةُ الصور وحدها كأنّها لم تُحفظ (مراجعةُ T788) */}
+                {d.my_images?.length ? <ReviewImageCarousel images={d.my_images} /> : null}
               </View>
             ) : null}
 
@@ -215,7 +236,10 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                         <Text size={13} muted>{t.epSpoilerHidden}</Text>
                       </View>
                     ) : (
-                      <Text size={14} style={{ lineHeight: 22 }}>{r.review}</Text>
+                      <>
+                        <Text size={14} style={{ lineHeight: 22 }}>{r.review}</Text>
+                        {r.images?.length ? <ReviewImageCarousel images={r.images} /> : null}
+                      </>
                     )}
                   </View>
                 ))}
@@ -276,11 +300,13 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
         <ReviewSheet
           title={t.seasonEpLine(season, episode)}
           head={{ name: d.show.name, posterPath: d.show.poster_path }}
-          initial={{ rating: d.my_rating, review: d.my_review, has_spoiler: d.my_spoiler }}
+          initial={{ rating: d.my_rating, review: d.my_review, has_spoiler: d.my_spoiler, images: d.my_images ?? [] }}
+          /* 🆕 T788 (أحمد: «إذا بحط صوره في مراجعه حلقة فقط يظهر لي صور من تلك الحلقة») — منتقي الصور يرى صورَ هذه الحلقة وحدها */
+          images={{ kind: "tv", id, seasons: [], episode: { s: season, e: episode } }}
           busy={rate.isPending}
           onClose={() => setSheet(false)}
           onSave={(v) => {
-            rate.mutate({ rating: v.rating, review: v.review, spoiler: v.has_spoiler });
+            rate.mutate({ rating: v.rating, review: v.review, spoiler: v.has_spoiler, images: v.images });
             setSheet(false);
           }}
           onRemove={

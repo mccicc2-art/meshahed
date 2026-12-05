@@ -2,7 +2,8 @@
 // Server-only: never expose the key to the browser.
 
 import { exactByTitle, normTitle, pickByTitle } from "@/core/nameMatch";
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { applyLoopzNames, applyOfficialNames, collectEnglish, collectEnglishPosters, missingEnglish, applyOriginalNames } from "@/core/loopzNames";
 import { cookies } from "next/headers";
 import { normalizeTerm, type MediaType } from "@/core/media";

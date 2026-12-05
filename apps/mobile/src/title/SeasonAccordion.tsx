@@ -263,10 +263,8 @@ export function SeasonAccordion({
         {pending ? (
           <View style={{ width: 30, height: 10, borderRadius: 4, backgroundColor: tokens.surface2, marginTop: 2 }} />
         ) : done ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-            <Icon name="check-line" size={11} color={tokens.success} />
-            <Text size={11} weight="700" color={tokens.success} numberOfLines={1}>{t.seasonDoneTag}</Text>
-          </View>
+          /* T788 (أحمد: «احذف الصح من جنب كلمة مكتمل») — الكلمةُ والخطُّ الأخضر يكفيان */
+          <Text size={11} weight="700" color={tokens.success} numberOfLines={1}>{t.seasonDoneTag}</Text>
         ) : sAired > 0 && inSeason > 0 ? (
           <Text size={11} weight="700" color={tokens.accent} numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{t.epOf(inSeason, sAired)}</Text>
         ) : s.aired > 0 ? (
@@ -285,24 +283,25 @@ export function SeasonAccordion({
     <View style={{ gap: 10 }}>
       {/* الحلقةُ التالية — لمسُ صورتها واسمِها يفتح صفحتَها، و«شاهدتها» يؤشّرها ويسأل عن تقييمها */}
       {nextEp && !solo ? (
-        <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, padding: 12, gap: 10 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Icon name="play" size={12} color={tokens.accent} />
-            <Text size={12} weight="800" color={tokens.accent}>{t.nextEpisodeTitle}</Text>
-            <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{`· ${t.seasonEpLine(nextEp.season, nextEp.episode)}`}</Text>
-          </View>
-          <Pressable onPress={() => openEpisode(nextEp)} accessibilityRole="button" accessibilityLabel={t.epOpenAria(nextEp.season, nextEp.episode)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.8 : 1 })}>
-            <View style={{ width: tabUI ? 160 : 120, aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+        /* T788 (أحمد «ب»: «البطاقة تبع شاهدتها قلل ارتفاعها») — **صفٌّ واحد**: الصورة، ثمّ «الحلقة التالية» واسمُها وموسمُها، ثمّ «شاهدتها»
+           زرّاً صغيراً في الطرف — نصفُ ارتفاع البطاقة القديمة (صورةٌ فوق زرٍّ بعرضها) */
+        <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Pressable onPress={() => openEpisode(nextEp)} accessibilityRole="button" accessibilityLabel={t.epOpenAria(nextEp.season, nextEp.episode)} style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.8 : 1 })}>
+            <View style={{ width: tabUI ? 136 : 104, aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
               {nextData?.still_path || show.backdrop_path ? (
                 <Image source={{ uri: backdropUrl(nextData?.still_path ?? show.backdrop_path, "w300") ?? undefined }} style={{ width: "100%", height: "100%", opacity: nextData?.still_path ? 1 : 0.5 }} contentFit="cover" transition={120} />
               ) : null}
             </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Text size={17} weight="800" numberOfLines={2}>{nextData?.name || t.episodeNum(nextEp.episode)}</Text>
-              {nextData?.air_date ? <Text size={12} muted numberOfLines={1}>{`${formatDateShort(nextData.air_date, t)}${nextData.runtime ? ` · ${t.minutesCount(nextData.runtime)}` : ""}`}</Text> : null}
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Icon name="play" size={11} color={tokens.accent} />
+                <Text size={12} weight="800" color={tokens.accent} numberOfLines={1}>{t.nextEpisodeTitle}</Text>
+              </View>
+              <Text size={15} weight="800" numberOfLines={1}>{nextData?.name || t.episodeNum(nextEp.episode)}</Text>
+              <Text size={11.5} muted numberOfLines={1}>{`${t.seasonEpLine(nextEp.season, nextEp.episode)}${nextData?.runtime ? ` · ${t.minutesCount(nextData.runtime)}` : ""}`}</Text>
             </View>
           </Pressable>
-          <Button label={t.watchedItBtn} onPress={() => markNext.mutate(nextEp)} disabled={markNext.isPending} />
+          <Button size="sm" label={t.watchedItBtn} onPress={() => markNext.mutate(nextEp)} disabled={markNext.isPending} />
         </View>
       ) : null}
 
@@ -669,16 +668,19 @@ function SeasonBody({
           ) : null}
         </View>
         {(showRatings || on) && typeof e.imdb_rating === "number" ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text size={9} weight="800" color="#F5C518">IMDb</Text>
-            <Text size={11} weight="700" muted style={{ fontVariant: ["tabular-nums"] }}>{e.imdb_rating.toFixed(1)}</Text>
+          /* T788 (أحمد: «تقييم IMDB في الحلقة صغير جدا كبره») — شارةُ IMDb الصفراء بخطٍّ أسود (D-1479) ورقمٌ أكبر */
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <View style={{ backgroundColor: "#F5C518", borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
+              <Text size={10} weight="800" color="#000" maxFontSizeMultiplier={1.2}>IMDb</Text>
+            </View>
+            <Text size={14} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{e.imdb_rating.toFixed(1)}</Text>
           </View>
         ) : (showRatings || on) && typeof e.tmdb_rating === "number" ? (
           /* 🆕 D-1554 — بديلُ TMDB لحلقةٍ لا رقمَ لها في IMDb: المكانُ نفسُه وقاعدةُ الظهور نفسُها، **والشعارُ رماديّ**
              (اختيارُ أحمد «٢ ب») — فيبقى IMDb الأبرزَ ولا يُقرأ المقياسان مقياساً واحداً (D-132) */
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text size={9} weight="800" muted>TMDB</Text>
-            <Text size={11} weight="700" muted style={{ fontVariant: ["tabular-nums"] }}>{e.tmdb_rating.toFixed(1)}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <Text size={10} weight="800" muted>TMDB</Text>
+            <Text size={14} weight="700" muted style={{ fontVariant: ["tabular-nums"] }}>{e.tmdb_rating.toFixed(1)}</Text>
           </View>
         ) : null}
       </Pressable>

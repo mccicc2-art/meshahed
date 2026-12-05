@@ -788,7 +788,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           </View>
           {/* D-1014 — صفُّ الأفعال الأربعة في إطارٍ واحد (تصميمُ أحمد) بدل أربعة أزرارٍ في صفَّين */}
           {d ? (
-          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 2, paddingBottom: 16, gap: 10 }}>
+          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 2, paddingBottom: 6, gap: 10 }}>
             {/* D-1141 — حالتي لم تصل: الصفُّ يُرسم خافتاً ولا يُضغط (لا فعلَ على حالٍ لا نعرفها) */}
             <View pointerEvents={pending ? "none" : "auto"} style={{ opacity: pending ? 0.4 : 1 }}>
             <ActionRow
@@ -843,7 +843,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           ) : (
           /* D-1227 — صفُّ الأفعال حتى يصل العمل في مكانه. 🆕 D-1625 — **الصفُّ نفسُه خافتاً** لا مستطيلٌ بارتفاعٍ مقدَّر (٦٤ والصفُّ
              الحقيقيّ أقصر فيقفز ما تحته): المكوّنُ ذاتُه بمقاسه ذاته، ولا يُلمس حتى تصل الحالة */
-          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 2, paddingBottom: 16, gap: 10 }}>
+          <View style={{ paddingHorizontal: PAGE_PAD, marginTop: 2, paddingBottom: 6, gap: 10 }}>
             <View pointerEvents="none" style={{ opacity: 0.4 }}>
               <ActionRow inWatch={false} inList={false} favorite={false} watched={false} busy={null} onPress={() => undefined} />
             </View>

@@ -1,5 +1,6 @@
 import "server-only";
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { unstable_cache } from "next/cache";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { workKey } from "@/core/loopzNames";

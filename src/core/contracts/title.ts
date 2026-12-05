@@ -156,6 +156,10 @@ export type EpisodePagePayload = {
   my_rating: number | null;
   my_review: string | null;
   my_spoiler: boolean;
+  /** 🆕 T788 — صوري في مراجعتي للحلقة (صورُ تلك الحلقة أو GIF) — تغيب من خادمٍ أقدم */
+  my_images?: ReviewImage[];
+  /** 🆕 T788 — تقييمُ لوبز للحلقة: متوسّطُ تقييمات الناس وعددُها (أحمد: «لازم فيه تقييم المجتمع يظهر للحلقة») — `null` قبل أوّل تقييم */
+  community?: { avg: number; votes: number } | null;
   reviews: {
     user_id: string;
     name: string;
@@ -166,6 +170,8 @@ export type EpisodePagePayload = {
     has_spoiler: boolean;
     updated_at: string;
     mine: boolean;
+    /** 🆕 T788 */
+    images?: ReviewImage[];
   }[];
   /** منشوراتُ غرفة الحلقة في نقاش العمل (الجذورُ وحدَها) */
   talk_count: number;

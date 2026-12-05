@@ -1,7 +1,6 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
-import { ReviewImageArtPicker, ReviewImageCarousel, ReviewImageThumbs } from "../reviewImages/ReviewImages";
-import { GifPicker } from "../thread/GifPicker";
+import { ReviewImageCarousel, ReviewImagePanel, ReviewImageThumbs } from "../reviewImages/ReviewImages";
 import { Alert, FlatList, Keyboard, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { themeById, themeScheme } from "@/core/themes";
@@ -363,7 +362,7 @@ export function ReviewSheet({
 }: {
   initial: { rating: number | null; review: string | null; has_spoiler: boolean; /** 🆕 T784 */ images?: ReviewImage[] };
   /** 🆕 T784 — صورُ الرأي (تصميمُ «أ»): تُعرض حين يُمرَّر العملُ — رأيُ العمل وحدَه؛ الحلقةُ والقائمةُ بلا صور */
-  images?: { kind: "tv" | "movie"; id: number; seasons: number[] };
+  images?: { kind: "tv" | "movie"; id: number; seasons: number[]; /** 🆕 T788 — مراجعةُ حلقة: صورُها وحدها */ episode?: { s: number; e: number } };
   /** D-1015 — اسمُ السؤال: «قيّم هذا العمل» افتراضاً، أو «قيّم الموسم س الحلقة ص» — يُقرأ سطراً تحت الاسم حين يختلف */
   title?: string;
   /** رأسُ اللوحة: ما يُقيَّم. `posterPath` غائبٌ (لا `null`) = لا ملصقَ له أصلاً (قائمة — D-1052). `sub` سطرُ النوع والسنة */
@@ -385,8 +384,13 @@ export function ReviewSheet({
   const input = useRef<TextInputInstance>(null);
   const [spoiler, setSpoiler] = useState(initial.has_spoiler);
   const [imgs, setImgs] = useState<ReviewImage[]>(initial.images ?? []);
-  const [pickArt, setPickArt] = useState(false);
-  const [pickGif, setPickGif] = useState(false);
+  /* 🆕 T788 — لوحةُ الصور مكانَ لوحة المفاتيح (أحمد «٣ أ»): `null` = لا لوحة، وإلّا تبويبُها */
+  const [panel, setPanel] = useState<"art" | "gif" | null>(null);
+  const openPanel = (tab: "art" | "gif") => {
+    Keyboard.dismiss();
+    input.current?.blur();
+    setPanel(tab);
+  };
   const imgsChanged = (initial.images ?? []).map(reviewImageKey).join() !== imgs.map(reviewImageKey).join();
   /* الرأيُ المكتوبُ من قبل يُفتح حقلاً — لا يُخفى نصٌّ يملكه صاحبُه خلف سطرٍ مطويّ */
   const [open, setOpen] = useState(!!initial.review?.trim());
@@ -410,7 +414,8 @@ export function ReviewSheet({
     };
   }, []);
   /* وقتَ الكتابة يصغر الرقمُ ويغيب سطرُ المجتمع: الحفظُ يبقى فوق لوحة المفاتيح على أصغر هاتف (مراجعتا آيفون وأندرويد) */
-  const writing = open && focus;
+  /* 🆕 T788 — ولوحةُ الصور مكانَ لوحة المفاتيح تُبقي الرأسَ مطويّاً والنجومَ غائبة: القامةُ نفسُها */
+  const writing = open && (focus || panel != null);
   /**
    * 🆕 T721 (أحمد ٢ ديسمبر بلقطة: «احتاج المربع يكبر وقت كتابة رد، ما أقدر آخذ راحتي»، ثمّ «١أ» و«المربع بعد ما يتمدد تختفي النجوم»):
    * وقتَ الكتابة **يُطوى الرأسُ في سطرٍ** (الرقمُ وكلمتُه تحت الاسم بدل سطر النوع والسنة) **وتغيب النجومُ والرقمُ الكبير**، و**يملأ الحقلُ
@@ -566,7 +571,11 @@ export function ReviewSheet({
                 value={body}
                 onChangeText={setBody}
                 autoFocus={!initial.review?.trim()}
-                onFocus={() => setFocus(true)}
+                onFocus={() => {
+                  setFocus(true);
+                  /* العودةُ إلى الكتابة تُغلق لوحة الصور — هي مكانُ لوحة المفاتيح لا فوقها */
+                  setPanel(null);
+                }}
                 onBlur={() => setFocus(false)}
                 multiline
                 maxLength={2000}
@@ -578,7 +587,7 @@ export function ReviewSheet({
                   if (writing && kbH > 0) fit();
                 }}
                 /* خارجَ الكتابة أربعةُ أسطرٍ حدّاً؛ 🆕 T721 — وقتَها قامةُ المساحة الباقية كلُّها (`fieldH`) وما زاد يُمرَّر داخله */
-                style={{ ...(writing && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "auto" }}
+                style={{ ...(writing && focus && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "auto" }}
               />
               {/* 🆕 T784 — تصميمُ «أ»: المصغّراتُ فوق صفِّ «فيه حرق · صورة · GIF» — شكلُ كاتب الردود في النقاش (`Composer`) حرفاً */}
               {images ? <ReviewImageThumbs items={imgs} onRemove={(im) => setImgs((cur) => cur.filter((x) => reviewImageKey(x) !== reviewImageKey(im)))} /> : null}
@@ -587,15 +596,16 @@ export function ReviewSheet({
                 {images ? (
                   <>
                     <Pressable
-                      onPress={() => setPickArt(true)}
+                      onPress={() => (panel === "art" ? setPanel(null) : openPanel("art"))}
                       hitSlop={6}
                       accessibilityRole="button"
                       accessibilityLabel={t.reviewImagesAddA11y}
-                      style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}
+                      accessibilityState={{ selected: panel === "art" }}
+                      style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: panel === "art" ? tokens.accent : tokens.border, alignItems: "center", justifyContent: "center" }}
                     >
-                      <Icon name="image" size={16} color={tokens.muted} />
+                      <Icon name="image" size={16} color={panel === "art" ? tokens.accent : tokens.muted} />
                     </Pressable>
-                    <Chip label="GIF" active={false} onPress={() => (imgs.length >= REVIEW_IMAGES_MAX ? undefined : setPickGif(true))} />
+                    <Chip label="GIF" active={panel === "gif"} onPress={() => (panel === "gif" ? setPanel(null) : openPanel("gif"))} />
                     {imgs.length ? <Text size={12.5} weight="600" muted style={{ marginStart: "auto", fontVariant: ["tabular-nums"] }}>{t.reviewImagesCount(imgs.length, REVIEW_IMAGES_MAX)}</Text> : null}
                   </>
                 ) : null}
@@ -638,12 +648,9 @@ export function ReviewSheet({
           </Pressable>
         ) : null}
       </View>
-      {/* 🆕 T784 — المنتقيان **داخل** لوحة الرأي لا بجوارها: آيفون يعرض نافذةً فوق نافذةٍ معروضة من داخلها وحدها (مراجعةُ الوكيل) */}
-      {images && pickArt ? (
-        <ReviewImageArtPicker kind={images.kind} id={images.id} seasons={images.seasons} taken={imgs} onDone={setImgs} onClose={() => setPickArt(false)} />
-      ) : null}
-      {images && pickGif ? (
-        <GifPicker onPick={(gid) => setImgs((cur) => (cur.length >= REVIEW_IMAGES_MAX || cur.some((x) => x.k === "gif" && x.id === gid) ? cur : [...cur, { k: "gif", id: gid }]))} onClose={() => setPickGif(false)} />
+      {/* 🆕 T788 — لوحةُ الصور وGIF في ذيل الورقة مكانَ لوحة المفاتيح (أحمد «٣ أ»: «مثل الرسايل») — لا ورقةٌ فوق ورقة */}
+      {images && panel && open ? (
+        <ReviewImagePanel kind={images.kind} id={images.id} seasons={images.seasons} episode={images.episode} value={imgs} onChange={setImgs} tab={panel} onTab={setPanel} />
       ) : null}
     </Sheet>
   );

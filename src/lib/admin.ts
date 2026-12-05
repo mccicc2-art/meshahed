@@ -7,7 +7,8 @@
  *
  * والحدودُ والخططُ **مصدرُها الوحيد هذا الملفّ** — تغيّرت خطّةٌ؟ يُعدَّل هنا.
  */
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { createClient } from "@/lib/supabase/server";
 import type { AdminSubscribers } from "@/core/adminSubscribers";
 

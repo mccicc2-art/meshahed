@@ -1,6 +1,7 @@
 import "server-only";
 
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { getSuggestions, animePool, tabPool, recoNote } from "@/lib/suggest";
 import { getDismissedTitles, getFollows, getWatchedMovieIds } from "@/lib/data";
 import {

@@ -130,4 +130,4 @@ export type RateBody = {
 export type UnrateBody = { tmdbId: number; mediaType: TitleKind };
 
 /** `POST /api/v1/track/episode-rate` — تقييمُ حلقة (D-1011)؛ `rating: null` يسحب التقييم */
-export type EpisodeRateBody = { showTmdbId: number; season: number; episode: number; rating: number | null; review?: string | null; runtime?: number | null; /** 🆕 D-1503 */ spoiler?: boolean | null };
+export type EpisodeRateBody = { showTmdbId: number; season: number; episode: number; rating: number | null; review?: string | null; runtime?: number | null; /** 🆕 D-1503 */ spoiler?: boolean | null; /** 🆕 T788 — صورُ مراجعة الحلقة (صورُ تلك الحلقة أو GIF)؛ الغيابُ لا يكتب */ images?: ReviewImage[] };

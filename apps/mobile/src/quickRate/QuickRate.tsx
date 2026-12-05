@@ -41,7 +41,8 @@ export type QuickRateAsk = {
 };
 
 const SHOW_MS = 8000;
-const SAVED_MS = 3500;
+/** T788 (أحمد بمقطع: «ما يوضح كم نجمه عطيته و يتحرك بسرعه») — النجومُ تبقى بقيمتها خمسَ ثوانٍ بعد الحفظ لا ثلاثاً ونصفاً */
+const SAVED_MS = 5000;
 const MAX_DISMISS = 3;
 
 let current: (QuickRateAsk & { id: number }) | null = null;
@@ -81,6 +82,8 @@ export function QuickRateHost() {
   const [failed, setFailed] = useState(false);
   const pending = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* النجومُ تبقى ظاهرةً بعد الحفظ (T788) فقد يُضغط مرّتين سريعاً: آخرُ ضغطةٍ وحدَها تملك السطرَ والمؤقّت، وردُّ ما قبلها يُعيد الجلبَ فقط */
+  const tap = useRef(0);
 
   /* كلُّ سؤالٍ جديدٍ يبدأ من أوّله: لا «حُفظ» من سابقه، ومؤقّتُه ثماني ثوانٍ */
   useEffect(() => {
@@ -127,6 +130,8 @@ export function QuickRateHost() {
     if (firstRating)
       qc.setQueryData<TvTitlePayload>(titleKey, (p) => (p && p.kind === "tv" ? { ...p, me: { ...p.me, episodes_rated: (p.me.episodes_rated ?? 0) + 1 } } : p));
     const ref = ask.id;
+    const mine = ++tap.current;
+    const latest = () => current?.id === ref && tap.current === mine;
     const settle = () => {
       void qc.invalidateQueries({ queryKey: qk.season(ask.showId, ask.season) });
       void qc.invalidateQueries({ queryKey: epKey });
@@ -135,17 +140,26 @@ export function QuickRateHost() {
     pending.current = write<TrackResult>("/api/v1/track/episode-rate", { showTmdbId: ask.showId, season: ask.season, episode: ask.episode, rating: n, runtime: ask.runtime } satisfies EpisodeRateBody)
       .then(() => {
         settle();
-        if (current?.id === ref) timer.current = setTimeout(() => quickRate.clear(), SAVED_MS);
+        if (latest()) {
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => quickRate.clear(), SAVED_MS);
+        }
         return true;
       })
       .catch(() => {
+        /* ضغطةٌ أحدثُ سبقتها: لا رجوعَ يمحو نجمتَها — الجلبُ وحدَه يصحّح ما على الخادم */
+        if (tap.current !== mine) {
+          settle();
+          return false;
+        }
         /* الرجوعُ يعكس هذه النجمةَ وحدَها لا لقطةً قديمةً من الموسم، ثمّ يعيد الجلبَ ليصحّحه الخادم */
         setRating(prevRating);
         qc.setQueryData<EpisodePagePayload>(epKey, (p) => (p ? { ...p, my_rating: prevRating } : p));
         settle();
-        if (current?.id === ref) {
+        if (latest()) {
           setSaved(null);
           setFailed(true);
+          if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => quickRate.clear(), SHOW_MS);
         }
         return false;
@@ -189,7 +203,14 @@ export function QuickRateHost() {
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text size={12} muted numberOfLines={1}>{`${t.seasonEpLine(ask.season, ask.episode)} · ${t.watchedItBtn}`}</Text>
-            <Text size={14} weight="700" numberOfLines={1}>{saved != null ? t.quickRateSaved(saved) : failed ? t.errSaveShort : t.quickRateAsk(ask.name)}</Text>
+            {saved != null ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Text size={14} weight="800" numberOfLines={1}>{t.quickRateSaved(saved)}</Text>
+                <Icon name="check-line" size={13} color={tokens.success} />
+              </View>
+            ) : (
+              <Text size={14} weight="700" numberOfLines={1}>{failed ? t.errSaveShort : t.quickRateAsk(ask.name)}</Text>
+            )}
           </View>
           {saved != null ? (
             <Pressable onPress={openPage} hitSlop={10} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}>
@@ -213,7 +234,8 @@ export function QuickRateHost() {
             <Icon name="close" size={16} color={tokens.muted} />
           </Pressable>
         </View>
-        {saved == null ? <StarRow value={null} onChange={rate} spread size={26} /> : null}
+        {/* T788 (تصميمُ «أ») — **النجومُ تبقى بعد الحفظ** والمختارُ منها مضاء: كانت تختفي فوراً فلا يُرى كم أعطيت. لمسُ نجمةٍ أخرى يغيّره */}
+        <StarRow value={saved} onChange={rate} spread size={26} />
       </View>
     </View>
   );

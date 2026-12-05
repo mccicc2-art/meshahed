@@ -202,10 +202,17 @@ export async function handle<T>(
   init?: { cacheControl?: string; open?: boolean | "named" },
 ): Promise<NextResponse> {
   try {
-    if (init?.open !== true && (await welcomePending()) && !(init?.open === "named" && (await welcomeNamed())))
-      return respond(fail("forbidden", { message_key: "apiFinishWelcome" }));
-    /* D-1336 — المعالجُ يجري تحت أثر الطلب البطيء (`reqTrace.ts`): قياسٌ لا يغيّر ردّاً */
-    return respond(await traced(fn), init);
+    /* D-1336 — المعالجُ يجري تحت أثر الطلب البطيء (`reqTrace.ts`): قياسٌ لا يغيّر ردّاً.
+       🆕 T786 — **وبوّابةُ الترحيب داخله**: قرّاؤها (الهويّة · العميل) يشاركون المعالجَ ذاكرةَ الطلب بدل أن يُقرأوا مرّتين.
+       ردُّ الرفض كما كان حرفاً (`respond` لا يقرأ `init` لخطأ) */
+    return respond(
+      await traced(async (): Promise<Result<T>> => {
+        if (init?.open !== true && (await welcomePending()) && !(init?.open === "named" && (await welcomeNamed())))
+          return fail("forbidden", { message_key: "apiFinishWelcome" });
+        return fn();
+      }),
+      init,
+    );
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     /* الأفعالُ القائمة (`actions.ts`) ترمي نصوصاً عربيّةً ثابتةً لثلاثِ

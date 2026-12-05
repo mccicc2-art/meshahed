@@ -20,7 +20,8 @@ import {
 } from "@/lib/tmdb";
 import { railGuard, looksAnime } from "@/lib/topChart";
 import { localizeRows } from "@/lib/localize";
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { getDict, type Locale } from "@/core/i18n";
 import { blendRecommendations, type Candidate, type Recommendation } from "@/core/recommend";
 import { hasAnyPrefs, isExcludedLanguage } from "@/core/contentPrefs";

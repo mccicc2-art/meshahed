@@ -1721,7 +1721,10 @@ export async function rateEpisode(input: {
   runtime?: number | null;
   /** 🆕 D-1503 — «حرق أحداث»: الغيابُ (`undefined`/`null`) يُبقي ما في القاعدة، فلا تمحوه نسخةٌ قديمة */
   spoiler?: boolean | null;
+  /** 🆕 T788 — صورُ مراجعة الحلقة: تُفحص (`cleanReviewImages`)، وغيابُها لا يكتب شيئاً */
+  images?: unknown;
 }) {
+  const images = input.images === undefined ? undefined : cleanReviewImages(input.images);
   const showTmdbId = intId(input.showTmdbId);
   const season = intIn(input.season, 0, 1000);
   const episode = intIn(input.episode, 1, 20_000);
@@ -1770,6 +1773,15 @@ export async function rateEpisode(input: {
     guard(error);
     /* 🆕 R58 — **من قيّم حلقةً فقد شاهدها وما قبلها** (أحمد ٢١ أكتوبر «٢ أ»: «التقييم فقط للحلقة اللي قيّمها»): التقييمُ
        للحلقة وحدَها، والمشاهدةُ تُعلَّم حتى هي — في كلّ مكانٍ يُقيَّم منه (القلم وصفحة العمل، «٣ أ»). أثرٌ لا شرط. */
+    /* 🆕 T788 — صورُ مراجعة الحلقة كتابةٌ ثانيةٌ على صفّي (سياسةُ «own episode ratings»)، كصور رأي العمل (T784): الرأيُ لا يسقط
+       لأجل الصور، وخطؤها وحدَه يُقال (قبل الهجرة ٣٠٢ لا عمود) */
+    if (images !== undefined) {
+      const { error: imgError } = await supabase
+        .from("episode_ratings")
+        .update({ images })
+        .match({ user_id: user.id, show_tmdb_id: showTmdbId, season_number: season, episode_number: episode });
+      if (imgError) fail(imgError);
+    }
     await markWatchedUpTo(supabase, user.id, showTmdbId, season, episode).catch(() => undefined);
     /* 🆕 T713 — وتقييمُ الحلقة لافتتُه خلفيّةُ مسلسلها: تُخبّأ بعد الردّ كأخيه `saveRating` */
     after(() => warmFeedBackdrop("tv", showTmdbId));

@@ -1,6 +1,6 @@
 import { test, mock, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { gauge, op, routeName, stage, traced, tracedFetch } from "./reqTrace.ts";
+import { forgetRequestMemo, gauge, isWriteCall, op, requestMemo, routeName, stage, traced, tracedFetch } from "./reqTrace.ts";
 
 /* ساعةٌ ومؤقّتاتٌ مزيّفة: السطرُ يُكتب عند ١٠ث و٦٠ث و٢٤٠ث، ولا اختبارَ ينتظرها فعلاً */
 let lines: string[] = [];
@@ -150,4 +150,32 @@ test("`gauge`: رقمُ طبقةٍ أخرى يُكتب في السطر، وقا�
   assert.match(lines[0], /open=\[held \+10000\]$/);
   stuck.release();
   await p;
+});
+
+/* 🆕 T786 — ذاكرةُ الطلب */
+test("T786: reads keep the request memo; writes and unknown RPCs clear it", () => {
+  assert.equal(isWriteCall("sb GET /rest/v1/profiles"), false);
+  assert.equal(isWriteCall("sb HEAD /rest/v1/episode_ratings"), false);
+  assert.equal(isWriteCall("sb POST /rest/v1/rpc/watch_summary"), false);
+  assert.equal(isWriteCall("sb POST /rest/v1/rpc/set_episode_rating"), true);
+  assert.equal(isWriteCall("sb POST /rest/v1/rpc/log_runtime_error"), true);
+  assert.equal(isWriteCall("sb POST /rest/v1/follows"), true);
+  assert.equal(isWriteCall("sb PATCH /rest/v1/profiles"), true);
+  assert.equal(isWriteCall("sb DELETE /rest/v1/ratings"), true);
+  assert.equal(isWriteCall("sb POST /auth/v1/token"), true);
+  assert.equal(isWriteCall("api.themoviedb.org GET /3/tv/1"), false);
+});
+
+test("T786: the memo exists only inside a request and is dropped when it ends", async () => {
+  assert.equal(requestMemo(), null);
+  let inside: Map<unknown, unknown> | null = null;
+  await traced(async () => {
+    inside = requestMemo();
+    inside!.set("k", 1);
+    assert.equal(requestMemo()!.get("k"), 1);
+    forgetRequestMemo();
+    assert.equal(requestMemo()!.size, 0);
+  });
+  assert.ok(inside);
+  assert.equal(requestMemo(), null);
 });

@@ -377,7 +377,7 @@ export const SECTIONS: Section[] = [
         icon: "heart",
         ar: "آراء وتقييمات",
         en: "Reviews & ratings",
-        arBody: "قيّم من ١ إلى ١٠، اكتب رأيك، وتفاعل مع آراء الآخرين.",
+        arBody: "قيّم من ١ إلى ١٠، اكتب مراجعة، وتفاعل مع مراجعات الآخرين.",
         enBody: "Rate 1–10, write reviews, and react to everyone else’s.",
       },
       {

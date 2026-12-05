@@ -1,4 +1,5 @@
 import "server-only";
+import { cleanReviewImages, type ReviewImage } from "@/core/reviewImages";
 import { createClient } from "@/lib/supabase/server";
 import { getTv, tvImdbIdStrict, isTmdbNotFound, isTmdbSeasonNotFound } from "@/lib/tmdb";
 import { getSeasonForView } from "@/lib/seasonView";
@@ -18,7 +19,7 @@ import type { EpisodePagePayload } from "@/core/contracts/title";
  */
 export async function episodePage(tvId: number, season: number, episode: number, anonymousLabel: string): Promise<EpisodePagePayload | null> {
   const me = await getUser();
-  const [tv, view, watched, mine, reviews, talk, imdb] = await Promise.all([
+  const [tv, view, watched, mine, reviews, talk, imdb, stats, imageRows, myImages] = await Promise.all([
     /* عملٌ لا وجودَ له في TMDB ⇐ «غير موجود» (404) لا خطأُ خادم (مراجعةُ T782) */
     getTv(tvId).catch((e: unknown) => {
       if (isTmdbNotFound(e)) return null;
@@ -35,14 +36,25 @@ export async function episodePage(tvId: number, season: number, episode: number,
     tvImdbIdStrict(tvId)
       .then((iid) => seasonImdbRatings(iid, season))
       .catch(() => null),
+    /* 🆕 T788 — تقييمُ لوبز وصورُ المراجعات وصوري: ثلاثُ قراءاتٍ تفشل وحدها قبل الهجرة ٣٠٢ فتعود فارغة */
+    rpcOr<{ avg: number | null; votes: number }[]>("episode_rating_stats", { p_show: tvId, p_season: season, p_episode: episode }, []),
+    rpcOr<(ReviewRow & { images: unknown })[]>("episode_image_reviews", { p_show: tvId, p_season: season, p_episode: episode }, []),
+    me ? myEpisodeImages(me.id, tvId, season, episode) : Promise.resolve([] as ReviewImage[]),
   ]);
+  const imagesOf = new Map(imageRows.map((r) => [r.id, cleanReviewImages(r.images)]));
+  const st = stats[0];
   if (!tv || !view) return null;
   const ep = view.episodes.find((e) => e.episode_number === episode);
   if (!ep) return null;
   const aired = airedPerSeason(tv);
   const first = firstEpisodeOf(tv);
   const mineRow = mine.get(`${season}-${episode}`);
-  const named = await withIdentities(reviews);
+  /* مراجعةٌ بصورٍ بلا نصّ لا تعيدها `episode_reviews` (شرطُها النصّ) — فتُدمج من صفوف الصور بترتيب الأحدث، بلا تكرار */
+  const seen = new Set(reviews.map((r) => r.id));
+  const merged = [...reviews, ...imageRows.filter((r) => !seen.has(r.id) && imagesOf.get(r.id)?.length)]
+    .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+    .slice(0, 50);
+  const named = await withIdentities(merged);
   return {
     show: { id: tv.id, name: tv.name, poster_path: tv.poster_path, backdrop_path: tv.backdrop_path },
     season_number: season,
@@ -57,7 +69,10 @@ export async function episodePage(tvId: number, season: number, episode: number,
     my_rating: mineRow?.rating ?? null,
     my_review: mineRow?.review ?? null,
     my_spoiler: !!mineRow?.has_spoiler,
+    my_images: myImages,
+    community: st && st.votes > 0 && st.avg != null ? { avg: Number(st.avg), votes: st.votes } : null,
     reviews: named.map((r) => ({
+      /* الحقولُ تُنتقى واحداً واحداً: صفُّ الصور يحمل `images` خامّاً فلا يخرج إلّا منظّفاً من `imagesOf` */
       user_id: r.id,
       name: displayNameOf(r, anonymousLabel),
       username: r.username,
@@ -67,6 +82,7 @@ export async function episodePage(tvId: number, season: number, episode: number,
       has_spoiler: r.has_spoiler,
       updated_at: r.updated_at,
       mine: me?.id === r.id,
+      ...(imagesOf.get(r.id)?.length ? { images: imagesOf.get(r.id) } : {}),
     })),
     talk_count: talk,
     ...neighbours(season, episode, aired, first),
@@ -93,6 +109,32 @@ async function episodeReviews(show: number, season: number, episode: number): Pr
     /* قبل الهجرة ٢٩٩ لا دالّة (PGRST202): الصفحةُ تقول «لا مراجعات بعد» لا عطلاً */
     if (error || !data) return [];
     return data as ReviewRow[];
+  } catch {
+    return [];
+  }
+}
+
+/** قراءةُ دالّةٍ تعود ببديلها عند أيّ خطأ — قبل هجرتها خصوصاً */
+async function rpcOr<T>(fn: string, args: Record<string, number>, fallback: T): Promise<T> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc(fn, args);
+    return error || data == null ? fallback : (data as T);
+  } catch {
+    return fallback;
+  }
+}
+
+/** صوري في مراجعتي للحلقة من صفّي (سياسةُ «own episode ratings») */
+async function myEpisodeImages(uid: string, show: number, season: number, episode: number): Promise<ReviewImage[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("episode_ratings")
+      .select("images")
+      .match({ user_id: uid, show_tmdb_id: show, season_number: season, episode_number: episode })
+      .maybeSingle();
+    return error || !data ? [] : cleanReviewImages((data as { images?: unknown }).images);
   } catch {
     return [];
   }

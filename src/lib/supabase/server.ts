@@ -1,4 +1,5 @@
-import { cache } from "react";
+/* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { cache } from "@/lib/requestCache";
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
 import { tracedFetch } from "@/lib/reqTrace";
