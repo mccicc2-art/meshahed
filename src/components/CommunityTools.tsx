@@ -203,16 +203,18 @@ export function CommunityTools({
    */
   function clearAll() {
     tap(8);
-    const jobs: Promise<unknown>[] = [];
+    /* 🆕 T763 — أفعالٌ مؤجّلة لا وعودٌ بدأت: تُنادى واحدةً بعد واحدة أدناه */
+    const jobs: (() => Promise<unknown>)[] = [];
     if (activeTab === "activity") {
-      if (!translate) { setTranslate(true); jobs.push(setTranslateEnabled(true)); }
-      if (!ratings) { setRatings(true); jobs.push(setFeedRatings(true)); }
+      if (!translate) { setTranslate(true); jobs.push(() => setTranslateEnabled(true)); }
+      if (!ratings) { setRatings(true); jobs.push(() => setFeedRatings(true)); }
     } else if (activeTab === "talk") {
-      if (!translate) { setTranslate(true); jobs.push(setTranslateEnabled(true)); }
+      if (!translate) { setTranslate(true); jobs.push(() => setTranslateEnabled(true)); }
     }
     if (!jobs.length) return;
     save(async () => {
-      await Promise.all(jobs);
+      /* 🆕 T763 — واحدةً بعد واحدة: كلٌّ منها يكتب `ui_state` كلَّه، والتوازي يمحو أحدهما الآخر */
+      for (const job of jobs) await job();
       router.refresh();
     });
   }

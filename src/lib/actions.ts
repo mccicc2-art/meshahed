@@ -88,6 +88,8 @@ import {
   sanitizeTourState,
   sanitizeUiState,
   sanitizePageViews,
+  sanitizeCommPrefs,
+  type CommPrefs,
   type PageViews,
   type TourState,
   type UiState,
@@ -769,6 +771,8 @@ export async function updateUiState(patch: {
   week?: unknown;
   /** 🆕 T724 — تبويباتُ الصفحات وصفوفُها: الحاضرُ من المفاتيح يستبدل نظيرَه والغائبُ يبقى (كاتباها `setTabPrefs` · `setHiddenRails` وحدهما) */
   views?: Partial<PageViews>;
+  /** 🆕 T763 — مفتاحا أدوات المجتمع: الحاضرُ يستبدل نظيرَه والغائبُ يبقى (كاتباها `setTranslateEnabled` · `setFeedRatings`) */
+  comm?: Partial<CommPrefs>;
 }): Promise<{ ok: boolean; needsPlus?: true }> {
   try {
     const { supabase, user } = await requireUser("uistate", 30, 60_000);
@@ -818,6 +822,7 @@ export async function updateUiState(patch: {
       rateCard: patch.rateCard !== undefined ? sanitizeRateCard(patch.rateCard) : current.rateCard,
       week: patch.week !== undefined ? sanitizeWeekSuggest(patch.week) : current.week,
       views: patch.views !== undefined ? sanitizePageViews({ ...current.views, ...patch.views }) : current.views,
+      comm: patch.comm !== undefined ? sanitizeCommPrefs({ ...current.comm, ...patch.comm }) : current.comm,
     };
     await supabase.from("profiles").update({ ui_state: next }).eq("id", user.id);
     return { ok: true };
@@ -1179,13 +1184,17 @@ export async function setFeedStrangers(show: boolean) {
 }
 
 /** 🆕 T457 — مفتاحُ «التقييمات بلا كتابة» في أدوات المجتمع — كوكي كأخويه */
-export async function setFeedRatings(show: boolean) {
+export async function setFeedRatings(show: boolean, opts?: { account?: boolean }): Promise<{ ok: boolean }> {
   const store = await cookies();
   store.set(FEED_RATINGS_COOKIE, show ? "1" : "0", {
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax",
   });
+  /* 🆕 T763 — وفي الحساب: التطبيقُ لا يحمل كوكياً (D-1409)، فالحسابُ ما يقرؤه له الخادم (`getFeedRatings`).
+     `account: false` لمن يكتب المفتاحين معاً بكتابةٍ واحدة (`me/prefs/community`) — كتابتان متوازيتان على `ui_state` تمحو إحداهما الأخرى */
+  if (opts?.account === false) return { ok: true };
+  return updateUiState({ comm: { ratings: show } });
 }
 
 /** 🆕 **ترتيبُ خطّ النشاط** (D-306) — كوكي كأخيه فوقه، بالحجّة نفسِها */
@@ -1219,13 +1228,16 @@ export async function setTalkSort(sort: "latest" | "active") {
 }
 
 /** 🆕 **الترجمةُ التلقائيّة — تشغيلاً وإيقافاً** (D-309) */
-export async function setTranslateEnabled(on: boolean) {
+export async function setTranslateEnabled(on: boolean, opts?: { account?: boolean }): Promise<{ ok: boolean }> {
   const store = await cookies();
   store.set(TRANSLATE_COOKIE, on ? "1" : "0", {
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax",
   });
+  /* 🆕 T763 — وفي الحساب (بلاغُ أحمد ٥ ديسمبر «زر الترجمة ما يعمل»): كوكيُّ التطبيق يُرمى (D-1409) فكان المفتاحُ يرتدّ مطفأً */
+  if (opts?.account === false) return { ok: true };
+  return updateUiState({ comm: { translate: on } });
 }
 
 // تبديل لغة الواجهة — تُحفظ في كوكي ليقرأها الخادم وتُخزَّن في الحساب أيضاً

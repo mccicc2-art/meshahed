@@ -31,6 +31,9 @@ import { unstable_cache } from "next/cache";
  * **٢) ومهلةٌ ٤ ثوانٍ**: خطٌّ يتأخّر بترجمته أسوأُ من خطٍّ بلا ترجمة.
  * **٣) وسقفُ ٥٠٠٠ محرف** — وحدُّ المشاركة ٢٠٠٠ أصلاً.
  */
+/** 🆕 T763 — فشلٌ عابر (حصّةٌ · حدُّ معدّل · مهلة · شبكة): يُرمى فلا تحفظه الذاكرةُ ثلاثين يوماً «بلا ترجمة» */
+class TransientTranslateError extends Error {}
+
 async function callDeepL(text: string, target: "ar" | "en"): Promise<string | null> {
   const key = process.env.DEEPL_API_KEY;
   if (!key) return null;
@@ -41,6 +44,9 @@ async function callDeepL(text: string, target: "ar" | "en"): Promise<string | nu
     const ar = (body.match(/[؀-ۿ]/g) ?? []).length;
     if (ar / body.length > 0.2) return null;
   }
+  /* 🆕 T763 — **ونصٌّ بمحارف ASCII وحدَها لهدفٍ إنجليزيّ — لا نداء**: الترجمةُ صارت مفعّلةً افتراضاً (أحمد ٥ ديسمبر «١»)، وكلُّ
+     مراجعةٍ إنجليزيّةٍ كانت تُرسل لتعود «اللغةُ نفسُها» وتأكل من حصّة DeepL المجّانيّة. اللاتينيّةُ المشكولة (فرنسيّة · إسبانيّة) تمرّ */
+  if (target === "en" && /^[\x00-\x7F]*$/.test(body)) return null;
   try {
     const res = await fetch("https://api-free.deepl.com/v2/translate", {
       method: "POST",
@@ -51,7 +57,8 @@ async function callDeepL(text: string, target: "ar" | "en"): Promise<string | nu
       body: JSON.stringify({ text: [body], target_lang: target.toUpperCase() }),
       signal: AbortSignal.timeout(4000),
     });
-    if (!res.ok) return null;
+    /* 🆕 T763 — ٤٥٦ (الحصّة) و٤٢٩ (المعدّل) و٥xx عابرةٌ: تُرمى فلا تُحفظ «بلا ترجمة» شهراً؛ و٤٠٣ (مفتاحٌ خاطئ) كذلك */
+    if (!res.ok) throw new TransientTranslateError(String(res.status));
     const j = (await res.json()) as {
       translations?: { text?: string; detected_source_language?: string }[];
     };
@@ -67,7 +74,8 @@ async function callDeepL(text: string, target: "ar" | "en"): Promise<string | nu
     if (out.trim().toLowerCase() === body.toLowerCase()) return null;
     return out;
   } catch {
-    return null;
+    /* مهلةٌ أو شبكةٌ أو ردٌّ غيرُ سليم — عابرٌ كلُّه */
+    throw new TransientTranslateError("network");
   }
 }
 
@@ -83,9 +91,10 @@ export function getTextTranslation(
 ): Promise<string | null> {
   /* ⚠️ **والمفتاحُ نُسّخ (`tr2`)** — ذاكرةُ الإصدار الأوّل تحمل نواتجَ
      مطابقةً لأصولها، **وذاكرةٌ لا تُنسَّخ تُبقي العطلَ بعد علاجه.** */
-  return unstable_cache(() => callDeepL(text, target), ["tr2", target, id], {
+  /* 🆕 T763 — `tr3`: ذاكرةُ `tr2` قد تحمل فشلاً محفوظاً «بلا ترجمة» شهراً؛ والفشلُ يُرمى الآن فلا يُحفظ، ويُبتلع هنا (أخواتُه لا تسقط) */
+  return unstable_cache(() => callDeepL(text, target), ["tr3", target, id], {
     revalidate: 60 * 60 * 24 * 30,
-  })();
+  })().catch(() => null);
 }
 
 /**

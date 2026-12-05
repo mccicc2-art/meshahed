@@ -50,6 +50,24 @@ export function sanitizePageViews(value: unknown): PageViews {
   };
 }
 
+/**
+ * 🆕 T763 — **مفتاحا أدوات المجتمع في الحساب** (`ui_state.comm`): الترجمةُ التلقائيّة و«التقييمات بلا كتابة» كانا كوكيّين وحدَهما،
+ * ونداءاتُ التطبيق بلا كوكيز (D-1409) — فالمفتاحُ في التطبيق يُكتب في كوكيٍّ يُرمى ويُقرأ له الافتراضُ فيرتدّ (بلاغُ أحمد ٥ ديسمبر
+ * «زر الترجمة ما يعمل»). نهجُ T724 بحرفه: `null` = لم يُضبط من الحساب بعد (فيُقرأ الكوكيّ).
+ */
+export interface CommPrefs {
+  translate: boolean | null;
+  ratings: boolean | null;
+}
+const NO_COMM: CommPrefs = { translate: null, ratings: null };
+export function sanitizeCommPrefs(value: unknown): CommPrefs {
+  if (!value || typeof value !== "object") return { ...NO_COMM };
+  const v = value as Record<string, unknown>;
+  return {
+    translate: typeof v.translate === "boolean" ? v.translate : null,
+    ratings: typeof v.ratings === "boolean" ? v.ratings : null,
+  };
+}
 /* 🆕 D-1318 — **شكلُ حالة الجولة وقواعدُها انتقلت إلى `core/tour.ts`**: التطبيقُ يقرؤها ويكتبها
    (T1) ولا يستورد من `lib`. وتُعاد تصديراً هنا فلا يتغيّر مستدعٍ واحد. */
 export {
@@ -102,6 +120,8 @@ export interface UiState {
   /** 🆕 T606 — ما يظهر في «أسبوعك» حين يفرغ (السينما · لذوقك). 🔴 ويمرّ هنا كالودجت: مفتاحٌ لا يعرفه المطهِّرُ يسقط في أوّل كتابة */
   week: WeekSuggestPrefs;
   views: PageViews;
+  /** 🆕 T763 — مفتاحا أدوات المجتمع. 🔴 ويمرّ هنا كالودجت: مفتاحٌ لا يعرفه المطهِّرُ يسقط في أوّل كتابة */
+  comm: CommPrefs;
 }
 
 /** معرّف تلميح صالح — يدخل مفاتيح localStorage وعمودَ jsonb فيُقيَّد شكله */
@@ -111,7 +131,7 @@ const HINTS_CAP = 100;
 
 /** قيمة العمود (أو أي مجهول) إلى شكلٍ مضمون — الفاسد يسقط صامتاً */
 export function sanitizeUiState(value: unknown): UiState {
-  const out: UiState = { hints: [], tour: null, filters: [], tpl: [], chatBg: sanitizeChatBg(null), widget: null, rateSkip: [], rateCard: null, week: sanitizeWeekSuggest(null), views: { ...NO_VIEWS } };
+  const out: UiState = { hints: [], tour: null, filters: [], tpl: [], chatBg: sanitizeChatBg(null), widget: null, rateSkip: [], rateCard: null, week: sanitizeWeekSuggest(null), views: { ...NO_VIEWS }, comm: { ...NO_COMM } };
   if (!value || typeof value !== "object") return out;
   const v = value as Record<string, unknown>;
   if (Array.isArray(v.hints)) {
@@ -129,6 +149,7 @@ export function sanitizeUiState(value: unknown): UiState {
   out.rateCard = sanitizeRateCard(v.rateCard);
   out.week = sanitizeWeekSuggest(v.week);
   out.views = sanitizePageViews(v.views);
+  out.comm = sanitizeCommPrefs(v.comm);
   return out;
 }
 

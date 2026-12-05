@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { setFeedStrangers, setFeedSort, setTalkFollowedOnly, setTalkSort, setTranslateEnabled, setFeedRatings } from "@/lib/actions";
+import { setFeedStrangers, setFeedSort, setTalkFollowedOnly, setTalkSort, setTranslateEnabled, setFeedRatings, updateUiState } from "@/lib/actions";
 import { parseCommunityPrefsBody } from "@/core/communityParams";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
@@ -30,9 +30,18 @@ export async function POST(req: NextRequest) {
       b.sort !== undefined ? setFeedSort(b.sort) : null,
       b.talk_followed !== undefined ? setTalkFollowedOnly(b.talk_followed) : null,
       b.talk_sort !== undefined ? setTalkSort(b.talk_sort) : null,
-      b.translate !== undefined ? setTranslateEnabled(b.translate) : null,
-      b.ratings !== undefined ? setFeedRatings(b.ratings) : null,
+      b.translate !== undefined ? setTranslateEnabled(b.translate, { account: false }) : null,
+      b.ratings !== undefined ? setFeedRatings(b.ratings, { account: false }) : null,
     ]);
+    /* 🆕 T763 — المفتاحان في الحساب **بكتابةٍ واحدة** («مسح الكل» يرسلهما معاً، وكتابتان متوازيتان تمحو إحداهما الأخرى)؛
+       وفشلُها يُردّ فشلاً: التطبيقُ يتراجع ويقول، لا يبقى مفتاحٌ مضاءٌ يرتدّ مطفأً بعد الجلب */
+    if (b.translate !== undefined || b.ratings !== undefined) {
+      const comm: { translate?: boolean; ratings?: boolean } = {};
+      if (b.translate !== undefined) comm.translate = b.translate;
+      if (b.ratings !== undefined) comm.ratings = b.ratings;
+      const w = await updateUiState({ comm });
+      if (!w.ok) return fail("rate_limited");
+    }
     return ok({ ok: true as const }, ["people"]);
   });
 }

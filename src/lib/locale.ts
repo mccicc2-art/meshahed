@@ -91,6 +91,9 @@ export async function getFeedStrangers(): Promise<boolean> {
 
 /** 🆕 T457 — التقييماتُ المجمّعةُ في النشاط (الغيابُ إظهار) */
 export async function getFeedRatings(): Promise<boolean> {
+  /* 🆕 T763 — الحسابُ أوّلاً: إطفاؤه في التطبيق كان يُكتب في كوكيٍّ يُرمى فيعود مفعّلاً في الفتحة التالية */
+  const acc = (await accountUi())?.comm.ratings;
+  if (acc != null) return acc;
   try {
     const store = await cookies();
     return parseFeedRatings(store.get(FEED_RATINGS_COOKIE)?.value);
@@ -129,8 +132,10 @@ export async function getTalkSort(): Promise<"latest" | "active"> {
   }
 }
 
-/** 🆕 **هل الترجمةُ التلقائيّة مفعّلة؟** (D-309) */
+/** 🆕 **هل الترجمةُ التلقائيّة مفعّلة؟** (D-309) — 🆕 T763: الحسابُ أوّلاً ثمّ الكوكيّ (نهجُ `getTabPrefs`) */
 export async function getTranslateEnabled(): Promise<boolean> {
+  const acc = (await accountUi())?.comm.translate;
+  if (acc != null) return acc;
   try {
     const store = await cookies();
     return parseTranslate(store.get(TRANSLATE_COOKIE)?.value);
@@ -144,14 +149,17 @@ export async function getTranslateEnabled(): Promise<boolean> {
  * أبداً، والكاتبان (`setTabPrefs` · `setHiddenRails`) يكتبان الاثنين الآن. والحسابُ يغلب لأنّه آخرُ ما كتبه صاحبُه من أيِّ جهاز؛
  * ومن لم يكتب منذ اليوم (`null`) يُقرأ كوكيُّه كما كان. `getProfile` مخبّأٌ للطلب، واستيرادُه متأخّرٌ كي لا يدور `data` ↔ `locale`.
  */
-async function accountViews(): Promise<import("@/lib/uiState").PageViews | null> {
+async function accountUi(): Promise<import("@/lib/uiState").UiState | null> {
   try {
     const [{ getProfile }, { sanitizeUiState }] = await Promise.all([import("@/lib/data"), import("@/lib/uiState")]);
     const p = await getProfile();
-    return p ? sanitizeUiState(p.ui_state).views : null;
+    return p ? sanitizeUiState(p.ui_state) : null;
   } catch {
     return null;
   }
+}
+async function accountViews(): Promise<import("@/lib/uiState").PageViews | null> {
+  return (await accountUi())?.views ?? null;
 }
 
 export async function getTabPrefs(surface: TabSurface): Promise<TabPref[]> {
