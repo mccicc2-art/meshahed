@@ -5,6 +5,7 @@ import { RateQueueEntryServer } from "@/components/RateQueueServer";
 import { redirect } from "next/navigation";
 import {
   getUser,
+  getMyRatingsPage,
   getFollows,
   getAllWatchedEpisodes,
   getWatchSummary,
@@ -61,6 +62,8 @@ export default async function LibraryPage({
   const user = await getUser();
   if (!user) redirect("/login");
 
+  /* 🆕 T784 — عددُ «بلا مراجعة» لبابه: يبدأ مع الصفحة ويُنتظر عند الرسم فلا يطيل غيرَه */
+  const ratingCountsP = getMyRatingsPage(0, 1, false).catch(() => null);
   const { locale, t } = await getT();
   const { filter, edit } = await searchParams;
   /* 🆕 T454 — **تعديلُ الشرط صار صفحةَ «قائمة جديدة»** (`/lists/new?edit=`): الرابطُ القديم (إشعارٌ، نسخةُ تطبيقٍ لم
@@ -397,6 +400,8 @@ export default async function LibraryPage({
      الصفحة**: نداءٌ لا يُقرأ ثمنٌ بلا مقابل (D-152). */
   const shownLists = listsForDisplay(lists);
 
+  const ratingCounts = await ratingCountsP;
+  const unreviewed = ratingCounts ? Math.max(0, ratingCounts.total - ratingCounts.withComment) : 0;
   return (
     <div>
       {/* ذاكرة موضع التمرير — العائد من عملٍ يهبط حيث كان (تدقيق 8 Aug م٢) */}
@@ -484,7 +489,9 @@ export default async function LibraryPage({
                    **والاسمُ يتبع ما تجده هناك** (D-030). **والساعةُ
                    بسهمها ترمز إلى سجلٍّ يُرجَع فيه**، والكتابُ كان
                    يرمز إلى يوميّاتٍ تُكتب. */
-                { href: "/activity", icon: "clock", label: t.activityTitle },
+                /* 🆕 T784 (أحمد ٥ ديسمبر «بدل النشاط» · «٤ أ»: التطبيقُ والموقع) — **«بلا مراجعة» مكان «النشاط»**: ما قيّمتُه ولم
+                   أكتب فيه رأياً، وعددُه بجانبه، ويغيب الرقمُ حين لا يبقى شيء. «النشاط» باقٍ في القائمة الجانبية والرئيسية */
+                { href: "/ratings?with=none", icon: "edit", label: t.ratingsNoReview },
               ] as const
             ).map(({ href, icon, label }) => (
               <Link
@@ -494,6 +501,7 @@ export default async function LibraryPage({
               >
                 <Icon name={icon} size={17} style={{ color: "var(--accent)" }} />
                 {label}
+                {href === "/ratings?with=none" && unreviewed > 0 ? <span className="text-accent font-semibold tabular-nums" dir="ltr">{unreviewed}</span> : null}
               </Link>
             ))}
             {/* ⚖️ 🆕 **والقلبُ صار مِصفاةً لا باباً** (D-671، حكمُ أحمد:

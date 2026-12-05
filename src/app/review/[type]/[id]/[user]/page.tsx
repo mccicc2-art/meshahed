@@ -24,6 +24,7 @@ import { getT } from "@/lib/locale";
 import { AccountBadges } from "@/components/AccountIdentity";
 import { Avatar } from "@/components/Avatar";
 import { SpoilerText } from "@/components/SpoilerText";
+import { ReviewImageCarousel } from "@/components/ReviewImages";
 import { FeedReviewText } from "@/components/FeedReviewText";
 import { LikeButton } from "@/components/LikeButton";
 import { ShareReviewButton } from "@/components/ShareReviewButton";
@@ -293,6 +294,8 @@ export default async function ReviewPage({
               {r.review}
             </p>
           ))}
+        {/* 🆕 T784 — صورُ الرأي تتبدّل وحدها؛ ومع إعلان الحرق تختبئ خلف زرٍّ يكشفها القارئ */}
+        {r.images?.length ? <ReviewImageCarousel images={r.images} className="mt-3" veil={r.has_spoiler ? t.spoilerShow : undefined} /> : null}
       </article>
 
       {/* 🆕 T544 (أحمد ٢٥ نوفمبر — «نفس الترتيب هنا»): ترتيبُ بطاقة المجتمع حرفاً — إعجابٌ · ردودٌ · مشاهداتٌ · مشاركة — بأماكنَ ثابتة.

@@ -9,11 +9,13 @@ import { originOf } from "../src/thread/route";
  * وإن سقطت فرسالةٌ و«حاول مجدداً» يعيد تركيبَها (V-B، D-1356)؛ لا صفحةَ ويبٍ بديلة.
  */
 export default function Ratings() {
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { from, filter } = useLocalSearchParams<{ from?: string; filter?: string }>();
   const origin = originOf(from);
+  /* 🆕 T784 — بابُ «بلا مراجعة» في المكتبة يفتح الصفحةَ على فلترها */
+  const initial = filter === "none" || filter === "with" ? filter : "all";
   return (
     <ErrorBoundary screen="profile">
-      <RatingsScreen from={origin} />
+      <RatingsScreen from={origin} initialFilter={initial} />
     </ErrorBoundary>
   );
 }

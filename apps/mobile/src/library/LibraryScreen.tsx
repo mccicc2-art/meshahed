@@ -10,6 +10,7 @@ import { takeLibraryAim } from "./aim";
 import { useBootRoot } from "../bootRoot";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
+import type { MyRatingsPayload } from "@/core/contracts/profile";
 import { api, qk, queryClient, write, ApiError } from "../api";
 import { useApp } from "../state";
 import { shell } from "../shell";
@@ -225,6 +226,8 @@ export function LibraryScreen() {
       { const who = profileHandleOf(path); if (who) return openProfile(router, who, "library"); }
       /* 🆕 D-1213 — «النشاط» أصليّ: دفعٌ فوق هذه الشاشة لا بابٌ ويبيّ */
       if (path === "/activity") return void router.push({ pathname: "/activity", params: { from: "library" } });
+      /* 🆕 T784 — بابُ «بلا مراجعة» (أحمد «بدل النشاط»): «تقييماتي» على فلترها الثالث */
+      if (path === "/ratings?filter=none") return void router.push({ pathname: "/ratings", params: { from: "library", filter: "none" } });
       /* 🆕 D-1214 — و«الإحصائيات» كذلك: إحصائياتي أصليّةٌ بمداها */
       /* 🆕 ت٤ «ج» — البابُ الواحد: القصّةُ أوّلَ مرّةٍ في الأسبوع، ثمّ «إحصائياتك» */
       /* 🆕 T731 (أحمد ٣ ديسمبر «١أ ٢أ») — **زرُّ المكتبة يفتح صفحتي كما يراها الناس** («الإحصائيات» كزرّ ملفّي)، والتقريرُ والقصّةُ
@@ -978,6 +981,14 @@ function PaneHead({
   onLeave: (path: string) => void;
 }) {
   const { t, tokens } = useApp();
+  /* 🆕 T784 — عددُ «بلا مراجعة»: صفحةٌ بصفٍّ واحد من «تقييماتي» تحمل العدّين (الكلّ − بمراجعة). مفتاحُه تحت `me:ratings`
+     فحفظُ رأيٍ أو تقييمٍ في أيّ مكانٍ يجدّده — ولا يحجب الرأسَ: الرقمُ يظهر حين يصل */
+  const door = useQuery({
+    queryKey: ["me:ratings", "door"] as const,
+    queryFn: async () => (await api<MyRatingsPayload>("/api/v1/me/ratings?limit=1&offset=0")).data,
+    staleTime: 60_000,
+  });
+  const unreviewed = Math.max(0, (door.data?.total ?? 0) - (door.data?.with_comment ?? 0));
   return (
     <View style={{ marginBottom: 12 }}>
       {chips.length > 0 ? (
@@ -1002,7 +1013,9 @@ function PaneHead({
         {(
           [
             { path: "/stats", icon: "chart", label: t.statsPageTitle },
-            { path: "/activity", icon: "clock", label: t.activityTitle },
+            /* 🆕 T784 (أحمد ٥ ديسمبر «بدل النشاط» · «١ أ» · «٣ ب») — **«بلا مراجعة» مكان «النشاط»**: ما قيّمتُه ولم أكتب فيه رأياً،
+               وعددُه بجانبه كعدد التبويبات، ويغيب الرقمُ حين لا يبقى شيء. «النشاط» باقٍ في القائمة الجانبية والرئيسية */
+            { path: "/ratings?filter=none", icon: "edit", label: t.ratingsNoReview },
           ] as const
         ).map((b) => (
           <Pressable
@@ -1013,6 +1026,9 @@ function PaneHead({
             {/* D-1076 — أضيقُ قليلاً (py 12 ⇐ 9) وأصغرُ كلمةً (14 ⇐ 13، الأيقونة 17 ⇐ 16): الخانةُ بابان لا عنوان */}
             <Icon name={b.icon} size={16} color={tokens.accent} />
             <Text size={13} weight="700">{b.label}</Text>
+            {b.path === "/ratings?filter=none" && unreviewed > 0 ? (
+              <Text size={13} weight="600" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(unreviewed)}</Text>
+            ) : null}
           </Pressable>
         ))}
         {onFav ? (

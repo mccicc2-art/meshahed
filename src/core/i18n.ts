@@ -3671,7 +3671,19 @@ const ar = {
   ratingsTitle: "تقييماتي",
   ratingsEmpty: "ما قيّمت شيئاً بعد — افتح أي عمل وأعطه نجوماً.",
   ratingsAll: "الكل",
-  ratingsWithComment: "مع تعليق",
+  /* T784 (أحمد «١ أ»): «بمراجعة» تقابل «بلا مراجعة» — كانت «مع تعليق» */
+  ratingsWithComment: "بمراجعة",
+  ratingsNoReview: "بلا مراجعة",
+  /* 🆕 T784 — صورُ الرأي (أحمد «١ أ» صورُ العمل والحلقات · «٢ ب» حتى أربع · و GIF) */
+  reviewImagesPick: "اختر صور مراجعتك",
+  reviewImagesTitleSec: "العمل",
+  reviewImagesEpisodes: "الحلقات",
+  reviewImagesAdd: (n: number) => (n === 1 ? "أضف الصورة" : n === 2 ? "أضف الصورتين" : `أضف ${n} صور`),
+  reviewImagesCount: (n: number, max: number) => `${n} من ${max}`,
+  reviewImagesAddA11y: "أضف صورة من العمل",
+  reviewImagesRemove: "احذف الصورة",
+  reviewImagesEmpty: "لا صور لهذا العمل بعد",
+  reviewImagesFull: (max: number) => `الحدّ ${max} صور`,
   notStartedBadge: "ما بدأته",
 
   // تحليل المكتبة
@@ -7240,7 +7252,17 @@ const en: Dict = {
   ratingsTitle: "My ratings",
   ratingsEmpty: "Nothing rated yet \u2014 open any title and give it stars.",
   ratingsAll: "All",
-  ratingsWithComment: "With a comment",
+  ratingsWithComment: "Reviewed",
+  ratingsNoReview: "Not reviewed",
+  reviewImagesPick: "Pick images for your review",
+  reviewImagesTitleSec: "Title",
+  reviewImagesEpisodes: "Episodes",
+  reviewImagesAdd: (n: number) => (n === 1 ? "Add image" : `Add ${n} images`),
+  reviewImagesCount: (n: number, max: number) => `${n} of ${max}`,
+  reviewImagesAddA11y: "Add an image from the title",
+  reviewImagesRemove: "Remove image",
+  reviewImagesEmpty: "No images for this title yet",
+  reviewImagesFull: (max: number) => `Up to ${max} images`,
   notStartedBadge: "Not started",
 
   // Library analysis

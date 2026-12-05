@@ -1,4 +1,5 @@
 import { unreadLinkSignals } from "@/lib/linkSignals";
+import { cleanReviewImages, type ReviewImage } from "@/core/reviewImages";
 import { cache } from "react";
 import { createClient, bearerToken } from "@/lib/supabase/server";
 import { decodeAccessToken, decodeSessionCookie, sessionCookieParts } from "@/lib/sessionCookie";
@@ -1209,7 +1210,8 @@ export async function getMyRatings(): Promise<RatingRow[]> {
 export async function getMyRatingsPage(
   offset: number,
   limit: number,
-  commentsOnly: boolean,
+  /** 🆕 T784 — `true` = «بمراجعة»، و`"none"` = «بلا مراجعة» (أحمد ٥ ديسمبر «١ أ»): ما قيّمتُه ولم أكتب فيه رأياً */
+  commentsOnly: boolean | "none",
 ): Promise<{ rows: RatingRow[]; total: number; withComment: number }> {
   const empty = { rows: [] as RatingRow[], total: 0, withComment: 0 };
   try {
@@ -1218,7 +1220,8 @@ export async function getMyRatingsPage(
     if (!uid) return empty;
     const cols = "user_id, tmdb_id, media_type, rating, review, title, poster_path, updated_at, has_spoiler";
     let page = supabase.from("ratings").select(cols).eq("user_id", uid);
-    if (commentsOnly) page = page.not("review", "is", null).neq("review", "");
+    if (commentsOnly === "none") page = page.or("review.is.null,review.eq.");
+    else if (commentsOnly) page = page.not("review", "is", null).neq("review", "");
     const [rowsRes, allRes, comRes] = await Promise.all([
       page
         .order("rating", { ascending: false })
@@ -3970,6 +3973,8 @@ export interface TitleReview extends PersonLite {
   likes: number;
   likedByMe: boolean;
   isMine: boolean;
+  /** 🆕 T784 — صورُ الرأي (حتى أربع، TMDB أو GIF) — تغيب قبل الهجرة ٣٠٠ ولمن لم يختر شيئاً */
+  images?: ReviewImage[];
   /** 🆕 D-1563 — مراجعةُ شخصيّةٍ AI: النصُّ بلغة القارئ (`review`)، ونطاقُها («الموسم الأول») إن كان */
   persona?: { slug: PersonaSlug; scope: string | null; /** 🆕 T383 — النصُّ الآخرُ من المنشور (زرُّ «اقرأ بالعربية / Read in English») */ alt?: PersonaAlt | null };
 }
@@ -5038,21 +5043,46 @@ export async function getPersonaBoard(): Promise<PersonaBoardRow[]> {
   }
 }
 
+/**
+ * 🆕 T784 — **صوري في رأيي على عمل**: من صفّي مباشرةً لا من قائمة المراجعات (تلك أحدثُ خمسين، ورأيي قد يكون أقدم — فتبدأ لوحةُ
+ * الرأي بلا صوري ويمحوها الحفظ). قراءةٌ منفصلة لا عمودٌ في `getMyRating`: قبل الهجرة ٣٠٠ تفشل وحدها فتعود فارغة.
+ */
+export async function getMyReviewImages(tmdbId: number, mediaType: "tv" | "movie"): Promise<ReviewImage[]> {
+  try {
+    const supabase = await createClient();
+    const uid = await getUserId();
+    if (!uid) return [];
+    const { data, error } = await supabase.from("ratings").select("images").match({ user_id: uid, tmdb_id: tmdbId, media_type: mediaType }).maybeSingle();
+    if (error || !data) return [];
+    return cleanReviewImages((data as { images?: unknown }).images);
+  } catch {
+    return [];
+  }
+}
+
 /** مراجعات عمل معيّن مع أصحابها */
 /* `cache()`: generateMetadata وصفحةُ المراجعة يطلبانها معاً — ٤ RPC بدل ٢. */
 export const getTitleReviews = cache(
   async (tmdbId: number, mediaType: "tv" | "movie"): Promise<TitleReview[]> => {
     try {
       const supabase = await createClient();
-      const [{ data, error }, me, personaRows, locale] = await Promise.all([
+      const [{ data, error }, me, personaRows, locale, imageRows] = await Promise.all([
         supabase.rpc("title_reviews", { t_id: tmdbId, m_type: mediaType }),
         getUser(),
         /* 🆕 D-1563 — **مراجعاتُ شخصيّات لوبز في القائمة نفسِها** لا قائمةٍ ثانية: مفتاحُها مفتاحُ المراجعة (الشخصيّة · العمل)،
            فالإعجابُ والردُّ وصفحةُ الخيط تعمل عليها كما تعمل على رأي إنسان. **وغيابُ الدالّة قبل الهجرة ٢٢٥ فراغٌ لا عطل**. */
         getTitlePersonaRows(tmdbId, mediaType),
         getLocale(),
+        /* 🆕 T784 — صورُ الآراء بدالّتها (بحارس `title_reviews` نفسِه): غيابُها قبل الهجرة ٣٠٠ فراغٌ لا عطل */
+        Promise.resolve(supabase.rpc("title_review_images", { t_id: tmdbId, m_type: mediaType })).then(
+          (r) => (r.error ? [] : ((r.data ?? []) as { id: string; images: unknown }[])),
+          () => [],
+        ),
       ]);
-      const human = error || !data ? [] : (data as Omit<TitleReview, "likes" | "likedByMe" | "isMine">[]);
+      const imagesOf = new Map(imageRows.map((r) => [r.id, cleanReviewImages(r.images)]));
+      const human = (error || !data ? [] : (data as Omit<TitleReview, "likes" | "likedByMe" | "isMine">[])).map((r) =>
+        imagesOf.get(r.id)?.length ? { ...r, images: imagesOf.get(r.id) } : r,
+      );
       const ai: Omit<TitleReview, "likes" | "likedByMe" | "isMine">[] = personaRows.flatMap((p) => {
         const who = personaOf(p.persona_id);
         if (!who) return [];

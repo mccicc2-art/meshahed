@@ -1,3 +1,4 @@
+import type { ReviewImage } from "@/core/reviewImages";
 /**
  * ====== عقدُ «النقاش» في التطبيق — `GET /api/v1/thread` وأفعالُه (Phase 11-M · M3) ======
  *
@@ -117,6 +118,8 @@ export type ThreadHead =
       /** 🆕 T383 — مراجعةُ شخصيّةٍ AI: نصُّها الآخر (عربيٌّ لواجهةٍ إنجليزيّة أو العكس) — غائبٌ لرأي إنسان ومن خادمٍ أقدم */
       review_alt?: { text: string; lang: "ar" | "en" } | null;
       has_spoiler: boolean;
+      /** 🆕 T784 — صورُ الرأي (حتى أربع) — تغيب حين لا صور */
+      images?: ReviewImage[];
       updated_at: string;
       views: number;
       likes: number;

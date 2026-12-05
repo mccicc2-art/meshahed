@@ -10,6 +10,12 @@ import { buttonClass } from "./ui/Button";
 import { Icon } from "./Icon";
 import { dirOf } from "@/core/dir";
 import { hasAuthCookie, openLoginGate } from "@/lib/loginGate";
+import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
+import { ReviewImageThumbs } from "./ReviewImages";
+import { ReviewImagePicker } from "./ReviewImagePicker";
+import dynamic from "next/dynamic";
+
+const GifPicker = dynamic(() => import("./GifPicker").then((m) => m.GifPicker), { ssr: false });
 
 export function RatingBox({
   tmdbId,
@@ -24,6 +30,7 @@ export function RatingBox({
   variant = "stars",
   onSaved,
   lockedNote,
+  images,
 }: {
   tmdbId: number;
   mediaType: MediaType;
@@ -62,8 +69,13 @@ export function RatingBox({
    * **فلا نجمةَ تُضغط ثم يردّها الخادم**. صندوقٌ واحدٌ بحالةٍ ثالثة لا عائلةُ تقييمٍ ثانية (D-139).
    */
   lockedNote?: string;
+  /** 🆕 T784 — صورُ الرأي (وجهُ «review» وحدَه): صوري المحفوظة، ومواسمُ العمل لصور حلقاته. غيابُ `images` = لا صور في هذا السطح */
+  images?: { initial: ReviewImage[]; seasons: number[] };
 }) {
   const t = getDict(locale);
+  const [imgs, setImgs] = useState<ReviewImage[]>(images?.initial ?? []);
+  const [pickArt, setPickArt] = useState(false);
+  const [pickGif, setPickGif] = useState(false);
   const [rating, setRating] = useState(initialRating ?? 0);
   const [hover, setHover] = useState(0);
   const [review, setReview] = useState(initialReview ?? "");
@@ -97,6 +109,9 @@ export function RatingBox({
           posterPath,
           backdropPath,
           hasSpoiler: spoiler,
+          /* 🆕 T784 — غائبةٌ حيث لا صور (صندوقُ النجوم) فلا تُمحى صورٌ اختارها، وحين لا صورَ قبلاً ولا بعداً — فحفظُ رأيٍ بلا صورٍ
+             لا يلمس العمودَ أصلاً (لا يتعطّل قبل الهجرة ٣٠٠ ولا يكتب ما لم يتغيّر) */
+          ...(images && variant === "review" && (imgs.length || images.initial.length) ? { images: imgs } : {}),
         });
         onSaved?.();
       } catch (e) {
@@ -232,6 +247,18 @@ export function RatingBox({
           className="w-full flex-1 min-h-[38svh] rounded-xl bg-surface-2 border border-border px-3.5 py-3 outline-none focus:border-accent transition text-15 leading-[1.9] resize-none"
         />
 
+        {/* 🆕 T784 — تصميمُ «أ»: المصغّراتُ فوق صفِّ الأفعال، وزرُّ الصورة ورقاقةُ GIF بجوار «فيه حرق» */}
+        {images ? (
+          <ReviewImageThumbs
+            items={imgs}
+            removeLabel={t.reviewImagesRemove}
+            onRemove={(im) => {
+              setImgs((cur) => cur.filter((x) => reviewImageKey(x) !== reviewImageKey(im)));
+              setSaved(false);
+            }}
+          />
+        ) : null}
+
         {near && (
           <p className="mt-1 text-end text-12 text-muted tabular-nums" aria-live="polite">
             {2000 - review.length}
@@ -270,6 +297,52 @@ export function RatingBox({
             <Icon name={spoiler ? "eye-off" : "eye"} size={14} className="shrink-0" />
             <span>{t.spoilerMark}</span>
           </button>
+          {images ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setPickArt(true)}
+                aria-label={t.reviewImagesAddA11y}
+                className="grid h-[30px] w-[30px] place-items-center rounded-full border border-border text-muted transition hover:text-foreground"
+              >
+                <Icon name="image" size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => imgs.length < REVIEW_IMAGES_MAX && setPickGif(true)}
+                className="inline-flex items-center rounded-full border border-border px-3 py-1.5 text-12 font-bold text-muted transition hover:text-foreground"
+              >
+                GIF
+              </button>
+              {imgs.length ? <span className="text-12 text-muted tabular-nums">{t.reviewImagesCount(imgs.length, REVIEW_IMAGES_MAX)}</span> : null}
+              {pickArt ? (
+              <ReviewImagePicker
+                open={pickArt}
+                onClose={() => setPickArt(false)}
+                mediaType={mediaType}
+                tmdbId={tmdbId}
+                seasons={images.seasons}
+                taken={imgs}
+                onDone={(next) => {
+                  setImgs(next);
+                  setSaved(false);
+                }}
+                locale={locale}
+              />
+              ) : null}
+              {pickGif ? (
+                <GifPicker
+                  open={pickGif}
+                  onClose={() => setPickGif(false)}
+                  locale={locale}
+                  onPick={(gid) => {
+                    setImgs((cur) => (cur.length >= REVIEW_IMAGES_MAX || cur.some((x) => x.k === "gif" && x.id === gid) ? cur : [...cur, { k: "gif", id: gid }]));
+                    setSaved(false);
+                  }}
+                />
+              ) : null}
+            </>
+          ) : null}
           {initialRating != null && (
             <button
               type="button"

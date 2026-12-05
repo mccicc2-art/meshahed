@@ -1,3 +1,4 @@
+import type { ReviewImage } from "@/core/reviewImages";
 /**
  * ====== عقودُ التتبّع — `POST /api/v1/track/*` ======
  *
@@ -123,6 +124,8 @@ export type RateBody = {
   posterPath: string | null;
   /** 🆕 D-956 — «فيها حرق» من ورقة الرأي الأصليّة؛ الفعلُ يقبله اختياريّاً */
   hasSpoiler?: boolean;
+  /** 🆕 T784 — صورُ الرأي (حتى أربع: صورُ TMDB أو GIF). **غائبٌ لا يُكتب** — النجمةُ السريعةُ لا تمحو صوراً اختارها */
+  images?: ReviewImage[];
 };
 export type UnrateBody = { tmdbId: number; mediaType: TitleKind };
 

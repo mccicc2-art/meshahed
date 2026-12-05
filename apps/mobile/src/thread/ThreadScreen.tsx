@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReviewImageCarousel } from "../reviewImages/ReviewImages";
 import { useMessagesPane } from "../messages/pane";
 import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
@@ -1432,7 +1433,7 @@ function Head({
               </View>
             </View>
           </View>
-          {h.review?.trim() ? (
+          {h.review?.trim() || h.images?.length ? (
             h.has_spoiler && !reveal ? (
               <Pressable onPress={() => setReveal(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12, alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: tokens.surface2 }}>
                 <Icon name="eye-off" size={14} color={tokens.muted} />
@@ -1440,8 +1441,10 @@ function Head({
               </Pressable>
             ) : (
               <View style={{ marginTop: 12, gap: 6 }}>
-                <Text size={15} content style={{ lineHeight: 23 }}>{h.review_alt && flip ? h.review_alt.text : h.review}</Text>
+                {h.review?.trim() ? <Text size={15} content style={{ lineHeight: 23 }}>{h.review_alt && flip ? h.review_alt.text : h.review}</Text> : null}
                 {h.review_alt ? <PersonaAltButton alt={h.review_alt} flip={flip} onFlip={() => setFlip((v) => !v)} /> : null}
+                {/* 🆕 T784 — صورُ الرأي تتبدّل وحدها، وتُحجب مع النصّ حين فيه حرق */}
+                {h.images?.length ? <ReviewImageCarousel images={h.images} /> : null}
               </View>
             )
           ) : null}

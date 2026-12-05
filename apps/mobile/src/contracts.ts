@@ -13,6 +13,7 @@ export type {
   TitleSeason,
   SeasonPayload,
   EpisodePagePayload,
+  ArtPayload,
   TitleExtrasPayload,
   TitleArtOptionsPayload,
   TitleArtBody,

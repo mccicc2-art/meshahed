@@ -1,4 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
+import { ReviewImageArtPicker, ReviewImageCarousel, ReviewImageThumbs } from "../reviewImages/ReviewImages";
+import { GifPicker } from "../thread/GifPicker";
 import { Alert, FlatList, Keyboard, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { themeById, themeScheme } from "@/core/themes";
@@ -284,11 +287,13 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
           </View>
         ) : null}
       </View>
-      {r.review ? (
+      {r.review || r.images?.length ? (
         reveal ? (
           <View style={{ gap: 4 }}>
-            <Text size={14} content style={{ lineHeight: 21 }}>{body}</Text>
+            {r.review ? <Text size={14} content style={{ lineHeight: 21 }}>{body}</Text> : null}
             {alt ? <PersonaAltButton alt={alt} flip={flip} onFlip={() => setFlip((v) => !v)} /> : null}
+            {/* 🆕 T784 — صورُ الرأي تتبدّل وحدها (أحمد «١ أ»)، والحرقُ يحجبها مع النصّ */}
+            {r.images?.length ? <ReviewImageCarousel images={r.images} /> : null}
           </View>
         ) : (
           <Pressable onPress={() => setReveal(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }}>
@@ -354,8 +359,11 @@ export function ReviewSheet({
   prompt = false,
   onRemove,
   community,
+  images,
 }: {
-  initial: { rating: number | null; review: string | null; has_spoiler: boolean };
+  initial: { rating: number | null; review: string | null; has_spoiler: boolean; /** 🆕 T784 */ images?: ReviewImage[] };
+  /** 🆕 T784 — صورُ الرأي (تصميمُ «أ»): تُعرض حين يُمرَّر العملُ — رأيُ العمل وحدَه؛ الحلقةُ والقائمةُ بلا صور */
+  images?: { kind: "tv" | "movie"; id: number; seasons: number[] };
   /** D-1015 — اسمُ السؤال: «قيّم هذا العمل» افتراضاً، أو «قيّم الموسم س الحلقة ص» — يُقرأ سطراً تحت الاسم حين يختلف */
   title?: string;
   /** رأسُ اللوحة: ما يُقيَّم. `posterPath` غائبٌ (لا `null`) = لا ملصقَ له أصلاً (قائمة — D-1052). `sub` سطرُ النوع والسنة */
@@ -368,7 +376,7 @@ export function ReviewSheet({
   community?: { avg: number; votes: number; onOpen: () => void };
   busy: boolean;
   onClose: () => void;
-  onSave: (v: { rating: number; review: string | null; has_spoiler: boolean }) => void;
+  onSave: (v: { rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[] }) => void;
 }) {
   const { t, tokens, locale, themeId } = useApp();
   const light = themeScheme(themeById(themeId)) === "light";
@@ -376,6 +384,10 @@ export function ReviewSheet({
   const [body, setBody] = useState(initial.review ?? "");
   const input = useRef<TextInputInstance>(null);
   const [spoiler, setSpoiler] = useState(initial.has_spoiler);
+  const [imgs, setImgs] = useState<ReviewImage[]>(initial.images ?? []);
+  const [pickArt, setPickArt] = useState(false);
+  const [pickGif, setPickGif] = useState(false);
+  const imgsChanged = (initial.images ?? []).map(reviewImageKey).join() !== imgs.map(reviewImageKey).join();
   /* الرأيُ المكتوبُ من قبل يُفتح حقلاً — لا يُخفى نصٌّ يملكه صاحبُه خلف سطرٍ مطويّ */
   const [open, setOpen] = useState(!!initial.review?.trim());
   const [focus, setFocus] = useState(false);
@@ -454,7 +466,7 @@ export function ReviewSheet({
      المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
   /* ما كُتب لا يضيع بلمسةٍ خاطئة: الإغلاقُ (× · الرجوع · السحب · خارج الورقة) يسأل حين تغيّر النصّ */
   const close = () => {
-    if (body.trim() === (initial.review ?? "").trim()) return onClose();
+    if (body.trim() === (initial.review ?? "").trim() && !imgsChanged) return onClose();
     Alert.alert(t.rateDiscardAsk, undefined, [
       { text: t.cancelLabel, style: "cancel" },
       { text: t.setDiscard, style: "destructive", onPress: onClose },
@@ -568,8 +580,25 @@ export function ReviewSheet({
                 /* خارجَ الكتابة أربعةُ أسطرٍ حدّاً؛ 🆕 T721 — وقتَها قامةُ المساحة الباقية كلُّها (`fieldH`) وما زاد يُمرَّر داخله */
                 style={{ ...(writing && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "auto" }}
               />
-              <View style={{ flexDirection: "row" }}>
+              {/* 🆕 T784 — تصميمُ «أ»: المصغّراتُ فوق صفِّ «فيه حرق · صورة · GIF» — شكلُ كاتب الردود في النقاش (`Composer`) حرفاً */}
+              {images ? <ReviewImageThumbs items={imgs} onRemove={(im) => setImgs((cur) => cur.filter((x) => reviewImageKey(x) !== reviewImageKey(im)))} /> : null}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Chip label={t.rateSpoiler} active={spoiler} onPress={() => setSpoiler((v) => !v)} leading={<Icon name={spoiler ? "eye-off" : "eye"} size={14} color={spoiler ? tokens.onAccent : tokens.muted} />} />
+                {images ? (
+                  <>
+                    <Pressable
+                      onPress={() => setPickArt(true)}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={t.reviewImagesAddA11y}
+                      style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Icon name="image" size={16} color={tokens.muted} />
+                    </Pressable>
+                    <Chip label="GIF" active={false} onPress={() => (imgs.length >= REVIEW_IMAGES_MAX ? undefined : setPickGif(true))} />
+                    {imgs.length ? <Text size={12.5} weight="600" muted style={{ marginStart: "auto", fontVariant: ["tabular-nums"] }}>{t.reviewImagesCount(imgs.length, REVIEW_IMAGES_MAX)}</Text> : null}
+                  </>
+                ) : null}
               </View>
             </>
           ) : (
@@ -585,7 +614,7 @@ export function ReviewSheet({
           {/* ٤ — الحفظ: زرٌّ واحد؛ وفي سؤال ما بعد «شاهدته» «لاحقاً» بجانبه */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             {prompt ? <Button label={t.tourLater} variant="ghost" onPress={close} /> : null}
-            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: body.trim() || null, has_spoiler: spoiler && !!body.trim() })} />
+            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: body.trim() || null, has_spoiler: spoiler && (!!body.trim() || imgs.length > 0), ...(images && (imgs.length || initial.images?.length) ? { images: imgs } : {}) })} />
           </View>
           {had && onRemove && !prompt && !writing ? (
             <Pressable onPress={onRemove} hitSlop={8} disabled={busy} style={{ alignSelf: "center", paddingVertical: 2 }}>
@@ -609,6 +638,13 @@ export function ReviewSheet({
           </Pressable>
         ) : null}
       </View>
+      {/* 🆕 T784 — المنتقيان **داخل** لوحة الرأي لا بجوارها: آيفون يعرض نافذةً فوق نافذةٍ معروضة من داخلها وحدها (مراجعةُ الوكيل) */}
+      {images && pickArt ? (
+        <ReviewImageArtPicker kind={images.kind} id={images.id} seasons={images.seasons} taken={imgs} onDone={setImgs} onClose={() => setPickArt(false)} />
+      ) : null}
+      {images && pickGif ? (
+        <GifPicker onPick={(gid) => setImgs((cur) => (cur.length >= REVIEW_IMAGES_MAX || cur.some((x) => x.k === "gif" && x.id === gid) ? cur : [...cur, { k: "gif", id: gid }]))} onClose={() => setPickGif(false)} />
+      ) : null}
     </Sheet>
   );
 }

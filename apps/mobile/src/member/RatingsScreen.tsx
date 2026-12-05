@@ -3,8 +3,8 @@ import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, View } f
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { api } from "../api";
+import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { api, qk, write } from "../api";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
 import { Icon } from "../icons";
@@ -16,6 +16,9 @@ import type { MyRating, MyRatingsPayload } from "@/core/contracts/profile";
 import { useHomeDoor } from "../homeDoor";
 import { RATE_QUEUE_KEY, RateQueueEntry } from "./rateQueue";
 import { tp, useLayout } from "../layout";
+import { ReviewSheet, communityKey } from "../title/TitleCommunity";
+import type { RateBody, TrackResult } from "../contracts";
+import type { ReviewImage } from "@/core/reviewImages";
 
 /**
  * ====== «تقييماتي» أصليّاً (🆕 D-1357 · Phase 11-V · V-C · C1 — ١١ أكتوبر ٢٠٢٦) ======
@@ -33,7 +36,10 @@ export const myRatingsKey = ["me:ratings"] as const;
 /** 🆕 D-1596 — حجمُ الصفحة: ٣٠ (أحمد «١ أ») */
 const PAGE = 30;
 
-export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
+/** 🆕 T784 — الفلاترُ الثلاثة (أحمد ٥ ديسمبر «١ أ»): «الكل · بمراجعة · بلا مراجعة» — وبابُ المكتبة يفتح على الثالث */
+export type RatingsFilter = "all" | "with" | "none";
+
+export function RatingsScreen({ from, initialFilter = "all" }: { from: NativeRoot | "web"; initialFilter?: RatingsFilter }) {
   const { t, tokens } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -41,14 +47,17 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
   const lay = useLayout();
   const cols = lay.tier === "tabletLandscape" ? 2 : 1;
   const cellW = cols === 2 ? Math.floor((lay.width - PAGE_PAD * 2 - 12) / 2) : undefined;
-  const [onlyComments, setOnlyComments] = useState(false);
+  const [filter, setFilter] = useState<RatingsFilter>(initialFilter);
+  const qc = useQueryClient();
+  /* «اكتب رأيك» في صفّ «بلا مراجعة» (أحمد «٢ أ»): لوحةُ الرأي نفسُها (`ReviewSheet`) تنفتح هنا، والصفُّ يغادر القائمةَ بعد الحفظ */
+  const [writing, setWriting] = useState<MyRating | null>(null);
   /* 🆕 D-1596 — **صفحةٌ صفحة** (أحمد ٣٠ أكتوبر «يعرض جزء وكلما نزل يعرض زيادة»): ٣٠ تقييماً، والتاليةُ تُطلب قبل القاع
      (`onEndReached` ٠٫٦). كلُّ رقاقةٍ قائمتُها من الخادم (`comments=1`) — الفرزُ في الجهاز كان يُخفي تعليقاتِ صفحاتٍ لم تصل.
      المفتاحُ تحت `me:ratings` فوسمُ `track/rate` يجدّد الرقاقتين معاً كما كان */
   const q = useInfiniteQuery({
-    queryKey: [...myRatingsKey, "pages", onlyComments ? "comments" : "all"] as const,
+    queryKey: [...myRatingsKey, "pages", filter === "with" ? "comments" : filter] as const,
     queryFn: async ({ pageParam }) =>
-      (await api<MyRatingsPayload>(`/api/v1/me/ratings?limit=${PAGE}&offset=${pageParam}${onlyComments ? "&comments=1" : ""}`)).data,
+      (await api<MyRatingsPayload>(`/api/v1/me/ratings?limit=${PAGE}&offset=${pageParam}${filter === "with" ? "&comments=1" : filter === "none" ? "&comments=0" : ""}`)).data,
     initialPageParam: 0,
     getNextPageParam: (last) => last.next_offset ?? undefined,
     staleTime: 60_000,
@@ -92,6 +101,31 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
   }, [pages]);
   const totalAll = first?.total ?? rows.length;
   const totalComments = first?.with_comment ?? rows.filter((r) => r.review).length;
+  const totalNone = Math.max(0, totalAll - totalComments);
+  const save = useMutation({
+    mutationFn: (v: { r: MyRating; rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[] }) =>
+      write<TrackResult>("/api/v1/track/rate", {
+        tmdbId: v.r.id,
+        mediaType: v.r.kind,
+        rating: v.rating,
+        review: v.review ?? "",
+        hasSpoiler: v.has_spoiler,
+        title: v.r.title ?? "",
+        posterPath: v.r.poster_path,
+        ...(v.images ? { images: v.images } : {}),
+      } satisfies RateBody),
+    onSuccess: (_res, v) => {
+      setWriting(null);
+      /* الصفُّ يغادر «بلا مراجعة» فوراً — ثمّ يجدّد الوسمُ العدّاتِ والقوائمَ الثلاث وصفحةَ العمل */
+      if (v.review?.trim() || v.images?.length)
+        qc.setQueryData<InfiniteData<MyRatingsPayload>>([...myRatingsKey, "pages", "none"], (d) =>
+          d ? { ...d, pages: d.pages.map((p) => ({ ...p, items: p.items.filter((x) => !(x.kind === v.r.kind && x.id === v.r.id)) })) } : d,
+        );
+      void qc.invalidateQueries({ queryKey: myRatingsKey });
+      void qc.invalidateQueries({ queryKey: qk.title(v.r.kind, v.r.id) });
+      void qc.invalidateQueries({ queryKey: communityKey(v.r.kind, v.r.id) });
+    },
+  });
   const more = useCallback(() => {
     if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
   }, [q]);
@@ -120,10 +154,13 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
             </View>
             {r.review ? <Text size={12} muted numberOfLines={3} style={{ marginTop: 4, lineHeight: 19 }}>{r.review}</Text> : null}
           </View>
+          {filter === "none" && !r.review ? (
+            <Button size="sm" variant="ghost" label={t.epWriteReview} onPress={() => setWriting(r)} style={{ alignSelf: "center" }} />
+          ) : null}
         </Pressable>
       );
     },
-    [openTitle, tokens, cellW, lay.tablet],
+    [openTitle, tokens, cellW, lay.tablet, filter, t],
   );
 
   return (
@@ -169,9 +206,13 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
             {/* «ت٥أ» (أحمد ٢٦ نوفمبر): صفُّ فلترٍ = عائلةُ المقسّم بخطٍّ أصفر، لا كبسولات */}
             <View style={{ paddingTop: 6, paddingBottom: 12 }}>
               <Segmented
-                items={[{ id: "all", label: `${t.ratingsAll} ${totalAll}` }, { id: "comments", label: `${t.ratingsWithComment} ${totalComments}` }]}
-                value={onlyComments ? "comments" : "all"}
-                onChange={(v) => setOnlyComments(v === "comments")}
+                items={[
+                  { id: "all", label: `${t.ratingsAll} ${totalAll}` },
+                  { id: "with", label: `${t.ratingsWithComment} ${totalComments}` },
+                  { id: "none", label: `${t.ratingsNoReview} ${totalNone}` },
+                ]}
+                value={filter}
+                onChange={(v) => setFilter(v as RatingsFilter)}
               />
             </View>
             </>
@@ -180,6 +221,17 @@ export function RatingsScreen({ from }: { from: NativeRoot | "web" }) {
           contentContainerStyle={{ paddingHorizontal: PAGE_PAD, paddingBottom: insets.bottom + 40 }}
         />
       )}
+      {writing ? (
+        <ReviewSheet
+          head={{ name: writing.title ?? `#${writing.id}`, posterPath: writing.poster_path }}
+          initial={{ rating: writing.rating, review: null, has_spoiler: false, images: [] }}
+          /* 🆕 T784 — صورُ العمل هنا أيضاً (خلفيّاتُه؛ صورُ الحلقات من صفحة العمل حيث مواسمُه) */
+          images={{ kind: writing.kind, id: writing.id, seasons: [] }}
+          busy={save.isPending}
+          onClose={() => setWriting(null)}
+          onSave={(v) => save.mutate({ r: writing, rating: v.rating, review: v.review, has_spoiler: v.has_spoiler, images: v.images })}
+        />
+      ) : null}
     </View>
   );
 }

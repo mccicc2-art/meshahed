@@ -1,5 +1,6 @@
 import {
   getMyRating,
+  getMyReviewImages,
   getTitleLoopzNews,
   getTitleReplies,
   getTitleReviews,
@@ -9,6 +10,8 @@ import { getDict, type Locale } from "@/core/i18n";
 import { bulletinLine } from "@/core/bulletinLine";
 import { newsLine, newsSource } from "@/core/newsLine";
 import { RatingBox } from "./RatingBox";
+import { getTv } from "@/lib/tmdb";
+import { airedPerSeason } from "@/core/progress";
 import { compareReviews, type RankedReview } from "@/core/reviewOrder";
 import { TitleReviewRow } from "./TitleReviewRow";
 import { TitleCommunityFeed, type FeedItem } from "./TitleCommunityFeed";
@@ -77,13 +80,17 @@ export async function TitleCommunityTab({
 }) {
   /* **الخمسُ معاً**: لا شيء منها يعتمد على الآخر، **والتسلسلُ كان يضيف
      رحلةً لكلِّ واحدة** (D-071). */
-  const [myRating, reviews, replies, thread, news] = await Promise.all([
+  const [myRating, reviews, replies, thread, news, tvForSeasons, myImages] = await Promise.all([
     getMyRating(tmdbId, mediaType),
     getTitleReviews(tmdbId, mediaType),
     getTitleReplies(tmdbId, mediaType),
     getTitleThread(tmdbId, mediaType).catch(() => []),
     getTitleLoopzNews(tmdbId, mediaType).catch(() => []),
+    /* 🆕 T784 — مواسمُ المسلسل المبثوثة لصور حلقاته في منتقي صور الرأي (`getTv` مخبّأةٌ — الصفحةُ طلبتها قبلنا) */
+    mediaType === "tv" ? getTv(tmdbId).catch(() => null) : Promise.resolve(null),
+    getMyReviewImages(tmdbId, mediaType),
   ]);
+  const seasons = tvForSeasons ? [...airedPerSeason(tvForSeasons).entries()].filter(([n, c]) => n > 0 && c > 0).map(([n]) => n).sort((a, b) => a - b) : [];
 
   /* عدُّ ردود كلِّ رأيٍ مرّةً واحدة — **ولو بحث كلُّ صفٍّ في المصفوفة
      كلِّها صار العملُ حاصلَ ضرب** (حارسُ `TalkThread` نفسُه) */
@@ -125,7 +132,8 @@ export async function TitleCommunityTab({
 
   const items: Dated[] = [
     ...reviews
-      .filter((r) => r.review?.trim() || replyCounts.has(r.id))
+      /* 🆕 T784 — رأيٌ بصورٍ بلا نصٍّ صفٌّ أيضاً */
+      .filter((r) => r.review?.trim() || r.images?.length || replyCounts.has(r.id))
       .map((r) => ({
         /* 🆕 D-1563 — مراجعةُ شخصيّةٍ AI صنفٌ في الخطّ له رقاقتُه («شخصيات لوبز») — والصفُّ نفسُه يرسمها */
         kind: r.persona ? ("persona" as const) : ("review" as const),
@@ -146,7 +154,7 @@ export async function TitleCommunityTab({
     /* 🆕 T532 — **ومن قيّم بلا كتابةٍ صفٌّ في الخطّ** (أحمد «أ»): كانت بطاقةً فوقه (D-538)، والآن مع المراجعات ورقاقةُ «التقييمات»
        تفصلها. غيري وحدَه — تقييمي في صندوقي أعلاه — والشخصيّاتُ لا درجةَ لها */
     ...reviews
-      .filter((r): r is typeof r & { rating: number } => r.rating != null && !r.persona && !r.isMine && !r.review?.trim() && !replyCounts.has(r.id))
+      .filter((r): r is typeof r & { rating: number } => r.rating != null && !r.persona && !r.isMine && !r.review?.trim() && !r.images?.length && !replyCounts.has(r.id))
       .map((r) => ({
         kind: "rating" as const,
         at: r.updated_at,
@@ -225,6 +233,7 @@ export async function TitleCommunityTab({
             initialRating={myRating?.rating ?? null}
             initialReview={myRating?.review ?? null}
             initialHasSpoiler={Boolean(myRating?.has_spoiler)}
+            images={{ initial: myImages, seasons }}
             lockedNote={ratingLocked ? t.rateOpensOnRelease : undefined}
           />
         }

@@ -1,4 +1,5 @@
 import type { SeasonPart } from "@/core/seasonParts";
+import type { ReviewImage } from "@/core/reviewImages";
 /**
  * ====== عقدُ صفحة العمل — `GET /api/v1/title/{kind}/{id}` ======
  *
@@ -221,7 +222,8 @@ export type TitleTrailerPayload = { trailer_key: string | null };
 
 /** `GET /api/v1/title/{kind}/{id}/community` — تبويبُ المجتمع للقراءة؛ الكتابةُ في الويب (`/talk`) */
 export type TitleCommunityPayload = {
-  my_review: { rating: number; review: string | null; has_spoiler: boolean } | null;
+  /** 🆕 T784 — `images`: صوري المختارة لرأيي (TMDB أو GIF) — تغيب من خادمٍ أقدم */
+  my_review: { rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[] } | null;
   reviews: {
     user_id: string;
     name: string;
@@ -235,6 +237,8 @@ export type TitleCommunityPayload = {
     likes: number;
     replies: number;
     mine: boolean;
+    /** 🆕 T784 — صورُ الرأي (حتى أربع) — تتبدّل في البطاقة؛ تغيب حين لا صور ومن خادمٍ أقدم */
+    images?: ReviewImage[];
     /** 🆕 D-1563 — الشخصيّة ونطاقُ مراجعتها («الموسم الأول») — غائبٌ لرأي إنسان */
     persona?: {
       slug: string;
@@ -276,3 +280,6 @@ export type ListToggleItemBody = { listId: string; tmdbId: number; mediaType: Ti
 export type TitleArtOptionsPayload = { posters: string[]; backdrops: string[]; plus: boolean };
 /** `POST /api/v1/track/title-art` — `null` في الاثنين يعيد الافتراضيّ */
 export type TitleArtBody = { tmdbId: number; mediaType: "tv" | "movie"; posterPath: string | null; backdropPath: string | null };
+
+/** 🆕 T784 — `GET /api/v1/art/{kind}/{id}`: خلفيّاتُ العمل لمنتقي صور الرأي — مساراتُ TMDB لا روابط */
+export type ArtPayload = { backdrops: string[] };

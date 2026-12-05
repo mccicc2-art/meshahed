@@ -121,6 +121,9 @@ const BOTTOM_PANEL =
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** 🆕 T784 — الأوراقُ المفتوحة بترتيب فتحها: العليا آخرُها، ومفاتيحُ اللوحة لها وحدها */
+const openSheets: object[] = [];
+
 export function Sheet({
   open,
   onClose,
@@ -177,7 +180,12 @@ export function Sheet({
     const opener = document.activeElement as HTMLElement | null;
     panel.current?.focus();
 
+    /* 🆕 T784 — **الورقةُ العليا وحدها تسمع المفاتيح**: ورقةٌ تُفتح من ورقة (منتقي صور الرأي فوق «اكتب رأيك») كان Escape يغلقهما
+       معاً فيضيع ما كُتب */
+    const token = {};
+    openSheets.push(token);
     function onKey(e: KeyboardEvent) {
+      if (openSheets[openSheets.length - 1] !== token) return;
       if (e.key === "Escape") {
         if (dismissibleRef.current) onCloseRef.current?.();
         return;
@@ -204,6 +212,8 @@ export function Sheet({
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      const at = openSheets.indexOf(token);
+      if (at >= 0) openSheets.splice(at, 1);
       root.style.overflow = prevOverflow;
       opener?.focus?.();
     };

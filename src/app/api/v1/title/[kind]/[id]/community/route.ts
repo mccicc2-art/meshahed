@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { mergeBins } from "@/lib/personaPulse";
-import { getMyRating, getTitleReviews, getTitleReplies, getTitleThread, getUserId } from "@/lib/data";
+import { getMyRating, getMyReviewImages, getTitleReviews, getTitleReplies, getTitleThread, getUserId } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { displayNameOf } from "@/core/people";
 import { getDict } from "@/core/i18n";
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
     const lim = limited(`v1:title:community:${uid ?? ip}`, 60, 60_000);
     if (lim) return lim;
-    const [locale, my, reviews, replies, thread, personas, bins] = await Promise.all([
+    const [locale, my, reviews, replies, thread, personas, bins, myImages] = await Promise.all([
       getLocale(),
       uid ? getMyRating(tmdbId, kind).catch(() => null) : null,
       getTitleReviews(tmdbId, kind).catch(() => []),
@@ -34,6 +34,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
       getTitleThread(tmdbId, kind).catch(() => []),
       personasAware(),
       ratingBins(tmdbId, kind),
+      uid ? getMyReviewImages(tmdbId, kind) : Promise.resolve([]),
     ]);
     const t = getDict(locale);
     const replyCounts = new Map<string, number>();
@@ -41,10 +42,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const kids = new Map<string, number>();
     for (const p of thread) if (p.parentId) kids.set(p.parentId, (kids.get(p.parentId) ?? 0) + 1);
     const payload: TitleCommunityPayload = {
-      my_review: my ? { rating: my.rating, review: my.review, has_spoiler: !!my.has_spoiler } : null,
+      my_review: my
+        ? { rating: my.rating, review: my.review, has_spoiler: !!my.has_spoiler, images: myImages }
+        : null,
       reviews: reviews
         /* 🆕 D-1565 — **مراجعاتُ الشخصيّات لمن يعرفها وحدَه** (`personasAware`) — تطبيقٌ أقدم كانت تنهار عنده الشاشة */
-        .filter((r) => (personas || !r.persona) && (r.review?.trim() || replyCounts.has(r.id)))
+        /* 🆕 T784 — رأيٌ بصورٍ بلا نصٍّ يظهر أيضاً: الصورُ قولٌ */
+        .filter((r) => (personas || !r.persona) && (r.review?.trim() || r.images?.length || replyCounts.has(r.id)))
         .map((r) => ({
           user_id: r.id,
           name: displayNameOf(r, t.anonymousUser),
@@ -53,6 +57,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
           rating: r.rating,
           review: r.review,
           has_spoiler: !!r.has_spoiler,
+          ...(r.images?.length ? { images: r.images } : {}),
           updated_at: r.updated_at,
           likes: r.likes,
           replies: replyCounts.get(r.id) ?? 0,

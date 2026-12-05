@@ -1,4 +1,5 @@
 "use server";
+import { cleanReviewImages } from "@/core/reviewImages";
 
 /* المدقّق ٦ نوفمبر — النوعُ وحده: الختمُ بالمصدر انتقل إلى `watchMark.ts` (R181)، والاستيرادُ الباقي كان تحذيرَ eslint */
 import type { WatchSource } from "@/lib/watchSource";
@@ -2555,7 +2556,10 @@ export async function saveRating(input: {
    * الحفظ نفسِه، ومن حفظ بلا إعلانٍ فقد أسقطه.
    */
   hasSpoiler?: boolean;
+  /** 🆕 T784 — صورُ الرأي: تُفحص هنا (`cleanReviewImages`)، **وغيابُها لا يكتب شيئاً** (D-152) */
+  images?: unknown;
 }) {
+  const images = input.images === undefined ? undefined : cleanReviewImages(input.images);
   input = {
     ...input,
     tmdbId: intId(input.tmdbId),
@@ -2600,6 +2604,15 @@ export async function saveRating(input: {
     { onConflict: "user_id,tmdb_id,media_type" },
   );
   if (error) fail(error);
+  /* 🆕 T784 — **صورُ الرأي كتابةٌ ثانية** (حجّةُ T507 أدناه نفسُها): حفظُ الرأي لا يتعلّق بعمودٍ جديد — قبل الهجرة ٣٠٠ يُحفظ النصُّ
+     والنجومُ، وخطأُ الصور وحدَه يُقال لصاحبه */
+  if (images !== undefined) {
+    const { error: imgError } = await supabase
+      .from("ratings")
+      .update({ images })
+      .match({ user_id: user.id, tmdb_id: input.tmdbId, media_type: input.mediaType });
+    if (imgError) fail(imgError);
+  }
   /* 🆕 T507 — **كتابةُ رأيٍ جديدٍ بيده تجعله رأيَه في Loopz**: علامةُ «مستورد» (`imported_from`، هجرة ٢٥٨) تُمحى فيدخل حيث تدخل
      آراؤه. **وتغييرُ النجوم وحدها لا يمحوها** (مراجعةُ الوكيل الثاني، البند ٢): ورقةُ التقييم ترسل النصَّ نفسَه مع كلِّ حفظ، ومحوُها
      هنا كان سينشر رأياً عمرُه سنواتٌ في نشاط الأصدقاء وأعلى المجتمع و«أفضل الأسبوع». كتابةٌ ثانيةٌ لا حقلٌ في الأولى عمداً: قبل

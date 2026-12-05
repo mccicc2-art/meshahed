@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
+import type { ReviewImage } from "@/core/reviewImages";
 import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
@@ -452,7 +453,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   });
   /* التقييمُ السريع (رقاقةٌ) يحفظ النصَّ القائم؛ ورقةُ الرأي تحفظ الثلاثة معاً */
   const rate = useMutation({
-    mutationFn: (v: { rating: number | null; review?: string | null; has_spoiler?: boolean }) =>
+    mutationFn: (v: { rating: number | null; review?: string | null; has_spoiler?: boolean; images?: ReviewImage[] }) =>
       v.rating === null
         ? write<TrackResult>("/api/v1/track/unrate", { tmdbId: id, mediaType: kind } satisfies UnrateBody)
         : write<TrackResult>("/api/v1/track/rate", {
@@ -463,6 +464,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             hasSpoiler: v.has_spoiler ?? community.data?.my_review?.has_spoiler ?? false,
             title: d?.name ?? "",
             posterPath: d?.poster_path ?? null,
+            /* 🆕 T784 — غائبةٌ إلّا من لوحة الرأي: النجمةُ السريعةُ لا تمحو صوراً اختارها (الخادمُ لا يكتب الغائب) */
+            ...(v.images ? { images: v.images } : {}),
           } satisfies RateBody),
     onMutate: (v) => patchMe(() => ({ rating: v.rating })),
     onSuccess: () => {
@@ -1076,7 +1079,11 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       ) : null}
       {reviewOpen && d && !(askWhen && whenReady) && !whenHold ? (
         <ReviewSheet
-          initial={{ rating: d.me.rating, review: community.data?.my_review?.review ?? null, has_spoiler: community.data?.my_review?.has_spoiler ?? false }}
+          /* 🆕 T784 — لوحةٌ فُتحت قبل وصول رأيي (النصّ والصور) تُبنى من جديد حين يصل، فلا يمحو الحفظُ صوراً لم تُحمَّل بعد */
+          key={community.data ? "ready" : "wait"}
+          initial={{ rating: d.me.rating, review: community.data?.my_review?.review ?? null, has_spoiler: community.data?.my_review?.has_spoiler ?? false, images: community.data?.my_review?.images ?? [] }}
+          /* 🆕 T784 — صورُ الرأي (تصميمُ «أ»): خلفيّاتُ العمل وصورُ حلقات مواسمه المبثوثة — والسؤالُ بعد «شاهدته» بلا صور (سؤالٌ سريع) */
+          images={reviewOpen === "prompt" ? undefined : { kind, id, seasons: d.kind === "tv" ? d.seasons.filter((s) => s.season_number > 0 && s.aired > 0).map((s) => s.season_number) : [] }}
           head={{ name: d.name, posterPath: d.poster_path, sub: [d.anime ? t.animeBadge : d.kind === "tv" ? t.typeSeries : t.typeMovie, year].filter(Boolean).join(" · ") }}
           prompt={reviewOpen === "prompt"}
           busy={rate.isPending}

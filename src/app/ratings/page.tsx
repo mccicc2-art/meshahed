@@ -11,6 +11,7 @@ import { segmentedItem, segmentedTrackBare, segmentedTrackFull } from "@/compone
 import { PosterCard } from "@/components/PosterCard";
 import { webWords } from "@/components/webWords";
 import { RateQueueEntryServer } from "@/components/RateQueueServer";
+import { RatingsWriteButton } from "@/components/RatingsWriteButton";
 
 /**
  * تقييماتي وتعليقاتي.
@@ -33,6 +34,8 @@ export default async function RatingsPage({
   const w = webWords(locale);
   const { with: withParam, r: rParam, sort: sortParam, m: mParam } = await searchParams;
   const onlyComments = withParam === "comments";
+  /* 🆕 T784 (أحمد «١ أ»): «بلا مراجعة» فلترٌ ثالث — بابُ المكتبة (`?with=none`) يفتح عليه، وفي صفوفه «اكتب رأيك» */
+  const noReview = withParam === "none";
   /* 🆕 R269 — مرشّحاتُ الحاسوب في الرابط لا في حالةِ عميل (أحمد ١٨ نوفمبر — «أ+ب»): رقمٌ من التوزيع، والترتيب، والنوع.
      تُطبَّق على الصفوف نفسِها، فمن فتح الرابطَ على الجوال يرى المصفّى ذاته. */
   const star = Number(rParam);
@@ -41,14 +44,14 @@ export default async function RatingsPage({
   const media = mParam === "tv" || mParam === "movie" ? mParam : null;
 
   const all = await localizeRows(await getMyRatings(), locale);
-  const rows = (onlyComments ? all.filter((r) => r.review?.trim()) : all)
+  const rows = (onlyComments ? all.filter((r) => r.review?.trim()) : noReview ? all.filter((r) => !r.review?.trim()) : all)
     .filter((r) => (only == null || Math.round(r.rating) === only) && (!media || r.media_type === media))
     .sort((a, b) => (sort === "top" ? b.rating - a.rating : 0));
   const commentCount = all.filter((r) => r.review?.trim()).length;
 
   /* رابطٌ يغيّر مفتاحاً ويُبقي البقيّة — المرشّحاتُ تتراكب */
   const hrefWith = (patch: Record<string, string | null>) => {
-    const cur: Record<string, string | null> = { with: onlyComments ? "comments" : null, r: only ? String(only) : null, sort: sort === "top" ? "top" : null, m: media };
+    const cur: Record<string, string | null> = { with: onlyComments ? "comments" : noReview ? "none" : null, r: only ? String(only) : null, sort: sort === "top" ? "top" : null, m: media };
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...cur, ...patch })) if (v) q.set(k, v);
     const qs = q.toString();
@@ -56,7 +59,7 @@ export default async function RatingsPage({
   };
 
   const chips: { key: string; href: string; label: string; count: number; on: boolean }[] = [
-    { key: "all", href: hrefWith({ with: null }), label: t.ratingsAll, count: all.length, on: !onlyComments },
+    { key: "all", href: hrefWith({ with: null }), label: t.ratingsAll, count: all.length, on: !onlyComments && !noReview },
     {
       key: "comments",
       href: hrefWith({ with: "comments" }),
@@ -64,6 +67,7 @@ export default async function RatingsPage({
       count: commentCount,
       on: onlyComments,
     },
+    { key: "none", href: hrefWith({ with: "none" }), label: t.ratingsNoReview, count: all.length - commentCount, on: noReview },
   ];
   /* 🆕 R269 — عمودُ الحاسوب: معدّلُك، وتوزيعُ تقييماتك من ١٠ إلى ١ (كلُّ رقمٍ رابطٌ يصفّي الشبكة، والضغطُ ثانيةً يرفع المرشّح) */
   const avg = all.length ? Math.round((all.reduce((n, r) => n + r.rating, 0) / all.length) * 10) / 10 : 0;
@@ -108,8 +112,8 @@ export default async function RatingsPage({
         ) : (
           <div className="grid grid-cols-6 gap-4">
             {rows.map((r) => (
+              <div key={`${r.media_type}-${r.tmdb_id}`} className="flex flex-col gap-2">
               <PosterCard
-                key={`${r.media_type}-${r.tmdb_id}`}
                 href={r.media_type === "movie" ? `/movie/${r.tmdb_id}` : `/show/${r.tmdb_id}`}
                 title={r.title ?? `#${r.tmdb_id}`}
                 posterPath={r.poster_path}
@@ -118,6 +122,8 @@ export default async function RatingsPage({
                 year={[r.media_type === "movie" ? t.typeMovie : t.typeSeries, r.review?.trim() ? w.ratingsHasComment : null].filter(Boolean).join(" · ")}
                 titleBelow
               />
+              {noReview ? <RatingsWriteButton tmdbId={r.tmdb_id} mediaType={r.media_type} title={r.title ?? `#${r.tmdb_id}`} posterPath={r.poster_path} rating={r.rating} locale={locale} /> : null}
+              </div>
             ))}
           </div>
         )}
@@ -167,11 +173,11 @@ export default async function RatingsPage({
             const img = posterUrl(r.poster_path, "w185");
             const href = r.media_type === "movie" ? `/movie/${r.tmdb_id}` : `/show/${r.tmdb_id}`;
             return (
-              <li key={`${r.media_type}-${r.tmdb_id}`}>
+              <li key={`${r.media_type}-${r.tmdb_id}`} className={`flex items-stretch gap-2 rounded-2xl border border-border bg-surface ${noReview ? "pe-2.5" : ""}`}>
                 <Link
                   href={href}
                   prefetch={false}
-                  className="flex gap-3 p-2.5 rounded-2xl border border-border bg-surface hover:bg-surface-2 transition"
+                  className="flex min-w-0 flex-1 gap-3 p-2.5 rounded-2xl hover:bg-surface-2 transition"
                 >
                   <span className="relative w-11 h-16 shrink-0 rounded-lg overflow-hidden bg-surface-2 border border-border">
                     {img ? (
@@ -199,6 +205,7 @@ export default async function RatingsPage({
                     )}
                   </span>
                 </Link>
+                {noReview ? <RatingsWriteButton tmdbId={r.tmdb_id} mediaType={r.media_type} title={r.title ?? `#${r.tmdb_id}`} posterPath={r.poster_path} rating={r.rating} locale={locale} /> : null}
               </li>
             );
           })}

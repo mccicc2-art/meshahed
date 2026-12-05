@@ -259,6 +259,7 @@ export async function reviewPayload(tmdbId: number, kind: Kind, authorId: string
       /* 🆕 T383 — نصُّ الشخصيّة الآخرُ لزرِّ «اقرأ بالعربية / Read in English» */
       ...(r.persona?.alt ? { review_alt: r.persona.alt } : {}),
       has_spoiler: !!r.has_spoiler,
+      ...(r.images?.length ? { images: r.images } : {}),
       updated_at: r.updated_at,
       views: views.get(commentViewKey(authorId, kind, tmdbId)) ?? 0,
       likes: r.likes,

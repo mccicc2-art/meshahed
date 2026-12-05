@@ -9,6 +9,7 @@ import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { LikeButton } from "./LikeButton";
 import { SpoilerText } from "./SpoilerText";
+import { ReviewImageCarousel } from "./ReviewImages";
 import { FeedReviewText } from "./FeedReviewText";
 import { actionTailItem } from "./ui/controls";
 import { personaOf } from "@/core/personas";
@@ -149,6 +150,8 @@ export function TitleReviewRow({
               </p>
             </Link>
           ))}
+        {/* 🆕 T784 — صورُ الرأي تتبدّل وحدها؛ ومع إعلان الحرق تختبئ خلف زرٍّ يكشفها القارئ */}
+        {r.images?.length ? <ReviewImageCarousel images={r.images} veil={r.has_spoiler ? t.spoilerShow : undefined} /> : null}
 
         {/* **الذيل: إعجابٌ · عدّادُ ردودٍ يفتح الخيط** — شكلُ ذيلِ خطّ
             النشاط حرفاً (D-234). */}

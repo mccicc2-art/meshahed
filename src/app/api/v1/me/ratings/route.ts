@@ -28,10 +28,12 @@ export async function GET(req: NextRequest) {
     if (rawLimit !== null) {
       const limit = Math.min(PAGE_MAX, Math.max(1, Math.floor(Number(rawLimit)) || 30));
       const offset = Math.max(0, Math.floor(Number(p.get("offset") ?? 0)) || 0);
-      const page = await getMyRatingsPage(offset, limit, p.get("comments") === "1");
+      /* 🆕 T784 — `comments=0` «بلا مراجعة»: عددُها الكلُّ ناقصاً «بمراجعة» فلا عدّاد ثالث في الاستعلام */
+      const mode = p.get("comments") === "1" ? true : p.get("comments") === "0" ? ("none" as const) : false;
+      const page = await getMyRatingsPage(offset, limit, mode);
       const rows = await localizeRows(page.rows, await getLocale());
       const shown = offset + rows.length;
-      const of = p.get("comments") === "1" ? page.withComment : page.total;
+      const of = mode === true ? page.withComment : mode === "none" ? page.total - page.withComment : page.total;
       return ok({
         items: rows.map((r) => ({
           kind: r.media_type,
