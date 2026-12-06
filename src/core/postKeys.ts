@@ -33,6 +33,14 @@ export function commentViewKey(
 }
 
 /**
+ * 🆕 T807 — مراجعةُ حلقة: **بصاحبها ومسلسلها وموسمها وحلقتها** — مفتاحُ صفّها في `episode_ratings`. المفتاحُ نفسُه يعدّ
+ * مشاهداتِها (`post_views`) ويسأل عن قلوبها وردودها (`episode_review_social`، الهجرة ٣٠٤) — فلا هويّةَ ثانية للشيء نفسِه.
+ */
+export function episodeReviewKey(personId: string, showId: number, season: number, episode: number): string {
+  return `e:${personId}:${showId}:${season}:${episode}`;
+}
+
+/**
  * **حارسُ الشكل** — يُستعمل على الخادم قبل الكتابة.
  *
  * المفاتيحُ تأتي من الـDOM، **والـDOM يعدّله من يفتح أدوات المتصفّح**:
@@ -45,6 +53,6 @@ export function isViewKey(k: unknown): k is string {
     typeof k === "string" &&
     k.length > 2 &&
     k.length <= 200 &&
-    (k.startsWith("n:") || k.startsWith("c:"))
+    (k.startsWith("n:") || k.startsWith("c:") || k.startsWith("e:"))
   );
 }

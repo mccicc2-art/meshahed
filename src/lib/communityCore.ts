@@ -27,6 +27,7 @@ import {
   getFollowingIds,
   getNewsReplyCounts,
   getReviewReplyCounts,
+  getEpisodeReviewSocial,
   getPostViewCounts,
   getListReviewSocial,
   getPeopleFeatured,
@@ -40,11 +41,12 @@ import {
   type ListReviewSocial,
 } from "@/lib/data";
 import { getLibState } from "@/lib/libState";
-import { commentViewKey, newsViewKey } from "@/core/postKeys";
+import { commentViewKey, episodeReviewKey, newsViewKey } from "@/core/postKeys";
 import { isPersonaId } from "@/core/personas";
 import { LOOPZ_ID } from "@/core/loopz";
 import { mergeFeedStreams } from "@/core/feedMerge";
 import { localizeRows, localizeTalkRooms } from "@/lib/localize";
+import { episodeNames } from "@/lib/tmdb";
 import { getBatchTranslations } from "@/lib/translate";
 import {
   BOARD_ALL,
@@ -85,6 +87,42 @@ function mergeThreeStreams<T extends { updated_at: string; kind: string; person:
     return true;
   });
   return { items, cutoff: both.cutoff };
+}
+
+/**
+ * 🆕 T799 — **اسمُ الحلقة لصفوف رأي الحلقة** (أحمد ٦ ديسمبر: «عنوان الحلقة كذلك»). مراجعةُ T799:
+ * - **الإنجليزيُّ أوّلاً، والعربيُّ لما لا اسمَ إنجليزيّاً له** (أعمالٌ عربيّةٌ أسماءُ حلقاتها في TMDB بالعربيّة وحدَها) — لا بحسب اسم
+ *   العمل بعد التوطين: ذاك يتبدّل بإعداد القارئ، فكانت المراجعةُ الواحدةُ تُرى بسطرٍ عند قارئٍ وبلا سطرٍ عند آخر.
+ * - **يبدأ مع التوطين لا بعده**، ونداءاتُه قصيرةٌ (`rail`) ولا تزيد على ثمانيةٍ معاً، وكلُّها تحت مهلة ١٫٥ ثانية: ما لم يصل يُرسم بلا
+ *   سطر — سطرٌ تجميليّ لا يؤخّر الخطّ.
+ * موسمٌ واحدٌ يُسأل عنه مرّةً مهما تكرّر في الصفحة.
+ */
+const EP_TITLE_DEADLINE_MS = 1500;
+const EP_TITLE_PARALLEL = 8;
+type EpRowLike = { kind: string; tmdb_id: number; epSeason?: number | null; epEpisode?: number | null };
+function episodeTitlesFor(rows: readonly EpRowLike[]): Promise<Map<string, string>> {
+  const seasons = [...new Set(rows.filter((r) => r.kind === "ep_rate" && r.epSeason != null && r.epEpisode != null).map((r) => `${r.tmdb_id}:${r.epSeason}`))];
+  const out = new Map<string, string>();
+  if (!seasons.length) return Promise.resolve(out);
+  const wanted = new Set(rows.filter((r) => r.kind === "ep_rate").map((r) => `${r.tmdb_id}:${r.epSeason}:${r.epEpisode}`));
+  let next = 0;
+  const worker = async () => {
+    while (next < seasons.length) {
+      const k = seasons[next++];
+      const [id, season] = k.split(":").map(Number);
+      const en = await episodeNames(id, season, "en-US");
+      const missing = [...wanted].filter((w) => w.startsWith(`${k}:`) && !en.has(Number(w.split(":")[2])));
+      const ar = missing.length ? await episodeNames(id, season, "ar-SA") : new Map<number, string>();
+      for (const [ep, name] of [...ar, ...en]) out.set(`${k}:${ep}`, name);
+    }
+  };
+  const all = Promise.all(Array.from({ length: Math.min(EP_TITLE_PARALLEL, seasons.length) }, worker)).then(() => out);
+  /* المهلةُ تعيد ما وصل حتى لحظتها — الخريطةُ نفسُها تُملأ تباعاً */
+  return Promise.race([all, new Promise<Map<string, string>>((res) => setTimeout(() => res(out), EP_TITLE_DEADLINE_MS))]);
+}
+function withEpisodeTitles<T extends EpRowLike & { epTitle?: string | null }>(rows: T[], titles: Map<string, string>): T[] {
+  if (!titles.size) return rows;
+  return rows.map((r) => (r.kind === "ep_rate" && r.epEpisode != null ? { ...r, epTitle: titles.get(`${r.tmdb_id}:${r.epSeason}:${r.epEpisode}`) ?? null } : r));
 }
 
 /**
@@ -145,7 +183,9 @@ export async function buildCommunity(o: {
   /* 🆕 D-1605 — **منبعان بمؤشّرٍ واحد** (`mergeFeedStreams`): الخطُّ الأوّلُ سقفُه ٦٠، فما كان من مراجعات الشخصيّات أقدمَ من آخر
      صفٍّ فيه ينتظر صفحتَه — وإلّا قفز «الأقدم» في التطبيق فوق ما لم يُجلب */
   const followingFeed = mergeThreeStreams(memberFeed, firstOut.raw >= FIRST_PAGE, personaFeed, personaFeed.length >= PERSONA_PAGE, episodeFeed, episodeFeed.length >= EPISODE_FEED_PAGE).items;
-  const localized = await localizeRows(followingFeed, locale);
+  /* T799 — واسمُ الحلقة لصفوف رأي الحلقة، يُسأل عنه مع التوطين لا بعده */
+  const epTitlesP = episodeTitlesFor(followingFeed);
+  const localized = withEpisodeTitles(await localizeRows(followingFeed, locale), await epTitlesP);
 
   /* ترجمةُ المراجعات بلغة القارئ (D-307) — ولا تُترجَم المحجوبات (D-315) — 🆕 D-1605 ولا مراجعاتُ الشخصيّات: نصُّها بلغة القارئ أصلاً */
   const feedTranslationsP: Promise<Record<string, string>> = o.translateOn
@@ -161,10 +201,13 @@ export async function buildCommunity(o: {
   /* 🆕 T339 — ما يحتاج الخطَّ وحدَه يبدأ الآن معاً (ردودُ المراجعات · القوائم) — وعددُ المشاهدات ينتظر الأخبارَ معه أسفل */
   const reviewKeys = localized.filter((a) => a.review?.trim() && a.kind !== "ep_rate").map((a) => commentViewKey(a.person.id, a.media_type, a.tmdb_id));
   const reviewRepliesP = getReviewReplyCounts(reviewKeys);
+  /* 🆕 T807 — قلوبُ مراجعات الحلقات وردودُها بمفتاحها، ومشاهداتُها في العدّاد نفسِه أسفل */
+  const epKeys = epReviewKeys(localized);
+  const epSocialP = getEpisodeReviewSocial(epKeys);
   const listSocialP: Promise<Map<string, ListReviewSocial>> = getListReviewSocial([
     ...new Set(localized.map((a) => a.listId).filter(Boolean) as string[]),
   ]);
-  for (const p of [reviewRepliesP, listSocialP]) p.catch(() => {});
+  for (const p of [reviewRepliesP, epSocialP, listSocialP]) p.catch(() => {});
 
   /* موجةٌ واحدة (D-263): الغرفُ · التثبيتُ · لوحةُ الناس · من أتابع */
   const wantAll = allView !== null;
@@ -226,7 +269,7 @@ export async function buildCommunity(o: {
     ? getNewsLikes(genNews.map((n) => n.key))
     : Promise.resolve({ counts: {} as Record<string, number>, mine: new Set<string>() });
   const newsRepliesP = genNews.length ? getNewsReplyCounts(genNews.map((n) => n.key)) : Promise.resolve(new Map<string, number>());
-  const viewCountsP = getPostViewCounts([...reviewKeys, ...genNews.map((n) => newsViewKey(n.key))]);
+  const viewCountsP = getPostViewCounts([...reviewKeys, ...epKeys, ...genNews.map((n) => newsViewKey(n.key))]);
   for (const p of [postLikesP, newsRepliesP, viewCountsP]) p.catch(() => {});
 
   /* حالةُ «+ للمشاهدة» ومكتبتي (D-205/D-850) */
@@ -268,7 +311,7 @@ export async function buildCommunity(o: {
   /* نصُّ المحرّر لما سيُعرض وحدَه — لا لثلاثين خبراً لكلّ زائر (مراجعةُ الخادم ١٠) */
   const newsCopy = newsForMe.length ? await getNewsCopy(newsForMe.map((n) => n.key)) : new Map<string, never>();
 
-  const [newsReplies, reviewReplies, listSocial, viewCounts] = await Promise.all([newsRepliesP, reviewRepliesP, listSocialP, viewCountsP]);
+  const [newsReplies, reviewReplies, listSocial, viewCounts, epSocial] = await Promise.all([newsRepliesP, reviewRepliesP, listSocialP, viewCountsP, epSocialP]);
 
   return {
     localized,
@@ -300,12 +343,20 @@ export async function buildCommunity(o: {
     reviewReplies,
     listSocial,
     viewCounts,
+    epSocial,
     talkFeed,
     generalRoom,
   };
 }
 
 export type CommunityData = Awaited<ReturnType<typeof buildCommunity>>;
+
+/** 🆕 T807 — مفاتيحُ مراجعات الحلقات المكتوبة في الخطّ (الرقمُ المجرّدُ لا قلبَ له ولا ردّ — حارسُ الهجرة ٣٠٤) */
+function epReviewKeys(rows: { kind?: string; review?: string | null; person: { id: string }; tmdb_id: number; epSeason?: number | null; epEpisode?: number | null }[]): string[] {
+  return rows
+    .filter((a) => a.kind === "ep_rate" && a.review?.trim() && a.epSeason != null && a.epEpisode != null)
+    .map((a) => episodeReviewKey(a.person.id, a.tmdb_id, a.epSeason as number, a.epEpisode as number));
+}
 
 /**
  * 🆕 D-1596 — **صفحةُ «الأقدم» في النشاط** (أحمد ٣٠ أكتوبر: «كل مانزل يعرض زيادة» — «٤ أ»): ثلاثون رأياً مكتوباً قبل
@@ -331,11 +382,13 @@ export async function buildFeedPage(o: {
   /* 🆕 D-1605 — المؤشّرُ التالي حدُّ الدمج: منبعٌ امتلأ لم يقل كلَّ ما عنده؛ ولا ممتلئَ ⇒ انتهى الخطّ */
   const merged = mergeThreeStreams(memberItems, out.raw >= o.limit, personaItems, personaItems.length >= PERSONA_PAGE, episodeItems, episodeItems.length >= EPISODE_FEED_PAGE);
   const items = merged.items;
-  const localized = await localizeRows(items, o.locale);
+  const epTitlesP = episodeTitlesFor(items);
+  const localized = withEpisodeTitles(await localizeRows(items, o.locale), await epTitlesP);
   const reviewKeys = localized
     .filter((a) => a.review?.trim() && a.kind !== "ep_rate")
     .map((a) => commentViewKey(a.person.id, a.media_type, a.tmdb_id));
-  const [feedTranslations, follows, followingIds, libState, reviewReplies, listSocial, viewCounts] = await Promise.all([
+  const epKeys = epReviewKeys(localized);
+  const [feedTranslations, follows, followingIds, libState, reviewReplies, listSocial, viewCounts, epSocial] = await Promise.all([
     o.translateOn
       ? getBatchTranslations(
           localized
@@ -349,7 +402,8 @@ export async function buildFeedPage(o: {
     getLibState().catch(() => undefined),
     getReviewReplyCounts(reviewKeys),
     getListReviewSocial([...new Set(localized.map((a) => a.listId).filter(Boolean) as string[])]),
-    getPostViewCounts(reviewKeys),
+    getPostViewCounts([...reviewKeys, ...epKeys]),
+    getEpisodeReviewSocial(epKeys),
   ]);
   return {
     core: {
@@ -364,6 +418,7 @@ export async function buildFeedPage(o: {
       listSocial,
       feedTranslations,
       viewCounts,
+      epSocial,
       libState,
       followed: new Set(follows.map((f) => `${f.media_type}-${f.tmdb_id}`)),
     },

@@ -30,7 +30,7 @@ import { Chip } from "../library/Chip";
 import { ListsRails, listsQuery } from "./ListsRails";
 import { TrailersRail, trailersQuery, thumbOf } from "./TrailersRail";
 import { warmTrendingOnce } from "../search/useSearch";
-import { FilterSheet } from "./FilterSheet";
+import { FilterSheet, providersQuery } from "./FilterSheet";
 import { HeaderEdges } from "../HeaderEnd";
 import { haptic } from "../haptics";
 import { controlSize } from "../theme";
@@ -84,6 +84,8 @@ const PAGE_PAD = tp(16, 36);
 /** تلميحاتُ «اكتشف» بترتيب ظهورها — واحدةٌ في الزيارة (`useHintTurn`) */
 const DISCOVER_HINTS = ["library-hold", "swipe-tabs"] as const;
 const GAP = 12;
+/** 🆕 T806 — مرجعٌ ثابتٌ للقائمة الفارغة قبل وصول المنصّات (لا مصفوفةً جديدةً كلَّ رسمة) */
+const NO_PROVIDERS: { id: number; name: string }[] = [];
 /* D-965 — موضعُ التمرير لكلِّ تبويب: الجارُ المسلَّح يُرسم بموضعه هو */
 const memory: { tab: Tab; y: Partial<Record<Tab, number>> } = { tab: "shows", y: {} };
 
@@ -738,6 +740,8 @@ const DiscoverPane = memo(function DiscoverPane({
   /* تلميحا الشاشة وحدهما (لا «discover-rows» — ذاك داخل ورقة الفلتر، ومن لا يفتحها لن يراه أبداً: مراجعةُ T512) */
   const cinemaHint = !!hintsRead && DISCOVER_HINTS.every((h) => hintsRead.includes(h)) && !tourStore.busy();
   const filtering = browseActive(browse);
+  /* 🆕 T806 — أسماءُ المنصّات لرقاقة المحور «p»: الاستعلامُ نفسُه الذي في الورقة (كاشٌ واحد)، ولا يُطلب إلّا حين تُختار منصّة */
+  const provs = useQuery({ ...providersQuery(railTab), enabled: !lists && browse.p !== null }).data?.providers ?? NO_PROVIDERS;
   /* D-997 — الصفوفُ المخفيّة لهذا التبويب بمفاتيح `railPrefs` (top10/top50 تجمع نسختَي الصفّ) */
   const off = tab === "lists" ? new Set<string>() : railsHiddenFor(hiddenRails, tab);
   const railOff = (key: CuratedRailKey): boolean => {
@@ -920,7 +924,10 @@ const DiscoverPane = memo(function DiscoverPane({
           {(Object.keys(browse) as AxisKey[])
             .filter((k) => browse[k] !== null)
             .map((k) => {
-              const label = axisValueLabel(k, browse[k] as string | number, ar ? "ar" : "en", [], t);
+              /* 🆕 T806 — قبل وصول الأسماء (أوّلُ فتحٍ من فلترٍ محفوظ أو رابط) لا تُكتب المعرّفاتُ الخام: عنوانُ المحور حتى تصل */
+              const label = k === "p" && provs === NO_PROVIDERS
+                ? t.browseProviderGroup("…")
+                : axisValueLabel(k, browse[k] as string | number, ar ? "ar" : "en", provs, t);
               return (
                 <Chip
                   key={k}

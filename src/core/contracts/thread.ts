@@ -125,6 +125,8 @@ export type ThreadHead =
       likes: number;
       liked_by_me: boolean;
       mine: boolean;
+      /** 🆕 T807 — مراجعةُ حلقة: موسمُها وحلقتُها (وعنوانُها إن عُرف) — غائبٌ لمراجعة العمل ومن خادمٍ أقدم */
+      episode?: { season: number; episode: number; title: string | null } | null;
     };
 
 export type ThreadPayload = {
@@ -151,7 +153,8 @@ export type ThreadPayload = {
 export type ThreadTarget =
   | { kind: "talk"; tmdb_id: number; media_type: TalkKind }
   | { kind: "post"; key: string }
-  | { kind: "review"; user_id: string; tmdb_id: number; media_type: "tv" | "movie" };
+  /* 🆕 T807 — `season`/`episode` معاً: مراجعةُ حلقةٍ لا مراجعةُ العمل (جدولا الهجرة ٣٠٤) */
+  | { kind: "review"; user_id: string; tmdb_id: number; media_type: "tv" | "movie"; season?: number; episode?: number };
 
 /** `POST /api/v1/thread/reply` */
 export type ThreadReplyBody = {

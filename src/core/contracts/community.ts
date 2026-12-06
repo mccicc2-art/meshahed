@@ -47,6 +47,8 @@ export type CommunityFeedItem = {
   epSeason?: number | null;
   epEpisode?: number | null;
   epCount?: number | null;
+  /** 🆕 T799 — اسمُ الحلقة (`ep_rate`): الإنجليزيُّ إلّا لعملٍ عربيّ، ولا اسمَ إن كان «Episode 3» عامّاً */
+  epTitle?: string | null;
   /** 🆕 T790 — صورُ مراجعة الحلقة (`ep_rate`) */
   images?: ReviewImage[];
   listId?: string | null;

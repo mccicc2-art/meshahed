@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { toggleReviewLike, toggleReaction, toggleListReviewLike, toggleNewsLike } from "@/lib/actions";
+import { toggleReviewLike, toggleReaction, toggleListReviewLike, toggleNewsLike, toggleEpisodeReviewLike } from "@/lib/actions";
 import { parseLikeBody } from "@/core/communityActs";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
@@ -25,6 +25,10 @@ export async function POST(req: NextRequest) {
     } else if (b.target === "list_review") {
       await toggleListReviewLike(b.user_id, b.list_id, !b.on);
       tags = [listTag(b.list_id)];
+    } else if (b.target === "ep_review") {
+      /* 🆕 T807 — قلبُ مراجعة الحلقة (الهجرة ٣٠٤). البطاقةُ تفاؤليّة، وصفحةُ الحلقة تقرأ المراجعاتِ طازجةً — فلا وسمَ يُبطَل */
+      await toggleEpisodeReviewLike({ reviewUserId: b.user_id, showId: b.tmdb_id, season: b.season, episode: b.episode, liked: !b.on });
+      tags = [];
     } else if (b.target === "news") {
       /* 🆕 T686 — قلبُ الخبر بمفتاحه (الهجرة ٢٩١) */
       await toggleNewsLike({ key: b.post_key, on: b.on });

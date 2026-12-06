@@ -59,3 +59,29 @@ test("T686 — قلبُ الخبر بمفتاحه", () => {
   assert.equal(parseLikeBody({ target: "news", post_key: "x".repeat(201), on: true }), null);
   assert.equal(parseLikeBody({ target: "news", on: true }), null);
 });
+
+/* 🆕 T807 — مراجعةُ الحلقة: المفتاحُ كاملاً (صاحبٌ · مسلسلٌ · موسمٌ · حلقة) أو لا شيء — الموسمُ صفرٌ لـ«الخاصّة» */
+test("ep_review like and reply need the whole episode key", () => {
+  const u = "11111111-1111-1111-1111-111111111111";
+  assert.deepEqual(parseLikeBody({ target: "ep_review", user_id: u, tmdb_id: 1399, season: 0, episode: 3, on: true }), {
+    target: "ep_review",
+    user_id: u,
+    tmdb_id: 1399,
+    season: 0,
+    episode: 3,
+    on: true,
+  });
+  assert.equal(parseLikeBody({ target: "ep_review", user_id: u, tmdb_id: 1399, season: 1, on: true }), null);
+  assert.equal(parseLikeBody({ target: "ep_review", user_id: u, tmdb_id: 1399, season: 1.5, episode: 2, on: true }), null);
+  assert.equal(parseReplyBody({ target: "ep_review", user_id: u, tmdb_id: 1399, season: 1, episode: 2, body: "  " }), null);
+  assert.deepEqual(parseReplyBody({ target: "ep_review", user_id: u, tmdb_id: 1399, season: 1, episode: 2, body: " hi " }), {
+    target: "ep_review",
+    user_id: u,
+    tmdb_id: 1399,
+    season: 1,
+    episode: 2,
+    body: "hi",
+  });
+  /* مفتاحُ المشاهدات الجديد يُقبل في دفعة العدّ */
+  assert.deepEqual(parsePostViewsBody({ keys: [`e:${u}:1399:1:2`] }), { keys: [`e:${u}:1399:1:2`] });
+});

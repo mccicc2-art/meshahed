@@ -35,19 +35,23 @@ import { RATE_DECKS, rateKey, type RateQueueItem } from "@/core/rateQueue";
  *   عن الشريط إلغاء (اللمسةُ الخاطئةُ لا تُحفظ).
  * - **النجمةُ لا الدائرة** («بدال الدائرة الصفراء تكون نجمة»): `star-filled` نفسُها من مجموعة الأيقونات الواحدة.
  * - **الرفُّ تحت الشريط**: آخرُ ما قيّمتَه صغيراً بنجمته — البطاقةُ المقيَّمة تهبط إليه فيرى العضوُ أين ذهبت.
- * - **بلا زرّين** («ن١أ بدون الزران»): «لاحقاً» رفعُ البطاقة، و«لم أشاهده» ضغطٌ مطوّل — والسطرُ تحت الاسم يقولهما.
+ * - 🆕 **زرّان تحت الاسم** (أحمد ٦ ديسمبر «٢أ» و«بدون لاحقا»): «لم أشاهده» و«صفحة العمل» في الفراغ تحت الاسم، لأنّ الإيماءتين
+ *   المخفيّتين (رفعُ البطاقة لـ«لاحقاً» والضغطُ المطوّل لقائمةٍ) لم يكتشفهما أحدٌ إلا بالتلميح. وسقط «لاحقاً» كلُّه: البطاقةُ التي
+ *   لا تريد تقييمها الآن تبقى، وما لم تشاهده يخرج بزرّه. اللمسةُ على البطاقة ما زالت تفتح صفحةَ العمل.
  *
  * 🔑 **الحركةُ على خيط الواجهة** (`Gesture.Pan` + Reanimated، كـ`TabSlide`): البطاقاتُ مفاتيحُها مفاتيحُ الأعمال، فكلُّ تبديلٍ يحرّك
  * البطاقةَ نفسَها إلى دورها الجديد بدل هدمها ورسم أخرى. والمغادِرةُ تُرسم في طبقةٍ فوقها وتطير وحدَها، فلا ينتظر ما بعدها.
  */
 
-export type FlyKind = "rate" | "later" | "remove";
+export type FlyKind = "rate" | "remove";
 type Role = "c0" | "c1" | "S" | "E";
 const ROLE_N: Record<Role, number> = { c0: 0, c1: 1, S: 2, E: 3 };
 
 /** الجانبُ البادئ فعليّاً: يمينٌ في العربيّة ويسارٌ في الإنجليزيّة — والتحويلاتُ لا تنقلب مع الاتّجاه فنقلبها نحن */
 const START = I18nManager.isRTL ? 1 : -1;
 const MS = 420;
+/** صفُّ الزرّين تحت الاسم: هامشُه وارتفاعُ الزرّ الصغير (٣٢ على الجوال و٤٠ على الآيباد) — يُطرح من ارتفاع البطاقة فلا يُقصّ الشريط */
+const ACTIONS_H = 52;
 const SPRING = { damping: 20, stiffness: 170, mass: 0.9 };
 const EASE = Easing.bezier(0.2, 0.9, 0.2, 1);
 
@@ -68,8 +72,7 @@ export function RateDeck({
   onDeck,
   onRate,
   onRated,
-  onLater,
-  onMenu,
+  onNotSeen,
   onOpen,
   tray,
   metaOf,
@@ -82,8 +85,8 @@ export function RateDeck({
   onRate: (r: RateQueueItem, v: number) => Promise<boolean>;
   /** البطاقةُ طارت: يخرج العملُ من رزمته في اللحظة نفسِها (رسمةٌ واحدة — فلا تختفي قبل أن تظهر الطائرة) */
   onRated: (r: RateQueueItem, v: number) => void;
-  onLater: (r: RateQueueItem) => void;
-  onMenu: (r: RateQueueItem) => void;
+  /** «لم أشاهده»: يخرج العملُ من رزمته (والشاشةُ تكتبه بعد مهلة «تراجع») */
+  onNotSeen: (r: RateQueueItem) => void;
   onOpen: (r: RateQueueItem) => void;
   tray: readonly { key: string; poster: string | null; v: number }[];
   metaOf: (r: RateQueueItem) => string;
@@ -95,8 +98,8 @@ export function RateDeck({
     const { width, height } = e.nativeEvent.layout;
     setBox((b) => (Math.abs(b.w - width) < 1 && Math.abs(b.h - height) < 1 ? b : { w: width, h: height }));
   }, []);
-  /* البطاقةُ تملأ ما يتّسع: ٦٢٪ من العرض، أو ما يبقى بعد الاسم وسطر الإرشاد — أيّهما أصغر */
-  const H = box.w ? Math.max(150, Math.min(box.w * 0.62 * 1.5, box.h - 16 - 28 - 52)) : 0;
+  /* البطاقةُ تملأ ما يتّسع: ٦٢٪ من العرض، أو ما يبقى بعد الاسم وسطرِه وصفِّ الزرّين (`ACTIONS_H`) — أيّهما أصغر */
+  const H = box.w ? Math.max(150, Math.min(box.w * 0.62 * 1.5, box.h - 16 - 28 - 52 - ACTIONS_H)) : 0;
   const W = H / 1.5;
 
   const cur = useMemo(() => decks[ci] ?? [], [decks, ci]);
@@ -149,25 +152,21 @@ export function RateDeck({
   }, []);
   const landed = useCallback((id: number) => setFly((f) => f.filter((x) => x.id !== id)), []);
 
-  const later = useCallback(
-    (fx = 0, fy = 0) => {
-      if (!top || lock.current) return;
-      haptic.pick();
-      launch(top, "later", 0, fx, fy);
-      onLater(top);
-    },
-    [top, launch, onLater],
-  );
+  /* «لم أشاهده» من زرّه: البطاقةُ تنكمش وتتلاشى في مكانها وتخرج من رزمتها في الرسمة نفسِها (كالتقييم) — والقفلُ يمنعه أثناء حفظ تقييم */
+  /* 🔴 مراجعةُ الوكيل: الزرُّ لا يتحرّك مع البطاقة، فضغطتان سريعتان كانتا تُخرجان عملين — وإشعارُ «تراجع» واحدٌ يستبدل الأوّل،
+     فيُكتب الأوّلُ بعد المهلة بلا رجعة. لا «لم أشاهده» ثانيةٌ حتى ينتهي طيرانُ الأولى */
+  const leaving = fly.some((f) => f.kind === "remove");
+  const notSeen = useCallback(() => {
+    if (!top || lock.current || leaving) return;
+    haptic.pick();
+    launch(top, "remove");
+    onNotSeen(top);
+  }, [top, launch, onNotSeen, leaving]);
 
   const decide = useCallback(
     (x: number, y: number, cancel: boolean) => {
+      /* السحبُ للأعلى لم يعد «لاحقاً» (أحمد «بدون لاحقا»): كلُّ سحبٍ غيرِ جانبيٍّ يعود بالبطاقة إلى مكانها */
       const side = Math.abs(x) > Math.abs(y);
-      if (!cancel && top && y < -90 && !side) {
-        dx.value = 0;
-        dy.value = 0;
-        later(x, y);
-        return;
-      }
       /* 🔴 أحمد ٢٦ نوفمبر بتسجيل: «إذا حركت يمين يطلع يسار — اعكس الحركة». السحبُ يدفع البطاقةَ كصفحةٍ تُقلَّب: تدفعها نحو جانبٍ
          فتأتي الرزمةُ من الجانب الآخر (يساراً في العربيّة تأتي الأفلامُ من اليمين) — والتي دُفعت تستقرّ حيث دفعتها */
       const bringStart = Math.sign(x) === -START;
@@ -183,7 +182,7 @@ export function RateDeck({
       dx.value = withSpring(0, { damping: 18, stiffness: 220 });
       dy.value = withSpring(0, { damping: 18, stiffness: 220 });
     },
-    [top, ci, onDeck, later, dx, dy],
+    [ci, onDeck, dx, dy],
   );
 
   const pan = useMemo(
@@ -209,17 +208,14 @@ export function RateDeck({
         }),
     [decide, dx, dy, dragging],
   );
-  const press = useMemo(() => {
-    const tap = Gesture.Tap().onEnd((_e, ok) => {
-      if (ok && top) scheduleOnRN(onOpen, top);
-    });
-    const hold = Gesture.LongPress()
-      .minDuration(450)
-      .onStart(() => {
-        if (top) scheduleOnRN(onMenu, top);
-      });
-    return Gesture.Exclusive(hold, tap);
-  }, [top, onOpen, onMenu]);
+  /* بلا ضغطٍ مطوّل (أحمد «٢أ»): ما كان في قائمته صار زرَّين ظاهرين تحت الاسم، واللمسةُ تفتح صفحةَ العمل كما كانت */
+  const press = useMemo(
+    () =>
+      Gesture.Tap().onEnd((_e, ok) => {
+        if (ok && top) scheduleOnRN(onOpen, top);
+      }),
+    [top, onOpen],
+  );
   const gesture = useMemo(() => Gesture.Race(pan, press), [pan, press]);
 
   /* ---------- التقييم ---------- */
@@ -288,6 +284,11 @@ export function RateDeck({
               <View style={{ alignItems: "center", paddingHorizontal: 24, gap: 2 }}>
                 <Text size={19} weight="700" numberOfLines={1} style={{ textAlign: "center" }}>{top.title}</Text>
                 <Text size={14} muted numberOfLines={1}>{metaOf(top)}</Text>
+                {/* الزرّان مقفلان أثناء حفظ تقييمٍ: البطاقةُ التي تحتهما ما زالت تطير، فلا يخرج غيرُها بالخطأ */}
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                  <Button size="sm" variant="ghost" label={t.rateQueueNotWatched} onPress={notSeen} disabled={busy || leaving} />
+                  <Button size="sm" variant="ghost" label={t.rateQueueOpenTitle} onPress={() => onOpen(top)} />
+                </View>
               </View>
             ) : (
               <View style={{ position: "absolute", top: 0, bottom: 0, start: 0, end: 0, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 24 }}>
@@ -508,12 +509,7 @@ function FlyCard({
   const r = useSharedValue(f.fx * 0.05);
   useEffect(() => {
     const cfg = { duration: reduced ? 0 : MS, easing: EASE };
-    if (f.kind === "later") {
-      y.value = withTiming(-H * 1.15, cfg);
-      s.value = withTiming(0.85, cfg);
-      r.value = withTiming(-3, cfg);
-      o.value = withTiming(0, cfg);
-    } else if (f.kind === "rate") {
+    if (f.kind === "rate") {
       /* تهبط إلى الرفّ تحت الشريط وتصغر حتى حجمِ ملصقه */
       /* مركزُ الرفّ: تحت مساحة البطاقة (`boxH`) بالشريط (~١٠٠) ونصفِ الرفّ */
       y.value = withTiming(boxH + 130 - 16 - H / 2, cfg);

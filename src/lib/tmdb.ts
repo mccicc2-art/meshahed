@@ -1879,6 +1879,27 @@ export async function getEpisodeGroup(id: string): Promise<{
   return tmdb(`/tv/episode_group/${encodeURIComponent(id)}`, { language: "en-US" });
 }
 
+/**
+ * 🆕 T799 — **أسماءُ حلقات موسمٍ بلغةٍ بعينها** لسطر «اسم الحلقة» في بطاقة رأي الحلقة بالمجتمع (أحمد ٦ ديسمبر: «عنوان الحلقة كذلك»).
+ * اللغةُ يختارها السائل (قاعدةُ الأسماء: الإنجليزيُّ إلّا لعملٍ عربيّ) فلا يمرّ بخريطة أسماء الأعمال. الاسمُ العامّ («Episode 3» ·
+ * «الحلقة ٣») ليس اسماً — لا يُعاد. والفشلُ خريطةٌ فارغة: البطاقةُ تُرسم بلا السطر.
+ */
+export async function episodeNames(tvId: number, seasonNumber: number, language: "en-US" | "ar-SA"): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  try {
+    /* `rail`: محاولةٌ واحدةٌ قصيرة — سطرٌ تجميليّ لا يؤخّر خطَّ المجتمع (مراجعةُ T799) */
+    const s = await tmdbRaw<SeasonDetails>(`/tv/${tvId}/season/${seasonNumber}`, { language }, true);
+    for (const e of s.episodes ?? []) {
+      const n = (e.name ?? "").trim();
+      if (!n || /^(?:episode|ep\.?|الحلق[ةه]|حلق[ةه])\s*(?:#|رقم\s*)?[\d٠-٩۰-۹]+\.?$/i.test(n)) continue;
+      out.set(e.episode_number, n);
+    }
+  } catch {
+    /* بلا اسم — السطرُ يغيب */
+  }
+  return out;
+}
+
 export async function getSeason(tvId: number, seasonNumber: number): Promise<SeasonDetails> {
   const path = `/tv/${tvId}/season/${seasonNumber}`;
   const season = await tmdb<SeasonDetails>(path);

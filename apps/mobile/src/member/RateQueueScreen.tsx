@@ -46,7 +46,8 @@ import { tp, useLayout } from "../layout";
  * - **شريطُ تقدّمٍ تحت التبويبات** («ن١أ»): «قيّمت N من M» — M ما بقي وما قيّمتَه في هذه الجلسة.
  * - **«لم أشاهده» يُخرج من الطابور وحدَه** («١أ»): لا يمسّ علامةَ المشاهدة. فاندمج فيه «تخطَّ» القديم (كانا الفعلَ نفسَه الآن)،
  *   ويُكتب بعد أن يختفي إشعارُ «تراجع» لا قبله — فالتراجعُ لا يحتاج فعلاً عكسيّاً في الخادم.
- * - **«لاحقاً»** يؤخّر العملَ إلى آخر رزمته في هذه الجلسة فقط — لا يُحفظ، لأنّه «ليس الآن» لا «أبداً».
+ * - ~~«لاحقاً»~~ سقط (أحمد ٦ ديسمبر «بدون لاحقا»): في المروحة صار تحت الاسم زرّا «لم أشاهده» و«صفحة العمل» بدل رفع البطاقة
+ *   والضغط المطوّل (`RateDeck`). قائمةُ «⋯» باقيةٌ في عرض القائمة وحدَه، بالفعلين نفسيهما.
  */
 /* 🆕 T727 — حشوةُ الصفحة ٣٦ على الآيباد (المرحلة الثالثة: الصفحاتُ الداخليّة)، والجوالُ ١٦ كما هو */
 const PAGE_PAD = tp(16, 36);
@@ -82,8 +83,8 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
   /** ما يُحفظ الآن — نجومُه ظاهرةٌ وصفُّه مقفل */
   const [busy, setBusy] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
-  /** «لاحقاً»: رقمُ الترتيب في هذه الجلسة — الأكبرُ في آخر رزمته */
-  const [later, setLater] = useState<ReadonlyMap<string, number>>(() => new Map());
+  /** ترتيبُ هذه الجلسة: ما تراجعتَ عن تقييمه يأخذ رقماً سالباً فيعود إلى رأس رزمته (كان معه «لاحقاً» بأرقامٍ موجبة، وسقط) */
+  const [order, setOrder] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [rated, setRated] = useState(0);
   const [tray, setTray] = useState<readonly { key: string; poster: string | null; v: number }[]>([]);
   const [menu, setMenu] = useState<RateQueueItem | null>(null);
@@ -145,13 +146,13 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
   }, [back]);
 
   const left = useMemo(() => (q.data?.items ?? []).filter((r) => !gone.has(keyOf(r))), [q.data, gone]);
-  /** الرزمُ الثلاث بترتيب `RATE_DECKS` — وما أُجّل في آخر رزمته بترتيب تأجيله */
+  /** الرزمُ الثلاث بترتيب `RATE_DECKS` — وما عاد بـ«تراجع» في رأس رزمته */
   const decks = useMemo(() => {
     const out: RateQueueItem[][] = RATE_DECKS.map(() => []);
     for (const r of left) out[RATE_DECKS.indexOf(rateDeckOf(r))].push(r);
-    for (const d of out) d.sort((a, b) => (later.get(keyOf(a)) ?? 0) - (later.get(keyOf(b)) ?? 0));
+    for (const d of out) d.sort((a, b) => (order.get(keyOf(a)) ?? 0) - (order.get(keyOf(b)) ?? 0));
     return out;
-  }, [left, later]);
+  }, [left, order]);
   const open = useMemo(() => decks.map((d) => d.filter((r) => !saved.has(keyOf(r))).length), [decks, saved]);
 
   /* أوّلُ رزمةٍ: المسلسلات في الوسط إن كان فيها شيء (فتُرى الجارتان)، وإلّا أوّلُ رزمةٍ فيها شيء */
@@ -199,7 +200,7 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
       restore(k);
       setRated((n) => Math.max(0, n - 1));
       setTray((x) => x.filter((y) => y.key !== k));
-      setLater((m) => {
+      setOrder((m) => {
         const n = new Map(m);
         n.set(k, -1 - n.size);
         return n;
@@ -252,10 +253,6 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
     },
     [busy, saved, save, drop],
   );
-
-  const laterOf = useCallback((r: RateQueueItem) => {
-    setLater((m) => new Map(m).set(keyOf(r), Date.now()));
-  }, []);
 
   const notSeen = useCallback(
     (r: RateQueueItem) => {
@@ -352,7 +349,7 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
   const rows = decks[deck];
 
   /* 🆕 T606 (تسجيلُ أندرويد ٢٨ نوفمبر: الشريطُ يُلمس ولا تظهر نجمةٌ ولا يُحفظ شيء) — **إيماءاتُ المروحة تحتاج جذرَها على أندرويد**:
-     الشريطُ ورفعُ البطاقة والضغطُ المطوّل كلُّها `Gesture` من `react-native-gesture-handler`، وهذه الشاشةُ خارج كلِّ جذرٍ في التطبيق
+     الشريطُ وسحبُ البطاقة واللمسةُ كلُّها `Gesture` من `react-native-gesture-handler`، وهذه الشاشةُ خارج كلِّ جذرٍ في التطبيق
      (الجذورُ محلّيّةٌ في `TabSlide` و`DrawerSwipe` والورقة — لا جذرَ عامّ). الآيفون يعمل بلا جذر، وأندرويد لا يوصل لمسةً واحدة */
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: tokens.bg }}>
@@ -394,8 +391,7 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
             onDeck={setCi}
             onRate={save}
             onRated={rated1}
-            onLater={laterOf}
-            onMenu={setMenu}
+            onNotSeen={notSeen}
             onOpen={openTitle}
             tray={tray}
             metaOf={metaOf}
@@ -426,16 +422,6 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
       {menu ? (
         <Sheet title={menu.title} onClose={() => setMenu(null)}>
           <View style={{ gap: 10, paddingBottom: 8 }}>
-            {mode === "cards" ? (
-              <Button
-                label={t.rateQueueLater}
-                variant="ghost"
-                onPress={() => {
-                  setMenu(null);
-                  laterOf(menu);
-                }}
-              />
-            ) : null}
             <Button label={t.rateQueueNotWatched} variant="ghost" onPress={() => notSeen(menu)} />
             <Button
               label={t.rateQueueOpenTitle}

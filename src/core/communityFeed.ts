@@ -1,4 +1,4 @@
-import { commentViewKey } from "./postKeys.ts";
+import { commentViewKey, episodeReviewKey } from "./postKeys.ts";
 
 /**
  * ====== ترشيحُ خطّ «مجتمعي» وترتيبُه — نصٌّ واحدٌ لسطحين (Phase 11-M · M0) ======
@@ -23,6 +23,10 @@ export type FeedCommentLike = {
   likes?: number;
   /** 🆕 T790 — مراجعةُ الحلقة بصورها وحدَها كلامٌ أيضاً */
   images?: readonly unknown[];
+  /** 🆕 T807 — مراجعةُ الحلقة تُعدّ ردودُها بمفتاحها (`epReplies`) لا بمفتاح مراجعة العمل لصاحبها */
+  kind?: string;
+  epSeason?: number | null;
+  epEpisode?: number | null;
 };
 
 /** ما يلزمه من خبرِ لوبز */
@@ -147,6 +151,8 @@ export function orderCommunityFeed<
   sort: FeedSort;
   /** ردودُ الآراء بمفتاح `commentViewKey` */
   reviewReplies?: ReadonlyMap<string, number>;
+  /** 🆕 T807 — ردودُ مراجعات الحلقات بمفتاح `episodeReviewKey` */
+  epReplies?: ReadonlyMap<string, number>;
   /** إعجاباتُ الأخبار بمفتاح `<media>-<tmdb>` */
   newsLikes?: Readonly<Record<string, number>>;
   /** ردودُ الأخبار بمفتاح المنشور */
@@ -180,13 +186,20 @@ export function orderCommunityFeed<
         );
 
   const cKey = (c: FeedCommentLike) => commentViewKey(c.person.id, c.media_type, c.tmdb_id);
+  /* 🆕 T807 (مراجعةُ الوكيل) — ردودُ مراجعة الحلقة من مفتاحها: مفتاحُ العمل كان يحسب لها ردودَ مراجعة صاحبها للمسلسل كلِّه */
+  const replyHeat = (c: FeedCommentLike): number =>
+    c.kind === "ep_rate"
+      ? c.epSeason != null && c.epEpisode != null
+        ? (o.epReplies?.get(episodeReviewKey(c.person.id, c.tmdb_id, c.epSeason, c.epEpisode)) ?? 0)
+        : 0
+      : (o.reviewReplies?.get(cKey(c)) ?? 0);
 
   /* العدُّ الخالص: إعجاباتٌ + ردود — «الأكثر تفاعلاً» للعضو و«الأفضل» للزائر يعدّان به */
   const heat = (r: OrderedFeedRow<C, N, T, G>): number =>
     r.kind === "ratings"
       ? 0
       : r.kind === "comment"
-      ? (r.item.likes ?? 0) + (o.reviewReplies?.get(cKey(r.item)) ?? 0)
+      ? (r.item.likes ?? 0) + replyHeat(r.item)
       : r.kind === "talk"
         ? r.item.likes + r.item.replies
         : (o.newsLikes?.[r.item.key] ?? 0) + (o.newsReplies?.get(r.item.key) ?? 0);

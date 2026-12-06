@@ -725,10 +725,11 @@ function CommentRow({
                 {isList && <Icon name="list" size={13} className="shrink-0" />}
                 <bdi className="truncate">{rowTitle}</bdi>
               </Link>
-              {/* 🆕 D-1503 — وسمُ الحلقة بين العمل والنجمة (و«+٢» إن قُيّم معها غيرُها ذلك اليوم) */}
+              {/* 🆕 D-1503 — الحلقةُ بين العمل والنجمة — ↪️ T799 (أحمد ٦ ديسمبر «٣أ»): «الموسم ١ · الحلقة ٢» بالكلمتين كالتطبيق، و«+ن» خرج:
+                  الرأيُ والنجمةُ للحلقة المذكورة وحدَها، و«+١» لا يقول أيّ حلقةٍ قُيّمت معها */}
               {isEp && a.epSeason != null && a.epEpisode != null && (
-                <span className="shrink-0 rounded-full border border-border bg-surface-2 px-2 py-px text-[11px] font-semibold tabular-nums">
-                  {t.epChip(a.epSeason, a.epEpisode, Math.max(0, (a.epCount ?? 1) - 1))}
+                <span className="shrink-0 text-12 font-bold tabular-nums">
+                  {t.seasonEpLine(a.epSeason, a.epEpisode)}
                 </span>
               )}
               {a.rating != null && (
@@ -740,6 +741,13 @@ function CommentRow({
                 </span>
               )}
             </div>
+            {/* 🆕 T799 — اسمُ الحلقة سطرٌ تحته حين يعرفه الخادم. ترتيبُ الويب: سطرُ العمل (اسمُه والحلقةُ والنجمة) ثمّ اسمُ الحلقة —
+                التطبيقُ اسمُ العمل وحدَه في سطر فيأتي اسمُ الحلقة قبل «الموسم · الحلقة»؛ المعنى واحد والسطرُ يختلف */}
+            {isEp && a.epTitle?.trim() ? (
+              <div className="mt-px truncate text-12 text-muted">
+                <bdi>{a.epTitle}</bdi>
+              </div>
+            ) : null}
           </div>
         </div>
 

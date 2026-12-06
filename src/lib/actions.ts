@@ -7661,6 +7661,64 @@ export async function addReviewReply(input: {
 }
 
 /**
+ * 🆕 T807 — قلبٌ على مراجعة حلقة أو سحبُه (الهجرة ٣٠٤). توأمُ `toggleReviewLike` بجدولٍ مفتاحُه الحلقة: الحارسُ في القاعدة
+ * (مراجعةٌ مكتوبة · لا حظر · باسمك وحدَك)، و`23505` = القلبُ قائمٌ أصلاً (ضغطتان متتاليتان) — الحالةُ المطلوبة حاصلة.
+ * بلا جرسٍ بعد: تنبيهُ «أعجبه رأيك في الحلقة» يمسّ `my_signals_v4` فهو مرحلةٌ تالية.
+ */
+export async function toggleEpisodeReviewLike(input: { reviewUserId: string; showId: number; season: number; episode: number; liked: boolean }) {
+  const key = {
+    review_user_id: uuid(input.reviewUserId),
+    show_tmdb_id: intId(input.showId),
+    season_number: epNum(input.season),
+    episode_number: epNum(input.episode),
+  };
+  const { supabase, user } = await requireUser();
+  const row = { ...key, liker_id: user.id };
+  const { error } = input.liked
+    ? await supabase.from("episode_review_likes").delete().match(row)
+    : await supabase.from("episode_review_likes").insert(row);
+  if (error?.code === "23505") return;
+  if (error) fail(error);
+}
+
+/**
+ * 🆕 T807 — ردٌّ على مراجعة حلقة (الهجرة ٣٠٤) — **دلوُ `addReviewReply` وحدودُه حرفاً** (١٥ في الدقيقة · ألفُ حرف).
+ * العمقُ واحد (ردٌّ على الردّ يتبع الأوّل) والحارسُ في القاعدة. بلا جرسٍ بعد (كالقلب أعلاه).
+ */
+export async function addEpisodeReviewReply(input: {
+  reviewUserId: string;
+  showId: number;
+  season: number;
+  episode: number;
+  body: string;
+  parentId?: string | null;
+}): Promise<NewReply | null> {
+  const reviewUserId = uuid(input.reviewUserId);
+  const showId = intId(input.showId);
+  const season = epNum(input.season);
+  const episode = epNum(input.episode);
+  const parentId = input.parentId ? uuid(input.parentId) : null;
+  const { supabase, user } = await requireUser("reply", 15, 60_000);
+  const body = String(input.body ?? "").replace(/\s{3,}/g, "  ").trim().slice(0, 1000);
+  if (!body) return null;
+  const { data, error } = await supabase
+    .from("episode_review_replies")
+    .insert({ review_user_id: reviewUserId, show_tmdb_id: showId, season_number: season, episode_number: episode, user_id: user.id, body, parent_id: parentId })
+    .select("id, created_at")
+    .single();
+  if (error) fail(error);
+  const who = await replyAuthor(supabase, user.id);
+  return { replyId: String(data!.id), createdAt: String(data!.created_at), ...who };
+}
+
+/** 🆕 T807 — رقمُ الموسم أو الحلقة: صحيحٌ من صفرٍ (موسمُ «الخاصّة») إلى ٩٩٩٩ — والقاعدةُ `smallint` */
+function epNum(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 9999) throw new Error("bad episode number");
+  return n;
+}
+
+/**
  * **ردٌّ على نشرةِ Loopz** (D-236) — جدولٌ ثالثٌ لأن نشرتَنا لا صاحبَ لها
  * في `auth.users`، والحجّةُ كاملةً في `supabase/news_post_replies.sql`.
  *
@@ -7997,6 +8055,26 @@ export async function deleteMyReply(input: {
   if (error) fail(error);
 
   for (const p of talkPaths(tmdbId, mediaType)) revalidatePath(p);
+}
+
+/** 🆕 T807 — «احذف ردّي» على مراجعة حلقة — الملكيّةُ في المطابقة نفسِها كأخيه `deleteMyReply` */
+export async function deleteMyEpisodeReply(input: { replyId: string }): Promise<void> {
+  const replyId = uuid(input.replyId);
+  const { supabase, user } = await requireUser();
+  const { error } = await supabase.from("episode_review_replies").delete().match({ id: replyId, user_id: user.id });
+  if (error) fail(error);
+}
+
+/** 🆕 T807 — الإبلاغُ عن ردٍّ على مراجعة حلقة — توأمُ `reportReply` في جدوله (`episode_reply_reports`) */
+export async function reportEpisodeReply(input: { replyId: string; reason?: string }): Promise<void> {
+  const replyId = uuid(input.replyId);
+  const { supabase, user } = await requireUser("report", 10, 60_000);
+  const reason = (input.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const { error } = await supabase.from("episode_reply_reports").upsert(
+    { reply_id: replyId, reporter_id: user.id, reason: reason || null },
+    { onConflict: "reply_id,reporter_id", ignoreDuplicates: true },
+  );
+  if (error) fail(error);
 }
 
 /**

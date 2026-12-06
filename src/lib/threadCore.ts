@@ -15,10 +15,13 @@ import {
   getNewsLikes,
   getTitleReviews,
   getTitleReplies,
+  getEpisodeReplies,
+  getEpisodeReviewOf,
+  getEpisodeReviewSocial,
   getWatchedForShow,
   type TitleReview,
 } from "@/lib/data";
-import { getMovie, getTv, isAnime } from "@/lib/tmdb";
+import { episodeNames, getMovie, getTv, isAnime } from "@/lib/tmdb";
 import { getReplyLikes } from "@/lib/threadLikes";
 import { displayWorkTitle } from "@/lib/wikidata";
 import { getT, getTranslateEnabled } from "@/lib/locale";
@@ -28,7 +31,7 @@ import { bulletinEpisode, inheritEpisodes, seasonsOf } from "@/core/talkEpisodes
 import { newsLine, newsSource } from "@/core/newsLine";
 import { compareReviews } from "@/core/reviewOrder";
 import { realMentions } from "@/lib/mentionsCore";
-import { newsViewKey, commentViewKey } from "@/core/postKeys";
+import { newsViewKey, commentViewKey, episodeReviewKey } from "@/core/postKeys";
 import type { Locale } from "@/core/i18n";
 import type { PersonLite } from "@/core/people";
 import type { ThreadPayload, ThreadRow, ThreadWork } from "@/core/contracts/thread";
@@ -275,6 +278,57 @@ export async function reviewPayload(tmdbId: number, kind: Kind, authorId: string
     has_likes: allReplies.ok,
     has_votes: false,
     share_path: `/review/${kind}/${tmdbId}/${authorId}`,
+  });
+}
+
+/**
+ * 🆕 T807 (أحمد «قلب رد و مشاهده و نشر» · «٣ أ») — **خيطُ مراجعة الحلقة**: الشكلُ نفسُه الذي يرسمه خيطُ مراجعة العمل (رأسٌ `review`
+ * وردودٌ تحته بعمقٍ واحد)، ومعه موسمُ الحلقة ورقمُها وعنوانُها في الرأس — فالشاشةُ واحدةٌ لا ثانية. القلبُ والردودُ والمشاهداتُ
+ * بمفتاح `e:` (الهجرة ٣٠٤). بلا قلبٍ على الردود (`has_likes: false`): جدولُ قلوب الردود لمراجعة العمل وحدَها.
+ */
+export async function episodeReviewPayload(showId: number, season: number, episode: number, authorId: string): Promise<ThreadPayload | null> {
+  const key = episodeReviewKey(authorId, showId, season, episode);
+  const tP = getT();
+  const [user, r, replies, social, views, work, me, titleEn, titleAr] = await Promise.all([
+    getUser(),
+    getEpisodeReviewOf(showId, season, episode, authorId),
+    getEpisodeReplies(showId, season, episode, authorId),
+    getEpisodeReviewSocial([key]),
+    getPostViewCounts([key]),
+    tP.then(({ locale }) => workOf(showId, "tv", locale, "")),
+    getMyProfileLite(),
+    /* عنوانُ الحلقة كما في الخطّ: الإنجليزيُّ أوّلاً، والعربيُّ لحلقةٍ بلا اسمٍ إنجليزيّ */
+    episodeNames(showId, season, "en-US").catch(() => new Map<number, string>()),
+    episodeNames(showId, season, "ar-SA").catch(() => new Map<number, string>()),
+  ]);
+  if (!r) return null;
+  const soc = social.get(key);
+  return withMentions({
+    viewer: { signed_in: !!user, me_id: user?.id ?? null, me: user ? me : null },
+    work: asWork(work),
+    head: {
+      kind: "review",
+      author: person(r, r.id),
+      rating: r.rating ?? null,
+      review: r.review,
+      has_spoiler: !!r.has_spoiler,
+      updated_at: r.updated_at,
+      views: views.get(key) ?? 0,
+      likes: soc?.likes ?? 0,
+      liked_by_me: soc?.liked ?? false,
+      mine: !!user && user.id === authorId,
+      episode: { season, episode, title: titleEn.get(episode) ?? titleAr.get(episode) ?? null },
+    },
+    rows: replies.map((x) => ({
+      ...plainRow({ id: x.replyId, person: person(x, x.id), parent_id: x.parentId, body: x.body, created_at: x.createdAt, mine: x.isMine }),
+      likes: 0,
+      liked_by_me: false,
+    })),
+    nested: false,
+    has_likes: false,
+    has_votes: false,
+    /* لا صفحةَ ويبٍ للحلقة: المشاركةُ تفتح المسلسلَ كما يفعل ذيلُ البطاقة في الخطّ */
+    share_path: `/show/${showId}`,
   });
 }
 

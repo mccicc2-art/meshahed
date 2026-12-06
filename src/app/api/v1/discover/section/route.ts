@@ -8,10 +8,16 @@ import { handle, limited, fail } from "@/lib/v1";
 import { routeName } from "@/lib/reqTrace";
 import { ok } from "@/core/contracts/result";
 import { titleOf } from "@/core/media";
+import { attachImdbRatings, withImdbRatings } from "@/lib/omdb";
 import type { CuratedCard, SectionPayload } from "@/core/contracts/discover";
 
 const LIMIT = 60;
 const MAX_PAGES = 5;
+/** 🆕 T810 — سقفُ انتظار تقييمات IMDb: مخزنٌ باردٌ يسأل OMDb عمّا غاب عنه (قد يبلغ ١٢–١٥ث لستّين عملاً، مراجعةُ الوكيل)،
+    والقسمُ لا يُحبس عليه — يعود بما وصل، والمخزنُ يمتلئ للفتح التالي */
+const IMDB_WAIT_MS = 2500;
+const within = <T,>(p: Promise<T>, fallback: T): Promise<T> =>
+  Promise.race([p.catch(() => fallback), new Promise<T>((resolve) => setTimeout(() => resolve(fallback), IMDB_WAIT_MS))]);
 
 /**
  * `GET /api/v1/discover/section?s=&m=&pg=&…` — «الكلّ ←» أصليّاً (D-994، Phase 11-C4).
@@ -50,7 +56,16 @@ export async function GET(req: NextRequest) {
          صفّاً ليصل إلى الصفحة (وصفتُه تُعيد الترتيبَ من أوّلها)، **لكنّ الردَّ كان يحمل الصفوفَ كلَّها** — الصفحةُ
          الخامسةُ ٣٠٠ عنصرٍ لأجل ٦٠ جديدة، والتطبيقُ يُسقط المكرَّر. الآن تُقصّ هنا. **التطبيقُ وحدَه ينادي هذا
          المسار** (تحقّقٌ بالبحث)، وإصداراتُه القديمة تُسقط المكرَّر بمفتاحه فتعمل مع الشريحة كما هي. */
-      const fresh = rows.slice(LIMIT * (page - 1));
+      /* 🆕 T810 (مراجعةُ الوكيل) — **«أفضل ١٠» يُرتَّب بتقييم IMDb قبل القصّ كما يرتّبه صفُّه** (`discoverRails`: `withImdbRatings`):
+         بِركةُ القسم مرتّبةٌ بالتصويت في TMDB، وصفُّ «اكتشف» يعيد ترتيبها بـIMDb — فلو رُقّمت هنا بترتيب البِركة لكان رقمُ ١
+         غيرَ رقمِ ١ في الصفّ. البِركةُ ستّون عملاً (صفحةٌ واحدة) والصفُّ يرى خمسةً وعشرين قبل الحاجز، فقد يختلف عملٌ أو اثنان
+         في الذيل، والرأسُ واحد */
+      const ordered = section === "top-ten" ? await within(withImdbRatings(rows), rows) : rows;
+      const slice = ordered.slice(LIMIT * (page - 1));
+      /* 🆕 T810 (أحمد ٦ ديسمبر «حط تقييم IMDB» · «أ») — **تقييمُ IMDb على كلِّ بطاقة كما في صفّ «اكتشف»**: «الأكثر شعبية» كان
+         يصل بلا رقم فتغيب الشارة. يُلحق **بلا إعادة ترتيب** (`attachImdbRatings`: ترتيبُ الشعبيّة معناها) وللشريحة وحدَها —
+         من المخزن، وما غاب عنه وحدَه يُسأل عنه، وبسقف انتظار. رقمٌ غائبٌ خيرٌ من قسمٍ لا يُفتح */
+      const fresh = slice.some((r) => typeof r.imdb_rating !== "number") ? await within(attachImdbRatings(slice), slice) : slice;
       const items: CuratedCard[] = fresh
         .filter((r) => r.media_type === "tv" || r.media_type === "movie")
         .map((r) => ({
@@ -68,8 +83,12 @@ export async function GET(req: NextRequest) {
         section,
         media,
         page,
+        /* 🆕 T810 («أ»: الأرقامُ في المرتَّب وحدَه) — أفضل ١٠ وأفضل ٢٥/٥٠ كما يقرّر صفُّهما في «اكتشف» (`ranked`)؛
+           و«الأكثر شعبية» بلا أرقام: ترتيبُها يتبدّل كلَّ ساعة، والرقمُ يعِد بثباتٍ ليس فيها */
+        ranked: section === "top-ten" || section === "top-25",
         /* كما في الصفحة: صفحةٌ تالية إن بقي نصفُ الحدّ على الأقلّ ولم نبلغ السقف */
-        has_more: page < MAX_PAGES && rows.length - LIMIT * (page - 1) >= LIMIT / 2,
+        /* «أفضل ١٠» صفحةٌ واحدة (بِركتُه ستّون): كان يقول «المزيد» فيطلب التطبيقُ صفحةً ثانيةً تُبنى كلُّها وتعود فارغة */
+        has_more: section !== "top-ten" && page < MAX_PAGES && rows.length - LIMIT * (page - 1) >= LIMIT / 2,
         items,
       };
       return ok(payload);

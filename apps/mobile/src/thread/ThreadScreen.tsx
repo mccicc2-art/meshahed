@@ -70,10 +70,17 @@ import { shareLink } from "../shareSheet";
 export type ThreadRoute =
   | { t: "talk"; kind: "tv" | "movie" | "general"; id: number }
   | { t: "post"; key: string }
-  | { t: "review"; kind: "tv" | "movie"; id: number; user: string };
+  /* 🆕 T807 — `s`/`e` معاً: خيطُ مراجعة حلقة (الهجرة ٣٠٤) — الشاشةُ نفسُها برأسٍ يقول موسمَها وحلقتَها */
+  | { t: "review"; kind: "tv" | "movie"; id: number; user: string; s?: number; e?: number };
 
-export const threadKey = (r: ThreadRoute) =>
-  (r.t === "post" ? ["thread", "post", r.key] : r.t === "talk" ? ["thread", "talk", r.kind, r.id] : ["thread", "review", r.kind, r.id, r.user]) as readonly unknown[];
+const epOf = (r: ThreadRoute): { s: number; e: number } | null => (r.t === "review" && r.s != null && r.e != null ? { s: r.s, e: r.e } : null);
+
+export const threadKey = (r: ThreadRoute) => {
+  const ep = epOf(r);
+  return (
+    r.t === "post" ? ["thread", "post", r.key] : r.t === "talk" ? ["thread", "talk", r.kind, r.id] : ep ? ["thread", "review", r.kind, r.id, r.user, ep.s, ep.e] : ["thread", "review", r.kind, r.id, r.user]
+  ) as readonly unknown[];
+};
 
 /** 🆕 1.12.7 — الاستعلامُ الواحد: الشاشةُ وبابُها (`openThreadPath` يبدأ الجلبَ قبل الدفع) يطلبان بالمفتاح والدالّة نفسيهما */
 export const threadQuery = (r: ThreadRoute) => ({
@@ -89,13 +96,15 @@ export const threadQuery = (r: ThreadRoute) => ({
 function query(r: ThreadRoute): string {
   if (r.t === "post") return `t=post&key=${encodeURIComponent(r.key)}`;
   if (r.t === "talk") return `t=talk&kind=${r.kind}&id=${r.id}`;
-  return `t=review&kind=${r.kind}&id=${r.id}&user=${r.user}`;
+  const ep = epOf(r);
+  return `t=review&kind=${r.kind}&id=${r.id}&user=${r.user}${ep ? `&s=${ep.s}&e=${ep.e}` : ""}`;
 }
 
 function targetOf(r: ThreadRoute): ThreadTarget {
   if (r.t === "post") return { kind: "post", key: r.key };
   if (r.t === "talk") return { kind: "talk", tmdb_id: r.id, media_type: r.kind };
-  return { kind: "review", user_id: r.user, tmdb_id: r.id, media_type: r.kind };
+  const ep = epOf(r);
+  return ep ? { kind: "review", user_id: r.user, tmdb_id: r.id, media_type: "tv", season: ep.s, episode: ep.e } : { kind: "review", user_id: r.user, tmdb_id: r.id, media_type: r.kind };
 }
 
 type Item =
@@ -296,7 +305,8 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
     if (!d) return;
     /* حيث يُغيّر الاختيارُ شيئاً: نصٌّ بلا حرق، ودرجةٌ (شخصيّةُ AI بلا درجةٍ لا صورةَ لها) — 🆕 ن٧ وكلُّ رأيٍ له درجةٌ يُسأل أيضاً:
        الرابطُ أم «صورة للقصص» */
-    if (d.head.kind === "review" && d.head.rating != null) setSharePick(true);
+    /* 🆕 T807 — مراجعةُ الحلقة تُشارَك رابطاً وحدَه: صورةُ القصص ترسم مراجعةَ العمل من رابطها، لا الحلقة */
+    if (d.head.kind === "review" && d.head.rating != null && !d.head.episode) setSharePick(true);
     else shareNow(false);
   }, [d, shareNow]);
 
@@ -653,7 +663,14 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
     /* الخبرُ والرأيُ لعملٍ دائماً — «النقاش العام» غرفةٌ لا رأسَ «خبرٍ» أو «رأيٍ» لها */
     const wk = d.work.media_type === "movie" ? "movie" : "tv";
     /* 🆕 D-1612 — بطاقتُه في الخطّ وسطرُه في غرفة العمل (R56) يريان القلبَ نفسَه */
-    const ref: LikeRef = h.kind === "post" ? { t: "news", key: h.key, tmdb: d.work.tmdb_id, media: wk } : { t: "review", user: h.author.id, tmdb: d.work.tmdb_id, media: wk };
+    /* 🆕 T807 — رأسُ مراجعة الحلقة قلبُه في جدولها، ومرآتُه بطاقتُها في الخطّ لا مراجعةُ العمل */
+    const ep = h.kind === "review" ? h.episode : null;
+    const ref: LikeRef =
+      h.kind === "post"
+        ? { t: "news", key: h.key, tmdb: d.work.tmdb_id, media: wk }
+        : ep
+          ? { t: "ep", user: h.author.id, tmdb: d.work.tmdb_id, season: ep.season, episode: ep.episode }
+          : { t: "review", user: h.author.id, tmdb: d.work.tmdb_id, media: wk };
     const set = (on: boolean) => {
       patch((p) => (p.head.kind === "post" || p.head.kind === "review" ? { ...p, head: { ...p.head, liked_by_me: on, likes: Math.max(0, p.head.likes + (on ? 1 : -1)) } } : p));
       mirrorFeedLike(ref, on);
@@ -663,7 +680,9 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
     const body: LikeBody =
       h.kind === "post"
         ? { target: "news", post_key: h.key, on: !was }
-        : { target: "review", user_id: h.author.id, tmdb_id: d.work.tmdb_id, media_type: wk, on: !was };
+        : ep
+          ? { target: "ep_review", user_id: h.author.id, tmdb_id: d.work.tmdb_id, season: ep.season, episode: ep.episode, on: !was }
+          : { target: "review", user_id: h.author.id, tmdb_id: d.work.tmdb_id, media_type: wk, on: !was };
     write("/api/v1/community/like", body)
       .catch((e: unknown) => {
         set(was);
@@ -1414,14 +1433,16 @@ function Head({
                 {h.author.hide_name ? null : <IdentityBadges flags={identityFlags(h.author)} nameSize={15} />}
                 </NameRow>
                 <Text size={12} muted style={{ marginStart: "auto", paddingStart: 8 }}>{timeAgoShort(h.updated_at, t)}</Text>
-                {signedIn && !h.mine ? (
+                {/* 🆕 T807 — لا «إبلاغ» على رأس مراجعة الحلقة: لا جدولَ بلاغاتٍ لها بعد، و«تمّ» على فعلٍ لم يُكتب كذب */}
+                {signedIn && !h.mine && !h.episode ? (
                   <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, onHeadMenu)} hitSlop={8} accessibilityLabel={t.moreMenuTitle} style={{ width: 32, height: 24, alignItems: "center", justifyContent: "center" }}>
                     <Icon name="dots" size={16} color={tokens.muted} />
                   </Pressable>
                 ) : null}
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{w.title}</Text>
+                {/* 🆕 T807 — مراجعةُ الحلقة: «الموسم ١ · الحلقة ٢» بعد اسم المسلسل، كما في بطاقتها */}
+                <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{h.episode ? `${w.title} · ${t.seasonEpLine(h.episode.season, h.episode.episode)}` : w.title}</Text>
                 {h.rating != null ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                     <Icon name="star-filled" size={12} color={tokens.accent} />
@@ -1429,6 +1450,8 @@ function Head({
                   </View>
                 ) : null}
               </View>
+              {/* وعنوانُ الحلقة تحته إن عُرف — كما تحت بطاقتها في الخطّ (T799) */}
+              {h.episode?.title ? <Text size={12} muted numberOfLines={1} style={{ writingDirection: "auto" }}>{h.episode.title}</Text> : null}
             </View>
           </View>
           {h.review?.trim() || h.images?.length ? (

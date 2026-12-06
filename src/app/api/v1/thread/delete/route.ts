@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { deleteMyReply, deleteMyNewsReply, deleteMyTalkPost } from "@/lib/actions";
+import { deleteMyReply, deleteMyNewsReply, deleteMyTalkPost, deleteMyEpisodeReply } from "@/lib/actions";
 import { parseThreadRowBody } from "@/core/threadActs";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
@@ -19,6 +19,10 @@ export async function POST(req: NextRequest) {
     if (t.kind === "talk") {
       await deleteMyTalkPost({ postId: b.reply_id, tmdbId: t.tmdb_id, mediaType: t.media_type });
       return ok({ done: true as const }, talkTags(t.media_type, t.tmdb_id));
+    }
+    if (t.kind === "review" && t.season != null && t.episode != null) {
+      await deleteMyEpisodeReply({ replyId: b.reply_id });
+      return ok({ done: true as const }, []);
     }
     if (t.kind === "review") {
       await deleteMyReply({ replyId: b.reply_id, tmdbId: t.tmdb_id, mediaType: t.media_type });

@@ -138,7 +138,15 @@ export type SavedFilterBody = { name?: string; section?: string; q?: string; rem
 export type SavedFilterResult = { ok: boolean; needsPlus?: true; filters: { id: string; name: string; section: string; q: string }[] };
 
 /** `GET /api/v1/discover/section` — شبكةُ «الكلّ» لصفٍّ (D-994) */
-export type SectionPayload = { section: string; media: "movie" | "tv" | "anime"; page: number; has_more: boolean; items: CuratedCard[] };
+export type SectionPayload = {
+  section: string;
+  media: "movie" | "tv" | "anime";
+  page: number;
+  has_more: boolean;
+  /** 🆕 T810 — مرتَّبٌ بالأرقام (أفضل ١٠ · أفضل ٢٥/٥٠) فيُرقَّم في «الكلّ» كما في صفّه. اختياريٌّ: ردٌّ قديمٌ في الكاش بلا أرقام */
+  ranked?: boolean;
+  items: CuratedCard[];
+};
 
 /** `GET /api/v1/discover/view` — تفضيلاتُ «عرض» (D-997) */
 export type DiscoverViewPayload = {

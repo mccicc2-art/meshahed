@@ -143,6 +143,36 @@ export function addStarted(uid: string, platforms?: PlatformKind[]): Promise<num
   return job;
 }
 
+/**
+ * 🆕 T799 (أحمد ٦ ديسمبر «٤أ») — **زرُّ «أضف» لعملٍ واحد** في ورقة «بدأته ولم تكمله»: إلى «للمشاهدة» كالمفتاح تماماً (لا يُعلَّم شيءٌ
+ * مشاهَداً)، ويُكتب في «ما أُضيف» فلا يعرضه الزرُّ ثانيةً ولا يعيده المفتاحُ. لا يُطابَق ⇒ `false` ويبقى الزرّ. ويمرّ بالقفل نفسِه:
+ * المفتاحُ وضغطةُ الزرّ معاً لا يكتبان العملَ مرّتين.
+ */
+export function addOneStarted(uid: string, platform: PlatformKind, p: NetflixPartial): Promise<boolean> {
+  if (running) return running.then(() => addOneStarted(uid, platform, p));
+  let job: Promise<number> | null = null;
+  job = (async () => {
+    await null;
+    try {
+      const rec = recordOf(p);
+      const key = startedKey(platform, p);
+      if (!uid || !rec || readFile(uid).added.includes(key)) return 0;
+      const r = await importRecords([rec], { stopped: () => false, phase: () => {}, pct: () => {} }, { keep: true });
+      if (!r || r.unmatched.length) return 0;
+      const now = readFile(uid);
+      writeFile(uid, { on: now.on, added: [...now.added, key], tried: now.tried });
+      bump();
+      return 1;
+    } catch {
+      return 0;
+    } finally {
+      if (running === job) running = null;
+    }
+  })();
+  running = job;
+  return job.then((n) => n > 0);
+}
+
 /** يشغّل المفتاحَ أو يطفئه — وحين يُشغَّل يُضاف ما في القوائم الآن من كلِّ المنصّات */
 export async function setStarted(uid: string, on: boolean): Promise<number> {
   if (!uid) return 0;

@@ -1941,6 +1941,8 @@ const ar = {
   rateLoopzSub: "تقييمك في المتجر يساعد غيرك على أن يجدنا",
   rateQueueTitle: "بانتظار تقييمك",
   rateQueueSub: "أعمال شاهدتها ولم تقيّمها",
+  /** 🆕 T805 — اسمُ الخانة في رأس المكتبة: «بانتظار تقييمك» تتّسع بالعربيّة، والإنجليزيّةُ الكاملةُ تُقصّ في ثلث سطرٍ على جوالٍ ضيّق */
+  rateQueueShort: "بانتظار تقييمك",
   rateQueueHint: "اختر النجوم ويُحفظ التقييم فوراً، ويخرج العمل من القائمة",
   rateQueueMovies: (n: string) => `أفلام ${n}`,
   rateQueueShows: (n: string) => `مسلسلات ${n}`,
@@ -1960,7 +1962,7 @@ const ar = {
   rateQueueLetGo: "اترك للإلغاء",
   rateQueueWords: ["", "سيّئ جدّاً", "سيّئ", "ضعيف", "دون المتوسّط", "مقبول", "جيّد", "جيّد جدّاً", "ممتاز", "رائع", "تحفة"] as readonly string[],
   rateQueueDeckNames: ["الأفلام", "المسلسلات", "الأنمي"] as readonly string[],
-  rateQueueDeckHint: "اسحب البطاقة جانباً لتنتقل بين الأفلام والمسلسلات والأنمي، وارفعها لـ«لاحقاً»، واضغطها مطوّلاً لـ«لم أشاهده»",
+  rateQueueDeckHint: "اسحب البطاقة إلى الجانب لتنتقل بين الأفلام والمسلسلات والأنمي",
   rateQueueDeckDone: (deck: string) => `قيّمت كلّ ${deck}`,
   rateQueueWhereNext: "إلى أين بعدها؟",
   rateQueueAllDone: "لا شيء بانتظار تقييمك",
@@ -4416,12 +4418,18 @@ const ar = {
   nfxUnmatched: "لم نطابقه",
   nfxUnmatchedNote: "لم نجد هذه الأعمال. يمكنك إضافتها بنفسك.",
   nfxPartial: "بدأته ولم تكمله",
-  nfxPartialNote: "لم تبلغ 90% منها، فلم تُضف إلى مكتبتك.",
+  /* ↪️ T799 (أحمد ٦ ديسمبر: «حسّنه ووضّحه» · «٤أ») — يقول ما حدث ولماذا وماذا تفعل، ويسمّي «للمشاهدة» لا «مكتبتك» العامّة */
+  nfxPartialNote: "شاهدت أقل من 90% من هذه الأعمال، فلم نضفها إلى مكتبتك. أضف ما تريد إكماله.",
   /* 🆕 T769 — «أضف ما بدأته إلى مكتبتك» (أحمد «ج»): مفتاحٌ لكلِّ المنصّات، ولا يُعلَّم شيءٌ مشاهَداً */
-  startedAutoTitle: "أضف ما بدأته إلى مكتبتك",
-  startedAutoHint: "من كل المنصّات المربوطة، ولا يُعلَّم شيءٌ مشاهَداً",
-  startedNoteOn: "لم تبلغ 90% منها، فتُضاف إلى مكتبتك دون أن تُعلَّم مشاهَدة.",
+  startedAutoTitle: "أضف ما بدأته إلى «للمشاهدة»",
+  startedAutoHint: "بعد كل مزامنة ومن كل المنصّات المربوطة، ولا يُعلَّم شيء على أنه مُشاهَد",
+  startedNoteOn: "شاهدت أقل من 90% منها، فتُضاف إلى «للمشاهدة» دون أن تُعلَّم مُشاهَدة.",
   startedAdded: "أُضيف",
+  /* 🆕 T799 — زرُّ العمل الواحد، وسطرُ ما تحته: النوعُ والحلقةُ وما شوهد */
+  startedAdd: "أضف",
+  startedWatchedPct: (n: number) => `شاهدت ${n}%`,
+  /* 🆕 T799 (أحمد «٣ب») — سطرٌ أخضر في بطاقة المنصّة بعد «زامن الآن» بدل الرسالة الطويلة فوق الصفحة */
+  syncArrivedNow: (episodes: number, movies: number) => `وصل الآن: ${epMovieCountAr(episodes, movies)}`,
   nfxLinkGroup: "الربط",
   nfxChangeProfile: "غيّر الملف",
   nfxImportPast: "استورد مشاهداتك السابقة",
@@ -5918,6 +5926,7 @@ const en: Dict = {
   rateLoopzSub: "Your store review helps others find us",
   rateQueueTitle: "Waiting for your rating",
   rateQueueSub: "Titles you watched but haven't rated",
+  rateQueueShort: "To rate",
   rateQueueHint: "Pick the stars — it saves at once and the title leaves the list",
   rateQueueMovies: (n: string) => `Movies ${n}`,
   rateQueueShows: (n: string) => `Shows ${n}`,
@@ -5936,7 +5945,7 @@ const en: Dict = {
   rateQueueLetGo: "Let go to cancel",
   rateQueueWords: ["", "Awful", "Bad", "Weak", "Below average", "Fair", "Good", "Very good", "Great", "Superb", "Masterpiece"] as readonly string[],
   rateQueueDeckNames: ["movies", "shows", "anime"] as readonly string[],
-  rateQueueDeckHint: "Swipe the card sideways to switch between movies, shows and anime, lift it for «Later», long-press for «I didn't watch it»",
+  rateQueueDeckHint: "Swipe the card sideways to switch between movies, shows and anime",
   rateQueueDeckDone: (deck: string) => `You rated all the ${deck}`,
   rateQueueWhereNext: "Where to next?",
   rateQueueAllDone: "Nothing waiting for your rating",
@@ -7934,11 +7943,14 @@ const en: Dict = {
   nfxUnmatched: "Not matched",
   nfxUnmatchedNote: "We couldn't find these titles. You can add them yourself.",
   nfxPartial: "Started, not finished",
-  nfxPartialNote: "You watched less than 90% of these, so they weren't added to your library.",
-  startedAutoTitle: "Add what you started to your library",
-  startedAutoHint: "From every linked service, never marked as watched",
-  startedNoteOn: "You watched less than 90% of these, so they join your library without being marked watched.",
+  nfxPartialNote: "You watched less than 90% of these, so we didn't add them to your library. Add the ones you want to finish.",
+  startedAutoTitle: "Add what you started to To watch",
+  startedAutoHint: "After every sync, from every linked service — never marked as watched",
+  startedNoteOn: "You watched less than 90% of these, so they join To watch without being marked watched.",
   startedAdded: "Added",
+  startedAdd: "Add",
+  startedWatchedPct: (n: number) => `Watched ${n}%`,
+  syncArrivedNow: (episodes: number, movies: number) => `Just arrived: ${epMovieCountEn(episodes, movies)}`,
   nfxLinkGroup: "Link",
   nfxChangeProfile: "Change profile",
   nfxImportPast: "Import what you watched before",
@@ -8152,14 +8164,21 @@ function arCount(n: number, one: string, two: string, few: string, tan: string, 
 }
 
 /** 🆕 T758 — «أُضيفت 3 حلقات وفيلم» — جملةُ ما أُضيف في بطاقة المزامنة، بصيغ المعدود */
-function addedPhraseAr(episodes: number, movies: number): string {
+/** 🆕 T799 — «حلقة واحدة و7 أفلام» وحدَها: يقرؤها «أُضيفت …» و«وصل الآن: …» — والمعدودُ فوق العشرة مفردٌ بلا تنوين («فيلم») */
+function epMovieCountAr(episodes: number, movies: number): string {
   const e = episodes ? arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة") : "";
-  const m = movies ? arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم") : "";
+  const m = movies ? arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلم", "فيلم") : "";
+  return [e, m].filter(Boolean).join(" و");
+}
+function epMovieCountEn(episodes: number, movies: number): string {
+  return [episodes ? enCount(episodes, "episode", "episodes") : "", movies ? enCount(movies, "movie", "movies") : ""].filter(Boolean).join(" and ");
+}
+function addedPhraseAr(episodes: number, movies: number): string {
   /* الفعلُ يتبع أوّلَ المعدود: «أُضيفت حلقتان» · «أُضيف فيلمان» */
-  return `${e ? "أُضيفت" : "أُضيف"} ${[e, m].filter(Boolean).join(" و")}`;
+  return `${episodes ? "أُضيفت" : "أُضيف"} ${epMovieCountAr(episodes, movies)}`;
 }
 function addedPhraseEn(episodes: number, movies: number): string {
-  return `${[episodes ? enCount(episodes, "episode", "episodes") : "", movies ? enCount(movies, "movie", "movies") : ""].filter(Boolean).join(" and ")} added`;
+  return `${epMovieCountEn(episodes, movies)} added`;
 }
 /** «تطبيقين» · «3 تطبيقات» — عددُ المنصّات في بطاقة المزامنة (تُذكر حين تكون أكثرَ من واحدة) */
 function appsAr(n: number): string {

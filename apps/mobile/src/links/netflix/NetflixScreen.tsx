@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Image } from "expo-image";
+import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../../state";
 import { Button, Text } from "../../ui";
@@ -17,7 +19,11 @@ import { SectionHeader } from "../../home/Section";
 import { AddedRail, AddedSheet, addedCounts } from "../added";
 import { messageOf } from "../../settings/api";
 import { timeAgo } from "@/core/when";
-import { linkSourceName, linkWhat } from "@/core/linkSignals";
+import { api } from "../../api";
+import { posterFor } from "../../poster";
+import { IMPORT_CHUNK } from "@/core/importBuild";
+import type { ResolveRequest, ResolveResult } from "@/core/importer";
+import type { NetflixPartial } from "@/core/netflix";
 import { PLATFORM_TINT, PlatformMark } from "../DeviceMark";
 import { UnlinkSheet } from "../UnlinkSheet";
 import { useLinks } from "../api";
@@ -27,7 +33,7 @@ import { NETFLIX_GATE, NETFLIX_LOGIN, NETFLIX_VIEWED, NetflixWeb, type NetflixWe
 import { clearLocal, linkNetflix, readHistory, readLocal, setPlatformAutoAdd, unlinkNetflix, useNetflixAdded, writeLocal, type NfxLocal } from "./sync";
 import { requestNetflixSignOut, requestNetflixSync, useNetflixSync, type NfxSyncState } from "./NetflixSyncHost";
 import { useLayout } from "../../layout";
-import { setStarted, startedKey, useStarted } from "../started";
+import { addOneStarted, setStarted, startedKey, useStarted } from "../started";
 
 /**
  * ====== 🆕 صفحةُ نتفليكس — الفكرةُ «ب»، لوحةُ الملخّص (التصاميمُ المعتمدة ٢٥ نوفمبر: «اعتمد») ======
@@ -151,17 +157,24 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
 
   /* بعد كلِّ مزامنة: ملفُّ الجهاز يُقرأ من جديد، ونتيجةُ «زامن الآن» تُقال هنا */
   const lastAt = useRef(sync.last?.at ?? 0);
+  /* 🆕 T799 — «وصل الآن: …» تحت «آخر مزامنة» في البطاقة بعد «زامن الآن» (بدل الرسالة) — يُمحى بمزامنةٍ لا جديدَ فيها أو فاشلة */
+  const [arrived, setArrived] = useState<string | null>(null);
   useEffect(() => {
     if (!sync.last || sync.last.at === lastAt.current) return;
     lastAt.current = sync.last.at;
     if (uid) setLocal(drv.readLocal(uid));
     const o = sync.last.outcome;
     /* التلقائيّةُ صامتة (الخادمُ يُشعر بما أُضيف) — 🆕 المهمّة ٧٣٨: إلّا فشلاً والعضوُ في الصفحة يرى بطاقتَها تُطوى: يُقال له بالأحمر لا تختفي بصمت */
-    if (sync.last.kind === "auto" && o.ok) return;
-    /* 🆕 المهمّة ٥٦١ — «زامن الآن» يسمّي ما وصل («أُضيفت من OSN+: Chernobyl · S1 E3») وزرُّ «عرض» يفتح «ما وصل» — ستُّ ثوانٍ كي يُضغط */
+    if (sync.last.kind === "auto" && o.ok) {
+      /* T799 — مزامنةُ الفتح بعد «زامن الآن» تجعل «وصل الآن» قديماً تحت «آخر مزامنة: الآن» — يُمحى */
+      setArrived(null);
+      return;
+    }
+    /* 🆕 المهمّة ٥٦١ — «زامن الآن» يسمّي ما وصل — ↪️ T799 (أحمد ٦ ديسمبر بالأحمر على الرسالة · «٣ب»): **سطرٌ أخضر في البطاقة لا رسالةٌ
+       فوق الصفحة** — كانت جملةً طويلةً تغطّي «فكّ الربط» ستَّ ثوانٍ. السطرُ يبقى ما دامت الصفحةُ مفتوحة، و«آخر ما أُضيف» تحته يسمّي الأعمال */
+    setArrived(o.ok && o.episodes + o.movies > 0 ? t.syncArrivedNow(o.episodes, o.movies) : null);
     if (o.ok && o.episodes + o.movies > 0) {
-      const what = o.added ? linkWhat(o.added, t) : "";
-      toast.current?.say(what ? t.linkAdded(linkSourceName(drv.platform, t), what) : drv.str.added(o.episodes, o.movies), { label: t.linkAddedShow, onPress: () => setOverlay("added") }, 6000, "success");
+      /* لا رسالة — السطرُ الأخضر يقولها */
     } else if (o.ok && o.asked) toast.current?.say(t.nfxAskedToast(o.asked), undefined, 4000, "info");
     /* 🆕 T662 (أحمد ٣٠ نوفمبر: «ما لقى عمل جاي بالاحمر، المفترض بالرصاصي»): وُجد عملٌ أخضر · لا جديدَ رصاصيّ · فشلٌ أحمر —
        كان «لا جديد» بلا لونٍ فلبس لونَ الخطأ الافتراضيّ */
@@ -333,7 +346,11 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
     <>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text size={15} weight="700">{needProfile ? t.nfxProfileTitle : expired ? t.syncExpiredOf(drv.name) : nfx.synced_at ? t.nfxLastSync(timeAgo(nfx.synced_at, t)) : t.nfxNeverSynced}</Text>
-        <Text size={12.5} muted style={{ lineHeight: 18 }}>{needProfile ? drv.str.profileSub : expired ? (nfx.synced_at ? t.nfxLastSync(timeAgo(nfx.synced_at, t)) : drv.str.stoppedSub) : t.nfxNextSync}</Text>
+        {arrived && !needProfile && !expired ? (
+          <Text size={12.5} weight="700" color={tokens.success} style={{ lineHeight: 18 }}>{arrived}</Text>
+        ) : (
+          <Text size={12.5} muted style={{ lineHeight: 18 }}>{needProfile ? drv.str.profileSub : expired ? (nfx.synced_at ? t.nfxLastSync(timeAgo(nfx.synced_at, t)) : drv.str.stoppedSub) : t.nfxNextSync}</Text>
+        )}
       </View>
       {needProfile ? (
         <Button size="sm" label={t.nfxPickProfile} onPress={() => openLogin("profile")} />
@@ -677,18 +694,75 @@ function AskSheet({ drv, found, busy, onClose, onChoose }: { drv: PlatformDriver
  * 🆕 T769 — **«بدأته ولم تكمله»** (أحمد ٥ ديسمبر «ج»): مفتاحُ «أضف ما بدأته إلى مكتبتك» فوق القائمة — لكلِّ المنصّات المربوطة ومطفأٌ حتى
  * يُشغَّل («١ب ٢ب») — وكلُّ صفٍّ أُضيف يقول «أُضيف». صفٌّ واحدٌ لكلِّ عمل (`startedKey`): حلقاتُ المسلسل الواحد صفُّه بأحدثها.
  */
+/**
+ * ↪️ T799 (أحمد ٦ ديسمبر: «حسّنه ووضّحه وحط صور له» · «٤أ») — **كلُّ عملٍ بملصقه واسمه في لوبز** (لا الاسم كما سمّته المنصّة — قاعدةُ
+ * الأسماء)، وسطرُ «فيلم · شاهدت ٦٢٪» بشريطه، و**زرُّ «أضف»** لكلِّ عملٍ وحدَه إلى «للمشاهدة». المنصّةُ لا تعطي إلّا الاسم، فالملصقُ
+ * والاسمُ من بابِ المطابقة الذي يستعمله الاستيراد (`/api/v1/me/import/resolve`) — ما لم يُطابَق يبقى باسمه وبلا ملصقٍ ولا زرّ
+ * (لن يُضاف). ولمسةُ الصفّ تفتح صفحةَ العمل لمن يريد أن يكمله.
+ */
 function StartedSheet({ platform, uid, partial, onClose }: { platform: PlatformKind; uid: string; partial: NonNullable<NfxLocal["partial"]>; onClose: () => void }) {
   const { t, tokens } = useApp();
+  const router = useRouter();
   const st = useStarted(uid);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<ReadonlySet<string>>(() => new Set());
+  /* حارسُ اللمسة المزدوجة بمرجعٍ لا بحالة: لمستان قبل الرسم التالي ترى الحالةَ القديمة */
+  const addingRef = useRef(new Set<string>());
   const added = new Set(st.added);
-  const seen = new Set<string>();
-  const rows = partial.filter((p) => {
-    const k = startedKey(platform, p);
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
+  const rows = useMemo(() => {
+    const seen = new Set<string>();
+    return partial
+      .filter((p) => {
+        const k = startedKey(platform, p);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, 100);
+  }, [partial, platform]);
+  /* الملصقُ والاسمُ: دفعةٌ واحدةٌ لكلِّ أربعين، مرّةً لكلِّ فتحٍ للورقة (والنتيجةُ في الذاكرة ما دامت القائمةُ نفسَها) */
+  const art = useQuery({
+    queryKey: ["started-art", platform, rows.map((p) => startedKey(platform, p)).join("|")],
+    /* مراجعةُ T799 — **دفعةٌ تفشل لا تُسقط الورقة**: ما طوبق يُرسم بملصقه، وما لم يُسأل عنه يبقى باسمه وزرُّه ظاهر (`addOneStarted`
+       يطابق بنفسه ويعيد `false` إن لم يجد) */
+    queryFn: async () => {
+      const out = new Map<string, ResolveResult>();
+      const reqs: ResolveRequest[] = rows.map((p) => (p.show ? { kind: "name-tv", name: p.show } : { kind: "name-movie", name: p.title }));
+      for (let i = 0; i < reqs.length; i += IMPORT_CHUNK.resolve) {
+        const slice = reqs.slice(i, i + IMPORT_CHUNK.resolve);
+        try {
+          const res = (await api<{ results: ResolveResult[] }>("/api/v1/me/import/resolve", { method: "POST", body: { requests: slice } })).data.results;
+          res.forEach((r, n) => out.set(startedKey(platform, rows[i + n]), r));
+        } catch {
+          /* تُترك هذه الدفعة بأسمائها */
+        }
+      }
+      return out;
+    },
+    enabled: rows.length > 0,
+    staleTime: Infinity,
+    retry: false,
   });
+  const addOne = (p: NetflixPartial) => {
+    const k = startedKey(platform, p);
+    if (addingRef.current.has(k)) return;
+    addingRef.current.add(k);
+    haptic.pick();
+    setAdding((s) => new Set(s).add(k));
+    /* لم يُطابَق أو فشل الطلب ⇒ يبقى الزرّ كما كان فيُعاد بلمسة؛ ونجح ⇒ «أُضيف» من ملفّ «ما أُضيف» نفسِه */
+    void addOneStarted(uid, platform, p)
+      .then((ok) => {
+        if (ok) haptic.success();
+      })
+      .finally(() => {
+        addingRef.current.delete(k);
+        setAdding((s) => {
+          const n = new Set(s);
+          n.delete(k);
+          return n;
+        });
+      });
+  };
   return (
     <Sheet title={t.nfxPartial} onClose={onClose} scroll>
       <View style={{ gap: 12, paddingBottom: 8 }}>
@@ -708,23 +782,55 @@ function StartedSheet({ platform, uid, partial, onClose }: { platform: PlatformK
         </Group>
         {rows.length ? (
           <Group>
-            {rows.slice(0, 100).map((p, i) => (
-              <Row
-                key={`${p.show ?? p.title}-${i}`}
-                title={p.show ?? p.title}
-                subtitle={[p.show && p.season != null && p.episode != null ? `S${p.season} E${p.episode}` : null, p.share != null ? `${Math.round(p.share * 100)}%` : null].filter(Boolean).join(" · ") || undefined}
-                trailing={
-                  added.has(startedKey(platform, p)) ? (
+            {rows.map((p, i) => {
+              const k = startedKey(platform, p);
+              const hit = art.data?.get(k) ?? null;
+              const pct = p.share != null ? Math.round(p.share * 100) : null;
+              const sub = [p.show ? t.typeSeries : t.typeMovie, p.show && p.season != null && p.episode != null ? t.seasonEpLine(p.season, p.episode) : null, pct != null ? t.startedWatchedPct(pct) : null].filter(Boolean).join(" · ");
+              const done = added.has(k);
+              const poster = hit?.posterPath ? posterFor(hit.posterPath, 42) : null;
+              const name = hit?.title?.trim() || p.show || p.title;
+              return (
+                /* مراجعةُ T799 — الصفُّ `View` والجزءُ الذي يفتح العمل `Pressable` بجانب الزرّ لا حولَه: صفٌّ قابلٌ للّمس كلُّه عنصرٌ واحدٌ
+                   لقارئ الشاشة فلا يبلغ «أضف» داخله. والفاصلُ بين الصفوف يرسمه `Group` */
+                <View key={`${k}-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 14 }}>
+                  <Pressable
+                    disabled={!hit}
+                    onPress={() => {
+                      if (!hit) return;
+                      onClose();
+                      router.push({ pathname: "/title/[kind]/[id]", params: { kind: hit.mediaType, id: String(hit.tmdbId), from: "links" } });
+                    }}
+                    accessibilityRole={hit ? "link" : "text"}
+                    accessibilityLabel={`${name} · ${sub}`}
+                    style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.75 : 1 })}
+                  >
+                    <View style={{ width: 42, height: 63, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+                      {poster ? <Image source={{ uri: poster }} style={{ width: 42, height: 63 }} contentFit="cover" /> : <Icon name={p.show ? "tv" : "film"} size={18} color={tokens.muted} />}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text size={14} weight="700" numberOfLines={2} autoDir style={{ lineHeight: 19 }}>{name}</Text>
+                      <Text size={12.5} muted numberOfLines={1} style={{ marginTop: 2 }}>{sub}</Text>
+                      {pct != null ? (
+                        <View style={{ height: 4, borderRadius: 2, backgroundColor: tokens.divider, overflow: "hidden", marginTop: 6 }}>
+                          <View style={{ width: `${Math.max(2, Math.min(100, pct))}%`, height: "100%", backgroundColor: tokens.accent }} />
+                        </View>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                  {done ? (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                       <Icon name="check" size={14} color={tokens.success} />
                       <Text size={13} weight="700" color={tokens.success}>{t.startedAdded}</Text>
                     </View>
-                  ) : busy && st.on ? (
+                  ) : adding.has(k) || (busy && st.on) || (art.isPending && !hit) ? (
                     <ActivityIndicator size="small" color={tokens.muted} />
-                  ) : undefined
-                }
-              />
-            ))}
+                  ) : (
+                    <Button size="sm" variant="ghost" label={t.startedAdd} onPress={() => addOne(p)} />
+                  )}
+                </View>
+              );
+            })}
           </Group>
         ) : (
           <Text size={14} muted style={{ textAlign: "center", paddingVertical: 12 }}>{t.nfxEmpty}</Text>

@@ -24,7 +24,7 @@ import { displayNameOf, profileHref } from "@/core/people";
 import { curatedName } from "@/core/universes";
 import { LOOPZ_PERSON, LOOPZ_USERNAME } from "@/core/loopz";
 import { LoopzNewsCard, NewsTypeWord } from "../member/LoopzNewsCard";
-import { likeOf, type CommunityActs, type FollowState } from "./communityActs";
+import { isEpReview, likeOf, type CommunityActs, type FollowState } from "./communityActs";
 import type { CommunityFeedRow, CommunityPostRow, CommunityRatingsRow, CommunityLeaderRow, CommunityRoom, CommunityTopReview } from "../contracts";
 import { avatarSource } from "../avatarSource";
 import { ReviewImageCarousel } from "../reviewImages/ReviewImages";
@@ -134,9 +134,10 @@ export type CardActs = Pick<CommunityActs, "like" | "signedIn" | "meId"> & {
  */
 function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardActs; onList?: () => void; share?: { path: string; title: string } }) {
   const { t, tokens, locale } = useApp();
-  /* 🆕 D-1503 — **صفُّ تقييم الحلقة: مشاركةٌ وحدَها** — لا قلبَ ولا ردَّ لتقييم الحلقة في القاعدة بعد، وقلبٌ هنا كان سيُكتب
-     على مراجعة العمل كلِّه (`likeBody` يعرف «مراجعة» و«قائمة» وحدَهما) */
-  if (row.kind === "comment" && row.item.kind === "ep_rate") {
+  /* 🆕 D-1503 — **صفُّ تقييم الحلقة: مشاركةٌ وحدَها** — لا قلبَ ولا ردَّ لتقييم الحلقة في القاعدة بعد.
+     ↪️ T807 (أحمد «قلب رد و مشاهده و نشر عشان الكل يكون نفس التناسق» · «٣ أ») — **المراجعةُ المكتوبةُ لها الذيلُ كاملاً** (الهجرة ٣٠٤
+     وقلبُها في جدولها — `likeBody`). يبقى هذا الفرعُ للتقييم برقمٍ بلا نصّ: لا منشورَ يُعجَب به أو يُردّ عليه */
+  if (row.kind === "comment" && row.item.kind === "ep_rate" && !isEpReview(row)) {
     return share ? (
       <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: "auto", paddingTop: 4, marginHorizontal: -10 }}>
         <Pressable onPress={() => acts.share(share.path, share.title)} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, paddingHorizontal: 10, minHeight: 36 }}>
@@ -418,21 +419,14 @@ export const FeedCard = memo(function FeedCard({ row, doors, acts, hot = false }
 function WorkMeta({ item: a, onImage = false }: { item: Extract<CommunityPostRow, { kind: "comment" }>["item"]; onImage?: boolean }) {
   const { t, tokens } = useApp();
   const isEp = a.kind === "ep_rate";
-  return (
+  /* 🆕 T799 (أحمد ٦ ديسمبر: «اكتب مسلسل وحلقة بدون اختصارات» · «عنوان الحلقة كذلك» · «٣أ») — **«الموسم ١ · الحلقة ٢» بالكلمتين لا
+     «م١ · ح٢ +١»**، و«+ن» (ما قُيّم معها ذلك اليوم) خرج: لا يقول أيّ حلقةٍ ولا يُرى تقييمُها، والرأيُ والنجمةُ للحلقة المذكورة وحدَها.
+     واسمُ الحلقة سطرٌ فوقه حين يعرفه الخادم (`epTitle`) — بلا اسمٍ لا سطر */
+  const epTitle = isEp ? a.epTitle?.trim() || null : null;
+  const row = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       {isEp && a.epSeason != null && a.epEpisode != null ? (
-        <View
-          style={{
-            borderWidth: 1,
-            borderColor: onImage ? "rgba(255,255,255,0.3)" : tokens.border,
-            backgroundColor: onImage ? "rgba(0,0,0,0.45)" : tokens.surface2,
-            borderRadius: radius.pill,
-            paddingHorizontal: 8,
-            paddingVertical: 1,
-          }}
-        >
-          <Text size={11} weight="600" color={onImage ? "#fff" : undefined} style={{ fontVariant: ["tabular-nums"] }}>{t.epChip(a.epSeason, a.epEpisode, Math.max(0, (a.epCount ?? 1) - 1))}</Text>
-        </View>
+        <Text size={12.5} weight="700" color={onImage ? "#fff" : undefined} style={{ fontVariant: ["tabular-nums"] }}>{t.seasonEpLine(a.epSeason, a.epEpisode)}</Text>
       ) : (
         <Text size={12} muted={!onImage} color={onImage ? "rgba(255,255,255,0.8)" : undefined}>{a.media_type === "tv" ? t.typeSeries : t.typeMovie}</Text>
       )}
@@ -443,6 +437,13 @@ function WorkMeta({ item: a, onImage = false }: { item: Extract<CommunityPostRow
           <Text size={14} weight="700" color={onImage ? "#FFD400" : tokens.accent} style={{ writingDirection: "ltr" }}>{a.rating.toFixed(1)}</Text>
         </View>
       ) : null}
+    </View>
+  );
+  if (!epTitle) return row;
+  return (
+    <View style={{ gap: 4 }}>
+      <Text size={13} muted={!onImage} color={onImage ? "rgba(255,255,255,0.85)" : undefined} numberOfLines={1} autoDir>{epTitle}</Text>
+      {row}
     </View>
   );
 }
@@ -645,12 +646,6 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
                 {isList ? <Icon name="list" size={13} color={tokens.muted} /> : null}
                 <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{rowTitle}</Text>
               </Pressable>
-              {/* 🆕 D-1503 — وسمُ الحلقة «S1 · E3» (و«+٢» إن قُيّم معها غيرُها ذلك اليوم) بين العمل والنجمة */}
-              {isEp && a.epSeason != null && a.epEpisode != null ? (
-                <Pressable onPress={titleDoor} hitSlop={4} style={{ borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 1 }}>
-                  <Text size={11} weight="600" style={{ fontVariant: ["tabular-nums"] }}>{t.epChip(a.epSeason, a.epEpisode, Math.max(0, (a.epCount ?? 1) - 1))}</Text>
-                </Pressable>
-              ) : null}
               {a.rating != null ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                   <Icon name="star-filled" size={12} color={tokens.accent} />
@@ -688,7 +683,7 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
               <ReviewImageCarousel
                 images={a.images ?? []}
                 onOpen={openText}
-                label={[a.title, a.epSeason != null && a.epEpisode != null ? t.epChip(a.epSeason, a.epEpisode, 0) : null, a.rating != null ? a.rating.toFixed(1) : null].filter(Boolean).join(" · ")}
+                label={[a.title, a.epTitle ?? null, a.epSeason != null && a.epEpisode != null ? t.seasonEpLine(a.epSeason, a.epEpisode) : null, a.rating != null ? a.rating.toFixed(1) : null].filter(Boolean).join(" · ")}
                 overlay={
                   <View style={{ gap: 6 }}>
                     <Text size={17} weight="700" color="#fff" numberOfLines={2} autoDir style={{ lineHeight: 22, textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 }}>{a.title}</Text>

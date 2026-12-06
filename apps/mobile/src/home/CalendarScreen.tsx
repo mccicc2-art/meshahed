@@ -11,7 +11,8 @@ import { Sheet } from "../library/Sheet";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { LinkCard } from "../settings/LinkCard";
 import { Icon } from "../icons";
-import { radius, statusBarStyleOf } from "../theme";
+import { radius } from "../theme";
+import { SUGGEST_STRIP, suggestCatOf, suggestColors } from "./suggestColors";
 import { Chip } from "../library/Chip";
 import { shell, type NativeRoot } from "../shell";
 import { haptic } from "../haptics";
@@ -133,11 +134,10 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
      الألوانُ هادئة (أحمد: «الألوان القويّة سيّئة»): إطارُ مكتبتك كهرمانيٌّ كما كان، وإطارُ الاقتراح رماديٌّ كما كان — اللونُ في النقاط
      ووسمِ الملصق ونقطةِ الرقاقة فقط. وفي النهاريّ أغمقُ قليلاً لتُقرأ على الأبيض. شريطُ الوسم داكنٌ في كلِّ ثيم فلونُه الفاتحُ ثابت */
   const [only, setOnly] = useState<"mine" | "cinema" | "taste" | null>(null);
-  /* ثيمٌ فاتح ⇐ شريطُ حالةٍ داكن — المصدرُ نفسُه الذي يقرّر لونَ شريط الحالة */
-  const day = statusBarStyleOf(themeId) === "dark";
-  const CAT = { mine: tokens.accent2, cinema: day ? "#DB2777" : "#E879AA", taste: day ? "#0284C7" : "#60B4E6" };
-  const STRIP = { cinema: "#E879AA", taste: "#60B4E6" };
-  const catOf = (tag: "cinema" | "release" | "starts") => (tag === "cinema" ? ("cinema" as const) : ("taste" as const));
+  /* T799 — اللونان من `suggestColors` (يقرؤهما «مواعيدك» في الرئيسيّة أيضاً): نسخةٌ واحدة لا نسختان تتباعدان */
+  const CAT = { mine: tokens.accent2, ...suggestColors(themeId) };
+  const STRIP = SUGGEST_STRIP;
+  const catOf = suggestCatOf;
   const flipPref = (k: "cinema" | "taste") => {
     if (!shownPrefs) return;
     haptic.pick();

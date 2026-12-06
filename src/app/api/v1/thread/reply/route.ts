@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { addReviewReply, addNewsReply, addTalkPost } from "@/lib/actions";
+import { addReviewReply, addNewsReply, addTalkPost, addEpisodeReviewReply } from "@/lib/actions";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { parseThreadReplyBody } from "@/core/threadActs";
 import { handle, requireUser, fail } from "@/lib/v1";
@@ -50,6 +50,11 @@ export async function POST(req: NextRequest) {
         backdropPath: d?.backdrop_path ?? null,
       });
       return ok(out(r), talkTags(t.media_type, t.tmdb_id));
+    }
+    if (t.kind === "review" && t.season != null && t.episode != null) {
+      /* 🆕 T807 — ردٌّ في خيط مراجعة الحلقة (الهجرة ٣٠٤) */
+      const r = await addEpisodeReviewReply({ reviewUserId: t.user_id, showId: t.tmdb_id, season: t.season, episode: t.episode, body: b.body, parentId: b.parent_id });
+      return ok(out(r), []);
     }
     if (t.kind === "review") {
       const r = await addReviewReply({ reviewUserId: t.user_id, tmdbId: t.tmdb_id, mediaType: t.media_type, body: b.body, parentId: b.parent_id });

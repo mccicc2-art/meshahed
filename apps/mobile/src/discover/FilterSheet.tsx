@@ -38,6 +38,17 @@ import type { CuratedTab, ProvidersPayload } from "../contracts";
 import { FILTER_ART } from "@/core/filterArtFixed";
 
 /**
+ * 🆕 T806 — استعلامُ منصّات الاشتراك **مشتركٌ** بين الورقة ورقاقات الفلتر النشط في «اكتشف»: الرقاقةُ كانت تُعطى
+ * قائمةً فارغة فتكتب معرّفاتِ TMDB الخامَ («1715، 8 ×» بدل «Shahid VIP، Netflix» — ظهرت في الإعلان الرسميّ). المفتاحُ
+ * واحد، فما جلبته الورقةُ تقرؤه الرقاقةُ من الكاش بلا طلبٍ ثانٍ.
+ */
+export const providersQuery = (tab: CuratedTab) => ({
+  queryKey: ["discover:providers", tab] as const,
+  queryFn: async () => (await api<ProvidersPayload>(`/api/v1/discover/providers?tab=${tab}`)).data,
+  staleTime: 60 * 60_000,
+});
+
+/**
  * ====== ورقةُ الفلاتر الأصليّة — Phase 11-C4 (D-992، ١٦ سبتمبر ٢٠٢٦) ======
  *
  * **قرارُ أحمد بتسجيل: «خلّي الفلتر تطبيق»** — ينقض قرارَ C3 («ورقةُ الفلاتر تبقى ويبيّة»)
@@ -76,11 +87,7 @@ export function FilterSheet({
      الذي كان يأخذ ٥٠) — فما بقي للتمرير وحدَه، فلا يُدفع «عرض النتائج» تحت الحافّة على الآيفون الصغير (مراجعةُ الوكيل) */
   const winH = useWindowDimensions().height;
   const listMax = Math.max(240, Math.min(600, Math.round(winH * 0.88 - 210)));
-  const providers = useQuery({
-    queryKey: ["discover:providers", tab] as const,
-    queryFn: async () => (await api<ProvidersPayload>(`/api/v1/discover/providers?tab=${tab}`)).data,
-    staleTime: 60 * 60_000,
-  });
+  const providers = useQuery(providersQuery(tab));
   /* D-1049 — `?? []` كان يصنع مصفوفةً جديدةً كلَّ رسمة فيُعاد حسابُ ما يعتمد عليها بلا سبب (أوّلُ ما كشفه الفحص) */
   const provs = useMemo(() => providers.data?.providers ?? [], [providers.data]);
   const region = providers.data?.region ?? "SA";

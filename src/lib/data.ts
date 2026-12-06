@@ -1894,6 +1894,8 @@ export interface FeedItem {
   epSeason?: number | null;
   epEpisode?: number | null;
   epCount?: number | null;
+  /** 🆕 T799 — اسمُ الحلقة الممثِّلة من TMDB (`ep_rate` وحدَه) — يملؤه `withEpisodeTitles` في نواة المجتمع؛ الغيابُ سطرٌ لا يُرسم */
+  epTitle?: string | null;
   /** 🆕 T790 — صورُ مراجعة الحلقة (`ep_rate` وحدَه — الهجرة ٣٠٣) */
   images?: ReviewImage[];
 }
@@ -4262,6 +4264,53 @@ export async function getTitleReplies(
   }
 }
 
+/**
+ * 🆕 T807 — ردودُ مراجعة حلقةٍ واحدة (`episode_replies`، الهجرة ٣٠٤) بشكل `ReviewReply` نفسِه — فخيطُها يُرسم بما يُرسم به
+ * خيطُ مراجعة العمل. الزائرُ لا يقرأ (الدالّةُ للمسجّلين) ⇒ قائمةٌ فارغة.
+ */
+export async function getEpisodeReplies(show: number, season: number, episode: number, reviewer: string): Promise<ReviewReply[]> {
+  try {
+    const supabase = await createClient();
+    const [{ data, error }, me] = await Promise.all([
+      supabase.rpc("episode_replies", { p_show: show, p_season: season, p_episode: episode, p_reviewer: reviewer }),
+      getUser(),
+    ]);
+    if (error || !data) return [];
+    return withIdentities(
+      (data as { id: string; parent_id: string | null; author_id: string; nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean; body: string; created_at: string }[]).map((r) => ({
+        id: r.author_id,
+        nickname: r.nickname,
+        username: r.username,
+        avatar_url: r.avatar_url,
+        hide_name: r.hide_name,
+        replyId: r.id,
+        reviewUserId: reviewer,
+        parentId: r.parent_id,
+        body: r.body,
+        createdAt: r.created_at,
+        isMine: !!me && me.id === r.author_id,
+      })),
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** 🆕 T807 — مراجعةُ حلقةٍ واحدة لصاحبها (`episode_reviews` بحارسها: الحسابُ الخاصّ والحظرُ) — `null` إن لم تُرَ */
+export async function getEpisodeReviewOf(show: number, season: number, episode: number, author: string) {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("episode_reviews", { p_show: show, p_season: season, p_episode: episode });
+    if (error || !data) return null;
+    const r = (data as { id: string; nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean; rating: number | null; review: string; updated_at: string; has_spoiler: boolean }[]).find((x) => x.id === author);
+    if (!r) return null;
+    const [withId] = await withIdentities([r]);
+    return withId;
+  } catch {
+    return null;
+  }
+}
+
 /* **⚠️ `TalkStat` و`getTalkStats` حُذفتا** (D-266 — دَينُ D-214 يُقفَل):
    **سقط قارئُهما الوحيد في D-257** حين صار للغرفة مصدرُها
    (`title_talk_rooms`) وسقط التجميعُ بالعمل. **ومفتاحٌ بلا قارئ يُحذف لا
@@ -4784,6 +4833,29 @@ export async function getReviewReplyCounts(
     if (error || !data) return out;
     for (const r of data as { post_key: string; replies: number }[]) {
       out.set(String(r.post_key), Number(r.replies));
+    }
+    return out;
+  } catch {
+    return out;
+  }
+}
+
+/**
+ * 🆕 T807 — قلوبُ مراجعات الحلقات وردودُها لصفوف الخطّ (`episode_review_social`، الهجرة ٣٠٤) — بمفتاح `episodeReviewKey`.
+ * الزائرُ يرى الأعداد و`liked` له خطأ. قبل الهجرة (أو عند خطأ) خريطةٌ فارغة: الذيلُ يُرسم بأصفاره ولا يسقط الخطّ.
+ */
+export async function getEpisodeReviewSocial(
+  keys: string[],
+): Promise<Map<string, { likes: number; liked: boolean; replies: number }>> {
+  const out = new Map<string, { likes: number; liked: boolean; replies: number }>();
+  const unique = [...new Set(keys)].slice(0, 120);
+  if (!unique.length) return out;
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("episode_review_social", { keys: unique });
+    if (error || !data) return out;
+    for (const r of data as { post_key: string; likes: number; liked: boolean; replies: number }[]) {
+      out.set(String(r.post_key), { likes: Number(r.likes) || 0, liked: !!r.liked, replies: Number(r.replies) || 0 });
     }
     return out;
   } catch {

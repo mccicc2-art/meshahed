@@ -92,13 +92,23 @@ export type LikeRef =
   | { t: "review"; user: string; tmdb: number; media: "tv" | "movie" }
   /* D-1623 — كان إعجابُ الخبر للعمل لا للبطاقة. 🆕 T686 (أحمد «١ب»، الهجرة ٢٩١) — **للخبر نفسِه بمفتاحه**: لكلّ بطاقةٍ قلبُها */
   | { t: "news"; key: string; tmdb: number; media: "tv" | "movie" }
-  | { t: "post"; id: string };
+  | { t: "post"; id: string }
+  /* 🆕 T807 — مراجعةُ حلقة: قلبُها غيرُ قلب مراجعة العمل لصاحبها نفسِه (جدولُ الهجرة ٣٠٤) — فمفتاحُها بالحلقة */
+  | { t: "ep"; user: string; tmdb: number; season: number; episode: number };
+
+/** 🆕 T807 — صفُّ مراجعة حلقةٍ مكتوبة (له قلبٌ وردود) — الرقمُ المجرّدُ بلا نصٍّ ليس منها (عدّادُه غائب: `views == null`) */
+export function isEpReview(row: CommunityFeedRow): boolean {
+  return row.kind === "comment" && row.item.kind === "ep_rate" && row.views != null && row.item.epSeason != null && row.item.epEpisode != null;
+}
 
 export function likeRefOf(row: CommunityFeedRow): LikeRef | null {
   if (row.kind === "ratings") return null;
   if (row.kind === "talk") return { t: "post", id: row.item.id };
   if (row.kind === "news") return { t: "news", key: row.item.key, tmdb: row.item.tmdb_id, media: row.item.media_type };
   if (row.item.listId) return null;
+  if (row.item.kind === "ep_rate") {
+    return isEpReview(row) ? { t: "ep", user: row.item.person.id, tmdb: row.item.tmdb_id, season: row.item.epSeason as number, episode: row.item.epEpisode as number } : null;
+  }
   return { t: "review", user: row.item.person.id, tmdb: row.item.tmdb_id, media: row.item.media_type };
 }
 
@@ -107,6 +117,7 @@ function sameLike(row: CommunityFeedRow, ref: LikeRef): boolean {
   if (!r || r.t !== ref.t) return false;
   if (r.t === "post" && ref.t === "post") return r.id === ref.id;
   if (r.t === "news" && ref.t === "news") return r.key === ref.key;
+  if (r.t === "ep" && ref.t === "ep") return r.user === ref.user && r.tmdb === ref.tmdb && r.season === ref.season && r.episode === ref.episode;
   return r.t === "review" && ref.t === "review" && r.user === ref.user && r.tmdb === ref.tmdb && r.media === ref.media;
 }
 
@@ -133,13 +144,15 @@ export function mirrorThreadLike(ref: LikeRef, liked: boolean): void {
   const flip = <T extends { likes: number; liked_by_me: boolean }>(x: T): T => ({ ...x, liked_by_me: liked, likes: Math.max(0, x.likes + (liked ? 1 : -1)) });
   queryClient.setQueriesData<ThreadPayload>({ queryKey: ["thread"] }, (p) => {
     if (!p) return p;
-    const work = ref.t !== "post" && p.work.tmdb_id === ref.tmdb && p.work.media_type === ref.media;
+    const work = (ref.t === "review" || ref.t === "news") && p.work.tmdb_id === ref.tmdb && p.work.media_type === ref.media;
     const h = p.head;
-    const headHit = (h.kind === "review" && work && ref.t === "review" && h.author.id === ref.user) || (h.kind === "post" && ref.t === "news" && h.key === ref.key);
+    /* 🆕 T807 — خيطُ مراجعة الحلقة رأسُه `review` ومعه حلقتُه: لا يطابقه إلّا قلبُ الحلقة نفسِها، ولا قلبُ مراجعة العمل */
+    const epHit = h.kind === "review" && ref.t === "ep" && p.work.tmdb_id === ref.tmdb && h.author.id === ref.user && h.episode?.season === ref.season && h.episode?.episode === ref.episode;
+    const headHit = epHit || (h.kind === "review" && !h.episode && work && ref.t === "review" && h.author.id === ref.user) || (h.kind === "post" && ref.t === "news" && h.key === ref.key);
     const head = headHit && (h.kind === "review" || h.kind === "post") && h.liked_by_me !== liked ? flip(h) : h;
     let hit = head !== h;
     const rows = p.rows.map((r) => {
-      const mine = ref.t === "post" ? r.id === ref.id : ref.t === "review" && work && r.review?.user_id === ref.user;
+      const mine = ref.t === "post" ? r.id === ref.id : ref.t === "review" && work && !(h.kind === "review" && h.episode) && r.review?.user_id === ref.user;
       if (!mine || r.liked_by_me === liked) return r;
       hit = true;
       return flip(r);
@@ -151,6 +164,8 @@ export function mirrorThreadLike(ref: LikeRef, liked: boolean): void {
 function likeBody(row: Exclude<CommunityPostRow, { kind: "talk" }>, on: boolean): LikeBody {
   if (row.kind === "news") return { target: "news", post_key: row.item.key, on };
   if (row.item.listId) return { target: "list_review", user_id: row.item.person.id, list_id: row.item.listId, on };
+  /* 🆕 T807 — قلبُ مراجعة الحلقة في جدولها — كان سيُكتب على مراجعة العمل كلِّه (لذلك كان الذيلُ بلا قلبٍ قبلها، D-1503) */
+  if (isEpReview(row)) return { target: "ep_review", user_id: row.item.person.id, tmdb_id: row.item.tmdb_id, season: row.item.epSeason as number, episode: row.item.epEpisode as number, on };
   return { target: "review", user_id: row.item.person.id, tmdb_id: row.item.tmdb_id, media_type: row.item.media_type, on };
 }
 
@@ -178,6 +193,8 @@ export function useCommunityActs(d: CommunityPayload | null, t: Dict, say: Say):
   }, [t, say]);
 
   const like = useCallback((row: CommunityPostRow) => {
+    /* 🆕 T807 — تقييمُ حلقةٍ برقمٍ بلا نصّ لا قلبَ له، ولا يسقط إلى قلب مراجعة العمل (`likeBody`) — الذيلُ يخفي القلب، وهذا حارسُه الثاني */
+    if (row.kind === "comment" && row.item.kind === "ep_rate" && !isEpReview(row)) return;
     const k = `like:${row.key}`;
     if (busy.current.has(k)) return;
     busy.current.add(k);
@@ -214,7 +231,11 @@ export function useCommunityActs(d: CommunityPayload | null, t: Dict, say: Say):
         ? { target: "news", post_key: row.item.key, body }
         : row.item.listId
           ? null
-          : { target: "review", user_id: row.item.person.id, tmdb_id: row.item.tmdb_id, media_type: row.item.media_type, body };
+          : isEpReview(row)
+            ? { target: "ep_review", user_id: row.item.person.id, tmdb_id: row.item.tmdb_id, season: row.item.epSeason as number, episode: row.item.epEpisode as number, body }
+            : row.item.kind === "ep_rate"
+              ? null
+              : { target: "review", user_id: row.item.person.id, tmdb_id: row.item.tmdb_id, media_type: row.item.media_type, body };
     if (!b) return false;
     try {
       await write<{ reply_id: string | null }>("/api/v1/community/reply", b);

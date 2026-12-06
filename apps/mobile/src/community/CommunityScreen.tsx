@@ -9,7 +9,7 @@ import { CONFIG } from "../config";
 import { haptic } from "../haptics";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { Composer } from "../thread/Composer";
-import { openThreadPath } from "../thread/route";
+import { openThreadPath, warm } from "../thread/route";
 import { useApp } from "../state";
 import { shell } from "../shell";
 import { Button, PageWash, Text, type ToastTone } from "../ui";
@@ -30,7 +30,7 @@ import { ListCard, useListCardW } from "../library/ListCard";
 import { Avatar, FaceCell, FeedCard, LeaderCard, RoomCard, TopReviewCard, type CardActs, type CardDoors, type RoomPin } from "./CommunityCards";
 import { PERSONA_BOARD, personaLang, personaOf, personaReviewsLabel } from "@/core/personas";
 import { num } from "@/core/i18n";
-import { errorText, likeOf, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
+import { errorText, isEpReview, likeOf, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
 import { CommunityTools, toolsOnFor } from "./CommunityTools";
 import { FeedMenu } from "./FeedMenu";
 import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
@@ -141,9 +141,24 @@ export function CommunityScreen() {
   /* 🆕 D-1626 — ومعه مكانُ النقاط: القائمةُ تنسدل منها */
   const [menuRow, setMenuRow] = useState<{ row: CommunityPostRow; anchor: Anchor } | null>(null);
   const openMenu = useCallback((row: CommunityPostRow, anchor: Anchor) => setMenuRow({ row, anchor }), []);
+  /* 🆕 T807 — «تعليق» على مراجعة حلقةٍ يفتح خيطَها وحقلُ الردّ مفتوح: لا صفحةَ أخرى تُرى فيها ردودُها (بطاقتُها تفتح الحلقة)،
+     فالردُّ من الخطّ وحدَه كان سيُرسل إلى مكانٍ لا يُرى */
+  const comment = useCallback(
+    (row: CommunityPostRow) => {
+      if (row.kind === "comment" && isEpReview(row)) {
+        const a = row.item;
+        /* الخيطُ يُطلب مع الضغطة لا بعد تركيب الشاشة — كبقيّة أبواب النقاش (`warm`) */
+        warm({ t: "review", kind: "tv", id: a.tmdb_id, user: a.person.id, s: a.epSeason as number, e: a.epEpisode as number });
+        router.push({ pathname: "/review/[kind]/[id]/[user]", params: { kind: "tv", id: String(a.tmdb_id), user: a.person.id, s: String(a.epSeason), e: String(a.epEpisode), compose: "1", from: "community" } });
+        return;
+      }
+      setComposing(row);
+    },
+    [router],
+  );
   const cardActs: CardActs = useMemo(
-    () => ({ like: acts.like, signedIn: acts.signedIn, meId: acts.meId, comment: setComposing, share, menu: openMenu }),
-    [acts.like, acts.signedIn, acts.meId, share, openMenu],
+    () => ({ like: acts.like, signedIn: acts.signedIn, meId: acts.meId, comment, share, menu: openMenu }),
+    [acts.like, acts.signedIn, acts.meId, comment, share, openMenu],
   );
 
   /* التبويباتُ الظاهرةُ بترتيبك، والمفتوحُ أوّلاً من تفضيلك (D-1171) — ما لم يكن للشاشة تبويبٌ تذكره */

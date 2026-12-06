@@ -14,6 +14,7 @@ import { PAGE_PAD, latinTitleFit } from "./Section";
 import type { HomeWeekDay, HomeWeekEntry, HomeWeekSuggest } from "../contracts";
 import { Toggle } from "../settings/ui";
 import type { WeekSuggestPrefs } from "@/core/weekSuggest";
+import { suggestCatOf, suggestColors } from "./suggestColors";
 
 /**
  * شريطُ الأسبوع — `WeekStrip.tsx` الويبيّة (Phase 11-H · H2) في أصله: ١٤ يوماً تُمرَّر (D-491)، اليومُ الأوّلُ بلون التمييز،
@@ -59,7 +60,8 @@ export function WeekStrip({
   onTitle?: (kind: "tv" | "movie", id: number) => void;
   onSuggestPrefs?: (next: WeekSuggestPrefs) => void;
 }) {
-  const { t, tokens } = useApp();
+  const { t, tokens, themeId } = useApp();
+  const sugColor = suggestColors(themeId);
   /* 🆕 T753 — بالعرض على الآيباد الملصقُ ٦٢ (v2-home المعتمدة) — عمودُ اليوم أعرضُ فيتّسع له؛ بالطول والجوّالِ ٥٦ كما كان */
   const { tier } = useLayout();
   /* 🆕 T778 — سطرُ اليوم أعلى على الآيباد: سلّمُ الخطّ يكبّر الاسمَ والرقمَ وسطرَهما (٢٠ ⇐ ~٢٣) فلا يُقصّان في صندوقٍ ٢٠ */
@@ -74,7 +76,7 @@ export function WeekStrip({
     setDraft(null);
   };
   /* 🆕 T606 (س٤٢ «ب» — أحمد ٢٨ نوفمبر: «عشان ما يكون الأسبوع فاضي… مع إمكانية تحديد ما يظهر») — **المقترحُ للأسبوع الفارغ وحدَه**،
-     كلٌّ في يومه بإطارٍ أصفرَ متقطّعٍ وسطرٍ صغير («في السينما» · «يُعرض» · «يبدأ») فلا يُخلط بأعمالك. والورقةُ تختار المصدرين */
+     كلٌّ في يومه بإطارٍ متقطّع فلا يُخلط بأعمالك — ↪️ T799: الإطارُ بلون نوعه (سينما · لذوقك) والسطرُ الصغير تحته خرج. والورقةُ تختار المصدرين */
   const sugByDay = new Map<string, HomeWeekSuggest[]>();
   /* 🆕 T625 (أحمد ٢٨ نوفمبر: «حتى لو عندها حلقات ضيف الخيار الجديد… وتقدر توقفه أو تخلّيه») — المقترحُ في **الأيّام الفارغة**
      ولو كان في الأسبوع حلقات (١أ): يومُ حلقتك لا يزاحمه شيء، و⚙ ظاهرٌ دائماً فيُطفأ المصدران منها */
@@ -121,14 +123,22 @@ export function WeekStrip({
           const numColor = i === 0 ? tokens.accent : tokens.fg;
           const sug = sugByDay.get(d.date);
           if (sug?.length) {
+            /* 🆕 T799 (أحمد ٦ ديسمبر: «نحذف الكلمات تحت البوستر… ونغيّر لون إطار السينما نفس لونها في التقويم») — **اللونُ يقول ما الكلمةُ
+               كانت تقوله**: السينما ورديّ و«لذوقك» أزرق كما في التقويم، والسطرُ تحت الملصق خرج فلم يعد اليومُ المقترحُ أطولَ من أيّامك —
+               فصار الشريطُ أقصرَ من بطاقة «أكمل المشاهدة» بلا تكبيرها (أحمد: «بدون تعديل حجم… فقط التقويم»).
+               يومٌ فيه النوعان: إطارُه رماديٌّ متقطّع وكلُّ ملصقٍ بحدٍّ رفيعٍ بلونه — لا لونَ واحداً يكذب على أحدهما */
+            const two = sug.slice(0, 2);
+            const cats = new Set(two.map((x) => suggestCatOf(x.tag)));
+            const mixed = cats.size > 1;
+            const frame = mixed ? tokens.border : sugColor[suggestCatOf(two[0].tag)];
             return (
-              <View key={d.date} style={{ borderRadius: 14, borderWidth: 1, borderColor: tokens.accent + "8C", borderStyle: "dashed", padding: DAY_PAD, gap: 4, alignItems: "center" }}>
+              <View key={d.date} style={{ borderRadius: 14, borderWidth: 1, borderColor: frame, borderStyle: "dashed", padding: DAY_PAD, gap: 4, alignItems: "center" }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: rowLH }}>
                   <Text size={12} muted numberOfLines={1} style={{ lineHeight: ROW_LH }}>{d.weekday}</Text>
                   <Text size={15} weight="700" color={numColor} style={{ lineHeight: ROW_LH, fontVariant: ["tabular-nums"] }}>{d.day_num}</Text>
                 </View>
                 <View style={{ flexDirection: "row", gap: 6 }}>
-                  {sug.slice(0, 2).map((x) => {
+                  {two.map((x) => {
                     const url = posterFor(x.poster_path, posterW);
                     return (
                       <Pressable
@@ -136,15 +146,13 @@ export function WeekStrip({
                         onPress={() => onTitle?.(x.kind, x.id)}
                         accessibilityRole="link"
                         accessibilityLabel={`${d.weekday} ${d.day_num} · ${x.title} · ${t.weekSuggestTag[x.tag]}`}
-                        style={({ pressed }) => [tile, { opacity: pressed ? 0.8 : 1 }]}
+                        style={({ pressed }) => [tile, mixed ? { borderWidth: 1.5, borderColor: sugColor[suggestCatOf(x.tag)] } : null, { opacity: pressed ? 0.8 : 1 }]}
                       >
                         {url ? <Image source={{ uri: url }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : <Icon name={x.kind === "tv" ? "tv" : "film"} size={18} color={tokens.muted} />}
                       </Pressable>
                     );
                   })}
                 </View>
-                {/* سببُ اليوم: كلمةٌ واحدةٌ إن اتّفقا، وإلّا كلمتان بترتيب الملصقين */}
-                <Text size={10} weight="700" color={tokens.accent} numberOfLines={1}>{[...new Set(sug.slice(0, 2).map((x) => t.weekSuggestTag[x.tag]))].join(" · ")}</Text>
               </View>
             );
           }

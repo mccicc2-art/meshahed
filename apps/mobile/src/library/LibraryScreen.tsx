@@ -3,7 +3,6 @@ import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, useWindo
 import { ReadingRow } from "../ReadingRow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { openStats } from "../statsDoor";
 import { useRefetchOnFocus } from "../useRefetchOnFocus";
 import { aimDiscoverTab } from "../discover/aim";
 import { takeLibraryAim } from "./aim";
@@ -33,7 +32,8 @@ import { scrollJank } from "../scrollJank";
 import { navHeight } from "../BottomNav";
 import { DockLink } from "../navDock";
 import { OneTimeHint } from "./OneTimeHint";
-import { RateQueueEntry } from "../member/rateQueue";
+import { useRateQueueSummary } from "../member/rateQueue";
+import { num } from "@/core/i18n";
 import { useHintTurn } from "./useHintTurn";
 import { createRowSight, useRowSeen, type RowSight } from "./rowSight";
 import { Icon } from "../icons";
@@ -125,7 +125,7 @@ export function prefetchLibrary(): void {
 }
 
 export function LibraryScreen() {
-  const { t, tokens, me } = useApp();
+  const { t, tokens } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
@@ -228,14 +228,9 @@ export function LibraryScreen() {
       if (path === "/activity") return void router.push({ pathname: "/activity", params: { from: "library" } });
       /* 🆕 T784 — بابُ «بلا مراجعة» (أحمد «بدل النشاط»): «تقييماتي» على فلترها الثالث */
       if (path === "/ratings?filter=none") return void router.push({ pathname: "/ratings", params: { from: "library", filter: "none" } });
-      /* 🆕 D-1214 — و«الإحصائيات» كذلك: إحصائياتي أصليّةٌ بمداها */
-      /* 🆕 ت٤ «ج» — البابُ الواحد: القصّةُ أوّلَ مرّةٍ في الأسبوع، ثمّ «إحصائياتك» */
-      /* 🆕 T731 (أحمد ٣ ديسمبر «١أ ٢أ») — **زرُّ المكتبة يفتح صفحتي كما يراها الناس** («الإحصائيات» كزرّ ملفّي)، والتقريرُ والقصّةُ
-         بقيا في القائمة الجانبية باسم «تقرير المشاهدة». بلا اسمِ مستخدمٍ بعد ⇒ الباب القديم */
-      if (path === "/stats") {
-        if (me?.username) return void router.push({ pathname: "/member-stats/[username]", params: { username: me.username, from: "library" } });
-        return void openStats(router, "library");
-      }
+      /* 🆕 T805 (أحمد ٦ ديسمبر «المكتبة أ») — «بانتظار تقييمك» صار خانةً في رأس اللوح بدل «الإحصائيات»، فالإحصائياتُ خرجت
+         من المكتبة: بابُها في الملفّ الشخصيّ والقائمة الجانبية */
+      if (path === "/rate-queue") return void router.push({ pathname: "/rate-queue", params: { from: "library" } });
       if (leaving) return;
       /* D-1036 — صفحةُ القائمة أصليّةٌ الآن: دفعٌ في المكدّس لا بابٌ ويبيّ، والشاشةُ تبقى تحتها (نهجُ D-956).
          القرارُ هنا لا في كلِّ منادٍ — كلُّ من يفتح قائمةً يمرّ من هذا الباب */
@@ -280,7 +275,7 @@ export function LibraryScreen() {
         if (!layered) back();
       });
     },
-    [leaving, back, router, switchTo, me?.username],
+    [leaving, back, router, switchTo],
   );
 
   /* D-956 — صفحةُ العمل أصليّةٌ الآن: دفعٌ في المكدّس لا بابٌ ويبيّ؛ المكتبةُ تبقى تحتها */
@@ -888,8 +883,7 @@ function LibraryPane({
     () => (
       <>
         <View style={{ paddingHorizontal: PAGE_PAD }}>{head}</View>
-        {/* 🆕 T530 — بابُ «بانتظار تقييمك» (أحمد «٢أ»: سطرٌ بالعدد في المكتبة كـ«تقييماتي»)؛ يغيب إن لم ينتظر شيء */}
-        <RateQueueEntry from="library" style={{ marginHorizontal: PAGE_PAD, marginBottom: SHELF_GAP }} />
+        {/* بطاقةُ «بانتظار تقييمك» المستقلّة خرجت (T805): صارت خانةً في رأس اللوح نفسِه، فلا يُقال الشيءُ مرّتين */}
         {holdHint ? <OneTimeHint id="library-hold" text={t.longPressHint} style={{ marginHorizontal: PAGE_PAD, marginBottom: SHELF_GAP }} /> : null}
       </>
     ),
@@ -963,6 +957,10 @@ function LibraryPane({
 }
 
 /**
+ * 🆕 T805 (أحمد ٦ ديسمبر «المكتبة أ») — **سطرٌ واحد: «بانتظار تقييمك» · «بلا مراجعة» · القلب**. كانت «بانتظار تقييمك» بطاقةً
+ * كاملةً تحت الرأس تكرّر ما في صفّه، و«الإحصائيات» خانةً لها بابان آخران (الملفّ والقائمة الجانبية). فصار البابان اللذان يطلبان
+ * فعلاً منك في الصفّ نفسِه، كلٌّ بعدده. الخاناتُ ثابتةٌ: العددُ يغيب حين يكون صفراً والخانةُ تبقى، فلا يقفز الصفّ.
+ *
  * 🆕 D-1210 — رأسُ اللوح: رقاقاتُ «ما اخترتَه» ثمّ خانةُ «الإحصائيات · النشاط» والقلب — هي نفسُها التي كانت في
  * رأس الشاشة (D-453/D-671/D-1018/D-1076) بلا تغييرٍ في شكلها، نُقلت فقط. بلا حشوةٍ أفقيّة: مضيفُها يحشوها.
  * `onFav` غائبٌ ⇒ لا قلب (لا مفضّلةَ لصاحبها، أو لوحُ الفنّانين).
@@ -980,7 +978,7 @@ function PaneHead({
   onFav?: () => void;
   onLeave: (path: string) => void;
 }) {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   /* 🆕 T784 — عددُ «بلا مراجعة»: صفحةٌ بصفٍّ واحد من «تقييماتي» تحمل العدّين (الكلّ − بمراجعة). مفتاحُه تحت `me:ratings`
      فحفظُ رأيٍ أو تقييمٍ في أيّ مكانٍ يجدّده — ولا يحجب الرأسَ: الرقمُ يظهر حين يصل */
   const door = useQuery({
@@ -989,6 +987,8 @@ function PaneHead({
     staleTime: 60_000,
   });
   const unreviewed = Math.max(0, (door.data?.total ?? 0) - (door.data?.with_comment ?? 0));
+  /* عددُ «بانتظار تقييمك» من الملخّص نفسِه الذي تقرؤه الرئيسيّة و«تقييماتي» — مفتاحٌ واحدٌ يتجدّد حين تغادر شاشةَ التقييم */
+  const queued = useRateQueueSummary().data?.total ?? 0;
   return (
     <View style={{ marginBottom: 12 }}>
       {chips.length > 0 ? (
@@ -1012,22 +1012,32 @@ function PaneHead({
       <View style={{ flexDirection: "row", borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, overflow: "hidden" }}>
         {(
           [
-            { path: "/stats", icon: "chart", label: t.statsPageTitle },
+            { path: "/rate-queue", icon: "star", label: t.rateQueueShort },
             /* 🆕 T784 (أحمد ٥ ديسمبر «بدل النشاط» · «١ أ» · «٣ ب») — **«بلا مراجعة» مكان «النشاط»**: ما قيّمتُه ولم أكتب فيه رأياً،
                وعددُه بجانبه كعدد التبويبات، ويغيب الرقمُ حين لا يبقى شيء. «النشاط» باقٍ في القائمة الجانبية والرئيسية */
             { path: "/ratings?filter=none", icon: "edit", label: t.ratingsNoReview },
           ] as const
-        ).map((b) => (
+        ).map((b, i) => (
           <Pressable
             key={b.path}
             onPress={() => onLeave(b.path)}
-            style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 9, opacity: pressed ? 0.6 : 1 })}
+            accessibilityRole="link"
+            accessibilityLabel={b.path === "/rate-queue" && queued > 0 ? `${t.rateQueueTitle} ${queued}` : b.path === "/rate-queue" ? t.rateQueueTitle : unreviewed > 0 ? `${b.label} ${unreviewed}` : b.label}
+            /* خانةُ «بانتظار تقييمك» أعرضُ (اسمُها أطول ومعه حبّة): بالتساوي كانت تُقصّ على جوالٍ بعرض ٣٦٠ (مراجعةُ الوكيل) */
+            style={({ pressed }) => ({ flex: b.path === "/rate-queue" ? 1.35 : 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 9, paddingHorizontal: 6, borderStartWidth: i ? 1 : 0, borderStartColor: tokens.border, opacity: pressed ? 0.6 : 1 })}
           >
             {/* D-1076 — أضيقُ قليلاً (py 12 ⇐ 9) وأصغرُ كلمةً (14 ⇐ 13، الأيقونة 17 ⇐ 16): الخانةُ بابان لا عنوان */}
             <Icon name={b.icon} size={16} color={tokens.accent} />
-            <Text size={13} weight="700">{b.label}</Text>
+            <Text size={13} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{b.label}</Text>
+            {/* عددُ «بانتظار تقييمك» في حبّةٍ ممتلئة (يطلب منك فعلاً الآن)، وعددُ «بلا مراجعة» رقمٌ بلونه فقط — كما في التصميم المعتمد.
+                الحبّةُ ٢٢ لا ٢٦ كحبّة بطاقة الباب (`RateQueueEntry`): الصفُّ هنا ٣٦ نقطةً فقط */}
+            {b.path === "/rate-queue" && queued > 0 ? (
+              <View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: radius.pill, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
+                <Text size={12} weight="800" color={tokens.onAccent} style={{ fontVariant: ["tabular-nums"] }}>{num(queued, locale)}</Text>
+              </View>
+            ) : null}
             {b.path === "/ratings?filter=none" && unreviewed > 0 ? (
-              <Text size={13} weight="600" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(unreviewed)}</Text>
+              <Text size={13} weight="600" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(unreviewed, locale)}</Text>
             ) : null}
           </Pressable>
         ))}
@@ -1037,7 +1047,7 @@ function PaneHead({
             accessibilityRole="togglebutton"
             accessibilityState={{ checked: fav }}
             accessibilityLabel={t.profileFavoritesRail}
-            style={({ pressed }) => ({ width: 58, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ width: 58, alignItems: "center", justifyContent: "center", borderStartWidth: 1, borderStartColor: tokens.border, opacity: pressed ? 0.6 : 1 })}
           >
             <Icon name={fav ? "heart-filled" : "heart"} size={19} color={tokens.error} />
           </Pressable>

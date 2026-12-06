@@ -21,8 +21,15 @@ export function parseThreadTarget(v: unknown): ThreadTarget | null {
   if (o.kind === "talk" && id(o.tmdb_id) && media(o.media_type)) return { kind: "talk", tmdb_id: o.tmdb_id, media_type: o.media_type };
   if (o.kind === "talk" && isGeneral(o)) return { kind: "talk", tmdb_id: 0, media_type: "general" };
   if (o.kind === "post" && str(o.key, 120)) return { kind: "post", key: o.key };
-  if (o.kind === "review" && str(o.user_id) && id(o.tmdb_id) && media(o.media_type))
+  if (o.kind === "review" && str(o.user_id) && id(o.tmdb_id) && media(o.media_type)) {
+    /* 🆕 T807 — مراجعةُ حلقة: الرقمان معاً أو لا شيء (نصفُ مفتاحٍ لا يُكتب على العمل كلِّه بالخطأ) */
+    const ep = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 9999;
+    if (o.season !== undefined || o.episode !== undefined) {
+      if (o.media_type !== "tv" || !ep(o.season) || !ep(o.episode)) return null;
+      return { kind: "review", user_id: o.user_id, tmdb_id: o.tmdb_id, media_type: "tv", season: o.season, episode: o.episode };
+    }
     return { kind: "review", user_id: o.user_id, tmdb_id: o.tmdb_id, media_type: o.media_type };
+  }
   return null;
 }
 

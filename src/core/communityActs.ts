@@ -18,11 +18,15 @@ export type LikeBody =
   /** 🆕 T686 — قلبُ خبر لوبز بمفتاحه (الهجرة ٢٩١). `post` يبقى للتطبيق الأقدم: يكتب للعمل كما كان حتى يتحدّث */
   | { target: "news"; post_key: string; on: boolean }
   /** رأيٌ في قائمة — `list_review_likes` (D-370) */
-  | { target: "list_review"; user_id: string; list_id: string; on: boolean };
+  | { target: "list_review"; user_id: string; list_id: string; on: boolean }
+  /** 🆕 T807 — مراجعةُ حلقة — `episode_review_likes` (الهجرة ٣٠٤) */
+  | { target: "ep_review"; user_id: string; tmdb_id: number; season: number; episode: number; on: boolean };
 
 export type ReplyBody =
   | { target: "review"; user_id: string; tmdb_id: number; media_type: "tv" | "movie"; body: string }
-  | { target: "news"; post_key: string; body: string };
+  | { target: "news"; post_key: string; body: string }
+  /** 🆕 T807 — ردٌّ على مراجعة حلقة — `episode_review_replies` */
+  | { target: "ep_review"; user_id: string; tmdb_id: number; season: number; episode: number; body: string };
 
 /** `on: false` يسحب المتابعةَ وطلبَها معاً؛ والجوابُ حالةٌ (`FollowUserResult`) لأن الحسابَ الخاصَّ يجعلها «طلبتَ» */
 export type FollowUserBody = { user_id: string; on: boolean };
@@ -43,6 +47,8 @@ const obj = (b: unknown): Record<string, unknown> | null =>
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
 const id = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
 const media = (v: unknown): v is "tv" | "movie" => v === "tv" || v === "movie";
+/** رقمُ موسمٍ أو حلقة — والموسمُ صفرٌ لـ«الخاصّة» */
+const epN = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 9999;
 
 export function parseLikeBody(b: unknown): LikeBody | null {
   const o = obj(b);
@@ -54,6 +60,8 @@ export function parseLikeBody(b: unknown): LikeBody | null {
   if (o.target === "list_review" && str(o.user_id) && str(o.list_id))
     return { target: "list_review", user_id: o.user_id, list_id: o.list_id, on: o.on };
   if (o.target === "news" && str(o.post_key) && o.post_key.length <= 200) return { target: "news", post_key: o.post_key, on: o.on };
+  if (o.target === "ep_review" && str(o.user_id) && id(o.tmdb_id) && epN(o.season) && epN(o.episode))
+    return { target: "ep_review", user_id: o.user_id, tmdb_id: o.tmdb_id, season: o.season, episode: o.episode, on: o.on };
   return null;
 }
 
@@ -66,6 +74,8 @@ export function parseReplyBody(b: unknown): ReplyBody | null {
   if (o.target === "review" && str(o.user_id) && id(o.tmdb_id) && media(o.media_type))
     return { target: "review", user_id: o.user_id, tmdb_id: o.tmdb_id, media_type: o.media_type, body };
   if (o.target === "news" && str(o.post_key)) return { target: "news", post_key: o.post_key, body };
+  if (o.target === "ep_review" && str(o.user_id) && id(o.tmdb_id) && epN(o.season) && epN(o.episode))
+    return { target: "ep_review", user_id: o.user_id, tmdb_id: o.tmdb_id, season: o.season, episode: o.episode, body };
   return null;
 }
 

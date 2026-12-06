@@ -117,7 +117,9 @@ export const ContinueCard = memo(function ContinueCard({
   /* السطرُ الثاني كالويب: «S2 E5 · باقي ٣» للعمل، وللقائمة اسمُها فوق اسم «التالي» */
   /* 🆕 T782 (أحمد «١ أ»): «الموسم ٥ · الحلقة ٢ · باقي ٢٢ حلقة» بالعربيّة لا «S5 E2 · باقي 22» — والعدُّ بمعدوده */
   const epLine = isShow && card.season != null && card.episode != null ? t.seasonEpLine(card.season, card.episode) : isShow ? card.episode_label : null;
-  const sub = isShow ? [epLine, left > 0 ? t.leftEpsFull(left) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
+  /* ↪️ T799 (أحمد ٦ ديسمبر، بالأحمر على البطاقة: «… باقي ١٧…» يُقصّ) — **البطاقةُ تقول الموسمَ والحلقةَ وحدَهما**؛ ما بقي تقوله النسبةُ
+     والشريطُ تحتها. والصفُّ (`row`) عريضٌ فيبقى فيه «باقي ن حلقة» */
+  const sub = isShow ? [epLine, variant === "row" && left > 0 ? t.leftEpsFull(left) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
   /* 🆕 D-1507 — **طابورُ الأفلام يقول ما بقي فيه** (أحمد ٢١ أكتوبر «أ+»): «٤١ / ٤٣» كان يعدّ ما شاهدتَ وخرج من الطابور —
      والقائمةُ نفسُها فيها اثنان. الطابورُ مفتوحٌ يكبر بكلِّ إضافة فلا «نسبةَ إنجاز» له: «باقي ٢» بلا شريطٍ ولا نسبة.
      قوائمُ التشغيل الحقيقيّة لها أوّلٌ وآخر فتبقى «١٠ / ١٥» */

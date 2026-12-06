@@ -1,7 +1,7 @@
 import "server-only";
 import { listReviewKey, type FeedItem, type LoopzNewsItem, type PublicListCard, type TalkRoom } from "@/lib/data";
 import type { Dict, Locale } from "@/core/i18n";
-import { commentViewKey, newsViewKey } from "@/core/postKeys";
+import { commentViewKey, episodeReviewKey, newsViewKey } from "@/core/postKeys";
 import { newsLine, newsSource } from "@/core/newsLine";
 import { bulletinLine, bulletinEpisodeShort } from "@/core/bulletinLine";
 import { roomAiring } from "@/core/talkEpisodes";
@@ -49,6 +49,7 @@ export type FeedCore = Pick<
   | "listSocial"
   | "feedTranslations"
   | "viewCounts"
+  | "epSocial"
   | "libState"
   | "followed"
 >;
@@ -76,8 +77,19 @@ export function feedRows(
   /* 🆕 R58 — منشوراتُ النقاش بشكل `FeedTalkLike` (الشخصُ والوقتُ والعدّادان) */
   const talk = core.talkFeed.map((p) => ({ ...p, created_at: p.createdAt }));
   const ratings = o.ratings ? groupBareRatings(core.localized, { meId: o.meId, followingIds: core.followingIds }) : [];
+  /* 🆕 T807 (مراجعةُ الوكيل) — الترتيبُ يقرأ قلوبَ مراجعة الحلقة وردودَها من جدولَيها، لا قلوبَ «النشاط» التي يحملها صفُّها:
+     كانت «الأكثر تفاعلاً» ترتّبها بعددٍ غيرِ الذي يُرسم تحتها */
+  const epReplies = new Map<string, number>();
+  const comments = core.localized.map((a) => {
+    if (a.kind !== "ep_rate" || a.epSeason == null || a.epEpisode == null) return a;
+    const k = episodeReviewKey(a.person.id, a.tmdb_id, a.epSeason, a.epEpisode);
+    const soc = core.epSocial?.get(k);
+    if (!soc) return { ...a, likes: 0 };
+    epReplies.set(k, soc.replies);
+    return { ...a, likes: soc.likes };
+  });
   const ordered = orderCommunityFeed<FeedItem, LoopzNewsItem & { more: LoopzNewsItem[] }, (typeof talk)[number], RatingsGroup<FeedItem>>({
-    comments: core.localized,
+    comments,
     ratings,
     talk,
     /* 🆕 T683 — أخبارُ اليوم بطاقةٌ (`groupNewsByDay`) */
@@ -90,6 +102,7 @@ export function feedRows(
     showStrangers: o.showStrangers,
     sort: o.sort,
     reviewReplies: core.reviewReplies,
+    epReplies,
     newsLikes: core.postLikes.counts,
     newsReplies: core.newsReplies,
     report: o.report,
@@ -151,10 +164,14 @@ export function feedRows(
     if (r.kind === "comment") {
       const a = r.item;
       /* 🆕 D-1503 — **صفُّ تقييم الحلقة له مفتاحُه** (لا مفتاحَ مراجعة العمل): ترجمةُ مراجعة العمل وردودُها ومشاهداتُها
-         ليست له، ولا خيطَ ردودٍ لتقييم الحلقة بعد — فلا يُحسب له ما ليس له */
+         ليست له.
+         🆕 T807 (أحمد «قلب رد و مشاهده و نشر عشان الكل يكون نفس التناسق» · «٣ أ») — **وله الآن قلبُه وردودُه ومشاهداتُه بمفتاحه**
+         (`e:` — الهجرة ٣٠٤): مراجعةٌ مكتوبةٌ تُعدّ وتُعجَب ويُردّ عليها كمراجعة العمل. الرقمُ المجرّد بلا نصٍّ يبقى بلا عدّاد */
       const ep = a.kind === "ep_rate";
+      const epKey = ep && a.review?.trim() && a.epSeason != null && a.epEpisode != null ? episodeReviewKey(a.person.id, a.tmdb_id, a.epSeason, a.epEpisode) : null;
+      const soc = epKey ? core.epSocial?.get(epKey) : undefined;
       const vk = ep
-        ? `${commentViewKey(a.person.id, a.media_type, a.tmdb_id)}#s${a.epSeason ?? 0}e${a.epEpisode ?? 0}`
+        ? (epKey ?? `${commentViewKey(a.person.id, a.media_type, a.tmdb_id)}#s${a.epSeason ?? 0}e${a.epEpisode ?? 0}`)
         : commentViewKey(a.person.id, a.media_type, a.tmdb_id);
       const ls = a.listId ? core.listSocial.get(listReviewKey(a.listId, a.person.id)) : undefined;
       return {
@@ -162,12 +179,13 @@ export function feedRows(
         /* T790 — مراجعةُ الحلقة ومراجعةُ العمل للشخص نفسِه في اليوم نفسِه صفّان: «-ep» يفرّق مفتاحيهما (المنبعان صارا يلتقيان في «الكل») */
         key: `c-${a.person.id}-${a.listId ?? mk}-${a.day}${ep ? "-ep" : ""}`,
         view_key: vk,
-        item: a,
+        /* قلبُ مراجعة الحلقة من جدولها لا من قلوب مراجعة العمل التي يحملها الصفّ */
+        item: ep ? { ...a, likes: soc?.likes ?? 0, likedByMe: soc?.liked ?? false } : a,
         translated: ep ? null : (core.feedTranslations[vk] ?? null),
-        replies: ep ? 0 : (core.reviewReplies.get(vk) ?? 0),
+        replies: ep ? (soc?.replies ?? 0) : (core.reviewReplies.get(vk) ?? 0),
         /* 🆕 T606 (q46 «أ») — **صفرٌ لا «لا رقم»**: الخادمُ لا يرسل صفَّ ما لم يُشاهَد، فكان المنشورُ الجديدُ بلا عدّاد، والتطبيقُ لا
            يعدّ ما لا عدّادَ له (يقرؤه عدّاداً معطّلاً قبل الهجرة ٧٤) — فلا يأتيه عدٌّ من التطبيق أبداً */
-        views: ep ? null : (core.viewCounts.get(vk) ?? 0),
+        views: ep ? (epKey ? (core.viewCounts.get(epKey) ?? 0) : null) : (core.viewCounts.get(vk) ?? 0),
         i_follow_them: core.followingIds.has(a.person.id),
         lib: libOf(core, a.tmdb_id, a.media_type),
         list_social: a.listId

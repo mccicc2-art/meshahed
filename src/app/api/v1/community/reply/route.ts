@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { addReviewReply, addNewsReply } from "@/lib/actions";
+import { addReviewReply, addNewsReply, addEpisodeReviewReply } from "@/lib/actions";
 import { parseReplyBody } from "@/core/communityActs";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
@@ -21,6 +21,11 @@ export async function POST(req: NextRequest) {
     if (b.target === "review") {
       const r = await addReviewReply({ reviewUserId: b.user_id, tmdbId: b.tmdb_id, mediaType: b.media_type, body: b.body });
       return ok({ reply_id: r?.replyId ?? null }, [titleTag(b.media_type, b.tmdb_id)]);
+    }
+    if (b.target === "ep_review") {
+      /* 🆕 T807 — ردٌّ على مراجعة حلقة من ذيل البطاقة (الهجرة ٣٠٤) */
+      const r = await addEpisodeReviewReply({ reviewUserId: b.user_id, showId: b.tmdb_id, season: b.season, episode: b.episode, body: b.body });
+      return ok({ reply_id: r?.replyId ?? null });
     }
     const r = await addNewsReply({ postKey: b.post_key, body: b.body });
     return ok({ reply_id: r?.replyId ?? null }, [postTag(b.post_key)]);

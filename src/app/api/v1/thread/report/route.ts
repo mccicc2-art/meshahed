@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { reportReply, reportNewsReply, reportTalkPost, reportReview } from "@/lib/actions";
+import { reportReply, reportNewsReply, reportTalkPost, reportReview, reportEpisodeReply } from "@/lib/actions";
 import { parseThreadReportBody } from "@/core/threadActs";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
@@ -16,7 +16,14 @@ export async function POST(req: NextRequest) {
     const b = parseThreadReportBody(await req.json().catch(() => null));
     if (!b) return fail("invalid_input");
     const t = b.target;
-    if (b.what === "review" && t.kind === "review") {
+    /* 🆕 T807 — مراجعةُ الحلقة: الإبلاغُ عن ردودها في جدولها، وعن المراجعة نفسِها لا بابَ له بعد (لا جدولَ بلاغاتٍ لمراجعات الحلقات) —
+       فلا يُكتب بلاغُها على مراجعة العمل كلِّه بالخطأ */
+    const epT = t.kind === "review" && t.season != null && t.episode != null;
+    if (epT) {
+      /* بلاغُ المراجعة نفسِها لا بابَ له بعد: «تمّ» على فعلٍ لم يُكتب كذب — فيُرفض صراحةً */
+      if (!b.reply_id) return fail("invalid_input");
+      await reportEpisodeReply({ replyId: b.reply_id });
+    } else if (b.what === "review" && t.kind === "review") {
       await reportReview({ reviewUserId: t.user_id, tmdbId: t.tmdb_id, mediaType: t.media_type });
     } else if (b.reply_id) {
       if (t.kind === "talk") await reportTalkPost({ postId: b.reply_id });

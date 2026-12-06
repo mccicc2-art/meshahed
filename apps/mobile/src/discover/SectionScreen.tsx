@@ -123,13 +123,17 @@ export function SectionScreen({ title, query }: { title: string; query: string }
   );
   const toWatchOf = useCallback((c: CuratedCard) => toWatchState(store.mark(keyOf(c))), [store]);
 
+  /* 🆕 T810 (أحمد ٦ ديسمبر «رتبها» · «أ») — **القسمُ المرتَّب يُرقَّم كصفّه**: البطاقةُ نفسُها التي في «اكتشف» وكانت هنا بلا رقمٍ
+     دائماً. الخادمُ يقول أيُّ قسمٍ مرتَّب (أفضل ١٠ · أفضل ٢٥/٥٠)، والرقمُ موضعُه في القائمة المعروضة — فما أُخفي بـ«غير مهتمّ»
+     لا يترك ثغرةً في العدّ. وشارةُ IMDb ترسمها البطاقةُ متى وصل الرقمُ من الخادم */
+  const ranked = q.data?.pages[0]?.ranked === true;
   const renderItem = useCallback(
-    ({ item }: { item: CuratedCard }) => (
+    ({ item, index }: { item: CuratedCard; index: number }) => (
       <View style={{ alignItems: "center", paddingBottom: GAP }}>
-        <RailCard card={item} rank={null} lib={null} onPress={openCard} onHold={hold} width={cardW} />
+        <RailCard card={item} rank={ranked ? index + 1 : null} lib={null} onPress={openCard} onHold={hold} width={cardW} />
       </View>
     ),
-    [openCard, hold, cardW],
+    [openCard, hold, cardW, ranked],
   );
   const refreshControl = usePullRefresh([["discover:section", query]], 0);
   const more = useCallback(() => {
@@ -153,6 +157,8 @@ export function SectionScreen({ title, query }: { title: string; query: string }
             numColumns={cols}
             keyExtractor={keyOf}
             renderItem={renderItem}
+            /* الرقمُ يصل مع الصفحة الأولى: الشبكةُ تُعاد رسمَها حين يصل لا عند أوّل تمرير */
+            extraData={ranked}
             refreshControl={refreshControl}
             onEndReached={more}
             onEndReachedThreshold={0.6}
