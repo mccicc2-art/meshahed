@@ -18,10 +18,40 @@ const MIN_VERSION: string | null = null;
  * ⚠️ **لا يُضبط رقمٌ إلّا بعد أن تظهر النسخةُ في متجر منصّته للجميع** (آبل: بعد الاعتماد · جوجل: بعد اكتمال النشر لا
  * التدريجيّ) — وبكلمة أحمد: من دونها لحظةَ التشغيل يقف كلُّ صاحب نسخةٍ أقدم أمام زرٍّ لا يجد ما يُحدِّث إليه.
  */
-const MIN_VERSIONS: AppConfig["min_versions"] = { ios: null, android: null };
+/* 🆕 T793 — **آبل مشغَّلة**: نُشر 1.15.0 للجميع في App Store يوم ٦ ديسمبر ٢٠٢٦ (أحمد: «نفذ وارفع»)، فكلُّ آيفونٍ أقدم يرى
+ * الشاشةَ الإلزاميّة — لأنّ بصمةَ 1.15.0 الجديدة تقطع عنه تحديثاتِ الهواء، ولا طريقَ له إلى الجديد إلّا المتجر.
+ * أندرويد يبقى `null` حتى يدخل التطبيقُ إنتاجَ Play (ما زال في الاختبار المغلق) — لا شاشةَ لمن لا يجد في متجره ما يُحدِّث إليه. */
+const MIN_VERSIONS: AppConfig["min_versions"] = { ios: "1.15.0", android: null };
 
-/** 🆕 T535 — «ما الجديد» في الإصدار المطلوب (الفكرة «ب»). يُكتب مع كلِّ رقم؛ فارغاً تبقى الشاشةُ بجملتها وزرّها */
-const WHATS_NEW: WhatsNewItem[] = [];
+/** 🆕 T535 — «ما الجديد» في الإصدار المطلوب (الفكرة «ب»). يُكتب مع كلِّ رقم؛ فارغاً تبقى الشاشةُ بجملتها وزرّها.
+ * 🆕 T793 — البنودُ الخمسة التي اعتمدها أحمد في ٤ ديسمبر («اعتمد التصميم»)؛ التحسيناتُ تبقى في نصّ المتجر لا هنا («بس من الصورة احذفها») */
+const WHATS_NEW: WhatsNewItem[] = [
+  {
+    icon: "grid",
+    title: { ar: "لوبز على الآيباد", en: "iPad is here" },
+    sub: { ar: "تصميمٌ للشاشة الكبيرة بالطول والعرض", en: "Made for the big screen, both ways" },
+  },
+  {
+    icon: "link",
+    title: { ar: "مزامنة المنصّات", en: "Platform sync" },
+    sub: { ar: "Netflix وOSN+ وشاهد وPrime Video تُسجَّل وحدها", en: "Netflix, OSN+, Shahid and Prime Video track themselves" },
+  },
+  {
+    icon: "palette",
+    title: { ar: "صمّم لونك", en: "Design your color" },
+    sub: { ar: "اختر لون التطبيق بنفسك، ويرى زوّار ملفّك ثيمك", en: "Pick your own app color — visitors see your theme" },
+  },
+  {
+    icon: "trophy",
+    title: { ar: "المكافآت والتقارير", en: "Rewards and reports" },
+    sub: { ar: "طرق كسب Loopz Plus وملخّص سنتك", en: "Earn Loopz Plus, see your year" },
+  },
+  {
+    icon: "sparkles",
+    title: { ar: "تصاميم جديدة", en: "New designs" },
+    sub: { ar: "في الرئيسية والمكتبة والمجتمع والملفّ", en: "Across Home, Library, Community and Profile" },
+  },
+];
 
 const CONFIG: AppConfig = {
   min_version: MIN_VERSION,
