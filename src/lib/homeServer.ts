@@ -1,5 +1,5 @@
 import "server-only";
-import { notifyAutoTracked } from "@/lib/push";
+import { notifyAutoTracked, runLinkAskPush } from "@/lib/push";
 import { autoMarkSignal, issueLinkToken, linkOwner, linkStateOf, recordSignal, revokeLinkToken, type LinkOwner } from "@/lib/linkTokens";
 import { findByExternalId, searchByName } from "@/lib/tmdb";
 import { HOME_SERVER_TOKEN_RE, KODI_TOKEN_RE, type HomeEvent, type HomeServer } from "@/core/homeServer";
@@ -93,6 +93,10 @@ export async function recordHomeSignal(owner: LinkOwner, ev: HomeEvent, hit: Hom
     const id = await autoMarkSignal(owner.userId, ev.server, hit.kind, hit.tmdbId, hit.season, hit.episode);
     /* 🆕 T361 — «وصل من Kodi» (أحمد ١٠ نوفمبر): التسجيلُ الصامتُ يُقال لصاحبه، وللفيلم دعوةٌ للتقييم — بعد الختم وحدَه */
     if (id != null) await notifyAutoTracked({ to: owner.userId, source: ev.server, kind: hit.kind, tmdbId: hit.tmdbId, season: hit.season, episode: hit.episode });
+    if (id != null) return r;
   }
+  /* 🆕 T794 — بقي سؤالاً («أنهاها» ولم يُسجَّل وحده): **يرنّ «شاهدتها؟» الآن** لا بعد دورةٍ — قاعدةُ العاشرة صباحاً ومفتاحُ
+     السؤال الواحد كما هما في `runLinkAskPush` (السؤالُ المرسَل لا يُعاد) */
+  if (r === "added" || r === "touched") await runLinkAskPush(Date.now(), { user: owner.userId }).catch(() => undefined);
   return r;
 }

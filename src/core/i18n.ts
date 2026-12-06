@@ -539,7 +539,11 @@ const ar = {
   quickRateSaved: (n: number) => `تقييمك ${n} من 10`,
   quickRateClose: "إغلاق",
   leftEpsFull: (n: number) => `باقي ${n === 1 ? "حلقة واحدة" : n === 2 ? "حلقتان" : n >= 3 && n <= 10 ? `${n} حلقات` : `${n} حلقة`}`,
-  shareEpisodesAction: "شارك رأيي حلقة حلقة",
+  /* 🆕 T792 — الصفُّ يفتح خيارين (أحمد ٦ ديسمبر «١أ»): تقييمي أو تقييمُ IMDb لكلِّ حلقة */
+  shareEpisodesAction: "شارك تقييم الحلقات",
+  shareEpisodesMine: "تقييمي",
+  shareEpisodesImdb: "تقييم IMDb",
+  shareEpisodesNoImdb: "لا تقييمات IMDb لحلقات هذا المسلسل",
 
   // صفحة الفيلم
   movieLoadFailed:
@@ -574,7 +578,6 @@ const ar = {
   gifCredit: "مدعوم بـGIPHY",
   /* 🆕 11-M · M3 — منتقي الـGIF الأصليّ: «استعملته مؤخّراً» (على الجهاز وحدَه) والتصنيفاتُ السريعة (خطّة §٣-أ).
      **النصُّ هنا والمصطلحُ المرسَلُ ثابتٌ في الكود** (`GIF_CATS`) — فتبقى «ضحك» تجد ضحكاً بأيِّ لغة. */
-  gifRecent: "استعملته مؤخّراً",
   gifCatLaugh: "ضحك",
   gifCatShock: "صدمة",
   gifCatSad: "حزن",
@@ -1998,6 +2001,16 @@ const ar = {
   tasteDiversity: "التنوّع",
   tasteDirectors: "المخرجون",
   tasteActors: "الممثلون",
+  /* 🆕 T790 — بطاقاتُ «الأكثر» في الإحصائيات (أحمد ٦ ديسمبر) */
+  statsMostGenre: "النوع الأكثر",
+  statsMostDecade: "العقد الأكثر",
+  statsMostLanguage: "اللغة الأكثر",
+  statsMostCountry: "البلد الأكثر",
+  /* الرقمُ نصٌّ مستقلٌّ بجواره في البطاقة (لا يُلصق هنا) — كي يبقى ظاهراً إن انقطع الاسمُ، ولا يقفز «%» */
+  statsMostThen: (name: string) => `ثم ${name}`,
+  /* اسمُ العقد في بطاقة «الأكثر» كلمةً لا رقماً: «ثم عقد 2010 32%» رقمان متلاصقان، والقصُّ يُبقي من السنة صفرها (مراجعةُ الوكيل ٣) */
+  statsDecadeName: (y: number, now: number) =>
+    y === now ? "هذا العقد" : y === now - 10 ? "العقد الماضي" : ({ 1950: "الخمسينات", 1960: "الستينات", 1970: "السبعينات", 1980: "الثمانينات", 1990: "التسعينات" } as Record<number, string>)[y] ?? `عقد ${y}`,
   tasteDecade: (y: number) => `عقد ${y}`,
   /* 🆕 T644 — خانات «ج»: الأشخاصُ في صفٍّ واحد بدورهم، و«أخرى» لما بعد الصفَّين، والتطابقُ في رقاقة الهويّة */
   tastePeople: "المخرجون والممثلون",
@@ -2679,8 +2692,8 @@ const ar = {
     more > 0 ? `حلقات جديدة اليوم: «${a}»، «${b}» و${more} غيرها` : `حلقات جديدة اليوم: «${a}» و«${b}»`,
   setNotifEmail: "إشعارات البريد",
   settingsSoonShort: "قريباً",
-  setHelpContact: "راسل صاحب التطبيق",
-  setHelpContactSub: "سؤالٌ أو عطلٌ أو اقتراح",
+  /* 🆕 T790 — صياغةٌ رسميّة (أحمد ٦ ديسمبر «٢أ»)، وتحتها البريدُ نفسُه لا وصفٌ */
+  setHelpContact: "تواصل مع فريق الدعم",
   setAboutFeatures: "المميزات",
   /* 🆕 «لا ويب في التطبيق» ١ — شاشةُ المميزات الأصليّة: المقدّمةُ ووسومُها نصُّ صفحة `/features` حرفاً، والخاتمةُ بلا سعرٍ
      ولا رابطِ شراء (شاشةُ آيفون — خطّةُ المدفوعات §11) */
@@ -2738,7 +2751,6 @@ const ar = {
   setKeepEditing: "تابع التعديل",
   setSaved: "حُفظت التغييرات",
   setBioCount: (n: string, max: string) => `${n} / ${max}`,
-  setCopyLink: "نسخ الرابط",
   setCopied: "نُسخ",
   setProfileLink: "رابط الملف",
   setProfileVisibility: "ظهور الملف",
@@ -3154,6 +3166,10 @@ const ar = {
   drawerToLight: "بدّل إلى المظهر الفاتح",
   drawerToDark: "بدّل إلى المظهر الداكن",
   drawerLangAria: (l: string) => `اللغة: ${l} — اضغط للتبديل`,
+  /* 🆕 T790 — تأكيدٌ قبل قلب الواجهة (أحمد ٦ ديسمبر): السؤالُ بلغة الواجهة الحاليّة عن اللغة الأخرى */
+  drawerLangTitle: "لغة التطبيق",
+  drawerLangAsk: "هل تريد تغيير لغة التطبيق إلى الإنجليزية؟",
+  drawerLangYes: "تغيير",
   listsTitle: "القوائم",
   listNamePlaceholder: "اسم قائمة جديدة…",
   listCreate: "أنشئ",
@@ -3193,8 +3209,8 @@ const ar = {
   listSharePrivateHint:
     "القائمة خاصة الآن — اجعلها معلنة ليفتحها غيرك وتظهر في المجتمع.",
   listShareLinkBtn: "مشاركة الرابط",
-  listMakePublicShare: "اجعلها معلنة وانسخ الرابط",
-  listMadePublicCopied: "صارت معلنة، ونُسخ الرابط ✓",
+  listMakePublicShare: "اجعلها معلنة وشارك الرابط",
+  listMadePublic: "صارت معلنة ✓",
   libraryAccessTitle: "من يمكنه رؤية مكتبتي",
   libraryAccessAdd: "امنح",
   libraryAccessEmpty: "لم تمنح أحداً بعد.",
@@ -3673,11 +3689,14 @@ const ar = {
   saveReview: "احفظ المراجعة",
   reviewMovedHint: "مراجعتك في تبويب المراجعات",
   ratingsTitle: "تقييماتي",
-  ratingsEmpty: "ما قيّمت شيئاً بعد — افتح أي عمل وأعطه نجوماً.",
+  ratingsEmpty: "ما قيّمت أي عمل بعد — افتح أي عمل وقيّمه بالنجوم.",
   ratingsAll: "الكل",
   /* T784 (أحمد «١ أ»): «بمراجعة» تقابل «بلا مراجعة» — كانت «مع تعليق» */
   ratingsWithComment: "بمراجعة",
   ratingsNoReview: "بلا مراجعة",
+  /* 🆕 T790 — بلا «الكل» يفتح التبويبُ على «بمراجعة»، فالفراغُ يُسمّى بفلتره لا «ما قيّمت شيئاً» */
+  ratingsEmptyReviewed: "لا مراجعات مكتوبة بعد — اكتب رأيك في أي عمل قيّمته.",
+  ratingsEmptyUnreviewed: "كل ما قيّمته له مراجعة.",
   /* 🆕 T784 — صورُ الرأي (أحمد «١ أ» صورُ العمل والحلقات · «٢ ب» حتى أربع · و GIF) */
   reviewImagesPick: "اختر صور مراجعتك",
   /* T788 — تبويبا لوحة الصور مكانَ لوحة المفاتيح (أحمد «٣ أ»)، و«صور الحلقة» لمراجعة حلقة */
@@ -3690,6 +3709,8 @@ const ar = {
   reviewImagesAddA11y: "أضف صورة من العمل",
   reviewImagesRemove: "احذف الصورة",
   reviewImagesEmpty: "لا صور لهذا العمل بعد",
+  /* 🆕 T790 — موسمٌ لم تُرفع لقطاتُ حلقاته في TMDB بعد */
+  reviewImagesSeasonEmpty: "لا لقطات لحلقات هذا الموسم بعد",
   reviewImagesFull: (max: number) => `الحدّ ${max} صور`,
   notStartedBadge: "ما بدأته",
 
@@ -4934,7 +4955,10 @@ const en: Dict = {
   quickRateSaved: (n: number) => `Your rating ${n} of 10`,
   quickRateClose: "Close",
   leftEpsFull: (n: number) => `${n} left`,
-  shareEpisodesAction: "Share my episode ratings",
+  shareEpisodesAction: "Share episode ratings",
+  shareEpisodesMine: "My ratings",
+  shareEpisodesImdb: "IMDb ratings",
+  shareEpisodesNoImdb: "No IMDb ratings for this show's episodes",
 
   movieLoadFailed:
     "Couldn't load this movie right now. Please try again shortly.",
@@ -4964,7 +4988,6 @@ const en: Dict = {
   gifOff: "GIFs are not enabled right now",
   gifLoading: "Loading…",
   gifCredit: "Powered by GIPHY",
-  gifRecent: "Recently used",
   gifCatLaugh: "LOL",
   gifCatShock: "Shocked",
   gifCatSad: "Sad",
@@ -5946,6 +5969,12 @@ const en: Dict = {
   tasteDiversity: "Diversity",
   tasteDirectors: "Directors",
   tasteActors: "Actors",
+  statsMostGenre: "Top genre",
+  statsMostDecade: "Top decade",
+  statsMostLanguage: "Top language",
+  statsMostCountry: "Top country",
+  statsMostThen: (name: string) => `then ${name}`,
+  statsDecadeName: (y: number, now: number) => (y === now ? "This decade" : y === now - 10 ? "Last decade" : `${y}s`),
   tasteDecade: (y: number) => `${y}s`,
   tastePeople: "Directors & cast",
   tasteRoleDirecting: "Directing",
@@ -6509,8 +6538,7 @@ const en: Dict = {
     more > 0 ? `New episodes today: “${a}”, “${b}” and ${more} more` : `New episodes today: “${a}” and “${b}”`,
   setNotifEmail: "Email notifications",
   settingsSoonShort: "Coming soon",
-  setHelpContact: "Email the developer",
-  setHelpContactSub: "A question, a bug or an idea",
+  setHelpContact: "Contact support",
   setAboutFeatures: "Features",
   featuresIntro: "Everything the app can do, on one honest page — and every line is marked for what it is: “Free” for everyone, “Loopz Plus” for subscribers, “Soon” for what is still being built, so a promise never reads as a feature.",
   featuresTagFree: "Free",
@@ -6564,7 +6592,6 @@ const en: Dict = {
   setKeepEditing: "Keep editing",
   setSaved: "Changes saved",
   setBioCount: (n: string, max: string) => `${n} / ${max}`,
-  setCopyLink: "Copy link",
   setCopied: "Copied",
   setProfileLink: "Profile link",
   setProfileVisibility: "Profile visibility",
@@ -6891,6 +6918,9 @@ const en: Dict = {
   drawerToLight: "Switch to light appearance",
   drawerToDark: "Switch to dark appearance",
   drawerLangAria: (l: string) => `Language: ${l} \u2014 tap to switch`,
+  drawerLangTitle: "App language",
+  drawerLangAsk: "Change the app language to Arabic?",
+  drawerLangYes: "Change",
   listsTitle: "Lists",
   listNamePlaceholder: "New list name\u2026",
   listCreate: "Create",
@@ -6925,8 +6955,8 @@ const en: Dict = {
   listSharePrivateHint:
     "This list is private — make it public so others can open it and it shows in the community.",
   listShareLinkBtn: "Share link",
-  listMakePublicShare: "Make public & copy link",
-  listMadePublicCopied: "Now public — link copied ✓",
+  listMakePublicShare: "Make public & share link",
+  listMadePublic: "Now public ✓",
   libraryAccessTitle: "Who can see my library",
   libraryAccessAdd: "Grant",
   libraryAccessEmpty: "You haven't granted anyone yet.",
@@ -7262,6 +7292,8 @@ const en: Dict = {
   ratingsAll: "All",
   ratingsWithComment: "Reviewed",
   ratingsNoReview: "Not reviewed",
+  ratingsEmptyReviewed: "No written reviews yet \u2014 write one for any title you rated.",
+  ratingsEmptyUnreviewed: "Every title you rated has a review.",
   reviewImagesPick: "Pick images for your review",
   reviewImagesTabArt: "Title images",
   reviewImagesTabEp: "Episode images",
@@ -7272,6 +7304,7 @@ const en: Dict = {
   reviewImagesAddA11y: "Add an image from the title",
   reviewImagesRemove: "Remove image",
   reviewImagesEmpty: "No images for this title yet",
+  reviewImagesSeasonEmpty: "No episode stills for this season yet",
   reviewImagesFull: (max: number) => `Up to ${max} images`,
   notStartedBadge: "Not started",
 

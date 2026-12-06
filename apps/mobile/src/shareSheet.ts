@@ -8,8 +8,11 @@ import { Platform, Share } from "react-native";
  * أخطآها؛ نسخةٌ ثانيةٌ من الوصفة نفسِها خطأٌ ينتظر (القاعدة الثالثة). النصُّ الفارغُ يرسل الرابطَ وحدَه.
  * الوعدُ يُعاد كما هو: من يريد قولَ الفشل (`shareLinkFailed`) يلتقطه، وإغلاقُ الورقة ليس خطأً.
  */
-export function shareLink(text: string, url: string): Promise<unknown> {
-  const t = text.trim();
-  if (Platform.OS === "ios") return Share.share(t ? { message: t, url } : { url });
-  return Share.share({ message: t ? `${t} — ${url}` : url });
+export function shareLink(label: string, url: string): Promise<unknown> {
+  /* 🆕 T792 (أحمد ٦ ديسمبر «١ أ»، بلقطة رابطٍ من X في واتساب) — **الرابطُ وحدَه**: رسالةٌ هي رابطٌ فقط يُظهر لها واتساب البطاقةَ
+     وحدَها ويُخفي سطرَ الرابط؛ وأيُّ نصٍّ معه يُظهر الاسمَ والرابطَ مكتوبَين تحت البطاقة. فـ`label` لا يُرسل — يبقى اسمَ ما يُشارَك
+     للقارئ في موضع النداء وحدَه (والبطاقةُ تحمل العنوانَ من صفحة الرابط) */
+  void label;
+  if (Platform.OS === "ios") return Share.share({ url });
+  return Share.share({ message: url });
 }

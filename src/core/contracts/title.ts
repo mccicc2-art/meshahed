@@ -288,4 +288,8 @@ export type TitleArtOptionsPayload = { posters: string[]; backdrops: string[]; p
 export type TitleArtBody = { tmdbId: number; mediaType: "tv" | "movie"; posterPath: string | null; backdropPath: string | null };
 
 /** 🆕 T784 — `GET /api/v1/art/{kind}/{id}`: خلفيّاتُ العمل لمنتقي صور الرأي — مساراتُ TMDB لا روابط */
-export type ArtPayload = { backdrops: string[] };
+export type ArtPayload = {
+  backdrops: string[];
+  /** 🆕 T790 (أحمد ٦ ديسمبر: «يجيب لقطات من داخل الحلقة وليس صوره فقط») — `?s=` وحده: لقطاتُ كلِّ حلقةٍ في الموسم */
+  episodes?: { episode: number; stills: string[] }[];
+};

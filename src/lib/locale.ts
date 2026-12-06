@@ -140,7 +140,8 @@ export async function getTranslateEnabled(): Promise<boolean> {
     const store = await cookies();
     return parseTranslate(store.get(TRANSLATE_COOKIE)?.value);
   } catch {
-    return true;
+    /* T790 — الغيابُ إطفاءٌ (`parseTranslate`) */
+    return false;
   }
 }
 

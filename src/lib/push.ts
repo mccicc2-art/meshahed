@@ -77,10 +77,17 @@ async function mutedOf(db: SupabaseClient, userId: string): Promise<PushGroup[]>
   return parseMuted((data as { muted?: unknown } | null)?.muted);
 }
 
-/** `true` = المفتاحُ جديد (أرسِل). خطأُ التكرار وكلُّ خطأٍ آخر ⇒ لا إرسال: الصمتُ أرخصُ من رنّتين */
+/**
+ * `true` = المفتاحُ جديد (أرسِل). المفتاحُ الموجود وكلُّ خطأٍ ⇒ لا إرسال: الصمتُ أرخصُ من رنّتين.
+ * 🆕 T794 — **«أدخِل إن لم يوجد»** (`ON CONFLICT DO NOTHING`) لا إدخالٌ يفشل: المعنى نفسُه، بلا خطأِ تكرارٍ في سجلّ القاعدة لكلِّ
+ * دورةٍ وجدت مفتاحَها محجوزاً (١٤٨ في ساعتين، والجدولةُ كلَّ دقيقةٍ كانت ستضاعفها). يعود صفّاً إن أُدخل، ولا شيءَ إن وُجد.
+ */
 async function claim(db: SupabaseClient, key: string): Promise<boolean> {
-  const { error } = await db.from("push_sent").insert({ key: key.slice(0, 200) });
-  return !error;
+  const { data, error } = await db
+    .from("push_sent")
+    .upsert({ key: key.slice(0, 200) }, { onConflict: "key", ignoreDuplicates: true })
+    .select("key");
+  return !error && Array.isArray(data) && data.length > 0;
 }
 
 /**
@@ -895,16 +902,27 @@ function tooManyMentions(text: string | null | undefined): boolean {
 
 /* ================= حلقاتُ اليوم ================= */
 
-/** بوّابةُ الذاكرة: نسخةُ الوظيفة لا تسأل القاعدةَ أكثرَ من مرّةٍ كلَّ عشر دقائق */
+/** بوّابةُ الذاكرة: نسخةُ الوظيفة لا تسأل القاعدةَ أكثرَ من مرّةٍ كلَّ عشر دقائق — 🆕 T794: إلّا نداءَ الجدولة (`cron`)، فهو مرّةٌ واحدةٌ أصلاً */
 let lastTry = 0;
 const TRY_EVERY_MS = 10 * 60_000;
-/** نافذةُ الدورة: مرّةٌ كلَّ ساعتين مهما كثر المرور */
-const WINDOW_HOURS = 2;
+/**
+ * نافذةُ الدورة: مرّةٌ في الساعة مهما كثر المرور.
+ * 🆕 (أحمد ٦ ديسمبر: «يصل ١١ لا ١٠») — **كانت ساعتين بتوقيت UTC، فتبدأ نوافذُها في الساعات الزوجيّة** (٦ · ٨ UTC = ٩ · ١١ بالرياض):
+ * نافذةُ ٩ تُحجز وتجد العضوَ قبل العاشرة فلا ترسل، والتاليةُ في ١١. بساعةٍ واحدة تبدأ نافذةٌ عند كلِّ ساعةٍ محلّيّة في كلِّ منطقةٍ
+ * فرقُها ساعاتٌ كاملة، فيصل الإشعارُ في دورة الجدولة الأولى بعد العاشرة (خلال عشر دقائق). والمفتاحُ باسمٍ جديد (`h`) كي لا يلتقي
+ * بنوافذ الساعتين المحجوزة يومَ الإصدار
+ */
+const WINDOW_HOURS = 1;
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/** 🆕 T794 — من يشغّل الدورة: الجدولةُ (`/api/v1/cron/*`) تتخطّى بوّابةَ الذاكرة؛ و`user` يقصر سؤالَ «شاهدتها؟» على عضوٍ واحد */
+export type JobRun = { cron?: boolean; user?: string };
+
 /**
- * **«حلقةٌ جديدة اليوم»** — بحركة المرور، بلا cron ولا سرّ (نمطُ D-210): يُنادى في `after` من `me/badges`.
+ * **«حلقةٌ جديدة اليوم»** — 🆕 T794: **بجدولة Vercel كلَّ عشر دقائق** (`/api/v1/cron/jobs`، قرارُ أحمد ٥ ديسمبر «٣أ»). كان بحركة
+ * المرور (نمطُ D-210) من `me/badges`: بعد كلِّ إصدارٍ تشغّله كلُّ نسخةٍ جديدةٍ معاً فتتسابق على المفتاح نفسِه (١٤٨ خطأَ تكرارٍ في
+ * ساعتين)، وفي الهدوء لا يجري حتى يفتح أحدٌ التطبيق.
  *
  * 🔑 **موعدُ الحلقة من لقطة العمل** (`title_snapshots`، تُحدَّث يوميّاً) — 🆕 T313، نقضٌ لـ«من مكتبات الناس»: موعدُ
  * `follows.next_air_date` لا يتحدّث إلّا لمن فتح رئيسيّتَه بعد فوات الموعد المحفوظ، ففاتت «بلاك كلوفر» ثلاثَ حلقاتٍ بلا
@@ -917,18 +935,18 @@ const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  *
  * 🔑 🆕 T313 — **المفتاحُ يُردّ إن لم يقبل Expo الرسالة**: كان يُكتب قبل الإرسال ويبقى مهما حدث، فإشعارٌ سقط ضاع يومُه
  * (يوما ٢٤ و٣١ أكتوبر: المفتاحُ موجود ولم يصل شيء). الآن من لم تُقبل له رسالةٌ على أيِّ جهاز تُمسح مفاتيحُه، فتعيده
- * الدورةُ التالية بعد ساعتين. الثمنُ تكرارٌ نادر إن وصلت الرسالةُ وانقطع ردُّ Expo — أهونُ من صمت.
+ * الدورةُ التالية بعد ساعة. الثمنُ تكرارٌ نادر إن وصلت الرسالةُ وانقطع ردُّ Expo — أهونُ من صمت.
  */
-export async function runEpisodePush(nowMs = Date.now()): Promise<{ ran: boolean; users: number; sent: number }> {
+export async function runEpisodePush(nowMs = Date.now(), run: JobRun = {}): Promise<{ ran: boolean; users: number; sent: number }> {
   const idle = { ran: false, users: 0, sent: 0 };
   if (!hasServiceKey()) return idle;
-  if (nowMs - lastTry < TRY_EVERY_MS) return idle;
+  if (!run.cron && nowMs - lastTry < TRY_EVERY_MS) return idle;
   lastTry = nowMs;
   const db = await createServiceClient();
-  /* 🆕 T313 — إيصالاتُ ما أُرسل قبل ربع ساعة (كلُّ الأنواع) — قبل بوّابة النافذة: تُقرأ في كلِّ دورةٍ لا مرّةً كلَّ ساعتين */
+  /* 🆕 T313 — إيصالاتُ ما أُرسل قبل ربع ساعة (كلُّ الأنواع) — قبل بوّابة النافذة: تُقرأ في كلِّ دورةٍ لا مرّةً في النافذة */
   await checkPushReceipts(db, nowMs);
   const window = Math.floor(new Date(nowMs).getUTCHours() / WINDOW_HOURS);
-  if (!(await claim(db, `job:episodes:${dayOf(nowMs)}:${window}`))) return idle;
+  if (!(await claim(db, `job:episodes:h:${dayOf(nowMs)}:${window}`))) return idle;
 
   const { data: tok } = await db.from("device_tokens").select("user_id, token, lang").limit(5000);
   const tokens = (tok ?? []) as { user_id: string; token: string; lang: string }[];
@@ -986,20 +1004,35 @@ export async function runEpisodePush(nowMs = Date.now()): Promise<{ ran: boolean
     }
   }
 
-  const batch: { token: string; text: PushText }[] = [];
-  /* مفاتيحُ كلِّ مستخدمٍ وفهارسُ رسائله في الدفعة — لردّ المفاتيح إن لم تُقبل له رسالة */
-  const claimed = new Map<string, { keys: string[]; at: number[] }>();
+  /* 🆕 T794 (المراجعُ المستقلّ) — **ما أُعلن اليومَ يُقرأ دفعةً قبل الحلقة**: بالنافذة الساعيّة صار كلُّ مستحَقٍّ يُحجز
+     بنداءٍ مستقلٍّ في كلِّ ساعة وإن كان مفتاحُه محجوزاً منذ الصباح. الآن قراءةٌ واحدةٌ لكلِّ مئتي مفتاح، والحجزُ لما لم يُعلَن وحدَه
+     (نمطُ `ask:` في `runLinkAskPush`) — والحجزُ يبقى الحَكَم، فقراءةٌ قديمةٌ لا تُكرّر إشعاراً */
+  const due: { user: string; day: string; today: Set<number> }[] = [];
   for (const user of users) {
     if (muted.has(user)) continue;
     const { day, hour } = localDayHour(nowMs, zone.get(user));
     if (hour < EPISODE_PUSH_FROM_HOUR) continue;
     const today = airing.get(day);
-    if (!today) continue;
+    if (today) due.push({ user, day, today });
+  }
+  const candidates = due.flatMap(({ user, day, today }) =>
+    (mine.get(user) ?? []).filter((s) => today.has(s.tmdbId)).map((s) => `ep:${user}:${s.tmdbId}:${day}`),
+  );
+  const announced = new Set<string>();
+  for (let i = 0; i < candidates.length; i += 200) {
+    const { data: done } = await db.from("push_sent").select("key").in("key", candidates.slice(i, i + 200));
+    for (const d of (done ?? []) as { key: string }[]) announced.add(d.key);
+  }
+
+  const batch: { token: string; text: PushText }[] = [];
+  /* مفاتيحُ كلِّ مستخدمٍ وفهارسُ رسائله في الدفعة — لردّ المفاتيح إن لم تُقبل له رسالة */
+  const claimed = new Map<string, { keys: string[]; at: number[] }>();
+  for (const { user, day, today } of due) {
     const fresh: { tmdbId: number; title: string }[] = [];
     const keys: string[] = [];
     for (const s of mine.get(user) ?? []) {
       const key = `ep:${user}:${s.tmdbId}:${day}`;
-      if (today.has(s.tmdbId) && (await claim(db, key))) {
+      if (today.has(s.tmdbId) && !announced.has(key) && (await claim(db, key))) {
         fresh.push(s);
         keys.push(key);
       }
@@ -1035,10 +1068,10 @@ const RATE_PUSH_PER_RUN = 60;
  * 🔑 **العددُ بقرار القائمة نفسِه** (`countRateQueueFor` → `pickToRate`) ومعه «تخطَّ» من حسابه — فالرقمُ في الإشعار هو
  * ما يجده حين يفتح القائمة. ومفتاحُ «تذكير التقييم» في الإعدادات يكتمه (`rate`).
  */
-export async function runRateQueuePush(nowMs = Date.now()): Promise<{ ran: boolean; users: number; sent: number }> {
+export async function runRateQueuePush(nowMs = Date.now(), run: JobRun = {}): Promise<{ ran: boolean; users: number; sent: number }> {
   const idle = { ran: false, users: 0, sent: 0 };
   if (!hasServiceKey()) return idle;
-  if (nowMs - rateLastTry < TRY_EVERY_MS) return idle;
+  if (!run.cron && nowMs - rateLastTry < TRY_EVERY_MS) return idle;
   rateLastTry = nowMs;
   /* الخميسُ بعد السابعة مساءً بأيِّ منطقةٍ (UTC−12 … UTC+14) يقع بين الخميس ٠٥:٠٠ والجمعة ١١:٠٠ بتوقيت غرينتش — خارجها لا عملَ ولا
      استعلام (مراجعةُ الوكيل، البند ٨: الأربعاءُ لا يدخلها أبداً) */
@@ -1141,27 +1174,37 @@ const ASK_FRESH_MS = 24 * 60 * 60_000;
 const ASK_USERS_PER_RUN = 50;
 
 /**
- * **«شغّلت X في Stremio. شاهدتها؟»** على الجوال (أحمد «١أ») — بحركة المرور كالحلقات (`me/badges` → `after`)، مفتاحٌ لكلِّ سؤالٍ في
+ * 🆕 T794 — **لا يتأخّر** (أحمد ٦ ديسمبر: «هذا يمسّ العضو… المفروض ما يتأخّر»): الجدولةُ كلَّ **دقيقة** (`/api/v1/cron/ask`) تلتقط
+ * سؤالَ Stremio وNuvio لحظةَ ينضج (بعد ٤٥ دقيقةً للحلقة و١٣٠ للفيلم)، وسؤالُ سيرفر البيت وKodi («أنهاها») **يُرسل في الحال**
+ * من حدثه نفسِه (`recordHomeSignal` بـ`user`). كان مرّةً كلَّ عشر دقائق على الأكثر، وفقط حين يفتح أحدٌ التطبيق.
+ *
+ * **«شغّلت X في Stremio. شاهدتها؟»** على الجوال (أحمد «١أ») — كانت بحركة المرور كالحلقات (`me/badges` → `after`)، مفتاحٌ لكلِّ سؤالٍ في
  * `push_sent` فلا يرنّ مرّتين، ولا رنينَ قبل العاشرة بتوقيت صاحبه (السؤالُ ينتظر يوماً). سؤالان فأكثر لعضوٍ واحد إشعارٌ واحدٌ بعددها.
  * الضغطةُ تفتح الجرس، والجوابُ هناك.
  */
-export async function runLinkAskPush(nowMs = Date.now()): Promise<{ ran: boolean; users: number; sent: number }> {
+export async function runLinkAskPush(nowMs = Date.now(), run: JobRun = {}): Promise<{ ran: boolean; users: number; sent: number }> {
   const idle = { ran: false, users: 0, sent: 0 };
   if (!hasServiceKey()) return idle;
-  if (nowMs - askLastTry < TRY_EVERY_MS) return idle;
-  askLastTry = nowMs;
+  if (!run.cron && !run.user && nowMs - askLastTry < TRY_EVERY_MS) return idle;
+  if (!run.user) askLastTry = nowMs;
   const db = await createServiceClient();
-  const { data } = await db
+  let q = db
     .from("watch_signals")
     .select("id, user_id, source, media_type, tmdb_id, season, episode, played_at")
     .eq("state", "pending")
     .is("auto_at", null)
     .not("played_at", "is", null)
-    .gte("played_at", new Date(nowMs - ASK_FRESH_MS).toISOString())
-    .order("played_at", { ascending: false })
-    .limit(500);
+    .gte("played_at", new Date(nowMs - ASK_FRESH_MS).toISOString());
+  if (run.user) q = q.eq("user_id", run.user);
+  const { data } = await q.order("played_at", { ascending: false }).limit(500);
   type Ask = { id: number; user_id: string; source: string; media_type: "tv" | "movie"; tmdb_id: number; season: number | null; episode: number | null; played_at: string };
-  const ripe = ((data ?? []) as Ask[]).filter((a) => !ASK_STARTS_ONLY.has(a.source) || nowMs - Date.parse(a.played_at) >= ASK_DELAY_MS[a.media_type]);
+  const ready = ((data ?? []) as Ask[]).filter((a) => !ASK_STARTS_ONLY.has(a.source) || nowMs - Date.parse(a.played_at) >= ASK_DELAY_MS[a.media_type]);
+  if (!ready.length) return { ran: true, users: 0, sent: 0 };
+  /* 🆕 T794 — **ما سُئل عنه يخرج قبل العدّ**: السؤالُ المرسَلُ يبقى «منتظراً» حتى يُجاب، فكانت كلُّ دورةٍ تحاول حجزه ثانيةً؛ ومع
+     الجدولة كلَّ دقيقة يُقرأ المحجوزُ أوّلاً (كما يفعل طلبُ التقييم) — ولا يأخذ عضوٌ سُئل مكانَ عضوٍ ينتظر سؤالَه في حدِّ الخمسين */
+  const { data: done } = await db.from("push_sent").select("key").in("key", ready.map((a) => `ask:${a.id}`));
+  const asked = new Set(((done ?? []) as { key: string }[]).map((r) => r.key));
+  const ripe = ready.filter((a) => !asked.has(`ask:${a.id}`));
   if (!ripe.length) return { ran: true, users: 0, sent: 0 };
   const byUser = new Map<string, Ask[]>();
   for (const a of ripe) byUser.set(a.user_id, [...(byUser.get(a.user_id) ?? []), a]);

@@ -10,7 +10,7 @@ import { Segmented } from "../library/ToolsSheet";
 import { Sheet } from "../library/Sheet";
 import { StatusPill } from "../settings/ui";
 import { num } from "@/core/i18n";
-import { SCOPES, clock, dayKey, dayLabel, episodeOf, groupWeeks, keep, label as scopeLabel, shiftDay, totalsLine, verbOf, weekIndexOf, type ActivityItem, type Scope, type WatchSource } from "@/core/activityDays";
+import { SCOPES, clock, dayKey, dayLabel, episodeOf, isEpisodeReview, groupWeeks, keep, label as scopeLabel, shiftDay, totalsLine, verbOf, weekIndexOf, type ActivityItem, type Scope, type WatchSource } from "@/core/activityDays";
 import type { ProfileActivity } from "@/core/contracts/profile";
 import { SIGNAL_SOURCE_NAME } from "@/core/contracts/stremio";
 import { tabSwipeBlocksPress } from "../TabSlide";
@@ -43,6 +43,7 @@ export function ActivityList({
   rows,
   onTitle,
   onReview,
+  onEpisode,
   emptyText,
   initialScope = "all",
   scope: scopeIn,
@@ -54,6 +55,8 @@ export function ActivityList({
   onTitle: (k: "tv" | "movie", id: number) => void;
   /** 🆕 T525 — صفُّ «راجع» بنصّه يفتح المراجعةَ («٣أ»: سطران والضغطُ يفتحها)؛ غيابُه ⇒ صفحةُ العمل كما كانت */
   onReview?: (k: "tv" | "movie", id: number) => void;
+  /** 🆕 T790 — مراجعةُ الحلقة تفتح صفحتَها؛ غيابُه ⇒ صفحةُ العمل */
+  onEpisode?: (id: number, s: number, e: number) => void;
   emptyText: string;
   initialScope?: Scope;
   /**
@@ -168,7 +171,8 @@ export function ActivityList({
         onPress={() => {
           /* سحبةٌ بين اللوحين لا تفتح صفّاً (حارسُ `TabSlide` في أبواب الفتح) */
           if (tabSwipeBlocksPress()) return;
-          if (written && onReview) onReview(r.mediaType, r.tmdbId);
+          if (onEpisode && isEpisodeReview(r) && r.season != null && r.episode != null) onEpisode(r.tmdbId, r.season, r.episode);
+          else if (written && onReview && !isEpisodeReview(r)) onReview(r.mediaType, r.tmdbId);
           else onTitle(r.mediaType, r.tmdbId);
         }}
         onLongPress={menuable ? () => (haptic.pick(), setMenu(r)) : undefined}

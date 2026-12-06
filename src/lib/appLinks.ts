@@ -12,7 +12,10 @@
 export const APP_ID = "com.loopztv.app";
 export const APPLE_TEAM_ID = "GZFYZ4FGW4";
 /* 🆕 T530 — `/review/*`: رابطُ المراجعة المشارَك في X يفتح التطبيقَ على الآيفون (أحمد «١أ»؛ أندرويد ينتظر البناءَ المدفوع القادم) */
-export const APP_LINK_PATHS = ["/show/*", "/movie/*", "/review/*"] as const;
+/* 🆕 T792 (أحمد ٦ ديسمبر «٢ أ»: «وقت الفتح مايفتح لي التطبيق») — الرابطُ القصيرُ `/s/*` الذي تُخرجه كلُّ مشاركة، والملفُّ `/u/*`،
+   والقائمةُ `/lists/*`: يقرؤها التطبيقُ منذ T647/T650 (`+native-intent` · `siteLinkOf`)، وإعلانُها هنا كان الخطوةَ المؤجّلة.
+   أندرويد يحتاج المساراتِ نفسَها في `intentFilters` — في البناء المدفوع القادم */
+export const APP_LINK_PATHS = ["/show/*", "/movie/*", "/review/*", "/s/*", "/u/*", "/lists/*"] as const;
 
 /**
  * بصماتُ الشهادتين (SHA-256)، منقولةٌ من Play Console ← توقيع التطبيق (١٢ أكتوبر). ليست سرّاً — تُقرأ من أيِّ APK.

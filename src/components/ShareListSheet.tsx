@@ -37,7 +37,7 @@ import { sheetScroll } from "./ui/controls";
  * القائمة، والفقاعة تحوّل روابط `loopztv.com/lists/` وحدها إلى روابط.
  *
  * لا تُشارَك قائمةٌ خاصة: رابطها لا يفتحه غير صاحبه (السياسة في SQL)، فزرّها
- * الوحيد يجعلها معلنة أوّلاً ثم ينسخ الرابط — و`onChanged` يُحدّث `isPublic`
+ * الوحيد يجعلها معلنة أوّلاً ثم يشارك الرابط (🆕 T792؛ كان ينسخ) — و`onChanged` يُحدّث `isPublic`
  * فتظهر بعدها أزرار المشاركة كلّها.
  *
  * 🆕 **«إلى صديق» للمالك وحدَه** (D-1065، دَينُ D-1064): `sendListShare`
@@ -85,24 +85,23 @@ export function ShareListSheet({
         await navigator.share({ title: name, url: link });
         return;
       }
-    } catch {
-      return; // أغلق المستخدم ورقة المشاركة — ليس خطأً
+    } catch (e) {
+      /* إغلاقُ الورقة ليس خطأً — لكنّ متصفّحاً يرفضها (`NotAllowedError`: انتهت مهلةُ اللمسة بعد الإعلان — T792) يُنسخ له الرابط */
+      if (!(e instanceof DOMException) || e.name !== "NotAllowedError") return;
     }
     await copy();
   }
 
-  function makePublicThenCopy() {
+  /* 🆕 T792 — «اجعلها معلنة وشارك الرابط» (أحمد «٣ب»): الإعلانُ ثمّ المشاركة (ونسخٌ حيث لا ورقة). متصفّحٌ يرفض الورقةَ بعد الانتظار
+     يترك القائمةَ معلنةً وأزرارَ المشاركة ظاهرةً في الورقة نفسِها */
+  function makePublicThenShare() {
     tap([12, 30]);
     start(async () => {
       try {
         await renameList(listId, name, true);
         onChanged();
-        try {
-          await navigator.clipboard.writeText(url());
-        } catch {
-          /* الحافظة تحتاج إيماءةً في بعض المتصفّحات — الرابط عامٌّ على أي حال */
-        }
-        toast(t.listMadePublicCopied);
+        toast(t.listMadePublic);
+        await systemShare();
       } catch (e) {
         flashError((e as Error).message);
       }
@@ -172,16 +171,11 @@ export function ShareListSheet({
                 >
                   {t.listShareLinkBtn}
                 </button>
-                <button
-                  onClick={copy}
-                  className={buttonClass({ variant: "surface", size: "lg", full: true })}
-                >
-                  {t.shareCopyLink}
-                </button>
+                {/* 🆕 T792 — لا «نسخ الرابط» (أحمد «٢ب»): «مشاركة الرابط» تنسخ وحدها حيث لا ورقةَ مشاركة */}
               </>
             ) : (
               <button
-                onClick={makePublicThenCopy}
+                onClick={makePublicThenShare}
                 disabled={pending}
                 className={buttonClass({ size: "lg", full: true })}
               >

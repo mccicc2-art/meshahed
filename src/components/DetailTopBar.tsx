@@ -179,7 +179,8 @@ export function DetailTopBar({
           </button>
           <button onClick={shareLink} className={sheetMenuItem}>
             <Icon name="share" size={18} className="text-muted" />
-            {t.shareCopyLink}
+            {/* 🆕 T792 — الفعلُ مشاركةٌ (والنسخُ بديلُها حيث لا ورقة)، فاسمُه «مشاركة الرابط» لا «نسخ الرابط» (أحمد «٢ب») */}
+            {t.shareLinkAction}
           </button>
           {/* غلاف العمل (D-131): يسكن «المزيد» لا شريط الأفعال — تجميلٌ
               يُفعل مرّةً، والشريط لمِا يُفعل كل زيارة */}

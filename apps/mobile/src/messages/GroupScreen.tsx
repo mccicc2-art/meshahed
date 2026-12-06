@@ -4,7 +4,6 @@ import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { queryClient, write } from "../api";
-import { rememberGif } from "../thread/GifPicker";
 import { useApp } from "../state";
 import { push } from "../push";
 import { BackChevron, Button, Text, type ToastTone } from "../ui";
@@ -198,8 +197,7 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
         { body: "", gif_id: gif, ...(quote.id ? { reply_to: quote.id } : {}) },
         () => {
           if (quoted) setReplyTo((cur) => cur ?? quoted);
-        },
-        () => rememberGif(gif),
+        }
       );
     },
     [g, me, quoteRef, replyTo, deliver],

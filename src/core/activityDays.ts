@@ -63,7 +63,8 @@ export function label(s: Scope, t: Dict): string {
  */
 export function keep(it: ActivityItem, scope: Scope): boolean {
   if (scope === "all") return true;
-  if (scope === "rate") return it.rating != null && (it.kind === "rate" || it.kind === "review");
+  /* T790 — «تقييمات» للأعمال: مراجعةُ الحلقة في «مراجعات» وحدَها (النجمةُ المجرّدةُ للحلقة لا تدخل السجلَّ أصلاً) */
+  if (scope === "rate") return it.rating != null && (it.kind === "rate" || it.kind === "review") && !isEpisodeReview(it);
   return it.kind === scope;
 }
 
@@ -220,9 +221,16 @@ export function verbOf(item: ActivityItem, t: Dict): string {
 
 /** مدى الحلقات يسكن `listName` بعد الدمج — وإلّا فحلقةٌ واحدة */
 export function episodeOf(item: ActivityItem, t: Dict): string | null {
+  /* 🆕 T790 — مراجعةُ الحلقة تحمل قرصَها كالمشاهدة («S1 · E3»)، ومراجعةُ العمل بلا موسمٍ فلا قرص */
+  if (item.kind === "review") return item.season != null && item.episode != null ? t.diaryEpisode(item.season, item.episode) : null;
   return item.kind === "watch" && item.mediaType === "tv"
     ? (item.listName ?? (item.season != null && item.episode != null ? t.diaryEpisode(item.season, item.episode) : null))
     : null;
+}
+
+/** 🆕 T790 — صفُّ «راجَع» لحلقةٍ لا لعمل: وجهتُه صفحةُ الحلقة لا صفحةُ المراجعة */
+export function isEpisodeReview(item: Pick<ActivityItem, "kind" | "season" | "episode">): boolean {
+  return item.kind === "review" && item.season != null && item.episode != null;
 }
 
 /**

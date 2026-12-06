@@ -255,3 +255,19 @@ test("T686 — رأسُ أخبار اليوم أكثرُها تفاعلاً", ()
   assert.equal(g[0].key, "a");
   assert.deepEqual(g[0].more.map((m) => m.key), ["b"]);
 });
+
+/* 🆕 T790 (أحمد ٦ ديسمبر «٣أ») — مراجعةُ الحلقة بصورها وحدَها كلامٌ يدخل الخطّ؛ والنجمةُ العاريةُ تبقى خارجه */
+test("مراجعةُ الحلقة بالصور وحدَها تدخل الخطّ، والتقييمُ بلا نصٍّ ولا صورٍ لا يدخل", () => {
+  const out = orderCommunityFeed({
+    comments: [
+      { ...c("pics", 2000, { review: null }), images: [{ k: "tmdb", p: "/a.jpg" }] },
+      c("bare", 3000, { review: null }),
+      c("words", 1000),
+    ],
+    news: [],
+    meId: "me",
+    showStrangers: true,
+    sort: "latest",
+  });
+  assert.deepEqual(ids(out), ["c:pics", "c:words"]);
+});

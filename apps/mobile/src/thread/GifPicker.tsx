@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
-import { ReadingRow } from "../ReadingRow";
 import { Image } from "expo-image";
 import { FlashList } from "@shopify/flash-list";
-import * as SecureStore from "expo-secure-store";
 import { api } from "../api";
 import { useApp } from "../state";
 import { Text, TextInput } from "../ui";
@@ -12,7 +10,7 @@ import { haptic } from "../haptics";
 import { Sheet, useSheetWidth } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
 import { span } from "../perfMarks";
-import { gifUrl, GIF_ID_RE } from "@/core/media";
+import { gifUrl } from "@/core/media";
 import type { Dict } from "@/core/i18n";
 import type { GifHitLite, GifPayload } from "../contracts";
 import { SYSTEM_FONT_CAP } from "../fontScale";
@@ -27,14 +25,12 @@ import { SYSTEM_FONT_CAP } from "../fontScale";
  * - **`webp` لا `.gif`** (`200w.webp`) عبر `expo-image` — أصغرُ بكثيرٍ وأنعمُ حركة.
  * - **تمريرٌ بلا نهاية** (`FlashList` بعمودين، `offset` عند بلوغ الآخر) — والخادمُ يسقف الإزاحة كي لا يُحرق المفتاح.
  * - **الحركةُ للمرئيّ وحدَه**: القائمةُ الافتراضيّةُ لا ترسم ما خرج من نافذتها فلا يتحرّك في الخلفيّة.
- * - **«استعملته مؤخّراً»**: آخرُ ١٢ معرّفاً **على الجهاز وحدَه** (SecureStore، لا القاعدة) — معرّفاتٌ لا روابط.
+ * - ~~«استعملته مؤخّراً»~~ — أُزيل (أحمد ٦ ديسمبر «1 ب»: «الشريط الأول للأشياء الي اخترتها من قبل احذفه»، من الورقة ولوحة الرسائل
+ *   ولوحة المراجعة معاً)؛ ومعه حفظُ المعرّفات في الجهاز — ما لا يُقرأ لا يُكتب.
  * - **تصنيفاتٌ سريعة**: رقائقُ من العائلة الواحدة (`Chip`)، **النصُّ من القاموس والمصطلحُ المرسَلُ ثابتٌ هنا** — فـ«ضحك»
  *   تجد ضحكاً بأيِّ لغةٍ للواجهة.
  * - **الورقةُ الواحدة** (`Sheet`): سحبٌ للإغلاق · لوحةُ المفاتيح لا تغطّي النتائج (D-1005) · اهتزازٌ خفيفٌ عند الاختيار.
  */
-
-const RECENT_KEY = "loopz.gif.recent";
-const RECENT_MAX = 12;
 
 /** المصطلحُ الإنجليزيُّ ثابتٌ عمداً: Giphy أغنى به، والرقاقةُ تقول معناه بلغة القارئ */
 const GIF_CATS: { term: string; label: (t: Dict) => string }[] = [
@@ -66,28 +62,6 @@ export function GifImage({ id, size = "small", style }: { id: string; size?: "sm
       onError={() => fmt === "webp" && setFmt("gif")}
     />
   );
-}
-
-function readRecent(): string[] {
-  try {
-    const raw = SecureStore.getItem(RECENT_KEY);
-    const v = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && GIF_ID_RE.test(x)).slice(0, RECENT_MAX) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** يُنادى بعد «أرسل» لا عند الاختيار — ما لم يُرسل لم يُستعمل */
-export function rememberGif(id: string): void {
-  if (!GIF_ID_RE.test(id)) return;
-  const next = [id, ...readRecent().filter((x) => x !== id)].slice(0, RECENT_MAX);
-  SecureStore.setItemAsync(RECENT_KEY, JSON.stringify(next)).catch(() => {});
-}
-
-/** الأخيرةُ من هذا الجهاز — تُقرأ مرّةً لكلِّ فتح */
-export function recentGifs(): string[] {
-  return readRecent();
 }
 
 /**
@@ -140,7 +114,6 @@ export function GifPicker({ onPick, onClose }: { onPick: (id: string) => void; o
   const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string | null>(null);
-  const [recent] = useState(readRecent);
   const term = (cat ?? q).trim();
   const { hits, loading, more } = useGifSearch(term, !!cat);
   const pick = (id: string) => {
@@ -150,7 +123,6 @@ export function GifPicker({ onPick, onClose }: { onPick: (id: string) => void; o
   };
   const colW = Math.floor((width - 32 - 8) / 2);
   const listH = Math.round(height * 0.5);
-  const recentRow = useMemo(() => (term ? [] : recent), [term, recent]);
 
   return (
     <Sheet title={t.gifTitle} onClose={onClose}>
@@ -179,18 +151,6 @@ export function GifPicker({ onPick, onClose }: { onPick: (id: string) => void; o
             setCat(cat === v ? null : v);
           }}
         />
-        {recentRow.length ? (
-          <View style={{ gap: 6 }}>
-            <Text size={12} weight="700" muted>{t.gifRecent}</Text>
-            <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {recentRow.map((id) => (
-                <Pressable key={id} onPress={() => pick(id)} style={{ width: 72, height: 72, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
-                  <GifImage id={id} />
-                </Pressable>
-              ))}
-            </ReadingRow>
-          </View>
-        ) : null}
         <View style={{ height: listH }}>
           <FlashList
             data={hits}

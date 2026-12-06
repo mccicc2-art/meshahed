@@ -10,13 +10,15 @@ import type { MyActivityPayload } from "@/core/contracts/profile";
  * **والصفُّ صفُّ تبويب «النشاط» في ملفّ الشخص** (`ProfileActivity`) — فمكوّنٌ أصليٌّ واحدٌ يرسم الاثنين (القاعدة ٣).
  * **بلا سقف**: هذه وجهةٌ قصدها صاحبُها ليقرأ سجلَّه كلَّه (D-710). والقسمةُ على الأيّام في التطبيق بساعة القارئ.
  */
-export async function GET() {
+export async function GET(req: Request) {
   return handle<MyActivityPayload>(async () => {
     const auth = await requireUser();
     if (!auth.ok) return auth;
     const lim = limited(`v1:activity:${auth.user.id}`, 30, 60_000);
     if (lim) return lim;
-    const items = await getMyActivityItems(await getLocale());
+    /* 🆕 T790 — صفوفُ مراجعة الحلقة لمن يطلبها (`?ep=1` — التطبيقُ بعد T790): التطبيقُ الأقدمُ يقرأ «راجَع» مراجعةَ عملٍ ويفتح صفحتَها */
+    const episodes = new URL(req.url).searchParams.get("ep") === "1";
+    const items = await getMyActivityItems(await getLocale(), episodes);
     return ok({
       items: items.map((it) => ({
         id: it.id,

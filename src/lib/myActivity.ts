@@ -36,7 +36,7 @@ export interface ActivityRow {
   /** ما نعرفه من الاسم والملصق وقتَ الكتابة — قد يغيب فتكمله الصفحة */
   title: string | null;
   posterPath: string | null;
-  /** الحلقة — للمشاهدة التلفزيونيّة وحدَها */
+  /** الحلقة — للمشاهدة التلفزيونيّة، ولمراجعة الحلقة (T790) */
   season?: number | null;
   episode?: number | null;
   /** التقييم من عشرة — للتقييم والرأي */
@@ -50,6 +50,17 @@ export interface ActivityRow {
   /** 🆕 T525 — مقتطفُ المراجعة (`reviewExcerpt`) وعلامةُ الحرق — لصفِّ «راجع» وحدَه */
   review?: string | null;
   spoiler?: boolean;
+}
+
+interface EpReviewRow {
+  show_tmdb_id: number;
+  season_number: number;
+  episode_number: number;
+  rating: number | null;
+  review: string | null;
+  has_spoiler: boolean | null;
+  images: unknown[] | null;
+  updated_at: string;
 }
 
 interface EpRow {
@@ -93,7 +104,7 @@ interface ItemRow {
  * تقييماتِه** — **وسقفٌ واحدٌ على المجموع كان سيجعل الشاشةَ تعرض نوعاً
  * واحداً** ويظنّ القارئُ أنه لم يفعل غيره.
  */
-export async function getMyActivity(perSource = 200): Promise<ActivityRow[]> {
+export async function getMyActivity(perSource = 200, episodes = true): Promise<ActivityRow[]> {
   try {
     const supabase = await createClient();
     const uid = await getUserId();
@@ -118,7 +129,7 @@ export async function getMyActivity(perSource = 200): Promise<ActivityRow[]> {
       const first = await ask(`${cols}, source`);
       return first.error ? ask(cols) : first;
     };
-    const [eps, movies, rates, items] = await Promise.all([
+    const [eps, movies, rates, items, epReviews] = await Promise.all([
       watchRows("watched_episodes", "show_tmdb_id, season_number, episode_number, watched_at, runtime"),
       watchRows("watched_movies", "movie_tmdb_id, watched_at, runtime"),
       supabase
@@ -135,6 +146,18 @@ export async function getMyActivity(perSource = 200): Promise<ActivityRow[]> {
             .order("added_at", { ascending: false })
             .limit(perSource)
         : Promise.resolve({ data: [] as ItemRow[] }),
+      /* 🆕 T790 — **مراجعاتُ الحلقات** (أحمد ٦ ديسمبر «١أ»: «مراجعة الحلقة تظهر … في سجل المراجعات»): صفوفُ صاحبها وحدَه
+         (سياسةُ «own episode ratings»)، ويُرشَّح ما فيه نصٌّ أو صورٌ في الشيفرة — النجمةُ المجرّدةُ للحلقة لا تُغرق السجلّ */
+      /* ⚠️ النجومُ المجرّدةُ (التقييمُ السريع) أكثرُ بكثيرٍ من المراجعات، والترشيحُ في الشيفرة — فالسقفُ هنا خمسةُ أضعافٍ كي لا
+         تدفع مراجعةً أقدمَ خارجَ السجلّ (مراجعةُ T790). والصفوفُ صغيرة */
+      episodes
+        ? supabase
+            .from("episode_ratings")
+            .select("show_tmdb_id, season_number, episode_number, rating, review, has_spoiler, images, updated_at")
+            .eq("user_id", uid)
+            .order("updated_at", { ascending: false })
+            .limit(perSource * 5)
+        : Promise.resolve({ data: [] as EpReviewRow[] }),
     ]);
 
     const out: ActivityRow[] = [];
@@ -187,6 +210,26 @@ export async function getMyActivity(perSource = 200): Promise<ActivityRow[]> {
         rating: r.rating,
         /* 🆕 T525 — نصُّ «راجَع» يُرى تحت صفِّه («٣أ»)؛ مقتطفٌ لا النصُّ كلُّه، والضغطُ يفتح المراجعة */
         ...(hasReview ? { review: reviewExcerpt(r.review), spoiler: !!r.has_spoiler } : {}),
+      });
+    }
+
+    /* 🆕 T790 — صفُّ «راجَع» لكلِّ حلقة: موسمُها وحلقتُها في قرص الصفّ، والضغطُ يفتح صفحتَها (التطبيق) أو المسلسلَ (الويب) */
+    for (const r of (epReviews.data ?? []) as EpReviewRow[]) {
+      const text = r.review?.trim() ?? "";
+      const pics = Array.isArray(r.images) ? r.images.length : 0;
+      if (!text && !pics) continue;
+      out.push({
+        kind: "review",
+        at: r.updated_at,
+        mediaType: "tv",
+        tmdbId: r.show_tmdb_id,
+        title: null,
+        posterPath: null,
+        season: r.season_number,
+        episode: r.episode_number,
+        rating: r.rating,
+        review: text ? reviewExcerpt(text) : null,
+        spoiler: !!r.has_spoiler,
       });
     }
 

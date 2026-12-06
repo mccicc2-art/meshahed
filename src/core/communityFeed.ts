@@ -21,6 +21,8 @@ export type FeedCommentLike = {
   review: string | null;
   updated_at: string;
   likes?: number;
+  /** 🆕 T790 — مراجعةُ الحلقة بصورها وحدَها كلامٌ أيضاً */
+  images?: readonly unknown[];
 };
 
 /** ما يلزمه من خبرِ لوبز */
@@ -154,10 +156,10 @@ export function orderCommunityFeed<
   /** 🆕 D-1207 — يُملأ مع `smart`: `quiet` ⇐ لا تفاعلَ في النافذة كلِّها فالخطُّ بالأحدث */
   report?: { quiet: boolean };
 }): OrderedFeedRow<C, N, T, G>[] {
-  /* المكتوبُ وحدَه يدخل — «شاهد» و«قيّم بلا نصّ» أحداثٌ بلا كلام */
+  /* المكتوبُ وحدَه يدخل — «شاهد» و«قيّم بلا نصّ» أحداثٌ بلا كلام؛ ومراجعةُ الحلقة بصورها وحدَها تدخل (T790 «٣أ») */
   const rows = [
     ...o.comments
-      .filter((a) => a.review?.trim())
+      .filter((a) => a.review?.trim() || a.images?.length)
       .map((item) => ({ at: Date.parse(item.updated_at) || 0, kind: "comment" as const, item })),
     ...o.news.map((item) => ({ at: Date.parse(item.published_at) || 0, kind: "news" as const, item })),
     ...(o.talk ?? []).map((item) => ({ at: Date.parse(item.created_at) || 0, kind: "talk" as const, item })),

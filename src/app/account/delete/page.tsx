@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { SUPPORT_EMAIL } from "@/core/support";
 import { getT } from "@/lib/locale";
 
 export const metadata: Metadata = {
@@ -130,10 +131,11 @@ export default async function DeleteAccountPage() {
 
         <p className="text-15" dir="ltr">
           <a
-            href="mailto:support@loopztv.com?subject=Delete%20my%20Loopz%20account"
+            /* T790 — بريدُ الدعم من ثابته الواحد (`core/support`) */
+            href={`mailto:${SUPPORT_EMAIL}?subject=Delete%20my%20Loopz%20account`}
             className="text-accent hover:brightness-110 transition"
           >
-            support@loopztv.com
+            {SUPPORT_EMAIL}
           </a>
         </p>
 

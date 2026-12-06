@@ -43,3 +43,16 @@ test("weekRange runs Sunday to Saturday", () => {
   assert.equal(weekRange("2026-11-26", 0, "en"), "Nov 22 – Nov 28");
   assert.equal(weekRange("2026-11-22", 1, "en"), "Nov 15 – Nov 21");
 });
+
+/* 🆕 T790 — مراجعةُ الحلقة في السجلّ تحمل قرصَ حلقتها، ومراجعةُ العمل بلا قرص */
+test("قرصُ الحلقة لمراجعة الحلقة وحدَها", async () => {
+  const { episodeOf, isEpisodeReview } = await import("./activityDays.ts");
+  const t = getDict("ar");
+  const base = { id: "x", at: "2026-12-06T10:00:00Z", mediaType: "tv" as const, tmdbId: 1, title: "S", poster: null, rating: 8, listName: null };
+  const ep = { ...base, kind: "review" as const, season: 2, episode: 5 } as ActivityItem;
+  const work = { ...base, kind: "review" as const, season: null, episode: null } as ActivityItem;
+  assert.equal(isEpisodeReview(ep), true);
+  assert.equal(isEpisodeReview(work), false);
+  assert.equal(episodeOf(ep, t), t.diaryEpisode(2, 5));
+  assert.equal(episodeOf(work, t), null);
+});

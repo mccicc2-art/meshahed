@@ -1894,6 +1894,8 @@ export interface FeedItem {
   epSeason?: number | null;
   epEpisode?: number | null;
   epCount?: number | null;
+  /** 🆕 T790 — صورُ مراجعة الحلقة (`ep_rate` وحدَه — الهجرة ٣٠٣) */
+  images?: ReviewImage[];
 }
 
 /**
@@ -2106,9 +2108,97 @@ export async function getCommunityFeed(
           : {}),
       };
     });
-    return withPersonIdentities(built);
+    return withPersonIdentities(await withEpisodeImages(supabase, built));
   } catch {
     return [];
+  }
+}
+
+/**
+ * 🆕 T790 — **مراجعاتُ الحلقات في «النشاط» للمجتمع كلِّه** (`community_episode_reviews`، الهجرة ٣٠٣ — أحمد ٦ ديسمبر «٣أ»).
+ * خطُّ «الكل» يقرأ `community_activity` ولا صفَّ حلقةٍ فيها، فهذا منبعٌ ثالثٌ يُدمج بمؤشّره (`mergeFeedStreams`) كمراجعات
+ * الشخصيّات. الصفُّ صفُّ `ep_rate` نفسُه بصوره؛ لا إعجابَ له (ذيلُه مشاركةٌ وحدَها). قبل الهجرة أو عند خطأ: فراغٌ لا عطل.
+ */
+export const EPISODE_FEED_PAGE = 30;
+export async function getCommunityEpisodeFeed(before: string | null, limit = EPISODE_FEED_PAGE): Promise<FeedItem[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("community_episode_reviews", { p_before: before, p_limit: limit });
+    if (error || !data) return [];
+    type Row = {
+      id: string;
+      nickname: string | null;
+      username: string | null;
+      avatar_url: string | null;
+      hide_name: boolean;
+      tmdb_id: number;
+      rating: number | null;
+      review: string | null;
+      title: string | null;
+      poster_path: string | null;
+      day: string;
+      at: string;
+      has_spoiler: boolean | null;
+      ep_season: number | null;
+      ep_episode: number | null;
+      ep_count: number | null;
+    };
+    const built: FeedItem[] = (data as Row[]).map((r) => ({
+      person: { id: r.id, nickname: r.nickname, username: r.username, avatar_url: r.avatar_url, hide_name: r.hide_name } as PersonLite,
+      kind: "ep_rate",
+      tmdb_id: r.tmdb_id,
+      media_type: "tv",
+      rating: r.rating ?? null,
+      review: r.review?.trim() || null,
+      title: r.title,
+      poster_path: r.poster_path,
+      updated_at: r.at,
+      day: r.day ?? r.at.slice(0, 10),
+      episodeCount: 0,
+      topSeason: 0,
+      likes: 0,
+      likedByMe: false,
+      hasSpoiler: Boolean(r.has_spoiler),
+      listId: null,
+      listSlug: null,
+      listCover: null,
+      epSeason: r.ep_season ?? null,
+      epEpisode: r.ep_episode ?? null,
+      epCount: r.ep_count ?? null,
+    }));
+    return withPersonIdentities(await withEpisodeImages(supabase, built));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 🆕 T790 — **صورُ مراجعة الحلقة في الخطّ** (أحمد ٦ ديسمبر «٣أ»): نداءٌ واحدٌ لصفوف `ep_rate` كلِّها (`feed_episode_images`،
+ * الهجرة ٣٠٣) بحارس صفحة الحلقة نفسِه. قبل الهجرة أو عند أيّ خطأ تعود الصفوفُ كما هي — الصورُ زيادةٌ لا شرط.
+ */
+async function withEpisodeImages<T extends { kind: FeedKind; person: { id: string }; tmdb_id: number; epSeason?: number | null; epEpisode?: number | null }>(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rows: T[],
+): Promise<(T & { images?: ReviewImage[] })[]> {
+  const eps = rows.filter((r) => r.kind === "ep_rate" && r.epSeason != null && r.epEpisode != null);
+  if (!eps.length) return rows;
+  try {
+    const keys = eps.map((r) => ({ u: r.person.id, s: r.tmdb_id, se: r.epSeason, e: r.epEpisode }));
+    const { data, error } = await supabase.rpc("feed_episode_images", { p_keys: keys });
+    if (error || !data) return rows;
+    const key = (u: string, s: number, se: number, e: number) => `${u}|${s}|${se}|${e}`;
+    const found = new Map<string, ReviewImage[]>();
+    for (const x of data as { user_id: string; show_tmdb_id: number; season_number: number; episode_number: number; images: unknown }[]) {
+      const pics = cleanReviewImages(x.images);
+      if (pics.length) found.set(key(x.user_id, x.show_tmdb_id, x.season_number, x.episode_number), pics);
+    }
+    return rows.map((r) => {
+      if (r.kind !== "ep_rate" || r.epSeason == null || r.epEpisode == null) return r;
+      const pics = found.get(key(r.person.id, r.tmdb_id, r.epSeason, r.epEpisode));
+      return pics ? { ...r, images: pics } : r;
+    });
+  } catch {
+    return rows;
   }
 }
 

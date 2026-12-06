@@ -36,10 +36,11 @@ export const myRatingsKey = ["me:ratings"] as const;
 /** 🆕 D-1596 — حجمُ الصفحة: ٣٠ (أحمد «١ أ») */
 const PAGE = 30;
 
-/** 🆕 T784 — الفلاترُ الثلاثة (أحمد ٥ ديسمبر «١ أ»): «الكل · بمراجعة · بلا مراجعة» — وبابُ المكتبة يفتح على الثالث */
-export type RatingsFilter = "all" | "with" | "none";
+/** 🆕 T784 — الفلاترُ (أحمد ٥ ديسمبر «١ أ») — وبابُ المكتبة يفتح على «بلا مراجعة».
+ *  🆕 T790 — حُذف «الكل» (أحمد ٦ ديسمبر «٣ب»): تبويبان «بمراجعة · بلا مراجعة»، والصفحةُ تفتح على الأوّل */
+export type RatingsFilter = "with" | "none";
 
-export function RatingsScreen({ from, initialFilter = "all" }: { from: NativeRoot | "web"; initialFilter?: RatingsFilter }) {
+export function RatingsScreen({ from, initialFilter = "with" }: { from: NativeRoot | "web"; initialFilter?: RatingsFilter }) {
   const { t, tokens } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -207,7 +208,6 @@ export function RatingsScreen({ from, initialFilter = "all" }: { from: NativeRoo
             <View style={{ paddingTop: 6, paddingBottom: 12 }}>
               <Segmented
                 items={[
-                  { id: "all", label: `${t.ratingsAll} ${totalAll}` },
                   { id: "with", label: `${t.ratingsWithComment} ${totalComments}` },
                   { id: "none", label: `${t.ratingsNoReview} ${totalNone}` },
                 ]}
@@ -217,7 +217,7 @@ export function RatingsScreen({ from, initialFilter = "all" }: { from: NativeRoo
             </View>
             </>
           }
-          ListEmptyComponent={<Text muted style={{ textAlign: "center", paddingVertical: 56 }}>{t.ratingsEmpty}</Text>}
+          ListEmptyComponent={<Text muted style={{ textAlign: "center", paddingVertical: 56 }}>{totalAll === 0 ? t.ratingsEmpty : filter === "none" ? t.ratingsEmptyUnreviewed : t.ratingsEmptyReviewed}</Text>}
           contentContainerStyle={{ paddingHorizontal: PAGE_PAD, paddingBottom: insets.bottom + 40 }}
         />
       )}

@@ -49,7 +49,9 @@ import { historyCardElement, HISTORY_CARD, type HistoryCardWork } from "@/lib/hi
 import { episodeCardElement, EPISODE_CARD } from "@/lib/episodeCard";
 import { episodeMapRows } from "@/core/episodeMap";
 import { airedPerSeason, firstEpisodeOf } from "@/core/progress";
-import { getTv } from "@/lib/tmdb";
+import { getTv, tvImdbIdStrict } from "@/lib/tmdb";
+import { seasonImdbRatings } from "@/lib/omdb";
+import { allow } from "@/core/ratelimit";
 import { loopzArt } from "@/lib/curatedArt";
 import { asHistoryPeriod, cardArt, historyTitles, myRatingsFor, parseHide, storyTitles, type HistoryPeriod } from "@/lib/historyShare";
 
@@ -112,7 +114,8 @@ export async function GET(request: Request) {
   if (q.get("kind") === "episodes") {
     const id = Number(q.get("id"));
     if (!Number.isInteger(id) || id <= 0) return new Response("bad id", { status: 400 });
-    return episodesImage(locale, id);
+    /* 🆕 T792 — `src=imdb`: الشبكةُ نفسُها بتقييم IMDb لكلِّ حلقة (أحمد ٦ ديسمبر «١أ ٢أ ٣أ») */
+    return q.get("src") === "imdb" ? episodesImdbImage(locale, id) : episodesImage(locale, id);
   }
 
   const [profile, follows, followStats, summary, episodes, watchedMovies, ratings, favs, animeFlags] =
@@ -695,6 +698,64 @@ async function historyImage(locale: Locale, period: HistoryPeriod, hide: Set<str
 
 /** 🆕 T782 — أقلُّ ما تُرسم له البطاقة: ثلاثُ حلقاتٍ مقيّمة (الزرُّ في التطبيق لا يظهر قبلها، وهذا حارسُ من ينادي المسارَ مباشرةً) */
 const EPISODE_CARD_MIN = 3;
+
+/**
+ * 🆕 T792 — **«تقييم IMDb حلقة حلقة»**: بطاقةُ `episodesImage` نفسُها، وأرقامُ الخانات تقييمُ IMDb لكلِّ حلقة (`seasonImdbRatings` —
+ * طلبُ OMDb لكلِّ موسم مخبّأٌ يوماً، وهو الرقمُ الأصفر في صفحة الحلقة). لا تحتاج تقييماتي: من لم يقيّم شيئاً يشاركها أيضاً.
+ * - حلقةٌ بلا رقمٍ في IMDb خانةٌ فارغة لا صفر؛ ومسلسلٌ لا يُرسم له رقمٌ واحد (لا معرّف IMDb) ⇒ `409`.
+ * - موسمٌ عاد `null` («لا نعرف» — حصّةٌ نفدت أو مهلة، D-1554) ⇒ `503`: لا بطاقةَ عامّةً بموسمٍ فارغٍ كذباً.
+ * - أوّلُ خمسة عشر موسماً وحدها (`IMDB_CARD_SEASONS`): البطاقةُ لا تسع أكثرَ من خمسة عشر سطراً، فلا تُحرق حصّةُ OMDb على ما لن يُرسم
+ *   (مراجعةُ الوكيل: «سيمبسونز» ٣٦ طلباً لخمسة عشر موسماً)؛ وحدُّ عشرِ بطاقاتٍ في الدقيقة لكلِّ حساب.
+ * - المتوسّطُ والعددُ من الخانات المرسومة لا من مفاتيح OMDb؛ ومسلسلٌ يعدّ حلقاتِه في TMDB متّصلةً عبر المواسم (الموسمُ الثاني يبدأ
+ *   بـ١٣) تُنقل أرقامُ OMDb (من ١ في كلِّ موسم) إلى عدِّه.
+ */
+const IMDB_CARD_SEASONS = 15;
+async function episodesImdbImage(locale: Locale, tvId: number) {
+  const [profile, tv, imdbId] = await Promise.all([getProfile(), getTv(tvId).catch(() => null), tvImdbIdStrict(tvId).catch(() => null)]);
+  if (!tv) return new Response("not found", { status: 404 });
+  if (!allow(`share:imdb:${profile?.id ?? "anon"}`, 10, 60_000)) return new Response("rate limited", { status: 429 });
+  const aired = airedPerSeason(tv);
+  const first = firstEpisodeOf(tv);
+  const seasons = (tv.seasons ?? [])
+    .map((s) => ({ season_number: s.season_number, aired: aired.get(s.season_number) ?? 0, first_episode: first.get(s.season_number) ?? 1 }))
+    .filter((s) => s.season_number > 0 && s.aired > 0)
+    .slice(0, IMDB_CARD_SEASONS);
+  const perSeason = await Promise.all(seasons.map((s) => seasonImdbRatings(imdbId, s.season_number).catch(() => null)));
+  if (perSeason.some((x) => x === null)) return new Response("imdb unavailable", { status: 503 });
+  const ratings = new Map<string, number>();
+  seasons.forEach((s, i) => {
+    const eps = Object.entries(perSeason[i] ?? {}).filter(([, r]) => typeof r === "number" && r > 0);
+    const maxEp = Math.max(0, ...eps.map(([ep]) => Number(ep)));
+    /* عدٌّ متّصلٌ في TMDB (أوّلُ الموسم > ١) وعدُّ OMDb من ١ يسعه الموسم ⇒ تُزاح أرقامُ OMDb إلى عدِّ TMDB */
+    const shift = s.first_episode > 1 && maxEp <= s.aired ? s.first_episode - 1 : 0;
+    for (const [ep, r] of eps) ratings.set(`${s.season_number}:${Number(ep) + shift}`, r);
+  });
+  /* لا «شاهدت» هنا: البطاقةُ عن المسلسل لا عنّي — خانةٌ بلا رقمٍ إطارٌ فارغ */
+  const rows = episodeMapRows(seasons, new Set(), ratings);
+  const rated = rows.flatMap((r) => r.cells).filter((c) => c.state === "rated" && c.rating != null);
+  if (!rated.length) return new Response("no imdb ratings", { status: 409 });
+  const total = rows.reduce((n, r) => n + r.cells.length, 0);
+  const avg = rated.reduce((a, c) => a + (c.rating ?? 0), 0) / rated.length;
+  const a = await loopzArt({ tmdbId: tvId, mediaType: "tv", title: null, posterPath: tv.poster_path }).catch(() => null);
+  const art = { title: a?.title || tv.name, poster: a?.posterPath ?? tv.poster_path };
+  const [avatar, poster] = await Promise.all([dataUrl(profile?.avatar_url ?? null), dataUrl(posterUrl(art.poster, "w342"))]);
+  const en = locale === "en";
+  /* «63 حلقة · المتوسط 8.7»: المعدودُ بعدد المجموع كبطاقة تقييمي */
+  const of = en ? `${total} ${total === 1 ? "episode" : "episodes"}` : total === 1 ? "حلقة واحدة" : total === 2 ? "حلقتان" : `${total} ${total >= 3 && total <= 10 ? "حلقات" : "حلقة"}`;
+  const line = en ? `${of} · Average ${avg.toFixed(1)}` : `${of} · المتوسط ${avg.toFixed(1)}`;
+  const el = await episodeCardElement({
+    locale,
+    name: profile?.nickname?.trim() || profile?.username || "Loopz",
+    username: profile?.username ?? null,
+    avatar,
+    poster,
+    title: art.title,
+    line,
+    rows,
+    source: "imdb",
+  });
+  return new ImageResponse(el, { ...EPISODE_CARD, headers: { "Cache-Control": "private, no-store" } });
+}
 
 /**
  * 🆕 T782 — **بطاقةُ «رأيي في … حلقة حلقة»** (`lib/episodeCard`): مواسمُ العمل المبثوثة، وما شاهدتُه منها، وتقييماتي لحلقاته

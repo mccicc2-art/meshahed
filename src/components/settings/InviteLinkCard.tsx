@@ -6,12 +6,9 @@ import { tap } from "@/lib/haptics";
 import { copiedToast } from "@/lib/toast";
 
 /**
- * 🆕 بطاقةُ رابط الدعوة — **بشكل نموذج أحمد النهائيّ** (D-770b): صفُّ
- * الرابط وبجانبه زرُّ نسخٍ صريح، وتحته زرُّ مشاركةٍ عريضٌ بلون الهوية.
- *
- * لماذا زرّان لا زرٌّ واحد (نقضُ شكل D-768 الأول بطلبه): المشاركةُ
- * تفتح ورقةَ النظام والنسخُ يضع النصَّ في الحافظة — **فعلان مختلفان
- * لمن يريد لصقَ الرابط في مكانٍ لا تعرفه ورقةُ النظام.**
+ * 🆕 بطاقةُ رابط الدعوة (D-770b): صفُّ الرابط، وتحته زرُّ مشاركةٍ عريضٌ بلون الهوية.
+ * 🆕 T792 — حُذف زرُّ النسخ بجوار الرابط (أحمد ٦ ديسمبر «٣ب»: «مشاركة الرابط تكفي، فيها نسخ»): ورقةُ النظام فيها «نسخ»،
+ * والرابطُ ظاهرٌ في صفّه يُحدَّد إن أُريد.
  *
  * منطقُ المشاركة منطقُ `ShareTitleButton` حرفاً (D-145): `navigator.share`
  * إن وُجدت وإلا نسخٌ وتوست. وإغلاقُ ورقة النظام ليس خطأً فلا يُتبع
@@ -45,21 +42,14 @@ export function InviteLinkCard({ url, locale }: { url: string; locale: Locale })
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center gap-2 rounded-xl bg-surface p-2">
+      <div className="flex min-h-13 items-center gap-2 rounded-xl bg-surface p-2">
         <span
           dir="ltr"
           className="min-w-0 flex-1 truncate px-2 py-1.5 text-14 tabular-nums text-foreground/90"
         >
           {url.replace(/^https?:\/\//, "")}
         </span>
-        <button
-          type="button"
-          onClick={copy}
-          aria-label={t.invCopy}
-          className="shrink-0 grid place-items-center size-9 rounded-lg bg-surface-2 text-foreground/80 hover:text-foreground active:scale-95 transition"
-        >
-          <Icon name="copy" size={16} />
-        </button>
+        {/* 🆕 T792 — لا زرَّ نسخٍ بجوار الرابط (أحمد ٦ ديسمبر «٣ب»: «مشاركة الرابط تكفي، فيها نسخ»): «مشاركة» تحته، والنسخُ بديلُها حيث لا ورقة */}
       </div>
       <button
         type="button"

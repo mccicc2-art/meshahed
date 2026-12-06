@@ -1,11 +1,10 @@
 import React, { useRef, useState } from "react";
-import { Clipboard, View } from "react-native";
+import { View } from "react-native";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import type { IconName } from "../icons";
 import { Sheet } from "../library/Sheet";
 import { DropMenu, type Anchor, type DropRow } from "../library/HoldMenu";
-import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
 import { write } from "../api";
 import { displayNameOf, profileHref } from "@/core/people";
@@ -17,7 +16,7 @@ import { ReviewShareSheet, ratingOnlyPath, shareReviewStory } from "./ReviewShar
  * ====== 🆕 D-1448 — ورقةُ ⋯ في بطاقة «المجتمع» ======
  *
  * أحمد ١٧ أكتوبر: «ثلاث نقاط في زاوية الصفّ الأوّل». الصفوفُ بوصفة «المزيد» في صفحة العمل (`TitleScreen`، D-1020) — رمزٌ
- * وكلمة — لا ورقةَ جديدة: صفحةُ العمل (أو القائمة) · صفحةُ صاحبه · نسخُ الرابط · المشاركة، **ولرأيك وحدَك** «حذف تقييمي»
+ * وكلمة — لا ورقةَ جديدة: صفحةُ العمل (أو القائمة) · صفحةُ صاحبه · المشاركة، **ولرأيك وحدَك** «حذف تقييمي»
  * بتأكيدٍ في الورقة نفسِها (الحذفُ لا يُتراجع عنه بضغطة) — المسارُ نفسُه في صفحة العمل (`track/unrate`).
  * 🆕 D-1595 — **«إبلاغ» على رأي غيرك** (مهمّةُ Asana «زر إبلاغ في قائمة بطاقة المنشور»): المسارُ صار موجوداً —
  * `POST /api/v1/thread/report` بـ`what: "review"`، وهو نفسُه زرُّ «إبلاغ» في صفحة الرأي (`ThreadScreen`). للرأي المكتوب
@@ -34,7 +33,6 @@ export function FeedMenu({
   meId,
   doors,
   onShare,
-  onCopied,
   onClose,
   onDeleted,
   onReported,
@@ -47,7 +45,6 @@ export function FeedMenu({
   meId: string | null;
   doors: CardDoors;
   onShare: (path: string, title: string) => void | Promise<void>;
-  onCopied: () => void;
   onClose: () => void;
   onDeleted: () => void;
   /** 🆕 D-1595 — وصل البلاغ */
@@ -59,8 +56,8 @@ export function FeedMenu({
   const [busy, setBusy] = useState(false);
   /* 🆕 T626 — ضغطتان سريعتان على «مشاركة» لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
   const presenting = useRef(false);
-  /* 🆕 T530 — نسخُ رابط مراجعةٍ فيها نصٌّ أو مشاركتُه يسأل أوّلاً: «المراجعة كاملة» أم «التقييم فقط» */
-  const [pick, setPick] = useState<null | "copy" | "share">(null);
+  /* 🆕 T530 — مشاركةُ رابط مراجعةٍ فيها نصٌّ تسأل أوّلاً: «المراجعة كاملة» أم «التقييم فقط» (والنسخُ حُذف في T792) */
+  const [pick, setPick] = useState(false);
   const it = row.item;
   const titlePath = `/${it.media_type === "tv" ? "show" : "movie"}/${it.tmdb_id}`;
   const items: Item[] = [];
@@ -93,18 +90,14 @@ export function FeedMenu({
   }
   /* 🆕 T647 — ما يخرج من التطبيق قصيرٌ (`core/shareLink`) فتمرّ بطاقتُه من جدار البوتات؛ و`link` الأصليُّ باقٍ لصورة القصّة (`…/card`) */
   const out = (path: string) => shortPath(path, { author, lang: locale });
-  const copy = (path: string) => {
-    Clipboard.setString(`${CONFIG.apiBase}${out(path)}`);
-    onCopied();
-  };
-  /* رأيٌ مكتوبٌ (لا قائمةٌ ولا حلقة) ⇒ يُسأل؛ وما سواه يُنسخ كما كان */
+  /* رأيٌ مكتوبٌ (لا قائمةٌ ولا حلقة) ⇒ يُسأل؛ وما سواه يُشارَك رابطُه مباشرة */
   /* والسؤالُ حيث يُغيّر شيئاً: ما فيه حرقٌ صورتُه التقييمُ وحده أصلاً (مراجعةُ الوكيل ٢، البند ٨) */
   const asks =
     row.kind === "comment" && !row.item.listId && row.item.kind !== "ep_rate" && !!row.item.review?.trim() && row.item.rating != null && !row.item.hasSpoiler;
   /* 🆕 ن٧ — وكلُّ رأيٍ له درجةٌ يُشارَك صورةً للقصص أيضاً (ولو بلا نصّ): المشاركةُ تفتح الورقةَ ليُختار الرابطُ أو الصورة */
   const storyable = row.kind === "comment" && !row.item.listId && row.item.kind !== "ep_rate" && row.item.rating != null;
-  items.push({ icon: "link", label: t.shareCopyLink, keep: asks, run: () => (asks ? setPick("copy") : copy(link)) });
-  items.push({ icon: "share", label: t.shareLinkLabel, keep: asks || storyable, present: !(asks || storyable), run: () => (asks || storyable ? setPick("share") : onShare(out(link), shareTitle)) });
+  /* 🆕 T792 — لا «نسخ الرابط» (أحمد ٦ ديسمبر «٢ب»: «مشاركة الرابط تكفي، فيها نسخ») — ورقةُ النظام فيها «نسخ» أصلاً */
+  items.push({ icon: "share", label: t.shareLinkLabel, keep: asks || storyable, present: !(asks || storyable), run: () => (asks || storyable ? setPick(true) : onShare(out(link), shareTitle)) });
 
   const remove = async () => {
     if (row.kind !== "comment") return;
@@ -133,7 +126,7 @@ export function FeedMenu({
         onClose={onClose}
         choose={asks}
         onStory={
-          pick === "share" && storyable
+          storyable
             ? () =>
                 shareReviewStory(link, shareTitle)
                   .then(onClose)
@@ -142,10 +135,7 @@ export function FeedMenu({
         }
         onPick={(ratingOnly) => {
           const path = ratingOnly ? ratingOnlyPath(link) : link;
-          if (pick === "copy") {
-            onClose();
-            copy(path);
-          } else void Promise.resolve(onShare(out(path), shareTitle)).finally(onClose);
+          void Promise.resolve(onShare(out(path), shareTitle)).finally(onClose);
         }}
       />
     );

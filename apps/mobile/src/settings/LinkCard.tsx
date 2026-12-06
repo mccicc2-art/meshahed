@@ -14,7 +14,8 @@ import { shareLink } from "../shareSheet";
  * **النسخُ والمشاركةُ فعلان**: المشاركةُ ورقةُ النظام، والنسخُ حافظة.
  */
 /** 🆕 T739 — `inset`: داخل بطاقةٍ بلون السطح (بطاقةُ الدعوة في «المكافآت») — الخانةُ أعمقُ بدرجةٍ وبحدٍّ فلا تذوب في البطاقة */
-export function LinkCard({ url, toast, inset = false }: { url: string; toast: React.RefObject<ToastHostRef | null>; inset?: boolean }) {
+/** 🆕 T792 — `copy={false}`: بلا زرّ نسخ (رابطُ الدعوة — أحمد «٣ب»: المشاركةُ فيها نسخ). ويبقى حيث يُلصق الرابطُ في مكانٍ آخر لا يُرسَل (التقويم · الشريك) */
+export function LinkCard({ url, toast, inset = false, copy: canCopy = true }: { url: string; toast: React.RefObject<ToastHostRef | null>; inset?: boolean; copy?: boolean }) {
   const { t, tokens } = useApp();
   const copy = () => {
     haptic.pick();
@@ -29,12 +30,12 @@ export function LinkCard({ url, toast, inset = false }: { url: string; toast: Re
   };
   return (
     <>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.md, backgroundColor: inset ? tokens.surface2 : tokens.surface, borderWidth: inset ? 1 : 0, borderColor: tokens.border, padding: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, borderRadius: radius.md, backgroundColor: inset ? tokens.surface2 : tokens.surface, borderWidth: inset ? 1 : 0, borderColor: tokens.border, padding: 8 }}>
         {/* الرابطُ لاتينيٌّ يُقرأ من اليسار في اللغتين، وزرُّ النسخ بعده */}
         <Text size={14} numberOfLines={1} style={{ flex: 1, minWidth: 0, paddingHorizontal: 8 }}>{url.replace(/^https?:\/\//, "")}</Text>
-        <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel={t.invCopy} hitSlop={6} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: inset ? tokens.bg : tokens.surface2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+        {canCopy ? <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel={t.invCopy} hitSlop={6} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: inset ? tokens.bg : tokens.surface2, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
           <Icon name="copy" size={16} color={tokens.fg} />
-        </Pressable>
+        </Pressable> : null}
       </View>
       <Pressable onPress={share} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: radius.md, backgroundColor: tokens.accent, paddingVertical: 14, opacity: pressed ? 0.8 : 1 })}>
         <Icon name="share" size={16} color={tokens.onAccent} />

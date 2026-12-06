@@ -2,12 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { episodeMapRows, layoutMap, ratingColor } from "./episodeMap.ts";
 
-test("T782: the scale runs red at 1, orange at 5, green at 10", () => {
-  assert.equal(ratingColor(1).bg, "#a91f2a");
-  assert.equal(ratingColor(5).bg, "#f39223");
-  assert.equal(ratingColor(10).bg, "#16a34a");
-  assert.equal(ratingColor(12).bg, "#16a34a");
-  assert.equal(ratingColor(0).bg, "#a91f2a");
+test("T782/T792: the scale runs red at 1, orange at 5, green at 10 — by the whole number, darkest green from 9.6", () => {
+  assert.equal(ratingColor(1).bg, "#9e1f2a");
+  assert.equal(ratingColor(5).bg, "#f0952b");
+  assert.equal(ratingColor(10).bg, "#0e6a33");
+  assert.equal(ratingColor(12).bg, "#0e6a33");
+  assert.equal(ratingColor(0).bg, "#9e1f2a");
+  /* 8.6 درجةُ ٨ لا ٩؛ 9.5 درجةُ ٩؛ 9.6 القمّة */
+  assert.equal(ratingColor(8.6).bg, ratingColor(8).bg);
+  assert.equal(ratingColor(9.5).bg, ratingColor(9).bg);
+  assert.equal(ratingColor(9.6).bg, ratingColor(10).bg);
+  /* ٩ فما فوق حبرٌ أبيض */
+  assert.equal(ratingColor(9).ink, "#ffffff");
+  assert.equal(ratingColor(8.9).ink, "#0b0b0b");
 });
 
 test("T782: map rows skip specials and unaired seasons; a rating beats a missing mark", () => {

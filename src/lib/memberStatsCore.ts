@@ -135,7 +135,8 @@ export async function loadMemberAnalysis(userId: string, locale: Locale): Promis
     episodes: epStats.episodes,
     movies: mvStats.watched,
     shows: tvFollows.length,
-    reviews: ratings.length,
+    /* 🆕 T790 — المراجعاتُ المكتوبة وحدَها (أحمد ٦ ديسمبر) — كخانة `/stats` (`LibraryAnalysis`) */
+    reviews: ratings.filter((r) => !!r.review?.trim()).length,
     rangeLabel: t.statsAllTime,
     heroPosters,
     taste,

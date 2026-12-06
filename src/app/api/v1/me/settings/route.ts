@@ -12,9 +12,10 @@ import { FONT_UI_COOKIE, FONT_CONTENT_COOKIE, sanitizeFontSize } from "@/core/fo
 import { TOUR_IDS, TOUR_META } from "@/lib/tour";
 import { TITLE_MODE_COOKIE, accountTitleMode } from "@/core/titleMode";
 import type { SettingsPayload } from "@/core/contracts/settings";
+import { SUPPORT_EMAIL } from "@/core/support";
 
-/** بريدُ الدعم كما في `profile/settings/help` — سطرٌ واحدٌ لا يُكتب مرّتين */
-const CONTACT_EMAIL = "help@loopztv.com";
+/** بريدُ الدعم كما في `profile/settings/help` — من ثابتٍ واحد (`core/support`) لا يُكتب مرّتين */
+const CONTACT_EMAIL = SUPPORT_EMAIL;
 
 /**
  * `GET /api/v1/me/settings` — الإعداداتُ كلُّها في قراءةٍ واحدة (Phase 11-I · I0).

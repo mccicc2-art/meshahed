@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { getDict, type Locale } from "@/core/i18n";
 import { hasPerks } from "@/core/plan";
 import { RailSkeleton } from "@/components/Skeletons";
@@ -19,11 +18,6 @@ import {
   getMyRatings,
   getUnreadSignals,
   getUnreadShares,
-} from "@/lib/data";
-/* حارسُ الرفوف — نفسُ الملفّ الذي يحرس اكتشف، **لا نسخةٌ ثانية** (D-321) */
-import {
-  getNewsGenStale,
-  refreshLoopzNews,
 } from "@/lib/data";
 import { getT, getLocale } from "@/lib/locale";
 import { PosterCard } from "@/components/PosterCard";
@@ -142,23 +136,8 @@ export default async function HomePage() {
        لنفسه — استعلامٌ لا يرسم شيئاً ضريبةٌ تُدفع في كلِّ فتحة. */
     ]);
 
-  /* **بابٌ ثانٍ لتجديد الأخبار** (D-215): كان التجديدُ لا يقع إلا حين
-     يُفتح تبويبُ الأخبار — **وهو أقلُّ أسطح التطبيق زيارةً**، فبقيت
-     الأخبارُ ساكنةً ساعاتٍ (بلاغُ أحمد). والرئيسيةُ أكثرُها زيارةً،
-     **والكلفةُ سؤالٌ منطقيٌّ واحد** على القاعدة، **والعملُ كلُّه بعد
-     إرسال الصفحة** (`after`) فلا يبطئ رسمة.
-     🆕 **وحتى سؤالُ «هل هي عتيقة؟» صار داخل `after`**: كان `await` يقف
-     على رحلةِ قاعدةٍ كاملة قبل موجة الرئيسية الأولى — على أكثر مسارات
-     التطبيق زيارةً — ونتيجتُه لا ترسم شيئاً، فلا شيءَ منه يستحقّ الحجب. */
-  if (user) {
-    after(async () => {
-      try {
-        if (await getNewsGenStale(10)) await refreshLoopzNews();
-      } catch {
-        /* تجديدُ الأخبار خدمةٌ خلفية — سقوطُه لا يمسّ الصفحة */
-      }
-    });
-  }
+  /* 🆕 T798 — **لا تجديدَ للأخبار من هنا بعد اليوم**: كان هذا «البابَ الثاني» (D-215) لأنّ الأخبار لم تكن تتجدّد إلّا بالمرور،
+     والآن تجدّدها جدولةُ Vercel كلَّ عشر دقائق (`/api/v1/cron/jobs`، T794) بلا جلسةِ أحدٍ ولا سباقِ نسخٍ بعد الإصدار */
 
   if (!user) {
     /* البيانات المُهيكلة على الجذر لا في التخطيط: التخطيط يخدم كل صفحةٍ

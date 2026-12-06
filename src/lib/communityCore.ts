@@ -14,6 +14,8 @@ import {
   getNewsLikes,
   getCommunityFeed,
   getFollowedPersonaFeed,
+  getCommunityEpisodeFeed,
+  EPISODE_FEED_PAGE,
   getTalkRooms,
   getGeneralRoom,
   getTalkFeed,
@@ -58,6 +60,32 @@ import {
 const FIRST_PAGE = 60;
 /** 🆕 D-1605 — مراجعاتُ الشخصيّات المتابَعة في كلِّ صفحة (`followed_persona_reviews`) */
 const PERSONA_PAGE = 30;
+
+/**
+ * 🆕 T790 — **ثلاثةُ منابع بمؤشّرٍ واحد**: خطُّ الأعضاء ومراجعاتُ الشخصيّات (D-1605) ثمّ مراجعاتُ الحلقات للمجتمع (`community_episode_reviews`)
+ * — دمجٌ على دمج (`mergeFeedStreams`)، فما كان من منبعٍ ممتلئٍ أقدمَ من حدّه ينتظر صفحتَه. وصفُّ الحلقة يُرى مرّةً: إن ارتدّ «الكل» إلى
+ * خطّ المتابَعين (`getCommunityFeed`) جاء صفُّه من المنبعين معاً.
+ */
+function mergeThreeStreams<T extends { updated_at: string; kind: string; person: { id: string }; tmdb_id: number; day: string }>(
+  member: readonly T[],
+  memberFull: boolean,
+  personas: readonly T[],
+  personasFull: boolean,
+  episodes: readonly T[],
+  episodesFull: boolean,
+): { items: T[]; cutoff: string | null } {
+  const first = mergeFeedStreams(member, memberFull, personas, personasFull);
+  const both = mergeFeedStreams(first.items, first.cutoff != null, episodes, episodesFull);
+  const seen = new Set<string>();
+  const items = both.items.filter((x) => {
+    if (x.kind !== "ep_rate") return true;
+    const k = `${x.person.id}|${x.tmdb_id}|${x.day}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { items, cutoff: both.cutoff };
+}
 
 /**
  * ====== نواةُ «المجتمع» — ما تقرؤه `/people` وما يعيده `/api/v1/community` (Phase 11-M · M0) ======
@@ -107,13 +135,16 @@ export async function buildCommunity(o: {
   /* وعدٌ يُنتظر لاحقاً لا يُترك بلا ماسك: رفضُه قبل أن يُنتظر كان «رفضاً غيرَ مُعالج» يُسقط الدالّة في Node — فيُعلَّق
      عليه ماسكٌ صامتٌ هنا، والانتظارُ أسفلُ يرمي الخطأ نفسَه كما كان */
   for (const p of [genNewsP, followsP, followingIdsP, talkWaveP]) p.catch(() => {});
-  const [memberFeed, personaFeed] = await Promise.all([
+  /* 🆕 T790 — مراجعاتُ الحلقات في خطّ «الكل» وحدَه (الزائرُ «الكل» دائماً) — خطُّ المتابَعين يحملها من `following_activity_v2` */
+  const episodesOn = !user || o.scope === "all";
+  const [memberFeed, personaFeed, episodeFeed] = await Promise.all([
     getCommunityFeed(o.scope, undefined, firstOut),
     user && o.personas ? getFollowedPersonaFeed(null, PERSONA_PAGE) : Promise.resolve([]),
+    episodesOn ? getCommunityEpisodeFeed(null, EPISODE_FEED_PAGE) : Promise.resolve([]),
   ]);
   /* 🆕 D-1605 — **منبعان بمؤشّرٍ واحد** (`mergeFeedStreams`): الخطُّ الأوّلُ سقفُه ٦٠، فما كان من مراجعات الشخصيّات أقدمَ من آخر
      صفٍّ فيه ينتظر صفحتَه — وإلّا قفز «الأقدم» في التطبيق فوق ما لم يُجلب */
-  const followingFeed = mergeFeedStreams(memberFeed, firstOut.raw >= FIRST_PAGE, personaFeed, personaFeed.length >= PERSONA_PAGE).items;
+  const followingFeed = mergeThreeStreams(memberFeed, firstOut.raw >= FIRST_PAGE, personaFeed, personaFeed.length >= PERSONA_PAGE, episodeFeed, episodeFeed.length >= EPISODE_FEED_PAGE).items;
   const localized = await localizeRows(followingFeed, locale);
 
   /* ترجمةُ المراجعات بلغة القارئ (D-307) — ولا تُترجَم المحجوبات (D-315) — 🆕 D-1605 ولا مراجعاتُ الشخصيّات: نصُّها بلغة القارئ أصلاً */
@@ -292,12 +323,13 @@ export async function buildFeedPage(o: {
   personas?: boolean;
 }) {
   const out = { raw: 0 };
-  const [memberItems, personaItems] = await Promise.all([
+  const [memberItems, personaItems, episodeItems] = await Promise.all([
     getCommunityFeed("all", { before: o.before, limit: o.limit, out }),
     o.user && o.personas ? getFollowedPersonaFeed(o.before, PERSONA_PAGE) : Promise.resolve([]),
+    getCommunityEpisodeFeed(o.before, EPISODE_FEED_PAGE),
   ]);
   /* 🆕 D-1605 — المؤشّرُ التالي حدُّ الدمج: منبعٌ امتلأ لم يقل كلَّ ما عنده؛ ولا ممتلئَ ⇒ انتهى الخطّ */
-  const merged = mergeFeedStreams(memberItems, out.raw >= o.limit, personaItems, personaItems.length >= PERSONA_PAGE);
+  const merged = mergeThreeStreams(memberItems, out.raw >= o.limit, personaItems, personaItems.length >= PERSONA_PAGE, episodeItems, episodeItems.length >= EPISODE_FEED_PAGE);
   const items = merged.items;
   const localized = await localizeRows(items, o.locale);
   const reviewKeys = localized

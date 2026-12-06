@@ -8,7 +8,7 @@ import { Text } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
-import { GifImage, recentGifs, useGifSearch } from "../thread/GifPicker";
+import { GifImage, useGifSearch } from "../thread/GifPicker";
 import { MIN_QUERY, useDebounced, useSearch } from "../search/useSearch";
 import { useQuery } from "@tanstack/react-query";
 import type { LibraryItem, SearchTitle } from "../contracts";
@@ -120,8 +120,6 @@ export function GifPanel({
       </ReadingRow>
     );
   }
-  /* الأخيرةُ من هذا الجهاز أوّلاً حين الحقلُ فارغ — كالورقة */
-  const recent = q ? [] : recentGifs();
   const colW = Math.floor((width - 16 - 12) / 3);
   return (
     <View style={{ flex: 1 }}>
@@ -134,18 +132,6 @@ export function GifPanel({
         onEndReachedThreshold={0.6}
         onEndReached={more}
         contentContainerStyle={{ paddingHorizontal: 6, paddingTop: 6 }}
-        ListHeaderComponent={
-          recent.length ? (
-            <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingBottom: 8 }}>
-              {recent.map((id) => (
-                <Pressable key={id} onPress={() => pick(id)} style={[{ width: 64, height: 64, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }, mark(id)?.style]}>
-                  <GifImage id={id} />
-                  {order ? <PickBadge n={order(id)} /> : null}
-                </Pressable>
-              ))}
-            </ReadingRow>
-          ) : null
-        }
         /* الاختيارُ جزءٌ من البيانات المرسومة — وإلّا لم تُعِد القائمةُ رسمَ الرقم بعد اللمسة */
         extraData={order ? hits.map((g) => order(g.id)).join(",") : undefined}
         renderItem={({ item }) => (

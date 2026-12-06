@@ -159,7 +159,8 @@ export function feedRows(
       const ls = a.listId ? core.listSocial.get(listReviewKey(a.listId, a.person.id)) : undefined;
       return {
         kind: "comment",
-        key: `c-${a.person.id}-${a.listId ?? mk}-${a.day}`,
+        /* T790 — مراجعةُ الحلقة ومراجعةُ العمل للشخص نفسِه في اليوم نفسِه صفّان: «-ep» يفرّق مفتاحيهما (المنبعان صارا يلتقيان في «الكل») */
+        key: `c-${a.person.id}-${a.listId ?? mk}-${a.day}${ep ? "-ep" : ""}`,
         view_key: vk,
         item: a,
         translated: ep ? null : (core.feedTranslations[vk] ?? null),

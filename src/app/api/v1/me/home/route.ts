@@ -11,8 +11,6 @@ import {
   getUnreadSignals,
   getUnreadShares,
   getFollowStats,
-  getNewsGenStale,
-  refreshLoopzNews,
   getMyAnimeFlags,
 } from "@/lib/data";
 import { getT } from "@/lib/locale";
@@ -28,8 +26,6 @@ import { toLibraryListCard } from "@/lib/listCard";
 import { cacheShowStats, cacheMovieStats, cacheFollowMeta } from "@/lib/actions";
 import { buildHomeHeader, buildHomeBody, freshenFollows } from "@/lib/homeCore";
 import { WEEK_SUGGEST_MAX, weekSuggestions } from "@/lib/weekSuggest";
-import { refreshLoopzCalendar } from "@/lib/loopzCalendar";
-import { refreshElcinema } from "@/lib/elcinemaDaily";
 import { handle, requireUser, limited } from "@/lib/v1";
 import { routeName } from "@/lib/reqTrace";
 import { ok } from "@/core/contracts/result";
@@ -159,11 +155,8 @@ export async function GET(req: NextRequest) {
         body.statsToCache.length ? quiet(cacheShowStats(body.statsToCache)) : null,
         body.movieDatesToCache.length ? quiet(cacheMovieStats(body.movieDatesToCache)) : null,
         body.metaToCache.length ? quiet(cacheFollowMeta(body.metaToCache)) : null,
-        quiet((async () => { if (await getNewsGenStale(10)) await refreshLoopzNews(); })()),
-        /* 🆕 T639 — تقويمُ لوبز يُبنى مرّةً في اليوم بعد ردٍّ ما (أوّلُ طلبٍ يحجزه، والباقي يمرّ) — منه «أسبوعك» */
-        quiet(refreshLoopzCalendar()),
-        /* 🆕 T700 — تحديثُ السينما.كوم: دفعةٌ صغيرةٌ كلَّ نصف ساعة (أوّلُ طلبٍ يحجزها)، أربعون تقييماً وأربعون عملاً جديداً في اليوم */
-        quiet(refreshElcinema()),
+        /* 🆕 T794 — الأخبارُ وتقويمُ لوبز والسينما.كوم صارت بجدولة Vercel (`/api/v1/cron/jobs`) لا بعد ردِّ كلِّ رئيسيّة: بعد الإصدار
+           كانت كلُّ نسخةٍ جديدةٍ تتسابق عليها. ما بقي هنا يخصّ صاحبَ الطلب وحدَه */
       ]);
     });
 

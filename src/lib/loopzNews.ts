@@ -446,12 +446,14 @@ function firstSightPosts(
  * أوّلاً، **فالدورةُ تمرّ على الجميع بلا سجلِّ مواضع** — ولا حالةَ في
  * الشيفرة تنسى نفسها بعد كل نشرة.
  */
-export async function runNewsSlice(limit = 26): Promise<{
+export async function runNewsSlice(limit = 26, asService = false): Promise<{
   checked: number;
   posts: number;
   snapshots: number;
 }> {
-  const supabase = await createClient();
+  /* 🆕 T794 — **من الجدولة بعميل الخدمة**: نداءُ `/api/v1/cron/jobs` بلا جلسة، و`news_watch_slice` لا تُنفَّذ لغير المسجَّل —
+     فكانت الشريحةُ تعود فارغةً وتبقى الأخبارُ قديمةً لمن يستعمل التطبيقَ وحدَه (المراجعُ المستقلّ). الشريحةُ عامّةٌ لا تخصّ أحداً */
+  const supabase = asService ? await createServiceClient() : await createClient();
 
   const { data: slice } = await supabase.rpc("news_watch_slice", { p_limit: limit });
   const rows = (slice ?? []) as {
@@ -501,4 +503,24 @@ export async function runNewsSlice(limit = 26): Promise<{
   const { data: snapCount } = await writer.rpc("set_title_snapshots", { p_rows: snaps });
 
   return { checked: snaps.length, posts: saved, snapshots: Number(snapCount ?? 0) };
+}
+
+/**
+ * 🆕 T794 — **دورةُ الأخبار من الجدولة** (`/api/v1/cron/jobs`): خطواتُ `refreshLoopzNews` (`data.ts`) نفسُها — **بعميل الخدمة**. تلك تسأل
+ * «هل حان الرصد؟» وتقرأ الشريحةَ بجلسة الطالب، والجدولةُ بلا جلسة فكان الجوابُ «لا» دائماً (المراجعُ المستقلّ). الرصدُ عامٌّ لا يخصّ
+ * عضواً، و`news_gen_stale` في القاعدة هي التي تقرّر الموعد كما كانت. هنا لا في المسار: عميلُ الخدمة محصورٌ في ملفّاتٍ بعينها (D-898).
+ */
+export async function refreshNewsFromCron(): Promise<"fresh" | "refreshed"> {
+  const db = await createServiceClient();
+  const { data: stale, error } = await db.rpc("news_gen_stale", { p_minutes: 10 });
+  if (error || stale !== true) return "fresh";
+  for (let i = 0; i < 2; i++) {
+    const r = await runNewsSlice(40, true);
+    if (r.checked === 0) break;
+  }
+  const { runReportSlice } = await import("@/lib/newsReports");
+  await runReportSlice().catch(() => null);
+  const { runNewsCopySlice } = await import("@/lib/newsWriter");
+  await runNewsCopySlice(2).catch(() => 0);
+  return "refreshed";
 }

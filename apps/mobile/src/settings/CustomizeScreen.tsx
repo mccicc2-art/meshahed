@@ -80,10 +80,6 @@ type PageTab = "library" | "discover" | "community";
 const TABS: Tab[] = ["profile", "home", "library", "discover", "community"];
 const isPageTab = (k: Tab): k is PageTab => k === "library" || k === "discover" || k === "community";
 type Draft = { home: HomePrefs; profile: ProfilePrefs; pages: PagesPrefs | null };
-/** طيُّ المعاينة اختيارُ جلسة — يبقى بين فتحتَين للشاشة ولا يُكتب في مكان */
-let previewChoice: boolean | null = null;
-/** دونه تبدأ المعاينةُ مطويّةً: الصندوقُ (٢٦٠) والترويسةُ والتبويبان لا يتركون للخيارات ما يكفي */
-const SHORT_SCREEN = 720;
 /** مسافةُ السحب الأفقيّ أو سرعتُه التي تبدّل التبويب */
 const SWIPE_DIST = 60;
 const SWIPE_SPEED = 500;
@@ -168,7 +164,9 @@ export function CustomizeScreen() {
     }
   }, [d, base]);
 
-  const [previewOpen, setPreviewOpen] = useState(() => previewChoice ?? winH >= SHORT_SCREEN);
+  /* 🆕 T796 — **المعاينةُ تفتح مطويّةً دائماً** (أحمد ٦ ديسمبر بتسجيل: «المعاينة دائماً تكون طي وأنا أقدر أوسّعها بالضغط»): لا تذكّرٌ
+     بين الفتحات ولا حسبةُ طول الشاشة. والمطويّةُ تُري الغلافَ والخانات ويُمرَّر داخلها إلى الصفوف (`CustomizePreview`) */
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [ask, setAsk] = useState(false);
   const [askReset, setAskReset] = useState(false);
@@ -302,8 +300,7 @@ export function CustomizeScreen() {
   };
   const togglePreview = () => {
     haptic.pick();
-    previewChoice = !previewOpen;
-    setPreviewOpen(previewChoice);
+    setPreviewOpen((v) => !v);
   };
 
   /* «حفظ» الترويسة — زرُّ «تعديل الملفّ» نفسُه (D-1106) */
@@ -513,6 +510,8 @@ export function CustomizeScreen() {
           <Segmented scroll={tabsShown.length > 2} items={tabsShown.map((k) => ({ id: k, label: tabNames[k] }))} value={tab} onChange={(v) => setTab(v as Tab)} />
           {tab === "home" || tab === "profile" ? (
             <CustomizePreview
+              /* T796 — مثيلٌ لكلِّ تبويب: لا تنتقل إزاحةُ تمرير «الملف» ولا طولُه المقيس إلى «الرئيسيّة» */
+              key={tab}
               kind={tab}
               who={who}
               home={home}

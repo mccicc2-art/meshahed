@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
-import * as Clipboard from "expo-clipboard";
 import { useQuery } from "@tanstack/react-query";
 import { api, qk, write } from "../api";
 import { CONFIG } from "../config";
@@ -21,8 +20,8 @@ import { shareLink } from "../shareSheet";
  *
  * 🔑 **كانت آخرَ بابٍ ويبيٍّ في صفحة القائمة الأصليّة** (`?share=1`، D-952): قائمةٌ خاصّةٌ تُشارَك = تحميلُ مستند.
  * الآن ورقةٌ واحدةٌ بثلاثِ رؤى في حالةٍ محلّيّة (`main` · `friend` · `community`) **لا ورقاتٌ متراكبة** — وصفةُ الويب
- * حرفاً. **معلنةٌ**: إلى صديق (أساسيّ) · إلى مجتمع · مشاركةُ الرابط (ورقةُ النظام) · نسخُ الرابط. **خاصّة**: زرٌّ واحد
- * «أعلنها وانسخ الرابط» (`lists/update` بـ`isPublic:true` ثمّ الحافظة).
+ * حرفاً. **معلنةٌ**: إلى صديق (أساسيّ) · إلى مجتمع · مشاركةُ الرابط (ورقةُ النظام؛ 🆕 T792: بلا زرّ «نسخ الرابط» — أحمد «٢ب»: ورقةُ النظام فيها نسخ). **خاصّة**: زرٌّ واحد
+ * «أعلنها وشارك الرابط» (`lists/update` بـ`isPublic:true` ثمّ ورقةُ المشاركة — 🆕 T792).
  *
  * 🔑 **الرابطُ الرسميّ دائماً** (`CONFIG.apiBase`، مقابلُ `siteUrl` في الويب) — لا عنوانٌ من نافذةٍ.
  * 🔑 **الأصدقاءُ = متابعةٌ متبادلة** (`/api/v1/me/friends` ⇐ `myMutualFollows`)، **والمجتمعاتُ** من `my_communities`؛
@@ -60,10 +59,6 @@ export function ShareListSheet({
   /* 🆕 T647 — `loopztv.com/s/l2f1c9a7b3e` بدل المعرّف الكامل: أقصر، وبطاقتُه تمرّ من جدار البوتات (`core/shareLink`) */
   const url = `${CONFIG.apiBase}${shortPath(`/lists/${listId}`, { lang: locale })}`;
 
-  const copy = async () => {
-    await Clipboard.setStringAsync(url);
-    onToast(t.linkCopied);
-  };
   const systemShare = async () => {
     try {
       /* 🆕 T650 — كان الرابطُ في النصّ وفي خانته فيُرسله آيفون مرّتين */
@@ -72,15 +67,22 @@ export function ShareListSheet({
       /* أُغلقت ورقةُ النظام */
     }
   };
-  const makePublicThenCopy = async () => {
+  /* 🆕 T792 — «اجعلها معلنة وشارك الرابط» (أحمد «٣ب»): الإعلانُ ثمّ ورقةُ المشاركة فوق الورقة، والإغلاقُ بعد أن تُغلق (T626) */
+  const makePublicThenShare = async () => {
     if (busy) return;
     setBusy(true);
     try {
       await write<{ done: true }>("/api/v1/lists/update", { listId, name, isPublic: true } satisfies ListUpdateBody);
-      onChanged();
-      await Clipboard.setStringAsync(url);
       haptic.success();
-      onToast(t.listMadePublicCopied);
+      /* المشاركةُ أوّلاً والورقةُ مفتوحة: `onChanged` في «قوائمي» يُغلق الورقةَ نفسَها، وإغلاقُها لحظةَ عرض ورقة النظام يُسقطها في آيفون
+         (مراجعةُ الوكيل) — فالإبلاغُ والإشعارُ بعدها، والإشعارُ يُرى لأنّ الورقةَ لم تعد فوقه */
+      try {
+        await shareLink(name, url);
+      } catch {
+        /* أُغلقت ورقةُ النظام — القائمةُ معلنةٌ على أيّ حال */
+      }
+      onChanged();
+      onToast(t.listMadePublic);
       onClose();
     } catch (e) {
       onError(e);
@@ -109,10 +111,9 @@ export function ShareListSheet({
               {mine ? <Button label={t.listShareToFriend} onPress={() => setView("friend")} /> : null}
               <Button label={t.listShareToCommunity} variant={mine ? "ghost" : "primary"} onPress={() => setView("community")} />
               <Button label={t.listShareLinkBtn} variant="ghost" onPress={() => void systemShare()} />
-              <Button label={t.shareCopyLink} variant="ghost" onPress={() => void copy()} />
             </>
           ) : (
-            <Button label={t.listMakePublicShare} busy={busy} onPress={() => void makePublicThenCopy()} />
+            <Button label={t.listMakePublicShare} busy={busy} onPress={() => void makePublicThenShare()} />
           )}
         </View>
       ) : view === "friend" ? (

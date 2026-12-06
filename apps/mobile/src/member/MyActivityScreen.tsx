@@ -47,7 +47,7 @@ export function MyActivityScreen({ from, scope }: { from: NativeRoot | "web"; sc
   const insets = useSafeAreaInsets();
   const q = useQuery({
     queryKey: myActivityKey,
-    queryFn: async () => (await api<MyActivityPayload>("/api/v1/me/activity")).data,
+    queryFn: async () => (await api<MyActivityPayload>("/api/v1/me/activity?ep=1")).data,
     staleTime: 60_000,
   });
   const refresh = usePullRefresh([myActivityKey], 0);
@@ -117,6 +117,11 @@ export function MyActivityScreen({ from, scope }: { from: NativeRoot | "web"; sc
     [router, from],
   );
   /* 🆕 T525 — «راجع» يفتح مراجعتَك نفسَها («٣أ») */
+  /* 🆕 T790 — مراجعةُ الحلقة في السجلّ تفتح صفحةَ الحلقة (أحمد ٦ ديسمبر «١أ») */
+  const openEpisode = useCallback(
+    (id: number, season: number, episode: number) => router.push({ pathname: "/episode/[id]/[s]/[e]", params: { id: String(id), s: String(season), e: String(episode), from: "library" } }),
+    [router],
+  );
   const openReview = useCallback(
     (kind: "tv" | "movie", id: number) => {
       if (!me) return;
@@ -189,7 +194,7 @@ export function MyActivityScreen({ from, scope }: { from: NativeRoot | "web"; sc
             style={{ flex: 1 }}
             render={(s) => (
               <ScrollView refreshControl={refresh} contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
-                <ActivityList rows={q.data!.items} scope={s} onTitle={openTitle} onReview={me ? openReview : undefined} emptyText={t.activityEmpty} onRemove={removeWatch} onMoveDay={moveDay} />
+                <ActivityList rows={q.data!.items} scope={s} onTitle={openTitle} onReview={me ? openReview : undefined} onEpisode={openEpisode} emptyText={t.activityEmpty} onRemove={removeWatch} onMoveDay={moveDay} />
               </ScrollView>
             )}
           />

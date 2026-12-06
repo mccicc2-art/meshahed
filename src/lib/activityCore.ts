@@ -16,8 +16,9 @@ import type { ActivityItem } from "@/core/activityDays";
  * **فجدولا المشاهدة لا يخزّنان اسماً** (بخلاف التقييمات وعناصر القوائم). **ولا نداءَ TMDB لصفٍّ واحد** (D-164):
  * ما لا نعرف اسمَه يظهر بمعرّفه كما في اليوميات. **والقسمةُ على الأيّام في العميل** (ساعةُ القارئ — `activityDays`).
  */
-export async function getMyActivityItems(locale: Locale): Promise<ActivityItem[]> {
-  const [rows, rawFollows, movieProgress] = await Promise.all([getMyActivity(), getFollows(), getAllMovieProgress()]);
+/** `episodes`: مراجعاتُ الحلقات (T790) — لمن يعرف صفَّها؛ تطبيقٌ أقدمُ كان سيقرؤها مراجعةَ عملٍ ويفتح صفحتَها */
+export async function getMyActivityItems(locale: Locale, episodes = true): Promise<ActivityItem[]> {
+  const [rows, rawFollows, movieProgress] = await Promise.all([getMyActivity(200, episodes), getFollows(), getAllMovieProgress()]);
 
   /* أسماءُ الأعمال تأتي من المتابعات، فترجمتها هنا تُصلح السجلَّ كلَّه دفعةً واحدة (D-048) */
   const follows = await localizeFollows(rawFollows, locale);

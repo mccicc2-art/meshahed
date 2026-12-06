@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 /**
  * 🆕 T782 — `GET /api/v1/me/episode-card/image?id=` — صورةُ «رأيي في … حلقة حلقة» للتطبيق. **الراسمُ راسمُ الويب نفسُه**
  * (`/api/share?kind=episodes`) — بابُه للتطبيق لا نسخةٌ منه، كـ`/me/history-card/image`. أقلُّ من ثلاث حلقاتٍ مقيّمة ⇒ `409`.
+ * 🆕 T792 — `?src=imdb`: بطاقةُ تقييم IMDb لكلِّ حلقة — `409` إن لم يُرسم رقمٌ واحد، و`503` إن غاب موسمٌ عن OMDb (حصّة · مهلة).
  */
 export async function GET(req: NextRequest) {
   const id = positiveInt(req.nextUrl.searchParams.get("id") ?? "");
@@ -24,5 +25,7 @@ export async function GET(req: NextRequest) {
   const target = new URL("/api/share", req.url);
   target.searchParams.set("kind", "episodes");
   target.searchParams.set("id", String(id));
+  /* 🆕 T792 — `?src=imdb`: بطاقةُ تقييم IMDb لكلِّ حلقة؛ وما سواه بطاقةُ تقييمي كما كانت */
+  if (req.nextUrl.searchParams.get("src") === "imdb") target.searchParams.set("src", "imdb");
   return shareImage(new Request(target));
 }

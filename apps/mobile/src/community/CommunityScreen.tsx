@@ -466,7 +466,6 @@ export function CommunityScreen() {
           meId={acts.meId}
           doors={doors}
           onShare={share}
-          onCopied={() => say(t.linkCopied, "success")}
           onClose={() => setMenuRow(null)}
           onDeleted={() => {
             setMenuRow(null);

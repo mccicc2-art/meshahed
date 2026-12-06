@@ -848,7 +848,8 @@ export function WebLayer() {
         const message = [text, url].filter(Boolean).join("\n") || title;
         let ok = false;
         try {
-          const r = await Share.share(Platform.OS === "ios" ? { message: text || title, url, title } : { message, title });
+          /* 🆕 T792 — رابطٌ ⇒ الرابطُ وحدَه (كـ`shareLink`): واتساب يُظهر بطاقتَه بلا نصٍّ تحتها؛ ونصٌّ بلا رابطٍ يُرسل كما هو */
+          const r = await Share.share(url ? (Platform.OS === "ios" ? { url } : { message: url }) : Platform.OS === "ios" ? { message: text || title, title } : { message, title });
           ok = r.action !== Share.dismissedAction;
         } catch {
           ok = false;

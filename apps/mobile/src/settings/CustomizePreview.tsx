@@ -1,5 +1,5 @@
-import React from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useApp } from "../state";
 import { Text } from "../ui";
@@ -108,6 +108,13 @@ function CustomizePreviewInner({
   const { t, tokens, locale } = useApp();
   const w = WORDS[locale === "en" ? "en" : "ar"];
   const homeMeta = headerStatMeta(t);
+  /** 🆕 T796 — ارتفاعُ الغلاف والخانات مقيساً: المطويّةُ بقدره، والمفتوحةُ تزيد عليه صندوقَ الصفوف */
+  const [slotsH, setSlotsH] = useState<number | null>(null);
+  /* الطيُّ بعد التمرير يعيد الغلافَ والخانات إلى أعلى (مراجعةُ الوكيل): الإطارُ يقصر والإزاحةُ تبقى فتُطوى على وسط الصفوف */
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (!open) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [open]);
   /* 🆕 T765 — **الخاناتُ في التبويبين** (أحمد ٥ ديسمبر «المفروض التصميم يطبق على الكل»): الرئيسيّةُ بأرقامها التسعة والملفُّ
      بخاناته الأربع (D-1630) — الرسمُ نفسُه (`SlotRow`)، والرأسُ فوقه رأسُ كلِّ صفحة */
   const slots = !onSlot ? null : kind === "home" ? (
@@ -146,13 +153,23 @@ function CustomizePreviewInner({
         <Text size={12} weight="700" color={tokens.accent}>{open ? w.fold : w.show}</Text>
         <Chevron open={open} />
       </Pressable>
-      {/* 🆕 T762 — الخاناتُ خارجَ الطيّ: تُحرَّر والمعاينةُ مطويّة، وهي رأسُ الصفحة فما يلي في الصندوق يكمل من تحتها */}
-      {slots}
-      {open ? (
+      {slots ? (
+        /* 🆕 T796 — **المعاينةُ كلُّها تتمرّر، مطويّةً ومفتوحة** (أحمد ٦ ديسمبر: «يبقى الغلاف والخانات ظاهرين، وأقدر أمرّر وسطهم مو
+           لازم أوسّع عشان أمرّر»): الغلافُ والخاناتُ وصندوقُ الصفوف في تمريرٍ واحد. المطويّةُ بقدر الغلاف والخانات ومعها حافّةُ الصفوف
+           (٢٨) علامةً أنّ تحتها ما يُمرَّر إليه؛ و«إظهار» يطيلها بالصندوق فقط. كان الرأسُ ثابتاً خارج الصندوق والصفوفُ تتمرّر تحته وحدها،
+           والمطويّةُ لا تُري الصفوفَ أصلاً. `nestedScrollEnabled` لأندرويد: الصندوقُ فوق تمرير الخيارات */
+        /* المفتوحةُ بسقفٍ لا بطول: صفوفٌ قليلةٌ لا تترك فراغاً تحتها */
+        <ScrollView ref={scrollRef} nestedScrollEnabled showsVerticalScrollIndicator={false} style={open ? { maxHeight: (slotsH ?? (kind === "profile" ? 200 : 110)) + boxH + 8 } : { height: (slotsH ?? (kind === "profile" ? 200 : 110)) + 28 }}>
+          <View onLayout={(e) => setSlotsH(Math.round(e.nativeEvent.layout.height))}>{slots}</View>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ marginHorizontal: 8, marginBottom: 8, borderRadius: radius.md, backgroundColor: tokens.bg, borderWidth: 1, borderColor: tokens.divider, overflow: "hidden" }}>
+            {kind === "home" ? <HomeMini who={who} prefs={home} values={values} art={art} bare /> : <ProfileMini who={who} prefs={profile} art={art} bare />}
+          </View>
+        </ScrollView>
+      ) : open ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: boxH, marginHorizontal: 8, marginBottom: 8, borderRadius: radius.md, backgroundColor: tokens.bg, borderWidth: 1, borderColor: tokens.divider, overflow: "hidden" }}>
           {/* تمريرٌ داخل الصندوق — `nestedScrollEnabled` لأندرويد: الصندوقُ فوق تمرير الصفحة لا داخله، والخاصّيّةُ احتياطٌ إن نُقل */}
           <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false}>
-            {kind === "home" ? <HomeMini who={who} prefs={home} values={values} art={art} bare={!!slots} /> : <ProfileMini who={who} prefs={profile} art={art} bare={!!slots} />}
+            {kind === "home" ? <HomeMini who={who} prefs={home} values={values} art={art} /> : <ProfileMini who={who} prefs={profile} art={art} />}
           </ScrollView>
         </View>
       ) : null}

@@ -29,7 +29,7 @@ import type { CalendarPayload } from "@/core/contracts/calendar";
 import { openingMonth } from "@/core/calendarOpen";
 import { calendarFeedReady } from "@/lib/calendarFeed";
 import { weekSuggestReader } from "@/lib/weekSuggest";
-import { readLibraryAired, refreshLoopzCalendar } from "@/lib/loopzCalendar";
+import { readLibraryAired } from "@/lib/loopzCalendar";
 import { sanitizeWeekSuggest } from "@/core/weekSuggest";
 import { shiftDay } from "@/core/loopzCalendar";
 import { freshenFollows } from "@/lib/homeCore";
@@ -126,7 +126,7 @@ export async function GET(req: NextRequest) {
       const byDay = groupByDate([...aired, ...entries.filter((e) => monthOf(e.date) === month)]);
       const days = monthDays(month, today);
       const suggest = locked ? [] : suggestOn(days.filter((d) => d.inMonth && !byDay.has(d.date)).map((d) => d.date));
-      after(() => refreshLoopzCalendar());
+      /* 🆕 T798 — بناءُ تقويم لوبز اليوميّ صار بجدولة Vercel (`/api/v1/cron/jobs`، T794)، لا بعد ردّ هذا المسار */
       /* 🆕 T776 (أحمد: «اكتب اسم … المنصه») — **منصّةُ كلِّ عملٍ في الشهر** من توفّر المنطقة العربيّة، بميزانيّة وقتٍ لا ينتظر التقويمُ
          بعدها. السينما لا تُسأل (مكانُها الصالات)، والمسلسلُ الذي يبدأ يُقال عن شبكته إن كانت منصّةً تعمل هنا */
       const monthItems = [...byDay.values()].flat();

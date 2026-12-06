@@ -40,7 +40,6 @@ import { Segmented } from "../library/ToolsSheet";
 import { formatDateShort, timeAgoShort } from "@/core/when";
 import type { PersonLite } from "@/core/people";
 import type { FollowsPayload, SearchTitle } from "../contracts";
-import { rememberGif } from "./GifPicker";
 import { ReplyItem, TEMP } from "./ReplyItem";
 import { backdropUrl } from "@/core/media";
 import { num } from "@/core/i18n";
@@ -522,7 +521,6 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
         } else {
           patch((p) => ({ ...p, rows: p.rows.filter((x) => x.id !== temp) }));
         }
-        if (row.gif_id) rememberGif(row.gif_id);
         haptic.success();
         return true;
       } catch (e) {

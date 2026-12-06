@@ -8,7 +8,8 @@ import { Sheet, SheetHeader } from "./ui/Sheet";
 import { buttonClass } from "./ui/Button";
 import { segmentedItem, segmentedTrackFull } from "./ui/controls";
 
-type Ep = { episode_number: number; still_path: string | null };
+/** 🆕 T790 — لقطاتُ حلقةٍ من داخلها (`/api/v1/art/tv/{id}?s=`)، لا صورتُها الرسميّةُ وحدَها */
+type Ep = { episode: number; stills: string[] };
 
 /**
  * 🆕 T784 — **منتقي صور العمل للرأي في الويب** (أحمد «١ أ» صورُ العمل والحلقات وحدها · «٢ ب» حتى أربع): خلفيّاتُ العمل
@@ -56,7 +57,7 @@ export function ReviewImagePicker({
     if (!open || mediaType !== "tv" || season == null) return;
     let live = true;
     const s = season;
-    void fetch(`/api/v1/title/tv/${tmdbId}/season/${s}`)
+    void fetch(`/api/v1/art/tv/${tmdbId}?s=${s}`)
       .then((r) => r.json())
       .then((j) => live && setEpsBy({ s, list: Array.isArray(j?.data?.episodes) ? j.data.episodes : [] }))
       .catch(() => live && setEpsBy({ s, list: [] }));
@@ -92,7 +93,7 @@ export function ReviewImagePicker({
       </button>
     );
   };
-  const stills = (eps ?? []).filter((e) => !!e.still_path);
+  const stills = (eps ?? []).flatMap((e) => e.stills.map((p) => ({ p, episode: e.episode })));
   return (
     <Sheet open={open} onClose={onClose} closeLabel={t.closeLabel} labelledBy="review-images-title">
       <SheetHeader title={t.reviewImagesPick} closeLabel={t.closeLabel} onClose={onClose} id="review-images-title">
@@ -122,7 +123,11 @@ export function ReviewImagePicker({
             {eps === null ? (
               <div className="h-24 rounded-lg bg-surface-2" />
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{stills.map((e) => tile(e.still_path as string, t.episodeNum(e.episode_number)))}</div>
+              stills.length ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{stills.map((x) => tile(x.p, t.episodeNum(x.episode)))}</div>
+              ) : (
+                <p className="text-13 text-muted">{t.reviewImagesSeasonEmpty}</p>
+              )
             )}
           </>
         ) : null}

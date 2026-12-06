@@ -41,11 +41,12 @@ function SwitchRow({ icon, label, on, onToggle }: { icon: IconName; label: strin
   );
 }
 
-/** ما يخالف افتراضَه في التبويب المفتوح — الغرباءُ ظاهرون · «ذكيّ» · الترجمةُ تعمل (شريحتا «النقاشات» فوق الغرف لا هنا — D-1201) */
+/** ما يخالف افتراضَه في التبويب المفتوح — الغرباءُ ظاهرون · «ذكيّ» · الترجمةُ تعمل (شريحتا «النقاشات» فوق الغرف لا هنا — D-1201).
+ *  🆕 T790 — الترجمةُ مطفأةٌ افتراضاً (أحمد ٦ ديسمبر)، فتشغيلُها هو ما يُعدّ ويُمسح */
 export function toolsOnFor(tab: CommunityPagerTab, p: CommunityPrefs | null): number {
   if (!p) return 0;
   /* 🆕 T457 — و«التقييمات بلا كتابة» مفعّلةٌ افتراضاً: إطفاؤها يُعدّ (الغيابُ من خادمٍ أقدم = مفعّلة) */
-  const axes = tab === "activity" ? [!p.translate, p.ratings === false] : tab === "talk" ? [!p.translate] : [];
+  const axes = tab === "activity" ? [p.translate, p.ratings === false] : tab === "talk" ? [p.translate] : [];
   return axes.filter(Boolean).length;
 }
 
@@ -75,10 +76,10 @@ export function CommunityTools({
   const clearAll = () => {
     const patch: CommunityPrefsBody = {};
     if (tab === "activity") {
-      if (!prefs.translate) patch.translate = true;
+      if (prefs.translate) patch.translate = false;
       if (prefs.ratings === false) patch.ratings = true;
     } else if (tab === "talk") {
-      if (!prefs.translate) patch.translate = true;
+      if (prefs.translate) patch.translate = false;
     }
     if (Object.keys(patch).length) onPrefs(patch);
   };

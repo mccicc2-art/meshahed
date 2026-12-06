@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../api";
-import { GifImage, rememberGif } from "../thread/GifPicker";
+import { GifImage } from "../thread/GifPicker";
 import { useApp } from "../state";
 import { push } from "../push";
 import { BackChevron, Button, Text, firstStrongRtl, type ToastTone } from "../ui";
@@ -311,8 +311,7 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
         { recipient_id: peer, body: "", gif_id: gif, ...(quote.id ? { reply_to: quote.id } : {}) },
         () => {
           if (quoted) setReplyTo((cur) => cur ?? quoted);
-        },
-        () => rememberGif(gif),
+        }
       );
     },
     [conv, person, peer, deliver, quoteOf, replyTo],

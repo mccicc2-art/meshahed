@@ -33,9 +33,10 @@ export default async function RatingsPage({
   const { locale, t } = await getT();
   const w = webWords(locale);
   const { with: withParam, r: rParam, sort: sortParam, m: mParam } = await searchParams;
-  const onlyComments = withParam === "comments";
-  /* 🆕 T784 (أحمد «١ أ»): «بلا مراجعة» فلترٌ ثالث — بابُ المكتبة (`?with=none`) يفتح عليه، وفي صفوفه «اكتب رأيك» */
+  /* 🆕 T784 (أحمد «١ أ»): «بلا مراجعة» — بابُ المكتبة (`?with=none`) يفتح عليه، وفي صفوفه «اكتب رأيك».
+     🆕 T790 — حُذف «الكل» (أحمد ٦ ديسمبر «٣ب»): الصفحةُ بلا مفتاحٍ تفتح على «بمراجعة»، و`?with=comments` القديمُ يصل إليها أيضاً */
   const noReview = withParam === "none";
+  const onlyComments = !noReview;
   /* 🆕 R269 — مرشّحاتُ الحاسوب في الرابط لا في حالةِ عميل (أحمد ١٨ نوفمبر — «أ+ب»): رقمٌ من التوزيع، والترتيب، والنوع.
      تُطبَّق على الصفوف نفسِها، فمن فتح الرابطَ على الجوال يرى المصفّى ذاته. */
   const star = Number(rParam);
@@ -44,14 +45,16 @@ export default async function RatingsPage({
   const media = mParam === "tv" || mParam === "movie" ? mParam : null;
 
   const all = await localizeRows(await getMyRatings(), locale);
-  const rows = (onlyComments ? all.filter((r) => r.review?.trim()) : noReview ? all.filter((r) => !r.review?.trim()) : all)
+  /* T790 — الشبكةُ تبويبٌ دائماً (لا «الكل»)، فالتوزيعُ في العمود يعدّ صفوفَ التبويب نفسِها كي يطابق رقمُ النجمة ما تعرضه الشبكة (مراجعةُ الوكيل ٤) */
+  const tabRows = onlyComments ? all.filter((r) => r.review?.trim()) : all.filter((r) => !r.review?.trim());
+  const rows = tabRows
     .filter((r) => (only == null || Math.round(r.rating) === only) && (!media || r.media_type === media))
     .sort((a, b) => (sort === "top" ? b.rating - a.rating : 0));
   const commentCount = all.filter((r) => r.review?.trim()).length;
 
   /* رابطٌ يغيّر مفتاحاً ويُبقي البقيّة — المرشّحاتُ تتراكب */
   const hrefWith = (patch: Record<string, string | null>) => {
-    const cur: Record<string, string | null> = { with: onlyComments ? "comments" : noReview ? "none" : null, r: only ? String(only) : null, sort: sort === "top" ? "top" : null, m: media };
+    const cur: Record<string, string | null> = { with: noReview ? "none" : null, r: only ? String(only) : null, sort: sort === "top" ? "top" : null, m: media };
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...cur, ...patch })) if (v) q.set(k, v);
     const qs = q.toString();
@@ -59,10 +62,9 @@ export default async function RatingsPage({
   };
 
   const chips: { key: string; href: string; label: string; count: number; on: boolean }[] = [
-    { key: "all", href: hrefWith({ with: null }), label: t.ratingsAll, count: all.length, on: !onlyComments && !noReview },
     {
       key: "comments",
-      href: hrefWith({ with: "comments" }),
+      href: hrefWith({ with: null }),
       label: t.ratingsWithComment,
       count: commentCount,
       on: onlyComments,
@@ -71,7 +73,7 @@ export default async function RatingsPage({
   ];
   /* 🆕 R269 — عمودُ الحاسوب: معدّلُك، وتوزيعُ تقييماتك من ١٠ إلى ١ (كلُّ رقمٍ رابطٌ يصفّي الشبكة، والضغطُ ثانيةً يرفع المرشّح) */
   const avg = all.length ? Math.round((all.reduce((n, r) => n + r.rating, 0) / all.length) * 10) / 10 : 0;
-  const dist = Array.from({ length: 10 }, (_, i) => 10 - i).map((n) => ({ n, c: all.filter((r) => Math.round(r.rating) === n).length }));
+  const dist = Array.from({ length: 10 }, (_, i) => 10 - i).map((n) => ({ n, c: tabRows.filter((r) => Math.round(r.rating) === n).length }));
   const maxC = Math.max(1, ...dist.map((d) => d.c));
 
   return (
@@ -108,7 +110,7 @@ export default async function RatingsPage({
           ستّةً في الصفّ بتقييمك على البوستر — وعمودُ «ب» بجانبها. وتحت ١٢٨٠ الصفوفُ كما هي. */}
       <div className="hidden desk:grid desk:grid-cols-[minmax(0,1fr)_300px] desk:gap-10 desk:items-start">
         {rows.length === 0 ? (
-          <p className="text-sm text-muted text-center py-16">{t.ratingsEmpty}</p>
+          <p className="text-sm text-muted text-center py-16">{all.length === 0 ? t.ratingsEmpty : noReview ? t.ratingsEmptyUnreviewed : t.ratingsEmptyReviewed}</p>
         ) : (
           <div className="grid grid-cols-6 gap-4">
             {rows.map((r) => (
@@ -166,7 +168,7 @@ export default async function RatingsPage({
 
       <div className="desk:hidden">
       {rows.length === 0 ? (
-        <p className="text-sm text-muted text-center py-16">{t.ratingsEmpty}</p>
+        <p className="text-sm text-muted text-center py-16">{all.length === 0 ? t.ratingsEmpty : noReview ? t.ratingsEmptyUnreviewed : t.ratingsEmptyReviewed}</p>
       ) : (
         <ul className="space-y-2">
           {rows.map((r) => {

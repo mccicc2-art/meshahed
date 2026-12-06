@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { AccessibilityInfo, AppState, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
+import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../state";
@@ -12,9 +13,9 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { useSheetWidth } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
-import { seasonQuery } from "../title/SeasonAccordion";
 import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
 import { reviewImageUrl } from "@/core/reviewImageUrl";
+import { num } from "@/core/i18n";
 import type { ArtPayload } from "../contracts";
 
 /**
@@ -36,11 +37,7 @@ export function ReviewImageThumbs({ items, onRemove }: { items: ReviewImage[]; o
         return (
           <View key={reviewImageKey(im)} style={{ flex: 1, maxWidth: "25%", aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
             {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" autoplay /> : null}
-            {im.k === "gif" ? (
-              <View style={{ position: "absolute", bottom: 4, end: 4, backgroundColor: "rgba(0,0,0,0.72)", borderRadius: 5, paddingHorizontal: 5 }}>
-                <Text size={9.5} weight="700" color="#fff">GIF</Text>
-              </View>
-            ) : null}
+            {im.k === "gif" ? <GifTag style={{ bottom: 4, end: 4 }} /> : null}
             <Pressable
               onPress={() => onRemove(im)}
               hitSlop={10}
@@ -83,7 +80,7 @@ export function ReviewImagePanel({
   tab: "art" | "gif";
   onTab: (t: "art" | "gif") => void;
 }) {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   const width = useSheetWidth();
   const { height: winH } = useWindowDimensions();
   /* ارتفاعُ لوحة المفاتيح تقريباً، ويصغر في الشاشات القصيرة فلا يدفع حقلَ الكتابة تحت حافّة الورقة (مراجعةُ T788) */
@@ -96,7 +93,13 @@ export function ReviewImagePanel({
     staleTime: 10 * 60_000,
     enabled: tab === "art",
   });
-  const eps = useQuery({ ...seasonQuery(id, season ?? 1, false), enabled: tab === "art" && kind === "tv" && !episode && season != null });
+  /* 🆕 T790 — لقطاتٌ من داخل كلِّ حلقةٍ في الموسم المختار (`?s=`)، لا صورتُها الرسميّة وحدَها */
+  const eps = useQuery({
+    queryKey: ["art", "tv", id, "season", season] as const,
+    queryFn: async () => (await api<ArtPayload>(`/api/v1/art/${kind}/${id}?s=${season}`)).data,
+    staleTime: 10 * 60_000,
+    enabled: tab === "art" && kind === "tv" && !episode && season != null,
+  });
   const cell = Math.floor((width - 32 - 12) / 3);
   const order = (im: ReviewImage) => value.findIndex((x) => reviewImageKey(x) === reviewImageKey(im));
   const toggle = (im: ReviewImage) => {
@@ -106,7 +109,7 @@ export function ReviewImagePanel({
     haptic.pick();
     onChange([...value, im]);
   };
-  const tile = (im: ReviewImage, uri: string | null, label?: string, ratio = 16 / 9) => {
+  const tile = (im: ReviewImage, uri: string | null, label?: string, ratio = 16 / 9, a11y?: string) => {
     const n = order(im);
     return (
       <Pressable
@@ -114,7 +117,7 @@ export function ReviewImagePanel({
         onPress={() => toggle(im)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: n >= 0 }}
-        accessibilityLabel={label ?? (im.k === "gif" ? "GIF" : t.reviewImagesTitleSec)}
+        accessibilityLabel={a11y ?? label ?? (im.k === "gif" ? "GIF" : t.reviewImagesTitleSec)}
         style={{ width: cell, aspectRatio: ratio, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: n >= 0 ? 3 : 0, borderColor: tokens.accent }}
       >
         {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" autoplay /> : null}
@@ -130,7 +133,9 @@ export function ReviewImagePanel({
   const grid = (children: React.ReactNode) => <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{children}</View>;
   const skeleton = <View style={{ height: cell * (9 / 16), borderRadius: radius.md, backgroundColor: tokens.surface2 }} />;
   const backdrops = art.data?.backdrops ?? [];
-  const stills = (eps.data?.episodes ?? []).filter((e) => !!e.still_path);
+  const stills = (eps.data?.episodes ?? []).flatMap((e) => e.stills.map((p, k) => ({ p, episode: e.episode, k: k + 1, of: e.stills.length })));
+  /* مسلسلٌ بلا مشاهدَ صافيةٍ تكفيه لقطاتُ حلقاته تحته — «لا صور» فوقها تناقضٌ (مراجعةُ T790) */
+  const showEpisodes = kind === "tv" && !episode && seasons.length > 0;
   return (
     <View style={{ height: panelH, borderTopWidth: 1, borderTopColor: tokens.divider, marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 4 }}>
       <Segmented items={[{ id: "art", label: episode ? t.reviewImagesTabEp : t.reviewImagesTabArt }, { id: "gif", label: "GIF" }]} value={tab} onChange={(v) => onTab(v as "art" | "gif")} />
@@ -148,25 +153,34 @@ export function ReviewImagePanel({
         />
       ) : null}
       {tab === "gif" ? (
-        /* شبكةُ الـGIF هي شبكةُ لوحة الرسائل نفسُها (أحمد ٦ ديسمبر «١ ب»: قطعةٌ واحدة) — بالأخيرة والتحميلِ المتتابع ونسبةِ GIPHY،
+        /* شبكةُ الـGIF هي شبكةُ لوحة الرسائل نفسُها (أحمد ٦ ديسمبر «١ ب»: قطعةٌ واحدة) — بالتحميلِ المتتابع ونسبةِ GIPHY،
            وتُركَّب مع تبويبها وحدَه فلا نداءَ لـGIPHY ما دامت صورُ العمل معروضة. حافّتاها السالبتان لأنّها تقيس العرضَ كاملاً */
         <View style={{ flex: 1, marginTop: 6, marginHorizontal: -16 }}>
           <GifPanel term={q} compact={false} width={width} onPick={(gid) => toggle({ k: "gif", id: gid })} order={(gid) => order({ k: "gif", id: gid })} />
         </View>
       ) : (
         <ScrollView nestedScrollEnabled style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
-          {art.isLoading ? skeleton : backdrops.length ? grid(backdrops.map((p) => tile({ k: "tmdb", p }, reviewImageUrl({ k: "tmdb", p }, "small")))) : <Text size={13} muted>{t.reviewImagesEmpty}</Text>}
-          {kind === "tv" && !episode && seasons.length ? (
+          {art.isLoading ? skeleton : backdrops.length ? grid(backdrops.map((p) => tile({ k: "tmdb", p }, reviewImageUrl({ k: "tmdb", p }, "small")))) : showEpisodes ? null : <Text size={13} muted>{t.reviewImagesEmpty}</Text>}
+          {showEpisodes ? (
             <>
               <Text size={12.5} weight="700" muted>{t.reviewImagesEpisodes}</Text>
               {seasons.length > 1 ? (
                 <Segmented scroll items={seasons.map((s) => ({ id: String(s), label: t.seasonLabel(s) }))} value={String(season)} onChange={(v) => setSeason(Number(v))} />
               ) : null}
-              {eps.isLoading ? skeleton : grid(stills.map((e) => tile({ k: "tmdb", p: e.still_path as string }, reviewImageUrl({ k: "tmdb", p: e.still_path as string }, "small"), t.episodeNum(e.episode_number))))}
+              {eps.isLoading ? skeleton : stills.length ? grid(stills.map((x) => tile({ k: "tmdb", p: x.p }, reviewImageUrl({ k: "tmdb", p: x.p }, "small"), t.episodeNum(x.episode), 16 / 9, `${t.episodeNum(x.episode)} · ${num(x.k, locale)}/${num(x.of, locale)}`))) : <Text size={13} muted>{t.reviewImagesSeasonEmpty}</Text>}
             </>
           ) : null}
         </ScrollView>
       )}
+    </View>
+  );
+}
+
+/** وسمُ «GIF» فوق الصورة — واحدٌ للمصغّرات والغلاف (T790)؛ `style` موضعُه وحده */
+function GifTag({ style }: { style: { top?: number; bottom?: number; start?: number; end?: number } }) {
+  return (
+    <View pointerEvents="none" style={[{ position: "absolute", backgroundColor: "rgba(0,0,0,0.72)", borderRadius: 5, paddingHorizontal: 5 }, style]}>
+      <Text size={9.5} weight="700" color="#fff">GIF</Text>
     </View>
   );
 }
@@ -178,8 +192,26 @@ export const PANEL_H = 300;
  * صورُ الرأي في بطاقته: صورةٌ ١٦:٩ تتبدّل كلَّ ثلاث ثوانٍ (أحمد «١ أ» — «تتكرر»)، وتبدأ دائماً من الأولى، وتقف حين يطلب الجهازُ
  * حركةً أقلّ أو يذهب التطبيقُ للخلفيّة (مراجعةُ المصمّم: بطاقاتٌ كثيرةٌ تتحرّك معاً تشتّت). اللمسةُ تنقل للتالية. والحرقُ يحجبها مع النصّ.
  */
-export function ReviewImageCarousel({ images, hidden }: { images: ReviewImage[]; hidden?: boolean }) {
+export function ReviewImageCarousel({
+  images,
+  hidden,
+  overlay,
+  onOpen,
+  label,
+}: {
+  images: ReviewImage[];
+  hidden?: boolean;
+  /** 🆕 T790 (أحمد ٦ ديسمبر «١ أ»: «الصورة غلاف البطاقة والعنوان فوقها») — ما يُكتب فوق أسفل الصورة بتدرّجٍ داكن (عنوانُ مراجعة الحلقة
+   *  في نشاط المجتمع). النقاطُ تنتقل إلى الزاوية فلا تقع تحته */
+  overlay?: React.ReactNode;
+  /** لمسةُ الغلاف تفتح (صفحةَ الحلقة) بدل نقل الصورة — والصورُ تتبدّل وحدَها */
+  onOpen?: () => void;
+  /** وصفُ الغلاف لقارئ الشاشة (العنوانُ والحلقةُ والتقييم) — ثابتٌ لا يتبدّل مع الصور */
+  label?: string;
+}) {
   const { tokens } = useApp();
+  /* معرّفُ التدرّج فريدٌ لكلِّ غلاف — بطاقاتُ الخطّ كثيرةٌ في شاشةٍ واحدة (كـ`WorkBanner`) */
+  const shadeId = `rv-cover-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [i, setI] = useState(0);
   const [still, setStill] = useState(false);
   const [active, setActive] = useState(AppState.currentState === "active");
@@ -204,10 +236,34 @@ export function ReviewImageCarousel({ images, hidden }: { images: ReviewImage[];
   if (!n || hidden) return null;
   const cur = uris[i % n];
   return (
-    <Pressable onPress={() => n > 1 && setI((x) => (x + 1) % n)} style={{ marginTop: 10, borderRadius: radius.md, overflow: "hidden", aspectRatio: 16 / 9, backgroundColor: tokens.surface2 }}>
+    <Pressable
+      onPress={() => (onOpen ? onOpen() : n > 1 && setI((x) => (x + 1) % n))}
+      accessibilityRole={onOpen ? "link" : undefined}
+      accessibilityLabel={label}
+      accessible={onOpen ? true : undefined}
+      style={{ marginTop: overlay ? 12 : 10, borderRadius: overlay ? radius.card : radius.md, overflow: "hidden", aspectRatio: 16 / 9, backgroundColor: tokens.surface2 }}
+    >
       {cur ? <Image source={{ uri: cur }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={250} autoplay /> : null}
+      {images[i % n]?.k === "gif" ? <GifTag style={{ top: 8, start: 8 }} /> : null}
+      {overlay ? (
+        <>
+          {/* التدرّجُ أسودُ في الثيمين: الكلامُ فوقه أبيضُ دائماً، والصورةُ تحته لا لونَ ثابتاً لها */}
+          <Svg pointerEvents="none" width="100%" height="78%" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 100 100">
+            <Defs>
+              <SvgGradient id={shadeId} x1="0" y1="0" x2="0" y2="1">
+                {/* وقفةٌ وسطى: سطرا العنوان يقعان على ظلٍّ كافٍ في الشاشات الضيّقة أيضاً (مراجعةُ T790) */}
+                <Stop offset="0" stopColor="#000" stopOpacity={0} />
+                <Stop offset="0.45" stopColor="#000" stopOpacity={0.55} />
+                <Stop offset="1" stopColor="#000" stopOpacity={0.92} />
+              </SvgGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100" height="100" fill={`url(#${shadeId})`} />
+          </Svg>
+          <View pointerEvents="none" style={{ position: "absolute", start: 14, end: n > 1 ? 14 + 16 + 10 * (n - 1) + 12 : 14, bottom: 12 }}>{overlay}</View>
+        </>
+      ) : null}
       {n > 1 ? (
-        <View style={{ position: "absolute", bottom: 8, start: 0, end: 0, flexDirection: "row", justifyContent: "center", gap: 5 }}>
+        <View style={overlay ? { position: "absolute", bottom: 16, end: 14, flexDirection: "row", gap: 5 } : { position: "absolute", bottom: 8, start: 0, end: 0, flexDirection: "row", justifyContent: "center", gap: 5 }}>
           {images.map((im, k) => (
             <View key={reviewImageKey(im)} style={{ width: k === i % n ? 16 : 5, height: 5, borderRadius: 3, backgroundColor: k === i % n ? tokens.accent : "rgba(255,255,255,0.6)" }} />
           ))}

@@ -21,6 +21,7 @@ import type { PersonLite } from "../people.ts";
 import type { RoomAiring } from "../talkEpisodes.ts";
 import type { BoardSection, CommunityPagerTab } from "../communityParams.ts";
 import type { LibraryListCard } from "./library.ts";
+import type { ReviewImage } from "../reviewImages.ts";
 
 /** حالةُ مكتبتي لعمل البطاقة — خيطُ الملصق الأربعيّ (D-322/D-850) */
 export type CommunityLibState = { added: boolean; watched: boolean; progress: number; dropped: boolean };
@@ -46,6 +47,8 @@ export type CommunityFeedItem = {
   epSeason?: number | null;
   epEpisode?: number | null;
   epCount?: number | null;
+  /** 🆕 T790 — صورُ مراجعة الحلقة (`ep_rate`) */
+  images?: ReviewImage[];
   listId?: string | null;
   listSlug?: string | null;
   listCover?: string | null;

@@ -27,6 +27,8 @@ import { LoopzNewsCard, NewsTypeWord } from "../member/LoopzNewsCard";
 import { likeOf, type CommunityActs, type FollowState } from "./communityActs";
 import type { CommunityFeedRow, CommunityPostRow, CommunityRatingsRow, CommunityLeaderRow, CommunityRoom, CommunityTopReview } from "../contracts";
 import { avatarSource } from "../avatarSource";
+import { ReviewImageCarousel } from "../reviewImages/ReviewImages";
+import { tabSwipeBlocksPress } from "../TabSlide";
 
 /**
  * ====== بطاقاتُ «المجتمع» الأصليّة — Phase 11-M · M1 (قراءةٌ وحدَها) ======
@@ -409,8 +411,44 @@ export const FeedCard = memo(function FeedCard({ row, doors, acts, hot = false }
  * الرأيُ في ثلاثة أسطرٍ بخطّ ١٤. الآن الكلامُ بعرض البطاقة كلِّها، وتحته خلفيّةُ العمل (`backdrop_path` من الخادم، وإلّا لونُ
  * السطح) بظلٍّ من جهة البداية حيث الاسمُ — لا كلامَ فوق صورةٍ مكشوفة — وملصقُه بخيط حالتك في النهاية، ووسمُ الحلقة والتقييم.
  */
-function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "comment" }>; onPress: () => void }) {
+/**
+ * سطرُ ما تحت العنوان: قرصُ الحلقة (أو نوعُ العمل) والنجمة — واحدٌ للّافتة ولغلاف صورة الحلقة (🆕 T790 «١ أ»).
+ * `onImage`: فوق تدرّجٍ أسود في الثيمين، فالقرصُ زجاجٌ داكنٌ وكلامُه أبيض — ألوانُ الثيم لا تُقرأ فوق صورة
+ */
+function WorkMeta({ item: a, onImage = false }: { item: Extract<CommunityPostRow, { kind: "comment" }>["item"]; onImage?: boolean }) {
   const { t, tokens } = useApp();
+  const isEp = a.kind === "ep_rate";
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      {isEp && a.epSeason != null && a.epEpisode != null ? (
+        <View
+          style={{
+            borderWidth: 1,
+            borderColor: onImage ? "rgba(255,255,255,0.3)" : tokens.border,
+            backgroundColor: onImage ? "rgba(0,0,0,0.45)" : tokens.surface2,
+            borderRadius: radius.pill,
+            paddingHorizontal: 8,
+            paddingVertical: 1,
+          }}
+        >
+          <Text size={11} weight="600" color={onImage ? "#fff" : undefined} style={{ fontVariant: ["tabular-nums"] }}>{t.epChip(a.epSeason, a.epEpisode, Math.max(0, (a.epCount ?? 1) - 1))}</Text>
+        </View>
+      ) : (
+        <Text size={12} muted={!onImage} color={onImage ? "rgba(255,255,255,0.8)" : undefined}>{a.media_type === "tv" ? t.typeSeries : t.typeMovie}</Text>
+      )}
+      {a.rating != null ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+          {/* فوق الصورة أصفرُ لوبز الثابت: لونُ الثيم قد يكون داكناً (`daylight` وثيماتُ الأعضاء) فلا يُقرأ فوق الأسود (مراجعةُ T790) */}
+          <Icon name="star-filled" size={13} color={onImage ? "#FFD400" : tokens.accent} />
+          <Text size={14} weight="700" color={onImage ? "#FFD400" : tokens.accent} style={{ writingDirection: "ltr" }}>{a.rating.toFixed(1)}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "comment" }>; onPress: () => void }) {
+  const { tokens } = useApp();
   const a = row.item;
   /* 🆕 T716 — **وصلت بلا خلفيّة؟ تسأل عنها مرّةً** (`/api/v1/feed-backdrop`): أوّلُ ظهورٍ لعملٍ يتجاوز مهلةَ الخطّ (مراجعاتُ الشخصيّات
      تُكتب في القاعدة مباشرةً فلا يُسخَّن غلافُها عند الكتابة)، فتظهر صورتُه بعد لحظةٍ لا في فتحٍ تالٍ. بلا ضيفٍ ولا رمز (صورةٌ عامّة) */
@@ -424,7 +462,6 @@ function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "
   });
   const path = row.backdrop_path ?? late.data ?? null;
   const bg = path ? backdropUrl(path, "w780") : null;
-  const isEp = a.kind === "ep_rate";
   const shadeId = `rv-shade-${row.key}`;
   return (
     <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={a.title ?? undefined} style={({ pressed }) => ({ marginTop: 12, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, opacity: pressed ? 0.85 : 1 })}>
@@ -449,21 +486,7 @@ function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
           {/* الاسمُ كاملاً بسطرين لا «…» (q27) */}
           <Text size={15} weight="700" numberOfLines={2} autoDir style={{ lineHeight: 20 }}>{a.title}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {isEp && a.epSeason != null && a.epEpisode != null ? (
-              <View style={{ borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 1 }}>
-                <Text size={11} weight="600" style={{ fontVariant: ["tabular-nums"] }}>{t.epChip(a.epSeason, a.epEpisode, Math.max(0, (a.epCount ?? 1) - 1))}</Text>
-              </View>
-            ) : (
-              <Text size={12} muted>{a.media_type === "tv" ? t.typeSeries : t.typeMovie}</Text>
-            )}
-            {a.rating != null ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                <Icon name="star-filled" size={13} color={tokens.accent} />
-                <Text size={14} weight="700" color={tokens.accent} style={{ writingDirection: "ltr" }}>{a.rating.toFixed(1)}</Text>
-              </View>
-            ) : null}
-          </View>
+          <WorkMeta item={a} />
         </View>
         <RowPoster path={a.poster_path} kind={a.media_type} lib={row.lib} dark={row.poster_dark} onPress={onPress} small />
       </View>
@@ -511,17 +534,21 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
               <IdentityBadges flags={identityFlags(LOOPZ_PERSON)} nameSize={14} />
             </NameRow>
           </Pressable>
+          {/* 🆕 T790 (أحمد ٦ ديسمبر بلقطة: «كلمة موعد طايرة وما هي موزونة في نفس السطر» ثمّ «نعم لكن الوقت يروح يسار») —
+              **نوعُ الخبر يلاصق الاسمَ** («Loopz ✓ · موعد») على خطّ وسطه، والعمرُ وحدَه في طرف السطر بجوار ⋯ كبطاقة الرأي */}
           <Pressable
             onPress={() => doors.onWeb(post)}
             hitSlop={6}
             accessibilityRole="link"
             accessibilityLabel={[t.newsChip(row.news_type ?? n.kind), hot ? t.feedTopToday : null, ago].filter(Boolean).join(" · ")}
-            style={{ marginStart: "auto", flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <NewsTypeWord type={row.news_type ?? n.kind} />
               <Text size={12} muted>·</Text>
+              <NewsTypeWord type={row.news_type ?? n.kind} />
             </View>
+          </Pressable>
+          <Pressable onPress={() => doors.onWeb(post)} hitSlop={6} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ marginStart: "auto", flexShrink: 0, paddingStart: 8 }}>
             <When at={n.published_at} hot={hot} />
           </Pressable>
           <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, (anc) => acts.menu(row, anc))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.moreMenuTitle} style={({ pressed }) => ({ width: 24, height: 18, marginEnd: -4, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
@@ -571,7 +598,22 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
   const translated = isList ? null : row.translated;
   const text = translated && !original ? translated : a.review ?? "";
   const hidden = a.hasSpoiler && !reveal;
-  const openText = () => (isList && a.listId ? doors.onList(a.listId) : reviewPath ? doors.onWeb(reviewPath) : isEp ? doors.onTitle(a.media_type, a.tmdb_id) : undefined);
+  /* 🆕 T790 «١ أ» — غلافُ الصورة لمراجعة حلقةٍ بصورٍ مكشوفة */
+  const epCover = isEp && !hidden && (a.images?.length ?? 0) > 0;
+  /* 🆕 T790 — مراجعةُ الحلقة تفتح صفحةَ الحلقة نفسِها (فيها المراجعاتُ وصورُها) لا العمل */
+  const openText = () =>
+    isList && a.listId
+      ? doors.onList(a.listId)
+      : reviewPath
+        ? doors.onWeb(reviewPath)
+        : isEp && a.epSeason != null && a.epEpisode != null
+          ? /* سحبةٌ بين التبويبين لا تفتح الحلقة — حارسُ أبواب البطاقة نفسُه (D-1497) */
+            tabSwipeBlocksPress()
+            ? undefined
+            : router.push({ pathname: "/episode/[id]/[s]/[e]", params: { id: String(a.tmdb_id), s: String(a.epSeason), e: String(a.epEpisode), from: "community" } })
+          : isEp
+            ? doors.onTitle(a.media_type, a.tmdb_id)
+            : undefined;
   const cover = isList && a.listCover ? backdropUrl(a.listCover, "w300") : null;
 
   return (
@@ -627,7 +669,7 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
           </Pressable>
         ) : (
           <>
-            <ClampedText key={text} text={text} onPress={openText} big={!isList} />
+            {text ? <ClampedText key={text} text={text} onPress={openText} big={!isList} /> : null}
             {translated ? (
               <Pressable onPress={() => setOriginal((v) => !v)} hitSlop={8} style={{ alignSelf: "flex-start", marginTop: 4 }}>
                 <Text size={12} weight="700" muted>{original ? t.showTranslation : t.showOriginalText}</Text>
@@ -640,7 +682,23 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
           <Tail row={row} acts={acts} onList={() => a.listId && doors.onList(a.listId)} />
         ) : (
           <>
-            <WorkBanner row={row} onPress={titleDoor} />
+            {epCover ? (
+              /* 🆕 T790 (أحمد ٦ ديسمبر «١ أ» · «نفذ») — **صورةُ الحلقة غلافُ البطاقة**: العنوانُ والحلقةُ والنجمةُ فوقها، فلا لافتةَ عملٍ
+                 ولا ملصقَ تحت الصورة. اللمسةُ تفتح صفحةَ الحلقة، والصورُ تتبدّل وحدَها. والحرقُ المحجوبُ يُبقي اللافتةَ حتى يُكشف */
+              <ReviewImageCarousel
+                images={a.images ?? []}
+                onOpen={openText}
+                label={[a.title, a.epSeason != null && a.epEpisode != null ? t.epChip(a.epSeason, a.epEpisode, 0) : null, a.rating != null ? a.rating.toFixed(1) : null].filter(Boolean).join(" · ")}
+                overlay={
+                  <View style={{ gap: 6 }}>
+                    <Text size={17} weight="700" color="#fff" numberOfLines={2} autoDir style={{ lineHeight: 22, textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 }}>{a.title}</Text>
+                    <WorkMeta item={a} onImage />
+                  </View>
+                }
+              />
+            ) : (
+              <WorkBanner row={row} onPress={titleDoor} />
+            )}
             <Tail row={row} acts={acts} share={{ path: `/${a.media_type === "tv" ? "show" : "movie"}/${a.tmdb_id}`, title: a.title ?? "" }} />
           </>
         )}

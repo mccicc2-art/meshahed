@@ -287,7 +287,7 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
             </Text>
             <View style={{ gap: 10, marginTop: 14 }}>
               {d.url ? (
-                <LinkCard url={d.url} toast={toast} inset />
+                <LinkCard url={d.url} toast={toast} inset copy={false} />
               ) : (
                 /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا خانةَ ميتةً — الزيارةُ التاليةُ تولّده */
                 <Text size={12} muted>{t.invEmpty}</Text>

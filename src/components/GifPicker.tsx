@@ -5,7 +5,6 @@ import { Sheet, SheetHeader } from "./ui/Sheet";
 import { findGifs } from "@/lib/actions";
 import type { GifHit } from "@/lib/gif";
 import { getDict, type Dict, type Locale } from "@/core/i18n";
-import { GIF_ID_RE, gifUrl } from "@/core/media";
 import { segmentedItem } from "./ui/controls";
 import { Icon } from "./Icon";
 import { tap } from "@/lib/haptics";
@@ -34,11 +33,9 @@ import { tap } from "@/lib/haptics";
  * **وهو استثناءُ D-034 نفسُه المسجَّل لصور النقاش** (D-046/D-298).
  * **والنسبةُ تصل مع الصفّ فيُحجز مكانُها قبل الرسم** (D-046).
  */
-/* 🆕 R255 — **تصنيفاتُ التطبيق الثمانية و«استعملته مؤخّراً»** (`apps/mobile/src/thread/GifPicker.tsx` حرفاً): كان منتقي الويب حقلَ
+/* 🆕 R255 — **تصنيفاتُ التطبيق الثمانية** (`apps/mobile/src/thread/GifPicker.tsx` حرفاً): كان منتقي الويب حقلَ
    بحثٍ ورائجاً فقط، فيكتب عضوُ الحاسوب «ضحك» بنفسه كلَّ مرّة. المصطلحُ الإنجليزيُّ ثابتٌ عمداً (Giphy أغنى به) والرقاقةُ تقول
-   معناه بلغة القارئ؛ والأخيرةُ اثنا عشر معرّفاً في هذا المتصفّح (المفتاحُ نفسُه في التطبيق، والذاكرتان منفصلتان) */
-const RECENT_KEY = "loopz.gif.recent";
-const RECENT_MAX = 12;
+   معناه بلغة القارئ. ~~والأخيرة~~ أُزيلت (أحمد ٦ ديسمبر «1 ب»: «الشريط الأول للأشياء الي اخترتها من قبل احذفه»، كالتطبيق) */
 const GIF_CATS: { term: string; label: (t: Dict) => string }[] = [
   { term: "lol", label: (t) => t.gifCatLaugh },
   { term: "shocked", label: (t) => t.gifCatShock },
@@ -49,23 +46,6 @@ const GIF_CATS: { term: string; label: (t: Dict) => string }[] = [
   { term: "congratulations", label: (t) => t.gifCatCongrats },
   { term: "nope", label: (t) => t.gifCatNo },
 ];
-
-function readRecent(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as unknown;
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && GIF_ID_RE.test(x)).slice(0, RECENT_MAX) : [];
-  } catch {
-    return [];
-  }
-}
-
-function pushRecent(id: string) {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...readRecent().filter((x) => x !== id)].slice(0, RECENT_MAX)));
-  } catch {
-    /* راحةٌ لا شرط */
-  }
-}
 
 export function GifPicker({
   open,
@@ -87,7 +67,6 @@ export function GifPicker({
   const t = getDict(locale);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string | null>(null);
-  const [recent, setRecent] = useState<string[]>([]);
   const term = (cat ?? q).trim();
   const [rows, setRows] = useState<GifHit[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -131,13 +110,6 @@ export function GifPicker({
     };
   }, [pop, open]);
 
-  /* الأخيرةُ تُقرأ مرّةً لكلِّ فتح — مزامنةٌ أثناء الرسم لا داخل effect (توصيةُ React، ونهجُ `Inbox`) */
-  const [wasOpen, setWasOpen] = useState(false);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setRecent(readRecent());
-  }
-
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -159,7 +131,6 @@ export function GifPicker({
 
   const pick = (id: string) => {
     tap(8);
-    pushRecent(id);
     onPick(id);
     onClose();
   };
@@ -183,20 +154,6 @@ export function GifPicker({
       ))}
     </>
   );
-  const recentRow =
-    !term && recent.length ? (
-      <div className={pop ? "pb-2" : "mt-3"}>
-        <p className="text-12 font-bold text-muted">{t.gifRecent}</p>
-        <div className="mt-1.5 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
-          {recent.map((id) => (
-            <button key={id} type="button" onClick={() => pick(id)} className={`${pop ? "h-20 w-20" : "h-[72px] w-[72px]"} shrink-0 overflow-hidden rounded-xl bg-surface-2 active:scale-95 hover:opacity-85 transition`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={gifUrl(id, "small") ?? ""} alt="" loading="lazy" className="h-full w-full object-cover" />
-            </button>
-          ))}
-        </div>
-      </div>
-    ) : null;
   const status =
     loaded && rows.length === 0 ? (
       <p className="py-6 text-12 text-muted text-center">{term ? t.gifNone : t.gifOff}</p>
@@ -242,7 +199,6 @@ export function GifPicker({
           {cats}
         </div>
         <div className="h-[340px] overflow-y-auto border-t border-[color:var(--divider)] px-3 pt-2.5">
-          {recentRow}
           {term ? <p className="pb-1.5 text-12 font-bold text-muted">{cat ? GIF_CATS.find((c) => c.term === cat)?.label(t) : q.trim()}</p> : null}
           {/* أعمدةٌ لا شبكة: صورُ GIF بنسبٍ شتّى، والأعمدةُ تحفظ نسبةَ كلٍّ منها بلا فراغاتٍ بين الصفوف */}
           <div className="columns-4 xl:columns-5 gap-2 pb-2">
@@ -292,7 +248,6 @@ export function GifPicker({
             عريضةٌ لا ملصقُ عمل، فلا `posterGrid` (D-002 بحدّها: وصفةٌ
             لمعنًى آخر ليست العائلةَ نفسَها). */}
         <div className="mt-3 flex flex-wrap border-b border-[color:var(--divider)]">{cats}</div>
-        {recentRow}
         <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[46svh] overflow-y-auto">
           {rows.map((g) => (
             <button

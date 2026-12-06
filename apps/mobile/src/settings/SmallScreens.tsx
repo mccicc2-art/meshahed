@@ -19,6 +19,8 @@ import { linkGoogle, linkApple } from "../linkGoogle";
 import { APPLE_SIGN_IN } from "../auth";
 import type { HintsResetBody } from "../contracts";
 import { tourStore } from "../tour/store";
+import { FeedbackSheet } from "./FeedbackSheet";
+import { SUPPORT_EMAIL } from "@/core/support";
 
 /**
  * ====== الشاشاتُ الصغيرة — الإشعارات · المساعدة · عن Loopz · الحساب (Phase 11-I · I2) ======
@@ -108,6 +110,8 @@ export function HelpScreen() {
   const q = useSettings();
   const s = q.data;
   const toast = useRef<ToastHostRef>(null);
+  /* 🆕 T790 — «أرسل مشكلة أو اقتراح» هنا لا في القائمة الجانبية (أحمد ٦ ديسمبر «١أ»): الورقةُ نفسُها (`FeedbackSheet`)، وإشعارُ «وصلت» في مضيف الشاشة */
+  const [feedback, setFeedback] = useState(false);
   return (
     <SettingsScreen title={t.setHelp} toast={toast}>
       <Group label={t.helpLearnGroup}>
@@ -142,8 +146,11 @@ export function HelpScreen() {
             ]}
       </Group>
       <Group label={t.helpSupportGroup}>
-        <Row icon="mail" title={t.setHelpContact} subtitle={t.setHelpContactSub} onPress={() => void Linking.openURL(`mailto:${s?.help.contact_email ?? ""}`).catch(() => {})} />
+        <Row icon="send" title={t.fbRow} subtitle={t.fbRowSub} onPress={() => setFeedback(true)} />
+        {/* 🆕 T790 — صياغةٌ رسميّة والبريدُ نفسُه تحتها (أحمد «٢أ»: «حط إيميل لوبز الرسمي») */}
+        <Row icon="mail" title={t.setHelpContact} subtitle={s?.help.contact_email ?? SUPPORT_EMAIL} onPress={() => void Linking.openURL(`mailto:${s?.help.contact_email ?? SUPPORT_EMAIL}`).catch(() => {})} />
       </Group>
+      {feedback ? <FeedbackSheet onClose={() => setFeedback(false)} onSent={(text) => toast.current?.say(text, undefined, undefined, "success")} /> : null}
     </SettingsScreen>
   );
 }

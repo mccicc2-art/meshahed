@@ -27,6 +27,7 @@ import { ShareTitleButton } from "./ShareTitleButton";
 import { ProfileMenu } from "./ProfileMenu";
 import { RowComment } from "./RowComment";
 import { FeedReviewText } from "./FeedReviewText";
+import { ReviewImageCarousel } from "./ReviewImages";
 import { NewsComment } from "./NewsComment";
 import { PostViews } from "./PostViews";
 import { actionTailItem } from "./ui/controls";
@@ -311,7 +312,7 @@ export function ActivityFeed({
         const key = `${row.item.media_type}-${row.item.tmdb_id}`;
         return [mark, row.kind === "comment" ? (
           <CommentRow
-            key={`c-${row.item.person.id}-${row.item.listId ?? key}-${row.item.day}`}
+            key={`c-${row.item.person.id}-${row.item.listId ?? key}-${row.item.day}${row.item.kind === "ep_rate" ? "-ep" : ""}`}
             a={row.item}
             meId={meId}
             added={followed.has(key)}
@@ -755,18 +756,25 @@ function CommentRow({
         {/* 🆕 **المتنُ في جزيرةِ عميلٍ صغيرة** (D-307) — الخطُّ مكوّنُ
             خادمٍ وزرُّ «النص الأصلي» حالةُ ضغطة؛ الحجّةُ كاملةً في رأس
             `FeedReviewText`. **والاتّجاهُ من النصّ المعروض لا الأصل.** */}
-        <FeedReviewText
-          href={reviewHref}
-          review={a.review ?? ""}
-          /* **وترجمةُ صفِّ القائمة تُتجاهَل**: خريطةُ الترجمات مفتاحُها
-             `(كاتب، عمل)` — **ومفتاحٌ يشترك فيه صفّان يعطي أحدَهما كلامَ
-             الآخر** (D-237). */
-          translated={isList ? null : translated}
-          /* 🆕 T383 — مراجعةُ شخصيّةٍ AI: نصُّها الآخر بزرِّ «اقرأ بالعربية / Read in English» */
-          alt={isList ? null : a.reviewAlt ?? null}
-          locale={locale}
-          hasSpoiler={a.hasSpoiler}
-        />
+        {/* T790 — مراجعةُ الحلقة بصورها وحدَها بلا فقرةٍ فارغة */}
+        {a.review?.trim() ? (
+          <FeedReviewText
+            href={reviewHref}
+            review={a.review ?? ""}
+            /* **وترجمةُ صفِّ القائمة تُتجاهَل**: خريطةُ الترجمات مفتاحُها
+               `(كاتب، عمل)` — **ومفتاحٌ يشترك فيه صفّان يعطي أحدَهما كلامَ
+               الآخر** (D-237). */
+            translated={isList ? null : translated}
+            /* 🆕 T383 — مراجعةُ شخصيّةٍ AI: نصُّها الآخر بزرِّ «اقرأ بالعربية / Read in English» */
+            alt={isList ? null : a.reviewAlt ?? null}
+            locale={locale}
+            hasSpoiler={a.hasSpoiler}
+          />
+        ) : null}
+        {/* 🆕 T790 (أحمد ٦ ديسمبر «٣أ») — صورُ مراجعة الحلقة داخل الصفّ بقطعة صفحة العمل نفسِها؛ والحرقُ يحجبها بزرّ */}
+        {isEp && a.images?.length ? (
+          <ReviewImageCarousel images={a.images} veil={a.hasSpoiler ? t.epSpoilerUnwatched : undefined} />
+        ) : null}
 
         {/* **الذيلُ كلُّه في `RowComment`** لأن صندوق الكتابة يحتاج عرضَ
             الصفّ والمقبضَ يسكن شريطاً مسقوفاً — حالةٌ واحدة لعنصرين

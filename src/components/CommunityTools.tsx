@@ -105,7 +105,8 @@ export function CommunityTools({
   locale,
   labels,
   activeTab: activeTabProp = "activity",
-  translate: translateInitial = true,
+  /* T790 — الترجمةُ مطفأةٌ افتراضاً (أحمد ٦ ديسمبر) */
+  translate: translateInitial = false,
   ratings: ratingsInitial = true,
 }: {
   locale: Locale;
@@ -185,9 +186,9 @@ export function CommunityTools({
      **فالمحاورُ تُجمع لهذا التبويب**، والمسحُ يقع عليها وحدَها. */
   const axes: boolean[] =
     activeTab === "activity"
-      ? [!translate, !ratings]
+      ? [translate, !ratings]
       : activeTab === "talk"
-        ? [!translate]
+        ? [translate]
         : [];
   const toolsOn = axes.filter(Boolean).length;
 
@@ -206,10 +207,10 @@ export function CommunityTools({
     /* 🆕 T763 — أفعالٌ مؤجّلة لا وعودٌ بدأت: تُنادى واحدةً بعد واحدة أدناه */
     const jobs: (() => Promise<unknown>)[] = [];
     if (activeTab === "activity") {
-      if (!translate) { setTranslate(true); jobs.push(() => setTranslateEnabled(true)); }
+      if (translate) { setTranslate(false); jobs.push(() => setTranslateEnabled(false)); }
       if (!ratings) { setRatings(true); jobs.push(() => setFeedRatings(true)); }
     } else if (activeTab === "talk") {
-      if (!translate) { setTranslate(true); jobs.push(() => setTranslateEnabled(true)); }
+      if (translate) { setTranslate(false); jobs.push(() => setTranslateEnabled(false)); }
     }
     if (!jobs.length) return;
     save(async () => {

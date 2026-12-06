@@ -9,7 +9,8 @@ import Reanimated, { useAnimatedStyle, withTiming } from "react-native-reanimate
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../state";
-import { Text } from "../ui";
+import { Button, Text } from "../ui";
+import { Sheet } from "../library/Sheet";
 import { Icon, type IconName } from "../icons";
 import { haptic } from "../haptics";
 import { touchState, touchTarget } from "../touchTargets";
@@ -18,7 +19,6 @@ import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { useAppearanceActs } from "../settings/appearanceActs";
 import { HOME_KEY, fetchHome } from "../home/useHome";
 import { openProfile } from "../member/open";
-import { FeedbackSheet } from "../settings/FeedbackSheet";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { shell, type NativeRoot } from "../shell";
 import { unlockAdmin } from "./adminLock";
@@ -85,10 +85,7 @@ export function DrawerHost() {
       }),
     [router, me],
   );
-  /* 🆕 T320 — **«أرسل مشكلة أو اقتراح» من القائمة** (خالد ٥ نوفمبر بلقطة: «ضيفها تحت هيلب سنتر»): الورقةُ نفسُها التي في
-     الإعدادات (`FeedbackSheet`) لا نسخةٌ ثانية، وتعيش هنا كورقة المتابعين — اللوحُ يُغلق أوّلاً ثمّ تظهر. وإشعارُ «وصلت»
-     بمضيف الإشعار الواحد (`ToastHost`) هنا: الورقةُ تُغلق عند النجاح، فلا شاشةَ تحتها تقوله */
-  const [feedback, setFeedback] = useState(false);
+  /* 🗑️ T790 — «أرسل مشكلة أو اقتراح» انتقل إلى «المساعدة والملاحظات» (أحمد ٦ ديسمبر «١أ»)؛ مضيفُ الإشعار باقٍ لإعادة الاتصال والقفل */
   const toast = useRef<ToastHostRef>(null);
   const insets = useSafeAreaInsets();
   /* 🩺 T634 — ما يقرؤه فحصُ `drawer.miss`: «من أنا» حاضرة؟ واللوحُ مركَّب؟ */
@@ -154,11 +151,10 @@ export function DrawerHost() {
         <SideDrawer
           from={from}
           onFollows={openFollows}
-          onFeedback={() => setFeedback(true)}
           onAdminLocked={(why) => toast.current?.say(why === "nolock" ? t.drawerAdminNoLock : t.drawerAdminLocked, undefined, undefined, "info")}
+          onSaveFailed={() => toast.current?.say(t.errSaveShort, undefined, undefined, "error")}
         />
       ) : null}
-      {me && feedback ? <FeedbackSheet onClose={() => setFeedback(false)} onSent={(text) => toast.current?.say(text, undefined, undefined, "success")} /> : null}
       <ToastHost hostRef={toast} bottom={insets.bottom + 24} />
     </>
   );
@@ -167,14 +163,15 @@ export function DrawerHost() {
 function SideDrawer({
   from,
   onFollows,
-  onFeedback,
   onAdminLocked,
+  onSaveFailed,
 }: {
   from: ReturnType<typeof drawerStore.get>;
   onFollows: (f: { dir: "followers" | "following"; count: number; counts?: { followers: number; following: number }; root: NativeRoot }) => void;
-  onFeedback: () => void;
   /** 🆕 T600 — لم يتحقّق القفل: الإشعارُ في مضيف القائمة (القائمةُ نفسُها أُغلقت) */
   onAdminLocked: (why: "denied" | "nolock") => void;
+  /** 🆕 T790 — حفظُ اللغة أو الثيم فشل */
+  onSaveFailed: () => void;
 }) {
   const { t, tokens, locale, me, themeId } = useApp();
   const router = useRouter();
@@ -195,7 +192,8 @@ function SideDrawer({
   /* 🆕 T743 — **الدعوةُ دائماً لغير المشترك** (أحمد ٣ ديسمبر: «رجّعها في القائمة دائمة، في نفس موقع بطاقة المشترك»): أُلغي أسبوعُ
      الانتظار الذي جاء مع T731 — من لا يراها لا يعرف أنّ هناك ما يُشترك فيه */
   const pitchPlus = !plus;
-  const toastFail = useCallback(() => undefined, []);
+  /* 🆕 T790 — فشلُ حفظ اللغة بعد تأكيدٍ صريحٍ لا يمرّ صامتاً (مراجعةُ الوكيل): الإشعارُ في مضيف القائمة كالقفل */
+  const toastFail = useCallback(() => onSaveFailed(), [onSaveFailed]);
   const { settings, busy, pickLocale, pickTheme } = useAppearanceActs(toastFail);
 
   const close = useCallback((then?: () => void) => drawerStore.close(then), []);
@@ -281,11 +279,27 @@ function SideDrawer({
     }
   };
   const langNow = locale === "ar" ? t.arabicLang : t.englishLang;
+  /* 🆕 T790 — **سؤالٌ قبل قلب الواجهة** (أحمد ٦ ديسمبر: «ما يغيّر إلّا بعد ما يسأل هل تريد تغيير لغة التطبيق»): ضغطةٌ خاطئةٌ هنا
+     تقلب الاتّجاهَ وتعيد تحميل التطبيق. والنافذةُ تُغلق أوّلاً ثمّ يُحفظ التغيير، فلا تُرسم مقلوبةً لحظةَ انقلاب الاتّجاه */
+  const [askLang, setAskLang] = useState(false);
+  /* ضغطتان على «تغيير» (أو على الصفّ خلال المهلة) لا تحفظان مرّتين: `busy` لا يصير صحيحاً إلّا حين يبدأ الحفظ */
+  const switching = useRef(false);
   const toggleLang = () => {
-    if (busy || !settings) return;
+    if (busy || switching.current || !settings) return;
     haptic.pick();
-    void pickLocale(locale === "ar" ? "en" : "ar");
+    setAskLang(true);
   };
+  const confirmLang = () => {
+    if (switching.current) return;
+    switching.current = true;
+    setAskLang(false);
+    const next = locale === "ar" ? "en" : "ar";
+    setTimeout(() => void pickLocale(next).finally(() => (switching.current = false)), 250);
+  };
+  /* القائمةُ تُغلق من خارجها (الجولة) ⇒ لا يبقى السؤالُ معلّقاً فوق الشاشة */
+  useEffect(() => {
+    if (!open) setAskLang(false);
+  }, [open]);
 
   const row = (icon: IconName, label: string, onPress: () => void, opts?: { small?: boolean; tag?: boolean; anchor?: React.Ref<ViewInstance> }) => (
     <Pressable
@@ -297,7 +311,7 @@ function SideDrawer({
          الصفُّ الرئيس بخطٍّ أخفّ (٦٠٠ لا ٧٠٠)، والثانويّ ٤٨ للمشترك و٤٤ لغيره. وصار الرئيسُ ٥٠ لا ٥٤ ومزايا البطاقة ثلاثاً لا خمساً (T345 — قائمةٌ ثابتة) */
       style={({ pressed }) => ({ height: opts?.small ? (plus ? 48 : 44) : 50, flexDirection: "row", alignItems: "center", gap: 18, opacity: pressed ? 0.6 : 1 })}
     >
-      {/* 🆕 T320 — الصفوفُ الصغيرة درجةً أصغر (خالد ٥ نوفمبر): الخطُّ ١٦ ⇐ ١٥ والأيقونةُ ٢٢ ⇐ ٢٠ — صارت ثلاثةً تحت الفاصل */}
+      {/* 🆕 T320 — الصفوفُ الصغيرة درجةً أصغر (خالد ٥ نوفمبر): الخطُّ ١٦ ⇐ ١٥ والأيقونةُ ٢٢ ⇐ ٢٠ — صارت اثنين تحت الفاصل (وثلاثةً للمدير) منذ انتقل «أرسل مشكلة» إلى المساعدة — T790 */}
       <Icon name={icon} size={opts?.small ? 20 : 24} color={tokens.fg} />
       <Text size={opts?.small ? 15 : 18} weight={opts?.small ? "500" : "600"} numberOfLines={1} style={{ flex: 1 }}>{label}</Text>
       {opts?.tag ? <PlusTag /> : null}
@@ -452,8 +466,6 @@ function SideDrawer({
             {me?.admin ? row("shield", t.drawerAdmin, openAdmin, { small: true }) : null}
             {row("settings", t.drawerSettings, () => go("/settings"), { small: true })}
             {row("help", t.drawerHelp, () => go("/settings/help"), { small: true })}
-            {/* 🆕 T320 — آخرَ الثلاثة (خالد: «خليها الاقتراح اخر شيء») — نصُّ صفِّ الإعدادات وأيقونتُه نفسُهما */}
-            {row("send", t.fbRow, () => close(onFeedback), { small: true })}
             {divider}
             <View style={{ height: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Pressable onPress={toggleLang} disabled={busy} accessibilityRole="button" accessibilityLabel={t.drawerLangAria(langNow)} hitSlop={4} style={({ pressed }) => ({ height: 44, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed || busy ? 0.6 : 1 })}>
@@ -470,6 +482,18 @@ function SideDrawer({
           </Reanimated.View>
         </GestureDetector>
       </GestureHandlerRootView>
+      {/* 🆕 T790 — تأكيدُ اللغة في الوسط — وصفةُ تأكيد «حذف تقييمي» نفسُها (`FeedMenu`): عنوانٌ وسطرٌ وزرّان */}
+      {askLang ? (
+        <Sheet title={t.drawerLangTitle} onClose={() => setAskLang(false)} placement="center">
+          <Text size={14} muted style={{ lineHeight: 22, marginBottom: 16 }}>{t.drawerLangAsk}</Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Button label={t.cancelLabel} variant="ghost" onPress={() => setAskLang(false)} />
+            <View style={{ flex: 1 }}>
+              <Button label={t.drawerLangYes} onPress={confirmLang} />
+            </View>
+          </View>
+        </Sheet>
+      ) : null}
     </View>
   );
 }

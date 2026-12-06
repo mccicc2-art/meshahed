@@ -280,10 +280,20 @@ export function EditProfileForm({
     else router.push("/profile/settings");
   }
 
-  async function copyLink() {
+  /* 🆕 T792 — «مشاركة الرابط» لا «نسخ الرابط» (أحمد ٦ ديسمبر «٣ب»): ورقةُ النظام فيها نسخ، والنسخُ بديلُها في حاسوبٍ بلا ورقة */
+  async function shareProfileLink() {
+    const link = `${SITE_URL}${shortPath(`/u/${cleaned}`, { lang: locale })}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ url: link });
+        return;
+      }
+    } catch {
+      return; // أُغلقت ورقةُ المشاركة — ليس خطأً
+    }
     try {
       /* 🆕 T647 — رابطُ الملفّ الذي يُنسخ ويُرى هو رابطُ المشاركة القصير (`/s/ahmed`): يفتح الملفَّ نفسَه، وبطاقتُه تصل إلى واتساب الآيفون */
-      await navigator.clipboard.writeText(`${SITE_URL}${shortPath(`/u/${cleaned}`, { lang: locale })}`);
+      await navigator.clipboard.writeText(link);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -581,7 +591,7 @@ export function EditProfileForm({
 
           <div className="divide-y divide-[color:var(--divider)] desk:col-start-2 desk:row-start-2 desk:rounded-2xl desk:border desk:border-border desk:bg-surface desk:overflow-hidden">
           {/* رابطُ الملفّ — **يُعرض حين يوجد اسمُ مستخدمٍ صالحٌ فقط**:
-              **رابطٌ يُنسخ ولا يُفتح أسوأُ من غيابه** (D-217) */}
+              **رابطٌ يُشارَك ولا يُفتح أسوأُ من غيابه** (D-217) */}
           {cleaned.length >= 3 && (
             <SettingsRow
               icon="share"
@@ -590,11 +600,11 @@ export function EditProfileForm({
               trailing={
                 <button
                   type="button"
-                  onClick={copyLink}
+                  onClick={shareProfileLink}
                   className="shrink-0 rounded-2xl border border-border px-3 h-8 inline-flex items-center gap-1.5 text-12 font-semibold hover:border-accent/50 active:scale-95 transition"
                 >
-                  <Icon name={copied ? "check" : "bookmark"} size={13} />
-                  {copied ? t.setCopied : t.setCopyLink}
+                  <Icon name={copied ? "check" : "share"} size={13} />
+                  {copied ? t.setCopied : t.shareLinkAction}
                 </button>
               }
             />

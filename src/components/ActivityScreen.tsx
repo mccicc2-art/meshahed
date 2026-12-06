@@ -42,7 +42,7 @@ import { HistoryShareSheet } from "./HistoryShareSheet";
  */
 
 export type { ActivityKind, ActivityItem } from "@/core/activityDays";
-import { SCOPES, clock, episodeOf, groupWeeks, keep, label, nowDayKey, dayKey, totalsLine, verbOf, watchSummary, weekRange, weekStartKey, weekTotals, type ActivityItem, type Scope } from "@/core/activityDays";
+import { SCOPES, clock, episodeOf, groupWeeks, isEpisodeReview, keep, label, nowDayKey, dayKey, totalsLine, verbOf, watchSummary, weekRange, weekStartKey, weekTotals, type ActivityItem, type Scope } from "@/core/activityDays";
 
 
 /* الساعةُ مصدرٌ خارجيٌّ عن React — ولا اشتراكَ لأنها لا تُبثّ */
@@ -282,7 +282,8 @@ function Row({
 }) {
   const t = getDict(locale);
   /* 🆕 T525 — «راجع» بنصّه يفتح المراجعةَ نفسَها («٣أ»): الصفُّ صار يقول ما كُتب، فوجهتُه ما كُتب */
-  const written = item.kind === "review" && (item.review || item.spoiler) && reviewOwner;
+  /* 🆕 T790 — مراجعةُ الحلقة لا صفحةَ مراجعةٍ لها في الويب: تفتح المسلسل (صفحةُ الحلقة في التطبيق وحدَه) */
+  const written = item.kind === "review" && (item.review || item.spoiler) && reviewOwner && !isEpisodeReview(item);
   const href = written
     ? `/review/${item.mediaType}/${item.tmdbId}/${reviewOwner}`
     : `/${item.mediaType === "tv" ? "show" : "movie"}/${item.tmdbId}`;
