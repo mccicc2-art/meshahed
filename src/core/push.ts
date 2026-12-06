@@ -56,6 +56,11 @@ export const PUSH_GROUP_OF: Record<SignalKind, PushGroup> = {
   talk_reply: "replies",
   list_reply: "replies",
   list_reply_reply: "replies",
+  /* 🆕 T811 — مراجعةُ الحلقة كمراجعة العمل: قلبُها مع «الإعجابات» وردودُها مع «الردود» */
+  ep_like: "likes",
+  ep_reply: "replies",
+  ep_reply_reply: "replies",
+  ep_mention: "replies",
 };
 
 /** رمزُ Expo كما تصدره `getExpoPushTokenAsync` — الشكلُ نفسُه في قيد الجدول (الهجرة ١٩٥) */

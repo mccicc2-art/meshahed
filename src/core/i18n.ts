@@ -1192,6 +1192,11 @@ const ar = {
     title ? `ردّ ${who} على تعليقك على «${title}»` : `ردّ ${who} على تعليقك`,
   notifReplyReply: (who: string, title: string) =>
     title ? `ردّ ${who} على ردّك في «${title}»` : `ردّ ${who} على ردّك`,
+  /* 🆕 T811 — مراجعةُ الحلقة: الجملةُ تسمّي الحلقةَ بعد المسلسل، وتسقط ما لا يُعرف منهما */
+  notifEpLike: (who: string, title: string, ep: string) =>
+    title ? `أعجب ${who} برأيك في «${title}»${ep ? ` · ${ep}` : ""}` : `أعجب ${who} برأيك في الحلقة`,
+  notifEpReply: (who: string, title: string, ep: string) =>
+    title ? `ردّ ${who} على رأيك في «${title}»${ep ? ` · ${ep}` : ""}` : `ردّ ${who} على رأيك في الحلقة`,
   /* **وردُّ الغرفة جملتُه غيرُ جملة الردّ** (D-259): هناك ردٌّ على تعليقٍ
      كتبتَه في مكانٍ واحد، **وهنا ردٌّ عليك داخل حديثٍ لغيرِه سياق** —
      **والجملةُ تسمّي المكان لأن الضغطةَ ستُدخِلك إليه.** */
@@ -5494,6 +5499,10 @@ const en: Dict = {
     title ? `${who} replied to your comment on “${title}”` : `${who} replied to your comment`,
   notifReplyReply: (who: string, title: string) =>
     title ? `${who} replied to your reply on “${title}”` : `${who} replied to your reply`,
+  notifEpLike: (who: string, title: string, ep: string) =>
+    title ? `${who} liked your review of “${title}”${ep ? ` · ${ep}` : ""}` : `${who} liked your episode review`,
+  notifEpReply: (who: string, title: string, ep: string) =>
+    title ? `${who} replied to your review of “${title}”${ep ? ` · ${ep}` : ""}` : `${who} replied to your episode review`,
   notifTalkReply: (who: string, title: string) =>
     title
       ? `${who} replied to your post in the “${title}” discussion`

@@ -92,7 +92,19 @@ function pieces(w: string, F: Fonts): Piece[] {
  */
 export async function shapedText(
   text: string,
-  o: { width: number; size: number; lineHeight: number; maxLines: number; color: string; dir?: "rtl" | "ltr"; face?: ShapeFace; align?: "start" | "center" },
+  o: {
+    width: number;
+    size: number;
+    lineHeight: number;
+    maxLines: number;
+    color: string;
+    dir?: "rtl" | "ltr";
+    face?: ShapeFace;
+    align?: "start" | "center";
+    /** 🆕 T812 — **أسطرٌ متوازنة** (مراجعةُ الوكيل على بطاقة الحلقة): اللفُّ الجشِع يترك كلمةً وحدها في آخر سطر («أنساه.»)؛ هنا يُطلب
+     *  أضيقُ عرضٍ يعطي العددَ نفسَه من الأسطر فتتقارب أطوالُها — والرسمُ في العرض الأصليّ كما كان */
+    balance?: boolean;
+  },
 ): Promise<{ src: string; width: number; height: number; used: number }> {
   const F = await facesOf(o.face ?? "app");
   const dir = o.dir ?? "rtl";
@@ -108,21 +120,37 @@ export async function shapedText(
       return { latin: isLatinWord(w), p, w: p.reduce((s, x) => s + x.f.getAdvanceWidth(x.t, o.size, SHAPE), 0) };
     });
   const space = F.la.getAdvanceWidth(" ", o.size) * 1.1;
-  const lines: Unit[][] = [];
-  let cur: Unit[] = [];
-  let cw = 0;
-  for (const u of units) {
-    const add = cur.length ? space + u.w : u.w;
-    if (cw + add > o.width && cur.length) {
-      lines.push(cur);
-      cur = [u];
-      cw = u.w;
-    } else {
-      cur.push(u);
-      cw += add;
+  const wrap = (width: number): Unit[][] => {
+    const out: Unit[][] = [];
+    let cur: Unit[] = [];
+    let cw = 0;
+    for (const u of units) {
+      const add = cur.length ? space + u.w : u.w;
+      if (cw + add > width && cur.length) {
+        out.push(cur);
+        cur = [u];
+        cw = u.w;
+      } else {
+        cur.push(u);
+        cw += add;
+      }
     }
+    if (cur.length) out.push(cur);
+    return out;
+  };
+  let lines = wrap(o.width);
+  /* التوازن لا يمسّ نصّاً يُقصّ (أسطرُه أكثر من الحدّ): القصُّ يحتاج العرضَ كلَّه. بحثٌ ثنائيٌّ على العرض — أضيقُه لا يقلّ عن أعرض كلمة */
+  if (o.balance && lines.length > 1 && lines.length <= o.maxLines) {
+    const n = lines.length;
+    let lo = Math.max(...units.map((u) => u.w));
+    let hi = o.width;
+    while (hi - lo > 2) {
+      const mid = (lo + hi) / 2;
+      if (wrap(mid).length <= n) hi = mid;
+      else lo = mid;
+    }
+    lines = wrap(hi);
   }
-  if (cur.length) lines.push(cur);
   const shown = lines.slice(0, o.maxLines);
   if (lines.length > o.maxLines && shown.length) {
     const last = shown[shown.length - 1];

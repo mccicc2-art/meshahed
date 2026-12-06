@@ -38,6 +38,7 @@ import { StatChip } from "@/components/ActivityFeed";
 import { timeAgoShort } from "@/core/when";
 import { ThreadReplies } from "@/components/thread/ThreadReplies";
 import { getReplyLikes } from "@/lib/threadLikes";
+import { EpisodeReview } from "./EpisodeReview";
 
 export const dynamic = "force-dynamic";
 
@@ -69,10 +70,12 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<{ type: string; id: string; user: string }>;
-  searchParams: Promise<{ card?: string }>;
+  searchParams: Promise<{ card?: string; s?: string; e?: string }>;
 }): Promise<Metadata> {
   const { type, id, user } = await params;
-  const { card } = await searchParams;
+  const { card, s, e } = await searchParams;
+  /* 🆕 T811 — مراجعةُ الحلقة لا تُفهرَس كأختها، ولا تأخذ وصفَ مراجعة العمل لصاحبها */
+  if (epOf(s, e)) return { robots: { index: false, follow: false } };
   if (type !== "tv" && type !== "movie") return {};
   const tmdbId = Number(id);
   if (!Number.isFinite(tmdbId)) return {};
@@ -109,16 +112,29 @@ export async function generateMetadata({
   };
 }
 
+/** 🆕 T811 — `?s=&e=` معاً ⇐ مراجعةُ حلقة (`EpisodeReview`)؛ الرقمان صحيحان أو الصفحةُ صفحةُ مراجعة العمل كما كانت */
+function epOf(s: string | undefined, e: string | undefined): { season: number; episode: number } | null {
+  return s && e && /^\d{1,4}$/.test(s) && /^\d{1,4}$/.test(e) ? { season: Number(s), episode: Number(e) } : null;
+}
+
 export default async function ReviewPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ type: string; id: string; user: string }>;
+  searchParams: Promise<{ s?: string; e?: string }>;
 }) {
   const { type, id, user: authorId } = await params;
   if (type !== "tv" && type !== "movie") notFound();
   const mediaType = type as "tv" | "movie";
   const tmdbId = Number(id);
   if (!Number.isFinite(tmdbId)) notFound();
+  const sp = await searchParams;
+  const ep = epOf(sp.s, sp.e);
+  if (ep) {
+    if (mediaType !== "tv" || !/^[0-9a-f-]{36}$/i.test(authorId)) notFound();
+    return <EpisodeReview showId={tmdbId} season={ep.season} episode={ep.episode} authorId={authorId} />;
+  }
 
   const { locale, t } = await getT();
   const [me, reviews, allReplies] = await Promise.all([

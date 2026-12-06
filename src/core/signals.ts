@@ -46,7 +46,13 @@ export type SignalKind =
   /* 🆕 T509 (الهجرة ٢٥٩) — أعجب بردّك تحت تعليق · أعجب بردّك تحت خبر · ذكرك في ردٍّ تحت خبر */
   | "reply_like"
   | "news_reply_like"
-  | "mention_news";
+  | "mention_news"
+  /* 🆕 T811 (الهجرة ٣٠٥ — `my_signals_v5`) — أعجبه رأيك في حلقة · ردّ على رأيك في حلقة · ردّ على ردّك تحت رأيٍ في حلقة.
+     `ref` = «الموسم:الحلقة» و`ownerId` صاحبُ المراجعة و`item` الردّ */
+  | "ep_like"
+  | "ep_reply"
+  | "ep_reply_reply"
+  | "ep_mention";
 
 /** سطرُ الجرس كما تعيده `mySignals` — الشكلُ نفسُه (`Signal` في `lib/actions`) */
 export type SignalRow = {
@@ -117,6 +123,10 @@ export function signalParts(s: SignalRow, t: Dict, listName: string): { pre: str
       case "reply_like": return t.notifReplyLike(NAME_SLOT, title);
       case "news_reply_like": return t.notifNewsReplyLike(NAME_SLOT, title);
       case "mention_news": return t.notifMentionNews(NAME_SLOT, title);
+      case "ep_like": return t.notifEpLike(NAME_SLOT, title, epLabel(s, t));
+      case "ep_reply": return t.notifEpReply(NAME_SLOT, title, epLabel(s, t));
+      case "ep_reply_reply": return t.notifReplyReply(NAME_SLOT, title);
+      case "ep_mention": return t.notifMentionReply(NAME_SLOT, title);
       /* النقاشُ العامّ (`tmdb_id = 0`) بلا عنوانِ عمل: جملتُه تسمّيه */
       case "mention_talk": return isGeneralTalk(s) ? t.notifMentionGeneral(NAME_SLOT) : t.notifMentionTalk(NAME_SLOT, title);
       /* نوعٌ أحدثُ من هذا الإصدار (خادمٌ سبق التطبيق): جملةٌ محايدة لا جملةُ نوعٍ آخر */
@@ -134,6 +144,21 @@ const REVIEW_KINDS = new Set<SignalKind>(["reply", "reply_reply", "like_review",
 /* 🆕 T509 — ما يقع تحت خبرٍ من Loopz: الوجهةُ الخبرُ بمفتاحه (`ref`) */
 const NEWS_KINDS = new Set<SignalKind>(["news_reply", "news_reply_like", "mention_news"]);
 const TALK_KINDS = new Set<SignalKind>(["talk_reply", "talk_like", "mention_talk"]);
+
+/* 🆕 T811 — مراجعةُ الحلقة: الوجهةُ خيطُها (`/review/tv/<مسلسل>/<صاحبها>?s=&e=`) لا مراجعةُ العمل */
+const EP_KINDS = new Set<SignalKind>(["ep_like", "ep_reply", "ep_reply_reply", "ep_mention"]);
+
+/** «الموسم:الحلقة» من `ref` — `null` لشكلٍ غيرِه */
+export function epRefOf(ref: string | null | undefined): { season: number; episode: number } | null {
+  const m = /^(\d{1,4}):(\d{1,4})$/.exec(ref ?? "");
+  return m ? { season: Number(m[1]), episode: Number(m[2]) } : null;
+}
+
+/** «الموسم ١ · الحلقة ٢» للجملة — فراغٌ إن لم يُعرف */
+function epLabel(s: SignalRow, t: Dict): string {
+  const ep = epRefOf(s.ref);
+  return ep ? t.seasonEpLine(ep.season, ep.episode) : "";
+}
 
 /** النقاشُ العامّ: صفوفُه `tmdb_id = 0` و`media_type = 'general'` (الهجرة ٢١٩) */
 function isGeneralTalk(s: SignalRow): boolean {
@@ -154,6 +179,13 @@ export function signalHref(s: SignalRow, myId: string | null): string | null {
     if (s.tmdbId) return `/talk/${s.mediaType ?? "movie"}/${s.tmdbId}${at}`;
     /* 🆕 T496 — **النقاشُ العامّ** (`tmdb_id = 0`، الهجرة ٢١٩): الشرطُ أعلاه يُسقط الصفر، فكان الردُّ فيه يفتح ملفَّ الفاعل */
     if (isGeneralTalk(s)) return `/talk/general/0${at}`;
+  }
+  /* 🆕 T811 — ما جرى تحت مراجعة حلقة: خيطُها، ومعه الردُّ (`r`) إن كان */
+  if (EP_KINDS.has(s.kind) && s.tmdbId) {
+    const ep = epRefOf(s.ref);
+    const owner = s.ownerId || myId;
+    if (ep && owner) return `/review/tv/${s.tmdbId}/${owner}?s=${ep.season}&e=${ep.episode}${at ? `&r=${s.item}` : ""}`;
+    return titleHref;
   }
   /* 🆕 T498 — ردٌّ على ردّك تحت خبر: الخبرُ نفسُه */
   if (NEWS_KINDS.has(s.kind) && s.ref) return `/post/${encodeURIComponent(s.ref)}${at}`;

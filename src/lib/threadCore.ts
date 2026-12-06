@@ -289,7 +289,7 @@ export async function reviewPayload(tmdbId: number, kind: Kind, authorId: string
 export async function episodeReviewPayload(showId: number, season: number, episode: number, authorId: string): Promise<ThreadPayload | null> {
   const key = episodeReviewKey(authorId, showId, season, episode);
   const tP = getT();
-  const [user, r, replies, social, views, work, me, titleEn, titleAr] = await Promise.all([
+  const [user, r, replies, social, views, work, me, titleEn, titleAr, watched] = await Promise.all([
     getUser(),
     getEpisodeReviewOf(showId, season, episode, authorId),
     getEpisodeReplies(showId, season, episode, authorId),
@@ -300,6 +300,8 @@ export async function episodeReviewPayload(showId: number, season: number, episo
     /* عنوانُ الحلقة كما في الخطّ: الإنجليزيُّ أوّلاً، والعربيُّ لحلقةٍ بلا اسمٍ إنجليزيّ */
     episodeNames(showId, season, "en-US").catch(() => new Map<number, string>()),
     episodeNames(showId, season, "ar-SA").catch(() => new Map<number, string>()),
+    /* 🆕 T811 — من شاهد الحلقة لا يُغطّى عنه حرقُها (قاعدةُ الخطّ وصفحةِ الحلقة — ٢١٧) */
+    getWatchedForShow(showId).catch(() => new Set<string>()),
   ]);
   if (!r) return null;
   const soc = social.get(key);
@@ -311,7 +313,9 @@ export async function episodeReviewPayload(showId: number, season: number, episo
       author: person(r, r.id),
       rating: r.rating ?? null,
       review: r.review,
-      has_spoiler: !!r.has_spoiler,
+      has_spoiler: !!r.has_spoiler && !(user && user.id === authorId) && !watched.has(`${season}:${episode}`),
+      /* 🆕 T811 — صورُ المراجعة كما في بطاقتها (`episode_review_of`) */
+      ...(r.images?.length ? { images: r.images } : {}),
       updated_at: r.updated_at,
       views: views.get(key) ?? 0,
       likes: soc?.likes ?? 0,

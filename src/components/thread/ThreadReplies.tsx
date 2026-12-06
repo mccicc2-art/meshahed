@@ -8,7 +8,10 @@ import {
   addNewsReply,
   addTalkPost,
   addListReviewReply,
+  addEpisodeReviewReply,
   deleteMyReply,
+  deleteMyEpisodeReply,
+  reportEpisodeReply,
   deleteMyNewsReply,
   deleteMyTalkPost,
   deleteMyListReviewReply,
@@ -81,7 +84,8 @@ import { focusView } from "@/core/threadOrder";
  * ستكتبه يبدو حيث سيقع. **وهو سطرُ تويتر تحت المنشور حرفاً.**
  */
 export type ReplyTarget =
-  | { kind: "review"; reviewUserId: string; tmdbId: number; mediaType: "tv" | "movie" }
+  /* 🆕 T811 — `season`/`episode` معاً: مراجعةُ حلقة — الردودُ في جدولها (الهجرة ٣٠٤) لا في ردود مراجعة العمل */
+  | { kind: "review"; reviewUserId: string; tmdbId: number; mediaType: "tv" | "movie"; season?: number; episode?: number }
   | { kind: "post"; postKey: string }
   /**
    * **غرفةُ نقاشٍ** (D-257) — ولا `reviewUserId` لها: **الغرفةُ لا صاحبَ
@@ -1000,7 +1004,16 @@ export function ThreadReplies({
     void (async () => {
       try {
         const real =
-          target.kind === "review"
+          target.kind === "review" && target.season != null && target.episode != null
+            ? await addEpisodeReviewReply({
+                reviewUserId: target.reviewUserId,
+                showId: target.tmdbId,
+                season: target.season,
+                episode: target.episode,
+                body,
+                parentId,
+              })
+            : target.kind === "review"
             ? await addReviewReply({
                 reviewUserId: target.reviewUserId,
                 tmdbId: target.tmdbId,
@@ -1072,7 +1085,9 @@ export function ThreadReplies({
     if (x.replyId.startsWith(TEMP)) return;
     void (async () => {
       try {
-        if (target.kind === "review") {
+        if (target.kind === "review" && target.season != null && target.episode != null) {
+          await deleteMyEpisodeReply({ replyId: x.replyId });
+        } else if (target.kind === "review") {
           await deleteMyReply({
             replyId: x.replyId,
             tmdbId: target.tmdbId,
@@ -1104,7 +1119,9 @@ export function ThreadReplies({
   }
 
   function report(x: ThreadReply) {
-    void (target.kind === "review"
+    void (target.kind === "review" && target.season != null && target.episode != null
+      ? reportEpisodeReply({ replyId: x.replyId })
+      : target.kind === "review"
       ? reportReply({ replyId: x.replyId })
       : target.kind === "talk"
         ? reportTalkPost({ postId: x.replyId })

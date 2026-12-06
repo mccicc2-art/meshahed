@@ -807,6 +807,81 @@ export function notifyNewsReply(input: { postKey: string; parentId: string; acto
 }
 
 /**
+ * 🆕 T811 — ردٌّ تحت مراجعة حلقة (الهجرة ٣٠٤/٣٠٥): صاحبُ المراجعة يقرأ «ردّ على رأيك في الحلقة» (ولو كان الردُّ على ردّه)، وصاحبُ
+ * الردّ الأب «ردّ على ردّك»، ومن ذُكر بـ@ «ذكرك» — شروطُ `my_signals_v5` نفسُها. الأبُ يُقرأ بمفتاح الخدمة: سياسةُ الجدول «صاحبُه وحدَه».
+ * ومن ليس صاحبَ المراجعة لا يصله ما لا يستطيع فتحه: حسابُها خاصٌّ لا يتابعه، أو بينه وبين صاحبها حظر (مراجعةُ الوكيل).
+ */
+export function notifyEpisodeReply(input: {
+  actorId: string;
+  ownerId: string;
+  parentId: string | null;
+  showId: number;
+  season: number;
+  episode: number;
+  replyId: string;
+  /** أسماءُ `@` في الردّ (`mentionsIn`) ونصُّه لحدِّ الاثني عشر */
+  mentions?: string[];
+  text?: string;
+}) {
+  quiet(async () => {
+    if (!hasServiceKey()) return;
+    const db = await createServiceClient();
+    let parent: string | undefined;
+    if (input.parentId) {
+      const { data } = await db.from("episode_review_replies").select("user_id").eq("id", input.parentId).maybeSingle();
+      parent = (data as { user_id?: string } | null)?.user_id;
+    }
+    let mentioned: string[] = [];
+    if (input.mentions?.length && !tooManyMentions(input.text ?? "")) {
+      const { data: profs } = await db.from("profiles").select("id").in("username", input.mentions);
+      mentioned = ((profs ?? []) as { id: string }[]).map((p) => p.id);
+    }
+    const kindOf = new Map<string, SignalKind>();
+    for (const id of mentioned) kindOf.set(id, "ep_mention");
+    if (parent) kindOf.set(parent, "ep_reply_reply");
+    kindOf.set(input.ownerId, "ep_reply");
+    kindOf.delete(input.actorId);
+    const others = [...kindOf.keys()].filter((id) => id !== input.ownerId);
+    const ok = new Set(await whoCanOpen(db, input.ownerId, others));
+    for (const [id, kind] of kindOf) {
+      if (isPersonaId(id) || (id !== input.ownerId && !ok.has(id))) continue;
+      await signalNow({
+        to: id,
+        kind,
+        actorId: input.actorId,
+        tmdbId: input.showId,
+        mediaType: "tv",
+        titleOwner: input.ownerId,
+        reviewOwner: input.ownerId,
+        ref: `${input.season}:${input.episode}`,
+        item: input.replyId,
+      });
+    }
+  });
+}
+
+/** 🆕 T811 — من بين `ids` يستطيع فتح مراجعة صاحبها `ownerId`: لا حظرَ بينهما، وحسابٌ خاصٌّ لمتابعيه وممنوحي مكتبته وحدَهم */
+async function whoCanOpen(db: Awaited<ReturnType<typeof createServiceClient>>, ownerId: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const [{ data: owner }, { data: b1 }, { data: b2 }] = await Promise.all([
+    db.from("profiles").select("is_private").eq("id", ownerId).maybeSingle(),
+    db.from("blocks").select("blocked_id").eq("blocker_id", ownerId).in("blocked_id", ids),
+    db.from("blocks").select("blocker_id").eq("blocked_id", ownerId).in("blocker_id", ids),
+  ]);
+  const blocked = new Set([...((b1 ?? []) as { blocked_id: string }[]).map((r) => r.blocked_id), ...((b2 ?? []) as { blocker_id: string }[]).map((r) => r.blocker_id)]);
+  let out = ids.filter((id) => !blocked.has(id));
+  if ((owner as { is_private?: boolean | null } | null)?.is_private && out.length) {
+    const [{ data: f }, { data: g }] = await Promise.all([
+      db.from("user_follows").select("follower_id").eq("following_id", ownerId).in("follower_id", out),
+      db.from("library_grants").select("grantee_id").eq("owner_id", ownerId).in("grantee_id", out),
+    ]);
+    const okIds = new Set([...((f ?? []) as { follower_id: string }[]).map((r) => r.follower_id), ...((g ?? []) as { grantee_id: string }[]).map((r) => r.grantee_id)]);
+    out = out.filter((id) => okIds.has(id));
+  }
+  return out;
+}
+
+/**
  * 🆕 T509 — **أعجب بردّك** (أحمد ٢٢ نوفمبر «١٥ أ»): تحت تعليقٍ (`reply_like`) أو تحت خبرٍ من Loopz (`news_reply_like`). صاحبُ
  * الردِّ وموضعُه من صفّه — لا يُؤتمن عليهما العميل — والمخفيُّ لا يرنّ. مفتاحُ (فاعل · ردّ): السحبُ ثمّ القلبُ لا يرنّ مرّتين.
  */

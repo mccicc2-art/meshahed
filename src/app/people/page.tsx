@@ -279,6 +279,8 @@ export default async function PeoplePage({
   const newsForMe = core?.newsForMe ?? [];
   const newsReplies = core?.newsReplies ?? new Map<string, number>();
   const reviewReplies = core?.reviewReplies ?? new Map<string, number>();
+  /* 🆕 T811 — قلوبُ مراجعات الحلقات وردودُها (`getEpisodeReviewSocial`) — غيابُها ذيلُ المشاركة وحدَه */
+  const epSocial = core?.epSocial;
   const listSocial = core?.listSocial ?? new Map();
   const viewCounts = core?.viewCounts ?? new Map<string, number>();
 
@@ -405,6 +407,8 @@ export default async function PeoplePage({
               newsReplies={newsReplies}
               /* ✅ **والنصفُ الثاني من الترجيح** (D-289، الهجرة ٨٩) */
               reviewReplies={reviewReplies}
+              /* 🆕 T811 — قلوبُ مراجعات الحلقات وردودُها (الهجرة ٣٠٤) */
+              epSocial={epSocial}
               /* 🆕 **وذيلُ صفِّ القائمة** (D-370) — قلبٌ ورقمُ ردود */
               listSocial={listSocial}
               /* **مفتاحُ «من يظهر»** (D-255) — يُقرأ من الكوكي على الخادم

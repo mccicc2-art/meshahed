@@ -20,7 +20,7 @@ import { withIdentities, withPersonIdentities } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { mentionsIn } from "@/core/contracts/groups";
-import { notifyMentions, notifyMessage, notifyNewsReply, notifyReply, notifyShareReply, notifySignal, notifyTalkMention } from "@/lib/push";
+import { notifyEpisodeReply, notifyMentions, notifyMessage, notifyNewsReply, notifyReply, notifyShareReply, notifySignal, notifyTalkMention } from "@/lib/push";
 import { LOCALE_COOKIE, normalizeLocale } from "@/core/i18n";
 import { REGION_COOKIE, normalizeRegion } from "@/core/region";
 import { TITLE_MODE_COOKIE, parseTitleMode, accountTitleMode } from "@/core/titleMode";
@@ -2969,7 +2969,9 @@ export async function mySignals(): Promise<Signal[]> {
      غيابُ الأحدث (PGRST202 · 42883) ⇐ الذي قبله، فلا يتعطّل الجرسُ بين الرفع والتشغيل */
   const missing = (e: { code?: string } | null) => !!e && (e.code === "PGRST202" || e.code === "42883");
   /* 🆕 T509 — و`my_signals_v4` (٢٥٩) تزيد `item` */
-  let { data, error } = await supabase.rpc("my_signals_v4");
+  /* 🆕 T811 — و`my_signals_v5` (٣٠٥) تزيد أنواعَ مراجعة الحلقة بالشكل نفسِه */
+  let { data, error } = await supabase.rpc("my_signals_v5");
+  if (missing(error)) ({ data, error } = await supabase.rpc("my_signals_v4"));
   if (missing(error)) ({ data, error } = await supabase.rpc("my_signals_v3"));
   if (missing(error)) ({ data, error } = await supabase.rpc("my_signals_v2"));
   if (missing(error)) ({ data, error } = await supabase.rpc("my_signals"));
@@ -7663,7 +7665,7 @@ export async function addReviewReply(input: {
 /**
  * 🆕 T807 — قلبٌ على مراجعة حلقة أو سحبُه (الهجرة ٣٠٤). توأمُ `toggleReviewLike` بجدولٍ مفتاحُه الحلقة: الحارسُ في القاعدة
  * (مراجعةٌ مكتوبة · لا حظر · باسمك وحدَك)، و`23505` = القلبُ قائمٌ أصلاً (ضغطتان متتاليتان) — الحالةُ المطلوبة حاصلة.
- * بلا جرسٍ بعد: تنبيهُ «أعجبه رأيك في الحلقة» يمسّ `my_signals_v4` فهو مرحلةٌ تالية.
+ * 🆕 T811 — وجرسُه «أعجبه رأيك في الحلقة» (`ep_like` في `my_signals_v5`، الهجرة ٣٠٥) ودفعُه أدناه.
  */
 export async function toggleEpisodeReviewLike(input: { reviewUserId: string; showId: number; season: number; episode: number; liked: boolean }) {
   const key = {
@@ -7679,11 +7681,23 @@ export async function toggleEpisodeReviewLike(input: { reviewUserId: string; sho
     : await supabase.from("episode_review_likes").insert(row);
   if (error?.code === "23505") return;
   if (error) fail(error);
+  /* 🆕 T811 — الدفعُ جملةُ الجرس نفسُها (`ep_like`، الهجرة ٣٠٥) — والشخصيّاتُ وإعجابُك برأيك لا يُنبَّهان كأخيه */
+  if (!input.liked && !isPersonaId(key.review_user_id) && key.review_user_id !== user.id)
+    notifySignal({
+      to: key.review_user_id,
+      kind: "ep_like",
+      actorId: user.id,
+      tmdbId: key.show_tmdb_id,
+      mediaType: "tv",
+      reviewOwner: key.review_user_id,
+      ref: `${key.season_number}:${key.episode_number}`,
+      dedupe: `ep_like:${user.id}:${key.review_user_id}:${key.show_tmdb_id}:${key.season_number}:${key.episode_number}`,
+    });
 }
 
 /**
  * 🆕 T807 — ردٌّ على مراجعة حلقة (الهجرة ٣٠٤) — **دلوُ `addReviewReply` وحدودُه حرفاً** (١٥ في الدقيقة · ألفُ حرف).
- * العمقُ واحد (ردٌّ على الردّ يتبع الأوّل) والحارسُ في القاعدة. بلا جرسٍ بعد (كالقلب أعلاه).
+ * العمقُ واحد (ردٌّ على الردّ يتبع الأوّل) والحارسُ في القاعدة. 🆕 T811 — وجرسُه ودفعُه (`notifyEpisodeReply`).
  */
 export async function addEpisodeReviewReply(input: {
   reviewUserId: string;
@@ -7707,6 +7721,8 @@ export async function addEpisodeReviewReply(input: {
     .select("id, created_at")
     .single();
   if (error) fail(error);
+  /* 🆕 T811 — صاحبُ المراجعة يُخبَر بالردّ عليها، وصاحبُ الردّ الأب بالردّ على ردّه — كالجرس (`notifyEpisodeReply`) */
+  notifyEpisodeReply({ actorId: user.id, ownerId: reviewUserId, parentId, showId, season, episode, replyId: String(data!.id), mentions: mentionsIn(body), text: body });
   const who = await replyAuthor(supabase, user.id);
   return { replyId: String(data!.id), createdAt: String(data!.created_at), ...who };
 }

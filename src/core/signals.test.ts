@@ -122,3 +122,13 @@ test("T509 — الوجهةُ على الردِّ نفسِه (`?r=`)، والص�
     }
   }
 });
+
+/* 🆕 T811 — مراجعةُ الحلقة: الوجهةُ خيطُها بموسمها وحلقتها (والردُّ إن كان)، والجملةُ تسمّي الحلقة */
+test("ep signals open the episode review thread", () => {
+  const R = "5b7c2a9e-3333-4a2b-9c3d-000000000003";
+  assert.equal(signalHref(row({ kind: "ep_like", tmdbId: 1399, mediaType: "tv", ownerId: ME, ref: "1:2" }), ME), `/review/tv/1399/${ME}?s=1&e=2`);
+  assert.equal(signalHref(row({ kind: "ep_reply", tmdbId: 1399, mediaType: "tv", ownerId: ME, ref: "0:3", item: R }), ME), `/review/tv/1399/${ME}?s=0&e=3&r=${R}`);
+  assert.equal(signalHref(row({ kind: "ep_reply_reply", tmdbId: 1399, mediaType: "tv", ownerId: P.id, ref: "bad" }), ME), "/show/1399");
+  const p = signalParts(row({ kind: "ep_like", title: "GoT", ref: "1:2" }), getDict("ar"), "");
+  assert.ok(p.post.includes("الموسم 1 · الحلقة 2"));
+});

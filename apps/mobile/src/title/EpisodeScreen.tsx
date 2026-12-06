@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -10,9 +10,10 @@ import { formatDateShort } from "@/core/when";
 import { num } from "@/core/i18n";
 import { episodeKey } from "@/core/keys";
 import { useApp } from "../state";
-import { Button, Text, TopBar } from "../ui";
+import { Button, Text, Toast, TopBar, toastReducer } from "../ui";
 import { Icon } from "../icons";
-import { isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
+import { downloadTo, isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
+import { File, Paths } from "expo-file-system";
 import { haptic } from "../haptics";
 import { radius } from "../theme";
 import { StarRow } from "./StarRow";
@@ -60,6 +61,46 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
     setSheet(true);
   }, [me, q.isFetchedAfterMount, q.isFetching]);
   const [solid, setSolid] = useState(false);
+  /* 🆕 T812 — بطاقةُ «رأيي في الحلقة» (أحمد ٦ ديسمبر «٢ج»: الزرُّ في لوحة التقييم بعد الحفظ وفي صفحة الحلقة): الصورةُ تُرسم على الخادم
+     (`/api/v1/me/episode-review-card/image`) وتُكتب في الكاش ثمّ تُسلَّم لورقة المشاركة — وصفةُ «رأيي حلقة حلقة» نفسُها */
+  const [toast, setToast] = useReducer(toastReducer, null);
+  const [offer, setOffer] = useState(false);
+  const sharing = useRef(false);
+  /* الرسمُ على الخادم ثانيةٌ إلى ثلاث — الزرُّ يدور فيها كأخواته (`shareMatch`)، لا لمسةٌ تبدو ضائعة */
+  const [busy, setBusy] = useState(false);
+  const shareCard = useCallback(async () => {
+    if (sharing.current) return;
+    sharing.current = true;
+    setBusy(true);
+    setOffer(false);
+    haptic.pick();
+    try {
+      for (const f of Paths.cache.list()) {
+        if (f instanceof File && f.name.startsWith("loopz-episode-review-")) f.delete();
+      }
+      const file = new File(Paths.cache, `loopz-episode-review-${id}-${season}-${episode}-${Date.now()}.png`);
+      await downloadTo(`/api/v1/me/episode-review-card/image?id=${id}&s=${season}&e=${episode}`, file);
+      const Sharing = await import("expo-sharing");
+      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
+      await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: t.shareLinkLabel });
+    } catch {
+      setToast({ text: t.shareFailed, tone: "error" });
+    }
+    sharing.current = false;
+    setBusy(false);
+  }, [id, season, episode, t]);
+  /* إشعارُ الخطأ يزول وحده كإشعارات الشاشات الأخرى */
+  useEffect(() => {
+    if (!toast) return;
+    const h = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(h);
+  }, [toast]);
+  /* «بعد الحفظ»: إشعارُ «تم الحفظ» بزرّ «مشاركة» يبقى ستَّ ثوانٍ — لا لوحةَ تعترض من لا يريد المشاركة */
+  useEffect(() => {
+    if (!offer) return;
+    const h = setTimeout(() => setOffer(false), 6000);
+    return () => clearTimeout(h);
+  }, [offer]);
   const heroH = Math.round(Math.min(width, 720) * 9 / 16);
 
   const back = useCallback(() => {
@@ -200,6 +241,20 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
               <View style={{ marginTop: 12, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12, gap: 6 }}>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                   <Text size={14} weight="800" style={{ flex: 1 }}>{t.epYourRating}</Text>
+                  {/* الزرُّ بعد أن يحفظ الخادمُ التقييم — `my_rating` المتفائلُ يسبقه، ولمسةٌ أثناء الحفظ ترسم القديمَ أو لا شيء */}
+                  {d.my_rating != null && !rate.isPending ? (
+                    <Pressable
+                      onPress={() => void shareCard()}
+                      disabled={busy}
+                      hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={t.shareLinkLabel}
+                      accessibilityState={{ busy }}
+                      style={{ minHeight: 40, minWidth: 40, marginHorizontal: 6, alignItems: "center", justifyContent: "center" }}
+                    >
+                      {busy ? <ActivityIndicator size="small" color={tokens.accent} /> : <Icon name="share" size={18} color={tokens.accent} />}
+                    </Pressable>
+                  ) : null}
                   <Pressable onPress={() => setSheet(true)} hitSlop={10} accessibilityRole="button" style={{ minHeight: 40, justifyContent: "center" }}>
                     <Text size={13.5} weight="800" color={tokens.accent}>{d.my_review || d.my_images?.length ? t.epEditReview : t.epWriteReview}</Text>
                   </Pressable>
@@ -306,7 +361,11 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
           busy={rate.isPending}
           onClose={() => setSheet(false)}
           onSave={(v) => {
-            rate.mutate({ rating: v.rating, review: v.review, spoiler: v.has_spoiler, images: v.images });
+            rate.mutate(
+              { rating: v.rating, review: v.review, spoiler: v.has_spoiler, images: v.images },
+              /* العرضُ بعد أن يحفظ الخادم: البطاقةُ تقرأ التقييمَ من القاعدة لا من الشاشة */
+              { onSuccess: () => v.rating != null && setOffer(true) },
+            );
             setSheet(false);
           }}
           onRemove={
@@ -318,6 +377,12 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
               : undefined
           }
         />
+      ) : null}
+
+      {offer ? (
+        <Toast text={t.savedToast} tone="success" bottom={insets.bottom + 16} action={{ label: t.shareLinkLabel, onPress: () => void shareCard() }} />
+      ) : toast ? (
+        <Toast text={toast.text} tone={toast.tone} bottom={insets.bottom + 16} />
       ) : null}
     </View>
   );

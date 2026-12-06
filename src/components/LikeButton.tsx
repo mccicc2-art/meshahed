@@ -5,6 +5,7 @@ import { flashError } from "@/lib/toast";
 import {
   toggleActivityLike,
   toggleReviewLike,
+  toggleEpisodeReviewLike,
   toggleReaction,
   toggleNewsLike,
   toggleListReviewLike,
@@ -43,6 +44,8 @@ export function LikeButton({
   readOnly = false,
   target = "review",
   day,
+  season,
+  episode,
   locale,
 }: {
   /** صاحبُ الرأي — لوجهتَي المراجعة والنشاط؛ **وخبرُنا لا صاحبَ له** */
@@ -88,7 +91,10 @@ export function LikeButton({
    * القائمة). **ورمزٌ واحدٌ وعائلةٌ واحدة** (القاعدة ٦)، والفرقُ كلُّه
    * في أيِّ فعلٍ يُنادى.
    */
-  target?: "review" | "activity" | "post" | "listReview" | "talk";
+  target?: "review" | "activity" | "post" | "listReview" | "talk" | "episode";
+  /** 🆕 T811 — وجهةُ `episode`: موسمُ المراجعة وحلقتُها (`episode_review_likes`، الهجرة ٣٠٤) */
+  season?: number;
+  episode?: number;
   /** يوم الحدث (YYYY-MM-DD) — لازمٌ لوجهة النشاط وحدها */
   day?: string;
   locale: Locale;
@@ -135,6 +141,8 @@ export function LikeButton({
           await togglePostLike(postId ?? "", was);
         } else if (target === "listReview") {
           await toggleListReviewLike(reviewUserId, listId ?? "", was);
+        } else if (target === "episode") {
+          await toggleEpisodeReviewLike({ reviewUserId, showId: tmdbId, season: season ?? 0, episode: episode ?? 0, liked: was });
         } else if (target === "activity") {
           await toggleActivityLike(reviewUserId, tmdbId, mediaType, day ?? "", was);
         } else {

@@ -4296,15 +4296,26 @@ export async function getEpisodeReplies(show: number, season: number, episode: n
   }
 }
 
-/** 🆕 T807 — مراجعةُ حلقةٍ واحدة لصاحبها (`episode_reviews` بحارسها: الحسابُ الخاصّ والحظرُ) — `null` إن لم تُرَ */
+/**
+ * 🆕 T807 — مراجعةُ حلقةٍ واحدة لصاحبها بحارس `episode_reviews` (الحسابُ الخاصّ والحظرُ) — `null` إن لم تُرَ.
+ * 🆕 T811 — **صفٌّ واحدٌ بمفتاحه** (`episode_review_of`، الهجرة ٣٠٥) ومعه صورُه: `episode_reviews` أحدثُ خمسين، فمراجعةٌ أقدمُ في
+ * حلقةٍ مزدحمة لم يكن خيطُها يُفتح. قبل الهجرة (PGRST202) تعود القراءةُ القديمة.
+ */
 export async function getEpisodeReviewOf(show: number, season: number, episode: number, author: string) {
+  type Row = { id: string; nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean; rating: number | null; review: string; updated_at: string; has_spoiler: boolean; images?: unknown };
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("episode_reviews", { p_show: show, p_season: season, p_episode: episode });
-    if (error || !data) return null;
-    const r = (data as { id: string; nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean; rating: number | null; review: string; updated_at: string; has_spoiler: boolean }[]).find((x) => x.id === author);
+    const one = await supabase.rpc("episode_review_of", { p_show: show, p_season: season, p_episode: episode, p_user: author });
+    let r: Row | undefined;
+    if (!one.error) r = ((one.data ?? []) as Row[])[0];
+    else if (one.error.code !== "PGRST202" && one.error.code !== "42883") return null;
+    else {
+      const { data, error } = await supabase.rpc("episode_reviews", { p_show: show, p_season: season, p_episode: episode });
+      if (error || !data) return null;
+      r = (data as Row[]).find((x) => x.id === author);
+    }
     if (!r) return null;
-    const [withId] = await withIdentities([r]);
+    const [withId] = await withIdentities([{ ...r, images: cleanReviewImages(r.images) }]);
     return withId;
   } catch {
     return null;

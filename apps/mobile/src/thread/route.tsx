@@ -35,8 +35,17 @@ export function threadRouteOf(path: string): { route: ThreadRoute; focus: string
     return { route: { t: "talk", kind: k, id: Number(m[2]) }, focus: m[3] ?? null };
   }
   /* 🆕 T509 — و`?r=<id>` في المراجعة والخبر: الشاشةُ تنزل إلى الردِّ وتُضيئه (وجهةُ الإشعار، «١٤ ب») */
-  m = /^\/review\/(tv|movie)\/(\d+)\/([0-9a-f-]{36})\/?(?:\?r=([0-9a-f-]{36}))?$/i.exec(path);
-  if (m) return { route: { t: "review", kind: m[1].toLowerCase() === "movie" ? "movie" : "tv", id: Number(m[2]), user: m[3] }, focus: m[4] ?? null };
+  /* 🆕 T811 — ومراجعةُ الحلقة `?s=&e=` (وجهةُ جرسها، الهجرة ٣٠٥) — الرقمان معاً أو مراجعةُ العمل كما كانت */
+  m = /^\/review\/(tv|movie)\/(\d+)\/([0-9a-f-]{36})\/?(?:\?([^#]*))?$/i.exec(path);
+  if (m) {
+    const q = new Map((m[4] ?? "").split("&").filter(Boolean).map((kv) => kv.split("=") as [string, string]));
+    const r = q.get("r");
+    const focus = r && /^[0-9a-f-]{36}$/i.test(r) ? r : null;
+    const s = q.get("s");
+    const e = q.get("e");
+    const ep = s && e && /^\d{1,4}$/.test(s) && /^\d{1,4}$/.test(e) ? { s: Number(s), e: Number(e) } : {};
+    return { route: { t: "review", kind: m[1].toLowerCase() === "movie" ? "movie" : "tv", id: Number(m[2]), user: m[3], ...ep }, focus };
+  }
   m = /^\/post\/([^/?#]+)\/?(?:\?r=([0-9a-f-]{36}))?$/i.exec(path);
   if (m) return { route: { t: "post", key: decodeURIComponent(m[1]) }, focus: m[2] ?? null };
   return null;
@@ -53,7 +62,8 @@ export function openThreadPath(router: ReturnType<typeof useRouter>, path: strin
   warm(r);
   const rp = focus ? { r: focus } : {};
   if (r.t === "talk") router.push({ pathname: "/talk/[kind]/[id]", params: { kind: r.kind, id: String(r.id), from, ...rp } });
-  else if (r.t === "review") router.push({ pathname: "/review/[kind]/[id]/[user]", params: { kind: r.kind, id: String(r.id), user: r.user, from, ...rp } });
+  else if (r.t === "review")
+    router.push({ pathname: "/review/[kind]/[id]/[user]", params: { kind: r.kind, id: String(r.id), user: r.user, from, ...rp, ...(r.s != null && r.e != null ? { s: String(r.s), e: String(r.e) } : {}) } });
   else router.push({ pathname: "/post/[key]", params: { key: r.key, from, ...rp } });
   return true;
 }

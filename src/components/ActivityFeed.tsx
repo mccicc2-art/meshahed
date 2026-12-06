@@ -11,7 +11,7 @@ import {
   type TalkFeedPost,
 } from "@/lib/data";
 import { newsLine, newsSource } from "@/core/newsLine";
-import { commentViewKey, newsViewKey } from "@/core/postKeys";
+import { commentViewKey, episodeReviewKey, newsViewKey } from "@/core/postKeys";
 import { orderCommunityFeed, groupBareRatings, type RatingsGroup } from "@/core/communityFeed";
 import { curatedName } from "@/core/universes";
 import { profileHref } from "@/core/people";
@@ -137,6 +137,7 @@ export function ActivityFeed({
   translations,
   newsReplies,
   reviewReplies,
+  epSocial,
   listSocial,
   emptyText,
   locale,
@@ -204,6 +205,8 @@ export function ActivityFeed({
    * معلَّقاً في D-283.** مفتاحُها `commentViewKey`.
    */
   reviewReplies?: Map<string, number>;
+  /** 🆕 T811 — قلوبُ مراجعات الحلقات وردودُها بمفتاح `episodeReviewKey` (الهجرة ٣٠٤) — غيابُها ذيلُ المشاركة وحدَه كما كان */
+  epSocial?: Map<string, { likes: number; liked: boolean; replies: number }>;
   /**
    * 🆕 **قلوبُ آراء القوائم وعددُ ردودها** (D-370، الهجرة ١١٣) —
    * بمفتاح `listId|userId` من `listReviewKey`.
@@ -242,8 +245,17 @@ export function ActivityFeed({
   /* 🆕 D-1207 — «الأكثر تفاعلاً» يقول إن كان شهرُه صامتاً (فالخطُّ بالأحدث) */
   const report = { quiet: false };
   /* 🆕 R255 — منشوراتُ النقاش في خطّ الويب أيضاً (كانت للتطبيق وحدَه منذ R58) — الترتيبُ والترشيحُ نفسُهما */
+  /* 🆕 T811 — ترتيبُ «الأكثر تفاعلاً» يقرأ قلوبَ مراجعة الحلقة وردودَها من جدولَيها (كخطّ التطبيق — `feedRows`) */
+  const epReplies = new Map<string, number>();
+  const ordered = comments.map((a) => {
+    if (a.kind !== "ep_rate" || a.epSeason == null || a.epEpisode == null) return a;
+    const k = episodeReviewKey(a.person.id, a.tmdb_id, a.epSeason, a.epEpisode);
+    const soc = epSocial?.get(k);
+    if (soc) epReplies.set(k, soc.replies);
+    return { ...a, likes: soc?.likes ?? 0, likedByMe: soc?.liked ?? false };
+  });
   let shown: Row[] = orderCommunityFeed<FeedItem, LoopzNewsItem, TalkRowItem, RatingsGroup<FeedItem>>({
-    comments,
+    comments: ordered,
     /* 🆕 T457 — التجميعُ نفسُه الذي يرسله `/api/v1/community` للتطبيق (`core/communityFeed`) */
     ratings: showRatings ? groupBareRatings(comments, { meId, followingIds }) : [],
     talk: (talk ?? []).map((p) => ({ ...p, created_at: p.createdAt })),
@@ -253,6 +265,7 @@ export function ActivityFeed({
     showStrangers,
     sort,
     reviewReplies,
+    epReplies,
     newsLikes: postLikes?.counts,
     newsReplies,
     report,
@@ -321,6 +334,7 @@ export function ActivityFeed({
             views={views}
             iFollowThem={followingIds?.has(row.item.person.id) ?? false}
             listSocial={listSocial}
+            epReplies={epReplies}
             locale={locale}
             translated={translations?.[commentViewKey(row.item.person.id, row.item.media_type, row.item.tmdb_id)] ?? null}
           />
@@ -583,10 +597,13 @@ function CommentRow({
   views,
   iFollowThem,
   listSocial,
+  epReplies,
   locale,
   translated,
 }: {
   a: FeedItem;
+  /** 🆕 T811 — ردودُ مراجعة الحلقة بمفتاحها (قلبُها في `a.likes` بعد ترقيعه أعلاه) */
+  epReplies?: Map<string, number>;
   /** 🆕 **ترجمةُ المراجعة بلغة القارئ** (D-307) — غيابُها «لا ترجمةَ لازمة» */
   translated?: string | null;
   meId: string;
@@ -609,6 +626,9 @@ function CommentRow({
   const isList = !!a.listId;
   /* 🆕 D-1503 — **صفُّ تقييم الحلقة** (`ep_rate`): لا صفحةَ مراجعةٍ له ولا ردودَ ولا قلبَ بعد — نصُّه يفتح العمل، وذيلُه مشاركةٌ وحدَها */
   const isEp = a.kind === "ep_rate";
+  /* 🆕 T811 — مراجعةُ الحلقة المكتوبة لها مفتاحُها: قلبٌ وردودٌ ومشاهداتٌ كمراجعة العمل (الهجرة ٣٠٤)؛ الرقمُ المجرّد بلا نصٍّ لا */
+  const epKey = isEp && a.review?.trim() && a.epSeason != null && a.epEpisode != null ? episodeReviewKey(a.person.id, a.tmdb_id, a.epSeason, a.epEpisode) : null;
+  const epHref = epKey ? `/review/tv/${a.tmdb_id}/${a.person.id}?s=${a.epSeason}&e=${a.epEpisode}` : null;
   /* **وضغطةُ الصفّ تفتح التعليقَ نفسَه لا غرفةَ العمل** (D-242، طلبُ
      أحمد: «وحتى طريقة الفتح نفس الصورة»). **كانت تفتح `/talk`** — فتضغط
      كلامَ خالد فتصل إلى صفحةٍ فيها كلامُ عشرة وتبحث عن سطره.
@@ -633,7 +653,7 @@ function CommentRow({
        في الترميز لا مخبوءٌ في مكوّن. */
     /* ⚠️ **وصفُّ القائمة لا يُعدّ**: مفتاحُ العدّ `(شخص، عمل)` **ولا عملَ
        فيه** — فكلُّ صفوف القوائم كانت ستشترك في مفتاحٍ واحد (D-237). */
-    <article className="py-4 first:pt-0 flex gap-3" data-post-key={isList || isEp ? undefined : viewKey}>
+    <article className="py-4 first:pt-0 flex gap-3" data-post-key={isList ? undefined : isEp ? (epKey ?? undefined) : viewKey}>
       {/* **العمودُ الأيسر يحمل الصفَّ كلَّه، والملصقُ وحده خارجه** (D-228).
           **والنصُّ يمرّ تحت الوجه لا بجانبه** (بلاغُ أحمد: «المساحة تحت
           صورة الشخص نحتاجها ضمن مساحة التعليق») — **فالوجهُ يجاور
@@ -832,11 +852,33 @@ function CommentRow({
           </div>
         )}
 
-        {isEp && (
+        {isEp && epKey && epHref ? (
+          /* 🆕 T811 — ذيلُ مراجعة الحلقة كذيل مراجعة العمل: قلبٌ يكتب في جدولها · «تعليق» يفتح خيطَها · المشاهدات · المشاركة */
+          <div className="mt-auto -mx-0.5 flex items-center justify-between gap-1">
+            <LikeButton
+              target="episode"
+              reviewUserId={a.person.id}
+              tmdbId={a.tmdb_id}
+              season={a.epSeason ?? 0}
+              episode={a.epEpisode ?? 0}
+              likes={a.likes}
+              likedByMe={a.likedByMe}
+              isMine={a.person.id === meId}
+              readOnly={!meId}
+              locale={locale}
+            />
+            <Link href={epHref} prefetch={false} aria-label={t.actionComment} title={t.actionComment} className={actionTailItem(false)}>
+              <Icon name="comment" size={15} />
+              {(epReplies?.get(epKey) ?? 0) > 0 && <span className="tabular-nums">{epReplies!.get(epKey)}</span>}
+            </Link>
+            <StatChip icon="chart" n={views?.get(epKey) ?? 0} label={t.postViewsHint} />
+            <ShareTitleButton path={titleHref} title={a.title ?? ""} locale={locale} />
+          </div>
+        ) : isEp ? (
           <div className="mt-auto -mx-0.5 flex items-center justify-end gap-1">
             <ShareTitleButton path={titleHref} title={a.title ?? ""} locale={locale} />
           </div>
-        )}
+        ) : null}
 
         {!isList && !isEp && (
         <div className="mt-auto">
