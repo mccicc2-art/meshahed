@@ -12,7 +12,7 @@ import { Group, Row, Field } from "./ui";
 import { messageOf } from "./api";
 import { LinkCard } from "./LinkCard";
 import { formatDate, timeAgo } from "@/core/when";
-import { partnerMoney } from "@/core/billing";
+import { PARTNER_TIERS, partnerMoney, partnerRateLabel, partnerTier } from "@/core/billing";
 import type { PartnerDashboard as Dash, PartnerDetailsBody, PartnerPayout } from "@/core/contracts/profile";
 
 /**
@@ -83,6 +83,9 @@ export function PartnerDashboard({
   const setupDone = (xDone || gold) && bankDone && !!d.details.phone;
   const canRequest = d.available >= MIN_PAYOUT && !d.has_pending_payout;
   const conv = d.clicks > 0 ? Math.round((d.joined / d.clicks) * 100) : 0;
+  /* 🆕 T818 — مستوى العمولة (التصميم «ج»): بعدد «اشتركوا» نفسِه الذي يحسب به الخادمُ نسبةَ كلِّ مشترك (`partnerShareFor`) */
+  const subs = d.subscribed ?? 0;
+  const tier = partnerTier(subs);
   const ready = !!(f.iban.trim() && f.bankName.trim() && f.accountName.trim() && f.phone.trim());
   const set = (k: keyof PartnerDetailsBody) => (v: string) => setF((p) => ({ ...p, [k]: v }));
 
@@ -239,10 +242,35 @@ export function PartnerDashboard({
         ))}
       </Card>
 
-      {/* عمولتك — ٢٥٪ (D-781) وثلاثُ رقائقِ شروطٍ مصغّرة */}
+      {/* عمولتك وثلاثُ رقائقِ شروطٍ مصغّرة (D-781) — 🆕 T818 (التصميم «ج»): نسبةُ مشتركك القادم، ومسارُ المستويات، وكم بقي */}
       <Card style={{ padding: 16 }}>
-        <Text size={15} weight="700">{t.prtCommTitle}</Text>
-        <Text size={30} weight="800" color={tokens.accent} style={{ marginTop: 4 }}>{t.prtValRate}</Text>
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+          <Text size={15} weight="700">{t.prtCommTitle}</Text>
+          <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>{t.prtTierPaid(subs)}</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 4 }}>
+          <Text size={30} weight="800" color={tokens.accent}>{partnerRateLabel(tier.share, locale)}</Text>
+          <Text size={12} muted>{t.prtTierNext}</Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 6, marginTop: 12 }}>
+          {PARTNER_TIERS.map((step, i) => {
+            const end = PARTNER_TIERS[i + 1]?.from ?? step.from;
+            const fill = end === step.from ? (subs + 1 >= step.from ? 1 : 0) : Math.min(1, Math.max(0, (subs + 1 - step.from) / (end - step.from)));
+            return (
+              <View key={step.from} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: tokens.surface2, overflow: "hidden" }}>
+                <View style={{ width: `${Math.round(fill * 100)}%`, height: "100%", borderRadius: 3, backgroundColor: tokens.accent }} />
+              </View>
+            );
+          })}
+        </View>
+        <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+          {PARTNER_TIERS.map((step) => (
+            <Text key={step.from} size={12} weight="700" color={tier.share >= step.share ? tokens.accent : tokens.muted} style={{ flex: 1, textAlign: "center" }}>{partnerRateLabel(step.share, locale)}</Text>
+          ))}
+        </View>
+        <Text size={14} weight="600" style={{ marginTop: 10, lineHeight: 22 }}>
+          {tier.next ? t.prtTierLeft(tier.next.left, partnerRateLabel(tier.next.share, locale)) : t.prtTierTop}
+        </Text>
         <Text size={14} muted style={{ marginTop: 4, lineHeight: 22 }}>{t.prtCommBody}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14 }}>
           {chips.map(([icon, label], i) => (

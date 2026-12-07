@@ -17,7 +17,7 @@ import {
   type PartnerDetails,
 } from "@/lib/data";
 import { isGold, isPlus } from "@/core/plan";
-import { partnerExample, partnerMoney, PARTNER_EXAMPLE_PRICE } from "@/core/billing";
+import { partnerExample, partnerMoney, partnerRateLabel, partnerTier, PARTNER_EXAMPLE_PRICE, PARTNER_TIERS } from "@/core/billing";
 import { getMyPartnerEarnings } from "@/lib/partnerEarnings";
 import { applyPartner, cancelPartnerApplication, savePartnerDetails, requestPayout } from "@/lib/actions";
 import { getT } from "@/lib/locale";
@@ -416,12 +416,12 @@ function TermsCard({ t }: { t: Dict }) {
   );
 }
 
-/* 🆕 **بطاقةُ شرطَي التقديم** (D-855): **صفّان من `SettingsRow` القائم**
+/* 🆕 **بطاقةُ شرط التقديم** (D-855؛ 🆕 T818: سقط صفُّ بلس، وبقي توثيقُ X): **صفٌّ من `SettingsRow` القائم**
    (القاعدة ٣) — **المستوفى صفٌّ ساكنٌ بعلامة صحّ**، **والناقصُ بابٌ
    يودّي إلى إكماله** (توثيقُ X ← `‎/profile/settings/verify` ·
    بلس ← `‎/plus`) — **فالشرطُ الذي لا يُرفَق ببابه لومٌ لا إرشاد.**
    **والسهمُ يظهر للناقص وحدَه** (D-030: سهمٌ بلا بابٍ وعدٌ يُخلَف). */
-function PartnerReqCard({ t, xOk, plusOk }: { t: Dict; xOk: boolean; plusOk: boolean }) {
+function PartnerReqCard({ t, xOk }: { t: Dict; xOk: boolean }) {
   const done = (
     <span className="grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] border-accent">
       <Icon name="check" size={11} className="text-accent" strokeWidth={2.2} />
@@ -437,13 +437,6 @@ function PartnerReqCard({ t, xOk, plusOk }: { t: Dict; xOk: boolean; plusOk: boo
           subtitle={xOk ? undefined : t.prtReqGo}
           href={xOk ? undefined : "/profile/settings/verify"}
           trailing={xOk ? done : undefined}
-        />
-        <SettingsRow
-          icon="sparkle-star"
-          title={t.prtReqPlus}
-          subtitle={plusOk ? undefined : t.prtReqGo}
-          href={plusOk ? undefined : "/plus"}
-          trailing={plusOk ? done : undefined}
         />
       </div>
     </section>
@@ -519,8 +512,8 @@ async function PartnersTab({
      `cache()` فلا رحلةَ تُدفع مرّتين. */
   const me = await getProfile().catch(() => null);
   const xOk = !!me?.x_verified_at;
-  const plusOk = isPlus(me);
-  const eligible = xOk && plusOk;
+  /* 🆕 T818 — التقديمُ بتوثيق X وحدَه (أحمد «٢أ»): سقط شرطُ بلس، والشراكةُ نفسُها تعطيه (الهجرة ٣٠٦) */
+  const eligible = xOk;
   /* التعبئةُ المسبقة تُقرأ فقط حين يُعرض النموذجُ فوق طلبٍ قائم */
   const app =
     showForm && state.appStatus !== null ? await getMyPartnerApplication() : null;
@@ -567,6 +560,7 @@ async function PartnersTab({
       : t.prtPayoutStPending;
     /* «اشتركوا» قراءةٌ حيّة (هجرة ٢٣٨): أوّلُ اشتراكٍ حقيقيٍّ يختم `subscribed_at` — وقبل الهجرة صفرٌ كما كان */
     const paid = earnings?.subscribed ?? 0;
+    const tier = partnerTier(paid);
     const conv = state.clicks > 0 ? Math.round((state.joined / state.clicks) * 100) : 0;
     /* 🆕 هجرة ٢٣٨ — الرصيدُ بهللاتٍ حقيقيّة (عمولةُ ١٨٫٤٨): رقمان بعد الفاصلة، والفاصلةُ العربيّة في العربيّة */
     const money = (n: number) => partnerMoney(n, locale);
@@ -684,10 +678,36 @@ async function PartnersTab({
           ))}
         </div>
 
-        {/* عمولتك — ٢٥٪ (D-781) وثلاثُ رقائقِ شروطٍ مصغّرة كنموذجه */}
+        {/* عمولتك وثلاثُ رقائقِ شروطٍ مصغّرة كنموذجه (D-781) — 🆕 T818 (التصميم «ج»): **نسبةُ مشتركك القادم** ومسارُ المستويات
+            (٢٥ ← ٣٠ ← ٣٥٪) وكم بقي — بعددِ «اشتركوا» نفسِه الذي يحسب به الخادمُ النسبة (`partnerShareFor`) */}
         <div className={`${settingsCard} p-4`}>
-          <h2 className="text-15 font-bold">{t.prtCommTitle}</h2>
-          <p className="mt-1 text-3xl font-extrabold text-accent">{t.prtValRate}</p>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-15 font-bold">{t.prtCommTitle}</h2>
+            <span className="text-12 text-muted tabular-nums">{t.prtTierPaid(paid)}</span>
+          </div>
+          <p className="mt-1 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold text-accent tabular-nums">{partnerRateLabel(tier.share, locale)}</span>
+            <span className="text-12 text-muted">{t.prtTierNext}</span>
+          </p>
+          <div className="mt-3 flex gap-1.5" aria-hidden>
+            {PARTNER_TIERS.map((step, i) => {
+              const end = PARTNER_TIERS[i + 1]?.from ?? step.from;
+              const fill = end === step.from ? (paid + 1 >= step.from ? 1 : 0) : Math.min(1, Math.max(0, (paid + 1 - step.from) / (end - step.from)));
+              return (
+                <span key={step.from} className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+                  <span className="block h-full w-full origin-left rounded-full bg-accent rtl:origin-right" style={{ transform: `scaleX(${fill})` }} />
+                </span>
+              );
+            })}
+          </div>
+          <div className="mt-1.5 flex gap-1.5 text-12 font-bold text-muted tabular-nums">
+            {PARTNER_TIERS.map((step) => (
+              <span key={step.from} className={`flex-1 text-center ${tier.share >= step.share ? "text-accent" : ""}`}>{partnerRateLabel(step.share, locale)}</span>
+            ))}
+          </div>
+          <p className="mt-2.5 text-14 font-semibold">
+            {tier.next ? t.prtTierLeft(tier.next.left, partnerRateLabel(tier.next.share, locale)) : t.prtTierTop}
+          </p>
           <p className="mt-1 text-14 text-muted">{t.prtCommBody}</p>
           <div className="mt-3.5 flex items-center divide-x divide-[color:var(--divider)] rtl:divide-x-reverse">
             {(
@@ -798,7 +818,7 @@ async function PartnersTab({
     if (!eligible) {
       return (
         <>
-          <PartnerReqCard t={t} xOk={xOk} plusOk={plusOk} />
+          <PartnerReqCard t={t} xOk={xOk} />
           <Disclosure label={t.prtTermsLink}>
             <TermsCard t={t} />
           </Disclosure>
@@ -872,9 +892,9 @@ async function PartnersTab({
         )}
       </div>
 
-      {!eligible && <PartnerReqCard t={t} xOk={xOk} plusOk={plusOk} />}
+      {!eligible && <PartnerReqCard t={t} xOk={xOk} />}
 
-      {/* ⚖️ 🆕 **٢٥٪ · سنة · ١٠٠ ريال** (D-782، حكمُ أحمد: «خلها أول
+      {/* 🆕 T818 — صارت «٢٥–٣٥٪» (مستوياتُ العمولة). ⚖️ 🆕 **٢٥٪ · سنة · ١٠٠ ريال** (D-782، حكمُ أحمد: «خلها أول
           سنة فقط، وكذلك ٢٥٪ من الصافي») — **مصحِّحاً «دائمة» التي
           شُحنت قبلَه بساعة** (D-781).
           🔴 **والخانةُ الوسطى لم تُفرَّغ بل بُدِّلت**: كانت «٣ · أول
@@ -897,6 +917,17 @@ async function PartnersTab({
           </div>
         ))}
       </div>
+
+      {/* 🆕 T818 — «ماذا تحصل كشريك» (أحمد «١أ»: المزايا قائمةً قبل التقديم) — صفوفُ الإعدادات نفسُها بلا سهم: شرحٌ لا أبواب */}
+      <section className="space-y-3">
+        <SectionTitle>{t.prtPerksTitle}</SectionTitle>
+        <div className={settingsCardRows}>
+          <SettingsRow icon="trending" title={t.prtPerkTier} subtitle={t.prtPerkTierSub} />
+          <SettingsRow icon="sparkle-star" title={t.prtPerkPlus} subtitle={t.prtPerkPlusSub} />
+          <SettingsRow icon="person-plus" title={t.prtPerkGift} subtitle={t.prtPerkGiftSub} />
+          <SettingsRow icon="chart" title={t.prtPerkBadge} subtitle={t.prtPerkBadgeSub} />
+        </div>
+      </section>
 
       <section className="space-y-3">
         <SectionTitle>{t.prtHowTitle}</SectionTitle>

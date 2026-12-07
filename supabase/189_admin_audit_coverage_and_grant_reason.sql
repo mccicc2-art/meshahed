@@ -109,7 +109,7 @@ begin
         insert into public.partners (user_id, code) values (p_user, candidate)
         on conflict (user_id) do nothing;
         -- 🆕 D-857: الشارةُ فور الموافقة
-        update public.profiles set plan = 'partner' where id = p_user;
+        update public.profiles set plan = 'partner', plus_until = null where id = p_user; -- 🆕 ٣٠٦: بلس الشريك (لو شُغّلت ١٨٩ بعد ٣٠٦)
         v_code := candidate;
         exit;
       end if;

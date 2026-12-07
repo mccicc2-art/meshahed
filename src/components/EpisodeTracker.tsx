@@ -15,6 +15,7 @@ import { Icon } from "./Icon";
 import { OneTimeHint } from "./OneTimeHint";
 import { ImdbMark, TmdbMark } from "./RatingMarks";
 import { Alert } from "./ui/Alert";
+import { Dropdown, DropdownRow } from "./ui/Dropdown";
 import { chipClass, segmentedItem, segmentedTrackFull } from "./ui/controls";
 import { SEASON_ORDER_KEY, parseSeasonOrder, splitSeasons, type SeasonOrder } from "@/core/seasonOrder";
 import dynamic from "next/dynamic";
@@ -246,9 +247,11 @@ export function EpisodeTracker({
       /* تخزينٌ محجوب: يبقى الظهور */
     }
   }, [accountSkipMode]);
-  const pickMode = (m: Exclude<SkipMode, "all">) => {
+  /* 🆕 T815 — «١أ»: مقسّمٌ لا رقاقتان (أحمد ٧ ديسمبر «هذي مالها مكان أفضل؟»): ثلاثُ حالاتٍ لا تجتمع = عائلةُ المقسّم،
+     و«كل الحلقات» خيارٌ ظاهرٌ بدل إطفاء الرقاقة المضغوطة */
+  const applyMode = (v: SkipMode) => {
+    if (v === mode) return;
     tap(6);
-    const v: SkipMode = mode === m ? "all" : m;
     setMode(v);
     try {
       window.localStorage.setItem(HIDE_FILLER_KEY, v);
@@ -259,7 +262,7 @@ export function EpisodeTracker({
     if (!guestRef.current) void setSkipMode(v).catch(() => undefined);
   };
   const skip = mode === "filler" ? filler : mode === "golden" ? golden : null;
-  /* 🆕 D-1620 — «٤أ»: عملٌ كلُّه موسمٌ واحدٌ مقسَّمٌ أجزاءً — الأجزاءُ بلا رأس الموسم، مفتوحةً دائماً */
+  /* 🆕 D-1620 — عملٌ كلُّه موسمٌ واحدٌ مقسَّمٌ أجزاءً؛ T815 — يُرسم بطاقةً لكلِّ جزءٍ برأس الموسم (الفرعُ في `seasonCard`) */
   const solo = summaries.length === 1 && !!summaries[0].parts?.length;
   const airedSkip = (x: SeasonSummary) => (skip ? countKeys(skip, x.season_number, firstOf(x.season_number), firstOf(x.season_number) + x.aired_count - 1) : 0);
   const watchedSkip = (n: number) => (skip ? countKeys([...watched].filter((k) => skip.has(k)), n, firstOf(n), firstOf(n) + (summaries.find((x) => x.season_number === n)?.episode_count ?? 0) - 1) : 0);
@@ -647,6 +650,8 @@ export function EpisodeTracker({
 
   /* 🆕 D-1618 — الجزءُ المفتوح لكلِّ موسمٍ مقسَّم (غيابُ المفتاح = الافتراض: أوّلُ جزءٍ لم يكتمل — حيث يقف القارئ) */
   const [partOpen, setPartOpen] = useState<Record<number, number | null>>({});
+  /* T815 — قائمةُ ⋯ المفتوحة على رأس جزءٍ («موسم:جزء») — واحدةٌ في كلِّ لحظة */
+  const [partMenu, setPartMenu] = useState<string | null>(null);
   /* D-1622 — عدّاداتُ الجزء بعد المخفيّ: رأسُه والافتراضُ بالعدّ نفسِه (وإلّا فتح الذهبيُّ جزءاً يقول رأسُه إنّه كامل) */
   const partCounts = (s: SeasonSummary, p: SeasonPart) => {
     const pf = s.first_episode ?? 1;
@@ -703,7 +708,7 @@ export function EpisodeTracker({
 
   /* بطاقةُ الموسم — `flat` داخل صندوق «مواسم شاهدتها» (بلا إطارٍ ثانٍ) — D-1500 */
   const seasonCard = (s: SeasonSummary, flat = false) => {
-          const isOpen = solo || open === s.season_number;
+          const isOpen = open === s.season_number;
           const episodes = episodesBySeason[s.season_number];
           /* D-1619 — المبثوثُ والمشاهَدُ بلا الفلر المخفيّ */
           const sAired = s.aired_count - airedSkip(s);
@@ -763,23 +768,25 @@ export function EpisodeTracker({
                 {/* `next/image` لا وسمَ صورةٍ خام: الخام يطلب TMDB
                     من المتصفّح مباشرةً وكان لا يظهر عند المستخدم،
                     بينما بقيّةُ صور التطبيق تمرّ به من نطاقنا */}
-                <span className="relative shrink-0 w-14 sm:w-20 aspect-video rounded-lg overflow-hidden bg-surface-2 border border-white/[0.06]">
+                {/* 🆕 T815 — **أكبر وفيها IMDb** (أحمد ٧ ديسمبر «ل» و«IMDB وسط الصورة اعتمده»، والويبُ مع التطبيق «٤ب»):
+                    ١٠٨ بدل ٥٦ على الهاتف و١٢٨ بدل ٨٠ على الواسع، و`w300` تكفيهما */}
+                <span className="relative shrink-0 w-[108px] sm:w-32 aspect-video rounded-lg overflow-hidden bg-surface-2 border border-white/[0.06]">
                   {e.still_path ? (
                     <Image
-                      src={`${IMG}/w185${e.still_path}`}
+                      src={`${IMG}/w300${e.still_path}`}
                       alt=""
                       fill
-                      sizes="(max-width: 640px) 56px, 80px"
+                      sizes="(max-width: 640px) 108px, 128px"
                       className="object-cover"
                     />
                   ) : showBackdropPath ? (
                     /* 🆕 D-1255 — حلقةٌ بلا صورة تلبس خلفيّةَ العمل **باهتةً** (طلبُ أحمد واختيارُه):
                        نصفُ شفافيّةٍ يقول «بديلٌ لا صورةُ الحلقة». بلا خلفيّةٍ يبقى رمزُ الفيلم. */
                     <Image
-                      src={`${IMG}/w185${showBackdropPath}`}
+                      src={`${IMG}/w300${showBackdropPath}`}
                       alt=""
                       fill
-                      sizes="(max-width: 640px) 56px, 80px"
+                      sizes="(max-width: 640px) 108px, 128px"
                       className="object-cover opacity-50"
                     />
                   ) : (
@@ -790,116 +797,217 @@ export function EpisodeTracker({
                       <Icon name="film" size={14} />
                     </span>
                   )}
+                  {/* القاعدةُ كما كانت (D-1501 · D-093): الرقمُ على المشاهَدة أو بعد الكشف، بشعاره — وTMDB رماديٌّ حين لا IMDb (D-1554) */}
+                  {(showRatings || isWatched) && (typeof e.imdb_rating === "number" || typeof e.tmdb_rating === "number") && (
+                    /* بلا `dir="ltr"` على الشارة: كان يقلب `end-0` إلى اليمين في العربيّة (مراجعةُ الوكيل) — فتجلس في الزاوية
+                       المقابلة للبداية في الاتّجاهين، وترتيبُها «8.7 IMDb» كالتطبيق */
+                    <span
+                      className="absolute bottom-0 end-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-ss-lg bg-black/80 text-[11px] font-bold tabular-nums text-white"
+                      role="img"
+                      aria-label={typeof e.imdb_rating === "number" ? `IMDb ${e.imdb_rating.toFixed(1)}` : `TMDB ${(e.tmdb_rating as number).toFixed(1)}`}
+                    >
+                      {typeof e.imdb_rating === "number" ? (
+                        <>
+                          <ImdbMark className="text-[8px]" />
+                          {e.imdb_rating.toFixed(1)}
+                        </>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-white/70">
+                          <TmdbMark muted className="text-[8px]" />
+                          {(e.tmdb_rating as number).toFixed(1)}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </span>
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-12 font-semibold truncate leading-tight">
+                  {/* 🆕 T815 — «ب»: العنوانُ سطرٌ واحدٌ يُقصّ بلا نقاط (أحمد ٧ ديسمبر «سطر واحد بدون نقاط») — النقاطُ تقول
+                      «هناك المزيد» ولا مزيدَ يُفتح هنا؛ والقصُّ الصامتُ يُبقي الصفَّ بارتفاعٍ واحد مهما طال الاسم */}
+                  <p className="text-14 font-semibold leading-snug whitespace-nowrap overflow-hidden">
                     <span className="text-muted font-medium tabular-nums">
                       {e.episode_number}.
                     </span>{" "}
                     {e.name}
                   </p>
-                  {/* 🆕 D-1619 — وسمُ «فلر» حين يظهر الفلر */}
-                  {filler?.has(key) ? (
-                    <span className="mt-1 inline-block text-[10px] font-bold text-accent-2">{FILLER_WORDS[locale].tag}</span>
-                  ) : mixed?.has(key) ? (
-                    <span className="mt-1 inline-block text-[10px] font-bold text-muted">{FILLER_WORDS[locale].mixedTag}</span>
-                  ) : null}
-                  <p className="text-12 text-muted mt-1 truncate sm:hidden">
-                    {metaLine(e, epAired, t)}
-                  </p>
-                </div>
-
-                {/* تقييم الحلقة — يظهر فقط بعد ضغطة الكشف؛
-                    شعار IMDb نفسه (D-093: لا رقم بلا مصدره) */}
-                {(showRatings || isWatched) && typeof e.imdb_rating === "number" && (
-                  <span
-                    className="shrink-0 inline-flex items-center gap-1 text-12 font-bold tabular-nums"
-                    dir="ltr"
-                    aria-label={`IMDb ${e.imdb_rating.toFixed(1)}`}
-                  >
-                    <ImdbMark className="text-[8px]" />
-                    {e.imdb_rating.toFixed(1)}
-                  </span>
-                )}
-                {/* 🆕 D-1554 — بديلُ TMDB لحلقةٍ لا رقمَ لها في IMDb: المكانُ وقاعدةُ الظهور نفسُهما، والشعارُ رماديّ
-                    (اختيارُ أحمد «٢ ب») — يبقى IMDb الأبرز */}
-                {(showRatings || isWatched) && typeof e.imdb_rating !== "number" && typeof e.tmdb_rating === "number" && (
-                  <span
-                    className="shrink-0 inline-flex items-center gap-1 text-12 font-bold tabular-nums text-muted"
-                    dir="ltr"
-                    aria-label={`TMDB ${e.tmdb_rating.toFixed(1)}`}
-                  >
-                    <TmdbMark muted className="text-[8px]" />
-                    {e.tmdb_rating.toFixed(1)}
-                  </span>
-                )}
-
-                {/* **تقييمي أنا — بابٌ دائم لا يظهر بضغطة كشف**
-                    (D-139): زرّ كشف التقييمات يخصّ أرقام IMDb
-                    لأنها حرقٌ محتمل لحلقةٍ لم تُشاهَد؛ أما رأيك
-                    أنت فليس حرقاً عليك، وإخفاؤه خلف ضغطةٍ يدفن
-                    الفعل الذي جاء المستخدم من أجله.
-                    والحلقة التي لم تُبثّ لا تُقيَّم. */}
-                {epAired && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      tap(8);
-                      const mine = myRatings.get(
-                        episodeKey(s.season_number, e.episode_number),
-                      );
-                      setRateTarget({
-                        season: s.season_number,
-                        episode: e.episode_number,
-                        name: e.name,
-                        runtime: e.runtime ?? defaultRuntime,
-                        rating: mine?.rating ?? null,
-                        review: mine?.review ?? null,
-                        spoiler: !!mine?.spoiler,
-                      });
-                    }}
-                    aria-label={t.epRateAria(s.season_number, e.episode_number)}
-                    /* 🆕 **على محور النقاط، وعلى سطر اسم
-                       الحلقة** (D-413): كانت في وسط الصفّ
-                       رأسياً وعلى بُعد ٤١px من الحافّة —
-                       **فلا هي تحت النقاط ولا هي بمحاذاة
-                       الاسم.** */
-                    className="shrink-0 self-start mt-0.5 -me-2 inline-flex items-center gap-1 text-12 font-bold tabular-nums px-1.5 py-1 rounded-lg hover:bg-surface-2 transition"
-                    dir="ltr"
-                  >
-                    {(() => {
-                      const mine = myRatings.get(
-                        episodeKey(s.season_number, e.episode_number),
-                      );
-                      return mine ? (
-                        <>
-                          <span className="text-accent">★</span>
-                          <span>{mine.rating}</span>
-                        </>
-                      ) : (
-                        <span className="text-muted/40 hover:text-muted transition">
-                          ★
-                        </span>
+                  {/* 🆕 T815 — «١ب»: النجمةُ في آخر سطر التاريخ (توأمُ التطبيق)، ووسمُ الفلر بينهما (D-1619) */}
+                  <div className="mt-1 flex items-center gap-2 min-h-6">
+                    <span className="min-w-0 truncate text-12 text-muted tabular-nums">{metaLine(e, epAired, t)}</span>
+                    {filler?.has(key) ? (
+                      <span className="shrink-0 text-[10px] font-bold text-accent-2">{FILLER_WORDS[locale].tag}</span>
+                    ) : mixed?.has(key) ? (
+                      <span className="shrink-0 text-[10px] font-bold text-muted">{FILLER_WORDS[locale].mixedTag}</span>
+                    ) : null}
+                    {/* **تقييمي أنا — بابٌ دائم لا يظهر بضغطة كشف** (D-139): زرّ كشف التقييمات يخصّ أرقام IMDb لأنها حرقٌ
+                        محتمل لحلقةٍ لم تُشاهَد؛ أما رأيك أنت فليس حرقاً عليك. والحلقة التي لم تُبثّ لا تُقيَّم. */}
+                    {epAired && (() => {
+                      const mine = myRatings.get(key);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            tap(8);
+                            setRateTarget({
+                              season: s.season_number,
+                              episode: e.episode_number,
+                              name: e.name,
+                              runtime: e.runtime ?? defaultRuntime,
+                              rating: mine?.rating ?? null,
+                              review: mine?.review ?? null,
+                              spoiler: !!mine?.spoiler,
+                            });
+                          }}
+                          aria-label={mine ? `${t.myRatingRow} ${mine.rating}` : t.epRateAria(s.season_number, e.episode_number)}
+                          /* مساحةُ لمسٍ ٤٠ بهامشٍ سالب: السطرُ يبقى ٢٤ والإصبعُ يصيب */
+                          className="ms-auto shrink-0 -my-2 -me-2 inline-flex items-center justify-center gap-1 min-w-10 min-h-10 px-1.5 font-bold tabular-nums rounded-lg hover:bg-surface-2 transition"
+                        >
+                          {/* نجمةُ صفحة العمل (T731): ممتلئةٌ ورقمي، ومجوّفةٌ بلون التمييز لحلقةٍ شاهدتها ولم تقيّمها
+                              («يوضح هل قيّمت الحلقة أو لا»)؛ وغيرُ المشاهَدة تبقى بابَها الباهت الدائم (D-139) */}
+                          {mine ? (
+                            <>
+                              <Icon name="star" size={14} className="fill-current text-accent" />
+                              <span className="text-14 text-accent">{mine.rating}</span>
+                            </>
+                          ) : (
+                            <Icon
+                              name="star"
+                              size={17}
+                              strokeWidth={1.8}
+                              className={isWatched ? "text-accent" : "text-muted/40 hover:text-muted transition"}
+                            />
+                          )}
+                        </button>
                       );
                     })()}
-                  </button>
-                )}
-
-                <span className="hidden sm:block shrink-0 text-xs text-muted text-end tabular-nums">
-                  {metaLine(e, epAired, t)}
-                </span>
+                  </div>
+                </div>
               </li>
             );
           };
+
+          /* 🆕 T815 — «٢»: عملٌ كلُّه موسمٌ واحدٌ مقسَّمٌ أجزاءً (كونان) يُرتَّب كالمسلسلات (أحمد ٧ ديسمبر «الانميات ماترتب
+             مثل المسلسلات»): كلُّ جزءٍ بطاقةٌ برأس الموسم نفسِه — العنوانُ والعدُّ و«شاهدت الجزء» — وحلقاتُه داخلها.
+             ⚖️ «٢أ»: الجزءُ المكتمل يقول «✓ مكتمل» والإلغاءُ في قائمة ⋯ — زرُّ إلغاءٍ ظاهرٌ على عشرات الأجزاء المكتملة
+             يدعو إلى ضغطةٍ تمحو مئات الحلقات */
+          if (solo && s.parts?.length) {
+            const cur = partOpen[s.season_number] === undefined ? defaultPart(s) : partOpen[s.season_number];
+            return (
+              <div key={s.season_number} className="space-y-3">
+                {s.parts.map((p, i) => {
+                  const { pa, pw } = partCounts(s, p);
+                  const pDone = pa > 0 && pw >= pa;
+                  const pOpen = cur === i;
+                  const menuKey = `${s.season_number}:${i}`;
+                  return (
+                    <div key={p.first} className="rounded-2xl border border-border bg-surface overflow-hidden">
+                      <div className="flex items-center gap-2 px-3.5 py-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPartOpen((prev) => ({ ...prev, [s.season_number]: pOpen ? null : i }));
+                            /* فتحُ جزءٍ والموسمُ لم يُجلب (كلُّ الأجزاء كانت مكتملةً فلم يُفتح شيء) يجلبه — وإلّا بقي الهيكل */
+                            if (!pOpen && !episodes && loading !== s.season_number) void loadSeason(s.season_number);
+                          }}
+                          aria-expanded={pOpen}
+                          className="flex-1 min-w-0 flex items-center gap-2.5 text-start py-2.5 -my-1"
+                        >
+                          <Icon
+                            name="chevron-down"
+                            size={16}
+                            className={`shrink-0 text-muted transition-transform duration-300 ${pOpen ? "" : "-rotate-90 rtl:rotate-90"}`}
+                          />
+                          <span className="min-w-0 truncate font-semibold text-15">{partTitle(p, i, locale)}</span>
+                          <span className="shrink-0 text-xs text-muted tabular-nums" dir="ltr">
+                            {pa > 0 ? `${pw}/${pa}` : `${p.first}–${p.last}`}
+                          </span>
+                          {pOpen && loading === s.season_number && <span className="text-xs text-muted">{t.loadingLabel}</span>}
+                        </button>
+                        {pDone ? (
+                          <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--success)] px-1">
+                            <Icon name="check-line" size={16} strokeWidth={2.2} />
+                            {t.seasonDoneTag}
+                          </span>
+                        ) : pa > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => togglePart(s, p, true)}
+                            className="shrink-0 text-xs font-semibold px-2.5 py-2 rounded-lg transition text-accent-2 hover:bg-accent-2/10"
+                          >
+                            {PART_WORDS[locale].mark}
+                          </button>
+                        ) : null}
+                        {pw > 0 && (
+                          <span className="relative shrink-0">
+                            <button
+                              type="button"
+                              aria-haspopup="menu"
+                              aria-expanded={partMenu === menuKey}
+                              aria-label={`${partTitle(p, i, locale)} — ${PART_WORDS[locale].menu}`}
+                              onClick={() => setPartMenu((m) => (m === menuKey ? null : menuKey))}
+                              className="-me-2 w-10 h-10 grid place-items-center rounded-lg text-muted hover:text-foreground hover:bg-surface-2 transition"
+                            >
+                              <Icon name="dots" size={18} />
+                            </button>
+                            <Dropdown open={partMenu === menuKey} onClose={() => setPartMenu(null)} align="end">
+                              <DropdownRow
+                                icon="trash"
+                                tone="danger"
+                                label={t.seasonUndo}
+                                onClick={() => {
+                                  setPartMenu(null);
+                                  togglePart(s, p, false);
+                                }}
+                              />
+                            </Dropdown>
+                          </span>
+                        )}
+                      </div>
+                      {pOpen && (
+                        <div className="acc-in">
+                          {!episodes && failedSeason === s.season_number && loading !== s.season_number ? (
+                            <div className="flex justify-center border-t border-border px-3.5 py-4">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFailedSeason(null);
+                                  setErr(null);
+                                  void loadSeason(s.season_number);
+                                }}
+                                className={chipClass(false, "sm")}
+                              >
+                                {t.errorRetry}
+                              </button>
+                            </div>
+                          ) : (
+                            <ul className="divide-y divide-[color:var(--divider)] border-t border-border">
+                              {episodes
+                                ? episodes
+                                    .filter((e) => e.episode_number >= p.first && e.episode_number <= p.last && !skip?.has(episodeKey(s.season_number, e.episode_number)))
+                                    .map(epRow)
+                                : Array.from({ length: Math.min(p.last - p.first + 1, 6) }, (_, k) => (
+                                    <li key={k} className="flex items-center gap-3 px-3.5 py-2.5">
+                                      <span className="skeleton shrink-0 w-[22px] h-[22px] rounded-full" />
+                                      <span className="skeleton shrink-0 w-[108px] sm:w-32 aspect-video rounded-lg" />
+                                      <span className="skeleton h-3 flex-1 rounded" />
+                                    </li>
+                                  ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          }
 
           return (
             <div
               key={s.season_number}
               className={flat ? "border-t border-border" : "rounded-2xl border border-border bg-surface overflow-hidden"}
             >
-              {!solo && (
-                <div className="flex items-center gap-2 px-3.5 py-1">
+              <div className="flex items-center gap-2 px-3.5 py-1">
                   <button
                     onClick={() => toggleOpen(s.season_number)}
                     aria-expanded={isOpen}
@@ -959,7 +1067,6 @@ export function EpisodeTracker({
                     </button>
                   )}
                 </div>
-              )}
 
               {/* ⚖️ D-1251 — خيطُ تقدّم الموسم حُذف بكلمة أحمد («الخط الأصفر على كل سيزون ما أبغاه»، التطبيقُ
                   والويبُ معاً): العدُّ بجانب الاسم والصحُّ الأخضرُ يقولان ما كان يقوله، وشريطُ التقدّم الكلّيِّ فوق باقٍ. */}
@@ -985,7 +1092,7 @@ export function EpisodeTracker({
                       {Array.from({ length: Math.min(s.episode_count, 6) }, (_, i) => (
                         <li key={i} className="flex items-center gap-3 px-3.5 py-2.5">
                           <span className="skeleton shrink-0 w-[22px] h-[22px] rounded-full" />
-                          <span className="skeleton shrink-0 w-14 sm:w-20 aspect-video rounded-lg" />
+                          <span className="skeleton shrink-0 w-[108px] sm:w-32 aspect-video rounded-lg" />
                           <span className="skeleton h-3 flex-1 rounded" />
                         </li>
                       ))}
@@ -1104,34 +1211,28 @@ export function EpisodeTracker({
           />
           {showRatings ? t.epRatingsHide : t.epRatingsShow}
         </button>
-        {/* 🆕 D-1619/D-1620 — للأعمال التي في قائمتنا وحدَها: «إخفاء الفلر» و«المسار الذهبي» */}
-        {!!filler?.size && (
-          <button
-            type="button"
-            onClick={() => pickMode("filler")}
-            aria-pressed={mode === "filler"}
-            className={chipClass(
-              mode === "filler",
-              "sm",
-              "relative mt-2.5 ms-2 inline-flex items-center gap-1.5 before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-['']",
-            )}
-          >
-            {FILLER_WORDS[locale].hide}
-          </button>
-        )}
-        {!!golden?.size && (
-          <button
-            type="button"
-            onClick={() => pickMode("golden")}
-            aria-pressed={mode === "golden"}
-            className={chipClass(
-              mode === "golden",
-              "sm",
-              "relative mt-2.5 ms-2 inline-flex items-center gap-1.5 before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-['']",
-            )}
-          >
-            {FILLER_WORDS[locale].golden}
-          </button>
+        {/* 🆕 D-1619/D-1620 — للأعمال التي في قائمتنا وحدَها؛ T815 «١أ» — مقسّمٌ بخياراتٍ ما لها شريحةٌ في هذا العمل */}
+        {(!!filler?.size || !!golden?.size) && (
+          <div className={`${segmentedTrackFull} mt-3`} role="group" aria-label={FILLER_WORDS[locale].view}>
+            {(
+              [
+                ["all", FILLER_WORDS[locale].all],
+                ...(filler?.size ? [["filler", FILLER_WORDS[locale].noFiller]] : []),
+                ...(golden?.size ? [["golden", FILLER_WORDS[locale].golden]] : []),
+              ] as [SkipMode, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => applyMode(id)}
+                aria-pressed={mode === id}
+                /* `basis-0 min-w-0 truncate`: ثلاثُ كلماتٍ إنجليزيّة لا تدفع الصفحةَ جانباً على هاتفٍ عرضُه ٣٢٠ (مراجعةُ الوكيل) */
+                className={segmentedItem(mode === id, "flex-1 basis-0 min-w-0 truncate !px-2")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         )}
         <OneTimeHint id="episode-cascade" after="episode-bulk" text={t.cascadeHint} closeLabel={t.closeLabel} className="mt-2" />
         {guestSeen && <p className="text-xs text-muted mt-1">{t.episodesGuestHint}</p>}

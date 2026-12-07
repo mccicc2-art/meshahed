@@ -4,7 +4,7 @@ import { createServiceClient, hasServiceKey } from "@/lib/supabase/service";
 import { deviceLinksOf } from "@/lib/linkTokens";
 import { notifyPlanEnded } from "@/lib/push";
 import { isGold, isPlus, type PlanBearer } from "@/core/plan";
-import { commissionOf, environmentOf, isUuid, rowKeyOf, rowPatchOf, userIdOf, type RcEvent, type SubTier } from "@/core/billing";
+import { PARTNER_SHARE, commissionOf, environmentOf, partnerShareFor, reversalAmount, isUuid, rowKeyOf, rowPatchOf, userIdOf, type RcEvent, type SubTier } from "@/core/billing";
 import type { LinkRow } from "@/core/deviceLinks";
 
 /**
@@ -177,18 +177,43 @@ async function transfer(db: Db, ev: RcEvent): Promise<ApplyOutcome> {
   return "applied";
 }
 
+/**
+ * 🆕 T818 — نسبةُ هذا المشترك عند شريكه (`partnerShareFor`): ترتيبُه بين من اشترك عبر الشريك بتاريخ اشتراكهم الأوّل
+ * (`referrals.subscribed_at` — العدُّ نفسُه الذي تقرؤه لوحةُ الشريك «اشتركوا»)، فتثبت له نسبتُه في كلِّ تجديدٍ خلال سنته.
+ * لم يُختَم اشتراكُه بعد (الختمُ والعمولةُ في الحدث نفسِه): ترتيبُه التالي. خطأُ قراءةٍ ⇒ النسبةُ الأولى (لا عمولةَ أعلى بلا دليل).
+ */
+async function shareOf(db: Db, partnerId: string, uid: string): Promise<number> {
+  const res = await db
+    .from("referrals")
+    .select("invitee_id")
+    .eq("inviter_id", partnerId)
+    .eq("source", "partner")
+    .not("subscribed_at", "is", null)
+    .order("subscribed_at", { ascending: true })
+    .order("invitee_id", { ascending: true });
+  if (res.error || !res.data) return PARTNER_SHARE;
+  const ids = (res.data as { invitee_id: string }[]).map((x) => x.invitee_id);
+  const at = ids.indexOf(uid);
+  return partnerShareFor(at >= 0 ? at + 1 : ids.length + 1);
+}
+
 /** عمولةُ الشريك على هذه المعاملة — شريكُ الصفّ المثبَّت وسنتُه الأولى (لا إحالةُ الحساب الحاليّ: النقلُ لا يعيد النسبة) */
 async function commission(db: Db, ev: RcEvent, key: string, uid: string): Promise<void> {
   try {
     const row = await db.from("subscriptions").select("partner_id, first_year_ends_at").eq("provider", "revenuecat").eq("external_id", key).maybeSingle();
     const r = row.data as { partner_id: string | null; first_year_ends_at: string | null } | null;
     if (!r?.partner_id || !r.first_year_ends_at) return;
-    const c = commissionOf(ev, Date.parse(r.first_year_ends_at) - 365 * 86_400_000);
+    const c = commissionOf(ev, Date.parse(r.first_year_ends_at) - 365 * 86_400_000, await shareOf(db, r.partner_id, uid));
     if (!c) return;
     /* استرجاعٌ لما لم يُحتسب له أصلاً لا يعكس شيئاً */
     if (c.kind === "reversed") {
-      const earned = await db.from("partner_commissions").select("id").eq("event_id", c.key.replace(/:reversed$/, ":earned")).maybeSingle();
-      if (!earned.data) return;
+      const earned = await db.from("partner_commissions").select("id, net, amount").eq("event_id", c.key.replace(/:reversed$/, ":earned")).maybeSingle();
+      const e = earned.data as { net: number | string; amount: number | string } | null;
+      if (!e) return;
+      /* 🆕 T818 — يُعكس بنسبة ما سُجّل لا بنسبة اليوم (`reversalAmount`): ثابتٌ إن تبدّلت النسبة يوماً، ويعكس الاسترجاعَ الجزئيَّ بجزئه */
+      const back = reversalAmount(c.net, e.net, e.amount);
+      if (back == null) return;
+      c.amount = -back;
     }
     await db.from("partner_commissions").upsert(
       {

@@ -319,6 +319,7 @@ export const HIDE_FILLER_KEY = "loopz.hideFiller";
 
 /** كلماتُ الفلر — هنا لا في `i18n.ts` لأنّ القاموسَ محجوزٌ لمهمّةٍ أخرى في السجلّ (274)؛ تنتقل إليه حين يُفرَج عنه */
 export const FILLER_WORDS = {
-  ar: { hide: "إخفاء الفلر", golden: "المسار الذهبي", tag: "فلر", mixedTag: "مختلطة" },
-  en: { hide: "Hide filler", golden: "Golden path", tag: "Filler", mixedTag: "Mixed" },
+  /* 🆕 T815 — `all` و`noFiller` لصفّ العرض الثلاثيّ (أحمد ٧ ديسمبر «١أ»: «كل الحلقات | بلا فلر | المسار الذهبي» بدل شريحتين) */
+  ar: { hide: "إخفاء الفلر", golden: "المسار الذهبي", tag: "فلر", mixedTag: "مختلطة", all: "كل الحلقات", noFiller: "بلا فلر", view: "عرض الحلقات" },
+  en: { hide: "Hide filler", golden: "Golden path", tag: "Filler", mixedTag: "Mixed", all: "All episodes", noFiller: "No filler", view: "Show episodes" },
 } as const;

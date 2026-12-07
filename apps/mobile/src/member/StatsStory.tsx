@@ -686,7 +686,8 @@ function IntroPage({ name, year, month }: { name: string; year: number; month: s
         {name ? <Text size={16} weight="700" muted>{name}</Text> : null}
         {/* T747 — حصادُ غيرك: «حصاد» بلا ضمير، واسمُه فوقها يقول لمن */}
         <Text size={44} weight="800" style={{ textAlign: "center", lineHeight: 56 }}>{en ? (them ? "Their" : "Your") : them ? "حصاد" : "حصادك في"}</Text>
-        <Text size={72} weight="800" color={tokens.accent} style={{ lineHeight: 88, textAlign: "center" }}>{month}</Text>
+        {/* T819 — سطرٌ واحدٌ يصغر ليتّسع، كغلاف الحصاد (`HIntro`): ٧٢ ثابتةٌ تكسر September وNovember وDecember و«أغسطس» */}
+        <Text size={72} weight="800" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={{ lineHeight: 88, textAlign: "center", alignSelf: "stretch" }}>{month}</Text>
         {en ? <Text size={44} weight="800" style={{ lineHeight: 56 }}>Wrapped</Text> : null}
         <Text size={15} muted style={{ textAlign: "center", marginTop: 18 }}>
           {them ? (en ? `Their ${month} on Loopz` : `مشاهدات ${month} في لوبز`) : en ? `Here's your ${month} on Loopz` : `هذا ما شاهدته في ${month}`}

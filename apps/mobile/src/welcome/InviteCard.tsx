@@ -50,7 +50,8 @@ type State =
   | { kind: "none" }
   | { kind: "ask" }
   | { kind: "confirm"; who: InviterLite; by: ClaimReferralBody }
-  | { kind: "done"; who: InviterLite | null; gift: boolean };
+  /* T818 — الهديّةُ بمصدرها: الصديقُ والشريكُ ٧ أيام فور التسجيل (والنصّان واحدٌ اليوم) */
+  | { kind: "done"; who: InviterLite | null; gift: "friend" | "partner" | null };
 
 /** ما كتبه العضو أو لصقه في الحقل: رابطُ دعوةٍ كامل أو الكودُ وحدَه */
 const typedCode = (raw: string) => inviteCodeFromText(raw, true) ?? cleanInviteCode(raw);
@@ -112,7 +113,7 @@ export function InviteCard() {
       if (!alive.current) return;
       if (!me.eligible) {
         await pendingInvite.clear();
-        setState(me.inviter ? { kind: "done", who: me.inviter, gift: false } : { kind: "none" });
+        setState(me.inviter ? { kind: "done", who: me.inviter, gift: null } : { kind: "none" });
         return;
       }
       const code = await pendingInvite.get();
@@ -160,8 +161,8 @@ export function InviteCard() {
       const out = (await api<ClaimReferralPayload>("/api/v1/me/referral", { method: "POST", body: by })).data;
       await pendingInvite.clear();
       if (!alive.current) return;
-      if (out.claimed) setState({ kind: "done", who: out.inviter, gift: out.source === "friend" });
-      else if (out.inviter) setState({ kind: "done", who: out.inviter, gift: false });
+      if (out.claimed) setState({ kind: "done", who: out.inviter, gift: out.source === "friend" || out.source === "partner" ? out.source : null });
+      else if (out.inviter) setState({ kind: "done", who: out.inviter, gift: null });
       /* 🆕 المراجعةُ المستقلّة — رفضٌ دائمٌ لا «حاول مجدداً»: حسابٌ لا يقبل نسبةً ⇒ يختفي السؤال؛ داعٍ لا يصحّ (اسمٌ غائب · كودي ·
          حارسٌ تغيّر) ⇒ يعود السؤالُ بسطرٍ يقوله. «تعذّر» لخطأ الشبكة وحدَه (أدناه) */
       else if (out.reason === "ineligible") setState({ kind: "none" });
@@ -270,7 +271,7 @@ export function InviteCard() {
               <Button label={t.refNo} size="sm" variant="ghost" disabled={busy} onPress={decline} style={{ flex: 1 }} />
             </View>
           ) : state.gift ? (
-            <Text size={13} color={tokens.accent} weight="600" style={{ lineHeight: 20 }}>{t.refDoneGift}</Text>
+            <Text size={13} color={tokens.accent} weight="600" style={{ lineHeight: 20 }}>{state.gift === "partner" ? t.refDonePartnerGift : t.refDoneGift}</Text>
           ) : null}
           {error ? <Text size={12} color={tokens.error}>{error}</Text> : null}
         </View>

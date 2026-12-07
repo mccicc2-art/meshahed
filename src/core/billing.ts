@@ -149,6 +149,38 @@ export function rowPatchOf(ev: RcEvent, nowMs: number, current?: { plan: SubTier
 /** ريالٌ مربوطٌ بالدولار (٣٫٧٥) — RevenueCat يرسل `price` بالدولار في كلِّ بلد، فالعمولةُ بعملةٍ واحدة */
 export const SAR_PER_USD = 3.75;
 export const PARTNER_SHARE = 0.25;
+
+/**
+ * 🆕 T818 — **مستوياتُ العمولة** (أحمد ٧ ديسمبر: «خلها نسب ٣٠٪ ثم ٣٥٪ بدون اشتراك جولد»): ٢٥٪ من البداية، و٣٠٪ من المشترك
+ * العاشر، و٣٥٪ من الخمسين. **العدُّ بمن اشترك فعلاً لا بمن سجّل** (التسجيلُ يُصنع بحساباتٍ وهميّة، والاشتراكُ مالٌ حقيقيّ)،
+ * **والنسبةُ تثبت للمشترك طوال سنته** بترتيب اشتراكه بين مشتركي الشريك: المشتركُ التاسعُ يبقى ٢٥٪ ولو بلغ الشريكُ الخمسين.
+ */
+export const PARTNER_TIERS: readonly { from: number; share: number }[] = [
+  { from: 1, share: PARTNER_SHARE },
+  { from: 10, share: 0.3 },
+  { from: 50, share: 0.35 },
+];
+
+/** نسبةُ المشترك الذي ترتيبُه `ordinal` (١ = أوّلُ من اشترك عبر الشريك) */
+export function partnerShareFor(ordinal: number): number {
+  let share = PARTNER_SHARE;
+  for (const tier of PARTNER_TIERS) if (ordinal >= tier.from) share = tier.share;
+  return share;
+}
+
+/** النسبةُ مكتوبةً للّوحة: «٣٠٪» بأرقام شريط الشروط (`prtValRate`) في العربيّة، و«30%» في الإنجليزيّة */
+export function partnerRateLabel(share: number, locale: "ar" | "en"): string {
+  const n = String(Math.round(share * 100));
+  return locale === "ar" ? `${n.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)])}٪` : `${n}%`;
+}
+
+/** مستوى الشريك للوحته: نسبةُ مشتركه القادم، والمستوى التالي وكم مشتركاً بعدُ بالنسبة الحاليّة قبل أن يصير القادمُ بالتالية */
+export function partnerTier(paid: number): { share: number; next: { share: number; left: number } | null } {
+  const n = Math.max(0, Math.floor(paid)) + 1;
+  const share = partnerShareFor(n);
+  const up = PARTNER_TIERS.find((tier) => tier.from > n);
+  return { share, next: up ? { share: up.share, left: up.from - n } : null };
+}
 const YEAR_MS = 365 * 86_400_000;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -161,10 +193,10 @@ export interface Commission {
 }
 
 /**
- * عمولةُ الشريك على هذه المعاملة: ٢٥٪ من **الصافي** (السعرُ ناقصاً الضريبةَ ورسمَ المتجر، كلاهما نسبةٌ من السعر في الحدث)،
+ * عمولةُ الشريك على هذه المعاملة: `PARTNER_SHARE` (٢٥٪) من **الصافي** (السعرُ ناقصاً الضريبةَ ورسمَ المتجر، كلاهما نسبةٌ من السعر في الحدث)،
  * في السنة الأولى من أوّل اشتراكٍ حقيقيّ (`anchorMs`)، والسالبُ استرجاعٌ يعكسها. التجربةُ والمجّانيُّ لا شيء.
  */
-export function commissionOf(ev: RcEvent, anchorMs: number | null): Commission | null {
+export function commissionOf(ev: RcEvent, anchorMs: number | null, share: number = PARTNER_SHARE): Commission | null {
   if (environmentOf(ev) !== "production") return null;
   if (ev.type === "TEST" || ev.type === "TRANSFER") return null;
   const price = typeof ev.price === "number" && Number.isFinite(ev.price) ? ev.price : 0;
@@ -175,10 +207,25 @@ export function commissionOf(ev: RcEvent, anchorMs: number | null): Commission |
   if (paid == null || anchorMs == null || paid >= anchorMs + YEAR_MS || paid < anchorMs - 86_400_000) return null;
   const keep = typeof ev.takehome_percentage === "number" && Number.isFinite(ev.takehome_percentage) ? clampPct(ev.takehome_percentage) : Math.max(0, 1 - clampPct(ev.tax_percentage) - clampPct(ev.commission_percentage));
   const net = round2(price * SAR_PER_USD * keep);
-  const amount = round2(net * PARTNER_SHARE);
+  const amount = round2(net * share);
   if (!amount) return null;
   const kind = price < 0 ? "reversed" : "earned";
   return { key: `${String(ev.store ?? "unknown").toLowerCase()}:${tx}:${kind}`, kind, net, amount, paidAt: new Date(paid).toISOString() };
+}
+
+/**
+ * 🆕 T818 — **ما يُعكس من عمولة دفعةٍ استُرجعت، بنسبة ما سُجّل لها لا بنسبة اليوم**: لو تبدّلت `PARTNER_SHARE` بين الدفعة
+ * واسترجاعِها لعُكس غيرُ ما احتُسب فاختلّ رصيدُ الشريك. المعكوسُ = صافي الاسترجاع × (عمولةُ الدفعة ÷ صافيها)، ولا يتجاوز ما
+ * سُجّل (الاسترجاعُ الجزئيُّ في Google يعكس جزءَه). يعيد مقداراً موجباً، أو `null` حين لا شيء يُعكس أو القيمُ تالفة.
+ * الأرقامُ قد تصل نصوصاً (`numeric` من Postgres).
+ */
+export function reversalAmount(refundNet: number | string, earnedNet: number | string, earnedAmount: number | string): number | null {
+  const r = Math.abs(Number(refundNet));
+  const n = Math.abs(Number(earnedNet));
+  const a = Math.abs(Number(earnedAmount));
+  if (!Number.isFinite(r) || !Number.isFinite(n) || !Number.isFinite(a) || !a) return null;
+  const back = n > 0 ? Math.min(a, round2(r * (a / n))) : a;
+  return back > 0 ? back : null;
 }
 
 const clampPct = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);

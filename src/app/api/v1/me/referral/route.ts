@@ -66,7 +66,8 @@ export async function POST(req: NextRequest) {
       const { data, error } = await supabase.rpc("claim_referral", { ref_code: code });
       if (error) throw new Error(error.message);
       return data === true
-        ? ok({ claimed: true, inviter: await inviterById(ownerId), source })
+        ? /* T818 — رابطُ الصديق والشريك يهديان ٧ أيام Plus داخل `claim_referral` فوراً: الخطّةُ تبدّلت فيُبطَل الملفّ ليظهر بلس الآن */
+          ok({ claimed: true, inviter: await inviterById(ownerId), source }, source === "partner" || source === "friend" ? ["user:me:profile"] : [])
         : ok({ claimed: false, inviter: null, source: null, reason: "refused" });
     },
     { open: true },

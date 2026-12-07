@@ -8,7 +8,7 @@ import {
   getMyPayoutRequests,
   getProfile,
 } from "@/lib/data";
-import { isGold, isPlus } from "@/core/plan";
+import { isGold } from "@/core/plan";
 import { siteUrl } from "@/lib/site";
 import { getMyPartnerEarnings } from "@/lib/partnerEarnings";
 import type { MyPartnerPayload, PartnerDashboard } from "@/core/contracts/profile";
@@ -64,7 +64,8 @@ export async function GET() {
       status: state.appStatus,
       applied_at: state.appliedAt,
       /* 🆕 D-gold-perks — `gold`: عضو Gold ينضمّ مباشرة (`/me/partner/join`)، وبلس يقدّم طلباً بشرطَيه */
-      requirements: { x: !!me?.x_verified_at, plus: isPlus(me), gold: isGold(me) },
+      /* 🆕 T818 — `plus` صادقٌ دائماً: سقط شرطُ بلس للتقديم (الهجرة ٣٠٦)، والنسخُ الأصليّةُ القديمة تحسب الأهليّةَ بـ`x && plus` */
+      requirements: { x: !!me?.x_verified_at, plus: true, gold: isGold(me) },
       application,
       dashboard,
     });

@@ -10,6 +10,8 @@ import { backdropUrl } from "@/core/media";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
+import { MarqueeText } from "../library/MarqueeText";
+import { Segmented } from "../library/ToolsSheet";
 import { useTabletUI } from "../layout";
 import { Chip } from "../library/Chip";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
@@ -52,6 +54,82 @@ function readSkipMode(): SkipMode {
   } catch {
     return "all";
   }
+}
+
+/**
+ * 🆕 T815 — **مربّعُ الموسم ومربّعُ الجزء مربّعٌ واحد** (مراجعةُ الوكيل: نسخةٌ ثانيةٌ من المربّع عيبٌ): الكلمةُ والرقم، ومدى الحلقات
+ * للجزء وحدَه، ثمّ «مكتمل» أو المشاهَدُ من المبثوث أو عددُ الحلقات أو الموعد، وخطُّ التقدّم. المقاسُ واحدٌ (٦٦ في الصفّ المتمرّر)
+ */
+function UnitTile({ word, num, range, on, pending, seen, aired, done, fallback, label, onPress, onPressIn, fixed }: {
+  word: string;
+  num: number;
+  /** مدى الحلقات تحت الرقم («١–١٠٠») — للجزء */
+  range?: string;
+  on: boolean;
+  pending: boolean;
+  seen: number;
+  aired: number;
+  done: boolean;
+  /** ما يُكتب حين لا مبثوثَ بعد: عددُ الحلقات المعلَن أو الموعد */
+  fallback: string;
+  label: string;
+  onPress: () => void;
+  onPressIn?: () => void;
+  /** عرضٌ ثابتٌ في الصفّ المتمرّر، وإلّا تتقاسم المربّعاتُ العرض */
+  fixed: boolean;
+}) {
+  const { tokens, t } = useApp();
+  const pct = aired > 0 ? Math.min(100, Math.round((seen / aired) * 100)) : 0;
+  return (
+    <Pressable
+      onPressIn={onPressIn}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        ...(fixed ? { width: 66 } : { flex: 1 }),
+        minHeight: 84,
+        borderRadius: radius.md,
+        borderWidth: 1.5,
+        borderColor: on ? tokens.accent : tokens.border,
+        backgroundColor: on ? tokens.accent + "14" : tokens.bg,
+        paddingVertical: 8,
+        paddingHorizontal: 4,
+        alignItems: "center",
+        gap: 1,
+        opacity: pressed ? 0.75 : 1,
+      })}
+    >
+      <Text size={10} muted numberOfLines={1}>{word}</Text>
+      <Text size={22} weight="800" color={on ? tokens.accent : tokens.fg} style={{ fontVariant: ["tabular-nums"], lineHeight: 26 }}>{String(num)}</Text>
+      {range ? <Text size={10} muted numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{range}</Text> : null}
+      {pending ? (
+        <View style={{ width: 30, height: 10, borderRadius: 4, backgroundColor: tokens.surface2, marginTop: 2 }} />
+      ) : done ? (
+        /* T788 (أحمد: «احذف الصح من جنب كلمة مكتمل») — الكلمةُ والخطُّ الأخضر يكفيان */
+        <Text size={11} weight="700" color={tokens.success} numberOfLines={1}>{t.seasonDoneTag}</Text>
+      ) : aired > 0 && seen > 0 ? (
+        <Text size={11} weight="700" color={tokens.accent} numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{t.epOf(seen, aired)}</Text>
+      ) : aired > 0 ? (
+        <Text size={11} muted numberOfLines={1}>{t.epCountNoun(aired)}</Text>
+      ) : (
+        <Text size={10} muted numberOfLines={1}>{fallback}</Text>
+      )}
+      <View style={{ alignSelf: "stretch", marginHorizontal: 4, marginTop: 5, height: 3, borderRadius: 2, backgroundColor: tokens.surface2, overflow: "hidden" }}>
+        {!pending && pct > 0 ? <View style={{ width: `${pct}%`, height: "100%", backgroundColor: done ? tokens.success : tokens.accent }} /> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/** صفُّ المربّعات: ستّةٌ فأقلّ تتقاسم العرض، وأكثرُ يتمرّر — للمواسم وللأجزاء معاً */
+function TileRow({ many, children }: { many: boolean; children: React.ReactNode }) {
+  return many ? (
+    <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>{children}</ReadingRow>
+  ) : (
+    <View style={{ flexDirection: "row", gap: 6 }}>{children}</View>
+  );
 }
 
 export function SeasonAccordion({
@@ -118,8 +196,9 @@ export function SeasonAccordion({
   const [saved, setMode] = useState<SkipMode>(() => (show.me.skip_mode ? parseSkipMode(show.me.skip_mode) : readSkipMode()));
   /* D-1622 — المحفوظُ للأعمال كلِّها، والنافذُ هنا ما له شريحةٌ في هذا العمل (`activeMode`) */
   const mode = activeMode(saved, filler, golden);
-  const pickMode = (m: Exclude<SkipMode, "all">) => {
-    const v: SkipMode = mode === m ? "all" : m;
+  /* T815 — صفُّ العرض الثلاثيّ يختار الحالةَ مباشرةً («كل الحلقات» زرٌّ ظاهر بدل إطفاء الشريحة) */
+  const applyMode = (v: SkipMode) => {
+    if (v === mode) return;
     setMode(v);
     try {
       SecureStore.setItem(HIDE_FILLER_KEY, v);
@@ -235,54 +314,30 @@ export function SeasonAccordion({
   const tile = (s: TvTitlePayload["seasons"][number]) => {
     const { inSeason, sAired, done } = statsOf(s);
     const on = s.season_number === open;
-    const pct = sAired > 0 ? Math.min(100, Math.round((inSeason / sAired) * 100)) : 0;
     return (
-      <Pressable
+      <UnitTile
         key={s.season_number}
+        word={t.seasonWord}
+        num={s.season_number}
+        on={on}
+        pending={pending}
+        seen={inSeason}
+        aired={s.aired > 0 ? sAired : 0}
+        done={done}
+        fallback={s.episode_count > 0 ? t.epCountNoun(s.episode_count) : soonOf(s)}
+        label={s.name || t.seasonLabel(s.season_number)}
         onPressIn={on ? undefined : () => void qc.prefetchQuery(seasonQuery(show.id, s.season_number, showRatings || inSeason > 0))}
         onPress={() => setOpen(s.season_number)}
-        accessibilityRole="button"
-        accessibilityState={{ selected: on }}
-        accessibilityLabel={s.name || t.seasonLabel(s.season_number)}
-        style={({ pressed }) => ({
-          ...(many ? { width: 66 } : { flex: 1 }),
-          minHeight: 84,
-          borderRadius: radius.md,
-          borderWidth: 1.5,
-          borderColor: on ? tokens.accent : tokens.border,
-          backgroundColor: on ? tokens.accent + "14" : tokens.bg,
-          paddingVertical: 8,
-          paddingHorizontal: 4,
-          alignItems: "center",
-          gap: 1,
-          opacity: pressed ? 0.75 : 1,
-        })}
-      >
-        <Text size={10} muted numberOfLines={1}>{t.seasonWord}</Text>
-        <Text size={22} weight="800" color={on ? tokens.accent : tokens.fg} style={{ fontVariant: ["tabular-nums"], lineHeight: 26 }}>{String(s.season_number)}</Text>
-        {pending ? (
-          <View style={{ width: 30, height: 10, borderRadius: 4, backgroundColor: tokens.surface2, marginTop: 2 }} />
-        ) : done ? (
-          /* T788 (أحمد: «احذف الصح من جنب كلمة مكتمل») — الكلمةُ والخطُّ الأخضر يكفيان */
-          <Text size={11} weight="700" color={tokens.success} numberOfLines={1}>{t.seasonDoneTag}</Text>
-        ) : sAired > 0 && inSeason > 0 ? (
-          <Text size={11} weight="700" color={tokens.accent} numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{t.epOf(inSeason, sAired)}</Text>
-        ) : s.aired > 0 ? (
-          <Text size={11} muted numberOfLines={1}>{t.epCountNoun(sAired)}</Text>
-        ) : (
-          <Text size={10} muted numberOfLines={1}>{s.episode_count > 0 ? t.epCountNoun(s.episode_count) : soonOf(s)}</Text>
-        )}
-        <View style={{ alignSelf: "stretch", marginHorizontal: 4, marginTop: 5, height: 3, borderRadius: 2, backgroundColor: tokens.surface2, overflow: "hidden" }}>
-          {!pending && pct > 0 ? <View style={{ width: `${pct}%`, height: "100%", backgroundColor: done ? tokens.success : tokens.accent }} /> : null}
-        </View>
-      </Pressable>
+        fixed={many}
+      />
     );
   };
 
   return (
     <View style={{ gap: 10 }}>
       {/* الحلقةُ التالية — لمسُ صورتها واسمِها يفتح صفحتَها، و«شاهدتها» يؤشّرها ويسأل عن تقييمها */}
-      {nextEp && !solo ? (
+      {/* T815 — والأنمي المقسَّمُ أجزاءً كالمسلسل (أحمد ٧ ديسمبر: «الانميات ماترتب مث المسلسلات» — «١أ»): البطاقةُ له أيضاً */}
+      {nextEp ? (
         /* T788 (أحمد «ب»: «البطاقة تبع شاهدتها قلل ارتفاعها») — **صفٌّ واحد**: الصورة، ثمّ «الحلقة التالية» واسمُها وموسمُها، ثمّ «شاهدتها»
            زرّاً صغيراً في الطرف — نصفُ ارتفاع البطاقة القديمة (صورةٌ فوق زرٍّ بعرضها) */
         <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -320,30 +375,33 @@ export function SeasonAccordion({
               </>
             )}
           </View>
-          {/* 🆕 D-1619/D-1620 — شريحتا الفلر والمسار الذهبيّ للأعمال التي في قائمتهما وحدَها (رقاقةٌ لا تفعل شيئاً تُقرأ عطلاً) */}
+          {/* 🆕 T815 — **العرضُ صفٌّ مقسّمٌ واحد** (أحمد ٧ ديسمبر بلقطة الشريحتين: «هذي مالها مكان أفضل؟» — «١أ»): الحالةُ واحدةٌ من
+              ثلاث لا شريحتان تُطفئ إحداهما الأخرى، والصفُّ المقسّمُ عائلةُ «اختر واحداً» في نظام التصميم (`Segmented`، أحمد ٢٦ نوفمبر).
+              وخاناتُه ما للعمل منه وحدَه (D-1619/D-1620: خانةٌ لا تفعل شيئاً تُقرأ عطلاً) */}
           {filler?.size || golden?.size ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {filler?.size ? <Chip size="sm" active={mode === "filler"} label={FILLER_WORDS[locale].hide} onPress={() => pickMode("filler")} hitSlop={10} /> : null}
-              {golden?.size ? <Chip size="sm" active={mode === "golden"} label={FILLER_WORDS[locale].golden} onPress={() => pickMode("golden")} hitSlop={10} /> : null}
-            </View>
+            <Segmented
+              dense
+              items={[
+                { id: "all", label: FILLER_WORDS[locale].all },
+                ...(filler?.size ? [{ id: "filler", label: FILLER_WORDS[locale].noFiller }] : []),
+                ...(golden?.size ? [{ id: "golden", label: FILLER_WORDS[locale].golden }] : []),
+              ]}
+              value={mode}
+              onChange={(v) => applyMode(parseSkipMode(v))}
+            />
           ) : null}
           {cascadeDue ? <OneTimeHint id="episode-cascade" text={t.cascadeHint} /> : null}
         </View>
       ) : null}
 
       {solo ? (
-        /* 🆕 D-1620 — عملٌ كلُّه موسمٌ واحدٌ مقسَّمٌ أجزاءً (كونان): الأجزاءُ بلا صفّ موسمٍ ولا مربّعات */
-        <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg, overflow: "hidden", paddingTop: 4 }}>
-          <SeasonBody show={show} season={show.seasons[0].season_number} aired={show.seasons[0].aired} first={show.seasons[0].first_episode ?? 1} parts={show.seasons[0].parts} skip={skip} filler={filler} mixed={mixed} watched={watched} onError={onError} onSettled={onSettled} showRatings={showRatings} pending={pending} onOpen={openEpisode} />
-        </View>
+        /* 🆕 T815 — **العملُ المقسَّمُ أجزاءً كالمسلسل** (أحمد ٧ ديسمبر بلقطتَي كونان وBetter Call Saul: «الانميات ماترتب مث المسلسلات»
+           — «١أ»): مربّعاتُ الأجزاء مكانَ مربّعات المواسم، ورأسُ الجزء كرأس الموسم، ثمّ حلقاتُه في البطاقة — بدل قائمةٍ تُطوى (D-1620) */
+        <SeasonBody show={show} season={show.seasons[0].season_number} aired={show.seasons[0].aired} first={show.seasons[0].first_episode ?? 1} parts={show.seasons[0].parts} skip={skip} filler={filler} mixed={mixed} watched={watched} onError={onError} onSettled={onSettled} showRatings={showRatings} onToggleRatings={() => setShowRatings((v) => !v)} pending={pending} onOpen={openEpisode} tiles />
       ) : (
         <>
           {show.seasons.length > 1 ? (
-            many ? (
-              <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>{show.seasons.map(tile)}</ReadingRow>
-            ) : (
-              <View style={{ flexDirection: "row", gap: 6 }}>{show.seasons.map(tile)}</View>
-            )
+            <TileRow many={many}>{show.seasons.map(tile)}</TileRow>
           ) : null}
           {sel && selStats ? (
             <>
@@ -432,6 +490,8 @@ function SeasonBody({
   showRatings,
   pending,
   onOpen,
+  tiles,
+  onToggleRatings,
 }: {
   show: TvTitlePayload;
   season: number;
@@ -455,6 +515,10 @@ function SeasonBody({
   pending: boolean;
   /** 🆕 T782 — لمسُ الصفّ يفتح صفحةَ الحلقة (الدائرةُ وحدَها تؤشّر) */
   onOpen: (n: { season: number; episode: number }) => void;
+  /** 🆕 T815 — الأجزاءُ مربّعاتٌ ورأسٌ كالمواسم (العملُ كلُّه موسمٌ واحد) بدل القائمة المطويّة */
+  tiles?: boolean;
+  /** T815 — مفتاحُ «أظهر التقييمات» في قائمة رأس الجزء (مكانُه في رأس الموسم) */
+  onToggleRatings?: () => void;
 }) {
   const { t, tokens, locale } = useApp();
   /* 🆕 T778 — صورةُ الحلقة ١٢٨×٧٢ على الآيباد (كانت ٧٢×٤٠) ونجمةُ التقييم بمساحة لمسٍ ٤٤ — مراجعةُ الأحجام */
@@ -594,6 +658,9 @@ function SeasonBody({
      لو حُفظ عند التركيب؛ ولمسةُ القارئ وحدَها تثبّت جزءاً — بابُ الويب نفسُه */
   /* والمحفوظُ أوّلُ حلقةٍ في الجزء لا ترتيبُه: تتبدّل الأجزاءُ (ثابتةٌ ثمّ آركات) فيبقى المفتوحُ هو هو */
   const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  /* T815 — قائمةُ ⋯ في رأس الجزء (المفاتيحُ قبل أيّ رجوعٍ مبكّر) */
+  const [pmenu, setPmenu] = useState<Anchor | null>(null);
+  const pdots = useRef<ViewInstance>(null);
   const live = parts?.length ? parts.findIndex((p) => partSeen(p) < partShown(p)) : -1;
   const openPart = picked === undefined ? (live >= 0 ? live : null) : picked === null ? null : (parts ?? []).findIndex((p) => p.first === picked);
   const setOpenPart = (i: number | null) => setPicked(i === null ? null : (parts?.[i]?.first ?? null));
@@ -607,15 +674,22 @@ function SeasonBody({
     onError,
   });
 
-  if (!q.data) {
+  if (!q.data && !tiles) {
     return (
       <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
         {Array.from({ length: Math.min(aired || 3, 4) }, (_, i) => (
-          <View key={i} style={{ height: 44, borderRadius: radius.control, backgroundColor: tokens.surface2 }} />
+          /* T815 — الهيكلُ بطول الصفّ الجديد (الصورةُ ٦١ + الحشوة) فلا يقفز حين تصل الحلقات */
+          <View key={i} style={{ height: tabUI ? 88 : 77, borderRadius: radius.control, backgroundColor: tokens.surface2 }} />
         ))}
       </View>
     );
   }
+  /* T815 — في المربّعات يُثبَّت جزءُ الحلقة المؤشَّرة قبل التأشير: آخرُ حلقةٍ تُكمل الجزءَ فلا تقفز القائمةُ تحت الإصبع (مراجعةُ الوكيل) */
+  const pin = (ep: number) => {
+    if (!tiles || picked !== undefined) return;
+    const p = parts?.find((x) => ep >= x.first && ep <= x.last);
+    if (p) setPicked(p.first);
+  };
   /* صفُّ الحلقة — للقائمة الواحدة ولقائمة الجزء المفتوح (D-1618) */
   const row = (e: (typeof eps)[number]) => {
     const key = episodeKey(season, e.episode_number);
@@ -635,8 +709,15 @@ function SeasonBody({
         {/* D-1021 — دائرةُ التأشير في البداية، ولمسُها بمساحة ٤٤ */}
         <Pressable
           disabled={future || pending}
-          onPress={() => (on ? downFrom.mutate(e.episode_number) : upTo.mutate(e.episode_number))}
-          onLongPress={() => upTo.mutate(e.episode_number)}
+          onPress={() => {
+            pin(e.episode_number);
+            if (on) downFrom.mutate(e.episode_number);
+            else upTo.mutate(e.episode_number);
+          }}
+          onLongPress={() => {
+            pin(e.episode_number);
+            upTo.mutate(e.episode_number);
+          }}
           delayLongPress={400}
           hitSlop={11}
           accessibilityRole="checkbox"
@@ -646,8 +727,9 @@ function SeasonBody({
         >
           {on && !pending ? <Icon name="check-line" size={13} color={tokens.onAccent} /> : null}
         </Pressable>
-        {/* صورةُ الحلقة — `w300` تكفي مربّعاً ٧٢×٤٠ (D-895: لا نجلب أكبر ممّا نرسم) */}
-        <View style={{ width: tabUI ? 128 : 72, height: tabUI ? 72 : 40, borderRadius: tabUI ? 8 : 6, overflow: "hidden", backgroundColor: tokens.surface2 }}>
+        {/* 🆕 T815 — **صورةُ الحلقة أكبر وفيها IMDb** (أحمد ٧ ديسمبر بلقطة: «نكبر الصورة شوي»، واختار «ل» و«IMDB وسط الصورة اعتمده»):
+            ١٠٨×٦١ بدل ٧٢×٤٠، و`w300` ما زالت تكفيها (D-895). الرقمُ في زاويتها فيتّسع النصّ ويخلو الطرفُ لنجمة تقييمي */}
+        <View style={{ width: tabUI ? 128 : 108, height: tabUI ? 72 : 61, borderRadius: 8, overflow: "hidden", backgroundColor: tokens.surface2 }}>
           {e.still_path ? (
             <Image source={{ uri: backdropUrl(e.still_path, tabUI ? "w500" : "w300") ?? undefined }} style={{ width: "100%", height: "100%" }} contentFit="cover" transition={120} recyclingKey={`${season}-${e.episode_number}`} />
           ) : show.backdrop_path ? (
@@ -656,36 +738,168 @@ function SeasonBody({
                فصفوفٌ متتاليةٌ بالصورة نفسِها لا تُقرأ عطلاً. بلا خلفيّةٍ يبقى المربّعُ الرماديّ. */
             <Image source={{ uri: backdropUrl(show.backdrop_path, tabUI ? "w500" : "w300") ?? undefined }} style={{ width: "100%", height: "100%", opacity: 0.5 }} contentFit="cover" transition={120} recyclingKey={`${season}-bd`} />
           ) : null}
-        </View>
-        <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
-          <Text size={14} weight={on ? "500" : "600"} numberOfLines={1} color={on ? tokens.muted : tokens.fg}>{`${e.episode_number}. ${e.name}`}</Text>
-          {e.air_date || filler?.has(key) || mixed?.has(key) ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {e.air_date ? <Text size={11} muted>{formatDateShort(e.air_date, t)}{e.runtime ? ` · ${t.minutesCount(e.runtime)}` : ""}</Text> : null}
-              {/* 🆕 D-1619 — وسمُ «فلر» حين يظهر الفلر: يعرف القارئُ ما يتخطّاه قبل أن يُخفيه */}
-              {filler?.has(key) ? <Text size={10} weight="700" color={tokens.accent2}>{FILLER_WORDS[locale].tag}</Text> : mixed?.has(key) ? <Text size={10} weight="700" muted>{FILLER_WORDS[locale].mixedTag}</Text> : null}
+          {/* القاعدةُ كما كانت (D-1501): الرقمُ على المشاهَدة، أو للجميع بعد «أظهر التقييمات» — وTMDB رماديٌّ حين لا IMDb (D-1554) */}
+          {(showRatings || on) && (typeof e.imdb_rating === "number" || typeof e.tmdb_rating === "number") ? (
+            <View style={{ position: "absolute", bottom: 0, end: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: "rgba(5,5,5,0.82)", borderTopStartRadius: 8 }}>
+              {typeof e.imdb_rating === "number" ? (
+                <>
+                  <View style={{ backgroundColor: "#F5C518", borderRadius: 3, paddingHorizontal: 3 }}>
+                    <Text size={9} weight="800" color="#000" maxFontSizeMultiplier={1.1}>IMDb</Text>
+                  </View>
+                  <Text size={12} weight="800" color="#F7F7F7" maxFontSizeMultiplier={1.1} style={{ fontVariant: ["tabular-nums"] }}>{e.imdb_rating.toFixed(1)}</Text>
+                </>
+              ) : (
+                <>
+                  <Text size={9} weight="800" color="#BDBDBD" maxFontSizeMultiplier={1.1}>TMDB</Text>
+                  <Text size={12} weight="700" color="#BDBDBD" maxFontSizeMultiplier={1.1} style={{ fontVariant: ["tabular-nums"] }}>{(e.tmdb_rating as number).toFixed(1)}</Text>
+                </>
+              )}
             </View>
           ) : null}
         </View>
-        {(showRatings || on) && typeof e.imdb_rating === "number" ? (
-          /* T788 (أحمد: «تقييم IMDB في الحلقة صغير جدا كبره») — شارةُ IMDb الصفراء بخطٍّ أسود (D-1479) ورقمٌ أكبر */
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <View style={{ backgroundColor: "#F5C518", borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
-              <Text size={10} weight="800" color="#000" maxFontSizeMultiplier={1.2}>IMDb</Text>
-            </View>
-            <Text size={14} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{e.imdb_rating.toFixed(1)}</Text>
+        <View style={{ flex: 1, gap: 1, minWidth: 0 }}>
+          {/* T815 (أحمد «ب سطر واحد بدون نقاط»): العنوانُ سطرٌ واحدٌ مقصوصٌ بلا «…» — السطرُ الساكنُ نفسُه في بطاقات المكتبة
+              (`MarqueeText` بلا حركة: مئاتُ الصفوف لا تتحرّك) */}
+          <MarqueeText text={`${e.episode_number}. ${e.name}`} size={14} weight={on ? "500" : "600"} color={on ? tokens.muted : tokens.fg} active={false} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24 }}>
+            {e.air_date ? <Text size={11} muted numberOfLines={1} style={{ flexShrink: 1 }}>{formatDateShort(e.air_date, t)}{e.runtime ? ` · ${t.minutesCount(e.runtime)}` : ""}</Text> : null}
+            {/* 🆕 D-1619 — وسمُ «فلر» حين يظهر الفلر: يعرف القارئُ ما يتخطّاه قبل أن يُخفيه */}
+            {filler?.has(key) ? <Text size={10} weight="700" color={tokens.accent2}>{FILLER_WORDS[locale].tag}</Text> : mixed?.has(key) ? <Text size={10} weight="700" muted>{FILLER_WORDS[locale].mixedTag}</Text> : null}
+            {/* 🆕 T815 — **نجمةُ تقييمي في آخر سطر التاريخ** (أحمد: «يوضح هل قيّمت الحلقة أو لا»، «نجمة بدون كلمة»، «التقييم ينزل تحت»،
+                «١ب»): ممتلئةٌ ورقمي، أو مجوّفةٌ لحلقةٍ شاهدتها ولم تقيّمها — نجمةُ صفحة العمل (T731). غيرُ المشاهَدة بلا نجمة.
+                المجوّفةُ تسأل بالتقييم السريع، وإن أسكته المستخدمُ (ثلاثُ إغلاقات) فصفحةُ الحلقة؛ والممتلئةُ تفتح صفحتَها لتعديله */}
+            {on ? (
+              <Pressable
+                disabled={pending}
+                onPress={() => {
+                  /* `null` وحده «لم أقيّم»: `undefined` يعني أنّ الموسم جُلب قبل اكتمال الدخول (D-1141) — فلا يُسأل عن مقيَّمة */
+                  if (e.my_rating === null && quickRate.ask({ showId: show.id, showName: show.name, posterPath: show.poster_path, season, episode: e.episode_number, name: e.name, still: e.still_path, runtime: e.runtime ?? runtime })) return;
+                  onOpen({ season, episode: e.episode_number });
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={e.my_rating != null ? `${t.myRatingRow} ${e.my_rating}` : t.epRateAria(season, e.episode_number)}
+                style={({ pressed }) => ({ marginStart: "auto", minWidth: 28, minHeight: 24, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}
+              >
+                <Icon name={e.my_rating != null ? "star-filled" : "star"} size={e.my_rating != null ? 14 : 17} color={tokens.accent} />
+                {e.my_rating != null ? (
+                  <Text size={14} weight="800" color={tokens.accent} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{String(e.my_rating)}</Text>
+                ) : null}
+              </Pressable>
+            ) : null}
           </View>
-        ) : (showRatings || on) && typeof e.tmdb_rating === "number" ? (
-          /* 🆕 D-1554 — بديلُ TMDB لحلقةٍ لا رقمَ لها في IMDb: المكانُ نفسُه وقاعدةُ الظهور نفسُها، **والشعارُ رماديّ**
-             (اختيارُ أحمد «٢ ب») — فيبقى IMDb الأبرزَ ولا يُقرأ المقياسان مقياساً واحداً (D-132) */
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <Text size={10} weight="800" muted>TMDB</Text>
-            <Text size={14} weight="700" muted style={{ fontVariant: ["tabular-nums"] }}>{e.tmdb_rating.toFixed(1)}</Text>
-          </View>
-        ) : null}
+        </View>
       </Pressable>
     );
   };
+
+  if (tiles && parts?.length) {
+    /* المحفوظُ الذي لم يعد أوّلَ جزءٍ (تبدّلت الأجزاء) يعطي -1: يُعامَل كغير الملموس */
+    const cur = openPart != null && openPart >= 0 ? openPart : Math.max(0, live);
+    const sel = parts[cur] ?? parts[0];
+    const stat = (p: SeasonPart) => {
+      const pa = partShown(p);
+      const pw = Math.min(partSeen(p), pa || p.last - p.first + 1);
+      return { pa, pw, done: pa > 0 && pw >= pa };
+    };
+    const ss = stat(sel);
+    return (
+      <View style={{ gap: 10 }}>
+        {/* مربّعُ الجزء هو مربّعُ الموسم (`UnitTile`) ومعه مدى حلقاته */}
+        <TileRow many={parts.length > 6}>
+          {parts.map((p, i) => {
+            const { pa, pw, done } = stat(p);
+            return (
+              <UnitTile
+                key={p.first}
+                word={PART_WORDS[locale].word}
+                num={i + 1}
+                range={`${p.first}–${p.last}`}
+                on={i === cur}
+                pending={pending}
+                seen={pw}
+                aired={pa}
+                done={done}
+                fallback={t.comingSoon}
+                label={partTitle(p, i, locale)}
+                onPress={() => setOpenPart(i)}
+                fixed={parts.length > 6}
+              />
+            );
+          })}
+        </TileRow>
+
+        {/* رأسُ الجزء كرأس الموسم: الاسمُ والمدى والمشاهَد · «شاهدت الجزء» — **والمكتملُ يقول «مكتمل» وإلغاؤه في ⋯** (أحمد «٢أ»: لا يُلغى
+            جزءٌ بلمسةٍ واحدة) */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+            <Text size={18} weight="800" numberOfLines={1} style={{ flexShrink: 1 }}>{partTitle(sel, cur, locale)}</Text>
+            <Text size={13} muted numberOfLines={1} style={{ fontVariant: ["tabular-nums"], flexShrink: 0 }}>{`${sel.first}–${sel.last}${ss.pa > 0 && !pending ? ` · ${t.epOf(ss.pw, ss.pa)}` : ""}`}</Text>
+          </View>
+          {ss.pa > 0 ? (
+            ss.done ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <Icon name="check-line" size={13} color={tokens.success} />
+                <Text size={12} weight="800" color={tokens.success}>{t.seasonDoneTag}</Text>
+              </View>
+            ) : (
+              <Chip
+                size="sm"
+                active={false}
+                label={PART_WORDS[locale].mark}
+                leading={<Icon name="check-line" size={12} color={tokens.accent} />}
+                onPress={() => {
+                  if (pending || partAll.isPending) return;
+                  /* مراجعةُ الوكيل: الافتراضُ يتبع أوّلَ جزءٍ لم يكتمل — فيُثبَّت الجزءُ قبل التأشير وإلّا قفز إلى التالي ولم يُرَ «مكتمل» */
+                  if (picked === undefined) setPicked(sel.first);
+                  partAll.mutate({ part: sel, on: true });
+                }}
+                hitSlop={8}
+              />
+            )
+          ) : null}
+          <Pressable
+            ref={pdots}
+            disabled={pending}
+            onPress={() => measureAnchor(pdots.current, setPmenu)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={t.seasonMenuAria}
+            style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center", opacity: pending ? 0.4 : pressed ? 0.7 : 1 })}
+          >
+            <Icon name="dots" size={16} color={tokens.muted} />
+          </Pressable>
+        </View>
+
+        <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg, overflow: "hidden", paddingTop: 4 }}>
+          <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 6 }}>
+            {q.data
+              ? eps.filter((e) => e.episode_number >= sel.first && e.episode_number <= sel.last && shown(e)).map(row)
+              : q.isError
+                ? (
+                  /* موسمٌ فشلت جلبتُه: بابُ إعادةٍ مكانَ الهيكل (توأمُ الويب D-1623) — الأجزاءُ جلبةٌ واحدة فلمسُ مربّعٍ لا يعيدها */
+                  <View style={{ alignItems: "center", paddingVertical: 12 }}>
+                    <Chip size="sm" active={false} label={t.errorRetry} onPress={() => void q.refetch()} />
+                  </View>
+                )
+                : Array.from({ length: 4 }, (_, i) => <View key={i} style={{ height: tabUI ? 88 : 77, borderRadius: radius.control, backgroundColor: tokens.surface2 }} />)}
+          </View>
+        </View>
+
+        {pmenu ? (
+          <DropMenu
+            anchor={pmenu}
+            onClose={() => setPmenu(null)}
+            rows={[
+              ...(onToggleRatings ? [{ key: "ratings", icon: "star" as const, label: showRatings ? t.epRatingsWatchedOnly : t.epRatingsAll, onPress: () => { setPmenu(null); onToggleRatings(); } }] : []),
+              /* الإلغاءُ لما شوهد منه شيء — كاملاً كان أو بعضَه (قائمةُ الموسم تقدّم الجزئيّ وحده لأنّ زرَّها يُلغي الكامل) */
+              ...(ss.pw > 0 ? [{ key: "clear", icon: "trash" as const, label: t.seasonUndo, tone: "danger" as const, onPress: () => { setPmenu(null); partAll.mutate({ part: sel, on: false }); } }] : []),
+            ]}
+          />
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 6 }}>

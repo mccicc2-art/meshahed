@@ -138,8 +138,9 @@ export function partWatched(part: SeasonPart, season: number, watched: Iterable<
  * «الجزء كامل ✓» على وزن «الموسم كامل ✓» حرفاً (D-145: الفعلُ الواحد بكلمةٍ واحدة).
  */
 export const PART_WORDS = {
-  ar: { label: (n: number) => `الجزء ${n}`, all: "الجزء كامل ✓", undo: "إلغاء الجزء" },
-  en: { label: (n: number) => `Part ${n}`, all: "Whole part ✓", undo: "Clear part" },
+  /* 🆕 T815 — `word` لمربّع الجزء و`mark` لزرّ رأسه (الأجزاءُ كالمواسم — أحمد ٧ ديسمبر «١أ») */
+  ar: { label: (n: number) => `الجزء ${n}`, all: "الجزء كامل ✓", undo: "إلغاء الجزء", word: "الجزء", mark: "شاهدت الجزء", menu: "خيارات الجزء" },
+  en: { label: (n: number) => `Part ${n}`, all: "Whole part ✓", undo: "Clear part", word: "Part", mark: "Watched part", menu: "Part options" },
 } as const;
 
 /** اسمُ الجزء: اسمُ آركه، وإلّا «الجزء n» */

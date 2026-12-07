@@ -10,7 +10,7 @@ import { GOLD_FRAME, IdentityBadges, useGoldText } from "../IdentityBadges";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { Group, Row, Field, RowsSkeleton, Chevron } from "./ui";
-import { invalidateSettings, messageOf, useOpenWeb } from "./api";
+import { invalidateSettings, messageOf } from "./api";
 import { PartnerDashboard } from "./PartnerDashboard";
 import type { ToastHostRef } from "../HoldHost";
 import { formatDate } from "@/core/when";
@@ -21,7 +21,7 @@ import type { MyPartnerPayload, PartnerApplicationFields, PartnerApplyBody } fro
  * ====== تبويبُ «Loopz Partners» أصليّاً — الدفعةُ ١ (🆕 D-1361 · Phase 11-V · V-C · C7 — ١١ أكتوبر ٢٠٢٦) ======
  *
  * **قرارُ أحمد: «الشركاء الآن» ثمّ «نفذ»** بعد صورةٍ للحالات الأربع. هذه الدفعةُ ثلاثٌ منها، بترتيب `PartnersTab` في الويب (نموذجُه،
- * D-770/D-855): **قبل التقديم** (بطاقةُ «شارك القصص» · شريطُ ٢٥٪/سنة/١٠٠ · «كيف يعمل» · «من يمكنه التقديم؟») · **النموذج**
+ * D-770/D-855): **قبل التقديم** (بطاقةُ «شارك القصص» · شريطُ ٢٥–٣٥٪/سنة/١٠٠ (T818) · «كيف يعمل» · «من يمكنه التقديم؟») · **النموذج**
  * (تقديمٌ أوّل · تعديلُ طلبٍ قيد المراجعة · إعادةُ تقديمٍ بعد الرفض) · **قيد المراجعة** (تعديلٌ وسحب).
  *  - 🔑 **شرطا التقديم يُعرضان مكانَ النموذج لمن لم يستوفِهما** (حجّةُ الصفحة: نموذجٌ يُملأ ثمّ يُرفض عند الباب إهدار)، وكلُّ شرطٍ
  *    ناقصٍ بابٌ إلى إكماله: توثيقُ X شاشةٌ أصليّة (`settings/verify`)، وبلس صفحتُه الويبيّة (باقيةٌ بقرار ٤ في خطّة 11-V).
@@ -83,17 +83,16 @@ function TermsCard() {
   );
 }
 
-/** شرطا التقديم (D-855): المستوفى صفٌّ ساكنٌ بعلامة صحّ، والناقصُ بابٌ إلى إكماله */
-function Requirements({ x, plus }: { x: boolean; plus: boolean }) {
+/** شرطُ التقديم (D-855): المستوفى صفٌّ ساكنٌ بعلامة صحّ، والناقصُ بابٌ إلى إكماله.
+ *  🆕 T818 — **سقط شرطُ بلس** (أحمد ٧ ديسمبر «٢أ»): الشراكةُ نفسُها تعطيه، فطلبُه قبلها يطرد صانعَ المحتوى قبل أن يجرّب */
+function Requirements({ x }: { x: boolean }) {
   const { t } = useApp();
   const router = useRouter();
-  const openWeb = useOpenWeb();
   return (
     <View style={{ gap: 10 }}>
       <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.prtReqTitle}</Text>
       <Group>
         <Row icon="person-check" title={t.prtReqX} subtitle={x ? undefined : t.prtReqGo} onPress={x ? undefined : () => router.push({ pathname: "/settings/[section]", params: { section: "verify" } })} trailing={x ? <Done /> : undefined} />
-        <Row icon="sparkle-star" title={t.prtReqPlus} subtitle={plus ? undefined : t.prtReqGo} onPress={plus ? undefined : () => openWeb("/plus")} busy={openWeb.busy === "/plus"} trailing={plus ? <Done /> : undefined} />
       </Group>
     </View>
   );
@@ -150,7 +149,7 @@ export function PartnersTab({ q, form, setForm, toast }: { q: UseQueryResult<MyP
     );
   }
 
-  const eligible = d.requirements.x && d.requirements.plus;
+  const eligible = d.requirements.x;
   /* 🆕 D-gold-perks — عضو Gold ينضمّ مباشرة (أحمد ١٠ نوفمبر «٢ أ»): لا نموذجَ ولا مراجعة، الموافقةُ على الشروط ثمّ «انضم الآن» */
   if (d.requirements.gold) return <GoldJoin q={q} xDone={d.requirements.x} terms={<Disclosure label={t.prtTermsLink}><TermsCard /></Disclosure>} />;
   const dict = t as unknown as Record<string, unknown>;
@@ -211,7 +210,7 @@ export function PartnersTab({ q, form, setForm, toast }: { q: UseQueryResult<MyP
     if (!eligible) {
       return (
         <>
-          <Requirements x={d.requirements.x} plus={d.requirements.plus} />
+          <Requirements x={d.requirements.x} />
           <Disclosure label={t.prtTermsLink}><TermsCard /></Disclosure>
         </>
       );
@@ -266,7 +265,7 @@ export function PartnersTab({ q, form, setForm, toast }: { q: UseQueryResult<MyP
         {apply ? <View style={{ alignSelf: "stretch", marginTop: 16 }}>{apply}</View> : null}
       </Card>
 
-      {eligible ? null : <Requirements x={d.requirements.x} plus={d.requirements.plus} />}
+      {eligible ? null : <Requirements x={d.requirements.x} />}
 
       <Card style={{ flexDirection: "row" }}>
         {facts.map(([v, label], i) => (
@@ -276,6 +275,17 @@ export function PartnersTab({ q, form, setForm, toast }: { q: UseQueryResult<MyP
           </View>
         ))}
       </Card>
+
+      {/* 🆕 T818 — «ماذا تحصل كشريك» (أحمد «١أ»: المزايا قائمةً قبل التقديم) — صفوفُ الإعدادات نفسُها بلا سهم: شرحٌ لا أبواب */}
+      <View style={{ gap: 10 }}>
+        <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.prtPerksTitle}</Text>
+        <Group>
+          <Row icon="trending" title={t.prtPerkTier} subtitle={t.prtPerkTierSub} />
+          <Row icon="sparkle-star" title={t.prtPerkPlus} subtitle={t.prtPerkPlusSub} />
+          <Row icon="person-plus" title={t.prtPerkGift} subtitle={t.prtPerkGiftSub} />
+          <Row icon="chart" title={t.prtPerkBadge} subtitle={t.prtPerkBadgeSub} />
+        </Group>
+      </View>
 
       <View style={{ gap: 10 }}>
         <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.prtHowTitle}</Text>

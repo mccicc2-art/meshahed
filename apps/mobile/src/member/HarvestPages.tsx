@@ -293,10 +293,13 @@ export function HIntro({ s, titles, month, width, boxH, bleed }: { s: ReportStat
         </View>
       ) : null}
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", marginTop: wall.length ? -28 : 0 }}>
-        <In d={160} ms={360} rise={10} style={{ alignItems: "center" }}>
+        <In d={160} ms={360} rise={10} style={{ alignItems: "center", alignSelf: "stretch" }}>
         {/* الإنجليزيّةُ «November / Wrapped» كما تُقال، والعربيّةُ «حصاد / نوفمبر» */}
         {en ? null : <Text size={42} weight="800" style={{ textAlign: "center", lineHeight: 54 }}>حصاد</Text>}
-        <Text size={84} weight="800" color={tokens.accent} style={{ lineHeight: 100, textAlign: "center" }}>{month}</Text>
+        {/* 🆕 T819 — **اسمُ الشهر سطرٌ واحدٌ يصغر ليتّسع** (أحمد ٧ ديسمبر بلقطة «Novemb / er»): ٨٤ ثابتةٌ تكسر الكلمةَ في منتصفها
+            — November يحتاج ٤٦٠ نقطةً والمتاحُ ٣٤٢ على آيفون عاديّ، وكذلك January وFebruary وSeptember وOctober وDecember و«أغسطس».
+            القصيرُ يبقى بحجمه، والطويلُ يصغر حتى ٤٠٪ (September بخطٍّ كبيرٍ في الإعدادات يحتاج ~٥٥٪) */}
+        <Text size={84} weight="800" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={{ lineHeight: 100, textAlign: "center", alignSelf: "stretch" }}>{month}</Text>
         {en ? <Text size={42} weight="800" style={{ textAlign: "center", lineHeight: 54 }}>Wrapped</Text> : null}
         </In>
         {tease ? (

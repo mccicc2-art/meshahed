@@ -18,6 +18,14 @@
  */
 
 import { SITE_URL, siteUrl } from "@/lib/site";
+import { dictionaries } from "@/core/i18n";
+
+/* D-11 (الاكتشاف ٧ ديسمبر) — Loopz Gold معروضٌ في المتجرين وكان غائباً عن جواب «هل Loopz مجاني؟»،
+   فمن يسأل محرّكَ إجابةٍ عن أسعار لوبز يأخذ جواباً ناقصاً. السعرُ يُقرأ من مفتاح `goldPrice` في القاموس
+   (المصدر الوحيد للأسعار، T562) لا يُكتب هنا بيدٍ، حتى لا يبقى نصٌّ قديم إن تغيّر السعر.
+   والمزايا بنصّ الخطّة §3 المعتمد قبل Younify لا أكثر: كلُّ مزايا Plus وشارة GOLD ودعمُ لوبز. */
+const GOLD_LINE_AR = `وLoopz Gold (${dictionaries.ar.goldPrice}) فيه كلُّ مزايا Plus وشارة GOLD، ودعمٌ لـLoopz.`;
+const GOLD_LINE_EN = `Loopz Gold (${dictionaries.en.goldPrice}) includes everything in Plus and a GOLD badge, and supports Loopz.`;
 import type { Locale } from "@/core/i18n";
 import { ANDROID_TEST, STORE_URL } from "@/core/storeLinks";
 
@@ -113,7 +121,7 @@ const FAQ_AR: Faq[] = [
   },
   {
     q: "هل Loopz مجاني؟",
-    a: "المتابعة والقوائم والمجتمع والبحث العادي والترجمة مجّانيةٌ للجميع دائماً، وLoopz بلا إعلاناتٍ لأحد. وLoopz Plus (59.99 ريالاً سنويّاً أو 9.99 شهريّاً) يضيف ربط حتى خمسة تطبيقات تُسجَّل منها مشاهدتك وحدها، والبحثَ بوصف القصة بلا حدّ، وشارة PLUS — وصفحة المميزات تَسِم كلَّ ما يخصّه.",
+    a: "المتابعة والقوائم والمجتمع والبحث العادي والترجمة مجّانيةٌ للجميع دائماً، وLoopz بلا إعلاناتٍ لأحد. وLoopz Plus (59.99 ريالاً سنويّاً أو 9.99 شهريّاً) يضيف ربط حتى خمسة تطبيقات تُسجَّل منها مشاهدتك وحدها، والبحثَ بوصف القصة بلا حدّ، وشارة PLUS — وصفحة المميزات تَسِم كلَّ ما يخصّه. " + GOLD_LINE_AR,
   },
   {
     q: "كيف أنقل سجلّي من Letterboxd أو IMDb أو MyAnimeList أو Simkl أو TV Time؟",
@@ -148,7 +156,7 @@ const FAQ_EN: Faq[] = [
   },
   {
     q: "Is Loopz free?",
-    a: "Tracking, lists, community, regular search and translation are free for everyone, always, and Loopz shows no ads to anyone. Loopz Plus (SAR 59.99 a year or 9.99 a month) adds linking up to five apps so your watching is tracked for you, unlimited search by describing the story, and a PLUS badge — the features page marks everything it covers.",
+    a: "Tracking, lists, community, regular search and translation are free for everyone, always, and Loopz shows no ads to anyone. Loopz Plus (SAR 59.99 a year or 9.99 a month) adds linking up to five apps so your watching is tracked for you, unlimited search by describing the story, and a PLUS badge — the features page marks everything it covers. " + GOLD_LINE_EN,
   },
   {
     q: "How do I import my history from Letterboxd, IMDb, MyAnimeList, Simkl or TV Time?",

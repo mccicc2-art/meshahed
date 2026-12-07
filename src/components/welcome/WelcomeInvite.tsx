@@ -23,7 +23,8 @@ type State =
   | { kind: "none" }
   | { kind: "ask" }
   | { kind: "confirm"; who: InviterLite; by: ClaimReferralBody }
-  | { kind: "done"; who: InviterLite | null; gift: boolean };
+  /* T818 — الهديّةُ بمصدرها: الصديقُ والشريكُ ٧ أيام فور التسجيل (والنصّان واحدٌ اليوم) */
+  | { kind: "done"; who: InviterLite | null; gift: "friend" | "partner" | null };
 
 /**
  * ====== 🆕 T414 — «هل دعاك أحد؟» في الخطوة الأولى من الترحيب العريض (التصميم «ج — بطاقة العضوية») ======
@@ -58,7 +59,7 @@ export function WelcomeInvite({
       if (!live || !me) return;
       if (me.eligible) setState({ kind: "ask" });
       else if (me.inviter) {
-        setState({ kind: "done", who: me.inviter, gift: false });
+        setState({ kind: "done", who: me.inviter, gift: null });
         onStamp(me.inviter);
       }
     });
@@ -97,7 +98,7 @@ export function WelcomeInvite({
     try {
       const out = await v1Post<ClaimReferralPayload>("/api/v1/me/referral", by, t);
       if (out.claimed || out.inviter) {
-        setState({ kind: "done", who: out.inviter, gift: out.claimed && out.source === "friend" });
+        setState({ kind: "done", who: out.inviter, gift: out.claimed && (out.source === "friend" || out.source === "partner") ? out.source : null });
         onStamp(out.inviter);
       } else if (out.reason === "ineligible") setState({ kind: "none" });
       else {
@@ -207,7 +208,7 @@ export function WelcomeInvite({
           </button>
         </div>
       )}
-      {state.kind === "done" && state.gift && <p className="text-12 text-[#ffd400] font-semibold mt-3 leading-relaxed">{t.refDoneGift}</p>}
+      {state.kind === "done" && state.gift && <p className="text-12 text-[#ffd400] font-semibold mt-3 leading-relaxed">{state.gift === "partner" ? t.refDonePartnerGift : t.refDoneGift}</p>}
       {error && <p className="text-12 text-[color:var(--error)] mt-2">{error}</p>}
     </div>
   );

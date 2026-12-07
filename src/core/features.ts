@@ -417,9 +417,9 @@ export const SECTIONS: Section[] = [
         ar: "برنامج شركاء Loopz",
         en: "Loopz Partners",
         arBody:
-          "قدّم طلب انضمام، وخذ رابط إحالتك وإحصاءاته، وعمولة ٢٥٪ من صافي كل دفعة خلال السنة الأولى لمن اشترك عبرك.",
+          "قدّم طلب انضمام، وخذ رابط إحالتك وإحصاءاته، وعمولة من ٢٥٪ إلى ٣٥٪ من صافي كل دفعة خلال السنة الأولى لمن اشترك عبرك.",
         enBody:
-          "Apply to join, get your referral link and its live stats, and earn 25% of the net on every payment during the first year from anyone who subscribes through you.",
+          "Apply to join, get your referral link and its live stats, and earn 25% to 35% of the net on every payment during the first year from anyone who subscribes through you.",
       },
     ],
   },

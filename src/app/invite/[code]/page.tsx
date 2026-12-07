@@ -174,9 +174,10 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
             <Chip latin={locale === "en"}>{t.inviteChipNoAds}</Chip>
           </div>
 
-          {owner?.source === "friend" ? (
+          {/* T818 — رابطُ الصديق والشريك يهديان ٧ أيام فور التسجيل */}
+          {owner?.source === "friend" || owner?.source === "partner" ? (
             <p className="mt-3 text-12 font-bold leading-relaxed text-[color:var(--brand-1)] [text-shadow:0_1px_6px_rgba(0,0,0,.9)]">
-              {t.invitePageGift}
+              {owner.source === "partner" ? t.invitePagePartnerGift : t.invitePageGift}
             </p>
           ) : null}
 
