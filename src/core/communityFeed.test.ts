@@ -271,3 +271,24 @@ test("مراجعةُ الحلقة بالصور وحدَها تدخل الخطّ�
   });
   assert.deepEqual(ids(out), ["c:pics", "c:words"]);
 });
+
+test("🆕 T833 — groupBareRatings leaves an image-only review out of the bundle (its images stay on its own card)", () => {
+  const r = (id: number, at: string, extra: Record<string, unknown> = {}) => ({
+    person: { id: "a" },
+    media_type: "movie" as const,
+    tmdb_id: id,
+    review: null as string | null,
+    updated_at: at,
+    kind: "rate",
+    rating: 8,
+    day: at.slice(0, 10),
+    ...extra,
+  });
+  const rows = [
+    r(1, "2026-12-07T10:00:00Z"),
+    r(2, "2026-12-07T11:00:00Z"),
+    r(3, "2026-12-07T12:00:00Z", { images: [{ k: "gif", id: "x" }] }),
+  ];
+  /* صورٌ بلا نصّ ⇒ تقييمان عاريان فقط — أقلُّ من حدّ الحزمة فلا حزمة */
+  assert.equal(groupBareRatings(rows, { meId: "me", followingIds: new Set(["a"]) }).length, 0);
+});

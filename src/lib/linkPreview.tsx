@@ -222,7 +222,7 @@ export async function invitePreview(c: { lang: Lang; name: string | null; poster
     : ar
       ? "قارن ذوقك على لوبز"
       : "Compare tastes on Loopz";
-  const subText = c.name ? (ar ? "حمّل لوبز، واعرف كم يشبه ذوقُك ذوقَه" : "Get Loopz and see how close your taste is") : ar ? "تابع مسلسلاتك وأفلامك في مكانٍ واحد" : "Track your shows and movies in one place";
+  const subText = c.name ? (ar ? "حمّل لوبز، واعرف كم يشبه ذوقُك ذوقَه" : "Get Loopz and see how close your taste is") : ar ? "تابع مسلسلاتك وأفلامك في مكان واحد" : "Track your shows and movies in one place";
   const [head, sub] = await Promise.all([
     line(headText, { width: TW, size: 48, center: true, rtl: ar }),
     line(subText, { width: TW, size: 26, color: MUTED, regular: true, center: true, rtl: ar }),

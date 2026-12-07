@@ -29,6 +29,7 @@ export function RatingBox({
   initialHasSpoiler = false,
   variant = "stars",
   onSaved,
+  onRemoved,
   lockedNote,
   images,
 }: {
@@ -64,6 +65,8 @@ export function RatingBox({
    * السلوك القائم حرفاً بحرف (قاعدة D-152: التفضيل الجديد افتراضُه ما كان).
    */
   onSaved?: () => void;
+  /** 🆕 T830 — «حذف تقييمي» نجح: صفحةُ المراجعة تغادر (لا صفحةَ لرأيٍ بلا درجة) */
+  onRemoved?: () => void;
   /**
    * 🆕 T474 — **فيلمٌ لم يُعرض**: سطرٌ بتقويمٍ مكانَ النجوم («التقييم يُفتح يوم العرض» — نموذجُ أحمد «١ أ») بلا زرِّ حفظ،
    * **فلا نجمةَ تُضغط ثم يردّها الخادم**. صندوقٌ واحدٌ بحالةٍ ثالثة لا عائلةُ تقييمٍ ثانية (D-139).
@@ -132,6 +135,7 @@ export function RatingBox({
     start(async () => {
       try {
         await deleteRating({ tmdbId, mediaType });
+        onRemoved?.();
       } catch (e) {
         setRating(prev.rating);
         setReview(prev.review);

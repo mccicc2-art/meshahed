@@ -25,7 +25,7 @@ test("الاسمُ والسنة، والسطرُ: النوعُ والتصنيف�
 test("🆕 ن٨ — الصورةُ العريضةُ بلغة المعاينة، وبطاقةُ X كبيرة", () => {
   const m = titleMetadata(lost);
   const og = m.openGraph as { images?: { url: string; width: number; height: number }[]; url?: string };
-  assert.equal(og.images?.[0].url, "/api/og/tv/4607?l=ar");
+  assert.equal(og.images?.[0].url, "/s/og/tv/4607?l=ar");
   assert.equal(og.images?.[0].width, 1200);
   assert.equal(og.url, "/show/4607");
   assert.equal((m.twitter as { card?: string }).card, "summary_large_image");

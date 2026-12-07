@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { getAmAdmin } from "@/lib/data";
-import { getAdminNavCounts } from "@/lib/admin";
-import { AdminNav } from "@/components/admin/AdminNav";
+import { getAdminNavCounts, getAdminPulse } from "@/lib/admin";
+import { getCommandBoard, getReleaseQueue } from "@/lib/command";
+import { AdminSections } from "@/components/admin/AdminSections";
+import { countDecisions, type AdminStatusInput } from "@/core/adminNav";
 
 /**
  * 🆕 **غلافُ الإدارة الواحد** (D-923، حكمُ أحمد: «تحتاج تحسيناً وترتيباً
@@ -26,12 +28,34 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await getAmAdmin();
   if (!admin) notFound();
-  const counts = await getAdminNavCounts();
+  /* 🆕 ٨٢٩ — سطرُ كلِّ قسمٍ يكتب حالَه، فالغلافُ يقرأ أربعَ قراءاتٍ معاً بدل واحدة. كلُّها `cache()`: الصفحةُ التي تقرأ
+     إحداها (المؤشّرات · غرفة القيادة) تشاركها الطلبَ نفسَه، والغلافُ لا يُعاد رسمُه عند التنقّل بين الأقسام */
+  /* قراءتا المعاينة (اللوحة والطابور) مهلتُهما ثماني ثوانٍ في عميلها — والغلافُ فوق كلِّ قسم، فمعاينةٌ بطيئةٌ كانت ستحبس «الأعضاء»
+     و«الروابط» خلفها. ثانيةٌ ونصفٌ ثمّ تُرسم سطورُ «القرارات» بلا حال (`null` ⇒ الاسمُ وحدَه)؛ والصفحةُ التي تحتاج اللوحةَ تنتظرها هي */
+  const soon = <T,>(p: Promise<T | null>): Promise<T | null> =>
+    Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  const [counts, pulse, board, queue] = await Promise.all([getAdminNavCounts(), getAdminPulse(), soon(getCommandBoard()), soon(getReleaseQueue())]);
+  /* شكلٌ ناقصٌ من المعاينة يُعامل غياباً: الغلافُ يقرأ منه مصفوفتَين، وسقوطُه يُسقط كلَّ صفحات الإدارة */
+  const okBoard = board && Array.isArray(board.items_open) && Array.isArray(board.agents) ? board : null;
+  const status: AdminStatusInput = {
+    counts,
+    pulse: pulse
+      ? {
+          members: pulse.members.total,
+          newToday: pulse.signups.today,
+          activeToday: pulse.active.today,
+          errors24h: pulse.errors.h24,
+          paidNow: pulse.paid.now,
+        }
+      : null,
+    decisions: countDecisions(okBoard, queue),
+    approved: okBoard ? okBoard.items_open.filter((i) => i.status === "approved").length : null,
+    agents: okBoard ? { total: okBoard.agents.length, paused: okBoard.agents.filter((a) => a.paused).length } : null,
+  };
 
   return (
     <div className="mx-auto max-w-3xl space-y-5" dir="rtl">
-      <AdminNav counts={counts} />
-      {children}
+      <AdminSections status={status}>{children}</AdminSections>
     </div>
   );
 }

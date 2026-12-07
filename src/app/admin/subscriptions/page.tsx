@@ -307,7 +307,7 @@ function Body({ b, subs }: { b: AdminBilling; subs: AdminSubscribers | null }) {
         </div>
         <p className="text-12 text-muted">
           صُرف للشركاء حتى الآن {sar(b.payouts.paid_amount)} ·{" "}
-          <Link href="/admin/payouts" className="text-accent hover:underline">طلبات التحويل</Link>
+          <Link href="/admin/partners#payouts" className="text-accent hover:underline">طلبات التحويل</Link>
         </p>
       </section>
 

@@ -765,30 +765,32 @@ function SeasonBody({
             {e.air_date ? <Text size={11} muted numberOfLines={1} style={{ flexShrink: 1 }}>{formatDateShort(e.air_date, t)}{e.runtime ? ` · ${t.minutesCount(e.runtime)}` : ""}</Text> : null}
             {/* 🆕 D-1619 — وسمُ «فلر» حين يظهر الفلر: يعرف القارئُ ما يتخطّاه قبل أن يُخفيه */}
             {filler?.has(key) ? <Text size={10} weight="700" color={tokens.accent2}>{FILLER_WORDS[locale].tag}</Text> : mixed?.has(key) ? <Text size={10} weight="700" muted>{FILLER_WORDS[locale].mixedTag}</Text> : null}
-            {/* 🆕 T815 — **نجمةُ تقييمي في آخر سطر التاريخ** (أحمد: «يوضح هل قيّمت الحلقة أو لا»، «نجمة بدون كلمة»، «التقييم ينزل تحت»،
-                «١ب»): ممتلئةٌ ورقمي، أو مجوّفةٌ لحلقةٍ شاهدتها ولم تقيّمها — نجمةُ صفحة العمل (T731). غيرُ المشاهَدة بلا نجمة.
-                المجوّفةُ تسأل بالتقييم السريع، وإن أسكته المستخدمُ (ثلاثُ إغلاقات) فصفحةُ الحلقة؛ والممتلئةُ تفتح صفحتَها لتعديله */}
-            {on ? (
-              <Pressable
-                disabled={pending}
-                onPress={() => {
-                  /* `null` وحده «لم أقيّم»: `undefined` يعني أنّ الموسم جُلب قبل اكتمال الدخول (D-1141) — فلا يُسأل عن مقيَّمة */
-                  if (e.my_rating === null && quickRate.ask({ showId: show.id, showName: show.name, posterPath: show.poster_path, season, episode: e.episode_number, name: e.name, still: e.still_path, runtime: e.runtime ?? runtime })) return;
-                  onOpen({ season, episode: e.episode_number });
-                }}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                accessibilityRole="button"
-                accessibilityLabel={e.my_rating != null ? `${t.myRatingRow} ${e.my_rating}` : t.epRateAria(season, e.episode_number)}
-                style={({ pressed }) => ({ marginStart: "auto", minWidth: 28, minHeight: 24, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}
-              >
-                <Icon name={e.my_rating != null ? "star-filled" : "star"} size={e.my_rating != null ? 14 : 17} color={tokens.accent} />
-                {e.my_rating != null ? (
-                  <Text size={14} weight="800" color={tokens.accent} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{String(e.my_rating)}</Text>
-                ) : null}
-              </Pressable>
-            ) : null}
           </View>
         </View>
+        {/* 🆕 T835 (أحمد ٨ ديسمبر بلقطة: «الرقم صغير خليه كبير و يكون ياخذ موقع بين السطرين») — **عمودٌ مستقلٌّ في طرف الصفّ** بين سطر
+            العنوان وسطر التاريخ لا في آخر سطر التاريخ، وأكبر (١٨ بدل ١٤). العنوانُ سطرٌ واحدٌ مقصوص فلا يحتاج الرقمُ أن ينزل تحته.
+            🆕 T815 — **نجمةُ تقييمي** (أحمد: «يوضح هل قيّمت الحلقة أو لا»، «نجمة بدون كلمة»، «التقييم ينزل تحت»،
+            «١ب»): ممتلئةٌ ورقمي، أو مجوّفةٌ لحلقةٍ شاهدتها ولم تقيّمها — نجمةُ صفحة العمل (T731). غيرُ المشاهَدة بلا نجمة.
+            المجوّفةُ تسأل بالتقييم السريع، وإن أسكته المستخدمُ (ثلاثُ إغلاقات) فصفحةُ الحلقة؛ والممتلئةُ تفتح صفحتَها لتعديله */}
+        {on ? (
+          <Pressable
+            disabled={pending}
+            onPress={() => {
+              /* `null` وحده «لم أقيّم»: `undefined` يعني أنّ الموسم جُلب قبل اكتمال الدخول (D-1141) — فلا يُسأل عن مقيَّمة */
+              if (e.my_rating === null && quickRate.ask({ showId: show.id, showName: show.name, posterPath: show.poster_path, season, episode: e.episode_number, name: e.name, still: e.still_path, runtime: e.runtime ?? runtime })) return;
+              onOpen({ season, episode: e.episode_number });
+            }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={e.my_rating != null ? `${t.myRatingRow} ${e.my_rating}` : t.epRateAria(season, e.episode_number)}
+            style={({ pressed }) => ({ minWidth: 32, minHeight: 32, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Icon name={e.my_rating != null ? "star-filled" : "star"} size={e.my_rating != null ? 17 : 20} color={tokens.accent} />
+            {e.my_rating != null ? (
+              <Text size={18} weight="800" color={tokens.accent} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{String(e.my_rating)}</Text>
+            ) : null}
+          </Pressable>
+        ) : null}
       </Pressable>
     );
   };

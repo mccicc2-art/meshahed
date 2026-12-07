@@ -1,19 +1,11 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getAmAdmin } from "@/lib/data";
-import { getCommandBoard, getLatestRun } from "@/lib/command";
-import { MetricsView } from "./view";
 
-/** المؤشّرات (مهمّة ٥٩٧) — الجلبُ والحارس هنا، والجسمُ في `view.tsx` */
-export const dynamic = "force-dynamic";
-
+/**
+ * ٨٢٩ — «الأهداف» دُمجت في «المؤشّرات» (مراجعةُ الأقسام، أحمد ٧ ديسمبر): بطاقتُها هي مربّعاتُ المنتج هناك بأهدافها وحكمها،
+ * و«ماذا فعل القادم الجديد» انتقل معها. العنوانُ يبقى تحويلاً كي لا ينكسر رابطٌ محفوظ، بحارسه كما في كلِّ صفحة (D-011).
+ */
 export default async function AdminMetricsPage() {
-  const admin = await getAmAdmin();
-  if (!admin) notFound();
-  const [board, product, strategist] = await Promise.all([
-    getCommandBoard(),
-    getLatestRun("product").catch(() => null),
-    getLatestRun("strategist").catch(() => null),
-  ]);
-
-  return <MetricsView board={board} product={product} strategist={strategist} />;
+  if (!(await getAmAdmin())) notFound();
+  redirect("/admin/home");
 }

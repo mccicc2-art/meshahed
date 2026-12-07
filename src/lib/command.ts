@@ -1,6 +1,8 @@
 import "server-only";
+import { cache } from "@/lib/requestCache";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { tracedFetch } from "@/lib/reqTrace";
+import type { AgentScores, Scorecard } from "@/core/adminPulse";
 
 /**
  * ====== غرفة القيادة — قارئُ سجلّ الوكلاء (أحمد ٢٧ نوفمبر ٢٠٢٦: «كل شي يظهر في لوبز ادمن») ======
@@ -154,13 +156,13 @@ export interface QueuedTask {
   queued_at: string;
 }
 
-export async function getCommandBoard(): Promise<CommandBoard | null> {
+export const getCommandBoard = cache(async function getCommandBoard(): Promise<CommandBoard | null> {
   const db = preview();
   if (!db) return null;
   const { data, error } = await db.rpc("cmd_board");
   if (error || !data) return null;
   return data as CommandBoard;
-}
+});
 
 export async function getCommandRuns(agent: string, limit = 20): Promise<CommandRun[]> {
   const db = preview();
@@ -176,14 +178,51 @@ export async function getLatestRun(agent: string): Promise<CommandRun | null> {
   return runs.find((r) => r.status !== "skipped") ?? null;
 }
 
+/**
+ * 🆕 **أداءُ كلِّ وكيل** (المهمّة ٨٢٩ · هجرةُ المعاينة ٠٥ — أحمد ٧ ديسمبر: «قرارات مطلوبه، تحسينات تمت»).
+ * `null` = الغلافُ لم يُنشأ بعد أو المعاينةُ لا تُجيب — والصفحةُ تقول «لم تُقرأ» ولا تكتب أصفاراً تُقرأ «لا شيء».
+ */
+export async function getAgentScores(): Promise<AgentScores | null> {
+  const db = preview();
+  if (!db) return null;
+  const { data, error } = await db.rpc("cmd_agent_scores");
+  const d = data as AgentScores | null;
+  if (error || !d || !Array.isArray(d.agents)) return null;
+  return d;
+}
+
+/**
+ * آخرُ بطاقتَي أداءٍ كتبهما محلّلُ المنتج — الحاليّةُ وما قبلها، كي يُحكم على كلِّ صفٍّ بما كان عليه.
+ * تشغيلٌ بلا بطاقة (متخطًّى أو ناقص) يُتجاوز: المقارنةُ بين قياسَين لا بين قياسٍ وفراغ.
+ */
+export async function getScorecards(): Promise<{
+  now: Scorecard;
+  prev: Scorecard;
+  /** بتاريخ تقريره: قد يكون من تشغيلٍ أقدمَ من بطاقة الأداء، والصفحةُ تكتب متى قيس */
+  funnel: { at: string; data: NonNullable<ProductMetrics["funnel"]> } | null;
+}> {
+  const runs = await getCommandRuns("product", 8);
+  const byDate = [...runs].sort((x, y) => Date.parse(y.started_at) - Date.parse(x.started_at));
+  const cards = byDate
+    .map((r) => ({ at: r.started_at, rows: r.metrics?.product?.scorecard }))
+    .filter((c): c is { at: string; rows: NonNullable<ProductMetrics["scorecard"]> } => Array.isArray(c.rows) && c.rows.length > 0);
+  /* 🆕 ٨٢٩ — «ماذا فعل القادم الجديد» كان في صفحة «الأهداف» التي دُمجت في المؤشّرات: آخرُ تقريرٍ كتبه، من القراءة نفسها */
+  const withFunnel = byDate.find((r) => {
+    const f = r.metrics?.product?.funnel;
+    return !!f && Array.isArray(f.steps) && f.steps.length > 0;
+  });
+  const funnel = withFunnel ? { at: withFunnel.started_at, data: withFunnel.metrics!.product!.funnel! } : null;
+  return { now: cards[0] ?? null, prev: cards[1] ?? null, funnel };
+}
+
 /** طابورُ الرفع من سجلّ الحجز — بلا نصّ الرقعة. `null` = الغلافُ لم يُنشأ بعد (الهجرة الثانية). */
-export async function getReleaseQueue(): Promise<QueuedTask[] | null> {
+export const getReleaseQueue = cache(async function getReleaseQueue(): Promise<QueuedTask[] | null> {
   const db = preview();
   if (!db) return null;
   const { data, error } = await db.rpc("cmd_queue");
   if (error || !Array.isArray(data)) return null;
   return data as QueuedTask[];
-}
+});
 
 export async function commandDecide(item: string, decision: "approve" | "accept" | "defer" | "reject", byName: string, byUser: string, reason: string) {
   const db = preview();

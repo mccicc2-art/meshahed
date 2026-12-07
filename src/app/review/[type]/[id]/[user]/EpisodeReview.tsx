@@ -20,6 +20,7 @@ import { ThreadActionBar } from "@/components/thread/ThreadShell";
 import { ThreadReplyButton } from "@/components/thread/ThreadReplyButton";
 import { StatChip } from "@/components/ActivityFeed";
 import { timeAgoShort } from "@/core/when";
+import { OwnReviewMenu } from "./OwnReviewMenu";
 import { ThreadReplies } from "@/components/thread/ThreadReplies";
 
 /**
@@ -97,6 +98,22 @@ export async function EpisodeReview({ showId, season, episode, authorId }: { sho
                 )}
                 {r.hide_name ? null : <AccountBadges profile={r} t={t} />}
                 <span className="ms-auto ps-2 shrink-0 text-12 text-muted tabular-nums">{timeAgoShort(r.updated_at, t)}</span>
+                {/* 🆕 T830 — «⋯» لصاحب المراجعة: تعديلٌ وحذف (أحمد «٣أ») — والبلاغُ لا جدولَ له في مراجعات الحلقات بعد (T807) */}
+                {mine && r.rating != null ? (
+                  <OwnReviewMenu
+                    locale={locale}
+                    tmdbId={showId}
+                    mediaType="tv"
+                    /* اسمٌ فارغٌ (TMDB لم يُجب) لا يُكتب فوق المحفوظ: الاسمُ الأصليّ من TMDB قبل الاسم المعروض */
+                    title={work || (details as { name?: string; title?: string } | null)?.name || (details as { title?: string } | null)?.title || ""}
+                    posterPath={(details as { poster_path?: string | null } | null)?.poster_path ?? null}
+                    rating={r.rating}
+                    review={r.review}
+                    hasSpoiler={!!r.has_spoiler}
+                    images={r.images ?? []}
+                    episode={{ season, episode, name: epTitle ?? t.seasonEpLine(season, episode) }}
+                  />
+                ) : null}
               </span>
               {/* اسمُ المسلسل ثمّ «الموسم · الحلقة» ثمّ النجمة — سطرُ بطاقتها في الخطّ حرفاً، واسمُ الحلقة تحته */}
               <div className="mt-0.5 flex items-center gap-1.5">

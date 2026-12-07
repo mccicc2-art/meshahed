@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
-import { REPORT_KIND_AR, getAdminReports, type AdminReportRow, type ReportKind } from "@/lib/admin";
+import { REPORT_KIND_AR, getAdminReports, type AdminReportRow, type ReportKind, adminChanged } from "@/lib/admin";
 import { adminReportDecide } from "@/lib/adminReports";
 import { buttonClass } from "@/components/ui/Button";
 import { settingsCard } from "@/components/settings/SettingsGroup";
@@ -71,6 +71,7 @@ async function decide(formData: FormData) {
   } catch (e) {
     redirect(`/admin/reports?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`/admin/reports?ok=${decision}`);
 }
 

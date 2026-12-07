@@ -1,7 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
 import { ReviewImageCarousel, ReviewImagePanel, ReviewImageThumbs } from "../reviewImages/ReviewImages";
-import { Alert, FlatList, Keyboard, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { Alert, FlatList, I18nManager, Keyboard, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { themeById, themeScheme } from "@/core/themes";
 import { Image } from "expo-image";
@@ -589,7 +589,10 @@ export function ReviewSheet({
                   if (writing && kbH > 0) fit();
                 }}
                 /* خارجَ الكتابة أربعةُ أسطرٍ حدّاً؛ 🆕 T721 — وقتَها قامةُ المساحة الباقية كلُّها (`fieldH`) وما زاد يُمرَّر داخله */
-                style={{ ...(writing && focus && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: "auto" }}
+                /* 🆕 T831 — **الكتابةُ تبدأ من اليمين بالعربيّة** (تسجيلُ أحمد ٧ ديسمبر على الآيفون: الرأيُ يُكتب من اليسار). كان
+                   `textAlign: "auto"` فيقرّره الحقلُ متعدّدُ الأسطر في الآيفون على اليسار — فصار باتّجاه الواجهة كبقيّة حقول
+                   التطبيق (الملفُّ الشخصيّ · الرسائل · دعوةُ القائمة): يميناً بالعربيّة ويساراً بالإنجليزيّة */
+                style={{ ...(writing && focus && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: I18nManager.isRTL ? "right" : "left" }}
               />
               {/* 🆕 T784 — تصميمُ «أ»: المصغّراتُ فوق صفِّ «فيه حرق · صورة · GIF» — شكلُ كاتب الردود في النقاش (`Composer`) حرفاً */}
               {images ? <ReviewImageThumbs items={imgs} onRemove={(im) => setImgs((cur) => cur.filter((x) => reviewImageKey(x) !== reviewImageKey(im)))} /> : null}

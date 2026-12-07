@@ -30,6 +30,7 @@ import { LikeButton } from "@/components/LikeButton";
 import { ShareReviewButton } from "@/components/ShareReviewButton";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
 import { ReportButton } from "@/components/ReportButton";
+import { OwnReviewMenu } from "./OwnReviewMenu";
 import { Icon } from "@/components/Icon";
 import { TitleHero } from "@/components/TitleHero";
 import { ThreadActionBar } from "@/components/thread/ThreadShell";
@@ -270,6 +271,20 @@ export default async function ReviewPage({
               <span className="ms-auto ps-2 shrink-0 text-12 text-muted tabular-nums">{timeAgoShort(r.updated_at, t)}</span>
               {me && !r.isMine ? (
                 <ReportButton reviewUserId={authorId} tmdbId={tmdbId} mediaType={mediaType} locale={locale} />
+              ) : me && r.isMine && r.rating != null ? (
+                /* 🆕 T830 — ولصاحب الرأي «⋯» بالتعديل والحذف في الموضع نفسِه (أحمد «٣أ»: التطبيق والويب) */
+                <OwnReviewMenu
+                  locale={locale}
+                  tmdbId={tmdbId}
+                  mediaType={mediaType}
+                  /* اسمٌ فارغٌ (TMDB لم يُجب) لا يُكتب فوق المحفوظ: الاسمُ الأصليّ من TMDB قبل الاسم المعروض */
+                  title={work || (details as { name?: string; title?: string } | null)?.name || (details as { title?: string } | null)?.title || ""}
+                  posterPath={(details as { poster_path?: string | null } | null)?.poster_path ?? null}
+                  rating={r.rating}
+                  review={r.review}
+                  hasSpoiler={!!r.has_spoiler}
+                  images={r.images ?? []}
+                />
               ) : null}
             </span>
             {/* **اسمُ العمل وتقييمُه في سطرٍ واحد** — نفسُ سطر خطّ النشاط

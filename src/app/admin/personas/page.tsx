@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminChanged } from "@/lib/admin";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
 import {
@@ -53,6 +54,7 @@ async function pause(formData: FormData) {
   } catch (e) {
     redirect(`/admin/personas?state=${back}&err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`/admin/personas?state=${back}&ok=${value ? "paused" : "resumed"}`);
 }
 
@@ -75,6 +77,7 @@ async function save(formData: FormData) {
   } catch (e) {
     redirect(`/admin/personas?state=${back}${tail}&err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`/admin/personas?state=${back}${tail}&ok=saved`);
 }
 

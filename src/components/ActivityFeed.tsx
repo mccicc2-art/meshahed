@@ -799,9 +799,10 @@ function CommentRow({
             hasSpoiler={a.hasSpoiler}
           />
         ) : null}
-        {/* 🆕 T790 (أحمد ٦ ديسمبر «٣أ») — صورُ مراجعة الحلقة داخل الصفّ بقطعة صفحة العمل نفسِها؛ والحرقُ يحجبها بزرّ */}
-        {isEp && a.images?.length ? (
-          <ReviewImageCarousel images={a.images} veil={a.hasSpoiler ? t.epSpoilerUnwatched : undefined} />
+        {/* 🆕 T790 (أحمد ٦ ديسمبر «٣أ») — صورُ مراجعة الحلقة داخل الصفّ بقطعة صفحة العمل نفسِها؛ والحرقُ يحجبها بزرّ.
+            🆕 T833 (أحمد ٧ ديسمبر «١أ») — وصورُ مراجعة العمل كذلك: كانت لا تُرى إلّا بعد فتح المراجعة */}
+        {(isEp || a.kind === "rate") && a.images?.length ? (
+          <ReviewImageCarousel images={a.images} veil={a.hasSpoiler ? (isEp ? t.epSpoilerUnwatched : t.spoilerShow) : undefined} />
         ) : null}
 
         {/* **الذيلُ كلُّه في `RowComment`** لأن صندوق الكتابة يحتاج عرضَ

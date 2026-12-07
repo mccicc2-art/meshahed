@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { getAmAdmin, getAdminUsers } from "@/lib/data";
 import { adminSuspendUser, adminUnsuspendUser } from "@/lib/actions";
-import { getAdminUserContent, USER_ITEM_AR } from "@/lib/admin";
+import { getAdminUserContent, USER_ITEM_AR, adminChanged } from "@/lib/admin";
 import { adminGrantPlus, adminSetAdmin } from "@/lib/adminUsers";
 import { Avatar } from "@/components/Avatar";
 import { buttonClass } from "@/components/ui/Button";
@@ -41,6 +41,7 @@ async function suspend(formData: FormData) {
   } catch (e) {
     redirect(`${back}${back.includes("?") ? "&" : "?"}err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`${back}${back.includes("?") ? "&" : "?"}ok=suspended`);
 }
 
@@ -52,6 +53,7 @@ async function unsuspend(formData: FormData) {
   } catch (e) {
     redirect(`${back}${back.includes("?") ? "&" : "?"}err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`${back}${back.includes("?") ? "&" : "?"}ok=restored`);
 }
 
@@ -77,6 +79,7 @@ async function setAdmin(formData: FormData) {
   } catch (e) {
     redirect(`${back}${back.includes("?") ? "&" : "?"}err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`${back}${back.includes("?") ? "&" : "?"}ok=admin`);
 }
 
@@ -99,6 +102,7 @@ async function grantPlus(formData: FormData) {
   } catch (e) {
     redirect(`${back}${sep}err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`${back}${sep}ok=plus&day=${encodeURIComponent(String(formData.get("day") ?? ""))}&dev=${res.devices}`);
 }
 

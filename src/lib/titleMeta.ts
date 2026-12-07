@@ -54,7 +54,8 @@ export function titleMetadata(c: TitleCard): Metadata {
   /* 🆕 ن٨ (أحمد ٢٧ نوفمبر): صورةٌ عريضةٌ ١٢٠٠×٦٣٠ بدل البوستر الطوليّ — الاسمُ والسنةُ وتقييمُ أعضاء لوبز على فنّ العمل، فيعرف
      المستلمُ العملَ قبل أن يفتح. والبوسترُ يبقى حين لا يُعرف رقمُ العمل من المسار */
   const id = /\/(\d+)$/.exec(c.path)?.[1];
-  const wide = id ? `/api/og/${c.kind}/${id}?l=${c.locale}` : null;
+  /* 🆕 T828 — من `/s/og` لا `/api/og`: `robots.txt` يمنع `/api/`، فرابطُ العمل المنسوخُ من المتصفّح كان يظهر في X بعنوانه بلا صورة */
+  const wide = id ? `/s/og/${c.kind}/${id}?l=${c.locale}` : null;
   const poster = c.posterPath && POSTER_FILE.test(c.posterPath) ? `/i/w500/${c.posterPath.slice(1)}` : null;
   const image = wide ?? poster;
   const images = wide ? [{ url: wide, width: 1200, height: 630, alt: c.name }] : poster ? [{ url: poster, width: 500, height: 750, alt: c.name }] : undefined;

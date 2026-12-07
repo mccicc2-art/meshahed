@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminChanged } from "@/lib/admin";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
 import { getAdminFeedback, adminFeedbackDone, type AdminFeedbackRow } from "@/lib/feedback";
@@ -41,6 +42,7 @@ async function done(formData: FormData) {
   } catch (e) {
     redirect(`/admin/feedback?state=${back}&err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`/admin/feedback?state=${back}`);
 }
 

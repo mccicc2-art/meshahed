@@ -93,7 +93,7 @@ const STAT_ORDER = ["order-1", "order-2", "order-3", "order-4"] as const;
 
 /**
  * 🆕 ن٨ — **معاينةُ الملفّ في واتساب وX**: كان رابطُ الملفّ يظهر بصورة لوبز العامّة. الآن الصورةُ وجهُه واسمُه وشخصيّتُه وأرقامُه
- * (`/api/og/u`) — والحسابُ الخاصُّ اسمُه وصورتُه فقط. العنوانُ لا يتغيّر في تبويب المتصفّح: البطاقةُ وحدَها (كصفحة العمل).
+ * (`/s/og/u`) — والحسابُ الخاصُّ اسمُه وصورتُه فقط. العنوانُ لا يتغيّر في تبويب المتصفّح: البطاقةُ وحدَها (كصفحة العمل).
  */
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const handle = decodeURIComponent((await params).username);
@@ -103,7 +103,9 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   const name = displayNameOf(p, "Loopz");
   const title = l === "ar" ? `${name} على Loopz` : `${name} on Loopz`;
   const description = l === "ar" ? "المسلسلات والأفلام والذوق على Loopz" : "Shows, movies and taste on Loopz";
-  const image = `/api/og/u/${encodeURIComponent(p.username ?? p.id)}?l=${l}`;
+  /* 🆕 T828 — من `/s/og` لا `/api/og` (`robots.txt` يمنع `/api/` فكان X يعرض الملفَّ بلا صورة)، وبحروفٍ صغيرة: بابُ `/s/og` لا يقبل
+     غيرَها، والبحثُ عن الاسم لا يفرّق بين الحالتين أصلاً (`getProfileByUsername`) */
+  const image = `/s/og/u/${encodeURIComponent((p.username ?? p.id).toLowerCase())}?l=${l}`;
   return {
     openGraph: { title, description, type: "profile", images: [{ url: image, width: 1200, height: 630 }] },
     twitter: { card: "summary_large_image", title, description, images: [image] },

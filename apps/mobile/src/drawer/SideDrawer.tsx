@@ -250,7 +250,7 @@ function SideDrawer({
     close(() => {
       void unlockAdmin(t.drawerAdminUnlock, t.cancelLabel).then((res) => {
         if (res !== "ok") return onAdminLocked(res);
-        void shell.open("/admin/command", { returnTo: from ?? "home" }).then((layered) => {
+        void shell.open("/admin/home", { returnTo: from ?? "home" }).then((layered) => {
           if (layered) return;
           if (router.canDismiss()) router.dismissAll();
           else router.replace("/web");

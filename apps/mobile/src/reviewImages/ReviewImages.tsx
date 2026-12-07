@@ -100,7 +100,12 @@ export function ReviewImagePanel({
     staleTime: 10 * 60_000,
     enabled: tab === "art" && kind === "tv" && !episode && season != null,
   });
-  const cell = Math.floor((width - 32 - 12) / 3);
+  /* 🆕 T833 (أحمد ٨ ديسمبر بتسجيل جوّال مشاعل: «الصور فيها خلل… خليها عند الكل تظهر صورتين بالصف الواحد بدل ثلاثه بحيث تكون اكبر
+     و اوضح») — **العرضُ يُقاس من الشبكة نفسِها لا من الشاشة**: كان المربّعُ يُحسب من عرض الشاشة ناقصَ حشوةٍ مفترضة بلا أيّ فسحة، فحيث
+     ضاقت الورقةُ قليلاً لم يتّسع الصفُّ للثالثة فنزلت وبقيت فجوةٌ في طرفه. واثنتان في الصفّ أكبرُ وأوضح */
+  const [gridW, setGridW] = useState(0);
+  const cols = 2;
+  const cell = Math.floor(((gridW || width - 32) - GRID_GAP * (cols - 1)) / cols) - 1;
   const order = (im: ReviewImage) => value.findIndex((x) => reviewImageKey(x) === reviewImageKey(im));
   const toggle = (im: ReviewImage) => {
     const n = order(im);
@@ -130,7 +135,11 @@ export function ReviewImagePanel({
       </Pressable>
     );
   };
-  const grid = (children: React.ReactNode) => <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{children}</View>;
+  const grid = (children: React.ReactNode) => (
+    <View onLayout={(e) => setGridW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch", flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP }}>
+      {children}
+    </View>
+  );
   const skeleton = <View style={{ height: cell * (9 / 16), borderRadius: radius.md, backgroundColor: tokens.surface2 }} />;
   const backdrops = art.data?.backdrops ?? [];
   const stills = (eps.data?.episodes ?? []).flatMap((e) => e.stills.map((p, k) => ({ p, episode: e.episode, k: k + 1, of: e.stills.length })));
@@ -184,6 +193,9 @@ function GifTag({ style }: { style: { top?: number; bottom?: number; start?: num
     </View>
   );
 }
+
+/** المسافةُ بين مربّعات منتقي الصور */
+const GRID_GAP = 8;
 
 /** أقصى ارتفاعٍ للوحة — قرابةَ لوحة المفاتيح التي تحلّ محلّها */
 export const PANEL_H = 300;
@@ -259,7 +271,8 @@ export function ReviewImageCarousel({
             </Defs>
             <Rect x="0" y="0" width="100" height="100" fill={`url(#${shadeId})`} />
           </Svg>
-          <View pointerEvents="none" style={{ position: "absolute", start: 14, end: n > 1 ? 14 + 16 + 10 * (n - 1) + 12 : 14, bottom: 12 }}>{overlay}</View>
+          /* 🆕 T833 — `box-none` لا `none`: الطبقةُ نفسُها لا تأخذ اللمسة (تمرّ إلى الغلاف)، وما فيها من بابٍ صريح (اسمُ العمل) يأخذها */
+          <View pointerEvents="box-none" style={{ position: "absolute", start: 14, end: n > 1 ? 14 + 16 + 10 * (n - 1) + 12 : 14, bottom: 12 }}>{overlay}</View>
         </>
       ) : null}
       {n > 1 ? (

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { adminChanged } from "@/lib/admin";
 import { getAmAdmin, getUser } from "@/lib/data";
 import { COMMAND_APPROVERS, commandApproveRelease, commandDecide, commandDecideOption, commandRequestControl } from "@/lib/command";
 
@@ -66,6 +67,7 @@ export async function decideItemAction(formData: FormData) {
   } catch (e) {
     redirect(`${to}?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`${to}?ok=decided`);
 }
 
@@ -83,6 +85,7 @@ export async function approveReleaseAction(formData: FormData) {
   } catch (e) {
     redirect(`${to}?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`${to}?ok=release`);
 }
 
@@ -97,5 +100,6 @@ export async function controlAgentAction(formData: FormData) {
   } catch (e) {
     redirect(`${to}?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect(`${to}?ok=control`);
 }

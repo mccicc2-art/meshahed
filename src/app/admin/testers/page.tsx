@@ -6,6 +6,7 @@ import {
   getAdminAndroidCandidates,
   revealUserEmail,
   type AdminTesterRow,
+  adminChanged,
 } from "@/lib/admin";
 import { adminTesterAdd, adminTesterRemove, adminTesterInvited } from "@/lib/adminTesters";
 import { Avatar } from "@/components/Avatar";
@@ -73,6 +74,7 @@ async function addTester(formData: FormData) {
   } catch (e) {
     redirect(`/admin/testers?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect("/admin/testers?ok=added");
 }
 
@@ -83,6 +85,7 @@ async function removeTester(formData: FormData) {
   } catch (e) {
     redirect(`/admin/testers?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect("/admin/testers?ok=removed");
 }
 
@@ -93,6 +96,7 @@ async function toggleInvited(formData: FormData) {
   } catch (e) {
     redirect(`/admin/testers?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
   }
+  adminChanged();
   redirect("/admin/testers?ok=invited");
 }
 

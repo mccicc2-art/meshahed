@@ -130,11 +130,11 @@ export default async function AdminIndexPage() {
   if (bill && bill.events.stuck > 0)
     alerts.push({ tone: "bad", text: `${bill.events.stuck} حدثَ دفعٍ عالقٌ بلا معالجة — مشتركٌ قد لا يصله ما دفع له.`, href: "/admin/subscriptions" });
   if (o.queues.verification_pending > 0)
-    alerts.push({ tone: "warn", text: `${o.queues.verification_pending} طلبُ توثيقٍ ينتظر قرارك.`, href: "/admin/verify" });
+    alerts.push({ tone: "warn", text: `${o.queues.verification_pending} طلبُ توثيقٍ ينتظر قرارك.`, href: "/admin/partners#verify" });
   if (o.queues.partners_pending > 0)
     alerts.push({ tone: "warn", text: `${o.queues.partners_pending} طلبُ شراكةٍ ينتظر قرارك.`, href: "/admin/partners" });
   if (o.queues.payouts_pending > 0)
-    alerts.push({ tone: "warn", text: `${o.queues.payouts_pending} طلبُ تحويلٍ ينتظر قرارك.`, href: "/admin/payouts" });
+    alerts.push({ tone: "warn", text: `${o.queues.payouts_pending} طلبُ تحويلٍ ينتظر قرارك.`, href: "/admin/partners#payouts" });
 
   const worst = alerts.some((a) => a.tone === "bad") ? "bad" : alerts.length ? "warn" : "ok";
   const ring = worst === "bad" ? "border-[color:var(--error)]/50" : worst === "warn" ? "border-accent/50" : "border-[color:var(--success)]/40";

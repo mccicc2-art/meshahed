@@ -599,8 +599,10 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
   const translated = isList ? null : row.translated;
   const text = translated && !original ? translated : a.review ?? "";
   const hidden = a.hasSpoiler && !reveal;
-  /* 🆕 T790 «١ أ» — غلافُ الصورة لمراجعة حلقةٍ بصورٍ مكشوفة */
-  const epCover = isEp && !hidden && (a.images?.length ?? 0) > 0;
+  /* 🆕 T790 «١ أ» — غلافُ الصورة لمراجعة حلقةٍ بصورٍ مكشوفة.
+     🆕 T833 (أحمد ٧ ديسمبر «١أ»: «المفروض الصوره تكون برا بدل البوستر») — ومراجعةُ العمل كذلك: صورُها كانت لا تُرى إلّا بعد
+     فتح المراجعة، فالبطاقةُ بشكلٍ واحدٍ لكلِّ مراجعةٍ فيها صور */
+  const epCover = (isEp || a.kind === "rate") && !hidden && (a.images?.length ?? 0) > 0;
   /* 🆕 T790 — مراجعةُ الحلقة تفتح صفحةَ الحلقة نفسِها (فيها المراجعاتُ وصورُها) لا العمل */
   const openText = () =>
     isList && a.listId
@@ -686,7 +688,10 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
                 label={[a.title, a.epTitle ?? null, a.epSeason != null && a.epEpisode != null ? t.seasonEpLine(a.epSeason, a.epEpisode) : null, a.rating != null ? a.rating.toFixed(1) : null].filter(Boolean).join(" · ")}
                 overlay={
                   <View style={{ gap: 6 }}>
-                    <Text size={17} weight="700" color="#fff" numberOfLines={2} autoDir style={{ lineHeight: 22, textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 }}>{a.title}</Text>
+                    {/* 🆕 T833 — اسمُ العمل فوق غلاف مراجعة العمل بابُ صفحته: اللافتةُ التي كانت البابَ غابت (مراجعةُ الوكيل) */}
+                    <Pressable onPress={isEp ? undefined : titleDoor} disabled={isEp} accessibilityRole={isEp ? undefined : "link"} style={{ alignSelf: "flex-start" }}>
+                      <Text size={17} weight="700" color="#fff" numberOfLines={2} autoDir style={{ lineHeight: 22, textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 }}>{a.title}</Text>
+                    </Pressable>
                     <WorkMeta item={a} onImage />
                   </View>
                 }

@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminChanged } from "@/lib/admin";
 import { chipClass } from "@/components/ui/controls";
 import { fieldBase, fieldClass } from "@/components/admin/style";
 import { getAmAdmin } from "@/lib/data";
@@ -44,6 +45,7 @@ async function saveLink(formData: FormData) {
   } catch (e) {
     redirect(`${back}&err=${encodeURIComponent((e as Error).message.slice(0, 120))}`);
   }
+  adminChanged();
   redirect(`${back}&ok=1`);
 }
 

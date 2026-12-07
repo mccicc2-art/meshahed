@@ -1738,6 +1738,13 @@ const ar = {
   talkRepliesHeading: (n: number) =>
     n === 1 ? "ردّ واحد" : n === 2 ? "ردَّان" : n <= 10 ? `${num(n, "ar")} ردود` : `${num(n, "ar")} ردّ`,
   talkDeleteReply: "حذف",
+  /* 🆕 T830 — «⋯» على مراجعتي: الحذفُ يمحو النصَّ والصورَ ويُبقي الدرجة (أحمد «١أ»)، وبعد تأكيد («٢أ») */
+  reviewMenuEdit: "تعديل المراجعة",
+  reviewMenuDelete: "حذف المراجعة",
+  reviewDeleteAsk: "حذف المراجعة؟",
+  reviewDeleteBody: "يُحذف النص والصور ويبقى تقييمك. لا يمكن التراجع عن هذا.",
+  reviewDeleted: "حُذفت المراجعة",
+  reviewDeleteConfirm: "حذف",
   /* **و`talkHeading` («الكلام») حُذف** (D-217): طلبُ أحمد «تحتها مباشرة
      الردود» — **وعنوانٌ يسمّي ما تراه بعينك يأكل سطراً ولا يضيف معنى.**
      وبحثٌ في `src` أثبت أن صفحةَ الكلام كانت قارئَه الوحيد. **ومفتاحٌ لا
@@ -5795,6 +5802,12 @@ const en: Dict = {
   talkReplyPage: "Reply",
   talkRepliesHeading: (n: number) => (n === 1 ? "1 reply" : `${num(n, "en")} replies`),
   talkDeleteReply: "Delete",
+  reviewMenuEdit: "Edit review",
+  reviewMenuDelete: "Delete review",
+  reviewDeleteAsk: "Delete this review?",
+  reviewDeleteBody: "Your text and images are removed and your rating stays. This can't be undone.",
+  reviewDeleted: "Review deleted",
+  reviewDeleteConfirm: "Delete",
   // talkOpenTitlePage deleted with the header chevron it labelled (D-297)
   talkFallbackTitle: "Untitled",
   talkWatchedIt: "Watched",

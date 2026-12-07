@@ -7,7 +7,7 @@ import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigationContainerRef, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, isGuest, softGet, useGuestUpgrade, write } from "../api";
+import { api, isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
 import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
 import { ReviewShareSheet, ratingOnlyPath, shareReviewStory } from "../community/ReviewShareSheet";
@@ -33,7 +33,9 @@ import { Chip } from "../library/Chip";
 import { SortCycle } from "../library/SortCycle";
 import { airedEpisodes, episodeBulletin, episodeRoomRows, episodeStats, episodeTitle, generalRows, latestBulletin, talkEpisodeKey, type EpisodeRef, type EpisodeStat } from "@/core/talkEpisodes";
 import { seasonQuery } from "../title/SeasonAccordion";
-import { PersonaAltButton } from "../title/TitleCommunity";
+import { PersonaAltButton, ReviewSheet, communityKey } from "../title/TitleCommunity";
+import { episodeKeyQ } from "../title/EpisodeScreen";
+import { extrasKey } from "../title/TitleExtras";
 import { askTitleTab, previousRoute } from "../title/tabAsk";
 import { rememberRoom } from "./recentRooms";
 import { Segmented } from "../library/ToolsSheet";
@@ -46,7 +48,8 @@ import { num } from "@/core/i18n";
 import { displayNameOf, profileHref } from "@/core/people";
 import { stackAboveRoots } from "../nativeStack";
 import { orderThread, orderTalk, buildTree, countUnder, canReplyTo, focusView, PEEK } from "@/core/threadOrder";
-import type { ThreadPayload, ThreadRow, ThreadTarget, ThreadReplyResult, LikeBody, ToggleEpisodeBody, TrackResult } from "../contracts";
+import type { ThreadPayload, ThreadRow, ThreadTarget, ThreadReplyResult, LikeBody, ToggleEpisodeBody, TrackResult, RateBody, EpisodeRateBody } from "../contracts";
+import type { ReviewImage } from "@/core/reviewImages";
 import { openProfile as pushProfile, profileHandleOf } from "../member/open";
 import { useHomeDoor } from "../homeDoor";
 import { shareLink } from "../shareSheet";
@@ -652,6 +655,90 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
     [route, say, t.reportDone, fail],
   );
 
+  /* ——— 🆕 T830 — «⋯» على مراجعتي: تعديلٌ وحذف (أحمد ٧ ديسمبر «١أ ٢أ ٣أ نفذ») ———
+     كان «⋯» يُخفى عن صاحب المراجعة لأنّ فيه البلاغَ وحدَه، فلا يُعدَّل الرأيُ إلّا من صفحة العمل. الآن فيه للصاحب:
+     - **التعديل** ورقةُ التقييم نفسُها (`ReviewSheet`) بما كُتب — لا مؤلّفٌ ثانٍ.
+     - **الحذف يمحو النصَّ والصورَ ويُبقي الدرجة** («١أ»): الدرجةُ تدخل المتوسّطَ والإحصاء، ومن حذف كلامَه لم يتراجع عن رقمه.
+       وتأكيدٌ قبله («٢أ»): النصُّ لا يُستردّ. مراجعةُ العمل تبقى صفحتُها درجةً بلا نصّ، ومراجعةُ الحلقة لا صفحةَ لها بلا نصّ
+       (`episode_review_of` يشترطه) فنرجع منها. */
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const saveMine = useCallback(
+    async (v: { rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[] }) => {
+      if (!d || d.head.kind !== "review" || d.work.media_type === "general") return;
+      const ep = d.head.episode;
+      const id = d.work.tmdb_id;
+      if (ep) {
+        await write<TrackResult>("/api/v1/track/episode-rate", {
+          showTmdbId: id,
+          season: ep.season,
+          episode: ep.episode,
+          rating: v.rating,
+          review: v.review,
+          spoiler: v.has_spoiler,
+          ...(v.images ? { images: v.images } : {}),
+        } satisfies EpisodeRateBody);
+        void qc.invalidateQueries({ queryKey: episodeKeyQ(id, ep.season, ep.episode) });
+        void qc.invalidateQueries({ queryKey: qk.season(id, ep.season) });
+      } else {
+        const kind = d.work.media_type;
+        await write<TrackResult>("/api/v1/track/rate", {
+          tmdbId: id,
+          mediaType: kind,
+          rating: v.rating,
+          review: v.review ?? "",
+          hasSpoiler: v.has_spoiler,
+          title: d.work.title,
+          posterPath: d.work.poster_path,
+          ...(v.images ? { images: v.images } : {}),
+        } satisfies RateBody);
+        void qc.invalidateQueries({ queryKey: communityKey(kind, id) });
+        void qc.invalidateQueries({ queryKey: extrasKey(kind, id) });
+      }
+      /* ما يعرض الرأيَ أو نجومَه خارج هذه الشاشة — كما بعد النشر من «+» (`NewPostScreen`): الخطُّ وصفحةُ العمل وبقيّةُ الغرف */
+      void qc.invalidateQueries({ queryKey: qk.title(d.work.media_type, id) });
+      void qc.invalidateQueries({ queryKey: ["community"] });
+      void qc.invalidateQueries({ queryKey: ["thread"] });
+    },
+    [d, qc],
+  );
+  const editMine = useCallback(
+    (v: { rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[] }) => {
+      const emptied = !v.review?.trim() && !(v.images ?? (d?.head.kind === "review" ? d.head.images : undefined) ?? []).length;
+      const episodeReview = d?.head.kind === "review" && !!d.head.episode;
+      setSaving(true);
+      saveMine(v)
+        .then(() => {
+          setEditing(false);
+          /* مراجعةُ حلقةٍ أُفرغت من التعديل لا صفحةَ لها بعده (كالحذف) — فنرجع بدل غرفةٍ تقول «غير موجود» */
+          if (episodeReview && emptied) return back();
+          say(t.savedToast, "success");
+        })
+        .catch(fail)
+        .finally(() => setSaving(false));
+    },
+    [d, saveMine, back, say, t.savedToast, fail],
+  );
+  /* التأكيدُ ورقةٌ وسطيّةٌ كتأكيد حذف المنشور (`FeedMenu`، D-1626 «٢أ») — لا نافذةُ النظام: تأكيدٌ واحدٌ بشكلٍ واحد */
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteMine = useCallback(() => {
+    if (!d || d.head.kind !== "review" || d.head.rating == null) return;
+    const rating = d.head.rating;
+    const episodeReview = !!d.head.episode;
+    setSaving(true);
+    saveMine({ rating, review: null, has_spoiler: false, images: [] })
+      .then(() => {
+        haptic.pick();
+        setConfirmDelete(false);
+        if (episodeReview) return back();
+        /* النصُّ يغيب من الشاشة فوراً — فتعديلٌ يُفتح قبل وصول الجلب لا يعيد ما حُذف (مراجعةُ الوكيل) */
+        patch((p) => (p.head.kind === "review" ? { ...p, head: { ...p.head, review: null, images: [], has_spoiler: false } } : p));
+        say(t.reviewDeleted, "success");
+      })
+      .catch(fail)
+      .finally(() => setSaving(false));
+  }, [d, saveMine, back, patch, say, t.reviewDeleted, fail]);
+
   /* ——— رأسُ المنشور والرأي: القلب ——— */
   const likeHead = useCallback(() => {
     if (!d || (d.head.kind !== "post" && d.head.kind !== "review")) return;
@@ -1105,10 +1192,53 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
         <DropMenu
           anchor={headMenu}
           onClose={() => setHeadMenu(null)}
-          rows={[{ key: "report", icon: "shield", label: reported.has("head") ? t.reportDone : t.reportLabel, dim: reported.has("head"), disabled: reported.has("head"), onPress: () => {
-            setHeadMenu(null);
-            report({ what: "review" }, "head");
-          } }]}
+          rows={
+            d.head.mine && d.head.rating != null
+              ? [
+                  { key: "edit", icon: "edit", label: t.reviewMenuEdit, disabled: saving, onPress: () => {
+                    setHeadMenu(null);
+                    setEditing(true);
+                  } },
+                  /* لا «حذف» لدرجةٍ بلا نصٍّ ولا صور: لا شيءَ يُحذف، وحذفُ الدرجة نفسِها من لوحة التقييم */
+                  ...(d.head.review?.trim() || d.head.images?.length
+                    ? [{ key: "delete", icon: "trash" as const, label: t.reviewMenuDelete, tone: "danger" as const, tint: true, divider: true, disabled: saving, onPress: () => {
+                        setHeadMenu(null);
+                        setConfirmDelete(true);
+                      } }]
+                    : []),
+                ]
+              : d.head.mine
+                ? []
+                : [{ key: "report", icon: "shield", label: reported.has("head") ? t.reportDone : t.reportLabel, dim: reported.has("head"), disabled: reported.has("head"), onPress: () => {
+                  setHeadMenu(null);
+                  report({ what: "review" }, "head");
+                } }]
+          }
+        />
+      ) : null}
+
+      {confirmDelete ? (
+        <Sheet title={t.reviewDeleteAsk} onClose={() => setConfirmDelete(false)} placement="center">
+          <Text size={13} muted style={{ lineHeight: 20, marginBottom: 16 }}>{t.reviewDeleteBody}</Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Button label={t.cancelLabel} variant="ghost" onPress={() => setConfirmDelete(false)} />
+            <View style={{ flex: 1 }}>
+              <Button label={t.reviewDeleteConfirm} variant="danger" busy={saving} onPress={deleteMine} />
+            </View>
+          </View>
+        </Sheet>
+      ) : null}
+
+      {editing && d?.head.kind === "review" && d.head.mine && d.head.rating != null && d.work.media_type !== "general" ? (
+        <ReviewSheet
+          title={d.head.episode ? t.seasonEpLine(d.head.episode.season, d.head.episode.episode) : undefined}
+          head={{ name: d.work.title, posterPath: d.work.poster_path }}
+          initial={{ rating: d.head.rating, review: d.head.review, has_spoiler: d.head.has_spoiler, images: d.head.images ?? [] }}
+          /* منتقي الصور: صورُ الحلقة وحدَها لمراجعة الحلقة (T788)، وفنُّ العمل لمراجعته — المواسمُ لا تصل هذه الشاشة فلا صورَ حلقاتٍ هنا */
+          images={{ kind: d.work.media_type, id: d.work.tmdb_id, seasons: [], ...(d.head.episode ? { episode: { s: d.head.episode.season, e: d.head.episode.episode } } : {}) }}
+          busy={saving}
+          onClose={() => setEditing(false)}
+          onSave={editMine}
         />
       ) : null}
 
@@ -1433,8 +1563,9 @@ function Head({
                 {h.author.hide_name ? null : <IdentityBadges flags={identityFlags(h.author)} nameSize={15} />}
                 </NameRow>
                 <Text size={12} muted style={{ marginStart: "auto", paddingStart: 8 }}>{timeAgoShort(h.updated_at, t)}</Text>
-                {/* 🆕 T807 — لا «إبلاغ» على رأس مراجعة الحلقة: لا جدولَ بلاغاتٍ لها بعد، و«تمّ» على فعلٍ لم يُكتب كذب */}
-                {signedIn && !h.mine && !h.episode ? (
+                {/* 🆕 T807 — لا «إبلاغ» على رأس مراجعة الحلقة: لا جدولَ بلاغاتٍ لها بعد، و«تمّ» على فعلٍ لم يُكتب كذب.
+                    🆕 T830 — ولصاحب المراجعة «⋯» بالتعديل والحذف، في مراجعة العمل والحلقة */}
+                {signedIn && (h.mine ? h.rating != null : !h.episode) ? (
                   <Pressable ref={dotsRef} onPress={() => measureAnchor(dotsRef.current, onHeadMenu)} hitSlop={8} accessibilityLabel={t.moreMenuTitle} style={{ width: 32, height: 24, alignItems: "center", justifyContent: "center" }}>
                     <Icon name="dots" size={16} color={tokens.muted} />
                   </Pressable>

@@ -1187,7 +1187,12 @@ const RailRow = memo(function RailRow({ row, sight, onOpen, onHold }: { row: Ext
       showsHorizontalScrollIndicator={false}
       /* كان `-mx-4 px-4`: الصفُّ يلامس حافّةَ الشاشة ويبدأ من الهامش — والآن لا حشوةَ حوله أصلاً */
       style={{ marginTop: row.mt }}
-      contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: GAP, paddingBottom: 4 }}
+      /* 🆕 T831 — **الرفُّ القصيرُ يبدأ من حيث يبدأ الطويل** (تسجيلُ أحمد ٧ ديسمبر على الآيفون: «أشاهدها» بعملَين لاصقٌ
+         باليسار و«لم أبدأها» بخمسة عشر من اليمين). محتوى القائمة الأفقيّة أقصرُ من الشاشة فتضيق حاويتُه عليه، والآيفونُ
+         في الاتّجاه العربيّ يضعها عند الطرف الأيسر. `flexGrow: 1` يمدّ الحاويةَ إلى عرض الرفّ على الأقلّ، فيرتّب الاتّجاهُ
+         نفسُه البطاقاتِ من البداية المنطقيّة — يميناً بالعربيّة ويساراً بالإنجليزيّة — **والرفُّ الأطولُ من الشاشة لا يتغيّر**:
+         النموُّ لا يُضيّق محتوى أعرضَ من حاويته، ولا يمسّ حسابَ المواضع (`railLayout`) ولا الإرساءَ على البداية */
+      contentContainerStyle={{ flexGrow: 1, paddingHorizontal: PAGE_PAD, gap: GAP, paddingBottom: 4 }}
       /* D-1028 (F4) — عرضُ البطاقة ثابت ⇒ الموضعُ يُحسب ولا يُقاس (الحشوةُ قبل أوّل بطاقة) */
       getItemLayout={railLayout}
       initialNumToRender={6}

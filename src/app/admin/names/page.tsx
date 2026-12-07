@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminChanged } from "@/lib/admin";
 import { fieldBase, fieldClass } from "@/components/admin/style";
 import { getAmAdmin } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
@@ -38,6 +39,7 @@ async function saveName(formData: FormData) {
   } catch (e) {
     redirect(`${back}&err=${encodeURIComponent((e as Error).message.slice(0, 120))}`);
   }
+  adminChanged();
   redirect(`${back}&ok=1`);
 }
 

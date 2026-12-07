@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Platform, View } from "react-native";
+import { I18nManager, Platform, View } from "react-native";
 import { useMutation } from "@tanstack/react-query";
 import { write, ApiError } from "../api";
 import { useApp } from "../state";
@@ -73,7 +73,9 @@ export function FeedbackSheet({ onClose, onSent }: { onClose: () => void; onSent
           placeholderTextColor={tokens.muted}
           textAlignVertical="top"
           accessibilityLabel={t.fbTitle}
-          style={{ minHeight: 140, maxHeight: 220, borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: tokens.fg, textAlign: "auto" }}
+          /* 🆕 T831 — العيبُ نفسُه في حقل الرأي (`TitleCommunity`): `"auto"` يبدأ الكتابةَ من اليسار في الحقل متعدّد الأسطر على
+             الآيفون — فالمحاذاةُ باتّجاه الواجهة: يميناً بالعربيّة ويساراً بالإنجليزيّة (حكمُ أحمد ٧ ديسمبر: «أصلحها») */
+          style={{ minHeight: 140, maxHeight: 220, borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: tokens.fg, textAlign: I18nManager.isRTL ? "right" : "left" }}
         />
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, marginTop: 6, paddingHorizontal: 2 }}>
           <Text size={12} muted style={{ flexShrink: 1 }}>{t.fbAuto}</Text>

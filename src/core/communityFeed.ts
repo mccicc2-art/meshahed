@@ -64,6 +64,8 @@ export type FeedRateLike = FeedCommentLike & {
   rating?: number | null;
   listId?: string | null;
   day?: string;
+  /** 🆕 T833 — رأيٌ بصورٍ بلا نصّ ليس «تقييماً عارياً»: لا يُضمّ في الحزمة فتضيع صورُه */
+  images?: readonly unknown[];
 };
 
 export type RatingsGroup<C extends FeedRateLike> = {
@@ -83,7 +85,7 @@ export function groupBareRatings<C extends FeedRateLike>(
 ): RatingsGroup<C>[] {
   const by = new Map<string, C[]>();
   for (const c of comments) {
-    if ((c.kind ?? "rate") !== "rate" || c.review?.trim() || c.listId || c.rating == null) continue;
+    if ((c.kind ?? "rate") !== "rate" || c.review?.trim() || c.images?.length || c.listId || c.rating == null) continue;
     if (!o.meId || c.person.id === o.meId || !o.followingIds?.has(c.person.id)) continue;
     const day = c.day ?? c.updated_at.slice(0, 10);
     const k = `${c.person.id}|${day}`;

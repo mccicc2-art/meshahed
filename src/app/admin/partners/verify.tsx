@@ -1,0 +1,138 @@
+import { redirect } from "next/navigation";
+import { adminChanged } from "@/lib/admin";
+import { adminVerificationQueue, adminDecideVerification } from "@/lib/actions";
+import { buttonClass } from "@/components/ui/Button";
+import { fieldClass } from "@/components/admin/style";
+
+/**
+ * 🆕 **طابورُ مراجعة التوثيق** (D-775) — نمطُ `/admin/partners` حرفاً
+ * (وهو نمطُ `/admin/links` قبله): صلاحيّةُ `am_admin()` القائمة، وغيرُ
+ * الإداريِّ يرى ٤٠٤، **والحارسُ الحقيقيُّ في جسم
+ * `admin_decide_verification`** مهما فعلت هذه القشرة (D-011).
+ *
+ * 🔑 **والبرهانُ يسبق الدعوى في الرسم**: المزوّدون المرتبطون أوّلاً
+ * (لقطةٌ محفوظةٌ لحظةَ التقديم فلا تتبدّل تحت يد المراجع)، **ثمّ الروابطُ
+ * التي كتبها بيده** — **وترتيبُ العرض هو ما يقول للمراجع أيَّهما يزن.**
+ *
+ * عربيّةٌ صرفةٌ بلا i18n كأخواتها: صفحةُ مشغّلٍ لا مستخدمين.
+ */
+
+async function decide(formData: FormData) {
+  "use server";
+  try {
+    await adminDecideVerification(
+      String(formData.get("id") ?? ""),
+      String(formData.get("decision") ?? "") as "approved" | "rejected" | "more_info",
+      String(formData.get("note") ?? ""),
+    );
+  } catch (e) {
+    redirect(`/admin/partners?at=verify&err=${encodeURIComponent((e as Error).message.slice(0, 120))}`);
+  }
+  adminChanged();
+  redirect("/admin/partners?at=verify&ok=1");
+}
+
+const KIND_AR: Record<string, string> = {
+  person: "شخصية عامة أو صانع محتوى",
+  org: "جهة أو علامة تجارية",
+  media: "منصة إعلامية أو جهة فنية",
+};
+
+/** جزءٌ من قسم «الشركاء والتوثيق» (٨٢٩): كان صفحةً مستقلّةً بصفِّ تبويباتٍ ثالث — والحارسُ في الصفحة التي تجمع الثلاثة */
+export async function VerifyRequests() {
+  const rows = await adminVerificationQueue();
+
+  return (
+    <section id="verify" className="space-y-6 scroll-mt-32">
+      <h2 className="text-15 font-bold">طلبات التوثيق</h2>
+
+
+      {rows.length === 0 && <p className="text-14 text-muted">لا طلبات معلّقة.</p>}
+
+      {rows.map((r) => (
+        <article key={r.id} className="rounded-card border border-border bg-surface-2 p-4 space-y-3">
+          <header className="flex items-center justify-between gap-3">
+            <span className="text-14 font-bold">{KIND_AR[r.kind] ?? r.kind}</span>
+            <span className="text-12 text-muted">
+              {new Date(r.created_at).toLocaleDateString("ar")}
+              {r.status === "more_info" ? " · بانتظار معلومات" : ""}
+            </span>
+          </header>
+
+          {/* ===== البرهان: ما سُجّل الدخولُ منه فعلاً ===== */}
+          <section>
+            <h3 className="text-12 font-bold text-muted mb-1">حسابات مرتبطة (مبرهنة)</h3>
+            {r.proven.length === 0 ? (
+              <p className="text-12 text-[color:var(--error)]">لا حساب مرتبط — دعوى بلا برهان.</p>
+            ) : (
+              <ul className="space-y-0.5">
+                {r.proven.map((p, i) => (
+                  <li key={i} className="text-12">
+                    <span className="font-semibold capitalize">{p.provider}</span>{" "}
+                    <span dir="ltr" className="text-muted">
+                      {p.handle ?? "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* ===== الدعوى: ما كتبه بيده ===== */}
+          {r.links.length > 0 && (
+            <section>
+              <h3 className="text-12 font-bold text-muted mb-1">روابط ذكرها</h3>
+              <ul className="space-y-0.5" dir="ltr">
+                {r.links.map((l, i) => (
+                  <li key={i} className="text-12 truncate">
+                    <a href={l} target="_blank" rel="noreferrer noopener" className="hover:text-accent">
+                      {l}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {r.website && (
+            <p className="text-12" dir="ltr">
+              <a href={r.website} target="_blank" rel="noreferrer noopener" className="hover:text-accent">
+                {r.website}
+              </a>
+            </p>
+          )}
+          {r.sources && <p className="text-12 text-muted whitespace-pre-line">{r.sources}</p>}
+          <p className="text-14 whitespace-pre-line">{r.reason}</p>
+
+          {/* ===== القرار — والسببُ يُكتب مرّةً ويُقرأ عند المتقدّم ===== */}
+          <form action={decide} className="space-y-2 pt-1">
+            <input type="hidden" name="id" value={r.id} />
+            <input
+              name="note"
+              placeholder="سبب الرفض أو ما ينقص — يظهر للمتقدّم"
+              className={`${fieldClass} w-full outline-none focus:border-accent`}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button name="decision" value="approved" className={buttonClass({ size: "sm" })}>
+                توثيق
+              </button>
+              <button
+                name="decision"
+                value="more_info"
+                className={buttonClass({ variant: "surface", size: "sm" })}
+              >
+                طلب معلومات
+              </button>
+              <button
+                name="decision"
+                value="rejected"
+                className={buttonClass({ variant: "danger", size: "sm" })}
+              >
+                رفض
+              </button>
+            </div>
+          </form>
+        </article>
+      ))}
+    </section>
+  );
+}

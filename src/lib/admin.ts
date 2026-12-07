@@ -8,9 +8,11 @@
  * والحدودُ والخططُ **مصدرُها الوحيد هذا الملفّ** — تغيّرت خطّةٌ؟ يُعدَّل هنا.
  */
 /* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
+import { revalidatePath } from "next/cache";
 import { cache } from "@/lib/requestCache";
 import { createClient } from "@/lib/supabase/server";
 import type { AdminSubscribers } from "@/core/adminSubscribers";
+import type { AdminPulse } from "@/core/adminPulse";
 
 export type AdminOverview = {
   generated_at: string;
@@ -529,7 +531,16 @@ export type AdminNavCounts = {
   feedback?: number;
 };
 
-/* ٦٠١ — `cache()`: الغلافُ يقرؤها للشريط، وشريطُ «الشركاء والتوثيق» يقرؤها لعدّاداته — طلبٌ واحدٌ ورحلةٌ واحدة */
+/**
+ * 🆕 **فعلٌ غيّر شيئاً في الإدارة** (المهمّة ٨٢٩ — مراجعةٌ خارجيّة). سطورُ الأقسام وشاراتُ التبويبات يقرؤها الغلاف، وNext لا
+ * يعيد رسمَ غلافٍ مشتركٍ بعد `redirect` ما لم يُبطَل: فيبقى السطرُ يقول «3 بانتظار قرارك» فوق قائمةٍ صارت اثنين، وتبقى
+ * نسخةُ القسم المحفوظةُ في المتصفّح (`staleTimes` ثلاثُ دقائق) هي ما قبل القرار. يُستدعى قبل `redirect` النجاح في كلِّ فعل.
+ */
+export function adminChanged() {
+  revalidatePath("/admin", "layout");
+}
+
+/* ٦٠١ — `cache()`: الغلافُ يقرؤها لسطور الأقسام وشاراتها، وصفحاتُ الإدارة تقرؤها لعدّاداتها — طلبٌ واحدٌ ورحلةٌ واحدة */
 export const getAdminNavCounts = cache(async function getAdminNavCounts(): Promise<AdminNavCounts | null> {
   try {
     const supabase = await createClient();
@@ -892,6 +903,25 @@ export async function getAdminBilling(): Promise<AdminBilling | null> {
  *
  * ⚖️ **وقبل تشغيل الهجرة**: الدالّةُ غائبةٌ ⇒ `null` ⇒ الصفحةُ تقول إنّ الأسماءَ لم تُقرأ وتُبقي أعدادَها (D-063).
  */
+/**
+ * 🆕 **ما تُقارن به أرقامُ اليوم** (المهمّة ٨٢٩ · الهجرة ٣١٠) — `admin_pulse` وحدَها، أعدادٌ بلا صفوف، والحارسُ في جسمها.
+ * `admin_overview` تعرف «اليوم» ولا تعرف «أمس حتى الساعة نفسها» ولا الأسبوعَ الذي قبله — وبلا المقارنة لا حكمَ «تحسّن أو ساء».
+ *
+ * ⚖️ **وقبل تشغيل الهجرة**: `null` ⇒ الصفحةُ تقول إنّ المقارنة لم تُقرأ، وترسم ما عندها من غيرها.
+ */
+export const getAdminPulse = cache(async function getAdminPulse(): Promise<AdminPulse | null> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("admin_pulse");
+    const d = data as AdminPulse | null;
+    /* شكلٌ ناقصٌ (دالّةٌ أقدمُ من الواجهة) يُرفض كلُّه: مربّعٌ يقرأ `undefined` يكتب «NaN» بلونٍ أخضر */
+    if (error || !d || !d.signups || !d.members || !d.active || !d.errors || !d.paid || !Number.isFinite(Date.parse(d.at))) return null;
+    return d;
+  } catch {
+    return null;
+  }
+});
+
 export async function getAdminSubscribers(): Promise<AdminSubscribers | null> {
   try {
     const supabase = await createClient();

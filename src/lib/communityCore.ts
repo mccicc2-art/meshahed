@@ -224,7 +224,10 @@ export async function buildCommunity(o: {
       need("top") || need("rising")
         ? getPeopleLeaderboard(wantAll ? LEADERBOARD_POOL.all : LEADERBOARD_POOL.preview)
         : [],
-      need("reviews") ? getPeopleTopReviews(30, wantAll ? BOARD_ALL : (o.preview ?? BOARD_PREVIEW)) : [],
+      /* 🆕 T832 — **«المراجعاتُ الأعلى إعجاباً» أسبوعٌ لا شهر** (حكمُ أحمد ٧ ديسمبر: «آخر مراجعة تظهر يكون لها أسبوع، إذا
+         وصلت ثمانية أيام ممنوع تظهر»). المدّةُ تُحسب في `people_top_review` من آخر تعديلٍ للمراجعة — التاريخُ نفسُه المكتوب
+         على البطاقة — فالقسمُ واللوحةُ و«الكلّ» على سبعة أيامٍ معاً */
+      need("reviews") ? getPeopleTopReviews(7, wantAll ? BOARD_ALL : (o.preview ?? BOARD_PREVIEW)) : [],
       need("lists") ? getTopSavedListCards(7, wantAll ? BOARD_ALL : (o.preview ?? BOARD_PREVIEW)) : [],
       need("rising") ? getPeopleRising(7, wantAll ? LEADERBOARD_POOL.all : LEADERBOARD_POOL.preview) : Promise.resolve(null),
     ]),
