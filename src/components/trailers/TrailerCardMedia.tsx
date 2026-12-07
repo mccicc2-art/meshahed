@@ -291,7 +291,8 @@ export function TrailerCardMedia({
               api.unlockSound();
               api.pokeControls();
               setPoked(true);
-            } else api.tapPlay(id);
+            /* 🩺 T814 (٢أ) — بطاقةٌ عليها «غير متاح» لا تُعاد بلمسة: يوتيوب ردّها بكلِّ روابطها، والإعادةُ دائرةُ تحميلٍ بلا نهاية */
+            } else if (!unavailableLabel) api.tapPlay(id);
           }}
           onPointerDown={(e) => {
             if (!playing || e.button !== 0) return;
@@ -363,7 +364,8 @@ export function TrailerCardMedia({
       ) : null}
 
       {/* 🆕 D-764: مؤشّرُ تحميلٍ دائريٌّ أثناء «loading» — «مايحسبه معلّق» */}
-      <TrailerSpinner active={isActive && snap.phase === "loading"} />
+      {/* 🩺 T814 (٢أ) — ولا دائرةَ فوق وسم «غير متاح»: الوسمُ حكمٌ نهائيٌّ لا انتظار */}
+      <TrailerSpinner active={isActive && snap.phase === "loading" && !unavailableLabel} />
 
       {/* 🔴 زرُّ الصوت — **لبطاقةٍ تعمل فعلاً وحدَها**: على iPhone كان
           يظهر أثناء الحظر فصار هو زرَّ التشغيل الفعليّ. الأيقونةُ من

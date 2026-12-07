@@ -14,6 +14,7 @@ import {
 import { Icon } from "../Icon";
 import { readTrailerVolume, writeTrailerSound, writeTrailerVolume } from "@/lib/trailerPrefs";
 import { providerOf } from "@/core/trailerProviders";
+import { retryOnPublicHost, ytEmbedOrigin, type YtHost } from "@/core/trailerHost";
 
 /**
  * 🔴 🆕 **TrailerPlaybackController** (D-759 — إعادةُ بناءٍ من الأساس
@@ -306,6 +307,8 @@ function createEngine(
         اللاحقة. والبِكرُ (أُقلع مخفيّاً ولم يبدأ قطّ) لا يُرقّى: أمرُ
         تشغيله الأوّلُ يُبتلع بصمت (عطبُ D-759 الأصليّ نفسُه) */
     played: boolean;
+    /** 🩺 T814 — نطاقُ التضمين: الخاصُّ أبداً، والعامُّ لمقطعٍ رُفض في التطبيق وحدَه (`core/trailerHost.ts`) */
+    host: YtHost;
   }
   let act: PlayerRec | null = null;
   let sby: PlayerRec | null = null;
@@ -316,6 +319,19 @@ function createEngine(
   let phase: SlotPhase = "idle";
   let keyIdx = 0;
   let advancedFor = -1;
+  /** 🩺 T814 — روابطُ أُعيدت من النطاق العامّ في هذه الصفحة: مرّةً لكلِّ رابط، فلا حلقةَ بين نطاقين */
+  const publicTried = new Set<string>();
+  /** داخل الغلاف (`data-app` من الخادم) — الإعادةُ هناك وحدَه: المتصفّحُ يشغّل المرفوضَ نفسَه من النطاق الخاصّ */
+  const inApp = () => document.documentElement.getAttribute("data-app") === "1";
+  /** يُهدم المشغّلُ العامّ حين يغادر دورَه — البطاقةُ التالية تُقلع من الخاصّ (قرارُ أحمد: الباقي على الخاصّ) */
+  const dropPlayer = (rec: PlayerRec) => {
+    try {
+      rec.p?.destroy();
+    } catch {
+      /* مشغّلٌ لم يكتمل إنشاؤه */
+    }
+    rec.frame.remove();
+  };
   /** 🆕 D-760 (بلاغ أحمد: «كل فيديو لازم أضغط زرّ الصوت»): نيّةُ الصوت
       تُحمَل عبر البطاقات. `wantSound` آخرُ اختيارٍ صريح (بذرتُه الكوكي —
       ⚖️ 🆕 D-771 بحكمه «دائماً الصوت شغال والي مزعجه يحط صامت»: بذرةُ
@@ -643,12 +659,36 @@ function createEngine(
   /* التصريحُ المتقدّم يفكّ الدورَ بين الخطأ والمصالحة */
   let reconcile: () => void = () => undefined;
 
-  const onPlayerError = () => {
+  const onPlayerError = (code: number) => {
     /* المواصفة ثامنًا: بديلٌ واحدٌ لكلِّ مفتاحٍ مهما تكرّرت رسائلُ خطئه */
     if (advancedFor === keyIdx) return;
-    advancedFor = keyIdx;
     const slot = activeSlot();
     const failedId = activeId;
+    const failedKey = slot?.item.keys[keyIdx];
+    /* 🩺 T814 — رفضُ التضمين داخل التطبيق: الرابطُ نفسُه مرّةً من النطاق العامّ قبل البديل — مشغّلٌ جديدٌ ظاهرٌ مكانَ
+       المرفوض (`bootPlayer` يُثبّت الدورَ قبل انتظار الواجهة)، والمرفوضُ يُهدم فلا يصل منه حدثٌ بعده */
+    if (
+      act &&
+      failedKey &&
+      failedId &&
+      retryOnPublicHost({ inApp: inApp(), code, host: act.host, tried: publicTried.has(failedKey) })
+    ) {
+      publicTried.add(failedKey);
+      signal("host-retry", code);
+      /* مؤقّتُ إعادةِ المنع لمشغّلٍ هُدم لا يقلب تحميلَ الجديد «محظوراً» */
+      clearRetry();
+      const refused = act;
+      act = null;
+      expectPause = false;
+      dropPlayer(refused);
+      setPhase("loading");
+      armStall();
+      void bootPlayer(failedKey, true, 0, "public");
+      return;
+    }
+    /* والعامُّ رفضه أيضاً: الجوابُ يُسجَّل ثمّ يمضي المسارُ كما كان (بديلٌ ثمّ «غير متاح») */
+    if (act?.host === "public" && failedKey && publicTried.has(failedKey)) signal("host-failed", code);
+    advancedFor = keyIdx;
     if (!slot || !failedId) return;
     const next = keyIdx + 1;
     if (next < slot.item.keys.length) {
@@ -693,6 +733,14 @@ function createEngine(
     const yts = window.YT?.PlayerState;
     if (!yts) return;
     if (e.data === yts.PLAYING) {
+      /* 🩺 T814 (المراجع) — **ولا يعمل مشغّلٌ لا بطاقةَ له**: خرجت البطاقةُ عن العين (`clearActive`) والمشغّلُ يُقلع بمحاولته
+         الذاتيّة فيبلغ PLAYING بعدها — كان يُفكّ كتمُه أدناه فيُسمع صوتٌ بلا بطاقة. يُكتم ويوقف، وصداه يُستهلك */
+      if (!activeId) {
+        expectPause = true;
+        act?.p?.mute();
+        act?.p?.pauseVideo();
+        return;
+      }
       if (pageHidden()) {
         /* D-1320 — اشتغل والصفحةُ مخفيّة: يُكتم ويوقف قبل أن يُفكّ كتمُه. صدى الإيقاف يُستهلك (`expectPause`)،
            ومهلةُ التعثّر تسكن — لا «تعثّرٌ» يُسجَّل على مقطعٍ أوقفناه نحن */
@@ -771,7 +819,7 @@ function createEngine(
      و`allow="autoplay"` جسرُ تفويض الإيماءة إلى داخل الإطار على iOS.
      ⚠️ الإطارُ والدورُ يُثبَّتان **قبل** انتظار الواجهة — نداءان متسارعان
      كانا يبنيان مشغّلَين لدورٍ واحد. */
-  const bootPlayer = async (firstKey: string, asActive: boolean, startAt = 0): Promise<void> => {
+  const bootPlayer = async (firstKey: string, asActive: boolean, startAt = 0, host: YtHost = "private"): Promise<void> => {
     const frame = document.createElement("iframe");
     const q = new URLSearchParams({
       autoplay: "1",
@@ -784,7 +832,7 @@ function createEngine(
     });
     /* استئنافُ آخرِ نقطةٍ من الرابط نفسِه عند الإقلاع الأوّل (D-762) */
     if (startAt > 0) q.set("start", String(Math.floor(startAt)));
-    frame.src = `https://www.youtube-nocookie.com/embed/${firstKey}?${q.toString()}`;
+    frame.src = `${ytEmbedOrigin(host)}/embed/${firstKey}?${q.toString()}`;
     frame.allow = "autoplay; encrypted-media; picture-in-picture";
     /* 🆕 D-763 (قرار أحمد بعد لقطة iPhone: «هذي ينفع تخفيها؟» ← «القصّ»):
        الإطارُ ثلاثةُ أضعافِ الصندوق ممركزٌ — الفيديو (بعرض الصندوق) يقع
@@ -822,6 +870,7 @@ function createEngine(
       preload: asActive ? "idle" : "loading",
       failedKey: null,
       played: false,
+      host,
     };
     if (asActive) act = rec;
     else sby = rec;
@@ -851,14 +900,18 @@ function createEngine(
         },
         onStateChange: (e) => {
           /* 🆕 D-766: أوّلُ PLAYING يختم المشغّلَ «مجرَّباً» — أيّاً كان دورُه */
-          if (e.data === window.YT?.PlayerState?.PLAYING) rec.played = true;
+          if (e.data === window.YT?.PlayerState?.PLAYING) {
+            rec.played = true;
+            /* 🩺 T814 — المرفوضُ اشتغل من النطاق العامّ: الدليلُ على أنّ النطاقَ هو الفرق */
+            if (rec === act && rec.host === "public" && rec.key && publicTried.has(rec.key)) signal("host-ok");
+          }
           if (rec === act) activeStateChange(e);
           else standbyStateChange(rec, e);
         },
         onError: (e) => {
           signal("yt-error", Number(e?.data) || -1);
           if (rec === act) {
-            onPlayerError();
+            onPlayerError(Number(e?.data) || -1);
           } else {
             /* فشلُ تحميلٍ مسبق: يُهمَل بصمتٍ ولا يُعاد لنفس المفتاح —
                مسارُ الخطأ الظاهرُ (بديلٌ ثم حذفٌ) يبقى عند التنشيط الفعليّ */
@@ -1083,12 +1136,23 @@ function createEngine(
     showOverlay(false);
     stopTick();
     clearStall();
+    /* 🩺 T814 — المشغّلُ العامُّ لبطاقته وحدَها: يُهدم عند المغادرة فتُقلع التاليةُ من النطاق الخاصّ */
+    if (act?.host === "public") {
+      const pub = act;
+      act = null;
+      expectPause = false;
+      dropPlayer(pub);
+    }
     /* **والمحاولةُ تُستأنف لكلِّ بطاقةٍ جديدة** — الحدُّ لكلِّ مفتاحٍ لا
        لكلِّ جلسة (D-779) */
     retriedKey = null;
     clearRetry();
     keyIdx = 0;
     advancedFor = -1;
+    /* 🩺 T814 — **الإعادةُ من العامّ لكلِّ تنشيطٍ لا لعمر الصفحة** (المراجع): المشغّلُ العامُّ يُهدم عند المغادرة، فبطاقةٌ
+       عاد إليها قارئُها تُقلع من الخاصّ فتُرفض ثانيةً — ولو بقي الختمُ لنفدت بدائلُها وصارت «غير متاح». والحلقةُ ممتنعةٌ
+       بغيره: العامُّ لا يُعاد أبداً */
+    publicTried.clear();
     /* 🆕 D-771: بطاقةٌ جديدةٌ تمحو ختمَ الرفض — محاولةُ فكٍّ واحدةٌ
        لكلِّ بطاقةٍ كحدٍّ أقصى، لا حلقةٌ ولا صمتٌ دائم */
     soundBlocked = false;

@@ -23,7 +23,8 @@ import { allow } from "@/core/ratelimit";
  * **والردُّ `204` دائماً**: **الإشارةُ لا تُغيّر ما يراه المستخدم.**
  */
 const MAX_BODY = 256;
-const KINDS = new Set(["yt-error", "autoplay-blocked", "blocked", "stalled", "retry-failed"]);
+/* 🩺 T814 — `host-retry` (رفضٌ أُعيد من النطاق العامّ، الرمزُ رمزُ الرفض) · `host-ok` (اشتغل منه) · `host-failed` (رفضه أيضاً) */
+const KINDS = new Set(["yt-error", "autoplay-blocked", "blocked", "stalled", "retry-failed", "host-retry", "host-ok", "host-failed"]);
 const PHASES = new Set(["idle", "loading", "playing", "paused", "blocked", "stalled"]);
 
 export async function POST(req: Request) {
