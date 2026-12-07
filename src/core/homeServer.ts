@@ -45,6 +45,11 @@ export type HomeEvent = {
    * السيرفر. كان يُرمى («انتهى» وحدَه يُقرأ) — وهو ما تقوله «تابِع المشاهدة»: «وقفت عند 23:10». يغيب عن حدث «انتهى».
    */
   position?: { seconds: number; duration?: number };
+  /**
+   * 🆕 T825 — **Kodi يسأل «أين وقف؟»** عند بدء التشغيل (إضافتُنا 1.0.7، `event:"resume"`): لا يُسجَّل شيء — يُردّ عليه بموضع
+   * صاحب الرابط في هذا العمل إن كان، فتسأله الإضافةُ «تكمل من 23:10؟».
+   */
+  ask?: boolean;
 };
 
 /**
@@ -180,7 +185,8 @@ function fromEmby(p: Obj): HomeEvent | null {
 /**
  * 🆕 **Kodi** — الجسمُ جسمُ إضافتنا (`service.loopz`، مصدرُها `lib/kodiAddon.ts`)، فشكلُه معروف:
  * `{server:"kodi", event:"finished", type:"episode"|"movie", title, year, season, episode, ids:{tmdb,imdb,tvdb}, show:{tmdb,imdb,tvdb}}`
- * والإضافةُ ترسل «انتهى» وحدَه (حين تبلغ النسبةُ حدَّها) — فلا حدثَ آخر يُقبل.
+ * والإضافةُ ترسل «انتهى» (حين تبلغ النسبةُ حدَّها)، 🆕 T825 — ومنذ 1.0.7: `event:"position"` بـ`pos` و`len` **بالثواني** حين تتوقّف
+ * قبل ذلك، و`event:"resume"` تسأل به عن موضع صاحبها عند بدء التشغيل. ما سواها لا يُقبل.
  */
 function fromKodi(p: Obj): HomeEvent | null {
   const type = str(p.type).toLowerCase();
@@ -188,10 +194,13 @@ function fromKodi(p: Obj): HomeEvent | null {
   const ids = isObj(p.ids) ? p.ids : {};
   const show = isObj(p.show) ? p.show : {};
   const idsOf = (o: Obj): HomeIds => ({ tmdb: extId(o.tmdb), imdb: imdbOf(o.imdb), tvdb: extId(o.tvdb) });
+  const event = str(p.event);
   return {
     server: "kodi",
     kind: type,
-    finished: str(p.event) === "finished",
+    finished: event === "finished",
+    ...(event === "position" ? positionOf(p.pos, p.len, 1) : {}),
+    ...(event === "resume" ? { ask: true } : {}),
     title: str(p.title),
     year: int(p.year),
     ids: idsOf(ids),

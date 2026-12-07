@@ -13,6 +13,7 @@
  * فما «جدّ» يُعرف بلقطةٍ على الجهاز (`known`: ما كان مشاهَداً في المزامنة السابقة)، ووقتُه وقتُ المزامنة.
  */
 import type { RawRecord } from "./importParse.ts";
+import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 export const ATV_ORIGIN = "https://tv.apple.com";
 /** المساراتُ كما في إعدادات Apple العامّة (`/api/uts/v3/configurations`) — تُطلب من الأصل نفسِه (`tv.apple.com/api/uts/…`) */
@@ -233,7 +234,7 @@ export function atvShowsToRead(lists: AtvContent[][], known: string[] = [], max 
 }
 
 /** ما بدأه العضوُ ولم يبلغ ٩٠٪ — شكلُ «بدأته ولم تكمله» في المنصّات الأخرى */
-export interface AtvPartial {
+export interface AtvPartial extends PartialExtra {
   id: string;
   title: string;
   show: string | null;
@@ -321,13 +322,13 @@ export function buildAtvRecords(read: AtvRead, opts: { after?: number | null; kn
         if (newest == null || atMs > newest) newest = atMs;
         recorded.push(c.id);
         records.push({ kind: "movie-name", name: c.title, at, ...(c.year ? { year: c.year } : {}) });
-      } else if (isFresh && started(c)) partial.push({ id: c.id, title: c.title, show: null, season: null, episode: null, share: c.share, at });
+      } else if (isFresh && started(c)) partial.push({ id: c.id, title: c.title, show: null, season: null, episode: null, share: c.share, at, ...partialExtra(c.durationSec, c.year) });
       continue;
     }
     const meta = c.showId ? showMeta.get(c.showId) : undefined;
     const show = c.showTitle ?? meta?.title ?? null;
     if (!isW) {
-      if (isFresh && started(c) && show) partial.push({ id: c.id, title: c.title, show, season: c.season, episode: c.episode, share: c.share, at });
+      if (isFresh && started(c) && show) partial.push({ id: c.id, title: c.title, show, season: c.season, episode: c.episode, share: c.share, at, ...partialExtra(c.durationSec, null) });
       continue;
     }
     if (!isFresh) continue;

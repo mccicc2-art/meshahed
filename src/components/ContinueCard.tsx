@@ -18,7 +18,7 @@ import { flashError, toast as showToast } from "@/lib/toast";
 import { coalescedRefresh } from "@/core/refresh";
 import { Sheet } from "./ui/Sheet";
 import { getDict, type Locale } from "@/core/i18n";
-import { positionClock, positionSourceName, type WatchPositionView } from "@/core/watchPosition";
+import { positionMark, positionSourceName, type WatchPositionView } from "@/core/watchPosition";
 import { Icon } from "./Icon";
 import { LongPressable } from "./LongPressable";
 import { LibraryHoldMenu } from "./LibraryHoldMenu";
@@ -152,7 +152,7 @@ export function ContinueCard({
   const left = aired > w ? aired - w : 0;
   /* الموضعُ موضعُ الحلقة التي وصلت به: بعد التأشير المتفائل صارت البطاقةُ لحلقةٍ أخرى فلا يُقال عنها */
   const stopped = position && (mediaType === "movie" || (ep != null && ep.s === season && ep.e === episode)) ? position : null;
-  const stoppedLine = stopped ? t.stoppedAt(positionClock(stopped.seconds)) : null;
+  const stoppedLine = stopped ? t.stoppedAt(positionMark(stopped)) : null;
   /* فيلمٌ لم يرسل مصدرُه مدّتَه: لا نسبةَ تُدَّعى */
   const pctKnown = !(mediaType === "movie" && !position?.duration);
 

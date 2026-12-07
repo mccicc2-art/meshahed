@@ -28,16 +28,21 @@ import { KODI_FANART_JPG_B64 } from "./kodiAddonFanart";
  * والموسمُ والحلقة (أو الفيلمُ وسنتُه) ويُرسل **بلا معرّف** — فيطابقه الخادمُ بالاسم ويسأل «شاهدتها؟» ولا يعلّم بنفسه (`byName`).
  * ⚖️ **عنوانُ البثّ لا يُرسل ولا يُحفظ**: فيه اسمُ حساب IPTV وكلمةُ مروره — من الملفّ اسمُه وحده. و**IPTV Simple Client يعرض أفلامَ
  * المزوّد وحلقاتِه قنواتٍ** (منتدى Kodi): فمن القناة اسمُها وحده — «MBC 1 HD» لا يقول حلقةً فلا يُرسل، ودليلُ البرامج لا يُقرأ.
+ * 🆕 T825 — **1.0.7: «كمّل من حيث وقفت»** (خالد ٧ ديسمبر «1أ 2ب» ثمّ «نفذ»): (١) إيقافٌ مؤقّتٌ أو توقّفٌ قبل ٩٠٪ يرسل موضعَه
+ * (`event:"position"` بالثواني) — لما له معرّفٌ وحدَه: اسمٌ من IPTV قد يكون عملاً آخر، والموضعُ يُكتب بلا سؤال. (٢) عند بدء التشغيل
+ * تسأل الإضافةُ خادمَنا عن موضع صاحبها (`event:"resume"`)، وإن كان بعد ما يعرفه Kodi وما يُعرض الآن بأكثرَ من دقيقتين سألته
+ * «تكمل من 23:10؟» (إلى الأمام وحدَه: موضعٌ خلفَ ما يعرفه Kodi قد يكون أقدمَ منه) — لا تقفز بنفسها، والسؤالُ يُغلق وحدَه بعد ١٥ ثانية على «لا»، وله مفتاحٌ في إعداداتها. الطلبُ في الخلفيّة
+ * بمهلة ستِّ ثوانٍ: خادمٌ بطيءٌ لا يؤخّر تشغيلاً. ⚠️ لم تُجرَّب على Kodi حقيقيٍّ قبل تجربة خالد — لا Kodi في بيئة البناء.
  * 🆕 T382 — **1.0.5: شعارُ اللانهاية أيقونةً للإضافة وعلى إشعاراتها** (أحمد «نفذ»): الأيقونةُ كانت «Loopz» كلمةً، وإشعاراتُ التأكيد
  * بعلامة «i» العامّة من Kodi. ⚖️ إشعاراتُ الخطأ تبقى بالحمراء: شعارُنا عليها يجعل «الرمز خطأ» يُقرأ تأكيداً.
  */
 
 export const KODI_ADDON_ID = "service.loopz";
-export const KODI_ADDON_VERSION = "1.0.6";
+export const KODI_ADDON_VERSION = "1.0.7";
 export const KODI_ZIP_NAME = `${KODI_ADDON_ID}-${KODI_ADDON_VERSION}.zip`;
 
 const ADDON_XML = String.raw`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="service.loopz" name="Loopz" version="1.0.6" provider-name="Loopz">
+<addon id="service.loopz" name="Loopz" version="1.0.7" provider-name="Loopz">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
   </requires>
@@ -51,7 +56,7 @@ const ADDON_XML = String.raw`<?xml version="1.0" encoding="UTF-8" standalone="ye
     <license>GPL-2.0-or-later</license>
     <website>https://loopztv.com</website>
     <source>https://github.com/mccicc2-art/meshahed/blob/main/src/lib/kodiAddon.ts</source>
-    <news>v1.0.6: titles with no library entry (IPTV and other add-ons) are read by their name — "Show S01E02" or "Film (2020)" — and Loopz asks whether you watched them; the stream address is never sent.&#10;v1.0.5: the Loopz logo as the add-on icon and on its notifications.&#10;v1.0.4: background art (fanart) for the add-on page.&#10;v1.0.3: the description and the link-code hint match Loopz today (auto-tracking, the Linking page).&#10;v1.0.2: Kodi reports a title the moment it passes 90%, so leaving or closing Kodi afterwards no longer matters.&#10;v1.0.1: linking moved to the Linking page in Loopz; one Kodi link is free.</news>
+    <news>v1.0.7: when you stop or pause before the end, Loopz remembers where — and when you play a title you stopped further along on another device, Kodi asks whether to resume from there (can be turned off in the add-on's settings).&#10;v1.0.6: titles with no library entry (IPTV and other add-ons) are read by their name — "Show S01E02" or "Film (2020)" — and Loopz asks whether you watched them; the stream address is never sent.&#10;v1.0.5: the Loopz logo as the add-on icon and on its notifications.&#10;v1.0.4: background art (fanart) for the add-on page.&#10;v1.0.3: the description and the link-code hint match Loopz today (auto-tracking, the Linking page).&#10;v1.0.2: Kodi reports a title the moment it passes 90%, so leaving or closing Kodi afterwards no longer matters.&#10;v1.0.1: linking moved to the Linking page in Loopz; one Kodi link is free.</news>
     <assets>
       <icon>icon.png</icon>
       <fanart>fanart.jpg</fanart>
@@ -66,6 +71,7 @@ const SETTINGS_XML = String.raw`<?xml version="1.0" encoding="UTF-8" standalone=
     <setting type="lsep" label="30002"/>
     <setting id="code" type="text" label="30001" default=""/>
     <setting id="status" type="text" label="30003" default="" enable="false"/>
+    <setting id="resume" type="bool" label="30004" default="true"/>
   </category>
 </settings>
 `;
@@ -94,6 +100,10 @@ msgctxt "#30003"
 msgid "Status"
 msgstr ""
 
+msgctxt "#30004"
+msgid "Ask to resume from where I stopped on another device"
+msgstr ""
+
 msgctxt "#30010"
 msgid "Linked to Loopz"
 msgstr ""
@@ -112,6 +122,10 @@ msgstr ""
 
 msgctxt "#30014"
 msgid "Too many tries. Wait a minute"
+msgstr ""
+
+msgctxt "#30020"
+msgid "Resume from %s? You stopped there on %s"
 msgstr ""
 
 `;
@@ -140,6 +154,10 @@ msgctxt "#30003"
 msgid "Status"
 msgstr "الحالة"
 
+msgctxt "#30004"
+msgid "Ask to resume from where I stopped on another device"
+msgstr "اسألني أن أكمل من حيث وقفت على جهاز آخر"
+
 msgctxt "#30010"
 msgid "Linked to Loopz"
 msgstr "مربوط بـ Loopz"
@@ -160,6 +178,10 @@ msgctxt "#30014"
 msgid "Too many tries. Wait a minute"
 msgstr "محاولات كثيرة. انتظر دقيقة"
 
+msgctxt "#30020"
+msgid "Resume from %s? You stopped there on %s"
+msgstr "تكمل من %s؟ وقفت هناك على %s"
+
 `;
 
 /* 🆕 T359 — **مدخلٌ قصيرٌ والمنطقُ في `resources/lib/loopz.py`**: أداةُ فحص مستودع Kodi (`kodi-addon-checker`) تنبّه على مدخلٍ يزيد على
@@ -176,6 +198,10 @@ Loopz for Kodi.
 
 When an episode or a movie finishes here, Loopz asks the member "did you watch it?".
 Nothing is marked watched from Kodi: the answer is given in the app.
+
+When playback stops or pauses before the end, Loopz is told where, so the member can pick up
+from there on any device; and when a title starts that the member left further along somewhere
+else, Kodi asks whether to resume from that point. It never seeks on its own.
 
 Linking: the app shows a 6-digit code; the member types it in this add-on's
 settings, and the add-on exchanges it for its own private link.
@@ -198,12 +224,16 @@ ADDON_ID = "service.loopz"
 PAIR_URL = "https://loopztv.com/api/v1/home-server/kodi/pair"
 FINISHED_AT = 0.9  # the same 90% Plex uses
 MIN_LENGTH = 120  # trailers and samples are not watches
+MIN_POSITION = 120  # under two minutes is "just started": Loopz keeps no position for it
+RESUME_GAP = 120  # ask only when Loopz knows a point this far beyond what Kodi knows and what is on screen
+RESUME_WAIT = 6  # seconds to wait for the answer: a slow network must not hold the question back for long
 
 S_LINKED = 30010
 S_NOT_LINKED = 30011
 S_BAD_CODE = 30012
 S_OFFLINE = 30013
 S_BUSY = 30014
+S_RESUME = 30020
 
 
 def addon():
@@ -254,7 +284,7 @@ def show_status():
     addon().setSetting("status", tr(S_LINKED if read_link() else S_NOT_LINKED))
 
 
-def post(url, payload):
+def post(url, payload, timeout=15):
     """POST JSON -> (status, body). Network failure -> (0, {})."""
     req = urllib.request.Request(
         url,
@@ -263,7 +293,7 @@ def post(url, payload):
         headers={"Content-Type": "application/json", "User-Agent": "Loopz-Kodi/%s" % version()},
     )
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read().decode("utf-8")
             status = r.status
     except urllib.error.HTTPError as e:
@@ -528,23 +558,116 @@ def send(item):
     log("could not reach Loopz")
 
 
+def has_ids(item):
+    """A position is kept without a question, so only what an id names is sent: a name alone may be another title."""
+    return bool(item and (item.get("ids") or item.get("show")))
+
+
+def send_position(item, pos, total):
+    """Where the member stopped, in seconds. Sent once: a newer stop replaces it anyway."""
+    url = read_link()
+    if not url:
+        return
+    post(url, dict(item, server="kodi", event="position", pos=int(pos), len=int(total)))
+
+
+def clock(seconds):
+    s = max(0, int(seconds))
+    h, m = s // 3600, (s % 3600) // 60
+    return "%d:%02d:%02d" % (h, m, s % 60) if h else "%d:%02d" % (m, s % 60)
+
+
+def kodi_resume(tag):
+    """Where Kodi's own library says this item was left, in seconds (0: nowhere, or not a library item)."""
+    try:
+        kind, dbid = tag.getMediaType(), tag.getDbId()
+    except (AttributeError, RuntimeError):
+        return 0.0
+    if not dbid or dbid <= 0:
+        return 0.0
+    if kind == "movie":
+        d = rpc("VideoLibrary.GetMovieDetails", {"movieid": dbid, "properties": ["resume"]}).get("moviedetails") or {}
+    elif kind == "episode":
+        d = rpc("VideoLibrary.GetEpisodeDetails", {"episodeid": dbid, "properties": ["resume"]}).get("episodedetails") or {}
+    else:
+        return 0.0
+    resume = d.get("resume")
+    try:
+        return float(resume.get("position") or 0) if isinstance(resume, dict) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def ask_resume(player, item, known):
+    """Ask Loopz where the member stopped this title; offer to resume when Loopz knows a point Kodi does not."""
+    url = read_link()
+    if not url or addon().getSetting("resume") == "false":
+        return
+    status, body = post(url, dict(item, server="kodi", event="resume"), timeout=RESUME_WAIT)
+    resume = body.get("resume") if status == 200 else None
+    if not isinstance(resume, dict):
+        return
+    try:
+        seconds = float(resume.get("seconds") or 0)
+    except (TypeError, ValueError):
+        return
+    source = str(resume.get("source") or "")[:24] or "Loopz"
+    try:
+        # the title may have changed or stopped while the answer was on its way
+        if player.item is not item or not player.isPlayingVideo():
+            return
+        now, total = player.getTime(), player.getTotalTime()
+    except RuntimeError:
+        return
+    if seconds < MIN_POSITION or total < MIN_LENGTH or seconds / total >= FINISHED_AT:
+        return
+    # only forward: Kodi already knows this point or a later one (it offered it itself), or playback is already
+    # there or past it — a point behind is never offered, it may be older than what Kodi has
+    if seconds - known <= RESUME_GAP or seconds - now <= RESUME_GAP:
+        return
+    if not xbmcgui.Dialog().yesno("Loopz", tr(S_RESUME) % (clock(seconds), source), autoclose=15000):
+        return
+    try:
+        if player.item is item and player.isPlayingVideo():
+            player.seekTime(seconds)
+    except RuntimeError as e:
+        log("seek: %s" % e)
+
+
 class Player(xbmc.Player):
     def __init__(self):
         super().__init__()
         self.item = None
         self.pos = 0.0
         self.total = 0.0
+        self.told = -1.0  # the position Loopz was last told for this item
 
     def onAVStarted(self):
         self.finish()  # a playlist moving on: the previous item ended here
         if not self.isPlayingVideo() or not read_link():
             return
+        known = 0.0
         try:
-            self.item = describe(self.getVideoInfoTag())
+            tag = self.getVideoInfoTag()
+            self.item = describe(tag)
+            if has_ids(self.item):
+                known = kodi_resume(tag)
         except RuntimeError as e:
             log("describe: %s" % e)
             self.item = None
-        self.pos, self.total = 0.0, 0.0
+        self.pos, self.total, self.told = 0.0, 0.0, -1.0
+        if has_ids(self.item):
+            # in the background: the answer may take seconds, and playback must not wait for it
+            threading.Thread(target=ask_resume, args=(self, self.item, known), daemon=True).start()
+
+    def tell(self, item, pos, total):
+        """Tell Loopz where playback stands, when it is worth keeping and not the point it already has."""
+        if not has_ids(item) or total < MIN_LENGTH or pos < MIN_POSITION or pos / total >= FINISHED_AT:
+            return
+        if abs(pos - self.told) < 5:
+            return
+        self.told = pos
+        threading.Thread(target=send_position, args=(item, pos, total), daemon=True).start()
 
     def tick(self):
         if self.item is None:
@@ -563,9 +686,24 @@ class Player(xbmc.Player):
         item, pos, total = self.item, self.pos, self.total
         self.item = None
         # the last position seen decides, ended or stopped: 90% and a real length
-        if item is None or total < MIN_LENGTH or pos / total < FINISHED_AT:
+        if item is None or total < MIN_LENGTH:
+            return
+        if pos / total < FINISHED_AT:
+            # stopped before the end: Loopz keeps where, for "continue where you stopped"
+            self.tell(item, pos, total)
             return
         threading.Thread(target=send, args=(item,), daemon=True).start()
+
+    def onPlayBackPaused(self):
+        # a pause is often the last thing before the TV is switched off: the position goes now
+        if self.item is None:
+            return
+        try:
+            if self.isPlayingVideo():
+                self.pos, self.total = self.getTime(), self.getTotalTime()
+        except RuntimeError:
+            return
+        self.tell(self.item, self.pos, self.total)
 
     def onPlayBackEnded(self):
         self.finish()

@@ -1,5 +1,5 @@
 import { after, NextResponse, type NextRequest } from "next/server";
-import { homeServerOwner, recordHomePosition, recordHomeSignal, resolveHomeEvent } from "@/lib/homeServer";
+import { homeServerOwner, homeResumePoint, recordHomePosition, recordHomeSignal, resolveHomeEvent } from "@/lib/homeServer";
 import { allow } from "@/core/ratelimit";
 import { HOME_SERVER_TOKEN_RE, KODI_TOKEN_RE, parseHomeEvent } from "@/core/homeServer";
 
@@ -49,6 +49,18 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   const owner = await homeServerOwner(token, ev?.server, ev?.finished === true);
   /* 🆕 T821 (هجرة ٣٠٧) — **والإيقافُ قبل الاكتمال يُحفظ موضعُه** («كمّل من حيث وقفت»): كان يُرمى مع أحداث البدء. لا سؤالَ فيه
      ولا تعليم — موضعٌ خاصٌّ بصاحب الرابط يقوله له «تابِع المشاهدة» */
+  /* 🆕 T825 — **Kodi يسأل «أين وقف؟»** (إضافتُنا 1.0.7): الجوابُ في الردّ نفسِه لا بعده — الإضافةُ تنتظره ثوانيَ ثمّ تتركه. بالمعرّف
+     وحدَه (لا بحثَ بالاسم لسؤالٍ مع كلِّ تشغيل)، وبحدٍّ أضيق: مرّةٌ لكلِّ تشغيل. لا موضعَ ⇒ الردُّ الواحدُ نفسُه */
+  if (ev?.ask) {
+    if (!owner?.active || !allow(`home-resume:${token.slice(0, 16)}`, 20, 60_000)) return OK();
+    try {
+      const hit = await resolveHomeEvent(ev, true);
+      const resume = hit ? await homeResumePoint(owner, hit) : null;
+      return resume ? NextResponse.json({ ok: true, resume }) : OK();
+    } catch {
+      return OK();
+    }
+  }
   if (!ev || !owner?.active || (!ev.finished && !ev.position)) return OK();
   after(async () => {
     try {

@@ -15,6 +15,7 @@
  * - الحقلُ المجهولُ في الطلب يُرفض («unknown field») — فالأجسامُ هنا بحرف ما قيس.
  */
 import type { RawRecord } from "./importParse.ts";
+import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 /** نسبةُ «شوهدت» — قاعدةُ نتفليكس نفسُها (أحمد ٢٢ نوفمبر «١ ب»)، أو علامةُ OSN+ «اكتملت» */
 export const OSN_WATCHED_SHARE = 0.9;
@@ -189,7 +190,7 @@ export function seriesToRead(latest: OsnBookmark[], after: number | null): strin
 }
 
 /** ما بدأه العضو ولم يبلغ ٩٠٪ — شكلُ `NetflixPartial` نفسُه، لصفّ «بدأته ولم تكمله» */
-export interface OsnPartial {
+export interface OsnPartial extends PartialExtra {
   /** 🆕 المهمّة ٥٥٩ — معرّفُ الحلقة أو الفيلم في OSN+: يُعاد السؤالُ عنه في المزامنة التالية */
   id: string;
   title: string;
@@ -265,7 +266,7 @@ export function buildOsnRecords(
         continue;
       }
       if (!isWatched(b)) {
-        partial.push({ id: b.id, title: ep.title || sh.title, show: sh.title, season: s, episode: ep.number, share: watchedShare(b), at });
+        partial.push({ id: b.id, title: ep.title || sh.title, show: sh.title, season: s, episode: ep.number, share: watchedShare(b), at, ...partialExtra(b.runtimeSec, sh.year) });
         continue;
       }
       recorded.push(b.id);
@@ -285,7 +286,7 @@ export function buildOsnRecords(
         continue;
       }
       if (!isWatched(b)) {
-        partial.push({ id: b.id, title: m.title, show: null, season: null, episode: null, share: watchedShare(b), at });
+        partial.push({ id: b.id, title: m.title, show: null, season: null, episode: null, share: watchedShare(b), at, ...partialExtra(b.runtimeSec, m.year) });
         continue;
       }
       recorded.push(b.id);

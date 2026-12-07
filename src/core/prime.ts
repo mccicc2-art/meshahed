@@ -14,6 +14,7 @@
  * ⚠️ **ما يصل هنا مقلَّمٌ في الصفحة نفسِها**: لا رمزَ ولا رابطَ حذفٍ ولا معرّفَ ملفّ — أسماءٌ وأرقامٌ وأوقاتٌ وحالاتُ تشغيل.
  */
 import type { RawRecord } from "./importParse.ts";
+import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 export const PRIME_ORIGIN = "https://www.primevideo.com";
 export const PRIME_HISTORY_PATH = "/settings/watch-history";
@@ -160,7 +161,7 @@ export function primePagesToRead(items: PrimeHistoryItem[], after: number | null
 }
 
 /** ما بدأه العضو ولم يبلغ ٩٠٪ — شكلُ «بدأته ولم تكمله» في المنصّات الأخرى، ومعه صفحتُه ليُعاد فحصُها */
-export interface PrimePartial {
+export interface PrimePartial extends PartialExtra {
   id: string;
   path: string;
   title: string;
@@ -215,7 +216,7 @@ export function buildPrimeRecords(items: PrimeHistoryItem[], pages: Map<string, 
         recorded.push(it.gti);
         records.push({ kind: "movie-name", name: m.title, at, ...(m.year ? { year: m.year } : {}) });
       } else if (isPrimeStarted(pb, m.durationSec)) {
-        partial.push({ id: it.gti, path: it.path, title: m.title, show: null, season: null, episode: null, share: pb?.progress ?? null, at });
+        partial.push({ id: it.gti, path: it.path, title: m.title, show: null, season: null, episode: null, share: pb?.progress ?? null, at, ...partialExtra(m.durationSec, m.year) });
       } else skipped++;
       continue;
     }
@@ -236,7 +237,7 @@ export function buildPrimeRecords(items: PrimeHistoryItem[], pages: Map<string, 
         recorded.push(e.gti);
         records.push({ kind: "ep-name", show, s, e: ep.episode, at, ...(s === 1 && season?.year ? { year: season.year } : {}) });
       } else if (isPrimeStarted(pb, ep.durationSec)) {
-        partial.push({ id: e.gti, path: it.path, title: ep.title, show, season: s, episode: ep.episode, share: pb?.progress ?? null, at });
+        partial.push({ id: e.gti, path: it.path, title: ep.title, show, season: s, episode: ep.episode, share: pb?.progress ?? null, at, ...partialExtra(ep.durationSec, s === 1 ? season?.year : null) });
       } else skipped++;
     }
   }

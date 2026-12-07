@@ -1,9 +1,10 @@
 import "server-only";
 import { notifyAutoTracked, runLinkAskPush } from "@/lib/push";
-import { autoMarkSignal, issueLinkToken, linkOwner, linkStateOf, recordSignal, recordWatchPosition, revokeLinkToken, type LinkOwner } from "@/lib/linkTokens";
+import { autoMarkSignal, clearWatchPosition, issueLinkToken, linkOwner, linkStateOf, recordSignal, recordWatchPosition, revokeLinkToken, watchPositionOf, type LinkOwner } from "@/lib/linkTokens";
 import { findByExternalId, searchByName } from "@/lib/tmdb";
 import { HOME_SERVER_TOKEN_RE, KODI_TOKEN_RE, type HomeEvent, type HomeServer } from "@/core/homeServer";
 import type { HomeKind } from "@/core/deviceLinks";
+import { positionSourceName } from "@/core/watchPosition";
 
 /**
  * ====== 🆕 سيرفراتُ البيت — الرابطُ والمطابقةُ والتسجيل (هجرة ٢٣٥) ======
@@ -89,6 +90,8 @@ export async function resolveHomeEvent(ev: HomeEvent, idsOnly = false): Promise<
  */
 export async function recordHomeSignal(owner: LinkOwner, ev: HomeEvent, hit: HomeHit) {
   const r = await recordSignal(owner.userId, ev.server, hit.kind, hit.tmdbId, hit.season, hit.episode, true);
+  /* 🆕 T825 — أنهاه: موضعُه القديم («وقفت عند 25:10» من إيقافٍ مؤقّتٍ سبق) يُمسح الآن لا حين يجيب عن السؤال. بالمعرّف وحدَه */
+  if (!hit.byName) await clearWatchPosition(owner.userId, ev.server, hit.kind, hit.tmdbId, hit.season, hit.episode);
   /* ⚖️ **بالمعرّف وحده**: مطابقةٌ بالاسم قد تكون مسلسلاً آخر، و«حتى هنا» يعلّم ما قبلها كلَّه بلا تراجع — فتبقى سؤالاً */
   if (owner.autoMark && !hit.byName && (r === "added" || r === "touched")) {
     const id = await autoMarkSignal(owner.userId, ev.server, hit.kind, hit.tmdbId, hit.season, hit.episode);
@@ -109,4 +112,18 @@ export async function recordHomeSignal(owner: LinkOwner, ev: HomeEvent, hit: Hom
 export async function recordHomePosition(owner: LinkOwner, ev: HomeEvent, hit: HomeHit) {
   if (!ev.position || hit.byName) return null;
   return recordWatchPosition(owner.userId, ev.server, hit.kind, hit.tmdbId, hit.season, hit.episode, ev.position);
+}
+
+/**
+ * 🆕 T825 — **جوابُ «أين وقف؟» لإضافة Kodi**: موضعُ صاحب الرابط في هذا العمل، بالثواني، واسمُ مصدره كما يُكتب. الإضافةُ تسأل صاحبَها
+ * حين يكون **أبعدَ** مما يعرفه Kodi ومما يُعرض — لا تُرجعه إلى الوراء. ⚖️ **الدقيقُ وحدَه**: موضعُ منصّةٍ مقدَّرٌ من نسبتها («40%»)
+ * لا يُعرض ساعةً يُقفز إليها.
+ * ⚖️ **الرابطُ صار يقرأ موضعَ صاحبه** بعد أن كان يكتب وحدَه: موضعُ عملٍ واحدٍ يُسأل عنه بمعرّفه، لصاحب الرابط لا لغيره، وبحدِّ
+ * المعدّل — والرابطُ نفسُه سرُّ صاحبه كما كان.
+ */
+export async function homeResumePoint(owner: LinkOwner, hit: HomeHit): Promise<{ seconds: number; source: string } | null> {
+  if (hit.byName) return null;
+  const p = await watchPositionOf(owner.userId, hit.kind, hit.tmdbId, hit.season, hit.episode);
+  if (!p || p.approx || p.seconds < 120) return null;
+  return { seconds: p.seconds, source: positionSourceName(p.source) };
 }

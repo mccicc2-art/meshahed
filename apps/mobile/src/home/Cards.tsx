@@ -9,7 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
 import { backdropUrl } from "@/core/media";
-import { positionClock, positionPct, positionSourceName, type MovieStopCard } from "@/core/watchPosition";
+import { positionMark, positionPct, positionSourceName, type MovieStopCard } from "@/core/watchPosition";
 import type { HomeContinueCard, HomeMixedCard } from "../contracts";
 
 const VEIL = require("../../assets/poster-veil.png");
@@ -129,11 +129,11 @@ export const ContinueCard = memo(function ContinueCard({
   /* 🆕 T821 — **«وقفت عند 23:10»**: سيرفرُ العضو أرسل أين وقف في هذه الحلقة نفسِها. في الصفّ (العريض) تحلّ محلَّ «باقي ن حلقة» —
      أقربُ إلى ما سيفعله الآن — والبطاقةُ (الضيّقة، T799: الموسمُ والحلقةُ وحدَهما) تحملها شارةً فوق الصورة */
   const pos = isTitle ? card.position : undefined;
-  const stopped = pos ? t.stoppedAt(positionClock(pos.seconds)) : null;
+  const stopped = pos ? t.stoppedAt(positionMark(pos)) : null;
   /* الفيلم: الصفُّ يقول «وقفت عند…»، والبطاقةُ (ساعتُها في الشارة فوق) تقول من أين */
-  const sub = card.type === "movie" ? (variant === "row" ? t.stoppedAt(positionClock(card.position.seconds)) : positionSourceName(card.position.source)) : isShow ? [epLine, variant === "row" ? (stopped ?? (left > 0 ? t.leftEpsFull(left) : null)) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
+  const sub = card.type === "movie" ? (variant === "row" ? t.stoppedAt(positionMark(card.position)) : positionSourceName(card.position.source)) : isShow ? [epLine, variant === "row" ? (stopped ?? (left > 0 ? t.leftEpsFull(left) : null)) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
   /* الفيلمُ في الصفّ سطرُه هو «وقفت عند…» نفسُه — لا يُقرأ مرّتين */
-  const aria = isMovie && pos ? `${title}، ${t.stoppedAtFrom(positionClock(pos.seconds), positionSourceName(pos.source))}` : pos ? `${title}، ${sub}، ${t.stoppedAtFrom(positionClock(pos.seconds), positionSourceName(pos.source))}` : `${title}، ${sub}`;
+  const aria = isMovie && pos ? `${title}، ${t.stoppedAtFrom(positionMark(pos), positionSourceName(pos.source))}` : pos ? `${title}، ${sub}، ${t.stoppedAtFrom(positionMark(pos), positionSourceName(pos.source))}` : `${title}، ${sub}`;
   /* 🆕 D-1507 — **طابورُ الأفلام يقول ما بقي فيه** (أحمد ٢١ أكتوبر «أ+»): «٤١ / ٤٣» كان يعدّ ما شاهدتَ وخرج من الطابور —
      والقائمةُ نفسُها فيها اثنان. الطابورُ مفتوحٌ يكبر بكلِّ إضافة فلا «نسبةَ إنجاز» له: «باقي ٢» بلا شريطٍ ولا نسبة.
      قوائمُ التشغيل الحقيقيّة لها أوّلٌ وآخر فتبقى «١٠ / ١٥» */
@@ -234,7 +234,7 @@ export const ContinueCard = memo(function ContinueCard({
         {stopped && pos ? (
           <View style={styles.stopped}>
             <Icon name="pause" size={11} color="#fff" />
-            <Text size={11} weight="600" color="#fff" style={{ fontVariant: ["tabular-nums"], lineHeight: 14 }}>{positionClock(pos.seconds)}</Text>
+            <Text size={11} weight="600" color="#fff" style={{ fontVariant: ["tabular-nums"], lineHeight: 14 }}>{positionMark(pos)}</Text>
           </View>
         ) : null}
         {/* السطرُ الثاني باقٍ (أيُّ حلقةٍ تالية لا يقولها الشريط). D-1278 — الحشوةُ ١٠ والقاعُ ١٢ (كانا ١٢ و٢٠):

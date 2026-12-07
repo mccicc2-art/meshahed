@@ -519,7 +519,9 @@ export async function recordSignal(
  * 🆕 T821 (هجرة ٣٠٧) — **«وقف هنا»**: موضعُ المشاهدة الذي أرسله جهازُ العضو يُكتب له — صامتٌ إن فشل، كـ`recordSignal`.
  * قواعدُ الكتابة في القاعدة نفسِها (`record_watch_position`): ما شوهد لا يُحفظ له موضع، و٩٠٪ فأكثر يُمسح، ودون دقيقتين
  * لا يُحفظ (ويمسح موضعَه القديم: أعاده من أوّله)، وآخرُ كتابةٍ هي المعتمدة، وأحدثُ ٣٠٠ موضعٍ للعضو (هجرة ٣٠٨).
- * يعيد ما قالته: `saved` · `kept` (القراءةُ نفسُها مكرَّرة) · `short` · `done` · `watched` · `bad`.
+ * يعيد ما قالته: `saved` · `kept` (القراءةُ نفسُها مكرَّرة، أو خبرٌ أقدمُ مما عندنا) · `short` · `done` · `watched` · `old` · `bad`.
+ * 🆕 T825 (هجرة ٣٠٩) — `from`: **وقتُ التوقّف عند المصدر** و«مقدَّر». المنصّاتُ تصل قوائمُها مع المزامنة لا لحظةَ التوقّف، فبلا
+ * وقتها كان خبرٌ قديمٌ منها يمحو موضعاً أحدثَ من Plex. يغيبان عن نداء سيرفرات البيت: حدثُها لحظةُ التوقّف نفسُها، وموضعُها دقيق.
  */
 export async function recordWatchPosition(
   userId: string,
@@ -529,6 +531,7 @@ export async function recordWatchPosition(
   season: number | null,
   episode: number | null,
   position: { seconds: number; duration?: number },
+  from?: { at: string; approx: boolean },
 ): Promise<string | null> {
   try {
     const db = await createServiceClient();
@@ -541,8 +544,48 @@ export async function recordWatchPosition(
       p_position: position.seconds,
       p_duration: position.duration ?? null,
       p_source: source,
+      ...(from ? { p_at: from.at, p_approx: from.approx } : {}),
     });
     return typeof data === "string" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 🆕 T825 — **«انتهى» من سيرفر البيت يمسح موضعَه** (المراجعةُ المستقلّة): Kodi يرسل الموضعَ عند الإيقاف المؤقّت ثمّ «انتهى» عند ٩٠٪ بلا
+ * موضع — فكان «وقفت عند 25:10» يبقى على عملٍ أنهاه، حتى يجيب عن «شاهدتها؟». يمرّ بالدالّة نفسِها (فرعُ `done`: نسبةٌ فوق ٩٠٪) فلا
+ * بابَ كتابةٍ ثانٍ ولا هجرة. صامتٌ إن فشل.
+ */
+export async function clearWatchPosition(userId: string, source: string, kind: "tv" | "movie", tmdbId: number, season: number | null, episode: number | null): Promise<void> {
+  await recordWatchPosition(userId, source, kind, tmdbId, season, episode, { seconds: 95, duration: 100 });
+}
+
+/**
+ * 🆕 T825 — **«تكمل من 23:10؟» في Kodi**: موضعُ صاحب الرابط في عملٍ واحد، تسأل عنه الإضافةُ برابطها عند بدء التشغيل. بمفتاح الخدمة
+ * لأنّ السائلَ جهازٌ بلا جلسة — والرابطُ نفسُه هويّتُه (`linkOwner` قبل هذا النداء). `null`: لا موضع، أو القراءةُ فشلت.
+ */
+export async function watchPositionOf(
+  userId: string,
+  kind: "tv" | "movie",
+  tmdbId: number,
+  season: number | null,
+  episode: number | null,
+): Promise<{ seconds: number; source: string; at: string; approx: boolean } | null> {
+  try {
+    const db = await createServiceClient();
+    const { data } = await db
+      .from("watch_positions")
+      .select("position_s, source, updated_at, approx")
+      .eq("user_id", userId)
+      .eq("media_type", kind === "tv" ? "episode" : "movie")
+      .eq("tmdb_id", tmdbId)
+      .eq("season", kind === "tv" ? (season ?? -1) : -1)
+      .eq("episode", kind === "tv" ? (episode ?? -1) : -1)
+      .gte("updated_at", new Date(Date.now() - 180 * 86_400_000).toISOString())
+      .maybeSingle();
+    if (!data) return null;
+    return { seconds: Number(data.position_s), source: String(data.source), at: String(data.updated_at), approx: data.approx === true };
   } catch {
     return null;
   }

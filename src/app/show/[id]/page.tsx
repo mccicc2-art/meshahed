@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { myPositionsFor } from "@/lib/watchPositions";
 import { StoppedLine } from "@/components/StoppedLine";
-import { positionClock, positionSourceName } from "@/core/watchPosition";
+import { positionMark, positionSourceName } from "@/core/watchPosition";
 import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
 import { titleMetadata } from "@/lib/titleMeta";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
@@ -595,7 +595,7 @@ export default async function ShowPage({ params }: { params: Promise<{ id: strin
           initialFavorite={favs.has(artKey("tv", tvId))}
         />
         {/* 🆕 T822 — **«الموسم ٢ · الحلقة ٥ · وقفت عند 23:10 · Plex»**: سطرُ التطبيق (T821) نفسُه — آخرُ حلقةٍ وقف فيها ولم يختمها */}
-        {stopAt ? <StoppedLine text={`${t.seasonEpLine(stopAt.season ?? 0, stopAt.episode ?? 0)} · ${t.stoppedAtFrom(positionClock(stopAt.seconds), positionSourceName(stopAt.source))}`} /> : null}
+        {stopAt ? <StoppedLine text={`${t.seasonEpLine(stopAt.season ?? 0, stopAt.episode ?? 0)} · ${t.stoppedAtFrom(positionMark(stopAt), positionSourceName(stopAt.source))}`} /> : null}
       </div>
       <DetailTabs
         tabs={[

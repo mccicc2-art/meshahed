@@ -14,6 +14,7 @@
  *   **بلا معرّف IMDb ولا TMDB**، والاسمُ الإنجليزيُّ عندهم كتابةٌ صوتيّة («Anbar Al Mout») — فالمطابقةُ بالاسم العربيّ والسنة.
  */
 import type { RawRecord } from "./importParse.ts";
+import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 /** نسبةُ «شوهدت» — قاعدةُ نتفليكس وOSN+ نفسُها، أو علامةُ شاهد «اكتملت» */
 export const SHAHID_WATCHED_SHARE = 0.9;
@@ -217,7 +218,7 @@ export function programsToRead(items: ShahidCwItem[], prev: Record<string, strin
 }
 
 /** ما بدأه العضو ولم يبلغ ٩٠٪ — شكلُ `NetflixPartial` نفسُه، ومعه معرّفُ عمله ليُعاد السؤالُ عنه */
-export interface ShahidPartial {
+export interface ShahidPartial extends PartialExtra {
   id: string;
   programId: string;
   title: string;
@@ -279,7 +280,7 @@ export function buildShahidRecords(
         continue;
       }
       if (!isWatched(q)) {
-        partial.push({ id: p.assetId, programId: sh.id, title: sh.title, show: sh.title, season: ep.season, episode: ep.number, share: watchedShare(q), at });
+        partial.push({ id: p.assetId, programId: sh.id, title: sh.title, show: sh.title, season: ep.season, episode: ep.number, share: watchedShare(q), at, ...partialExtra(q.runtimeSec, sh.year) });
         continue;
       }
       recorded.push(p.assetId);
@@ -291,7 +292,7 @@ export function buildShahidRecords(
         continue;
       }
       if (!isWatched(q)) {
-        partial.push({ id: p.assetId, programId: m.id, title: m.title, show: null, season: null, episode: null, share: watchedShare(q), at });
+        partial.push({ id: p.assetId, programId: m.id, title: m.title, show: null, season: null, episode: null, share: watchedShare(q), at, ...partialExtra(q.runtimeSec, m.year) });
         continue;
       }
       recorded.push(p.assetId);

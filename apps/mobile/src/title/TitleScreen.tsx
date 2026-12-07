@@ -25,7 +25,7 @@ import { backdropUrl, posterUrl } from "@/core/media";
 import { num } from "@/core/i18n";
 import { movieOut } from "@/core/release";
 import { episodeKey } from "@/core/keys";
-import { positionClock, positionSourceName } from "@/core/watchPosition";
+import { positionMark, positionSourceName } from "@/core/watchPosition";
 import { formatDateShort } from "@/core/when";
 import { SeasonAccordion, firstOpenSeason, seasonQuery } from "./SeasonAccordion";
 import { WhenSheet, type WhenTarget } from "./WhenSheet";
@@ -682,10 +682,10 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   /* 🆕 T821 — سطرُ «وقفت عند…» (هجرة ٣٠٧): الفيلمُ غيرُ المشاهَد بموضعه، والمسلسلُ بآخر حلقةٍ وقف فيها */
   const stop = useMemo(() => {
     if (!d) return null;
-    if (d.kind === "movie") return d.me.position && !d.me.watched ? t.stoppedAtFrom(positionClock(d.me.position.seconds), positionSourceName(d.me.position.source)) : null;
+    if (d.kind === "movie") return d.me.position && !d.me.watched ? t.stoppedAtFrom(positionMark(d.me.position), positionSourceName(d.me.position.source)) : null;
     /* حلقةٌ خُتمت للتوّ في هذه الصفحة لا يبقى سطرُها حتى يعود الجلب */
     const p = d.me.positions?.find((x) => !watchedSet.has(episodeKey(x.season, x.episode)));
-    return p ? `${t.seasonEpLine(p.season, p.episode)} · ${t.stoppedAtFrom(positionClock(p.seconds), positionSourceName(p.source))}` : null;
+    return p ? `${t.seasonEpLine(p.season, p.episode)} · ${t.stoppedAtFrom(positionMark(p), positionSourceName(p.source))}` : null;
   }, [d, t, watchedSet]);
   /* الشريطُ يصير بلون الصفحة حين تصعد الخلفيّةُ كلُّها تحته (عتبةُ `ListScreen`). ⚖️ في الثيم الفاتح أبكر — حين يبلغ الشريطَ منتصفُ
      الحجاب السفليّ (مراجعتا آيفون وأندرويد): الحجابُ يذوب إلى لون الصفحة الفاتح، فالأيقوناتُ البيضاء كانت تقع على أبيضَ تقريباً */

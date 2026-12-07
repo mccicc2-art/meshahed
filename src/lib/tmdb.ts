@@ -1,7 +1,7 @@
 // TMDB API client (v3). Requires TMDB_API_KEY in the environment.
 // Server-only: never expose the key to the browser.
 
-import { exactByTitle, normTitle, pickByTitle } from "@/core/nameMatch";
+import { exactByTitle, normTitle, pickByTitle, titleMatches } from "@/core/nameMatch";
 /* 🆕 T786 — `cache` الذي يعمل في مسارات الـAPI أيضاً (`requestCache.ts`)؛ خارجها هو `cache` من React نفسُه */
 import { cache } from "@/lib/requestCache";
 import { applyLoopzNames, applyOfficialNames, collectEnglish, collectEnglishPosters, missingEnglish, applyOriginalNames } from "@/core/loopzNames";
@@ -3251,6 +3251,42 @@ export async function searchByNameBoth(
   } catch {
     return none;
   }
+}
+
+/**
+ * 🆕 T825 — **مرشّحو الاسم** لمن يحكم بينهم بأدلّةٍ أخرى (`core/positionMatch.ts`): اختيارُ النظام القائم أوّلاً (`searchByNameBoth`
+ * بلا سنة — فبلا دليلٍ يبقى هو)، ثمّ اختيارُه **بالسنة** حين تقولها المنصّة (طريقُ الاستيراد نفسُه: «Harmony» ٢٠١٠ لا يظهر في
+ * أوائل البحث بلا سنته)، ثمّ **المطابقون بالاسم تماماً** قبل الأشهر غيرِ المطابق — المراجعةُ المستقلّة: البديلُ عن اختيارٍ سقط
+ * يجب أن يكون عملاً آخر بالاسم نفسِه لا أشهرَ نتيجةٍ تالية. `exact`: اسمُه أو اسمُه الأصليّ يطابق تماماً في إحدى اللغتين.
+ * يرمي إن تعذّر TMDB — المنادي يفرّق «تعذّر» من «لا يوجد».
+ */
+export async function searchNameCandidates(name: string, media: "tv" | "movie", max = 3, year?: number): Promise<{ id: number; exact: boolean; year: number | null }[]> {
+  const q = name.trim();
+  if (!q) return [];
+  const params = { query: q, include_adult: "false" };
+  const run = async (extra: Record<string, string>) => (await tmdb<{ results: SearchResult[] }>(`/search/${media}`, { ...params, ...extra })).results ?? [];
+  const [own, en, pick, dated] = await Promise.all([
+    run({}),
+    run({ language: "en-US" }).catch(() => [] as SearchResult[]),
+    searchByNameBoth(q, media),
+    year ? searchByNameBoth(q, media, year).catch(() => null) : null,
+  ]);
+  const isExact = (r: SearchResult) => titleMatches(r, q);
+  const exactIds = new Set([...own, ...en].filter(isExact).map((r) => r.id));
+  const rest = [...en.slice(0, 5), ...own.slice(0, 5)];
+  const out: { id: number; exact: boolean; year: number | null }[] = [];
+  for (const r of [...(pick.hit ? [pick.hit] : []), ...(dated?.hit ? [dated.hit] : []), ...rest.filter((x) => exactIds.has(x.id)), ...rest]) {
+    if (out.some((x) => x.id === r.id)) continue;
+    const y = Number((r.release_date || r.first_air_date || "").slice(0, 4));
+    out.push({ id: r.id, exact: exactIds.has(r.id) || isExact(r), year: y > 1870 ? y : null });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** 🆕 T825 — موسمٌ بلغةٍ مطلوبةٍ صراحةً: أسماءُ الحلقات تُقارَن بما تكتبه المنصّة (إنجليزيٌّ غالباً) لا بلغة الواجهة */
+export async function getSeasonIn(tvId: number, seasonNumber: number, language: "ar-SA" | "en-US"): Promise<SeasonDetails> {
+  return tmdb<SeasonDetails>(`/tv/${tvId}/season/${seasonNumber}`, { language });
 }
 
 /**

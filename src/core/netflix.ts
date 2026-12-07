@@ -16,6 +16,7 @@
  * - **رقمُ الطلب المحفوظ يتغيّر** مع نشرات نتفليكس: يُقرأ من حزمة الصفحة عند كلِّ مزامنة (`persistedIdIn`) ولا يُكتب ثابتاً.
  */
 import type { RawRecord } from "./importParse.ts";
+import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 /** نسبةُ «شوهدت» — ما دونها «بدأته ولم تكمله» ولا يدخل المكتبة (أحمد ٢٢ نوفمبر «١ ب») */
 export const NETFLIX_WATCHED_SHARE = 0.9;
@@ -230,7 +231,7 @@ export function seasonsToFetch(items: NetflixViewing[]): number[] {
 }
 
 /** ما بدأه العضو ولم يبلغ ٩٠٪ — لصفّ «بدأته ولم تكمله» في صفحة نتفليكس، لا يدخل المكتبة */
-export interface NetflixPartial {
+export interface NetflixPartial extends PartialExtra {
   title: string;
   show: string | null;
   season: number | null;
@@ -280,7 +281,7 @@ export function buildNetflixRecords(
         continue;
       }
       if (!isWatched(ep.positionSec, ep.runtimeSec)) {
-        partial.push({ title: ep.title || it.title, show: it.showTitle, season: s, episode: e, share: watchedShare(ep.positionSec, ep.runtimeSec), at });
+        partial.push({ title: ep.title || it.title, show: it.showTitle, season: s, episode: e, share: watchedShare(ep.positionSec, ep.runtimeSec), at, ...partialExtra(ep.runtimeSec, null) });
         continue;
       }
       records.push({ kind: "ep-name", show: it.showTitle, s, e, at, nfx: { show: String(it.showId), title: ep.title || it.title } });
@@ -291,7 +292,7 @@ export function buildNetflixRecords(
       }
       const p = movies.get(it.videoId);
       if (!p || !isWatched(p.positionSec, p.runtimeSec)) {
-        partial.push({ title: it.title, show: null, season: null, episode: null, share: p ? watchedShare(p.positionSec, p.runtimeSec) : null, at });
+        partial.push({ title: it.title, show: null, season: null, episode: null, share: p ? watchedShare(p.positionSec, p.runtimeSec) : null, at, ...partialExtra(p?.runtimeSec, p?.year) });
         continue;
       }
       records.push({ kind: "movie-name", name: it.title, at, ...(p.year && p.year > 1870 ? { year: p.year } : {}) });

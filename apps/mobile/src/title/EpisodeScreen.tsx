@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { positionClock, positionSourceName } from "@/core/watchPosition";
+import { positionMark, positionSourceName } from "@/core/watchPosition";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { backdropUrl } from "@/core/media";
 import { formatDateShort } from "@/core/when";
@@ -238,7 +238,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                 {!d.watched && d.position ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
                     <Icon name="pause" size={14} color={tokens.muted} />
-                    <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1 }}>{t.stoppedAtFrom(positionClock(d.position.seconds), positionSourceName(d.position.source))}</Text>
+                    <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1 }}>{t.stoppedAtFrom(positionMark(d.position), positionSourceName(d.position.source))}</Text>
                   </View>
                 ) : null}
               </View>

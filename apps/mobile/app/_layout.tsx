@@ -25,6 +25,7 @@ import { AtvSyncHost } from "../src/links/appletv/AtvSyncHost";
 import { DisSyncHost } from "../src/links/disney/DisSyncHost";
 import { QuickRateHost } from "../src/quickRate/QuickRate";
 import { StartedHost } from "../src/links/started";
+import { PositionsHost } from "../src/links/positions";
 import { startWidgetFeed } from "../src/widget/feed";
 import { TourHost } from "../src/tour/TourHost";
 import { DrawerHost } from "../src/drawer/SideDrawer";
@@ -261,6 +262,8 @@ function Shell() {
       <QuickRateHost />
       {/* 🆕 T769 — «أضف ما بدأته إلى مكتبتك» بعد كلِّ مزامنة (`src/links/started.ts`) — لا يرسم شيئاً */}
       <StartedHost />
+      {/* 🆕 T825 — «وقفت هنا» من المنصّات بعد كلِّ مزامنة (`src/links/positions.ts`) — لا يرسم شيئاً */}
+      <PositionsHost />
       {/* 🆕 D-1318 — الجولةُ أصليّةً: بطاقةٌ فوق المكدّس وفوق الطبقة، وتصمت في الحالة الشائعة (`src/tour/TourHost.tsx`) */}
       {/* 🆕 D-1505 — القائمةُ الجانبيّة: تُفتح من صورة الحساب وتُرسم مرّةً فوق المكدّس (`src/drawer/SideDrawer.tsx`) */}
       <DrawerHost />

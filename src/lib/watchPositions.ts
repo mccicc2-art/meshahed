@@ -14,8 +14,9 @@ import type { HomeStoppedMovie } from "@/core/contracts/home";
  */
 export type PositionRow = WatchPositionView & { kind: "movie" | "episode"; tmdb_id: number; season: number | null; episode: number | null };
 
-type Raw = { media_type: string; tmdb_id: number; season: number; episode: number; position_s: number; duration_s: number | null; source: string; updated_at: string };
-const COLS = "media_type, tmdb_id, season, episode, position_s, duration_s, source, updated_at";
+type Raw = { media_type: string; tmdb_id: number; season: number; episode: number; position_s: number; duration_s: number | null; source: string; updated_at: string; approx?: boolean | null };
+/* 🆕 T825 — `approx` (هجرة ٣٠٩، شُغِّلت على الإنتاج قبل هذا السطر): موضعُ منصّةٍ مقدَّرٌ من نسبتها */
+const COLS = "media_type, tmdb_id, season, episode, position_s, duration_s, source, updated_at, approx";
 const shape = (r: Raw): PositionRow => ({
   kind: r.media_type === "movie" ? "movie" : "episode",
   tmdb_id: r.tmdb_id,
@@ -25,6 +26,7 @@ const shape = (r: Raw): PositionRow => ({
   duration: r.duration_s,
   source: r.source,
   at: r.updated_at,
+  ...(r.approx ? { approx: true } : {}),
 });
 /** ما مضى عليه أكثرُ من هذا لا يُعرض (والكتابةُ التالية تنظّفه) */
 const FRESH_DAYS = 180;
@@ -60,7 +62,7 @@ export async function myPositionsFor(kind: "tv" | "movie", tmdbId: number): Prom
 }
 
 /** شكلُ العقد: بلا مفاتيح العمل (حاملُه يعرفها) */
-export const positionView = (r: PositionRow): WatchPositionView => ({ seconds: r.seconds, duration: r.duration, source: r.source, at: r.at });
+export const positionView = (r: PositionRow): WatchPositionView => ({ seconds: r.seconds, duration: r.duration, source: r.source, at: r.at, ...(r.approx ? { approx: true } : {}) });
 
 /** 🆕 T822 — موضعُه في **حلقةٍ واحدة** (صفحةُ الحلقة) — `null`: لا موضع، أو القراءةُ فشلت */
 export async function myEpisodePosition(tvId: number, season: number, episode: number): Promise<WatchPositionView | null> {

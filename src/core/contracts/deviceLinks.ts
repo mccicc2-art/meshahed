@@ -136,6 +136,79 @@ export function parseAskItems(raw: unknown): PlatformAskItem[] {
 }
 
 /**
+ * 🆕 T825 (هجرة ٣٠٩) — **«وقفت هنا» من منصّة**: `POST /api/v1/me/links/positions`. بعد كلِّ مزامنةٍ ناجحة يرسل التطبيقُ ما تغيّر في
+ * «بدأته ولم تكمله» — الاسمُ كما قرأته المنصّة، ونسبةُ ما قُطع، ووقتُ المشاهدة عندها. الخادمُ يطابق الاسمَ في TMDB ويقدّر الموضعَ
+ * من النسبة ومدّة العمل، ويكتبه **مقدَّراً** (يُعرض «٤٠٪») وبوقت المنصّة: خبرٌ أقدمُ مما عندنا لا يمحو موضعاً أحدث.
+ * ⚖️ لا يدخل المكتبةَ شيءٌ ولا يُعلَّم شيءٌ مشاهَداً — موضعٌ خاصٌّ بصاحبه، يمسحه «انسَ موضع التوقف».
+ */
+export interface PlatformPositionItem {
+  /** اسمُ المسلسل، أو `null` للفيلم */
+  show: string | null;
+  /** اسمُ الفيلم؛ وللمسلسل اسمُ الحلقة — دليلُ مطابقة حين يكون اسماً حقّاً (لا اسمَ المسلسل ولا «Episode 5») */
+  name: string;
+  season: number | null;
+  episode: number | null;
+  /** نسبةُ ما قُطع (بين ٠ و١) */
+  share: number;
+  /** وقتُ المشاهدة عند المنصّة (ISO) — ولمنصّةٍ لا تقوله (Disney+): وقتُ المزامنة التي رأت هذه النسبةَ أوّلَ مرّة */
+  at: string;
+  /**
+   * **عمرُه مجهول**: أوّلُ قراءةٍ لمنصّةٍ لا تقول وقتَ المشاهدة — قد يكون تُرك منذ شهر. لا يغلب موضعاً عندنا مهما كان
+   * (يُكتب حيث لا موضعَ وحدَه)، ولا يُقرأ لمن اختار «من الآن فقط».
+   */
+  stale?: boolean;
+  /**
+   * لما وقتُه وقتُ المزامنة (المنصّةُ لم تقل متى شوهد) بعد القراءة الأولى: **وقتُ المزامنة التي قبلها** (ISO) — التوقّفُ وقع بينهما.
+   * الخادمُ لا يغلّبه على موضعٍ دقيقٍ كُتب بعدها، ويحكم به «من الآن فقط».
+   */
+  floor?: string;
+  /** مدّةُ العمل بالثواني كما تقولها المنصّة — دليلُ مطابقة، ومنها يُحسب الموضعُ حين تُعرف (أدقُّ من مدّة TMDB) */
+  runtime?: number;
+  /** سنةُ الفيلم أو سنةُ بدء المسلسل عند المنصّة — دليلُ مطابقة */
+  year?: number;
+}
+export interface PlatformPositionsBody {
+  platform: PlatformKind;
+  items: PlatformPositionItem[];
+}
+export interface PlatformPositionsResult {
+  /** كم موضعاً كُتب أو تجدّد */
+  saved: number;
+  /** المنصّةُ غيرُ مربوطةٍ أو موقوفةٌ أو مفتاحُ الإضافة مطفأ: لم يُقرأ شيء — التطبيقُ لا يحسب القائمةَ مرسَلة، فتذهب حين يُشغَّل المفتاح */
+  off?: boolean;
+  /** مواقعُ ما تعذّر الآن (TMDB لم يُجب، أو الكتابةُ فشلت) في `items` المرسَلة — التطبيقُ يعيدها في المزامنة التالية؛ وما سواها حُسم */
+  retry?: number[];
+}
+export const PLATFORM_POSITIONS_ROUTE = "/api/v1/me/links/positions";
+/** أقصى ما يُرسل في النداء الواحد: كلُّ عملٍ بحثٌ في TMDB وقراءةُ مدّته — وما زاد يذهب في المزامنة التالية */
+export const POSITIONS_MAX = 20;
+
+/** المواضعُ بعد التنقية — ما لا يصحّ يسقط وحدَه: نسبةٌ ليست بين ٠ و١، وقتٌ غيرُ مقروء، حلقةٌ بلا موسمها ورقمها */
+export function parsePositionItems(raw: unknown): PlatformPositionItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PlatformPositionItem[] = [];
+  for (const v of raw.slice(0, POSITIONS_MAX)) {
+    if (!v || typeof v !== "object") continue;
+    const o = v as Record<string, unknown>;
+    const text = (x: unknown) => (typeof x === "string" ? x.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 200) : "");
+    const show = text(o.show) || null;
+    const name = text(o.name);
+    const share = typeof o.share === "number" && Number.isFinite(o.share) && o.share > 0 && o.share < 1 ? o.share : null;
+    const at = typeof o.at === "string" && ISO_AT.test(o.at) && !Number.isNaN(Date.parse(o.at)) ? o.at : null;
+    if (share == null || !at || (!show && !name)) continue;
+    const season = show ? count(o.season, 1000) : null;
+    const episode = show ? count(o.episode, 20_000) : null;
+    if (show && (season == null || episode == null || episode < 1)) continue;
+    /* حدّا `partialExtra` (`core/positionMatch`) نفسُهما — تُعاد هنا: العقودُ لا تستورد قيمةً من خارج مجلّدها (حدُّ النواة) */
+    const runtime = typeof o.runtime === "number" && Number.isInteger(o.runtime) && o.runtime >= 60 && o.runtime <= 86_400 ? o.runtime : null;
+    const year = typeof o.year === "number" && Number.isInteger(o.year) && o.year > 1870 && o.year < 2200 ? o.year : null;
+    const floor = typeof o.floor === "string" && ISO_AT.test(o.floor) && !Number.isNaN(Date.parse(o.floor)) ? o.floor : null;
+    out.push({ show, name, season, episode, share, at, ...(o.stale === true ? { stale: true } : {}), ...(floor ? { floor } : {}), ...(runtime != null ? { runtime } : {}), ...(year != null ? { year } : {}) });
+  }
+  return out;
+}
+
+/**
  * 🆕 المهمّة ٥٦١ — **ما وصل في هذه المزامنة**: سطرٌ في الجرس لكلِّ دفعة، وإشعارُ جوالٍ للمزامنة التلقائيّة وحدَها (أحمد «٢ب»: الإشعارُ
  * لا الشريط). الاسمُ كما جاء من المنصّة (أوّلُ عملٍ في الدفعة)، والحلقةُ حين تكون الدفعةُ حلقةً واحدة. غائبٌ = لا جديد (أو نسخةٌ أقدم).
  */

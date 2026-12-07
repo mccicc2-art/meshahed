@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { myPositionsFor } from "@/lib/watchPositions";
 import { StoppedLine } from "@/components/StoppedLine";
-import { positionClock, positionSourceName } from "@/core/watchPosition";
+import { positionMark, positionSourceName } from "@/core/watchPosition";
 import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
 import { titleMetadata } from "@/lib/titleMeta";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
@@ -532,7 +532,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
           lockedUntil={released ? undefined : (movie.release_date || null)}
         />
         {/* 🆕 T822 — **«وقفت عند 1:02:05 · Plex»**: سطرُ التطبيق (T821) نفسُه تحت الأفعال — خبرٌ خافتٌ لا زرّ، ويغيب للمشاهَد */}
-        {stopRows[0] && !watched ? <StoppedLine text={t.stoppedAtFrom(positionClock(stopRows[0].seconds), positionSourceName(stopRows[0].source))} /> : null}
+        {stopRows[0] && !watched ? <StoppedLine text={t.stoppedAtFrom(positionMark(stopRows[0]), positionSourceName(stopRows[0].source))} /> : null}
       </div>
       <DetailTabs
         tabs={[

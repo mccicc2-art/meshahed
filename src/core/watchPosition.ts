@@ -15,6 +15,11 @@ export type WatchPositionView = {
   source: string;
   /** متى، ISO */
   at: string;
+  /**
+   * 🆕 T825 (هجرة ٣٠٩) — **موضعٌ مقدَّر**: منصّاتُ البثّ تقول نسبةً لا دقيقة، فالثواني هنا نسبتُها × مدّةُ العمل (عند المنصّة حين تقولها، وإلّا في TMDB).
+   * يُعرض «٤٠٪» لا ساعةً لم يقلها أحد (`positionMark`). يغيب عن الموضع الدقيق (Plex · Jellyfin · Emby · Kodi).
+   */
+  approx?: boolean;
 };
 
 /** «23:10» · «1:02:05» — أرقامٌ لاتينيّة بنقطتين في اللغتين، كعدّاد المشغّل نفسِه */
@@ -30,6 +35,15 @@ export function positionClock(seconds: number): string {
 export function positionPct(p: Pick<WatchPositionView, "seconds" | "duration">): number | null {
   if (!p.duration || p.duration <= 0) return null;
   return Math.max(0, Math.min(100, Math.round((p.seconds / p.duration) * 100)));
+}
+
+/**
+ * 🆕 T825 — **ما يُكتب بعد «وقفت عند»**: ساعةُ الموضع الدقيق («23:10»)، ونسبةُ المقدَّر («40%»). المقدَّرُ بلا مدّةٍ لا يُحفظ أصلاً
+ * (الخادمُ يقدّره منها)، فإن غابت يُكتب بساعته كغيره — لا سطرَ فارغ.
+ */
+export function positionMark(p: Pick<WatchPositionView, "seconds" | "duration" | "approx">): string {
+  const pct = p.approx ? positionPct(p) : null;
+  return pct != null ? `${pct}%` : positionClock(p.seconds);
 }
 
 /** اسمُ المصدر كما يُكتب — الأسماءُ أعلامٌ لا تُترجم */

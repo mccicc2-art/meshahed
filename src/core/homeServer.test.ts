@@ -158,3 +158,19 @@ test("Emby: إيقافٌ مؤقّت وتوقّفٌ يحملان `PositionTicks`"
   assert.equal(parseHomeEvent({ Event: "playback.stop", Item: item, PlaybackInfo: { PositionTicks: 29_000_000_000, PlayedToCompletion: true } })?.position, undefined);
   assert.equal(parseHomeEvent({ Event: "playback.start", Item: item, PlaybackInfo: { PositionTicks: 9_000_000_000 } })?.position, undefined);
 });
+
+test("T825 — Kodi 1.0.7: الموضعُ بالثواني، وسؤالُ «أين وقف؟»", () => {
+  const base = { server: "kodi", type: "episode", title: "Breaking Bad", season: 1, episode: 2, show: { tmdb: 1396 }, ids: {} };
+  const pos = parseHomeEvent({ ...base, event: "position", pos: 1390, len: 3000 });
+  assert.deepEqual(pos?.position, { seconds: 1390, duration: 3000 });
+  assert.equal(pos?.finished, false);
+  assert.equal(pos?.ask, undefined);
+  /* مدّةٌ أقصرُ من الموضع لا تُصدَّق: الموضعُ يُحفظ بلا نسبة */
+  assert.deepEqual(parseHomeEvent({ ...base, event: "position", pos: 1390, len: 100 })?.position, { seconds: 1390 });
+  /* «انتهى» لا يحمل موضعاً ولو أُرسل معه */
+  assert.equal(parseHomeEvent({ ...base, event: "finished", pos: 1390, len: 3000 })?.position, undefined);
+  const ask = parseHomeEvent({ ...base, event: "resume" });
+  assert.equal(ask?.ask, true);
+  assert.equal(ask?.position, undefined);
+  assert.equal(ask?.finished, false);
+});
