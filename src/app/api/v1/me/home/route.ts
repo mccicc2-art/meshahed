@@ -18,7 +18,11 @@ import { CAL_EXPECTED } from "@/core/calendar";
 import { isPlus, isGold } from "@/core/plan";
 import { goldUntilOf } from "@/lib/billing";
 import { createClient } from "@/lib/supabase/server";
-import { myWatchPositions, positionView } from "@/lib/watchPositions";
+import { myWatchPositions, positionView, stoppedMovies } from "@/lib/watchPositions";
+import type { HomeStoppedMovie } from "@/core/contracts/home";
+
+/** كم تنتظر الرئيسيّةُ أسماءَ الأفلام الواقفة وصورَها من TMDB قبل أن تمضي بدونها */
+const STOPPED_MOVIES_BUDGET_MS = 2000;
 import { curatedName } from "@/core/universes";
 import { applyQueueOrder } from "@/core/homePrefs";
 import { sanitizeUiState } from "@/lib/uiState";
@@ -111,6 +115,14 @@ export async function GET(req: NextRequest) {
       /* T625 — يُقصّ بعد إسقاط أيّام الحلقات لا قبله: أسبوعٌ مزدحمٌ كان يفقد مقترحَ أيّامه الفارغة (مراجعةُ آيفون) */
       cap: 14,
     }).catch(() => null);
+    /* 🆕 T822 — **الأفلامُ الواقفة تُجلب بجانب الموجة لا بعدها** (مراجعةٌ مستقلّة): موضعُها ومشاهَداتُها معروفان قبل حساب الرئيسيّة،
+       و`getMovie` ليس نداءَ رفّ (محاولتان بمهلةٍ طويلة) — فلا تنتظره الرئيسيّةُ كلُّها لثلاث بطاقاتٍ اختياريّة: مهلةُ ثانيتين
+       ثمّ تغيب هذه المرّة وتحضر في الجلب التالي (المخبأُ دفئ) */
+    const positionsP = myWatchPositions();
+    const moviesP = Promise.race([
+      positionsP.then((p) => stoppedMovies(p, watchedMovieIds)),
+      new Promise<HomeStoppedMovie[]>((resolve) => setTimeout(() => resolve([]), STOPPED_MOVIES_BUDGET_MS)),
+    ]).catch(() => [] as HomeStoppedMovie[]);
     const [unreadSignals, unreadShares, followStats, body, goldUntil, positions] = await Promise.all([
       getUnreadSignals(),
       getUnreadShares(),
@@ -134,7 +146,7 @@ export async function GET(req: NextRequest) {
       /* 🆕 T334 — الذهبيُّ بقارئه المستقلّ كما في `/me` (أحمد ٦ نوفمبر بلقطة خالد: الرأسُ يقول PARTNER والذهبيُّ ممنوح) */
       createClient().then((db) => goldUntilOf(db, user.id)),
       /* 🆕 T821 — أين وقف (هجرة ٣٠٧): قراءةٌ واحدةٌ خفيفةٌ بجلسته، وفشلُها قائمةٌ فارغة لا رئيسيّةٌ مكسورة */
-      myWatchPositions(),
+      positionsP,
     ]);
     lap("wave2");
     /* مفتاحُ الحلقة «مسلسل·موسم·حلقة» ⇐ موضعُها — بطاقةُ «تابِع» تسأل عن حلقتها التالية وحدَها */
@@ -250,6 +262,10 @@ export async function GET(req: NextRequest) {
       });
     });
     const continueOrdered = applyQueueOrder(cont, (x) => x.key, prefs.continueOrder);
+    /* 🆕 T822 — أفلامٌ وقف في منتصفها: حقلٌ بجانب الصفّ لا داخله (تطبيقٌ أقدمُ لا يعرف بطاقةَ فيلم)، والعميلُ يضعها أوّلَ الصفّ
+       خارج ترتيب صاحبه */
+    const continueMovies = await moviesP;
+    lap("movies");
 
     const payload: HomePayload = {
       header: {
@@ -276,6 +292,7 @@ export async function GET(req: NextRequest) {
       plus: isPlus(profile),
       sections: {
         continue: continueOrdered,
+        ...(continueMovies.length ? { continue_movies: continueMovies } : {}),
         week: {
           days: body.weekDays.map((d) => ({ date: d.date, weekday: d.weekday, day_num: d.dayNum })),
           entries: body.weekEntries.map((e) => ({ date: e.date, show_id: e.showTmdbId, title: e.title, poster_path: e.posterPath ?? null, ...(e.expected ? { expected: true } : {}) })),

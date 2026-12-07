@@ -6054,6 +6054,27 @@ export async function setDropped(tmdbId: number, mediaType: MediaType, dropped: 
 }
 
 /**
+ * 🆕 T822 — **«انسَ موضع التوقف»** من قائمة الضغط المطوّل (خالد ٧ ديسمبر، بالصورة المعتمدة): يمسح أين وقف العضوُ في فيلمٍ أو في
+ * حلقةٍ بعينها (هجرة ٣٠٧: صاحبُ الصفّ يحذفه بجلسته — `watch_positions_delete_own`). لا يسجّل مشاهدةً ولا يغيّر المكتبة؛ وموضعٌ
+ * جديدٌ يصل من سيرفره يُحفظ كأيِّ موضع. صفٌّ غائبٌ ليس خطأً: «انسَ» مرّتين نتيجتُها واحدة.
+ */
+export async function forgetWatchPosition(mediaType: MediaType, tmdbId: number, season: number | null = null, episode: number | null = null) {
+  tmdbId = intId(tmdbId);
+  if (mediaType !== "movie" && mediaType !== "tv") throw new Error("مدخل غير صالح");
+  const { supabase, user } = await requireUser();
+  let q = supabase.from("watch_positions").delete().eq("user_id", user.id).eq("tmdb_id", tmdbId).eq("media_type", mediaType === "movie" ? "movie" : "episode");
+  if (mediaType === "tv") {
+    /* الموضعُ لحلقةٍ بعينها: بلا موسمٍ ورقمٍ صالحَين لا يُمسح شيء (لا «امسح كلَّ مواضع المسلسل» من مدخلٍ ناقص) */
+    if (season == null || episode == null) throw new Error("مدخل غير صالح");
+    q = q.eq("season", intIn(season, 0, 10_000)).eq("episode", intIn(episode, 1, 100_000));
+  }
+  const { error } = await q;
+  if (error) fail(error);
+  revalidatePath("/");
+  revalidatePath(`/${mediaType === "tv" ? "show" : "movie"}/${tmdbId}`);
+}
+
+/**
  * 🆕 D-1280 — «ابدأ» · «إيقاف مؤقّت» · «كمّل» من قائمة الضغط المطوّل (هجرة ١٩٤).
  *
  * `started` يُدخل مسلسلاً لم تُشاهَد منه حلقةٌ إلى «تابِع المشاهدة»؛ `paused` يُخرج ما يُتابَع منه؛

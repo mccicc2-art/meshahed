@@ -2060,6 +2060,8 @@ const ar = {
   /* D-1280 — صفوفُ قائمة الضغط المطوّل حسب حال العمل */
   holdStart: "ابدأ",
   holdPause: "إيقاف مؤقّت",
+  /* 🆕 T822 — يمسح أين وقف في الفيلم أو الحلقة، ولا يسجّل مشاهدة */
+  holdForgetStop: "انسَ موضع التوقف",
   holdResume: "كمّل",
   holdRemove: "إزالة",
   holdWatchedMovie: "شاهدته",
@@ -6038,6 +6040,7 @@ const en: Dict = {
   markNextEp: "Watched the next episode +1",
   holdStart: "Start",
   holdPause: "Pause",
+  holdForgetStop: "Forget where I stopped",
   holdResume: "Resume",
   holdRemove: "Remove",
   holdWatchedMovie: "Watched it",

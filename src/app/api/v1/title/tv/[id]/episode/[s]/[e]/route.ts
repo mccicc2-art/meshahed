@@ -5,6 +5,7 @@ import { getDict } from "@/core/i18n";
 import { getLocale } from "@/lib/locale";
 import { handle, positiveInt, limited, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
+import { myEpisodePosition } from "@/lib/watchPositions";
 
 /**
  * 🆕 T782 — `GET /api/v1/title/tv/{id}/episode/{s}/{e}` — صفحةُ الحلقة (`lib/episodePage`): الحلقةُ وحالتي ومراجعاتُ من كتب عنها
@@ -23,9 +24,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string;
       const lim = limited(`v1:episode:${uid ?? ip}`, 60, 60_000);
       if (lim) return lim;
       const t = getDict(await getLocale());
-      const page = await episodePage(tvId, season, episode, t.anonymousUser);
+      /* 🆕 T822 — أين وقف في هذه الحلقة (هجرة ٣٠٧): قراءةٌ بجلسته بجانب الصفحة لا بعدها، والزائرُ لا يُسأل عنه */
+      const [page, position] = await Promise.all([episodePage(tvId, season, episode, t.anonymousUser), uid ? myEpisodePosition(tvId, season, episode) : null]);
       if (!page) return fail("not_found");
-      return ok(page);
+      /* ما شوهد لا «يُكمَل» — الزنادُ يمسحه، وهذا حارسُ قراءةٍ سبقت المسح */
+      return ok(position && !page.watched ? { ...page, position } : page);
     },
     { cacheControl: "private, no-store" },
   );

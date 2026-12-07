@@ -27,12 +27,24 @@ const MAX_ENTITIES = 20;
 const SHOWS_KEEP = 30;
 /** القراءةُ تقف قبل مهلة المضيف (أربعُ دقائق) ويُبنى بما قُرئ — لا تضيع المزامنةُ كلُّها بالمهلة (المراجعة، البند ٩) */
 const READ_BUDGET_MS = 130_000;
+/**
+ * 🆕 T822 (خالد ٧ ديسمبر «٢ أ») — صفحةُ عملٍ لم تظهر في **مزامنتين متتاليتين** لا تأخذ بعدها المهلةَ الطويلة ولا الإعادة:
+ * محاولةٌ قصيرةٌ واحدة كلَّ مزامنة. قياسُ ٦ ديسمبر: صفحتان تفشلان كلَّ مرّة، فتذهب لهما ٢٥ ثمّ ٤٠ ثانيةً لكلٍّ منهما في كلِّ مزامنة
+ * (القراءةُ ١٠٠–١٩٠ ثانية، وواحدةٌ بلغت مهلةَ المهمّة). ومتى قُرئت الصفحةُ عادت كغيرها.
+ */
+const SLOW_AFTER = 2;
+const SLOW_TRY_MS = 8_000;
+const SLOW_KEEP = 40;
 
 export type DisLocal = NfxLocal & {
   /** لقطةُ آخر مزامنة (`core/disney.ts` — أبعدُ حلقةٍ لكلِّ مسلسل، و«إعادة مشاهدة»، والأفلامُ المحسومة) — غيابُها يعني «لا لقطةَ بعد» */
   snap?: DisSnapshot;
   /** المسلسلاتُ المقروءة من قبل، الأحدثُ أوّلاً */
   shows?: string[];
+  /** 🆕 T822 — صفحاتُ أعمالٍ لم تظهر في وقتها، وكم مزامنةً متتاليةً فشلت كلٌّ منها (`SLOW_AFTER`) */
+  slow?: Record<string, number>;
+  /** 🆕 T822 — كم طالت آخرُ قراءةٍ ناجحة (مللي ثانية): به يزحف خطُّ التقدّم بحسب الوقت المتوقَّع */
+  readMs?: number;
 };
 
 const fileOf = (uid: string) => new File(Paths.document, `disney-${uid.replace(/[^a-z0-9-]/gi, "")}.json`);
@@ -84,7 +96,14 @@ export function disOf(d: DeviceLinksState | null | undefined): PlatformLinkInfo 
 
 const pause = () => new Promise((r) => setTimeout(r, GAP_MS));
 
-export type DisRead = { home: DisHome; entities: Map<string, DisEntity> };
+export type DisRead = {
+  home: DisHome;
+  entities: Map<string, DisEntity>;
+  /** 🆕 T822 — عدّادُ الصفحات المتعثّرة بعد هذه القراءة (تحفظه المزامنةُ المخفيّة فورَ القراءة؛ قراءةُ نافذة الدخول لا تُحفظ) */
+  slow?: Record<string, number>;
+  /** 🆕 T822 — كم طالت القراءة */
+  ms?: number;
+};
 
 /**
  * يقرأ الرئيسيّة ثمّ صفحاتِ أعمالها وأعمالِ المزامنات السابقة. `null`: لم تُقرأ الرئيسيّة؛ `"auth"`: لا حساب.
@@ -105,13 +124,23 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
   /* 🆕 T771 — ما فشلت صفحتُه وأسبابُ الفشل أعداداً (`time` مهلة · `s0` لم تظهر الصفحة · `s404` · `parse` · `nav`) — تشخيصُ «المتدرب» */
   const failed: string[] = [];
   const why: Record<string, number> = {};
+  /* 🆕 T822 — المتعثّرةُ من قبل تُجرَّب قصيراً بلا إعادة؛ وما لم يظهر هذه المرّة يُعدّ عليه */
+  const slowBefore = local.slow ?? {};
+  const isSlow = (id: string) => (slowBefore[id] ?? 0) >= SLOW_AFTER;
+  const late = new Set<string>();
+  /* ما جُرِّب فعلاً: صفحةٌ لم يبلغها الوقتُ لا يُمحى عدُّها */
+  const tried = new Set<string>();
   const fail = (id: string, got: unknown) => {
     /* جاءت الصفحةُ ولم يُفهم شكلُها: `shape` — وإلّا سببُ الجسر */
     const w = got ? "shape" : web.why() || "-";
     why[w] = (why[w] ?? 0) + 1;
     /* لا تُعاد إلّا صفحةٌ لم تظهر في وقتها (مهلة · لم تُرسم · انتقال): «غير موجودة» وشكلٌ غريب لن يتغيّرا بالانتظار */
-    if (w === "time" || w === "s0" || w === "nav") failed.push(id);
-    else miss++;
+    if (w === "time" || w === "s0" || w === "nav") {
+      late.add(id);
+      /* متعثّرةٌ من قبل: لا إعادةَ بمهلةٍ أطول */
+      if (isSlow(id)) miss++;
+      else failed.push(id);
+    } else miss++;
   };
   for (let i = 0; i < toRead.length; i++) {
     if (stopped()) return null;
@@ -120,12 +149,14 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
       miss += toRead.length - i;
       break;
     }
-    const r = await web.read("entity", toRead[i], Math.min(25_000, left));
+    tried.add(toRead[i]);
+    const r = await web.read("entity", toRead[i], Math.min(isSlow(toRead[i]) ? SLOW_TRY_MS : 25_000, left));
     if (r === "auth") return "auth";
     const en = r ? parseDisEntity(r) : null;
     if (en) entities.set(en.id, en);
     else fail(toRead[i], r);
-    pct?.(Math.round(((i + 1) / Math.max(1, toRead.length)) * 100));
+    /* 🆕 T822 — المرورُ الأوّل يبلغ ٨٥ لا مئة: ما فشل يُعاد بعده (حتى ٤٠ ثانيةً لكلٍّ)، وخطٌّ بلغ آخرَ حصّته يقف طوالها */
+    pct?.(Math.round(((i + 1) / Math.max(1, toRead.length)) * 85));
     await pause();
   }
   /* 🆕 T771 — كلُّ صفحةٍ فشلت تُعاد مرّةً واحدة بمهلةٍ أطول (٤٠ ثانية) ما بقي وقت: صفحةُ «المتدرب» فشلت مرّةً فضاع الفيلم */
@@ -142,10 +173,17 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
     const r = await web.read("entity", id, Math.min(40_000, left - 15_000));
     if (r === "auth") return "auth";
     const en = r ? parseDisEntity(r) : null;
-    if (en) entities.set(en.id, en);
-    else miss++;
+    if (en) {
+      entities.set(en.id, en);
+      late.delete(id);
+    } else miss++;
     await pause();
   }
+  /* العدّادُ بعد هذه القراءة: ما لم يظهر يزيد واحداً، وما جُرِّب وظهر يُمحى، وما لم يُجرَّب يبقى كما هو */
+  const slow: Record<string, number> = {};
+  for (const [id, n] of Object.entries(slowBefore)) if (!tried.has(id) || late.has(id)) slow[id] = n;
+  for (const id of late) slow[id] = Math.min(99, (slowBefore[id] ?? 0) + 1);
+  const slowKept = Object.fromEntries(Object.entries(slow).slice(-SLOW_KEEP));
   /* 🆕 القياسُ الأوّل: ما رُسم من الصفّين وكم صفحةً قُرئت — أعدادٌ لا أسماء (`c` متابعة · `r` إعادة مشاهدة · `s` مسلسلات · `m` أفلام · `e` حلقاتٌ بنسبة) */
   mark("nfx.sync", Date.now() - t0, {
     kind: "disney.read",
@@ -156,7 +194,7 @@ export async function readDis(web: DisWebRef, stopped: () => boolean, pct?: (n: 
     again,
     why: Object.entries(why).map(([k, n]) => `${k}:${n}`).join(",") || "-",
   });
-  return { home, entities };
+  return { home, entities, slow: slowKept, ms: Date.now() - t0 };
 }
 
 /* 🆕 T659 — قراءةُ نافذة الدخول تنتظر جوابَ «استيراد؟» دقائقَ معدودة: الاستيرادُ يأخذها ولا يفتح الموقعَ من جديد */
@@ -214,6 +252,9 @@ export async function runDisSync(
   const read = pre ?? (web ? await readDis(web, hooks.stopped, hooks.pct, local) : null);
   if (read === "auth") return { ok: false, reason: "signed-out" };
   if (!read) return { ok: false, reason: "unreadable" };
+  /* 🆕 T822 — عدّادُ الصفحات المتعثّرة ومدّةُ القراءة يُحفظان **فور القراءة** لا مع الختم: مزامنةٌ فشلت بعدها (خادمٌ · مهلة) هي التي
+     أحوجُ إلى أن تتعلّم. وقراءةُ نافذة الدخول (`pre`) لا تمسّهما: قُرئت بلا عدّادٍ وبصفحاتٍ أقلّ. والقراءةُ نفسُها دليلُ جلسةٍ حيّة */
+  if (!pre) writeDisLocal(uid, { loginFails: 0, ...(read.slow ? { slow: read.slow } : {}), ...(read.ms ? { readMs: read.ms } : {}) });
   if (hooks.stopped()) return { ok: false, reason: "stopped" };
   const built = buildDis(read, after, local);
   let episodes = 0;
@@ -258,6 +299,8 @@ export async function runDisSync(
   writeDisLocal(uid, {
     expired: false,
     profile: false,
+    /* 🆕 T822 — مزامنةٌ نجحت: الجلسةُ حيّة */
+    loginFails: 0,
     snap: built.next,
     shows: [...new Set([...built.shows, ...(prev.shows ?? [])])].slice(0, SHOWS_KEEP),
     added: [...added, ...(prev.added ?? [])].slice(0, KEEP),

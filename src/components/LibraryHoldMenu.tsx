@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { knownUpcoming } from "@/core/release";
 import { useRouter } from "next/navigation";
-import { follow, unfollow, setWatchState, startRewatch } from "@/lib/actions";
+import { follow, unfollow, setWatchState, startRewatch, forgetWatchPosition } from "@/lib/actions";
 import { runOrQueue } from "@/lib/offline";
 import { toast, flashError } from "@/lib/toast";
 import { tap } from "@/lib/haptics";
@@ -31,6 +31,10 @@ export interface HoldMenuItem {
   unstarted?: boolean;
   /** بلا صفِّ «الحلقة التالية» (D-1282) */
   noNext?: boolean;
+  /** 🆕 T822 — له موضعُ توقّفٍ محفوظ: صفُّ «انسَ موضع التوقف». للمسلسل موسمُ الحلقة ورقمُها */
+  stop?: { season?: number | null; episode?: number | null };
+  /** 🆕 T822 — بطاقةُ فيلمٍ واقف: «شاهدته» و«انسَ موضع التوقف» وحدَهما (قد لا يكون في المكتبة) — كالتطبيق (`libraryRows`) */
+  stopOnly?: boolean;
   /** 🆕 T474 — تاريخُ عرض الفيلم إن عُرف: تاريخٌ لم يأتِ يُخفي «شاهدته» (والغيابُ «لا أعرف» فيبقى) */
   release?: string | null;
 }
@@ -96,6 +100,28 @@ export function LibraryHoldMenu({
   }
 
   const isTv = item.mediaType === "tv";
+  /* 🆕 T822 — «انسَ موضع التوقف»: يمسح الموضعَ وحدَه (لا مشاهدةَ تُسجَّل ولا مكتبةَ تتغيّر) */
+  const forgetRow = item.stop ? (
+    <DropdownRow
+      icon="trash"
+      label={t.holdForgetStop}
+      disabled={pending}
+      onClick={() => run(() => forgetWatchPosition(item.mediaType, item.tmdbId, item.stop?.season ?? null, item.stop?.episode ?? null))}
+    />
+  ) : null;
+  if (item.stopOnly)
+    return (
+      <Dropdown open onClose={onClose} align="end" caret>
+        <DropdownRow
+          icon="check-line"
+          label={t.holdWatchedMovie}
+          tone="success"
+          disabled={pending}
+          onClick={() => run(() => runOrQueue("toggleMovieWatched", { movieTmdbId: item.tmdbId, runtime: null, watched: true }))}
+        />
+        {forgetRow}
+      </Dropdown>
+    );
   /* 🆕 D-1280 — **الصفوفُ حسب حال العمل، كالتطبيق حرفاً** (`libraryRows` في `HoldMenu.tsx`):
      لم يبدأ ⇒ «ابدأ» للمسلسل و«إزالة» بدل البطاقة الحمراء (الإيقافُ فعلُ من بدأ) · يتابعه ⇒ «إيقاف مؤقّت»
      أوّلاً · موقوفٌ مؤقّتاً ⇒ «كمّل» بلا «الحلقة التالية» (تعليمُ حلقةٍ ينقض الإيقاف). والفيلمُ بلا بدءٍ ولا إيقاف. */
@@ -189,6 +215,8 @@ export function LibraryHoldMenu({
               router.push(`/${item.mediaType === "tv" ? "show" : "movie"}/${item.tmdbId}`);
             }}
           />
+
+          {forgetRow}
 
           {/* **وما لا رجعةَ سهلةَ فيه آخِراً** (D-322/D-353). 🆕 D-1280 — لِما لم يبدأ «إزالة» من المكتبة،
               ورجعتُها متابعةٌ من جديد (لا تقدّمَ يضيع: لم يبدأ)؛ والبطاقةُ الحمراء لمن بدأ */}

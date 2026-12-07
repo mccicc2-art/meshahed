@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { myPositionsFor } from "@/lib/watchPositions";
+import { StoppedLine } from "@/components/StoppedLine";
+import { positionClock, positionSourceName } from "@/core/watchPosition";
 import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
 import { titleMetadata } from "@/lib/titleMeta";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
@@ -111,8 +114,11 @@ export default async function ShowPage({ params }: { params: Promise<{ id: strin
 
   // بيانات أول رسمة فقط في الموجة الحاسمة — الترايلر والتعليقات تُبثّ
   // لاحقاً عبر Suspense فلا تؤخّر ترويسة الصفحة وتبويب الحلقات
-  const [userRegion, tv, followState, watched, watchWhere, myLists, inLists, epRatings, myArt, favs, pulse, user, skipProfile] =
+  const [stopRows, userRegion, tv, followState, watched, watchWhere, myLists, inLists, epRatings, myArt, favs, pulse, user, skipProfile] =
     await Promise.all([
+    /* 🆕 T822 — أين وقفتُ في حلقاته (سيرفرُ بيتي، هجرة ٣٠٧)، الأحدثُ أوّلاً: قراءةٌ بجلسته. الزائرُ والزاحفُ لا يُسأل عنهما —
+       رحلةٌ مرفوضةٌ سلفاً على أكثر الصفحات زيارةً (`getUser` مخبّأٌ للطلب) */
+    getUser().then((u) => (u ? myPositionsFor("tv", tvId) : [])),
     /* قراءةُ كوكي البلد كانت `await` منفرداً قبل الموجة — رحلةً لا يعتمد
        عليها أحدٌ فيها، فدخلتها. */
     getWatchRegion(),
@@ -143,6 +149,8 @@ export default async function ShowPage({ params }: { params: Promise<{ id: strin
     hasSkipList(tvId) ? getProfile().catch(() => null) : Promise.resolve(null),
   ]);
   const following = followState.following;
+  /* ما خُتم لا «يُكمَل» — الزنادُ يمسح موضعَه، وهذا حارسُ قراءةٍ سبقت المسح */
+  const stopAt = stopRows.find((p) => p.season != null && p.episode != null && !watched.has(episodeKey(p.season, p.episode))) ?? null;
 
   /* 🆕 **روابطُ المنصّات المباشرة** (D-608) — نداءٌ واحدٌ لبلد الجواب
      نفسِه (البياناتُ قد تسقط إلى الجوار — الروابطُ تتبعها لا كوكي
@@ -586,6 +594,8 @@ export default async function ShowPage({ params }: { params: Promise<{ id: strin
           initialDone={airedExact > 0 && watched.size >= airedExact}
           initialFavorite={favs.has(artKey("tv", tvId))}
         />
+        {/* 🆕 T822 — **«الموسم ٢ · الحلقة ٥ · وقفت عند 23:10 · Plex»**: سطرُ التطبيق (T821) نفسُه — آخرُ حلقةٍ وقف فيها ولم يختمها */}
+        {stopAt ? <StoppedLine text={`${t.seasonEpLine(stopAt.season ?? 0, stopAt.episode ?? 0)} · ${t.stoppedAtFrom(positionClock(stopAt.seconds), positionSourceName(stopAt.source))}`} /> : null}
       </div>
       <DetailTabs
         tabs={[

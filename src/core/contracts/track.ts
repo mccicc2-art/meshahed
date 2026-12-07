@@ -111,6 +111,12 @@ export type SetDroppedBody = { tmdbId: number; mediaType: TitleKind; dropped: bo
 /** 🆕 D-1280 — `POST /track/watch-state`: «ابدأ» (`started`) · «إيقاف مؤقّت» (`paused`) · «كمّل» (`null`). مسلسلاتٌ وحدَها */
 export type WatchStateBody = { showTmdbId: number; state: "started" | "paused" | null };
 
+/**
+ * 🆕 T822 — `POST /track/forget-position`: «انسَ موضع التوقف» — للفيلم رقمُه وحدَه، وللمسلسل رقمُه مع موسم الحلقة ورقمها
+ * (الموضعُ لحلقةٍ بعينها). لا يمسّ المشاهَدَ ولا المكتبة.
+ */
+export type ForgetPositionBody = { tmdbId: number; mediaType: TitleKind; season?: number | null; episode?: number | null };
+
 /** `POST /api/v1/track/dismiss` — «غير مهتمّ» (D-978): يكتب في `dismissed_titles` كما `dismissTitle` */
 export type DismissBody = { tmdbId: number; mediaType: TitleKind };
 

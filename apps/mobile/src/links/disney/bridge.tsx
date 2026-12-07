@@ -385,7 +385,9 @@ export const DisWeb = forwardRef<DisWebRef, Props>(function DisWeb({ url, mode, 
               resolve(v);
             });
             /* T771 — مهلةٌ أطول من ٣٠ ثانية = محاولةٌ ثانية: تنتظر الصفحةُ في الموقع أطولَ بقدرها (والأولى ١٥ ثانية كما كانت) */
-            const w = kind === "entity" && ms > 30_000 ? ms - 10_000 : 0;
+            /* 🆕 T822 — ومهلةٌ دون ١٥ ثانية = محاولةٌ قصيرة لصفحةٍ متعثّرة: الموقعُ ينتظر بقدرها لا ١٥ ثانيةً كاملة — القراءاتُ في الصفحة
+               تتوالى، فانتظارٌ يتجاوز مهلتَه يأكل من وقت الصفحة التي بعده (المراجعةُ المستقلّة) */
+            const w = kind === "entity" ? (ms > 30_000 ? ms - 10_000 : ms < 15_000 ? Math.max(1_000, ms - 1_000) : 0) : 0;
             web.current?.injectJavaScript(`window.__lzDis && window.__lzDis.read(${rid}, ${JSON.stringify(kind)}, ${JSON.stringify(id ?? "")}, ${w}); true;`);
           });
         const v = await once();

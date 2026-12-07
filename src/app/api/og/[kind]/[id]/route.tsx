@@ -107,11 +107,12 @@ async function list(id: string, l: "ar" | "en") {
 
 async function invite(code: string, l: "ar" | "en", ip: string) {
   /* حدُّ المعاينة العامّة نفسُه في صفحة الدعوة — الصورةُ تكشف ما تكشفه الصفحة */
-  const owner = !limited(`v1:refog:${ip}`, 20, 60_000) ? await ownerOfCode(code) : null;
+  const capped = limited(`v1:refog:${ip}`, 20, 60_000);
+  const owner = !capped ? await ownerOfCode(code) : null;
   const inviter = owner && owner.source !== "campaign" ? await inviterById(owner.userId) : null;
   const follows = owner && inviter?.name ? await getFollowsOf(owner.userId, { firstPageOnly: true }).catch(() => []) : [];
   const posters = await Promise.all(follows.filter((f) => f.poster_path).slice(0, 4).map((f) => dataUrl(posterUrl(f.poster_path, "w342"))));
-  return invitePreview({ lang: l, name: inviter?.name ?? null, posters });
+  return { el: await invitePreview({ lang: l, name: inviter?.name ?? null, posters }), capped };
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
@@ -122,17 +123,26 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
      كما في المعاينات العامّة الأخرى؛ والمخزَّنُ عند الحافّة لا يصل إلى هنا فلا يمسّه الحدّ */
   if (limited(`v1:og:${ip}`, 60, 60_000)) return new Response("too many requests", { status: 429, headers: { "retry-after": "60" } });
   let el: React.ReactElement | null = null;
+  /* 🆕 T823 — صورةُ الدعوة التي رُسمت تحت الحدّ (بلا اسمٍ لأنّ القراءةَ لم تُجرَ) لا تُخزَّن: جالبُ X يأتي من عناوينَ قليلةٍ
+     مشتركة، فساعةُ ازدحامٍ كانت ستثبّت البطاقةَ المجهولةَ عند الحافّة ستَّ ساعاتٍ لكلِّ من يشارك الرابط */
+  let store = true;
   if (kind === "tv" || kind === "movie") {
     const n = Number(id);
     if (Number.isInteger(n) && n > 0) el = await work(kind, n, l);
   } else if (kind === "u") el = await profile(decodeURIComponent(id), l);
   else if (kind === "list") el = await list(id, l);
-  else if (kind === "invite") el = await invite(id, l, ip);
+  else if (kind === "invite") {
+    const r = await invite(id, l, ip);
+    el = r.el;
+    store = !r.capped;
+  }
   if (!el) return new Response("not found", { status: 404 });
   return new ImageResponse(el, {
     ...PREVIEW,
     fonts: await ogFonts(),
     /* المفتاحُ بحروفٍ صغيرة (درسُ بطاقة المراجعة): يحلّ محلَّ سنةِ `ImageResponse` لا يُضاف إليها — الملفُّ والقائمةُ يتغيّران */
-    headers: { "cache-control": "public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400" },
+    headers: {
+      "cache-control": store ? "public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400" : "no-store",
+    },
   });
 }

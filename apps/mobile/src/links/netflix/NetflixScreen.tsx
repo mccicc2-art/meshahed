@@ -223,7 +223,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
   /* الدخولُ واختيارُ الملفّ ⇐ ما فيه يُعدّ للسؤال (إعادةُ الدخول للملفّ نفسِه لا تسأل). القراءةُ للعدّ في صفحة كلِّ منصّة (`count`) */
   const onFound = useCallback(
     async (name: string, count: () => Promise<{ episodes: number; movies: number }>) => {
-      if (uid) setLocal(drv.writeLocal(uid, { expired: false, profile: false }));
+      if (uid) setLocal(drv.writeLocal(uid, { expired: false, profile: false, loginFails: 0 }));
       if (why === "relogin" && nfx?.profile_label && nfx.profile_label === name) {
         setOverlay(null);
         drv.requestSync("manual");

@@ -9,7 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
 import { backdropUrl } from "@/core/media";
-import { positionClock, positionSourceName } from "@/core/watchPosition";
+import { positionClock, positionPct, positionSourceName, type MovieStopCard } from "@/core/watchPosition";
 import type { HomeContinueCard, HomeMixedCard } from "../contracts";
 
 const VEIL = require("../../assets/poster-veil.png");
@@ -45,7 +45,8 @@ export const ContinueCard = memo(function ContinueCard({
   busy,
   onHold,
 }: {
-  card: HomeContinueCard;
+  /** 🆕 T822 — أو فيلمٌ وقف في منتصفه (`movieStopCard`): بطاقةٌ يصنعها العميلُ من `continue_movies` */
+  card: HomeContinueCard | MovieStopCard;
   /** عرضُ البطاقة وارتفاعُها — `usePosterSizes` */
   size: { w: number; h: number };
   variant: "card" | "row";
@@ -64,7 +65,7 @@ export const ContinueCard = memo(function ContinueCard({
      الحلقةُ الحاليّة طوال الخروج كي ينزلق القديمُ لا الجديد — ثمّ تُفكّ فتدخل التالية من اليمين.
      للمسلسل وحدَه كالويب (قرار أحمد «٣ أ»): بطاقاتُ القوائم و«للمشاهدة» بلا حركة. */
   const [phase, setPhase] = useState<"idle" | "out" | "in" | "fill">("idle");
-  const [frozen, setFrozen] = useState<HomeContinueCard | null>(null);
+  const [frozen, setFrozen] = useState<HomeContinueCard | MovieStopCard | null>(null);
   const card = frozen ?? liveCard;
   const tx = useSharedValue(0);
   const op = useSharedValue(1);
@@ -107,13 +108,18 @@ export const ContinueCard = memo(function ContinueCard({
   const holdRef = useRef<ViewInstance>(null);
   const hold = onHold ? () => holdRef.current?.measureInWindow((x, y, width, height) => onHold({ x, y, width, height })) : undefined;
   const isShow = card.type === "show";
-  const title = isShow ? card.title : card.list_name;
-  const poster = isShow ? card.poster_path : card.next.poster_path;
-  const backdrop = isShow ? card.backdrop_path : backdropPath;
+  /* 🆕 T822 — **فيلمٌ وقف في منتصفه** يُرسم كبطاقة العمل (اسمٌ وسطرٌ ونسبة) لا كبطاقة قائمة: `isTitle` للرسم، و`isShow` لما هو حلقات */
+  const isMovie = card.type === "movie";
+  const isTitle = card.type === "show" || card.type === "movie";
+  const title = isTitle ? card.title : card.list_name;
+  const poster = isTitle ? card.poster_path : card.next.poster_path;
+  const backdrop = isTitle ? card.backdrop_path : backdropPath;
   const uri = backdropUrl(backdrop, "w780") ?? posterFor(poster, size.w);
-  const watched = card.watched;
-  const total = isShow ? card.aired : card.total;
-  const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((watched / total) * 100))) : 0;
+  const watched = card.type === "movie" ? 0 : card.watched;
+  const total = card.type === "movie" ? 0 : isShow ? card.aired : card.total;
+  /* الفيلمُ نسبتُه مما قُطع منه — وبلا مدّةٍ من المصدر لا نسبةَ تُدَّعى (شريطٌ فارغٌ وبلا رقم) */
+  const moviePct = card.type === "movie" ? positionPct(card.position) : null;
+  const pct = card.type === "movie" ? (moviePct ?? 0) : total > 0 ? Math.max(0, Math.min(100, Math.round((watched / total) * 100))) : 0;
   const left = total > watched ? total - watched : 0;
   /* السطرُ الثاني كالويب: «S2 E5 · باقي ٣» للعمل، وللقائمة اسمُها فوق اسم «التالي» */
   /* 🆕 T782 (أحمد «١ أ»): «الموسم ٥ · الحلقة ٢ · باقي ٢٢ حلقة» بالعربيّة لا «S5 E2 · باقي 22» — والعدُّ بمعدوده */
@@ -122,15 +128,17 @@ export const ContinueCard = memo(function ContinueCard({
      والشريطُ تحتها. والصفُّ (`row`) عريضٌ فيبقى فيه «باقي ن حلقة» */
   /* 🆕 T821 — **«وقفت عند 23:10»**: سيرفرُ العضو أرسل أين وقف في هذه الحلقة نفسِها. في الصفّ (العريض) تحلّ محلَّ «باقي ن حلقة» —
      أقربُ إلى ما سيفعله الآن — والبطاقةُ (الضيّقة، T799: الموسمُ والحلقةُ وحدَهما) تحملها شارةً فوق الصورة */
-  const pos = isShow ? card.position : undefined;
+  const pos = isTitle ? card.position : undefined;
   const stopped = pos ? t.stoppedAt(positionClock(pos.seconds)) : null;
-  const sub = isShow ? [epLine, variant === "row" ? (stopped ?? (left > 0 ? t.leftEpsFull(left) : null)) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
-  const aria = pos ? `${title}، ${sub}، ${t.stoppedAtFrom(positionClock(pos.seconds), positionSourceName(pos.source))}` : `${title}، ${sub}`;
+  /* الفيلم: الصفُّ يقول «وقفت عند…»، والبطاقةُ (ساعتُها في الشارة فوق) تقول من أين */
+  const sub = card.type === "movie" ? (variant === "row" ? t.stoppedAt(positionClock(card.position.seconds)) : positionSourceName(card.position.source)) : isShow ? [epLine, variant === "row" ? (stopped ?? (left > 0 ? t.leftEpsFull(left) : null)) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
+  /* الفيلمُ في الصفّ سطرُه هو «وقفت عند…» نفسُه — لا يُقرأ مرّتين */
+  const aria = isMovie && pos ? `${title}، ${t.stoppedAtFrom(positionClock(pos.seconds), positionSourceName(pos.source))}` : pos ? `${title}، ${sub}، ${t.stoppedAtFrom(positionClock(pos.seconds), positionSourceName(pos.source))}` : `${title}، ${sub}`;
   /* 🆕 D-1507 — **طابورُ الأفلام يقول ما بقي فيه** (أحمد ٢١ أكتوبر «أ+»): «٤١ / ٤٣» كان يعدّ ما شاهدتَ وخرج من الطابور —
      والقائمةُ نفسُها فيها اثنان. الطابورُ مفتوحٌ يكبر بكلِّ إضافة فلا «نسبةَ إنجاز» له: «باقي ٢» بلا شريطٍ ولا نسبة.
      قوائمُ التشغيل الحقيقيّة لها أوّلٌ وآخر فتبقى «١٠ / ١٥» */
   const isQueue = card.type === "towatch";
-  const counter = isShow ? `${pct}%` : isQueue ? t.leftEps(left) : `${watched} / ${total}`;
+  const counter = isMovie ? (moviePct != null ? `${pct}%` : "") : isShow ? `${pct}%` : isQueue ? t.leftEps(left) : `${watched} / ${total}`;
   /* D-1079 — الصحُّ على البطاقات الأربع كالويب (`ListContinueCard` يرسمه لبطاقات القوائم وطابور
      «للمشاهدة» أيضاً)؛ كان للعمل وحدَه فغاب عن فيلم «للمشاهدة» — بلاغُ أحمد على 1.11.8 */
   const canCheck = !isShow || !!card.episode_label;
@@ -187,16 +195,16 @@ export const ContinueCard = memo(function ContinueCard({
             onLayout={onCheck ? (e) => setRowTextTop(Math.round(e.nativeEvent.layout.y)) : undefined}
             style={{ flex: 1, minWidth: 0, paddingEnd: onCheck ? 56 : 0 }}
           >
-            {!isShow ? <Text size={10} weight="600" color={tokens.accent} numberOfLines={1}>{title}</Text> : null}
-            <Text size={15} weight="600" numberOfLines={1}>{isShow ? title : (card.next.title ?? "—")}</Text>
-            {isShow ? <Text size={12} weight="500" muted numberOfLines={1} style={{ marginTop: 4 }}>{sub}</Text> : null}
+            {!isTitle ? <Text size={10} weight="600" color={tokens.accent} numberOfLines={1}>{title}</Text> : null}
+            <Text size={15} weight="600" numberOfLines={1}>{isTitle ? title : (card.next.title ?? "—")}</Text>
+            {isTitle ? <Text size={12} weight="500" muted numberOfLines={1} style={{ marginTop: 4 }}>{sub}</Text> : null}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
               {isQueue ? null : (
                 <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: tokens.divider, overflow: "hidden" }}>
                   <View style={{ width: `${pct}%`, height: "100%", backgroundColor: pct >= 100 ? tokens.success : tokens.accent }} />
                 </View>
               )}
-              <Text size={12} weight="600" muted style={{ fontVariant: ["tabular-nums"] }}>{counter}</Text>
+              {counter ? <Text size={12} weight="600" muted style={{ fontVariant: ["tabular-nums"] }}>{counter}</Text> : null}
             </View>
           </View>
         </Pressable>
@@ -237,17 +245,17 @@ export const ContinueCard = memo(function ContinueCard({
             عاليةً عن الشريط، وسأل أحمد بلقطة: «نص التبويب ما عدلت فيه ونزلته؟». الصورةُ التي اعتمدها رُسمت
             بهذه الأرقام نفسِها. النسبةُ ~١٫٣ هي نسبةُ اسم الرئيسيّة (٢٢/٢٨) فلا تقصّ العربيَّ. */}
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 10, paddingBottom: 8 }}>
-          {!isShow ? (
+          {!isTitle ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 }}>
               <Icon name="list" size={11} color={tokens.accent} />
               <Text size={10} weight="600" color={tokens.accent} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 13 }}>{title}</Text>
             </View>
           ) : null}
           {/* بلا `paddingEnd`: الدائرةُ في الأعلى (قاعُها ٤٦) والعنوانُ تحتها — والمقعدُ المحجوز كان يقصّ العنوانَ بلا سبب */}
-          <Text size={13} weight="600" color="#fff" numberOfLines={1} style={[styles.shadow, { lineHeight: 17 }]}>{isShow ? title : (card.next.title ?? "—")}</Text>
+          <Text size={13} weight="600" color="#fff" numberOfLines={1} style={[styles.shadow, { lineHeight: 17 }]}>{isTitle ? title : (card.next.title ?? "—")}</Text>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginTop: 2 }}>
-            <Text size={11} weight="600" color="rgba(255,255,255,0.75)" numberOfLines={1} style={{ flexShrink: 1, lineHeight: 14 }}>{isShow ? sub : counter}</Text>
-            {isQueue ? null : <Text size={11} weight="600" color="rgba(255,255,255,0.7)" style={{ fontVariant: ["tabular-nums"], lineHeight: 14 }}>{isShow ? counter : `${pct}%`}</Text>}
+            <Text size={11} weight="600" color="rgba(255,255,255,0.75)" numberOfLines={1} style={{ flexShrink: 1, lineHeight: 14 }}>{isTitle ? sub : counter}</Text>
+            {isQueue || (isMovie && !counter) ? null : <Text size={11} weight="600" color="rgba(255,255,255,0.7)" style={{ fontVariant: ["tabular-nums"], lineHeight: 14 }}>{isTitle ? counter : `${pct}%`}</Text>}
           </View>
         </View>
         {isQueue ? null : (

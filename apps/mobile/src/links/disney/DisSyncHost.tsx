@@ -91,6 +91,26 @@ const READY_MS = 30_000;
 const CHECK_GAP_MS = 10 * 60_000;
 /** 🆕 T656 — كم تُنتظر صفحةٌ خارج الموقع قبل أن تُعدّ صفحةَ دخول */
 const OFF_SITE_MS = 12_000;
+/**
+ * 🆕 T822 (خالد ٧ ديسمبر «٣ أ») — **مزامنتان متتاليتان انتهتا عند صفحة دخول Disney+ ⇐ «انتهت الجلسة» ويُطلب الدخول**.
+ * T662 (٣٠ نوفمبر) منع الحكمَ من فشلٍ واحد: صفحةٌ مخفيّةٌ حُوّلت إلى الدخول مرّةً وصاحبُها داخل. لكنّ جلسةً ذهبت فعلاً (حذفُ التطبيق
+ * وإعادةُ تنزيله تمسح كوكياتِه — ٦ ديسمبر) كانت تفشل كلَّ ساعتين بصمتٍ والربطُ يقول «مربوط». الثانيةُ على التوالي تحسم؛ ونجاحٌ أو
+ * دخولٌ جديدٌ يصفّر العدّ.
+ */
+const LOGIN_FAILS_MAX = 2;
+/** فشلٌ عند صفحة الدخول: يُعدّ، والثاني على التوالي يعلّم الجهاز ويُخرج النتيجةَ «خرجت» (تنبيهُها وزرُّها في بطاقة المزامنة) */
+function loginFailed(uid: string | null): SyncOutcome {
+  /* لا عدَّ بلا مهمّة مزامنةٍ جارية: فكُّ الربط يمرّ بصفحة الدخول عمداً، ومهمّةٌ انتهت لا تُعدّ مرّتين */
+  if (!uid || !state.job || state.job.kind === "signout" || ending) return { ok: false, reason: "unreadable", why: "login" };
+  const n = (readDisLocal(uid).loginFails ?? 0) + 1;
+  writeDisLocal(uid, { loginFails: n, ...(n >= LOGIN_FAILS_MAX ? { expired: true } : {}) });
+  return n >= LOGIN_FAILS_MAX ? { ok: false, reason: "signed-out" } : { ok: false, reason: "unreadable", why: "login" };
+}
+/* 🆕 T822 («١ أ») — كم تُتوقَّع القراءة حين لا قراءةَ سابقة تُقاس عليها، وحدّاها */
+const READ_EXPECT_MS = 90_000;
+const READ_EXPECT_MIN_MS = 20_000;
+const READ_EXPECT_MAX_MS = 200_000;
+
 /** اسمُ النطاق كلمةً تقبلها علامةُ القياس (`[\w.-]`، ١٦ حرفاً) — بلا «www.» ولا ما بعد الاسم */
 const hostWord = (h: string) => h.replace(/^www\./i, "").replace(/[^\w.-]+/g, ".").slice(0, 12) || "-";
 
@@ -121,9 +141,10 @@ export function DisSyncHost() {
     lastCheck.current = now;
     const p = disOf(await fetchLinks());
     let loc = readDisLocal(uid);
-    /* 🆕 T662 — علامةُ «انتهت الجلسة» من قبلُ تُرفع: لم تعد المزامنةُ تحكم بها، ومَن وُسم بها (مستخدمُ الآيفون) يبقى بلا «زامن الآن» (المراجعة) */
-    if (loc.expired) loc = writeDisLocal(uid, { expired: false });
-    if (!syncDue(p) || loc.profile) return;
+    /* 🆕 T662 — علامةُ «انتهت الجلسة» القديمة تُرفع (وُسم بها مستخدمُ الآيفون من فشلٍ واحد). ↪️ T822: التي جاءت من فشلين متتاليين
+       عند صفحة الدخول تبقى حتى يدخل من جديد — ولا تلقائيّةَ معها (كنتفليكس) */
+    if (loc.expired && (loc.loginFails ?? 0) < LOGIN_FAILS_MAX) loc = writeDisLocal(uid, { expired: false });
+    if (!syncDue(p) || loc.profile || loc.expired) return;
     /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — تصطفّ خلف أيِّ مزامنةٍ جارية لمنصّةٍ أخرى (`../syncGate.ts`) */
     queueAuto("disney", () => requestDisSync("auto"));
   }, [uid]);
@@ -238,13 +259,16 @@ export function DisSyncHost() {
         stopped: () => !state.job || ending,
         phase: (phase) => {
           line.stage(phase);
+          /* 🆕 T822 («١ أ») — القراءةُ أطولُ ما في المهمّة (دقيقةٌ إلى ثلاث): خطُّها يزحف بحسب مدّة آخر قراءةٍ ناجحة لا يقف عند آخر حصّتها */
+          if (phase === "reading") line.expect(Math.min(READ_EXPECT_MAX_MS, Math.max(READ_EXPECT_MIN_MS, readDisLocal(uid).readMs ?? READ_EXPECT_MS)));
           set({ phase });
         },
         pct: (pct) => line.frac(pct / 100),
       }, pre.current);
       /* 🆕 T662 (أحمد ٣٠ نوفمبر: «اذا فيه فشل بدل ما يسجل خروج خلنا نعرف وش السبب»): فشلُ المزامنة لا يحكم بأنّ الجلسة انتهت ولا يطلب
          الدخول — الربطُ يبقى، والتنبيهُ يقول السبب، والعلامةُ تحفظ تفصيلَه. (مستخدمُ آيفون حُوّلت صفحتُه المخفيّة إلى دخول Disney فطُلب منه الدخول) */
-      finish(!outcome.ok && outcome.reason === "signed-out" ? { ok: false, reason: "unreadable", why: "login" } : outcome);
+      /* ↪️ T822 («٣ أ») — والثانيةُ على التوالي تطلبه (`loginFailed`) */
+      finish(!outcome.ok && outcome.reason === "signed-out" ? loginFailed(uid) : outcome);
     } catch {
       finish({ ok: false, reason: "unreadable" });
     } finally {
@@ -264,11 +288,12 @@ export function DisSyncHost() {
       off.current = null;
       if (s === "signed-out" && !path.startsWith("/")) {
         waitWhy.current = `off.${hostWord(path)}`;
-        /* بقيت هناك ١٢ ثانية ⇐ صفحةُ دخول: تنتهي المزامنةُ بسببها (`login`) — ولا يُطلب الدخول (T662) */
+        /* بقيت هناك ١٢ ثانية ⇐ صفحةُ دخول: تنتهي المزامنةُ بسببها (`login`) — ولا يُطلب الدخول من مرّةٍ واحدة (T662)؛ ↪️ T822: الثانيةُ
+           على التوالي تطلبه (`loginFailed`) */
         off.current = setTimeout(() => {
           off.current = null;
           if (!state.job || busy.current) return;
-          finish({ ok: false, reason: "unreadable", why: "login" });
+          finish(loginFailed(uid));
         }, OFF_SITE_MS);
         return;
       }
@@ -278,9 +303,10 @@ export function DisSyncHost() {
       }
       if (s === "signed-out") {
         waitWhy.current = `in.${waitWhy.current}`.slice(0, 16);
-        finish({ ok: false, reason: "unreadable", why: "login" });
+        finish(loginFailed(uid));
       } else if (s === "gate") {
-        if (uid) writeDisLocal(uid, { profile: true });
+        /* «مَن يشاهد؟» لا تظهر إلّا لداخل: الجلسةُ حيّة (T822) */
+        if (uid) writeDisLocal(uid, { profile: true, loginFails: 0 });
         finish({ ok: false, reason: "profile" });
       }
     },

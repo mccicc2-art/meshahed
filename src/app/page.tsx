@@ -22,6 +22,9 @@ import {
 import { getT, getLocale } from "@/lib/locale";
 import { PosterCard } from "@/components/PosterCard";
 import { ContinueCard } from "@/components/ContinueCard";
+import { myWatchPositions, positionView, stoppedMovies } from "@/lib/watchPositions";
+import { positionPct, type WatchPositionView } from "@/core/watchPosition";
+import type { HomeStoppedMovie } from "@/core/contracts/home";
 import { ListContinueCard } from "@/components/ListContinueCard";
 import { ToWatchListCard } from "@/components/ToWatchListCard";
 /* اسمُ قائمةِ لوبز يُترجَم عند العرض لا يُخزَّن (D-328/D-373) */
@@ -326,6 +329,24 @@ async function HomeBody({
 }) {
   /* 🆕 D-1066: الحسابُ كلُّه في `lib/homeCore.ts` — **الأسماءُ نفسُها**
      تُفكّ هنا فيبقى الرسمُ أدناه بحرفه، ويقرأ `me/home` النتيجةَ نفسَها. */
+  /* 🆕 T822 — **أين وقف** (هجرة ٣٠٧) يُقرأ بجانب حساب الرئيسيّة لا بعده: قراءةٌ واحدةٌ خفيفةٌ بجلسته، وفشلُها قائمةٌ فارغة */
+  const positionsP = myWatchPositions();
+  const bodyP = buildHomeBody({
+    followRows,
+    summary,
+    watchedMovieIds,
+    profile,
+    movieProgress,
+    prefs,
+    watchedByShow,
+    lastWatchedOrder,
+    rewatchSinceMap,
+    myRatings,
+    locale,
+    t,
+    today,
+    freshStats,
+  });
   const {
     statsToCache,
     metaToCache,
@@ -356,22 +377,15 @@ async function HomeBody({
     friendsRows,
     followedKeys,
     doneShowIds,
-  } = await buildHomeBody({
-    followRows,
-    summary,
-    watchedMovieIds,
-    profile,
-    movieProgress,
-    prefs,
-    watchedByShow,
-    lastWatchedOrder,
-    rewatchSinceMap,
-    myRatings,
-    locale,
-    t,
-    today,
-    freshStats,
-  });
+  } = await bodyP;
+  const positions = await positionsP;
+  /* مفتاحُ الحلقة «مسلسل·موسم·حلقة» ⇐ موضعُها — كما في `me/home` */
+  const stoppedAt = new Map(positions.filter((p) => p.kind === "episode").map((p) => [`${p.tmdb_id}:${p.season}:${p.episode}`, positionView(p)]));
+  /* الأفلامُ الواقفة: وجودُها معروفٌ الآن (شرطُ رسم القسم)، وأسماؤها وصورُها (TMDB) تُنتظر داخل القسم الذي يبثّ وحدَه */
+  /* `stoppedMovies` لا تجلب شيئاً حين لا فيلمَ حديثاً (٣٠ يوماً) — والقسمُ يعيد `null` إن لم يبقَ ما يُرسم */
+  const hasStoppedMovie = positions.some((p) => p.kind === "movie" && !watchedMovieIds.has(p.tmdb_id));
+  const stoppedMoviesP = hasStoppedMovie ? stoppedMovies(positions, watchedMovieIds) : Promise.resolve([]);
+
 
   return (
     <>
@@ -573,6 +587,7 @@ async function HomeBody({
         const sections: Record<HomeSection, React.ReactNode> = {
           continue:
             continueTop.length > 0 ||
+            hasStoppedMovie ||
             listCards.length > 0 ||
             playlistCards.length > 0 ||
             toWatchCard ? (
@@ -587,6 +602,8 @@ async function HomeBody({
                   listCards={listCards}
                   continueTop={continueTop}
                   continueExtra={continueExtra}
+                  stoppedAt={stoppedAt}
+                  stoppedMovies={stoppedMoviesP}
                   order={prefs.continueOrder}
                   canReorder={continueQueueItems.length > 1}
                   viewSwitch={prefs.viewSwitch}
@@ -1207,6 +1224,8 @@ async function ContinueSection({
   listCards,
   continueTop,
   continueExtra,
+  stoppedAt,
+  stoppedMovies: stoppedMoviesP,
   order,
   canReorder,
   viewSwitch,
@@ -1218,6 +1237,10 @@ async function ContinueSection({
   listCards: BriefListCard[];
   continueTop: Item[];
   continueExtra: ContinueExtra[];
+  /** 🆕 T822 — موضعُ كلِّ حلقةٍ وقف فيها («مسلسل:موسم:حلقة») — بطاقةُ العمل تسأل عن حلقتها التالية وحدَها */
+  stoppedAt: Map<string, WatchPositionView>;
+  /** 🆕 T822 — أفلامٌ وقف في منتصفها (أحدثُ ثلاثة): تتقدّم الصفَّ خارج ترتيب صاحبه — تأتي وتذهب مع التشغيل */
+  stoppedMovies: Promise<HomeStoppedMovie[]>;
   /** 🆕 أولويّةُ صاحب الصفّ (D-605) — تُطبَّق على بطاقاته كلِّها */
   order: string[];
   /** وصفٌّ بعنصرٍ واحدٍ لا يُرتَّب (D-217) */
@@ -1227,7 +1250,9 @@ async function ContinueSection({
   locale: Locale;
   t: T;
 }) {
-  const { backdropOf } = await continueBackdrops({ toWatchCard, playlistCards, listCards });
+  const [{ backdropOf }, movieStops] = await Promise.all([continueBackdrops({ toWatchCard, playlistCards, listCards }), stoppedMoviesP.catch(() => [] as HomeStoppedMovie[])]);
+  /* لا شيءَ يُرسم (الأفلامُ وحدَها كانت سببَ القسم وفشل جلبُها): لا رأسَ لصفٍّ فارغ */
+  if (!movieStops.length && !continueTop.length && !listCards.length && !playlistCards.length && !toWatchCard) return null;
   /* **الرسمان من الجلب نفسِه** (جولة ٢٢ أغسطس): مشاهدُ «التالي» فوقُ
      تُجلب مرّةً واحدة، **والذي يتبدّل بالوضع غلافُ القسم وشكلُ بطاقة
      «تابِع المشاهدة» وحدَهما** — فيُرسمان معاً ويختار العميل. */
@@ -1240,7 +1265,9 @@ async function ContinueSection({
      «التالي» فيها باسم القائمة، وضغطتُها ضغطةُ بطاقتها في الصفّ (العملُ التالي) — كما في ورقة التطبيق. */
   const nextHref = (n: { tmdb_id: number; media_type: string }) =>
     `/${n.media_type === "movie" ? "movie" : "show"}/${n.tmdb_id}`;
-  const allCards = applyQueueOrder(
+  const allCards = [
+    ...movieStops.map((m) => ({ key: `m-${m.id}`, href: `/movie/${m.id}`, title: m.title, poster: m.poster_path, progress: (positionPct(m.position) ?? undefined) as number | undefined })),
+    ...applyQueueOrder(
     [
       ...(toWatchCard
         ? [{ key: "lc-towatch", href: nextHref(toWatchCard.next), title: toWatchCard.name, poster: toWatchCard.next.poster_path, progress: undefined as number | undefined }]
@@ -1251,7 +1278,8 @@ async function ContinueSection({
     ],
     (x) => x.key,
     order,
-  ).map((x) => <PosterCard key={`ac-${x.key}`} href={x.href} title={x.title} posterPath={x.poster} progress={x.progress} />);
+    ),
+  ].map((x) => <PosterCard key={`ac-${x.key}`} href={x.href} title={x.title} posterPath={x.poster} progress={x.progress} />);
   const rail = (view: SectionView) => {
     const nodes: { key: string; node: React.ReactNode }[] = [];
     return (
@@ -1362,13 +1390,32 @@ async function ContinueSection({
                   season={continueExtra[n]?.season ?? null}
                   episode={continueExtra[n]?.episode ?? null}
                   runtime={continueExtra[n]?.runtime ?? null}
+                  position={continueExtra[n]?.season != null && continueExtra[n]?.episode != null ? (stoppedAt.get(`${i.id}:${continueExtra[n].season}:${continueExtra[n].episode}`) ?? null) : null}
                   variant={view === "compact" ? "row" : "card"}
                   locale={locale}
                 />
               ),
             });
           });
-          return applyQueueOrder(nodes, (x) => x.key, order).map((x) => x.node);
+          /* 🆕 T822 — الأفلامُ الواقفةُ أوّلاً: بطاقةُ العمل نفسُها بوضع `movie` (بلا حلقةٍ ولا ✓، ونسبتُها مما قُطع) */
+          const movieNodes = movieStops.map((m) => (
+            <ContinueCard
+              key={`m-${m.id}`}
+              tmdbId={m.id}
+              href={`/movie/${m.id}`}
+              title={m.title}
+              backdropPath={m.backdrop_path}
+              posterPath={m.poster_path}
+              progress={positionPct(m.position) ?? 0}
+              watched={0}
+              aired={0}
+              position={m.position}
+              mediaType="movie"
+              variant={view === "compact" ? "row" : "card"}
+              locale={locale}
+            />
+          ));
+          return [...movieNodes, ...applyQueueOrder(nodes, (x) => x.key, order).map((x) => x.node)];
         })()}
       </Section>
     );

@@ -158,6 +158,8 @@ export type EpisodePagePayload = {
   imdb_rating: number | null;
   /** حالتي — `false` والفراغُ للزائر */
   watched: boolean;
+  /** 🆕 T822 — أين وقفتُ في هذه الحلقة (سيرفرُ بيتي) — يغيب حين لا موضع، وللمشاهَدة، ومن خادمٍ أقدم */
+  position?: WatchPositionView;
   my_rating: number | null;
   my_review: string | null;
   my_spoiler: boolean;

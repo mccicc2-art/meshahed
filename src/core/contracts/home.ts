@@ -115,6 +115,19 @@ export type HomeContinueCard =
       position?: WatchPositionView;
     };
 
+/**
+ * 🆕 T822 — فيلمٌ له موضعٌ محفوظٌ ولم يُشاهَد: ما تحتاجه بطاقتُه في «تابِع المشاهدة».
+ * ⚠️ ليس من `HomeContinueCard` ولا يدخل `sections.continue` أبداً: تطبيقٌ أقدمُ يقرأ كلَّ ما ليس `show` بطاقةَ قائمة (`next`)
+ * فينكسر. يصل في `sections.continue_movies`، والعميلُ الذي يعرفه يصنع بطاقتَه (`movieStopCard` في `core/watchPosition`).
+ */
+export type HomeStoppedMovie = {
+  id: number;
+  title: string;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  position: WatchPositionView;
+};
+
 /** يومٌ في شريط الأسبوع (١٤ يوماً — D-491) */
 export type HomeWeekDay = { date: string; weekday: string; day_num: string };
 /** 🆕 D-1587 — `poster_path` لورقة اليوم (يومٌ بأكثر من عمل): اختياريٌّ فخادمٌ أقدم لا يكسر التطبيق — الصفُّ يُرسم برمز العمل */
@@ -259,6 +272,8 @@ export type HomePayload = {
   plus: boolean;
   sections: {
     continue: HomeContinueCard[];
+    /** 🆕 T822 — أفلامٌ وقف في منتصفها (أحدثُ ثلاثة) — خارج `continue` عمداً (انظر `HomeStoppedMovie`)؛ يغيب حين لا شيء، ومن خادمٍ أقدم */
+    continue_movies?: HomeStoppedMovie[];
     /** 🆕 D-1614 — `expected_label` «حلقة متوقّعة» لورقة اليوم — غائبٌ من خادمٍ أقدم */
     week: {
       days: HomeWeekDay[];

@@ -18,6 +18,12 @@ export type ProgressLine<S extends string> = {
   stage: (s: S) => void;
   /** تقدّمٌ حقيقيٌّ داخل المرحلة: ٠..١ */
   frac: (f: number) => void;
+  /**
+   * 🆕 T822 — **كم يُتوقَّع أن تطول المرحلةُ الحاليّة** (أحمد وخالد ٧ ديسمبر «١ أ»: خطُّ Disney+ يقف عند ٧٠٪ دقيقتين).
+   * الزحفُ العاديُّ يبلغ آخرَ المرحلة في ثوانٍ ثمّ يقف؛ مرحلةٌ معروفةُ الطول يزحف خطُّها بحسب وقتها: نصفُ حصّتها عند المدّة
+   * المتوقَّعة، ويبقى يتحرّك بعدها أبطأَ فأبطأ ولا يبلغ آخرَها. تُنسى مع المرحلة التالية.
+   */
+  expect: (ms: number) => void;
   /** اكتملت: مئة */
   done: () => void;
   /** توقّفت (فشلٌ أو إلغاء): يقف حيث هو */
@@ -33,6 +39,9 @@ export function makeLine<S extends string>(stages: Record<S, readonly [number, n
   let floor = 0;
   let cur = 0;
   let shown = 0;
+  /* مرحلةٌ معروفةُ الطول: متى بدأت وكم يُتوقَّع لها (٠ = زحفٌ عاديّ) */
+  let since = 0;
+  let expected = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   const halt = () => {
     if (timer) clearInterval(timer);
@@ -42,7 +51,11 @@ export function makeLine<S extends string>(stages: Record<S, readonly [number, n
     /* ما بُلِّغ به فعلاً يُلحق سريعاً، وما بعده زحفٌ يبطؤ كلّما اقترب من آخر المرحلة — فلا يقف ولا يسبق العمل */
     const cap = lo + (hi - lo) * 0.92;
     if (cur < floor) cur = Math.min(floor, cur + Math.max(0.6, (floor - cur) * 0.3));
-    else if (cur < cap) cur += (cap - cur) * 0.045;
+    else if (expected > 0) {
+      /* بحسب الوقت لا بحسب القرب: ن/(ن+المتوقَّع) من الحصّة — نصفُها عند المدّة المتوقَّعة، ولا تبلغ آخرَها أبداً */
+      const t = Math.max(0, Date.now() - since);
+      cur = Math.max(cur, lo + (cap - lo) * (t / (t + expected)));
+    } else if (cur < cap) cur += (cap - cur) * 0.045;
     const n = Math.min(99, Math.floor(cur));
     if (n > shown) {
       shown = n;
@@ -54,6 +67,8 @@ export function makeLine<S extends string>(stages: Record<S, readonly [number, n
     lo = stages[s][0];
     hi = stages[s][1];
     floor = Math.max(floor, lo);
+    since = Date.now();
+    expected = 0;
   };
   return {
     start() {
@@ -71,6 +86,10 @@ export function makeLine<S extends string>(stages: Record<S, readonly [number, n
     frac(f) {
       if (!timer || !(f > 0)) return;
       floor = Math.max(floor, lo + (hi - lo) * Math.min(1, f));
+    },
+    expect(ms) {
+      if (!timer || !(ms > 0)) return;
+      expected = ms;
     },
     done() {
       halt();

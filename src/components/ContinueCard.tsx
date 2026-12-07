@@ -18,6 +18,7 @@ import { flashError, toast as showToast } from "@/lib/toast";
 import { coalescedRefresh } from "@/core/refresh";
 import { Sheet } from "./ui/Sheet";
 import { getDict, type Locale } from "@/core/i18n";
+import { positionClock, positionSourceName, type WatchPositionView } from "@/core/watchPosition";
 import { Icon } from "./Icon";
 import { LongPressable } from "./LongPressable";
 import { LibraryHoldMenu } from "./LibraryHoldMenu";
@@ -48,6 +49,8 @@ export function ContinueCard({
   season,
   episode,
   runtime,
+  position,
+  mediaType = "tv",
   variant = "card",
   locale,
 }: {
@@ -65,6 +68,13 @@ export function ContinueCard({
   season?: number | null;
   episode?: number | null;
   runtime?: number | null;
+  /**
+   * 🆕 T822 — **أين وقف** (سيرفرُ بيته، هجرة ٣٠٧): في **هذه الحلقة نفسِها** (`season`/`episode` أعلاه)، أو في الفيلم.
+   * يحلّ محلَّ «باقي ن» — أقربُ إلى ما سيفعله الآن — ويغيب لحظةَ يختم الحلقةَ من هنا.
+   */
+  position?: WatchPositionView | null;
+  /** 🆕 T822 — `movie`: فيلمٌ وقف في منتصفه — بطاقةُ العمل نفسُها بلا حلقةٍ ولا ✓، ونسبتُها مما قُطع منه (`progress`) */
+  mediaType?: "tv" | "movie";
   /**
    * **وجهان لبطاقةٍ واحدة** (D-434): `card` بطاقةُ مشهدٍ عريضة للوضع
    * البصريّ، و`row` صفٌّ مضغوط للوضع المختصر.
@@ -140,6 +150,11 @@ export function ContinueCard({
     Math.min(100, aired > 0 ? Math.round((w / aired) * 100) : Math.round(progress)),
   );
   const left = aired > w ? aired - w : 0;
+  /* الموضعُ موضعُ الحلقة التي وصلت به: بعد التأشير المتفائل صارت البطاقةُ لحلقةٍ أخرى فلا يُقال عنها */
+  const stopped = position && (mediaType === "movie" || (ep != null && ep.s === season && ep.e === episode)) ? position : null;
+  const stoppedLine = stopped ? t.stoppedAt(positionClock(stopped.seconds)) : null;
+  /* فيلمٌ لم يرسل مصدرُه مدّتَه: لا نسبةَ تُدَّعى */
+  const pctKnown = !(mediaType === "movie" && !position?.duration);
 
   /* 🔑 **حقلان لا حقلٌ واحد** — **سدادُ الدَّين المعلَن في D-845**
      («المختلطُ الدلو … يُكنس يومَ يُفصل»): **الوجهُ يختار مقاسَه**.
@@ -262,7 +277,7 @@ export function ContinueCard({
       <Link
         href={href}
         prefetch={false}
-        className="group flex items-center gap-3 rounded-2xl border border-border bg-background p-2 pe-16 active:scale-[0.99] transition"
+        className={`group flex items-center gap-3 rounded-2xl border border-border bg-background p-2 ${ep != null ? "pe-16" : ""} active:scale-[0.99] transition`}
       >
         {/* 🆕 **والصورةُ كبرت إلى ١٤٤** (D-439، بلاغُ أحمد: «كبّر بوستر
             أكمل المشاهدة، شكله صغير غير متناسق»): **١٠٤×٦٥ كانت أقصرَ من
@@ -298,8 +313,8 @@ export function ContinueCard({
             ) : (
               episodeLabel && <span dir="ltr">{episodeLabel}</span>
             )}
-            {(ep || episodeLabel) && left > 0 && <span className="opacity-50"> · </span>}
-            {left > 0 && t.leftEps(left)}
+            {(ep || episodeLabel) && (stoppedLine || left > 0) && <span className="opacity-50"> · </span>}
+            {stoppedLine ? <span title={stopped ? positionSourceName(stopped.source) : undefined}>{stoppedLine}</span> : left > 0 && t.leftEps(left)}
           </span>
           {/* الخيطُ والنسبةُ في سطرٍ واحد — نفسُ معنى شريط البطاقة، بمقاسِ صفّ */}
           <span className="mt-2 flex items-center gap-2">
@@ -312,12 +327,11 @@ export function ContinueCard({
                 }}
               />
             </span>
-            <span
-              className="shrink-0 text-12 font-semibold text-muted tabular-nums"
-              dir="ltr"
-            >
-              {pct}%
-            </span>
+            {pctKnown && (
+              <span className="shrink-0 text-12 font-semibold text-muted tabular-nums" dir="ltr">
+                {pct}%
+              </span>
+            )}
           </span>
         </span>
       </Link>
@@ -373,12 +387,14 @@ export function ContinueCard({
                 ) : (
                   episodeLabel && <span dir="ltr">{episodeLabel}</span>
                 )}
-                {(ep || episodeLabel) && left > 0 && <span className="text-white/45"> · </span>}
-                {left > 0 && t.leftEps(left)}
+                {(ep || episodeLabel) && (stoppedLine || left > 0) && <span className="text-white/45"> · </span>}
+                {stoppedLine ? <span title={stopped ? positionSourceName(stopped.source) : undefined}>{stoppedLine}</span> : left > 0 && t.leftEps(left)}
               </span>
-              <span className="shrink-0 text-12 font-semibold text-white/70 tabular-nums" dir="ltr">
-                {pct}%
-              </span>
+              {pctKnown && (
+                <span className="shrink-0 text-12 font-semibold text-white/70 tabular-nums" dir="ltr">
+                  {pct}%
+                </span>
+              )}
             </div>
           </div>
 
@@ -399,7 +415,15 @@ export function ContinueCard({
       </LongPressable>
       {held && (
         <LibraryHoldMenu
-          item={{ tmdbId, mediaType: "tv", title, posterPath, noNext: true }}
+          /* 🆕 T822 — «انسَ موضع التوقف» حيث للبطاقة موضع؛ والفيلمُ الواقفُ بقائمته القصيرة (قد لا يكون في المكتبة) */
+          item={{
+            tmdbId,
+            mediaType,
+            title,
+            posterPath,
+            noNext: true,
+            ...(mediaType === "movie" ? { stopOnly: true, stop: {} } : stopped && ep ? { stop: { season: ep.s, episode: ep.e } } : {}),
+          }}
           t={t}
           onClose={() => setHeld(false)}
           onDone={() => router.refresh()}

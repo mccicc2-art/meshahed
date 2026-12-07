@@ -4,6 +4,8 @@
  * وحدةٌ نقيّة يقرؤها الخادمُ والتطبيقُ والويب: شكلُ الموضع في العقود، وساعتُه، ونسبتُه.
  * ⚖️ الموضعُ **خاصٌّ بصاحبه** (هجرة ٣٠٧): لا يدخل عقداً يراه غيرُه.
  */
+import type { HomeStoppedMovie } from "./contracts/home";
+
 export type WatchPositionView = {
   /** أين وقف، بالثواني */
   seconds: number;
@@ -46,3 +48,7 @@ const SOURCE_NAMES: Record<string, string> = {
   nuvio: "Nuvio",
 };
 export const positionSourceName = (source: string): string => SOURCE_NAMES[source] ?? source;
+
+/** 🆕 T822 — بطاقةُ «تابِع المشاهدة» لفيلمٍ وقف في منتصفه. مفتاحُها ببادئةٍ لا يحملها نوعٌ آخر (`c-` عمل · `lc-`/`pl-` قوائم) */
+export type MovieStopCard = { type: "movie"; key: string } & HomeStoppedMovie;
+export const movieStopCard = (m: HomeStoppedMovie): MovieStopCard => ({ type: "movie", key: `m-${m.id}`, ...m });

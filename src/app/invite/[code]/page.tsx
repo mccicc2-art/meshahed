@@ -43,12 +43,13 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   const robots = { index: false, follow: false };
   const code = cleanInviteCode((await params).code);
   if (!code) return { robots };
-  /* 🆕 ن٨ — صورةُ الدعوة في واتساب وX: «AHMED يريد أن يقارن ذوقه بذوقك» وأعمالُه (`/api/og/invite`). العنوانُ عامٌّ بلا اسم: الاسمُ
+  /* 🆕 ن٨ — صورةُ الدعوة في واتساب وX: «AHMED يريد أن يقارن ذوقه بذوقك» وأعمالُه (`/s/og/invite`). العنوانُ عامٌّ بلا اسم: الاسمُ
      في الصورة التي تمرّ بحدّ المعاينة نفسِه، فلا قراءةَ ثانيةً لصاحب الرمز هنا */
   const { locale } = await getT();
   const l = locale === "en" ? "en" : "ar";
   const title = l === "ar" ? "دعوة إلى Loopz — قارن ذوقك" : "An invite to Loopz — compare tastes";
-  const image = `/api/og/invite/${code}?l=${l}`;
+  /* 🆕 T823 — من `/s/og` لا `/api/og`: `robots.txt` يمنع `/api/` فكان X يعرض العنوانَ بلا صورة (التفصيلُ عند `OG_ID` في `s/[...key]`) */
+  const image = `/s/og/invite/${code}?l=${l}`;
   return {
     robots,
     openGraph: { title, images: [{ url: image, width: 1200, height: 630 }] },

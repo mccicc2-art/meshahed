@@ -31,7 +31,7 @@ import { tabletUiAllowed } from "../layout";
  * الويب؛ وإن لم تسع الشاشةُ تحتها تُرفع فوقها. **`Modal` شفّاف** لا عنصرٌ
  * داخل الصفّ: الصفُّ الأفقيُّ يقصّ ما يخرج عنه.
  */
-export type HoldAction = "resume" | "next" | "rewatch" | "all" | "review" | "drop" | "towatch" | "dismiss" | "remove" | "start" | "pause" | "unpause";
+export type HoldAction = "resume" | "next" | "rewatch" | "all" | "review" | "drop" | "towatch" | "dismiss" | "remove" | "start" | "pause" | "unpause" | "forget";
 
 /**
  * 🆕 D-978 — **القائمةُ نفسُها لبطاقات «اكتشف»** (بلاغُ أحمد بلقطة: «في الويب إذا
@@ -56,6 +56,10 @@ function libraryRows(item: CardItem, t: ReturnType<typeof useApp>["t"]): Row[] {
   const all: Row = { key: "all", icon: "check-line", label: t.markAllWatched, tone: "success" };
   const drop: Row = { key: "drop", icon: "red-card", label: t.dropTitle, tone: "danger" };
   const remove: Row = { key: "remove", icon: "close", label: t.holdRemove, tone: "danger" };
+  /* 🆕 T822 — «انسَ موضع التوقف» (خالد ٧ ديسمبر، بالصورة المعتمدة): يظهر حيث للعمل موضعٌ محفوظ وحدَه. بطاقةُ الفيلم الواقف
+     (`stopOnly`) قائمتُها هو و«شاهدته»: الفيلمُ قد لا يكون في المكتبة، فلا ريفيو ولا بطاقةٌ حمراء تُعرض عليه من هنا */
+  const forget: Row = { key: "forget", icon: "trash", label: t.holdForgetStop };
+  if (item.stopOnly) return [{ ...all, label: t.holdWatchedMovie }, forget];
   /* `unstarted` يُعلنه من يعرف حالَ العمل (المكتبة · «للمشاهدة» · «مسلسلاتي/أفلامي»). صفٌّ لا يعرفها («تقييماتي»)
      يبقى على صفوفه القديمة: «إزالة» فوق عملٍ مُشاهَدٍ ظُنَّ جديداً حذفٌ من المكتبة بضغطة */
   if (item.kind === "movie") {
@@ -70,6 +74,7 @@ function libraryRows(item: CardItem, t: ReturnType<typeof useApp>["t"]): Row[] {
     ...(item.noNext ? [] : [{ key: "next" as const, icon: "play" as const, label: t.markNextEp }]),
     all,
     review,
+    ...(item.stop ? [forget] : []),
     drop,
   ];
 }

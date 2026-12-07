@@ -52,9 +52,10 @@ import { Icon } from "../icons";
 import { opening } from "../opening/opening";
 import { ContinueCard, MediaRow, mixedRowSubtitle } from "./Cards";
 import { SectionHeader, Rail, Column, Gap, PAGE_PAD } from "./Section";
-import type { HomePayload, HomeMixedCard, HomeViewBody, HomeQueueItem, HomeFriendCard, QueueOrderBody, ToggleEpisodeBody, TrackResult, SetDroppedBody, ShowRefBody, ToggleMovieBody, ToWatchBody, FollowBody, UnfollowBody, ShowWatchedResult, UnmarkEpisodesBody, WatchStateBody } from "../contracts";
+import type { HomePayload, HomeMixedCard, HomeViewBody, HomeQueueItem, HomeFriendCard, QueueOrderBody, ToggleEpisodeBody, TrackResult, SetDroppedBody, ShowRefBody, ToggleMovieBody, ToWatchBody, FollowBody, UnfollowBody, ShowWatchedResult, UnmarkEpisodesBody, WatchStateBody, ForgetPositionBody } from "../contracts";
 import { nextHomeView, sanitizeHomeView, sectionView, type HomeSection, type HomeView } from "@/core/homePrefs";
 import { reorderHomePayload, towatchQueueOf } from "./queueOrder";
+import { movieStopCard, type MovieStopCard } from "@/core/watchPosition";
 import type { WeekSuggestPrefs } from "@/core/weekSuggest";
 import type { UiStateBody } from "@/core/contracts/library";
 import { HomeAllSheet, type AllSection } from "./HomeAllSheet";
@@ -485,6 +486,12 @@ export function HomeScreen() {
             "info",
           );
         }
+        /* 🆕 T822 — «انسَ موضع التوقف»: يمسح الموضعَ وحدَه؛ الرئيسيّةُ تُقرأ من جديد فتغيب بطاقةُ الفيلم أو شارةُ الحلقة */
+        else if (a === "forget") {
+          await write<unknown>("/api/v1/track/forget-position", { tmdbId: item.id, mediaType: item.kind, season: item.stop?.season ?? null, episode: item.stop?.episode ?? null } satisfies ForgetPositionBody);
+          /* صفحةُ الحلقة تحفظ جوابَها نصف دقيقة ولا وسمَ يبلغها: تُبطَل هنا كي لا يبقى السطرُ فيها بعد «انسَ» */
+          if (item.kind === "tv") void qc.invalidateQueries({ queryKey: ["episode", item.id] });
+        }
         else if (a === "rewatch") await write<unknown>("/api/v1/track/rewatch", { showTmdbId: item.id } satisfies ShowRefBody);
         else if (a === "all") {
           if (item.kind === "tv") await write<unknown>("/api/v1/track/show-watched", { showTmdbId: item.id } satisfies ShowRefBody);
@@ -496,7 +503,7 @@ export function HomeScreen() {
         return false;
       }
     },
-    [openTitle, invalidateHome, onError, t],
+    [openTitle, invalidateHome, onError, t, qc],
   );
   /* D-1328 — إشعارُ «للمشاهدة» من الضغط المطوّل يمرّ بمضيف الرئيسيّة نفسِه */
   const sayHome = useCallback((text: string, tone: ToastTone) => toastHost.current?.say(text, undefined, undefined, tone), []);
@@ -649,26 +656,38 @@ export function HomeScreen() {
     [watchStates],
   );
   const pressItem = useCallback((it: CardItem) => openTitle(it.kind, it.id), [openTitle]);
+  /* 🆕 T822 — عنصرُ قائمة الضغط المطوّل لبطاقة «تابِع المشاهدة»: المسلسلُ بقائمته المعهودة (ومعها «انسَ موضع التوقف» حين لحلقته
+     موضع)، والفيلمُ الواقفُ بقائمته القصيرة (`stopOnly`) */
+  const holdItemOf = useCallback(
+    (c: Extract<HomePayload["sections"]["continue"][number], { type: "show" }> | MovieStopCard): CardItem =>
+      c.type === "movie"
+        ? { key: c.key, kind: "movie", id: c.id, title: c.title, posterPath: c.poster_path, progress: 0, completed: false, dropped: false, stopOnly: true, stop: {} }
+        : { key: c.key, kind: "tv", id: c.id, title: c.title, posterPath: c.poster_path, progress: c.progress, completed: false, dropped: false, noNext: true, ...(c.position && c.season != null && c.episode != null ? { stop: { season: c.season, episode: c.episode } } : {}) },
+    [],
+  );
 
   /* ——— الأقسام: مفتاحٌ ⇐ عقدةٌ، والغائبُ لا يُرسم (خريطةُ `sections` في الصفحة حرفاً) ——— */
   const sections = useMemo(() => {
     if (!d) return null;
     const s = d.sections;
+    /* 🆕 T822 — **أفلامٌ وقف في منتصفها تتقدّم الصفّ**: أقربُ ما يُكمَل الآن، وتصل في حقلٍ بجانب `continue` (العقد) فتُضمّ هنا.
+       خارج ترتيب صاحب الصفّ عمداً: تأتي وتذهب مع التشغيل، وليست في طابور «إعادة الترتيب» */
+    const contCards = [...(s.continue_movies ?? []).map(movieStopCard), ...s.continue];
     const mixedRow = (x: HomeMixedCard) => <MediaRow key={x.key} title={x.title} subtitle={mixedRowSubtitle(x)} posterPath={x.poster_path} progress={x.progress} onPress={() => openTitle(x.kind, x.id)} />;
     const posterRow = (items: CardItem[], hold: typeof holdLibOpen = holdLibOpen) => <Rail>{items.map((it) => <PosterCard key={it.key} item={it} width={posterW} onPress={pressItem} onHold={hold} />)}</Rail>;
     /* 🗑️ D-1488 — «رتّب الأقسام» غادر رؤوسَ الأقسام الخمسة (أحمد ٢٠ أكتوبر: «شيلها منها»)؛ البابُ صار بطاقةَ «خصّص رئيسيتك» آخرَ الصفحة والإعدادات */
     const map: Record<HomeSection, React.ReactNode> = {
       continue:
-        s.continue.length > 0 ? (
+        contCards.length > 0 ? (
           <View key="continue">
             {/* 🆕 D-1507 — بطاقةُ «طابور الأفلام» تفتح ورقتَه (ترتيبُه و✓) بدل صفحة أوّل فيلمٍ فيه */}
             {/* 🆕 R266 — مبدّلُ العرض في رأس القسم الذي يغيّره وحدَه (لا بطاقةُ الأرقام ولا الرأس): يغيب مع القسم، ويُخفيه
                 مفتاحُ «زر عرض أكمل المشاهدة» في التخصيص (`viewSwitch`؛ الغائبُ في حمولةٍ أقدم = ظاهر) */}
-            <SectionHeader title={t.continueWatching} icon="play" onTitle={() => setAllSheet("continue")} action={d.prefs.viewSwitch !== false ? <HomeViewSwitch view={view} onToggle={toggleView} /> : undefined} seeAll={d.queues.continue.length > 1 ? t.allWord : undefined} onSeeAll={() => setAllSheet("continue")} />
+            <SectionHeader title={t.continueWatching} icon="play" onTitle={() => setAllSheet("continue")} action={d.prefs.viewSwitch !== false ? <HomeViewSwitch view={view} onToggle={toggleView} /> : undefined} seeAll={contCards.length > 1 ? t.allWord : undefined} onSeeAll={() => setAllSheet("continue")} />
             {sectionView(view, "continue") === "compact" ? (
-              <Column>{s.continue.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="row" backdropPath={c.type === "show" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" ? (anchor) => holdLibOpen({ key: c.key, kind: "tv", id: c.id, title: c.title, posterPath: c.poster_path, progress: c.progress, completed: false, dropped: false, noNext: true }, anchor) : undefined} />)}</Column>
+              <Column>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="row" backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? openTitle("movie", c.id) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={(c.type === "show" || c.type === "movie") ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Column>
             ) : (
-              <Rail>{s.continue.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="card" backdropPath={c.type === "show" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" ? (anchor) => holdLibOpen({ key: c.key, kind: "tv", id: c.id, title: c.title, posterPath: c.poster_path, progress: c.progress, completed: false, dropped: false, noNext: true }, anchor) : undefined} />)}</Rail>
+              <Rail>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="card" backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? openTitle("movie", c.id) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={(c.type === "show" || c.type === "movie") ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Rail>
             )}
           </View>
         ) : null,
@@ -845,7 +864,7 @@ export function HomeScreen() {
       ) : null,
     };
     return d.prefs.order.flatMap((k) => (k === "continue" ? [map[k], stremioNode] : [map[k]])).filter(Boolean);
-  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError]);
+  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdItemOf, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError]);
 
   return (
     <CardStoreContext.Provider value={store}>

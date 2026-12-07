@@ -47,6 +47,8 @@ const KEEP = 100;
 export type NfxAdded = { title: string; season: number | null; episode: number | null; at: string };
 export type NfxLocal = {
   expired?: boolean;
+  /** 🆕 T822 — كم مزامنةً متتاليةً انتهت عند صفحة دخول المنصّة (Disney+: اثنتان ⇐ `expired`). تُصفَّر بنجاحٍ أو بدخولٍ جديد */
+  loginFails?: number;
   /** 🆕 T552 — نتفليكس سألت «مَن يشاهد؟» بدل السجلّ: لا ملفَّ مختاراً — «اختر ملفك من جديد» في صفحة نتفليكس */
   profile?: boolean;
   added?: NfxAdded[];

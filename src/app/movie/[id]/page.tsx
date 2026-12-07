@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { myPositionsFor } from "@/lib/watchPositions";
+import { StoppedLine } from "@/components/StoppedLine";
+import { positionClock, positionSourceName } from "@/core/watchPosition";
 import { getTitlePulseWithPersonas } from "@/lib/personaPulse";
 import { titleMetadata } from "@/lib/titleMeta";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
@@ -110,7 +113,10 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
   const trailerPromise = getTrailer("movie", movieId).catch(() => null);
   /* 🆕 T584 — الزائرُ بلا حساب يقرأ الصفحة (الحارسُ في `proxy.ts`)، وفي قاعها «حمّل لوبز» — `getUser` مخبّأٌ للطلب فلا رحلةَ ثانية */
   const userP = getUser();
-  const [userRegion, movie, followState, watched, watchWhere, myLists, inLists, myArt, favs, pulse, curatedMap, mySaved] = await Promise.all([
+  const [stopRows, userRegion, movie, followState, watched, watchWhere, myLists, inLists, myArt, favs, pulse, curatedMap, mySaved] = await Promise.all([
+    /* 🆕 T822 — أين وقفتُ فيه (سيرفرُ بيتي، هجرة ٣٠٧): قراءةٌ بجلسته. الزائرُ والزاحفُ لا يُسأل عنهما — رحلةٌ مرفوضةٌ سلفاً
+       على أكثر الصفحات زيارةً (`getUser` مخبّأٌ للطلب) */
+    userP.then((u) => (u ? myPositionsFor("movie", movieId) : [])),
     /* قراءةُ كوكي البلد كانت `await` منفرداً قبل الموجة — رحلةً لا تلزم
        أحداً قبلها، فدخلت الموجة. */
     getWatchRegion(),
@@ -525,6 +531,8 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
           /* 🆕 T474 — لم يُعرض: «شاهدته» تقويمٌ بتاريخه (والغيابُ = مفتوح) */
           lockedUntil={released ? undefined : (movie.release_date || null)}
         />
+        {/* 🆕 T822 — **«وقفت عند 1:02:05 · Plex»**: سطرُ التطبيق (T821) نفسُه تحت الأفعال — خبرٌ خافتٌ لا زرّ، ويغيب للمشاهَد */}
+        {stopRows[0] && !watched ? <StoppedLine text={t.stoppedAtFrom(positionClock(stopRows[0].seconds), positionSourceName(stopRows[0].source))} /> : null}
       </div>
       <DetailTabs
         tabs={[

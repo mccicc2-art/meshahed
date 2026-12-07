@@ -17,6 +17,7 @@ import { ListCard } from "../library/ListCard";
 import { MediaRow } from "./Cards";
 import { FriendBadge, FriendsNames, FriendsWhoLine, WHO_H, whoOf } from "./Friends";
 import type { HomeExtrasPayload, HomeFriendCard, HomePayload, HomeQueueItem, QueueOrderBody, ToggleMovieBody, TrackResult } from "../contracts";
+import { movieStopCard, positionPct } from "@/core/watchPosition";
 
 /**
  * ====== 🆕 D-1353 — ورقةُ «الكلّ» الواحدةُ لأقسام الرئيسيّة ======
@@ -157,8 +158,11 @@ export function HomeAllSheet({
         .filter((x) => x.id > 0 && !gone.has(x.id))
         .map(({ q, id }, i) => ({ item: { ...asItem({ key: q.key, kind: "movie", id, title: q.title ?? "", poster_path: q.poster_path, known: true }), noNext: true }, onPress: press, queued: { id, rank: i + 1 } }));
     if (section === "continue")
-      return s.continue.map((c) =>
-        c.type === "show"
+      /* 🆕 T822 — والأفلامُ الواقفةُ أوّلاً كما في الصفّ */
+      return [...(s.continue_movies ?? []).map(movieStopCard), ...s.continue].map((c) =>
+        c.type === "movie"
+          ? { item: asItem({ key: c.key, kind: "movie", id: c.id, title: c.title, poster_path: c.poster_path, progress: positionPct(c.position) ?? undefined, known: true }), onPress: press }
+          : c.type === "show"
           ? { item: asItem({ key: c.key, kind: "tv", id: c.id, title: c.title, poster_path: c.poster_path, progress: c.progress, known: true }), onPress: press }
           : {
               /* بطاقةُ قائمة: ملصقُ «التالي» فيها واسمُ القائمة — وضغطتُها ضغطةُ بطاقتها في الصفّ */
