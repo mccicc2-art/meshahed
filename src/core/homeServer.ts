@@ -40,6 +40,11 @@ export type HomeEvent = {
   series?: HomeIds;
   season?: number;
   episode?: number;
+  /**
+   * 🆕 T821 (هجرة ٣٠٧) — **أين وقف**: إيقافٌ مؤقّتٌ أو توقّفٌ قبل الاكتمال يحمل موضعَه بالثواني، ومدّةَ العمل إن أرسلها
+   * السيرفر. كان يُرمى («انتهى» وحدَه يُقرأ) — وهو ما تقوله «تابِع المشاهدة»: «وقفت عند 23:10». يغيب عن حدث «انتهى».
+   */
+  position?: { seconds: number; duration?: number };
 };
 
 /**
@@ -47,7 +52,7 @@ export type HomeEvent = {
  * والمفتاحُ `server` يجعل الجسمَ يعرّف نفسه.
  */
 export const JELLYFIN_TEMPLATE =
-  '{"server":"jellyfin","event":"{{NotificationType}}","completed":"{{PlayedToCompletion}}","type":"{{ItemType}}","name":"{{Name}}","series":"{{SeriesName}}","year":"{{Year}}","season":"{{SeasonNumber}}","episode":"{{EpisodeNumber}}","tmdb":"{{Provider_tmdb}}","imdb":"{{Provider_imdb}}","tvdb":"{{Provider_tvdb}}"}';
+  '{"server":"jellyfin","event":"{{NotificationType}}","completed":"{{PlayedToCompletion}}","type":"{{ItemType}}","name":"{{Name}}","series":"{{SeriesName}}","year":"{{Year}}","season":"{{SeasonNumber}}","episode":"{{EpisodeNumber}}","tmdb":"{{Provider_tmdb}}","imdb":"{{Provider_imdb}}","tvdb":"{{Provider_tvdb}}","pos":"{{PlaybackPositionTicks}}","len":"{{RunTimeTicks}}"}';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -79,6 +84,21 @@ const pick = (o: Obj, ...keys: string[]) => {
   return undefined;
 };
 
+/**
+ * 🆕 T821 — موضعٌ ومدّةٌ بالثواني من وحدة المصدر (`per` = كم منها في الثانية: Plex ملّي ثانية، Jellyfin وEmby «تِكّات» ١٠ ملايين).
+ * موضعٌ غيرُ مقروءٍ أو صفرٌ ⇐ لا موضع؛ ومدّةٌ غيرُ مقروءةٍ تُترك (الموضعُ يُحفظ بلا نسبة).
+ */
+function positionOf(pos: unknown, len: unknown, per: number): { position?: { seconds: number; duration?: number } } {
+  const n = Number(str(pos));
+  if (!Number.isFinite(n) || n <= 0) return {};
+  const seconds = Math.floor(n / per);
+  if (seconds <= 0 || seconds > 86_400) return {};
+  const d = Number(str(len));
+  const duration = Number.isFinite(d) && d > 0 ? Math.floor(d / per) : 0;
+  return { position: duration >= seconds && duration <= 86_400 ? { seconds, duration } : { seconds } };
+}
+const TICKS = 10_000_000;
+
 /** `Guid` في Plex: `[{id:"imdb://tt…"},{id:"tmdb://123"},{id:"tvdb://456"}]` */
 function plexIds(guids: unknown): HomeIds {
   const out: HomeIds = {};
@@ -99,7 +119,11 @@ function fromPlex(p: Obj): HomeEvent | null {
   const type = str(md.type);
   if (type !== "episode" && type !== "movie") return null;
   const ev = str(p.event);
+  /* 🆕 T821 — Plex يرسل لكلِّ من يشاهد على السيرفر. `user`: المشاهِدُ نفسُه هو صاحبُ هذا الـwebhook (حسابُ العضو) — و`owner` يقول
+     إن صاحبَ السيرفر أعدّه، فيصحّ مع مشاهدة ضيفٍ على سيرفره. موضعُ غيرِ صاحب الرابط ليس موضعَ العضو (من وثيقة Plex، لا من حدثٍ حيّ) */
+  const stopped = (ev === "media.pause" || ev === "media.stop") && p.user !== false;
   return {
+    ...(stopped ? positionOf(md.viewOffset, md.duration, 1000) : {}),
     server: "plex",
     kind: type,
     finished: ev === "media.scrobble",
@@ -115,10 +139,13 @@ function fromJellyfin(p: Obj): HomeEvent | null {
   const type = str(pick(p, "type", "ItemType")).toLowerCase();
   if (type !== "episode" && type !== "movie") return null;
   const ev = str(pick(p, "event", "NotificationType")).toLowerCase();
+  const finished = ev === "playbackstop" && yes(pick(p, "completed", "PlayedToCompletion"));
   return {
+    /* 🆕 T821 — توقّفٌ قبل الاكتمال (القالبُ الجديد يحمل `pos` و`len`؛ القديمُ بلاهما فلا موضع) */
+    ...(ev === "playbackstop" && !finished ? positionOf(pick(p, "pos", "PlaybackPositionTicks"), pick(p, "len", "RunTimeTicks"), TICKS) : {}),
     server: "jellyfin",
     kind: type,
-    finished: ev === "playbackstop" && yes(pick(p, "completed", "PlayedToCompletion")),
+    finished,
     title: type === "episode" ? str(pick(p, "series", "SeriesName")) : str(pick(p, "name", "Name")),
     year: type === "movie" ? int(pick(p, "year", "Year")) : undefined,
     ids: { tmdb: extId(pick(p, "tmdb", "Provider_tmdb")), imdb: imdbOf(pick(p, "imdb", "Provider_imdb")), tvdb: extId(pick(p, "tvdb", "Provider_tvdb")) },
@@ -135,10 +162,13 @@ function fromEmby(p: Obj): HomeEvent | null {
   const ev = str(p.Event).toLowerCase();
   const info = isObj(p.PlaybackInfo) ? p.PlaybackInfo : {};
   const prov = isObj(item.ProviderIds) ? item.ProviderIds : {};
+  const finished = ev === "item.markplayed" || (ev === "playback.stop" && yes(info.PlayedToCompletion));
   return {
+    /* 🆕 T821 — `PlaybackInfo.PositionTicks` مع الإيقاف المؤقّت والتوقّف قبل الاكتمال */
+    ...((ev === "playback.pause" || ev === "playback.stop") && !finished ? positionOf(info.PositionTicks, item.RunTimeTicks, TICKS) : {}),
     server: "emby",
     kind: type,
-    finished: ev === "item.markplayed" || (ev === "playback.stop" && yes(info.PlayedToCompletion)),
+    finished,
     title: type === "episode" ? str(item.SeriesName) : str(item.Name),
     year: type === "movie" ? int(item.ProductionYear) : undefined,
     ids: { tmdb: extId(pick(prov, "Tmdb")), imdb: imdbOf(pick(prov, "Imdb")), tvdb: extId(pick(prov, "Tvdb")) },

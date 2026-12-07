@@ -6317,6 +6317,8 @@ export async function exportMyData(): Promise<string> {
 
   /* 🆕 T507 — سجلُّ الاستيراد (هجرة ٢٥٧) بياناتُه أيضاً؛ وقبل الهجرة خطأٌ يصير قائمةً فارغة لا يُسقط التصدير */
   const importRuns = await supabase.from("import_runs").select("*").eq("user_id", user.id);
+  /* 🆕 T821 — مواضعُ المشاهدة (هجرة ٣٠٧) بياناتُه أيضاً */
+  const positions = await supabase.from("watch_positions").select("*").eq("user_id", user.id);
 
   const listIds = (myLists.data ?? []).map((l: { id: string }) => l.id);
   const items = listIds.length
@@ -6341,6 +6343,7 @@ export async function exportMyData(): Promise<string> {
       review_likes_given: likes.data ?? [],
       user_follows: uFollows.data ?? [],
       import_runs: importRuns.data ?? [],
+      watch_positions: positions.data ?? [],
     },
     null,
     2,

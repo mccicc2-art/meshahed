@@ -1,6 +1,6 @@
 import "server-only";
 import { notifyAutoTracked, runLinkAskPush } from "@/lib/push";
-import { autoMarkSignal, issueLinkToken, linkOwner, linkStateOf, recordSignal, revokeLinkToken, type LinkOwner } from "@/lib/linkTokens";
+import { autoMarkSignal, issueLinkToken, linkOwner, linkStateOf, recordSignal, recordWatchPosition, revokeLinkToken, type LinkOwner } from "@/lib/linkTokens";
 import { findByExternalId, searchByName } from "@/lib/tmdb";
 import { HOME_SERVER_TOKEN_RE, KODI_TOKEN_RE, type HomeEvent, type HomeServer } from "@/core/homeServer";
 import type { HomeKind } from "@/core/deviceLinks";
@@ -45,14 +45,15 @@ export async function revokeKodiToken(userId: string) {
 /** `byName`: وُجد بالاسم لا بمعرّف — قد يكون عملاً آخر بالاسم نفسِه، فلا يُعلَّم بلا سؤال (هجرة ٢٣٧) */
 export type HomeHit = { kind: "tv" | "movie"; tmdbId: number; season: number | null; episode: number | null; byName?: boolean };
 
-export async function resolveHomeEvent(ev: HomeEvent): Promise<HomeHit | null> {
+/** 🆕 T821 — `idsOnly`: حدثُ الموضع يأتي مع كلِّ إيقاف، ومطابقتُه بالاسم لا تُحفظ أصلاً — فلا يُبحث له بالاسم في TMDB */
+export async function resolveHomeEvent(ev: HomeEvent, idsOnly = false): Promise<HomeHit | null> {
   if (ev.kind === "movie") {
     if (ev.ids.tmdb) return { kind: "movie", tmdbId: ev.ids.tmdb, season: null, episode: null };
     if (ev.ids.imdb) {
       const m = (await findByExternalId(ev.ids.imdb, "imdb_id"))?.movie_results?.[0];
       if (m) return { kind: "movie", tmdbId: m.id, season: null, episode: null };
     }
-    if (!ev.title) return null;
+    if (!ev.title || idsOnly) return null;
     const hit = await searchByName(ev.title.slice(0, 200), "movie", ev.year);
     return hit ? { kind: "movie", tmdbId: hit.id, season: null, episode: null, byName: true } : null;
   }
@@ -77,7 +78,7 @@ export async function resolveHomeEvent(ev: HomeEvent): Promise<HomeHit | null> {
       return { kind: "tv", tmdbId: ep.show_id, season: ep.season_number, episode: ep.episode_number };
     }
   }
-  if (!ev.title || ev.season == null || !ev.episode) return null;
+  if (!ev.title || ev.season == null || !ev.episode || idsOnly) return null;
   const show = await searchByName(ev.title.slice(0, 200), "tv");
   return show ? { kind: "tv", tmdbId: show.id, season: ev.season, episode: ev.episode, byName: true } : null;
 }
@@ -99,4 +100,13 @@ export async function recordHomeSignal(owner: LinkOwner, ev: HomeEvent, hit: Hom
      السؤال الواحد كما هما في `runLinkAskPush` (السؤالُ المرسَل لا يُعاد) */
   if (r === "added" || r === "touched") await runLinkAskPush(Date.now(), { user: owner.userId }).catch(() => undefined);
   return r;
+}
+
+/**
+ * 🆕 T821 (هجرة ٣٠٧) — **«وقف هنا»**: إيقافٌ مؤقّتٌ أو توقّفٌ قبل الاكتمال يُحفظ موضعُه لصاحب الرابط — صامتٌ إن فشل.
+ * ⚖️ **بالمعرّف وحده** (كالتسجيل بلا سؤال): مطابقةٌ بالاسم قد تكون عملاً آخر، والموضعُ يُكتب بلا سؤالٍ فلا يُخاطَر به.
+ */
+export async function recordHomePosition(owner: LinkOwner, ev: HomeEvent, hit: HomeHit) {
+  if (!ev.position || hit.byName) return null;
+  return recordWatchPosition(owner.userId, ev.server, hit.kind, hit.tmdbId, hit.season, hit.episode, ev.position);
 }

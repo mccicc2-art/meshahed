@@ -305,8 +305,13 @@ export async function runPlanEndNotices(nowMs = Date.now()): Promise<number> {
   lastPlanEndRun = nowMs;
   const db = await createServiceClient();
   const hour = new Date(nowMs).toISOString().slice(0, 13);
-  const { error: claimErr } = await db.from("push_sent").insert({ key: `job:planend:${hour}` });
-  if (claimErr) return 0;
+  /* 🆕 T820 — حجزُ الساعة **هادئ** كحجوز `push.ts` (`claim`): إدخالٌ عاديٌّ كان يسجّل «مفتاحاً مكرّراً» في سجلّ القاعدة كلّما سبقت نسخةٌ
+     أخرى أو دورةُ جدولة — المحجوزُ يعود صفّاً فارغاً بلا خطأ */
+  const { data: claimed, error: claimErr } = await db
+    .from("push_sent")
+    .upsert({ key: `job:planend:${hour}` }, { onConflict: "key", ignoreDuplicates: true })
+    .select("key");
+  if (claimErr || !claimed?.length) return 0;
   const { data } = await db
     .from("profiles")
     .select("id, plus_until")

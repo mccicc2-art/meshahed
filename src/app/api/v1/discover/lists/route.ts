@@ -17,6 +17,7 @@ import { awardWins } from "@/core/awardsWins";
 import { LOOPZ_PERSON } from "@/core/loopz";
 import { awardWinners, topRatedRows, resolveSetIds, moviesByIds } from "@/lib/tmdb";
 import { getCache } from "@vercel/functions";
+import { after } from "next/server";
 import { curatedSkeletons, defsHash, type CardSkeleton, type Skeletons } from "@/lib/curatedCardCache";
 
 import { getLocale } from "@/lib/locale";
@@ -83,7 +84,7 @@ export async function GET() {
       getMyListReviews(ids).catch(() => new Map<string, { rating: number; body: string | null; hasSpoiler: boolean }>()),
     ]);
 
-    /* 🆕 T795 — **هيكلُ البطاقات (ملصقاتٌ وعددٌ) من ذاكرة Vercel المشتركة ستَّ ساعات** (`curatedCardCache.ts`): كان كلُّ طلبٍ يبنيه
+    /* 🆕 T795 — **هيكلُ البطاقات (ملصقاتٌ وعددٌ) من ذاكرة Vercel المشتركة، طازجاً ستَّ ساعات** (`curatedCardCache.ts`): كان كلُّ طلبٍ يبنيه
        من TMDB (١٨٩٦ نداءً و١٥٫٨ ث في أوّل طلبٍ بعد إصدار). البناءُ نفسُه حرفاً — منطقُ `CuratedCard` — يجري حين تخلو الذاكرة وحدَه */
     stage("skeletons");
     const skeletonOf = async (u: Universe): Promise<CardSkeleton> => {
@@ -100,7 +101,20 @@ export async function GET() {
     };
     /* ⚖️ البناءُ يأخذ لغةَ TMDB من الطلب نفسِه (`tmdbLanguage` ← `getLocale`)، و`loc` من المصدر نفسِه — فمفتاحُ اللغة يطابق ما بُني به.
        `getCache` لا يرمي (الذاكرةُ تُحلّ عند كلِّ قراءة)، ومحلّيّاً ذاكرةٌ في النسخة نفسِها */
-    const skeletons = await curatedSkeletons(loc, SETS_HASH, buildSkeletons, getCache({ namespace: "loopz" }), (path) => stage(`skeletons-${path}`));
+    /* 🆕 T820 — **ما فاتت نضارتُه يُعرض ويُجدَّد بعد الردّ** (`after`): لا ينتظر عضوٌ ثماني ثوانٍ كلَّ ستِّ ساعات. والتجديدُ في الخلفية
+       يتأكّد أوّلاً أنّ لغةَ الطلب ما زالت تُقرأ كما هي — لغةُ TMDB تُؤخذ منها، وإن ضاعت بعد الردّ لم يُكتب هيكلٌ عربيٌّ تحت مفتاحٍ إنجليزيّ */
+    const rebuild = async (): Promise<Skeletons> => {
+      if ((await getLocale()) !== loc) throw new Error("locale lost after the reply");
+      return buildSkeletons();
+    };
+    const skeletons = await curatedSkeletons(
+      loc,
+      SETS_HASH,
+      rebuild,
+      getCache({ namespace: "loopz" }),
+      (path) => stage(`skeletons-${path}`),
+      (task) => after(task),
+    );
 
     /* بطاقةُ مجموعةٍ منسَّقة — منطقُ `CuratedCard` (الملصقاتُ الأربع والعدُّ والسطرُ الإضافيّ)؛ الشخصيُّ والعدّادُ من القاعدة في كلِّ طلب */
     const curatedCard = async (u: Universe): Promise<LibraryListCard | null> => {

@@ -18,6 +18,7 @@ import { CAL_EXPECTED } from "@/core/calendar";
 import { isPlus, isGold } from "@/core/plan";
 import { goldUntilOf } from "@/lib/billing";
 import { createClient } from "@/lib/supabase/server";
+import { myWatchPositions, positionView } from "@/lib/watchPositions";
 import { curatedName } from "@/core/universes";
 import { applyQueueOrder } from "@/core/homePrefs";
 import { sanitizeUiState } from "@/lib/uiState";
@@ -110,7 +111,7 @@ export async function GET(req: NextRequest) {
       /* T625 — يُقصّ بعد إسقاط أيّام الحلقات لا قبله: أسبوعٌ مزدحمٌ كان يفقد مقترحَ أيّامه الفارغة (مراجعةُ آيفون) */
       cap: 14,
     }).catch(() => null);
-    const [unreadSignals, unreadShares, followStats, body, goldUntil] = await Promise.all([
+    const [unreadSignals, unreadShares, followStats, body, goldUntil, positions] = await Promise.all([
       getUnreadSignals(),
       getUnreadShares(),
       getFollowStats(user.id).catch(() => ({ followers: 0, following: 0 })),
@@ -132,8 +133,12 @@ export async function GET(req: NextRequest) {
       }),
       /* 🆕 T334 — الذهبيُّ بقارئه المستقلّ كما في `/me` (أحمد ٦ نوفمبر بلقطة خالد: الرأسُ يقول PARTNER والذهبيُّ ممنوح) */
       createClient().then((db) => goldUntilOf(db, user.id)),
+      /* 🆕 T821 — أين وقف (هجرة ٣٠٧): قراءةٌ واحدةٌ خفيفةٌ بجلسته، وفشلُها قائمةٌ فارغة لا رئيسيّةٌ مكسورة */
+      myWatchPositions(),
     ]);
     lap("wave2");
+    /* مفتاحُ الحلقة «مسلسل·موسم·حلقة» ⇐ موضعُها — بطاقةُ «تابِع» تسأل عن حلقتها التالية وحدَها */
+    const stoppedAt = new Map(positions.filter((p) => p.kind === "episode").map((p) => [`${p.tmdb_id}:${p.season}:${p.episode}`, positionView(p)]));
 
     /* 🆕 T625 (أحمد ٢٨ نوفمبر: «حتى لو عندها حلقات ضيف الخيار الجديد ويعرض القادم حسب ذوقه، وتقدر توقفه أو تخلّيه») — المقترحُ
        لا يُرمى حين يكون في الأسبوع حلقات: يبقى للأيّام الفارغة وحدَها (١أ) — يومٌ فيه حلقتُك لا يزاحمه شيء. ويُطفأ من ورقة ⚙ */
@@ -239,6 +244,9 @@ export async function GET(req: NextRequest) {
         season: ex?.season ?? null,
         episode: ex?.episode ?? null,
         runtime: ex?.runtime ?? null,
+        ...(ex?.season != null && ex?.episode != null && stoppedAt.has(`${i.id}:${ex.season}:${ex.episode}`)
+          ? { position: stoppedAt.get(`${i.id}:${ex.season}:${ex.episode}`)! }
+          : {}),
       });
     });
     const continueOrdered = applyQueueOrder(cont, (x) => x.key, prefs.continueOrder);

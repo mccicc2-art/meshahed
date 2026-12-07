@@ -163,7 +163,13 @@ export async function refreshElcinema(): Promise<void> {
   const last = await sb.from("elcinema_runs").select("movie_page,tv_page").order("slot", { ascending: false }).limit(1).maybeSingle();
   const pages = { movie: last.data?.movie_page ?? 1, tv: last.data?.tv_page ?? 1 };
   const slot = new Date(Math.floor(Date.now() / SLOT_MS) * SLOT_MS).toISOString();
-  const claim = await sb.from("elcinema_runs").insert({ slot, day: today, movie_page: pages.movie, tv_page: pages.tv }).select("slot");
+  /* 🆕 T820 — **حجزٌ هادئ** (`ON CONFLICT DO NOTHING`): الجدولةُ تنادي كلَّ عشر دقائق والخانةُ نصفُ ساعة، فكان إدخالٌ عاديٌّ يسجّل
+     خطأَ «مفتاحٍ مكرّر» في سجلّ القاعدة مرّتين من كلِّ ثلاث (٤٦ سطراً في يوم ٧ ديسمبر) — ضجيجٌ يخفي الأعطالَ الحقيقيّة. المحجوزُ يعود
+     صفّاً فارغاً بلا خطأ، والحَكَمُ هو المفتاحُ الأساسيّ نفسُه */
+  const claim = await sb
+    .from("elcinema_runs")
+    .upsert({ slot, day: today, movie_page: pages.movie, tv_page: pages.tv }, { onConflict: "slot", ignoreDuplicates: true })
+    .select("slot");
   if (claim.error || !claim.data?.length) return;
 
   const deadline = Date.now() + BATCH_BUDGET_MS;

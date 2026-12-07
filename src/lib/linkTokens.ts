@@ -515,6 +515,38 @@ export async function recordSignal(
   }
 }
 
+/**
+ * 🆕 T821 (هجرة ٣٠٧) — **«وقف هنا»**: موضعُ المشاهدة الذي أرسله جهازُ العضو يُكتب له — صامتٌ إن فشل، كـ`recordSignal`.
+ * قواعدُ الكتابة في القاعدة نفسِها (`record_watch_position`): ما شوهد لا يُحفظ له موضع، و٩٠٪ فأكثر يُمسح، ودون دقيقتين
+ * لا يُحفظ، وكتابةٌ واحدةٌ للعمل كلَّ ثلاثين ثانية. يعيد ما قالته: `saved` · `short` · `done` · `watched` · `bad`.
+ */
+export async function recordWatchPosition(
+  userId: string,
+  source: string,
+  kind: "tv" | "movie",
+  tmdbId: number,
+  season: number | null,
+  episode: number | null,
+  position: { seconds: number; duration?: number },
+): Promise<string | null> {
+  try {
+    const db = await createServiceClient();
+    const { data } = await db.rpc("record_watch_position", {
+      p_user: userId,
+      p_type: kind === "tv" ? "episode" : "movie",
+      p_tmdb: tmdbId,
+      p_season: kind === "tv" ? season : null,
+      p_episode: kind === "tv" ? episode : null,
+      p_position: position.seconds,
+      p_duration: position.duration ?? null,
+      p_source: source,
+    });
+    return typeof data === "string" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 /* ============================================================
  * 🆕 ربطُ Kodi برمزٍ قصير (هجرة ٢٣٦ — أحمد ٥ نوفمبر «٢ أ»)
  * ============================================================

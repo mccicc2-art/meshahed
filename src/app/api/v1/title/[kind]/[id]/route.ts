@@ -20,6 +20,8 @@ import { originAdjectives } from "@/core/region";
 import { getLocale } from "@/lib/locale";
 import { ok } from "@/core/contracts/result";
 import type { MovieTitlePayload, TitleArtChoice, TitlePayload, TvTitlePayload } from "@/core/contracts/title";
+import { myPositionsFor, positionView } from "@/lib/watchPositions";
+import { episodeKey } from "@/core/keys";
 
 /**
  * `GET /api/v1/title/{tv|movie}/{id}` — صفحةُ العمل للتطبيق في ردٍّ واحد.
@@ -147,7 +149,7 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = fal
   /* المهمّة ٣١٩ — النداءاتُ نفسُها بالتوازي نفسِه؛ `tm.time` يقرأ متى انتهى كلٌّ (`me` = حالتي كلُّها معاً) */
   /* 🆕 المهمّة ٦٧٤ — المقطعُ يبدأ مع الباقي ولا يُنتظر معه (`trailerOrLate` بعد الأجزاء) */
   const trlP = tm.time("trl", getTrailer("tv", tvId).catch(() => null));
-  const [tv, [following, watched, rating, art, profile, rated]] = await Promise.all([
+  const [tv, [following, watched, rating, art, profile, rated, positions]] = await Promise.all([
     late ? tm.time("tmdb", getTv(tvId)) : Promise.all([tm.time("tmdb", getTv(tvId)), trlP]).then(([v]) => v),
     tm.time(
       "me",
@@ -161,9 +163,15 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = fal
         signedIn && hasSkipList(tvId) ? getProfile().catch(() => null) : null,
         /* 🆕 T782 — كم حلقةً قيّمتُ: زرُّ «شارك رأيي حلقة حلقة» في ⋯ يظهر من ثلاث (عدٌّ بلا صفوف) */
         signedIn ? myEpisodeRatedCount(tvId) : 0,
+        /* 🆕 T821 — الحلقاتُ التي وقفتُ فيها (سيرفرُ بيتي) */
+        signedIn ? myPositionsFor("tv", tvId) : [],
       ]),
     ),
   ]);
+  /* ما شوهد لا «يُكمَل» — الزنادُ يمسحه، وهذا حارسُ قراءةٍ سبقت المسح */
+  const stoppedAt = positions
+    .filter((p) => p.season != null && p.episode != null && !watched.has(episodeKey(p.season, p.episode)))
+    .map((p) => ({ ...positionView(p), season: p.season as number, episode: p.episode as number }));
   const aired = airedPerSeason(tv);
   const first = firstEpisodeOf(tv);
   /* 🆕 D-1618 — عملٌ كلُّه في موسمٍ طويل (كونان): أجزاؤه مع الصفحة — الآركاتُ مخبّأةٌ يوماً، وسقفُ وقتٍ يسقط إلى المئات */
@@ -213,6 +221,7 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = fal
       dropped: following.dropped,
       watched_count: watched.size,
       watched: [...watched],
+      ...(stoppedAt.length ? { positions: stoppedAt } : {}),
       rating: rating?.rating ?? null,
       art,
       skip_mode: profile?.skip_mode ?? null,
@@ -225,7 +234,7 @@ async function moviePayload(movieId: number, signedIn: boolean, tm: Timing, late
   /* المهمّة ٣١٩ — كما في `tvPayload`: النداءاتُ نفسُها بالتوازي نفسِه، وأزمنتُها للترويسة */
   /* 🆕 المهمّة ٦٧٤ — كما في `tvPayload`: المقطعُ لا يُنتظر مع الباقي */
   const trlP = tm.time("trl", getTrailer("movie", movieId).catch(() => null));
-  const [movie, [following, watched, progress, rating, art]] = await Promise.all([
+  const [movie, [following, watched, progress, rating, art, positions]] = await Promise.all([
     late ? tm.time("tmdb", getMovie(movieId)) : Promise.all([tm.time("tmdb", getMovie(movieId)), trlP]).then(([v]) => v),
     tm.time(
       "me",
@@ -235,6 +244,8 @@ async function moviePayload(movieId: number, signedIn: boolean, tm: Timing, late
         signedIn ? getMovieProgress(movieId).catch(() => null) : null,
         signedIn ? getMyRating(movieId, "movie") : null,
         signedIn ? myArt(movieId, "movie") : null,
+        /* 🆕 T821 — أين وقفتُ فيه (سيرفرُ بيتي) */
+        signedIn ? myPositionsFor("movie", movieId) : [],
       ]),
     ),
   ]);
@@ -261,6 +272,8 @@ async function moviePayload(movieId: number, signedIn: boolean, tm: Timing, late
       dropped: following.dropped,
       watched,
       progress,
+      /* ما شوهد لا «يُكمَل» — والزنادُ يمسحه، وهذا حارسُ قراءةٍ سبقت المسح */
+      ...(positions[0] && !watched ? { position: positionView(positions[0]) } : {}),
       rating: rating?.rating ?? null,
       art,
     },

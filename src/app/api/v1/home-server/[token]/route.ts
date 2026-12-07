@@ -1,5 +1,5 @@
 import { after, NextResponse, type NextRequest } from "next/server";
-import { homeServerOwner, recordHomeSignal, resolveHomeEvent } from "@/lib/homeServer";
+import { homeServerOwner, recordHomePosition, recordHomeSignal, resolveHomeEvent } from "@/lib/homeServer";
 import { allow } from "@/core/ratelimit";
 import { HOME_SERVER_TOKEN_RE, KODI_TOKEN_RE, parseHomeEvent } from "@/core/homeServer";
 
@@ -47,11 +47,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
      المالك، والآن تُلمس بها «آخرُ استعمال» (`linkOwner`، مرّةً في الساعة) فتقول صفحةُ الربط «مربوط» قبل أوّل حلقةٍ تكتمل.
      والسؤالُ «شفتها؟» يبقى لما اكتمل وحدَه. رسالةٌ لا نعرف شكلَها (تجربة) تُلمس بلا نوع: الرابطُ القديمُ بلا نوعٍ لا يُربط بها. */
   const owner = await homeServerOwner(token, ev?.server, ev?.finished === true);
-  if (!ev?.finished || !owner?.active) return OK();
+  /* 🆕 T821 (هجرة ٣٠٧) — **والإيقافُ قبل الاكتمال يُحفظ موضعُه** («كمّل من حيث وقفت»): كان يُرمى مع أحداث البدء. لا سؤالَ فيه
+     ولا تعليم — موضعٌ خاصٌّ بصاحب الرابط يقوله له «تابِع المشاهدة» */
+  if (!ev || !owner?.active || (!ev.finished && !ev.position)) return OK();
   after(async () => {
     try {
-      const hit = await resolveHomeEvent(ev);
-      if (hit) await recordHomeSignal(owner, ev, hit);
+      const hit = await resolveHomeEvent(ev, !ev.finished);
+      if (!hit) return;
+      if (ev.finished) await recordHomeSignal(owner, ev, hit);
+      else await recordHomePosition(owner, ev, hit);
     } catch {
       /* لا سؤالَ هذه المرّة — الحلقةُ التالية تصل */
     }

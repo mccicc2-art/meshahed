@@ -511,6 +511,9 @@ const ar = {
   epOfNoun: (a: number, b: number) => (b === 1 ? `${a} من حلقة واحدة` : b === 2 ? `${a} من حلقتين` : `${a} من ${b} ${b >= 3 && b <= 10 ? "حلقات" : "حلقة"}`),
   epOf: (a: number, b: number) => `${a} من ${b}`,
   seasonEpLine: (s: number, e: number) => `الموسم ${s} · الحلقة ${e}`,
+  /* 🆕 T821 — «كمّل من حيث وقفت»: موضعُ المشاهدة كما أرسله سيرفرُ العضو — الساعةُ بعدّاد المشغّل («23:10») */
+  stoppedAt: (clock: string) => `وقفت عند ${clock}`,
+  stoppedAtFrom: (clock: string, source: string) => `وقفت عند ${clock} · ${source}`,
   episodeNum: (e: number) => `الحلقة ${e}`,
   nextEpisodeTitle: "الحلقة التالية",
   watchedItBtn: "شاهدتها",
@@ -4961,6 +4964,8 @@ const en: Dict = {
   epOfNoun: (a: number, b: number) => `${a} of ${b} ${b === 1 ? "episode" : "episodes"}`,
   epOf: (a: number, b: number) => `${a} of ${b}`,
   seasonEpLine: (s: number, e: number) => `Season ${s} · Episode ${e}`,
+  stoppedAt: (clock: string) => `Stopped at ${clock}`,
+  stoppedAtFrom: (clock: string, source: string) => `Stopped at ${clock} · ${source}`,
   episodeNum: (e: number) => `Episode ${e}`,
   nextEpisodeTitle: "Next episode",
   watchedItBtn: "Watched it",

@@ -1,4 +1,5 @@
 import type { SeasonPart } from "@/core/seasonParts";
+import type { WatchPositionView } from "../watchPosition";
 import type { ReviewImage } from "@/core/reviewImages";
 /**
  * ====== عقدُ صفحة العمل — `GET /api/v1/title/{kind}/{id}` ======
@@ -70,6 +71,8 @@ export type TvTitlePayload = TitleBase & {
     watched_count: number;
     /** مفاتيحُ `episodeKey(season, episode)` — نفسُ شكل الويب */
     watched: string[];
+    /** 🆕 T821 — الحلقاتُ التي وقفتُ فيها ولم أكملها (سيرفرُ بيتي أرسل الموضع)، الأحدثُ أوّلاً — يغيب حين لا موضع، ومن خادمٍ أقدم */
+    positions?: (WatchPositionView & { season: number; episode: number })[];
     /** 🆕 D-919 — تقييمي من ١٠، أو null */
     rating: number | null;
     /** 🆕 D-1498 — غلافي المختار (`title_art`)، أو null */
@@ -90,6 +93,8 @@ export type MovieTitlePayload = TitleBase & {
     dropped: boolean;
     watched: boolean;
     progress: unknown;
+    /** 🆕 T821 — أين وقفتُ في الفيلم (سيرفرُ بيتي أرسله) — يغيب حين لا موضع، ومن خادمٍ أقدم */
+    position?: WatchPositionView;
     /** 🆕 D-919 — تقييمي من ١٠، أو null */
     rating: number | null;
     /** 🆕 D-1498 — غلافي المختار (`title_art`)، أو null */

@@ -9,6 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
 import { backdropUrl } from "@/core/media";
+import { positionClock, positionSourceName } from "@/core/watchPosition";
 import type { HomeContinueCard, HomeMixedCard } from "../contracts";
 
 const VEIL = require("../../assets/poster-veil.png");
@@ -119,7 +120,12 @@ export const ContinueCard = memo(function ContinueCard({
   const epLine = isShow && card.season != null && card.episode != null ? t.seasonEpLine(card.season, card.episode) : isShow ? card.episode_label : null;
   /* ↪️ T799 (أحمد ٦ ديسمبر، بالأحمر على البطاقة: «… باقي ١٧…» يُقصّ) — **البطاقةُ تقول الموسمَ والحلقةَ وحدَهما**؛ ما بقي تقوله النسبةُ
      والشريطُ تحتها. والصفُّ (`row`) عريضٌ فيبقى فيه «باقي ن حلقة» */
-  const sub = isShow ? [epLine, variant === "row" && left > 0 ? t.leftEpsFull(left) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
+  /* 🆕 T821 — **«وقفت عند 23:10»**: سيرفرُ العضو أرسل أين وقف في هذه الحلقة نفسِها. في الصفّ (العريض) تحلّ محلَّ «باقي ن حلقة» —
+     أقربُ إلى ما سيفعله الآن — والبطاقةُ (الضيّقة، T799: الموسمُ والحلقةُ وحدَهما) تحملها شارةً فوق الصورة */
+  const pos = isShow ? card.position : undefined;
+  const stopped = pos ? t.stoppedAt(positionClock(pos.seconds)) : null;
+  const sub = isShow ? [epLine, variant === "row" ? (stopped ?? (left > 0 ? t.leftEpsFull(left) : null)) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
+  const aria = pos ? `${title}، ${sub}، ${t.stoppedAtFrom(positionClock(pos.seconds), positionSourceName(pos.source))}` : `${title}، ${sub}`;
   /* 🆕 D-1507 — **طابورُ الأفلام يقول ما بقي فيه** (أحمد ٢١ أكتوبر «أ+»): «٤١ / ٤٣» كان يعدّ ما شاهدتَ وخرج من الطابور —
      والقائمةُ نفسُها فيها اثنان. الطابورُ مفتوحٌ يكبر بكلِّ إضافة فلا «نسبةَ إنجاز» له: «باقي ٢» بلا شريطٍ ولا نسبة.
      قوائمُ التشغيل الحقيقيّة لها أوّلٌ وآخر فتبقى «١٠ / ١٥» */
@@ -171,7 +177,7 @@ export const ContinueCard = memo(function ContinueCard({
       <Reanimated.View style={slideStyle}>
         {/* D-1089 — الصفُّ على لون الصفحة (`bg`) لا `surface` (أحمد بلقطة: «الخلفيّة الرصاصيّة أبغاها سوداء») —
             كبطاقة القائمة والتريلر (D-1081): الحدُّ الإطارُ الرفيع وحده، و`bg` لا `#000` كي تصحّ `daylight` */}
-        <Pressable ref={holdRef} onPress={onPress} onLongPress={hold} delayLongPress={350} accessibilityRole="button" accessibilityLabel={`${title}، ${sub}`} style={({ pressed }) => [styles.row, { borderColor: tokens.border, backgroundColor: tokens.bg, opacity: pressed ? 0.85 : 1 }]}>
+        <Pressable ref={holdRef} onPress={onPress} onLongPress={hold} delayLongPress={350} accessibilityRole="button" accessibilityLabel={aria} style={({ pressed }) => [styles.row, { borderColor: tokens.border, backgroundColor: tokens.bg, opacity: pressed ? 0.85 : 1 }]}>
           <View style={{ width: 144, aspectRatio: 16 / 10, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
             {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" /> : <View style={styles.center}><Icon name="film" size={20} color={tokens.muted} /></View>}
           </View>
@@ -206,7 +212,7 @@ export const ContinueCard = memo(function ContinueCard({
         onLongPress={hold}
         delayLongPress={350}
         accessibilityRole="button"
-        accessibilityLabel={`${title}، ${sub}`}
+        accessibilityLabel={aria}
         style={({ pressed }) => [
           { width: size.w, height: size.h, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, transform: [{ scale: pressed ? 0.98 : 1 }] },
         ]}
@@ -215,6 +221,14 @@ export const ContinueCard = memo(function ContinueCard({
         {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" transition={150} cachePolicy="memory-disk" /> : <View style={styles.center}><Icon name="film" size={26} color={tokens.muted} /></View>}
         {/* `from-black/85 via-black/25` — حجابُ الملصق نفسُه ممدوداً على نصف البطاقة */}
         <Image source={VEIL} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "60%" }} contentFit="fill" />
+        {/* 🆕 T821 — شارةُ «وقفت هنا» في الطرف المقابل للصحّ: زجاجُ علامة الإيقاف المؤقّت نفسُه (`PosterCard`، D-1280) ممدوداً ليحمل
+            الساعة — لا شكلَ ثالثٌ فوق الصورة */}
+        {stopped && pos ? (
+          <View style={styles.stopped}>
+            <Icon name="pause" size={11} color="#fff" />
+            <Text size={11} weight="600" color="#fff" style={{ fontVariant: ["tabular-nums"], lineHeight: 14 }}>{positionClock(pos.seconds)}</Text>
+          </View>
+        ) : null}
         {/* السطرُ الثاني باقٍ (أيُّ حلقةٍ تالية لا يقولها الشريط). D-1278 — الحشوةُ ١٠ والقاعُ ١٢ (كانا ١٢ و٢٠):
             أحمد «النسبة وعدد الحلقات الباقية نزلها تحت» واختار «داخل البطاقة» — السطرُ يجاور الشريطَ الذي يشرحه.
             والخطّان ١٣ و١١ (كانا ١٤ و١٢: «صغّر الخط شوي»)؛ سطرُ القائمة باقٍ ١٠ فهو عند حدِّ القراءة. */}
@@ -311,6 +325,7 @@ const styles = StyleSheet.create({
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   shadow: { textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   check: { position: "absolute", borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  stopped: { position: "absolute", top: 10, start: 10, height: 24, borderRadius: 12, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(0,0,0,0.55)" },
   checkRow: { width: ROW_CHECK, height: ROW_CHECK, borderRadius: ROW_CHECK / 2 },
   checkCard: { width: CARD_CHECK, height: CARD_CHECK, borderRadius: CARD_CHECK / 2 },
 });

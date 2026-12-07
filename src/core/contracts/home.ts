@@ -19,6 +19,7 @@
  */
 
 import type { TitleKind } from "./tags.ts";
+import type { WatchPositionView } from "../watchPosition";
 import type { HomePrefs, HeaderStatKey } from "../homePrefs.ts";
 import type { IconName } from "../iconNames.ts";
 import type { LibraryListCard } from "./library.ts";
@@ -110,6 +111,8 @@ export type HomeContinueCard =
       season: number | null;
       episode: number | null;
       runtime: number | null;
+      /** 🆕 T821 — أين وقف في **هذه الحلقة نفسِها** (موسمُها ورقمُها أعلاه) — يغيب حين لا موضع، ومن خادمٍ أقدم */
+      position?: WatchPositionView;
     };
 
 /** يومٌ في شريط الأسبوع (١٤ يوماً — D-491) */

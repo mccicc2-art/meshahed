@@ -334,8 +334,9 @@ export function HomeScreen() {
       const finishedAll = card.aired > 0 && card.watched + 1 >= card.aired;
       /* التفاؤل كالويب (`bump` + `ep.e + 1`): العدّادُ والخيطُ والحلقةُ تتقدّم قبل ردّ الخادم؛ الانتقالُ بين
          المواسم لا تعرفه البطاقةُ فيصحّحه الجلبُ حين يصل — كما في الويب */
-      const advanced = (c: typeof card) => ({ ...c, watched: c.watched + 1, episode: cur.episode + 1, episode_label: `S${cur.season} E${cur.episode + 1}`, progress: c.aired > 0 ? Math.round(((c.watched + 1) / c.aired) * 100) : c.progress });
-      const restored = (c: typeof card) => ({ ...c, watched: card.watched, episode: cur.episode, episode_label: card.episode_label, progress: card.progress });
+      /* 🆕 T821 — «وقفت عند…» موضعُ الحلقة التي خُتمت الآن: لا يُحمل إلى التالية (ويعود مع التراجع) */
+      const advanced = (c: typeof card) => ({ ...c, position: undefined, watched: c.watched + 1, episode: cur.episode + 1, episode_label: `S${cur.season} E${cur.episode + 1}`, progress: c.aired > 0 ? Math.round(((c.watched + 1) / c.aired) * 100) : c.progress });
+      const restored = (c: typeof card) => ({ ...c, position: card.position, watched: card.watched, episode: cur.episode, episode_label: card.episode_label, progress: card.progress });
       patchCard(card.key, (c) => (c.type === "show" ? advanced(c) : c));
       if (finishedAll) setCelebrate({ tmdbId: card.id, title: card.title, posterPath: card.poster_path, aired: card.aired });
       const saved = write<TrackResult>("/api/v1/track/episode", { ...body, watched: true } satisfies ToggleEpisodeBody)

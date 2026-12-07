@@ -24,6 +24,8 @@ import { shortPath } from "@/core/shareLink";
 import { backdropUrl, posterUrl } from "@/core/media";
 import { num } from "@/core/i18n";
 import { movieOut } from "@/core/release";
+import { episodeKey } from "@/core/keys";
+import { positionClock, positionSourceName } from "@/core/watchPosition";
 import { formatDateShort } from "@/core/when";
 import { SeasonAccordion, firstOpenSeason, seasonQuery } from "./SeasonAccordion";
 import { WhenSheet, type WhenTarget } from "./WhenSheet";
@@ -677,6 +679,14 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const heroBd = d ? (d.me.art?.backdrop ?? d.backdrop_path) : (seed?.backdrop_path ?? null);
   const heroPoster = d ? (d.me.art?.poster ?? d.poster_path) : (seed?.poster_path ?? null);
   const watchedSet = useMemo(() => new Set(d?.kind === "tv" ? d.me.watched : []), [d]);
+  /* 🆕 T821 — سطرُ «وقفت عند…» (هجرة ٣٠٧): الفيلمُ غيرُ المشاهَد بموضعه، والمسلسلُ بآخر حلقةٍ وقف فيها */
+  const stop = useMemo(() => {
+    if (!d) return null;
+    if (d.kind === "movie") return d.me.position && !d.me.watched ? t.stoppedAtFrom(positionClock(d.me.position.seconds), positionSourceName(d.me.position.source)) : null;
+    /* حلقةٌ خُتمت للتوّ في هذه الصفحة لا يبقى سطرُها حتى يعود الجلب */
+    const p = d.me.positions?.find((x) => !watchedSet.has(episodeKey(x.season, x.episode)));
+    return p ? `${t.seasonEpLine(p.season, p.episode)} · ${t.stoppedAtFrom(positionClock(p.seconds), positionSourceName(p.source))}` : null;
+  }, [d, t, watchedSet]);
   /* الشريطُ يصير بلون الصفحة حين تصعد الخلفيّةُ كلُّها تحته (عتبةُ `ListScreen`). ⚖️ في الثيم الفاتح أبكر — حين يبلغ الشريطَ منتصفُ
      الحجاب السفليّ (مراجعتا آيفون وأندرويد): الحجابُ يذوب إلى لون الصفحة الفاتح، فالأيقوناتُ البيضاء كانت تقع على أبيضَ تقريباً */
   const light = statusBarStyleOf(themeId) === "dark";
@@ -835,6 +845,14 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               }
             />
             </View>
+            {/* 🆕 T821 — **«وقفت عند 23:10 · Plex»**: سيرفرُ العضو أرسل أين وقف — للفيلم موضعُه، وللمسلسل آخرُ حلقةٍ وقف فيها
+                (موسمُها ورقمُها قبل الساعة). سطرٌ خافتٌ تحت الأفعال: خبرٌ لا زرّ، ويغيب حين لا موضع */}
+            {stop ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Icon name="pause" size={14} color={tokens.muted} />
+                <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1 }}>{stop}</Text>
+              </View>
+            ) : null}
             {/* 🆕 D-1144 — الرمزُ لم يصل: قلها وأعطِ زرّاً، لا صفّاً خافتاً صامتاً */}
             {up.failed || upX.failed ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
