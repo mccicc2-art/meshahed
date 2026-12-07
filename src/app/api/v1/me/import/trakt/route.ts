@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 import { handle, requireUser, fail, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
-import { traktAuthorizeUrl, traktConfigured, traktToken, TRAKT_APP_STATE, TRAKT_REDIRECT } from "@/lib/trakt";
+import { traktAuthorizeUrl, traktConfigured, traktTokenResult, TRAKT_APP_STATE, TRAKT_REDIRECT } from "@/lib/trakt";
+import { notifyLinkFailure } from "@/lib/push";
 import { runTraktImport } from "@/lib/traktRun";
 
 // الاستيرادُ نفسُه الذي في عودة الموقع — قد يكتب عشرات الآلاف من الصفوف
@@ -50,10 +51,17 @@ export async function POST(req: NextRequest) {
     const verifier = typeof body?.verifier === "string" ? body.verifier : "";
     if (!code || code.length > 512 || !B64URL.test(verifier)) return fail("invalid_input");
 
-    const token = await traktToken(code, TRAKT_REDIRECT, verifier);
-    if (!token) return fail("upstream");
-    const done = await runTraktImport(token, auth.user.id, "app");
-    if (!done.ok) return fail("upstream");
+    /* 🆕 T836 — فشلُ الصرف أو الاستيراد ينبّه المديرين ويُكتب (`notifyLinkFailure`): عطلُ ٢٢ نوفمبر–٧ ديسمبر لم يره أحد */
+    const got = await traktTokenResult(code, TRAKT_REDIRECT, verifier);
+    if (!("token" in got)) {
+      notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true });
+      return fail("upstream");
+    }
+    const done = await runTraktImport(got.token, auth.user.id, "app");
+    if (!done.ok) {
+      notifyLinkFailure({ what: "trakt", code: "import", hands: true }, { log: true });
+      return fail("upstream");
+    }
     return ok(
       /* 🆕 T516 — `pending`: تعليقاتُه بلا تقييم بنصوصها — التطبيقُ يفتح ورقةَ النجوم بها ثمّ يكتبها `import/review` */
       { shows: done.shows, episodes: done.episodes, movies: done.movies, reviews: done.reviews, unmatched: done.unmatched.slice(0, 200), pending: done.pending },

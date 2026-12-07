@@ -8,6 +8,12 @@
 import { cleanReviewText } from "../core/importParse.ts";
 
 const API = "https://api.trakt.tv";
+/**
+ * 🆕 T836 — **مساراتُ OAuth كلُّها على `auth.trakt.tv`** (توثيقُ Trakt «Authentication»: الموافقةُ وصرفُ الرمز والتجديدُ والإلغاء
+ * هناك، وبقيّةُ النداءات على `api.trakt.tv`). الموافقةُ انتقلت في R276 وبقي الصرفُ والإلغاءُ على العنوان القديم — فصار Trakt يردّ
+ * `invalid_grant` على كلِّ رمز، والاستيرادُ معطّلٌ من بعد ٢٢ نوفمبر حتى بلاغ خالد ٨ ديسمبر (١٦ فشلاً في سجلّ يومٍ واحد).
+ */
+const AUTH = "https://auth.trakt.tv";
 
 /**
  * 🆕 R276 — **الترويساتُ المطلوبةُ في كلِّ طلب** (توثيقُ Trakt «Required Headers»: `trakt-api-key` و`trakt-api-version` و`User-Agent`).
@@ -36,9 +42,24 @@ export function pickOAuthError(body: unknown): string {
   return typeof e === "string" && /^[a-z_]{3,40}$/.test(e) ? e : "-";
 }
 
+/**
+ * 🆕 T836 — **سببُ Trakt المختصر** بجانب الرمز: `invalid_grant` وحدَه لا يفرّق رمزاً مستهلَكاً من عنوانِ عودةٍ لا يطابق من جلسةٍ
+ * انتهت — و`error_description` يفرّق («invalid code» · «session not found»). يُقبل حروفاً صغيرةً ومسافاتٍ بطولٍ قصير ويُكتب
+ * بشرطاتٍ سفليّة؛ وما سواه `-`. نصٌّ يكتبه Trakt لا العضو، ولا يحمل رمزاً ولا عنواناً بهذه الأبجديّة.
+ */
+export function pickOAuthReason(body: unknown): string {
+  const d = body && typeof body === "object" ? (body as { error_description?: unknown }).error_description : undefined;
+  if (typeof d !== "string") return "-";
+  const s = d.trim().toLowerCase();
+  return /^[a-z][a-z ]{2,39}$/.test(s) ? s.replace(/ +/g, "_") : "-";
+}
+
 async function oauthErrorCode(res: Response): Promise<string> {
   try {
-    return pickOAuthError(await res.json());
+    const body: unknown = await res.json();
+    const code = pickOAuthError(body);
+    const why = pickOAuthReason(body);
+    return why === "-" ? code : `${code}.${why}`;
   } catch {
     return "-";
   }
@@ -84,9 +105,13 @@ export function traktAuthorizeUrl(redirectUri: string, state: string, challenge:
 /** السرُّ يُرفق إن وُجد (تطبيقٌ قديم) ولا يُشترط — تطبيقُ PKCE بلا سرّ */
 const secret = () => (process.env.TRAKT_CLIENT_SECRET ? { client_secret: process.env.TRAKT_CLIENT_SECRET } : {});
 
-export async function traktToken(code: string, redirectUri: string, verifier: string): Promise<string | null> {
+/**
+ * 🆕 T836 — صرفُ الرمز **بسببه حين يفشل**: `error` كلمةُ OAuth (`invalid_grant`…) أو `http_<الحالة>` أو اسمُ خطأ الشبكة — يذهب
+ * إلى منبّه فشل الربط (`notifyLinkFailure`) فيُعرف العطلُ ساعةَ وقوعه لا بعد أسبوعين.
+ */
+export async function traktTokenResult(code: string, redirectUri: string, verifier: string): Promise<{ token: string } | { error: string }> {
   try {
-    const res = await fetch(`${API}/oauth/token`, {
+    const res = await fetch(`${AUTH}/oauth/token`, {
       method: "POST",
       headers: traktHeaders(),
       cache: "no-store",
@@ -105,15 +130,23 @@ export async function traktToken(code: string, redirectUri: string, verifier: st
       /* A-70 (المدقّق ٢٠ نوفمبر) — رقمُ الحالة وحده (400) لا يفرّق شِفرةً مستهلَكةً أو منتهيةً من عنوانِ عودةٍ لا يطابق أو مُتحقِّقٍ
          خاطئ أو حسابٍ بلغ حدَّ تطبيقاته؛ فيُسجَّل معه **رمزُ الخطأ** الذي يعيده Trakt (`error` في OAuth) — كلمةٌ عامّةٌ من أبجديّةٍ
          ضيّقة، لا الردَّ ولا وصفَه ولا الشِفرة */
-      logFail("token", `${res.status} ${await oauthErrorCode(res)}`);
-      return null;
+      const oauth = await oauthErrorCode(res);
+      logFail("token", `${res.status} ${oauth}`);
+      return { error: oauth !== "-" ? oauth : `http_${res.status}` };
     }
     const j = (await res.json()) as { access_token?: string };
-    return j.access_token ?? null;
+    return j.access_token ? { token: j.access_token } : { error: "no_token" };
   } catch (e) {
-    logFail("token", e instanceof Error ? e.name : "error");
-    return null;
+    const name = e instanceof Error ? e.name : "error";
+    logFail("token", name);
+    return { error: /^[A-Za-z]{1,30}$/.test(name) ? name.toLowerCase() : "error" };
   }
+}
+
+/** المفتاحُ أو `null` — لمن لا يحتاج السبب */
+export async function traktToken(code: string, redirectUri: string, verifier: string): Promise<string | null> {
+  const r = await traktTokenResult(code, redirectUri, verifier);
+  return "token" in r ? r.token : null;
 }
 
 /**
@@ -124,7 +157,7 @@ export async function traktToken(code: string, redirectUri: string, verifier: st
  */
 export async function traktRevoke(token: string): Promise<void> {
   try {
-    await fetch(`${API}/oauth/revoke`, {
+    await fetch(`${AUTH}/oauth/revoke`, {
       method: "POST",
       headers: traktHeaders(),
       cache: "no-store",

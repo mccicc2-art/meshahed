@@ -1,9 +1,11 @@
 import { after, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { handle, limited, fail } from "@/lib/v1";
-import { getUserId } from "@/lib/data";
+import { getSessionUser, getUserId } from "@/lib/data";
 import { ok } from "@/core/contracts/result";
 import { APP_UA_TAG } from "@/core/platform";
+import { linkAlertOfSync, type LinkAlert } from "@/core/linkAlert";
+import { notifyLinkFailure } from "@/lib/push";
 
 /* 🆕 T785 — كتابةُ السجلّ بعد الردّ بمهلةٍ قصيرة: عميلُ الخدمة بلا مهلة (`service.ts`)، وفي الزحام تعلّق حتى يقطع Vercel الدالّة */
 const WRITE_TIMEOUT_MS = 5_000;
@@ -200,6 +202,7 @@ export async function POST(req: NextRequest) {
     const lang = body.lang === "ar" || body.lang === "en" ? ` ${body.lang}` : "";
 
     const parts: string[] = [];
+    let alert: LinkAlert | null = null;
     for (const raw of body.marks.slice(0, MAX_MARKS)) {
       const m = raw as { name?: unknown; ms?: unknown; extra?: unknown };
       if (typeof m?.name !== "string" || !(NAMES.has(m.name) || WEB_NAMES.has(m.name))) continue;
@@ -213,8 +216,14 @@ export async function POST(req: NextRequest) {
         }
       }
       parts.push(`${m.name}=${Math.round(m.ms)}${extra.length ? `(${extra.join(",")})` : ""}`);
+      /* 🆕 T836 — **مزامنةُ منصّةٍ فشلت على هاتف عضو ⇢ منبّهُ فشل الربط** (`core/linkAlert.ts`): النتيجةُ في العلامة أصلاً (T552)،
+         فلا تحديثَ للتطبيق. واحدٌ للنداء: دفعةُ علاماتٍ لا تُطلق عشرةَ تنبيهات (والمفتاحُ يمنع التكرار في نافذته) */
+      if (m.name === "nfx.sync" && !alert && m.extra && typeof m.extra === "object") alert = linkAlertOfSync(m.extra as Record<string, unknown>);
     }
     if (parts.length === 0) return ok({ done: true }, []);
+    /* **لعضوٍ بجلسةٍ مُتحقَّقٍ من توقيعها وحدَه** (المراجعةُ المستقلّة): المسارُ مفتوحٌ للزائر، و`uid` أعلاه يُقرأ من الرمز بلا
+       تحقّق (للحدّ وحدَه) — رمزٌ مزوَّرٌ كان سيرنّ في هاتف مدير. التحقّقُ هنا في الطريق النادر (علامةُ فشل) لا في كلِّ نداء */
+    if (alert && (await getSessionUser())) notifyLinkFailure(alert);
 
     /* القاعدةُ تقصّ النصَّ عند ٤٠٠ — فالدفعةُ تُقسَّم صفوفاً لا تُقصّ علامةٌ من وسطها */
     const head = `${APP_UA_TAG}${version} ${model}${lang} |`;

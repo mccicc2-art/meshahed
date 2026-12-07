@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getUser } from "@/lib/data";
-import { traktConfigured, traktToken, TRAKT_APP_RETURN, TRAKT_APP_STATE } from "@/lib/trakt";
+import { traktConfigured, traktTokenResult, TRAKT_APP_RETURN, TRAKT_APP_STATE } from "@/lib/trakt";
+import { notifyLinkFailure } from "@/lib/push";
 import { runTraktImport } from "@/lib/traktRun";
 
 // الاستيراد قد يكتب عشرات الآلاف من الصفوف — المهلة الافتراضية لا تكفي
@@ -41,11 +42,18 @@ export async function GET(request: Request) {
   // الشِفرة بلا حالةٍ مطابقة لا تُصرف — انظر تعليق البداية
   if (!code || !state || !expected || state !== expected || !verifier) return back("trakt=denied");
 
-  const token = await traktToken(code, new URL("/api/trakt/callback", request.url).toString(), verifier);
-  if (!token) return back("trakt=failed");
+  /* 🆕 T836 — فشلُ الصرف أو الاستيراد ينبّه المديرين ويُكتب (`notifyLinkFailure`) */
+  const got = await traktTokenResult(code, new URL("/api/trakt/callback", request.url).toString(), verifier);
+  if (!("token" in got)) {
+    notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true });
+    return back("trakt=failed");
+  }
 
-  const done = await runTraktImport(token, user.id, "web");
-  if (!done.ok) return back("trakt=failed");
+  const done = await runTraktImport(got.token, user.id, "web");
+  if (!done.ok) {
+    notifyLinkFailure({ what: "trakt", code: "import", hands: true }, { log: true });
+    return back("trakt=failed");
+  }
   /* 🆕 T516 — `np`: عددُ تعليقاته بلا تقييم وحدَه — النصوصُ لا تمرّ في رابط؛ الويبُ يقول العددَ وطريقَ نقلها */
   return back(`trakt=ok&sh=${done.shows}&ep=${done.episodes}&mv=${done.movies}&rv=${done.reviews}&np=${done.pending.length}&un=${done.unmatched.length}`);
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { episodesFromHistory, pickOAuthError, traktAuthorizeUrl, traktConfigured, traktHeaders, traktPkce } from "./trakt.ts";
+import { episodesFromHistory, pickOAuthError, pickOAuthReason, traktAuthorizeUrl, traktConfigured, traktHeaders, traktPkce } from "./trakt.ts";
 
 test("PKCE verifier is 43–128 url-safe chars and the challenge is its S256", async () => {
   const { verifier, challenge } = await traktPkce();
@@ -123,4 +123,21 @@ test("Trakt rated or commented but unwatched titles come in as watched; watched 
   assert.equal(out.movies.length, 2);
   assert.equal(out.movies.find((m) => m.tmdbId === 5)?.rating, undefined);
   assert.deepEqual(out.movies.find((m) => m.tmdbId === 7), { tmdbId: 7, title: "Commented only", at: "2023-03-03T00:00:00Z", rating: undefined });
+});
+
+test("T836: token exchange and revoke go to auth.trakt.tv, data calls stay on api.trakt.tv", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("./trakt.ts", import.meta.url), "utf8");
+  assert.match(src, /fetch\(`\$\{AUTH\}\/oauth\/token`/);
+  assert.match(src, /fetch\(`\$\{AUTH\}\/oauth\/revoke`/);
+  assert.doesNotMatch(src, /\$\{API\}\/oauth\//);
+  assert.match(src, /const AUTH = "https:\/\/auth\.trakt\.tv";/);
+});
+
+test("T836: pickOAuthReason keeps a short lowercase description only", () => {
+  assert.equal(pickOAuthReason({ error: "invalid_grant", error_description: "invalid code" }), "invalid_code");
+  assert.equal(pickOAuthReason({ error_description: "Session not found" }), "session_not_found");
+  assert.equal(pickOAuthReason({ error_description: "redirect https://x.y/z?code=abc" }), "-");
+  assert.equal(pickOAuthReason({ error_description: "a".repeat(80) }), "-");
+  assert.equal(pickOAuthReason({}), "-");
 });

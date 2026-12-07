@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient, hasServiceKey } from "@/lib/supabase/service";
+import { linkAlertKey, linkAlertText, type LinkAlert } from "@/core/linkAlert";
 import { getDict, num, type Dict, type Locale } from "@/core/i18n";
 import { RATE_PUSH_FROM_HOUR, RATE_PUSH_WEEKDAY, RATE_QUEUE_MIN, rateWeekOf } from "@/core/rateQueue";
 import { countRateQueueFor } from "@/lib/rateQueue";
@@ -369,6 +370,36 @@ async function signalNow(input: SignalInput): Promise<void> {
       build: (t, lang) => signalPush(row, t, curatedName(listSlug, title ?? "", lang), input.to),
     });
   }
+}
+
+/**
+ * 🆕 T836 — **منبّهُ فشل الربط** (خالد ٨ ديسمبر: «اي عضو يجيه فشل في الربط لازم يوصل لنا ونعرف بسرعه»): دفعٌ إلى هواتف المديرين
+ * (`profiles.is_admin`) حين يفشل ربطٌ أو مزامنةٌ عند أيِّ عضو — Trakt تعطّل أسبوعين ولم يعرف أحد. القواعدُ والنصُّ في
+ * `core/linkAlert.ts`؛ وهنا الكتابةُ والإرسال:
+ * - **`log`**: فشلٌ رآه الخادمُ (Trakt، ربطُ منصّة) يُكتب صفّاً في `runtime_errors` (نوع `LinkFail`) — سجلُّ Vercel يُمحى بعد يوم.
+ *   فشلُ الهاتف مكتوبٌ أصلاً في علامته (`app/perf`) فلا يُكرَّر.
+ * - **مرّةً لكلِّ نافذة** (`linkAlertKey`): ساعةٌ لمن يربط بيده ويومٌ للخلفيّة، لكلِّ مديرٍ بمفتاحه — عطلٌ يصيب مئةَ عضوٍ تنبيهٌ واحد.
+ * ⚖️ بلا هويّة: لا عضوَ ولا جهازَ في النصّ ولا في المفتاح. إشعارُ حسابٍ لا مجموعةَ له تُكتم. بعد الردّ (`quiet`) وصامتٌ إن فشل.
+ */
+export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean } = {}) {
+  quiet(async () => {
+    if (!hasServiceKey()) return;
+    const db = await createServiceClient();
+    if (opts.log) {
+      try {
+        await db.rpc("log_runtime_error", { p_route: `link:${alert.what}`, p_digest: `link:${alert.what}:${alert.code}`, p_kind: "LinkFail", p_message: `${alert.code}${alert.hands ? "" : " bg"}` });
+      } catch {
+        /* السجلُّ لا يحبس التنبيه */
+      }
+    }
+    const { data } = await db.from("profiles").select("id").eq("is_admin", true).limit(20);
+    const key = linkAlertKey(alert, Date.now());
+    const text = linkAlertText(alert);
+    for (const row of data ?? []) {
+      const to = String((row as { id: unknown }).id);
+      await deliver({ to, group: null, dedupe: `${key}:${to}`, build: () => ({ title: text.title, body: text.body, url: "/admin/home" }) });
+    }
+  });
 }
 
 /**
