@@ -140,6 +140,10 @@ const NAMES = new Set([
   /* 🆕 المهمّة ٦٧٤ (فحصُ السلاسة) — فتحُ صفحة «الربط» إلى أوّل رسمٍ بحالها (`cached` ١ = من الملفّ المحفوظ أو مزامنةٍ سبقت) */
   "links.open",
 ]);
+/* 🩺 T813 — **علاماتٌ ترسلها صفحةُ الويب داخل الغلاف لا التطبيقُ الأصليّ** — قائمةٌ مستقلّةٌ لأنّ `NAMES` تطابق `PerfName` في
+   التطبيق حرفاً (`scripts/k6/perfNames.test.ts`). `trailer.cover`: غلافُ إعلانٍ لم يُرسم (ms منذ فتح الصفحة؛ المفاتيحُ في
+   `components/trailers/coverProbe.ts`). */
+const WEB_NAMES = new Set(["trailer.cover"]);
 /* 🆕 D-1140 — `k2` (0/1: أيُّ مسارٍ للسحب رسم هذه العلامة) و`thread` (js/ui: على أيِّ خيطٍ عُدَّت الإطارات) */
 /* 🆕 D-1208 — مراحلُ `tab.switch`: `from` (التبويبُ المتروك) · `go` · `focus` (ms من الضغطة) · `drop` (إطاراتٌ ضائعة على JS)
    🗑️ D-1272 — عدّاداتُ الرسم (`first` · `roots` · `panes` · `rails` · `cards` · `live` · `marq`، D-1218/D-1230) سقطت مع
@@ -164,7 +168,10 @@ const EXTRA_KEYS = new Set(["count", "screen", "tab", /* 🆕 المهمّة ٧�
      `e1`/`e2` نوعُ فشلهما (abort · net · body · foreign) · `hold` تجديدٌ رُدّ فوراً في نافذة الانقطاع */
   "tl", "ms1", "ms2", "e1", "e2", "hold",
   /* 🆕 A-101 — `bg` (1: نزل التطبيقُ إلى الخلفيّة قبل `boot.fresh`، فالرقمُ يحوي وقتَ الغياب) */
-  "bg"]);
+  "bg",
+  /* 🩺 T813 — `trailer.cover`: `sw` من يتحكّم بالصفحة (none · app · web) · `w` العرضُ المطلوب · `pri` البطاقةُ الأولى · `on` متّصل ·
+     `rt` خرج طلبٌ فعلاً (سجلُّ توقيت) · `net` جوابُ جلبٍ ثانٍ من الصفحة (رقمُ HTTP، ٠ = رُمي خطأ) */
+  "sw", "w", "pri", "on", "rt", "net"]);
 const MAX_MARKS = 40;
 const WORD = /^[\w.-]{1,16}$/;
 const ROW_CHARS = 380;
@@ -195,7 +202,7 @@ export async function POST(req: NextRequest) {
     const parts: string[] = [];
     for (const raw of body.marks.slice(0, MAX_MARKS)) {
       const m = raw as { name?: unknown; ms?: unknown; extra?: unknown };
-      if (typeof m?.name !== "string" || !NAMES.has(m.name)) continue;
+      if (typeof m?.name !== "string" || !(NAMES.has(m.name) || WEB_NAMES.has(m.name))) continue;
       if (typeof m.ms !== "number" || !Number.isFinite(m.ms) || m.ms < 0 || m.ms > 600_000) continue;
       const extra: string[] = [];
       if (m.extra && typeof m.extra === "object") {

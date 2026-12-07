@@ -62,3 +62,14 @@ test("كلُّ مفتاحٍ في `extra` يرسله التطبيقُ مقبول�
   const rejected = [...used].filter((k) => !allowed.has(k));
   assert.deepEqual(rejected, [], `مفاتيحُ يُسقطها الخادم: ${rejected.join(", ")}`);
 });
+
+/* 🩺 T813 — علامةُ صفحة الويب (`coverProbe.ts`) مقبولةٌ في `WEB_NAMES`، ومفاتيحُها في `EXTRA_KEYS` */
+test("علامةُ أغلفة الإعلانات من الويب يقبلها الخادم باسمها ومفاتيحها", () => {
+  const probe = stripComments(read("src/components/trailers/coverProbe.ts"));
+  const web = set(SERVER, "WEB_NAMES");
+  const allowed = set(SERVER, "EXTRA_KEYS");
+  for (const n of probe.matchAll(/name:\s*"([\w.]+)"/g)) assert.ok(web.has(n[1]), `اسمٌ غيرُ مقبول: ${n[1]}`);
+  const extra = /extra:\s*\{([^}]*)\}/.exec(probe);
+  assert.ok(extra, "لم يُعثر على extra");
+  for (const k of extra[1].matchAll(/(?:^|,)\s*(\w+)\s*:/g)) assert.ok(allowed.has(k[1]), `مفتاحٌ غيرُ مقبول: ${k[1]}`);
+});

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
+import { reportCoverFailure } from "./coverProbe";
 import {
   clockText,
   TrailerScrubber,
@@ -245,6 +246,8 @@ export function TrailerCardMedia({
           hidden={gone}
           priority={eager}
           fetchPriority={eager ? "high" : "auto"}
+          /* 🩺 T813 — غلافٌ لم يُرسم داخل التطبيق يُسجَّل (من يتحكّم بالصفحة · العرض · هل خرج الطلب) — انظر `coverProbe.ts` */
+          onError={(e) => reportCoverFailure(e.currentTarget, eager)}
         />
       ) : null}
 
