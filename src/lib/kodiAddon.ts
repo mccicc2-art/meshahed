@@ -28,6 +28,11 @@ import { KODI_FANART_JPG_B64 } from "./kodiAddonFanart";
  * والموسمُ والحلقة (أو الفيلمُ وسنتُه) ويُرسل **بلا معرّف** — فيطابقه الخادمُ بالاسم ويسأل «شاهدتها؟» ولا يعلّم بنفسه (`byName`).
  * ⚖️ **عنوانُ البثّ لا يُرسل ولا يُحفظ**: فيه اسمُ حساب IPTV وكلمةُ مروره — من الملفّ اسمُه وحده. و**IPTV Simple Client يعرض أفلامَ
  * المزوّد وحلقاتِه قنواتٍ** (منتدى Kodi): فمن القناة اسمُها وحده — «MBC 1 HD» لا يقول حلقةً فلا يُرسل، ودليلُ البرامج لا يُقرأ.
+ * 🆕 T838 — **1.0.8: الموضعُ لا يضيع بإغلاق Kodi** (خالد ٨ ديسمبر، أوّلُ تجربةٍ على Kodi حقيقيّ: «المره الاولى اغلقت التطبيق وانا
+ * اتفرج ف منتصفه» فلم يُحفظ شيء؛ والثانيةُ خرج من العمل أوّلاً فحُفظ «1:45:30 · Kodi»). 1.0.7 ترسل عند الإيقاف المؤقّت والخروج من
+ * العمل وحدَهما، وإغلاقُ Kodi يقتل الخيطَ قبل أن يرسل. الآن: (١) **نبضةٌ كلَّ ثلاث دقائق** والعملُ يُعرض — تغطّي الإغلاقَ وانطفاءَ
+ * التلفاز وانقطاعَ الكهرباء، وأسوأُ الخسارة ثلاثُ دقائق؛ (٢) **كلمةٌ أخيرةٌ عند إغلاق Kodi** بمهلة ثانيتين في الخيط نفسِه (Kodi يمهل
+ * الخدمةَ ثوانيَ قليلة) — لا تُضمن على كلِّ جهاز، فالنبضةُ هي الأساس. طلبٌ واحدٌ كلَّ ثلاث دقائق لكلِّ Kodi يعرض عملاً.
  * 🆕 T825 — **1.0.7: «كمّل من حيث وقفت»** (خالد ٧ ديسمبر «1أ 2ب» ثمّ «نفذ»): (١) إيقافٌ مؤقّتٌ أو توقّفٌ قبل ٩٠٪ يرسل موضعَه
  * (`event:"position"` بالثواني) — لما له معرّفٌ وحدَه: اسمٌ من IPTV قد يكون عملاً آخر، والموضعُ يُكتب بلا سؤال. (٢) عند بدء التشغيل
  * تسأل الإضافةُ خادمَنا عن موضع صاحبها (`event:"resume"`)، وإن كان بعد ما يعرفه Kodi وما يُعرض الآن بأكثرَ من دقيقتين سألته
@@ -38,11 +43,11 @@ import { KODI_FANART_JPG_B64 } from "./kodiAddonFanart";
  */
 
 export const KODI_ADDON_ID = "service.loopz";
-export const KODI_ADDON_VERSION = "1.0.7";
+export const KODI_ADDON_VERSION = "1.0.8";
 export const KODI_ZIP_NAME = `${KODI_ADDON_ID}-${KODI_ADDON_VERSION}.zip`;
 
 const ADDON_XML = String.raw`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="service.loopz" name="Loopz" version="1.0.7" provider-name="Loopz">
+<addon id="service.loopz" name="Loopz" version="1.0.8" provider-name="Loopz">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
   </requires>
@@ -56,7 +61,7 @@ const ADDON_XML = String.raw`<?xml version="1.0" encoding="UTF-8" standalone="ye
     <license>GPL-2.0-or-later</license>
     <website>https://loopztv.com</website>
     <source>https://github.com/mccicc2-art/meshahed/blob/main/src/lib/kodiAddon.ts</source>
-    <news>v1.0.7: when you stop or pause before the end, Loopz remembers where — and when you play a title you stopped further along on another device, Kodi asks whether to resume from there (can be turned off in the add-on's settings).&#10;v1.0.6: titles with no library entry (IPTV and other add-ons) are read by their name — "Show S01E02" or "Film (2020)" — and Loopz asks whether you watched them; the stream address is never sent.&#10;v1.0.5: the Loopz logo as the add-on icon and on its notifications.&#10;v1.0.4: background art (fanart) for the add-on page.&#10;v1.0.3: the description and the link-code hint match Loopz today (auto-tracking, the Linking page).&#10;v1.0.2: Kodi reports a title the moment it passes 90%, so leaving or closing Kodi afterwards no longer matters.&#10;v1.0.1: linking moved to the Linking page in Loopz; one Kodi link is free.</news>
+    <news>v1.0.8: the position is also sent every few minutes while a title plays, and once more when Kodi closes — closing Kodi or switching the TV off in the middle of a title no longer loses where you stopped.&#10;v1.0.7: when you stop or pause before the end, Loopz remembers where — and when you play a title you stopped further along on another device, Kodi asks whether to resume from there (can be turned off in the add-on's settings).&#10;v1.0.6: titles with no library entry (IPTV and other add-ons) are read by their name — "Show S01E02" or "Film (2020)" — and Loopz asks whether you watched them; the stream address is never sent.&#10;v1.0.5: the Loopz logo as the add-on icon and on its notifications.&#10;v1.0.4: background art (fanart) for the add-on page.&#10;v1.0.3: the description and the link-code hint match Loopz today (auto-tracking, the Linking page).&#10;v1.0.2: Kodi reports a title the moment it passes 90%, so leaving or closing Kodi afterwards no longer matters.&#10;v1.0.1: linking moved to the Linking page in Loopz; one Kodi link is free.</news>
     <assets>
       <icon>icon.png</icon>
       <fanart>fanart.jpg</fanart>
@@ -226,6 +231,8 @@ FINISHED_AT = 0.9  # the same 90% Plex uses
 MIN_LENGTH = 120  # trailers and samples are not watches
 MIN_POSITION = 120  # under two minutes is "just started": Loopz keeps no position for it
 RESUME_GAP = 120  # ask only when Loopz knows a point this far beyond what Kodi knows and what is on screen
+HEARTBEAT = 180  # while a title plays, tell Loopz where it stands this often: Kodi may be closed or the TV switched off at any moment
+LAST_WORD_WAIT = 2  # seconds for the one send made while Kodi is closing: Kodi gives a service only a few
 RESUME_WAIT = 6  # seconds to wait for the answer: a slow network must not hold the question back for long
 
 S_LINKED = 30010
@@ -563,12 +570,12 @@ def has_ids(item):
     return bool(item and (item.get("ids") or item.get("show")))
 
 
-def send_position(item, pos, total):
+def send_position(item, pos, total, timeout=15):
     """Where the member stopped, in seconds. Sent once: a newer stop replaces it anyway."""
     url = read_link()
     if not url:
         return
-    post(url, dict(item, server="kodi", event="position", pos=int(pos), len=int(total)))
+    post(url, dict(item, server="kodi", event="position", pos=int(pos), len=int(total)), timeout=timeout)
 
 
 def clock(seconds):
@@ -641,6 +648,8 @@ class Player(xbmc.Player):
         self.pos = 0.0
         self.total = 0.0
         self.told = -1.0  # the position Loopz was last told for this item
+        self.beat = 0.0  # when Loopz was last told, on the monotonic clock
+        self.sending = None  # the last position send, so closing Kodi can wait for it
 
     def onAVStarted(self):
         self.finish()  # a playlist moving on: the previous item ended here
@@ -656,18 +665,42 @@ class Player(xbmc.Player):
             log("describe: %s" % e)
             self.item = None
         self.pos, self.total, self.told = 0.0, 0.0, -1.0
+        self.beat = time.monotonic()
         if has_ids(self.item):
             # in the background: the answer may take seconds, and playback must not wait for it
             threading.Thread(target=ask_resume, args=(self, self.item, known), daemon=True).start()
 
+    def worth_telling(self, item, pos, total):
+        """A position worth keeping, and not the point Loopz already has."""
+        if not has_ids(item) or total < MIN_LENGTH or pos < MIN_POSITION or pos / total >= FINISHED_AT:
+            return False
+        return abs(pos - self.told) >= 5
+
     def tell(self, item, pos, total):
         """Tell Loopz where playback stands, when it is worth keeping and not the point it already has."""
-        if not has_ids(item) or total < MIN_LENGTH or pos < MIN_POSITION or pos / total >= FINISHED_AT:
-            return
-        if abs(pos - self.told) < 5:
+        self.beat = time.monotonic()
+        if not self.worth_telling(item, pos, total):
             return
         self.told = pos
-        threading.Thread(target=send_position, args=(item, pos, total), daemon=True).start()
+        self.sending = threading.Thread(target=send_position, args=(item, pos, total), daemon=True)
+        self.sending.start()
+
+    def last_word(self):
+        """Kodi is closing: give the position a moment to leave, and no longer.
+
+        A daemon thread dies with Kodi, so the send is waited for here. Kodi may have stopped playback first
+        (the stop already started a send: wait for that one), or not (start one now). The wait is on the thread,
+        not on the network call: a dead network or a stuck name lookup cannot hold Kodi's shutdown.
+        """
+        item, pos, total = self.item, self.pos, self.total
+        self.item = None
+        if item is not None and self.worth_telling(item, pos, total):
+            self.told = pos
+            self.sending = threading.Thread(target=send_position, args=(item, pos, total, LAST_WORD_WAIT), daemon=True)
+            self.sending.start()
+        t = self.sending
+        if t is not None and t.is_alive():
+            t.join(LAST_WORD_WAIT)
 
     def tick(self):
         if self.item is None:
@@ -681,6 +714,10 @@ class Player(xbmc.Player):
         # leave time to send — finish() clears the item, so it is sent once
         if self.total >= MIN_LENGTH and self.pos / self.total >= FINISHED_AT:
             self.finish()
+        elif time.monotonic() - self.beat >= HEARTBEAT and (self.total < MIN_LENGTH or self.pos / self.total < FINISHED_AT - 0.02):
+            # the heartbeat: paused playback does not move, so tell() sends nothing new for it. Not in the last
+            # stretch before 90%: "finished" follows within seconds and a position arriving after it would stay
+            self.tell(self.item, self.pos, self.total)
 
     def finish(self):
         item, pos, total = self.item, self.pos, self.total
@@ -729,6 +766,7 @@ def main():
         if monitor.waitForAbort(1):
             break
         player.tick()
+    player.last_word()
 `;
 
 /** أيقونةُ التطبيق نفسُها — شعارُ اللانهاية (`apps/mobile/assets/icon.png` مصغّرةً إلى 512، وهي `public/icon-512.png` منذ T382).

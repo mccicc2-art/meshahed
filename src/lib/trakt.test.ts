@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { episodesFromHistory, pickOAuthError, pickOAuthReason, traktAuthorizeUrl, traktConfigured, traktHeaders, traktPkce } from "./trakt.ts";
+import { episodesFromHistory, pickOAuthError, pickOAuthKeys, pickOAuthReason, traktAuthorizeUrl, traktConfigured, traktHeaders, traktPkce } from "./trakt.ts";
 
 test("PKCE verifier is 43–128 url-safe chars and the challenge is its S256", async () => {
   const { verifier, challenge } = await traktPkce();
@@ -137,7 +137,20 @@ test("T836: token exchange and revoke go to auth.trakt.tv, data calls stay on ap
 test("T836: pickOAuthReason keeps a short lowercase description only", () => {
   assert.equal(pickOAuthReason({ error: "invalid_grant", error_description: "invalid code" }), "invalid_code");
   assert.equal(pickOAuthReason({ error_description: "Session not found" }), "session_not_found");
-  assert.equal(pickOAuthReason({ error_description: "redirect https://x.y/z?code=abc" }), "-");
+  /* T837 — أوسع: أرقامٌ وعلاماتُ ترقيم تمرّ كلماتٍ، وما طال من كلمةٍ (رمزٌ) يسقط */
+  assert.equal(pickOAuthReason({ error_description: "You have reached the limit of 1 connected app." }), "you_have_reached_the_limit_of_1_connected_app");
+  assert.equal(pickOAuthReason({ error_description: "code 0123456789abcdef0123456789abcdef is invalid" }), "code_is_invalid");
+  /* الكلمةُ تُحكم كاملة: رمزٌ بشرطاتٍ، مُتحقِّق، رابط، بريد، اسمُ مستخدم — لا قطعةَ منها تمرّ */
+  assert.equal(pickOAuthReason({ error_description: "code 550e8400-e29b-41d4-a716-446655440000 is invalid" }), "code_is_invalid");
+  assert.equal(pickOAuthReason({ error_description: "code verifier dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk mismatch" }), "code_verifier_mismatch");
+  assert.equal(pickOAuthReason({ error_description: "user john.doe@gmail.com has reached the limit" }), "user_has_reached_the_limit");
+  assert.equal(pickOAuthReason({ error_description: "User ahmed_1990 already has 1 connected app (Plex)" }), "user_already_has_1_connected_app_plex");
+  assert.equal(pickOAuthReason({ error_description: "User ahmed already has 1 connected app" }), "user_already_has_1_connected_app");
+  assert.equal(pickOAuthReason({ error_description: "redirect_uri https://loopztv.com/api/trakt/callback?code=abc123def456 mismatch" }), "mismatch");
+  assert.equal(pickOAuthReason({ error_description: "code a1b2c3d4e5f6a7b8c9d0 expired" }), "code_expired");
   assert.equal(pickOAuthReason({ error_description: "a".repeat(80) }), "-");
+  assert.equal(pickOAuthReason({ error_description: "x ".repeat(200) }).length <= 120, true);
   assert.equal(pickOAuthReason({}), "-");
+  assert.equal(pickOAuthKeys({ error: "x", error_description: "y", "Weird Key": 1 }), "error,error_description");
+  assert.equal(pickOAuthKeys("x"), "-");
 });

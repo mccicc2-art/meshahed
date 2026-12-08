@@ -262,7 +262,9 @@ export function ImportScreen() {
         /* 🆕 T516 — تعليقاتٌ بلا تقييم ⇐ ورقةُ النجوم بعد الإشعار (أحمد ٢٢ نوفمبر «٢أ») */
         if (r.pending.length) setPending(r.pending);
       } else {
-        toast.current?.say(r.kind === "cancel" ? t.importTraktDenied : t.importTraktFailed);
+        /* 🆕 T837 — رسالةُ رفض Trakt تعليماتٌ من جملتين: ثماني ثوانٍ لا ٣٫٢ (المراجعةُ المستقلّة) */
+        if (r.kind !== "cancel" && r.why === "grant") toast.current?.say(t.apiTraktGrant, undefined, 8000, "error");
+        else toast.current?.say(r.kind === "cancel" ? t.importTraktDenied : t.importTraktFailed);
       }
     } finally {
       setTraktBusy(false);

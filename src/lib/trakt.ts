@@ -43,25 +43,43 @@ export function pickOAuthError(body: unknown): string {
 }
 
 /**
- * 🆕 T836 — **سببُ Trakt المختصر** بجانب الرمز: `invalid_grant` وحدَه لا يفرّق رمزاً مستهلَكاً من عنوانِ عودةٍ لا يطابق من جلسةٍ
- * انتهت — و`error_description` يفرّق («invalid code» · «session not found»). يُقبل حروفاً صغيرةً ومسافاتٍ بطولٍ قصير ويُكتب
- * بشرطاتٍ سفليّة؛ وما سواه `-`. نصٌّ يكتبه Trakt لا العضو، ولا يحمل رمزاً ولا عنواناً بهذه الأبجديّة.
+ * 🆕 T836 — **سببُ Trakt بجانب الرمز**: `invalid_grant` وحدَه لا يفرّق رمزاً مستهلَكاً من عنوانِ عودةٍ لا يطابق من حسابٍ بلغ حدَّ
+ * تطبيقاته — و`error_description` يفرّق. 🆕 T837 — **أوسعُ مما كان**: فلترُ T836 (حروفٌ صغيرةٌ ومسافاتٌ حتى ٤٠) أسقط الوصفَ يومَ
+ * احتجناه (٨ ديسمبر: حسابٌ ينجح وحسابٌ يفشل ولا سببَ في السجلّ). الآن حتى ١٢٠ حرفاً، **والكلمةُ تُحكم كاملةً** (المراجعةُ المستقلّة:
+ * التقطيعُ عند كلِّ علامةٍ كان يُبقي رمزاً بشرطاتٍ أو بريداً قطعاً قصيرة): تُفصل بالمسافات، وتبقى **الحروفُ الخالصة** (بعد علامات
+ * الترقيم على طرفيها) والأعدادُ حتى ثلاث خانات — وما فيه حرفٌ ورقمٌ معاً أو علامةٌ في وسطه (رمز · رابط · بريد · اسمُ مستخدم)
+ * يسقط كلُّه، ومعه الكلمةُ التي تلي «user» وأخواتها. ما بقي جملةُ Trakt نفسُها. `-`: لا وصف.
+ * ⚠️ اسمُ مستخدمٍ حروفٌ خالصةٌ بلا «user» قبله لا يُفرَّق عن كلمة — إن ظهر في السجلّ يُضيَّق الفلتر.
  */
 export function pickOAuthReason(body: unknown): string {
   const d = body && typeof body === "object" ? (body as { error_description?: unknown }).error_description : undefined;
   if (typeof d !== "string") return "-";
-  const s = d.trim().toLowerCase();
-  return /^[a-z][a-z ]{2,39}$/.test(s) ? s.replace(/ +/g, "_") : "-";
+  const out: string[] = [];
+  let skip = false;
+  for (const raw of d.toLowerCase().split(/\s+/)) {
+    const w = raw.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
+    const drop = skip;
+    skip = /^(user|username|account|email|login)$/.test(w);
+    if (drop || !w) continue;
+    if (/^[a-z]{1,20}$/.test(w) || /^\d{1,3}$/.test(w)) out.push(w);
+  }
+  const s = out.join("_").slice(0, 120);
+  return s.length >= 3 ? s : "-";
 }
 
-async function oauthErrorCode(res: Response): Promise<string> {
+/** 🆕 T837 — أسماءُ حقول ردِّ الخطأ (لا قيمُها): إن جاء السببُ في حقلٍ غيرِ `error_description` عرفنا اسمَه من السجلّ */
+export function pickOAuthKeys(body: unknown): string {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "-";
+  const keys = Object.keys(body).filter((k) => /^[a-z_]{1,30}$/.test(k)).sort().slice(0, 8);
+  return keys.length ? keys.join(",") : "-";
+}
+
+async function oauthFailure(res: Response): Promise<{ code: string; why: string; keys: string }> {
   try {
     const body: unknown = await res.json();
-    const code = pickOAuthError(body);
-    const why = pickOAuthReason(body);
-    return why === "-" ? code : `${code}.${why}`;
+    return { code: pickOAuthError(body), why: pickOAuthReason(body), keys: pickOAuthKeys(body) };
   } catch {
-    return "-";
+    return { code: "-", why: "-", keys: "-" };
   }
 }
 
@@ -109,7 +127,7 @@ const secret = () => (process.env.TRAKT_CLIENT_SECRET ? { client_secret: process
  * 🆕 T836 — صرفُ الرمز **بسببه حين يفشل**: `error` كلمةُ OAuth (`invalid_grant`…) أو `http_<الحالة>` أو اسمُ خطأ الشبكة — يذهب
  * إلى منبّه فشل الربط (`notifyLinkFailure`) فيُعرف العطلُ ساعةَ وقوعه لا بعد أسبوعين.
  */
-export async function traktTokenResult(code: string, redirectUri: string, verifier: string): Promise<{ token: string } | { error: string }> {
+export async function traktTokenResult(code: string, redirectUri: string, verifier: string): Promise<{ token: string } | { error: string; why?: string }> {
   try {
     const res = await fetch(`${AUTH}/oauth/token`, {
       method: "POST",
@@ -130,9 +148,10 @@ export async function traktTokenResult(code: string, redirectUri: string, verifi
       /* A-70 (المدقّق ٢٠ نوفمبر) — رقمُ الحالة وحده (400) لا يفرّق شِفرةً مستهلَكةً أو منتهيةً من عنوانِ عودةٍ لا يطابق أو مُتحقِّقٍ
          خاطئ أو حسابٍ بلغ حدَّ تطبيقاته؛ فيُسجَّل معه **رمزُ الخطأ** الذي يعيده Trakt (`error` في OAuth) — كلمةٌ عامّةٌ من أبجديّةٍ
          ضيّقة، لا الردَّ ولا وصفَه ولا الشِفرة */
-      const oauth = await oauthErrorCode(res);
-      logFail("token", `${res.status} ${oauth}`);
-      return { error: oauth !== "-" ? oauth : `http_${res.status}` };
+      const f = await oauthFailure(res);
+      logFail("token", `${res.status} ${f.code} why=${f.why} keys=${f.keys}`);
+      /* `error` الرمزُ القصيرُ وحدَه (مفتاحُ التنبيه ونصُّه)؛ و`why` الوصفُ للسجلّ الدائم */
+      return { error: f.code !== "-" ? f.code : `http_${res.status}`, ...(f.why !== "-" ? { why: f.why } : {}) };
     }
     const j = (await res.json()) as { access_token?: string };
     return j.access_token ? { token: j.access_token } : { error: "no_token" };

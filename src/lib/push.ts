@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient, hasServiceKey } from "@/lib/supabase/service";
-import { linkAlertKey, linkAlertText, type LinkAlert } from "@/core/linkAlert";
+import { BURST, linkAlertKey, linkAlertText, memberSide, type LinkAlert } from "@/core/linkAlert";
 import { getDict, num, type Dict, type Locale } from "@/core/i18n";
 import { RATE_PUSH_FROM_HOUR, RATE_PUSH_WEEKDAY, RATE_QUEUE_MIN, rateWeekOf } from "@/core/rateQueue";
 import { countRateQueueFor } from "@/lib/rateQueue";
@@ -381,20 +381,32 @@ async function signalNow(input: SignalInput): Promise<void> {
  * - **مرّةً لكلِّ نافذة** (`linkAlertKey`): ساعةٌ لمن يربط بيده ويومٌ للخلفيّة، لكلِّ مديرٍ بمفتاحه — عطلٌ يصيب مئةَ عضوٍ تنبيهٌ واحد.
  * ⚖️ بلا هويّة: لا عضوَ ولا جهازَ في النصّ ولا في المفتاح. إشعارُ حسابٍ لا مجموعةَ له تُكتم. بعد الردّ (`quiet`) وصامتٌ إن فشل.
  */
-export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean } = {}) {
+export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** 🆕 T837 — وصفُ السبب للسجلّ وحدَه (لا يدخل التنبيهَ ولا مفتاحَه) */ note?: string } = {}) {
   quiet(async () => {
     if (!hasServiceKey()) return;
     const db = await createServiceClient();
     if (opts.log) {
       try {
-        await db.rpc("log_runtime_error", { p_route: `link:${alert.what}`, p_digest: `link:${alert.what}:${alert.code}`, p_kind: "LinkFail", p_message: `${alert.code}${alert.hands ? "" : " bg"}` });
+        await db.rpc("log_runtime_error", { p_route: `link:${alert.what}`, p_digest: `link:${alert.what}:${alert.code}`, p_kind: "LinkFail", p_message: `${alert.code}${alert.hands ? "" : " bg"}${opts.note && /^[a-z0-9_]{1,120}$/.test(opts.note) ? ` why=${opts.note}` : ""}` });
       } catch {
         /* السجلُّ لا يحبس التنبيه */
       }
     }
     const { data } = await db.from("profiles").select("id").eq("is_admin", true).limit(20);
-    const key = linkAlertKey(alert, Date.now());
-    const text = linkAlertText(alert);
+    /* 🆕 T837 — رفضٌ من حساب العضو يكثر في ساعة ⇒ «قد يكون عطلاً» (العدُّ من صفوف السجلّ نفسِها؛ فشلُ العدّ = لا كثرة) */
+    let burst = false;
+    if (memberSide(alert)) {
+      const { count } = await db
+        .from("runtime_errors")
+        .select("id", { count: "exact", head: true })
+        .eq("kind", "LinkFail")
+        .eq("route", `link:${alert.what}`)
+        .like("message", `${alert.code}%`)
+        .gte("at", new Date(Date.now() - 3_600_000).toISOString());
+      burst = (count ?? 0) >= BURST;
+    }
+    const key = linkAlertKey(alert, Date.now(), burst);
+    const text = linkAlertText(alert, burst);
     for (const row of data ?? []) {
       const to = String((row as { id: unknown }).id);
       await deliver({ to, group: null, dedupe: `${key}:${to}`, build: () => ({ title: text.title, body: text.body, url: "/admin/home" }) });

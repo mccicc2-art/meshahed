@@ -54,8 +54,10 @@ export async function POST(req: NextRequest) {
     /* 🆕 T836 — فشلُ الصرف أو الاستيراد ينبّه المديرين ويُكتب (`notifyLinkFailure`): عطلُ ٢٢ نوفمبر–٧ ديسمبر لم يره أحد */
     const got = await traktTokenResult(code, TRAKT_REDIRECT, verifier);
     if (!("token" in got)) {
-      notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true });
-      return fail("upstream");
+      notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true, note: got.why });
+      /* 🆕 T837 — رفضُ Trakt للرمز يُقال للعضو بما قد يكون سببَه (حسابُه المجانيّ مربوطٌ بتطبيقٍ آخر) لا «تعذّر الاتصال» —
+         تطبيقٌ قبل هذا التحديث يعرض رسالتَه العامّة كما كان */
+      return got.error === "invalid_grant" ? fail("conflict", { message_key: "apiTraktGrant" }) : fail("upstream");
     }
     const done = await runTraktImport(got.token, auth.user.id, "app");
     if (!done.ok) {

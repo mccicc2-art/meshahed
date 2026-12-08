@@ -1,6 +1,6 @@
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
-import { api, write } from "../api";
+import { api, ApiError, write } from "../api";
 import type { TraktPending } from "./TraktPendingSheet";
 
 /**
@@ -19,7 +19,8 @@ export type TraktOutcome =
   /* 🆕 T516 — `pending`: تعليقاتُه بلا تقييم بنصوصها (خادمٌ قبل T516 لا يعيدها ⇐ لا ورقة) */
   | { kind: "done"; shows: number; episodes: number; movies: number; reviews: number; unmatched: string[]; pending: TraktPending[] }
   | { kind: "cancel" }
-  | { kind: "failed" };
+  /* 🆕 T837 — `why: "grant"`: Trakt رفض الرمز (`apiTraktGrant` من الخادم) — رسالتُه غيرُ «تعذّر الاتصال» */
+  | { kind: "failed"; why?: "grant" };
 
 /** يطابق `TRAKT_APP_RETURN` في الخادم — مخطّطُ `app.json` */
 const RETURN = "com.loopztv.app://trakt";
@@ -71,7 +72,7 @@ export async function importFromTrakt(): Promise<TraktOutcome> {
       unmatched: Array.isArray(done.unmatched) ? done.unmatched : [],
       pending: Array.isArray(done.pending) ? done.pending : [],
     };
-  } catch {
-    return { kind: "failed" };
+  } catch (e) {
+    return e instanceof ApiError && e.message === "apiTraktGrant" ? { kind: "failed", why: "grant" } : { kind: "failed" };
   }
 }

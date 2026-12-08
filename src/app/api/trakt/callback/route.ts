@@ -45,8 +45,9 @@ export async function GET(request: Request) {
   /* 🆕 T836 — فشلُ الصرف أو الاستيراد ينبّه المديرين ويُكتب (`notifyLinkFailure`) */
   const got = await traktTokenResult(code, new URL("/api/trakt/callback", request.url).toString(), verifier);
   if (!("token" in got)) {
-    notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true });
-    return back("trakt=failed");
+    notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true, note: got.why });
+    /* 🆕 T837 — رفضُ Trakt للرمز: رسالةٌ بما قد يكون سببَه (`ImportPanel`) */
+    return back(got.error === "invalid_grant" ? "trakt=grant" : "trakt=failed");
   }
 
   const done = await runTraktImport(got.token, user.id, "web");

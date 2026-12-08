@@ -58,14 +58,27 @@ export function linkAlertOfSync(extra: Record<string, unknown> | null | undefine
  * مفتاحُ «مرّةً لكلِّ نافذة»: فشلٌ والعضوُ يربط بيده ينبّه مرّةً في الساعة لكلِّ جهةٍ ونوع؛ ومزامنةٌ خلفيّةٌ مرّةً في اليوم
  * (تفشل وتنجح في التالية — ثلاثٌ في اليوم لنتفليكس وحدها — فلا تُغرق الهاتف). الوقتُ UTC.
  */
-export function linkAlertKey(a: LinkAlert, nowMs: number): string {
+export function linkAlertKey(a: LinkAlert, nowMs: number, burst = false): string {
   const iso = new Date(nowMs).toISOString();
+  if (memberSide(a)) return burst ? `linkfail:${a.what}:${a.code}:burst:${iso.slice(0, 13)}` : `linkfail:${a.what}:${a.code}:day:${iso.slice(0, 10)}`;
   return `linkfail:${a.what}:${a.code}:${a.hands ? iso.slice(0, 13) : `bg:${iso.slice(0, 10)}`}`;
 }
 
+/**
+ * 🆕 T837 — **رفضٌ من حساب العضو لا عطلٌ عندنا**: `invalid_grant` من Trakt. ٨ ديسمبر: حسابٌ ينجح وحسابٌ يفشل على الخادم نفسِه —
+ * الحسابُ المجانيّ في Trakt يربط تطبيقاً واحداً، ورمزٌ قديمٌ يُعاد يردّ الردَّ نفسَه. ينبّه **مرّةً في اليوم** لا في الساعة، وبنصٍّ
+ * يقول ذلك. **وكثرتُه في ساعةٍ عطلٌ محتمل** (`BURST`، المراجعةُ المستقلّة: عطلُ نوفمبر كان بهذا الردِّ نفسِه لكلِّ الحسابات): حين
+ * تبلغ صفوفُه في السجلّ هذا العدد في ساعةٍ يعود التنبيهُ ساعيّاً بنصِّ «قد يكون عطلاً».
+ */
+export const memberSide = (a: LinkAlert): boolean => a.what === "trakt" && a.code === "invalid_grant";
+/** كم رفضاً في ساعةٍ يجعله «قد يكون عطلاً»: عضوٌ واحدٌ يعيد المحاولة مرّتين أو ثلاثاً، لا خمساً */
+export const BURST = 5;
+
 /** نصُّ التنبيه — عربيٌّ ثابتٌ كلوحة الإدارة (لا يصل إلّا لمديريها) */
-export function linkAlertText(a: LinkAlert): { title: string; body: string } {
+export function linkAlertText(a: LinkAlert, burst = false): { title: string; body: string } {
   const name = NAMES[a.what] ?? a.what;
+  if (memberSide(a) && burst) return { title: `${name} يرفض الربط بكثرة`, body: `${BURST} مرات أو أكثر في ساعة (${a.code}). قد يكون عطلاً عندنا أو عند ${name}.` };
+  if (memberSide(a)) return { title: `${name} رفض ربط عضو`, body: `${a.code}: غالباً حسابه المجاني مربوط بتطبيق آخر. لا تنبيه آخر لهذا النوع اليوم.` };
   return {
     title: `فشل ربط ${name}`,
     body: a.hands ? `عضو يربط الآن وفشل: ${a.code}. لا تنبيه آخر لهذا النوع قبل ساعة.` : `مزامنة خلفية فشلت: ${a.code}. لا تنبيه آخر لهذا النوع اليوم.`,

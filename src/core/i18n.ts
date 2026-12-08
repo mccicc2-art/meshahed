@@ -680,6 +680,8 @@ const ar = {
     "وإن كان عندك ملف تصدير من تراكت: ارفعه في بطاقة Simkl أعلاه — قارئُها يقبل أي تصديرٍ يحمل معرّفات TMDB.",
   importTraktDenied: "أُلغي الربط.",
   importTraktFailed: "تعذّر الاتصال بـTrakt. حاول مرة أخرى.",
+  /* 🆕 T837 — Trakt رفض الربط (`invalid_grant`): الحسابُ المجانيّ هناك يربط تطبيقاً واحداً — يُقال احتمالاً لا جزماً */
+  apiTraktGrant: "رفض Trakt الربط. إن كان حسابك المجاني مربوطاً بتطبيق آخر فافصله من إعدادات Trakt (التطبيقات المتصلة) ثم حاول مرة أخرى.",
   /* 🆕 R281 — الربطُ من التطبيق: الاستيرادُ يجري على الخادم في طلبٍ واحد وقد يطول بمكتبةٍ كبيرة، فالسطرُ يقول ما يلزم */
   importTraktWorking: "نجلب مكتبتك من Trakt… خلّ التطبيق مفتوح",
   importFileHint: "صيغ مقبولة: zip أو csv أو json.",
@@ -5106,6 +5108,7 @@ const en: Dict = {
     "If you have an export file from Trakt: upload it in the Simkl card above — its reader accepts any export carrying TMDB ids.",
   importTraktDenied: "Linking was cancelled.",
   importTraktFailed: "Couldn't reach Trakt. Please try again.",
+  apiTraktGrant: "Trakt refused the link. If your free account is already connected to another app, remove it in Trakt settings (Connected apps) and try again.",
   importTraktWorking: "Bringing in your Trakt library\u2026 keep the app open",
   importFileHint: "Accepted: zip, csv or json.",
   importLetterboxdTitle: "Letterboxd",

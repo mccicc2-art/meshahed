@@ -123,7 +123,7 @@ export function useWelcomeImport() {
             finishRow(id, "trakt", r.shows + r.movies);
             /* تعليقاتُه بلا تقييم ⇐ ورقةُ النجوم نفسُها (T516) */
             if (r.pending.length) setPending(r.pending);
-          } else set(id, r.kind === "cancel" ? { phase: "idle" } : { phase: "error", msg: t.importTraktFailed });
+          } else set(id, r.kind === "cancel" ? { phase: "idle" } : { phase: "error", msg: r.why === "grant" ? t.apiTraktGrant : t.importTraktFailed });
         } finally {
           busyRow.current = null;
         }

@@ -134,7 +134,9 @@ export function ImportPanel({
           ? t.importTraktDenied
           : trakt === "failed"
             ? t.importTraktFailed
-            : null;
+            : trakt === "grant"
+              ? t.apiTraktGrant
+              : null;
 
   /** يفتح منتقي الملفّات — من الخانة العليا (بلا دليل) أو من دليل تطبيق (`hint`). **في معالج الضغطة نفسِه**: المتصفّحُ لا يفتح المنتقي إلّا بفعل يد */
   function pick(hint: SourceId | null) {
