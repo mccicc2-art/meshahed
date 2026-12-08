@@ -3977,6 +3977,9 @@ const ar = {
   ob3SubTvTime: "ملف بياناتك من TV Time",
   ob3SubSimkl: "ملف التصدير من Simkl",
   ob3SubMal: "ملف قائمة الأنمي بصيغة XML",
+  /* 🆕 T882 — صفّا Serializd وBingers في «استورد سجلّك» */
+  ob3SubSerializd: "ادخل بحسابك في Serializd",
+  ob3SubBingers: "ملف التصدير من Bingers",
   ob3OtherTitle: "ملف من تطبيق آخر",
   ob3SubOther: "نقرؤه ونتعرّف على مصدره.",
   ob3Upload: "ارفع",
@@ -7640,6 +7643,8 @@ const en: Dict = {
   ob3SubTvTime: "Your data file from TV Time",
   ob3SubSimkl: "Your export file from Simkl",
   ob3SubMal: "Your anime list file (XML)",
+  ob3SubSerializd: "Sign in to your Serializd account",
+  ob3SubBingers: "Your export file from Bingers",
   ob3OtherTitle: "A file from another app",
   ob3SubOther: "We read it and work out where it's from.",
   ob3Upload: "Upload",

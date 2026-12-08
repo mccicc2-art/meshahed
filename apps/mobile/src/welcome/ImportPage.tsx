@@ -12,6 +12,8 @@ import { importRecords } from "../settings/importPipeline";
 import { pickExportFiles, readExportFiles, SOURCES, type PickedBuf } from "../settings/importSources";
 import { importFromTrakt } from "../settings/trakt";
 import { TraktPendingSheet, type TraktPending } from "../settings/TraktPendingSheet";
+import { SerializdSheet } from "../settings/serializd/SerializdSheet";
+import { serializdRecords, type SerializdDump } from "@/core/serializd";
 import { Group } from "../settings/ui";
 import { messageOf } from "../settings/api";
 import { useApp } from "../state";
@@ -28,14 +30,19 @@ import { Button, Text } from "../ui";
  * ⚖️ **الحالُ في الشاشة الأمّ** (`useWelcomeImport`): الاستيرادُ يكمل إن انتقل إلى الصفحة التالية، وحين ينتهي تُقرأ المكتبةُ ثانيةً.
  * ⚖️ واحدٌ في كلِّ مرّة: سجلٌّ يُكتب نصفُه ثمّ يبدأ آخر يخلط الشريطَ وحصيلتَه.
  */
-export type ImportRowId = "trakt" | "letterboxd" | "imdb" | "tvtime" | "simkl" | "mal" | "other";
+/* 🆕 T882 — `serializd` (دخولٌ كـTrakt) و`bingers` (ملفّ) — خالد ٩ ديسمبر «ج» */
+export type ImportRowId = "trakt" | "serializd" | "letterboxd" | "imdb" | "tvtime" | "bingers" | "simkl" | "mal" | "other";
 type RowState = { phase: "idle" } | { phase: "busy"; pct: number | null } | { phase: "done"; works: number } | { phase: "error"; msg: string };
 
+/* 🆕 T882 — الترتيبُ «ج» (خالد ٩ ديسمبر): الدخولان أوّلاً (Trakt ثمّ Serializd)، وBingers بعد TV Time — جمهورُهما متقارب.
+   لونُ Serializd من شعار موقعهم (أخضرُ مائلٌ للزرقة)، وBingers بلا لون: لا نعرف لونَ علامته يقيناً */
 const ROWS: { id: ImportRowId; name: string; color?: string }[] = [
   { id: "trakt", name: "Trakt", color: "#ED1C24" },
+  { id: "serializd", name: "Serializd", color: "#2FB5A0" },
   { id: "letterboxd", name: "Letterboxd" },
   { id: "imdb", name: "IMDb", color: "#F5C518" },
   { id: "tvtime", name: "TV Time", color: "#FFD000" },
+  { id: "bingers", name: "Bingers" },
   { id: "simkl", name: "Simkl" },
   { id: "mal", name: "MyAnimeList", color: "#6B8DE3" },
 ];
@@ -49,6 +56,7 @@ const SOURCE_NAME: Partial<Record<ImportRunSource, string>> = {
   simkl: "Simkl",
   mal: "MyAnimeList",
   bingers: "Bingers",
+  serializd: "Serializd",
 };
 
 export function useWelcomeImport() {
@@ -62,6 +70,8 @@ export function useWelcomeImport() {
   /** يزيد بعد كلِّ استيرادٍ تمّ — صفحةُ الاختيار تعيد قراءةَ المكتبة به */
   const [tick, setTick] = useState(0);
   const busyRow = useRef<ImportRowId | null>(null);
+  /** 🆕 T882 — صفحةُ دخول Serializd (نفسُ صفحة الإعدادات `SerializdSheet`) */
+  const [sdOpen, setSdOpen] = useState(false);
   const stop = useRef(false);
   /* خرج من الترحيب والاستيرادُ يعمل ⇐ يتوقّف (كشاشة الاستيراد): ما كُتب باقٍ، والإعادةُ `upsert` */
   useEffect(() => () => void (stop.current = true), []);
@@ -114,6 +124,8 @@ export function useWelcomeImport() {
       if (busyRow.current) return;
       haptic.pick();
       stop.current = false;
+      /* 🆕 T882 — Serializd: صفحةُ دخولهم تقرأ المكتبةَ وتُغلق، ثمّ المسارُ نفسُه (`onSerializd`) */
+      if (id === "serializd") return void setSdOpen(true);
       if (id === "trakt") {
         busyRow.current = id;
         set(id, { phase: "busy", pct: null });
@@ -187,12 +199,25 @@ export function useWelcomeImport() {
     [review, guarded, importParsed],
   );
 
+  /* 🆕 T882 — مكتبةُ Serializd قُرئت ⇐ الصفُّ يدور بالشريط نفسِه حتى «تمّ» */
+  const onSerializd = useCallback(
+    (d: SerializdDump) => {
+      setSdOpen(false);
+      void guarded("serializd", () => importParsed("serializd", serializdRecords(d).records, "serializd"));
+    },
+    [guarded, importParsed],
+  );
+  const onSerializdFail = useCallback(() => {
+    setSdOpen(false);
+    set("serializd", { phase: "error", msg: t.importSdFailed });
+  }, [t]);
+
   const sources = Object.keys(got).filter((k) => got[k] > 0);
   const total = sources.reduce((n, k) => n + got[k], 0);
   /** اسمُ المصدر حين يكون واحداً معروفاً — مصدران أو ملفٌّ مجهول ⇐ سطرٌ بلا اسم */
   const soleName = sources.length === 1 ? (SOURCE_NAME[sources[0] as ImportRunSource] ?? null) : null;
   const busy = Object.values(rows).some((r) => r?.phase === "busy");
-  return { rows, run, review, setReview, reviewed, readAs, pending, setPending, total, soleName, tick, busy };
+  return { rows, run, review, setReview, reviewed, readAs, pending, setPending, total, soleName, tick, busy, sdOpen, setSdOpen, onSerializd, onSerializdFail };
 }
 
 export type WelcomeImport = ReturnType<typeof useWelcomeImport>;
@@ -201,10 +226,12 @@ export function ImportPage({ imp }: { imp: WelcomeImport }) {
   const { t, tokens, locale } = useApp();
   const sub: Record<ImportRowId, string> = {
     trakt: t.ob3SubTrakt,
+    serializd: t.ob3SubSerializd,
     letterboxd: t.ob3SubLetterboxd,
     imdb: t.ob3SubImdb,
     tvtime: t.ob3SubTvTime,
     simkl: t.ob3SubSimkl,
+    bingers: t.ob3SubBingers,
     mal: t.ob3SubMal,
     other: t.ob3SubOther,
   };
@@ -238,7 +265,7 @@ export function ImportPage({ imp }: { imp: WelcomeImport }) {
           <Button
             size="sm"
             variant="ghost"
-            label={id === "trakt" ? t.ob2Link : t.ob3Upload}
+            label={id === "trakt" || id === "serializd" ? t.ob2Link : t.ob3Upload}
             busy={s.phase === "busy"}
             disabled={imp.busy && s.phase !== "busy"}
             onPress={() => void imp.run(id)}
@@ -266,6 +293,8 @@ export function ImportPage({ imp }: { imp: WelcomeImport }) {
         <ImportAutoReview tables={imp.review.tables} skipped={imp.review.skipped} onCancel={() => imp.setReview(null)} onImport={imp.reviewed} onPickSource={imp.readAs} />
       ) : null}
       {imp.pending.length ? <TraktPendingSheet items={imp.pending} onClose={() => imp.setPending([])} /> : null}
+      {/* 🆕 T882 — صفحةُ دخول Serializd كاملةَ الشاشة، كما في الإعدادات */}
+      <SerializdSheet visible={imp.sdOpen} onClose={() => imp.setSdOpen(false)} onDump={imp.onSerializd} onFail={imp.onSerializdFail} />
     </View>
   );
 }
@@ -275,10 +304,10 @@ function NameMark({ name, color }: { name: string; color?: string }) {
   const { tokens, themeId } = useApp();
   /* الأصفرُ لا يُقرأ على السطح الفاتح (`daylight`) — هناك بلون النصّ */
   const ink = color && !isLightTheme(themeId) ? color : undefined;
-  const short = name === "MyAnimeList" ? "MAL" : name === "Letterboxd" ? "Letter\nboxd" : name === "TV Time" ? "TV\nTime" : name;
+  const short = name === "MyAnimeList" ? "MAL" : name === "Letterboxd" ? "Letter\nboxd" : name === "TV Time" ? "TV\nTime" : name === "Serializd" ? "Seria\nlizd" : name;
   return (
     <View style={{ width: 44, height: 44, borderRadius: radius.md, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 }}>
-      <Text size={short.includes("\n") ? 9.5 : name === "Simkl" || name === "Trakt" ? 11 : 12} weight="800" color={ink} numberOfLines={2} style={{ textAlign: "center", writingDirection: "ltr", lineHeight: short.includes("\n") ? 11 : undefined }}>
+      <Text size={short.includes("\n") ? 9.5 : name === "Bingers" ? 10 : name === "Simkl" || name === "Trakt" ? 11 : 12} weight="800" color={ink} numberOfLines={2} style={{ textAlign: "center", writingDirection: "ltr", lineHeight: short.includes("\n") ? 11 : undefined }}>
         {short}
       </Text>
     </View>
