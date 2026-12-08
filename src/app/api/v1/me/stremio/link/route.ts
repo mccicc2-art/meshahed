@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { issueStremioToken, revokeStremioToken } from "@/lib/stremio";
 import { linkGate } from "@/lib/deviceLinks";
+import { notifyLinkFailure } from "@/lib/push";
 import { sharedLimited } from "@/lib/sharedLimit";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok, type Result } from "@/core/contracts/result";
@@ -37,7 +38,12 @@ export async function POST(req: NextRequest) {
     const rl = await sharedLimited(`stremio-link:${auth.user.id}`, 10, 60 * 60_000);
     if (rl) return rl;
     const out = await issueStremioToken(auth.user.id, client);
-    if (!out.ok) return out.reason === "limit" ? fail("conflict", { message_key: "apiLinkSlotsFull" }) : fail("upstream");
+    if (!out.ok) {
+      if (out.reason === "limit") return fail("conflict", { message_key: "apiLinkSlotsFull" });
+      /* 🆕 T839 — رابطُ الإضافة لم يُصدَر عندنا (لا خانة): ينبّه المديرين ويُكتب */
+      notifyLinkFailure({ what: client, code: "link", hands: true }, { log: true });
+      return fail("upstream");
+    }
     const token = out.token;
     const origin = new URL(req.url).origin;
     const manifest = `${origin}/api/v1/stremio/${token}/manifest.json`;

@@ -2,6 +2,8 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { homeServerOwner, homeResumePoint, recordHomePosition, recordHomeSignal, resolveHomeEvent } from "@/lib/homeServer";
 import { allow } from "@/core/ratelimit";
 import { HOME_SERVER_TOKEN_RE, KODI_TOKEN_RE, parseHomeEvent } from "@/core/homeServer";
+import { positionLogLine } from "@/core/positionLog";
+import { notifyLinkFailure } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +60,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
       const resume = hit ? await homeResumePoint(owner, hit) : null;
       return resume ? NextResponse.json({ ok: true, resume }) : OK();
     } catch {
+      /* 🆕 T839 — «أين وقف؟» تعثّر عندنا: Kodi يشغّل بلا سؤال (لا ضرر)، والمديرون يعلمون — مرّةً في اليوم */
+      notifyLinkFailure({ what: ev.server, code: "resume", hands: false }, { log: true });
       return OK();
     }
   }
@@ -65,11 +69,23 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   after(async () => {
     try {
       const hit = await resolveHomeEvent(ev, !ev.finished);
-      if (!hit) return;
-      if (ev.finished) await recordHomeSignal(owner, ev, hit);
-      else await recordHomePosition(owner, ev, hit);
+      if (ev.finished) {
+        if (!hit) return;
+        /* مكتبةٌ مرقَّمةٌ بالسنة أو بالتاريخ (S2024 · حلقة 20241205) خارج ما تقبله القاعدة (موسم ≤ ١٠٠٠، حلقة ≤ ٢٠٠٠٠): كان يسقط صامتاً
+           ويبقى كذلك — مكتبةٌ عاديّةٌ لا عطل، فلا تنبيه (المراجعةُ المستقلّة) */
+        if (hit.kind === "tv" && !(hit.season != null && hit.season >= 0 && hit.season <= 1000 && hit.episode != null && hit.episode >= 1 && hit.episode <= 20000)) return;
+        /* 🆕 T839 — `null` من التسجيل: القاعدةُ لم تُجب (كان يسقط صامتاً) ⇒ ينبّه المديرين ويُكتب، مرّةً في اليوم لكلِّ نوع */
+        if ((await recordHomeSignal(owner, ev, hit)) == null) notifyLinkFailure({ what: ev.server, code: "record", hands: false }, { log: true });
+        return;
+      }
+      /* 🆕 T839 — **لماذا لم يُحفظ الموضع؟** سطرٌ في السجلّ بسببه (`positionLogLine` — بلا هويّة): لم يُطابَق بمعرّف، أو جوابُ
+         القاعدة نفسُه (`saved` · `kept` · `short` · `done` · `old` · `watched`)، أو `error` حين لم تُجب — وهذه وحدَها تنبّه */
+      const why = !hit ? "nomatch" : ((await recordHomePosition(owner, ev, hit)) ?? "error");
+      console.info(positionLogLine(ev.server, { [why]: 1 }));
+      if (why === "error") notifyLinkFailure({ what: ev.server, code: "position", hands: false }, { log: true });
     } catch {
-      /* لا سؤالَ هذه المرّة — الحلقةُ التالية تصل */
+      /* لا سؤالَ هذه المرّة — الحلقةُ التالية تصل؛ والعثرةُ تُقال للمديرين */
+      notifyLinkFailure({ what: ev.server, code: ev.finished ? "record" : "position", hands: false }, { log: true });
     }
   });
   return OK();

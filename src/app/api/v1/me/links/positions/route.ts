@@ -1,3 +1,5 @@
+import { positionLogLine } from "@/core/positionLog";
+import { notifyLinkFailure } from "@/lib/push";
 import type { NextRequest } from "next/server";
 import { platformLinksOf, recordWatchPosition, watchPositionOf } from "@/lib/linkTokens";
 import { createClient } from "@/lib/supabase/server";
@@ -122,7 +124,11 @@ export async function POST(req: NextRequest) {
     if (!items.some(Boolean)) return ok<PlatformPositionsResult>({ saved: 0 }, []);
 
     const link = (await platformLinksOf(uid)).find((r) => r.platform === platform);
-    if (!link || link.stopped_at || link.auto_add === false) return ok<PlatformPositionsResult>({ saved: 0, off: true }, []);
+    if (!link || link.stopped_at || link.auto_add === false) {
+      /* 🆕 T839 — «لا يُحفظ لهذا العضو» سببٌ كغيره: ربطٌ موقوفٌ أو «اسألني» — يُكتب بعدد ما أُرسل */
+      console.info(positionLogLine(platform, { off: items.filter(Boolean).length }));
+      return ok<PlatformPositionsResult>({ saved: 0, off: true }, []);
+    }
     const since = link.since_at ? Date.parse(link.since_at) : null;
     const db = await createClient();
 
@@ -193,48 +199,64 @@ export async function POST(req: NextRequest) {
       return { kind, id: found.list[i].id, tmdbSeconds: facts[i].seconds };
     };
 
-    /* `"skip"`: حُسم بلا كتابة · `"retry"`: تعذّر الآن · وما سواهما جوابُ القاعدة */
+    /* `"skip:<سبب>"`: حُسم بلا كتابة · `"retry"`: تعذّر الآن · وما سواهما جوابُ القاعدة. 🆕 T839 — السببُ يُكتب في السجلّ (`positionLogLine`):
+       موضعٌ لم يظهر كان لا يُعرف أيُّ بابٍ من هذه ردَّه */
     const one = async (it: PlatformPositionItem | null): Promise<string> => {
-      if (!it || it.share >= DONE_SHARE) return "skip";
+      if (!it) return "skip:bad";
+      if (it.share >= DONE_SHARE) return "skip:done";
       /* «من الآن فقط»: ما شوهد قبله لا يُقرأ — ولما وقتُه وقتُ المزامنة يُحكم بالمزامنة التي قبلها (قد يكون تحرّك قبل الربط) */
-      if (since != null && (it.stale || Date.parse(it.floor ?? it.at) <= since)) return "skip";
+      if (since != null && (it.stale || Date.parse(it.floor ?? it.at) <= since)) return "skip:before";
       const hit = await matchOf(it);
       if (hit === "retry") return "retry";
-      if (!hit) return "skip";
+      if (!hit) return "skip:nomatch";
       /* مدّةُ المنصّة أصدقُ لنسبتها (منها حُسبت النسبة)؛ ومدّةُ TMDB حين لا تقولها */
       const duration = it.runtime ?? hit.tmdbSeconds;
-      if (!duration) return "skip";
+      if (!duration) return "skip:noduration";
       /* إلى الأسفل، ودون ٩٠٪ من المدّة حتماً: تقريبٌ إلى الأعلى كان يبلغ حدَّ «انتهى» في القاعدة فيمسح صفّاً (المراجعةُ المستقلّة) */
       const seconds = Math.min(Math.floor(it.share * duration), Math.ceil(DONE_SHARE * duration) - 1);
-      if (seconds < MIN_SECONDS) return "skip";
+      if (seconds < MIN_SECONDS) return "skip:short";
       /* عمرُه مجهول: لا يغلب موضعاً عندنا — دقيقاً كان أو مقدَّراً من قراءةٍ سبقت */
-      if (it.stale && (await watchPositionOf(uid, hit.kind, hit.id, it.season, it.episode))) return "skip";
+      if (it.stale && (await watchPositionOf(uid, hit.kind, hit.id, it.season, it.episode))) return "skip:unknownage";
       /* وقتُه وقتُ المزامنة (`floor`: المزامنةُ التي قبلها): التوقّفُ وقع بينهما ولا يُعرف متى — فلا يغلب موضعاً **دقيقاً** كُتب
          بعد المزامنة السابقة (Disney+ الاثنين، ثمّ Plex الثلاثاء، ثمّ مزامنةُ الأربعاء: Plex هو الأحدث) */
       if (it.floor) {
         const had = await watchPositionOf(uid, hit.kind, hit.id, it.season, it.episode);
-        if (had && !had.approx && Date.parse(had.at) > Date.parse(it.floor)) return "skip";
+        if (had && !had.approx && Date.parse(had.at) > Date.parse(it.floor)) return "skip:exactnewer";
       }
-      return (await recordWatchPosition(uid, platform, hit.kind, hit.id, it.season, it.episode, { seconds, duration }, { at: it.at, approx: true })) ?? "retry";
+      const wrote = await recordWatchPosition(uid, platform, hit.kind, hit.id, it.season, it.episode, { seconds, duration }, { at: it.at, approx: true });
+      /* 🆕 T839 — القاعدةُ لم تُجب: يُعاد في المزامنة التالية كما كان (`retry` في الردّ)، ويُعدّ في السجلّ `error` لا `retry` عابرة */
+      return wrote ?? "error";
     };
 
     let saved = 0;
     const retry: number[] = [];
+    /* 🆕 T839 — عدُّ كلِّ جواب: سطرٌ واحدٌ لكلِّ نداءٍ في السجلّ، بلا عضوٍ ولا عمل */
+    const tally: Record<string, number> = {};
+    const count = (why: string, n = 1) => (tally[why] = (tally[why] ?? 0) + n);
     /* ثلاثةً ثلاثة: لكلِّ عملٍ بحثان وتفاصيلُ ثلاثة مرشّحين — عشرون معاً مئاتُ الطلبات إلى TMDB في لحظة */
     const started = Date.now();
     for (let i = 0; i < items.length; i += 3) {
       /* الميزانيّةُ نفدت: الباقي يُعاد في المزامنة التالية (وخبيئةُ TMDB تجعله أسرع) — لا نداءَ يُقطع فلا يُعرف ما كُتب منه */
       if (Date.now() - started > BUDGET_MS) {
-        for (let j = i; j < items.length; j++) if (items[j]) retry.push(j);
+        for (let j = i; j < items.length; j++) {
+          if (!items[j]) continue;
+          retry.push(j);
+          count("budget");
+        }
         break;
       }
       const out = await Promise.all(items.slice(i, i + 3).map(one));
       out.forEach((r, j) => {
         if (r === "saved") saved++;
-        else if (r === "retry") retry.push(i + j);
+        else if (r === "retry" || r === "error") retry.push(i + j);
+        /* عنصرٌ لم يصحّ شكلُه (`null` في موقعه) ليس موضعاً رُدّ: لا يُعدّ */
+        if (r !== "skip:bad") count(r.startsWith("skip:") ? r.slice(5) : r);
       });
     }
     /* الرئيسيّةُ تقرأ المواضعَ («تابِع المشاهدة») — تُجدَّد حين كُتب شيء وحدَه */
+    /* كتابةٌ لم تُجب عنها القاعدة ⇒ ينبّه المديرين مرّةً للنداء مهما تعدّدت فيه */
+    if (tally.error) notifyLinkFailure({ what: platform, code: "position", hands: false }, { log: true });
+    console.info(positionLogLine(platform, tally));
     return ok<PlatformPositionsResult>({ saved, ...(retry.length ? { retry } : {}) }, saved ? ["home"] : []);
   });
 }

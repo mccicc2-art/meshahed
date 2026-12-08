@@ -126,6 +126,11 @@ export type HomeStoppedMovie = {
   poster_path: string | null;
   backdrop_path: string | null;
   position: WatchPositionView;
+  /**
+   * 🆕 T839 — هل الفيلمُ في مكتبته؟ «شاهدته» تُدخله المكتبة (`ensureMovieInLibrary`)، فـ«تراجع» يحتاج أن يعرف ليُخرج ما لم يكن فيها
+   * (D-238: «من لم يكن متابعاً قبلها لا يبقى متابعاً بعدها»). غائبٌ من خادمٍ أقدم = لا يُعرف ⇒ لا يُخرَج شيء.
+   */
+  followed?: boolean;
 };
 
 /** يومٌ في شريط الأسبوع (١٤ يوماً — D-491) */
@@ -321,6 +326,11 @@ export type HomePayload = {
   watch_states?: Record<string, "started" | "paused">;
   /** التلميحاتُ المقروءة (D-954) — `home-customize` يظهر مرّةً */
   hints: string[];
+  /**
+   * 🆕 T839 — توقّفاتٌ أجاب عنها صاحبُها بـ«لسا بكمّله» (`stopAskKey` في `core/stoppedAsk`): سؤالُ «كمّلت …؟» لا يعود إليها.
+   * اختياريٌّ: خادمٌ أقدمُ لا يرسله — والتطبيقُ عندها **لا يسأل أصلاً** (لا يُعرف ما أُجيب عنه).
+   */
+  stop_ask_kept?: string[];
   /** 🆕 D-1318 — حالةُ الجولة بعد `liveTour` (انظر `LibraryPayload.tour`): الرئيسيةُ الأصليّة هي موضعُ الاقتراح */
   tour?: TourState | null;
 };

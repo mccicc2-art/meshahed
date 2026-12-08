@@ -1,3 +1,4 @@
+import { notifyLinkFailure } from "@/lib/push";
 import type { NextRequest } from "next/server";
 import { handle, requireUser } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
@@ -22,7 +23,14 @@ export async function POST(req: NextRequest) {
     } catch {
       /* لا جسمَ ⇐ تطبيقٌ قبل T507 */
     }
-    await finishImport();
+    try {
+      await finishImport();
+    } catch (e) {
+      /* 🆕 T839 — ختمُ الاستيراد تعثّر عندنا: ينبّه المديرين ويُكتب، ثمّ يُرمى كما كان */
+      const msg = e instanceof Error ? e.message : "";
+      if (!["غير مسجّل", "طلبات كثيرة", "مدخل غير صالح", "لم يُعرض بعد"].some((w) => msg.includes(w))) notifyLinkFailure({ what: "file", code: "finish", hands: true }, { log: true });
+      throw e;
+    }
     /* ثلاثون سطراً في اليوم سقفٌ — كما في فعل الويب */
     if (body && allow(`${auth.user.id}:import-run-log`, 30, 86_400_000)) await recordImportRun(auth.user.id, body, "app");
     return ok({ done: true }, ["home", "me:library", "me:stats", "me:reports", "me:ratings", "me:diary", "me:invites"]);

@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyLinkFailure } from "@/lib/push";
 import { issueLinkToken, linkOwner, linkStateOf, recordSignal, revokeLinkToken, type IssueOutcome, type LinkOwner } from "@/lib/linkTokens";
 import { NUVIO_TOKEN_RE, STREMIO_TOKEN_RE, addonClientOf, type AddonClient, type StremioVideo } from "@/core/stremioId";
 
@@ -55,5 +56,7 @@ export async function stremioOwner(token: string): Promise<(LinkOwner & { client
  * (ردُّ Stremio أو Nuvio لا ينتظر قاعدتنا ولا يسقط بها).
  */
 export async function recordStremioSignal(userId: string, video: StremioVideo, tmdbId: number, played = false, client: AddonClient = "stremio"): Promise<void> {
-  await recordSignal(userId, client, video.kind, tmdbId, video.kind === "tv" ? video.season : null, video.kind === "tv" ? video.episode : null, played);
+  /* 🆕 T839 — القاعدةُ لم تُجب (`null`): السؤالُ ضاع صامتاً ⇒ ينبّه المديرين ويُكتب، مرّةً في اليوم لكلِّ تطبيق */
+  const r = await recordSignal(userId, client, video.kind, tmdbId, video.kind === "tv" ? video.season : null, video.kind === "tv" ? video.episode : null, played);
+  if (r == null) notifyLinkFailure({ what: client, code: "record", hands: false }, { log: true });
 }

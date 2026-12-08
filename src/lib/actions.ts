@@ -104,6 +104,7 @@ import { DM_MAX, sanitizeDmPolicy, type DmPolicy } from "@/core/dmPolicy";
 import { CHAT_BG_CHOICES_MAX, chatBgNeedsPlus, effectiveChatBg, sanitizeChatBg, type ChatBg } from "@/core/chatBg";
 import { sanitizeStoredWidget } from "@/core/widgetFeedV2";
 import { addRateSkip, sanitizeRateCard } from "@/core/rateQueue";
+import { addStopAsk } from "@/core/stoppedAsk";
 import { sanitizeWeekSuggest } from "@/core/weekSuggest";
 import type { ChatBgChoice, ChatBgPayload, ChatBgPostersPayload } from "@/core/contracts/settings";
 import { searchGifs, type GifHit } from "@/lib/gif";
@@ -768,6 +769,8 @@ export async function updateUiState(patch: {
   addRateSkip?: string;
   /** 🆕 T530 — إخفاءُ بطاقة «بانتظار تقييمك» في الرئيسيّة حتى هذا التاريخ */
   rateCard?: string;
+  /** 🆕 T839 — توقّفٌ أجاب عنه صاحبُه بـ«لسا بكمّله» (اتحادٌ بسقف، `addStopAsk`) — لا يُسأل عنه ثانيةً في أيِّ جهاز */
+  addStopAsk?: string;
   /** 🆕 T606 — ما يظهر في «أسبوعك» حين يفرغ — يستبدل المخزَّن بعد تطهيره */
   week?: unknown;
   /** 🆕 T724 — تبويباتُ الصفحات وصفوفُها: الحاضرُ من المفاتيح يستبدل نظيرَه والغائبُ يبقى (كاتباها `setTabPrefs` · `setHiddenRails` وحدهما) */
@@ -779,11 +782,15 @@ export async function updateUiState(patch: {
     const { supabase, user } = await requireUser("uistate", 30, 60_000);
     /* 🔑 **والخطّةُ تُقرأ مع الحالة لا بنداءٍ ثانٍ** — `viewerIsPlus()`
        استعلامٌ كاملٌ على `profiles`، **وهذا الصفُّ مقروءٌ أصلاً** (D-515). */
-    const { data } = await supabase
+    const { data, error: readError } = await supabase
       .from("profiles")
       .select("ui_state, plan, plus_until")
       .eq("id", user.id)
       .maybeSingle();
+    /* 🔴 T839 (مراجعةٌ مستقلّة) — **قراءةٌ فشلت لا يُكتب فوقها**: الكتابةُ تستبدل العمودَ كلَّه بـ«المقروء + التغيير»، وقراءةٌ عثرت
+       (انقطاعٌ عابر) كانت تُقرأ «لا شيء مخزَّن» فيُكتب عمودٌ شبهُ فارغ — تضيع التلميحاتُ والجولةُ والفلاترُ المحفوظةُ والودجت بنداءٍ
+       واحد. الفشلُ يعود `ok:false` والمخزَّنُ كما هو */
+    if (readError) return { ok: false };
 
     /* 🔴 **حارسُ البلس هنا لا في الرقاقة** (درسُ D-819 بحرفه): **حارسُ
        العميل زينةٌ — الفعلُ يُنادى بلا سطحِه.** **وD-816 شُحنت بحارسٍ
@@ -821,12 +828,16 @@ export async function updateUiState(patch: {
       /* 🆕 T530 — التخطّي اتحادٌ (جهازان يتخطّيان معاً لا يمحو أحدُهما الآخر)، والإخفاءُ يستبدل */
       rateSkip: patch.addRateSkip !== undefined ? addRateSkip(current.rateSkip, patch.addRateSkip) : current.rateSkip,
       rateCard: patch.rateCard !== undefined ? sanitizeRateCard(patch.rateCard) : current.rateCard,
+      /* 🆕 T839 — اتحادٌ فوق المخزَّن كالتخطّي: جوابٌ من جهازٍ لا يمحو جوابَ آخر سبقه. ⚠️ القراءةُ ثمّ الكتابةُ ليستا ذرّيّتَين: كتابتان في
+         اللحظة نفسِها تُضيع إحداهما (فيُسأل عنها ثانيةً لا أكثر) — والعميلُ يقفل الأزرارَ حتى يعود الردّ فلا يرسل اثنتين */
+      stopAsk: typeof patch.addStopAsk === "string" ? addStopAsk(current.stopAsk, patch.addStopAsk) : current.stopAsk,
       week: patch.week !== undefined ? sanitizeWeekSuggest(patch.week) : current.week,
       views: patch.views !== undefined ? sanitizePageViews({ ...current.views, ...patch.views }) : current.views,
       comm: patch.comm !== undefined ? sanitizeCommPrefs({ ...current.comm, ...patch.comm }) : current.comm,
     };
-    await supabase.from("profiles").update({ ui_state: next }).eq("id", user.id);
-    return { ok: true };
+    /* …وكتابةٌ فشلت لا تُعلَن نجاحاً: العميلُ يعيد ما أخفاه متفائلاً (سؤالُ «كمّلت …؟»، بطاقةُ «بانتظار تقييمك») */
+    const { error: writeError } = await supabase.from("profiles").update({ ui_state: next }).eq("id", user.id);
+    return { ok: !writeError };
   } catch {
     /* زائرٌ، أو عمودٌ لم يُهاجَر، أو انقطاع — localStorage يكفي للجهاز */
     return { ok: false };

@@ -22,6 +22,8 @@ import {
 import { getT, getLocale } from "@/lib/locale";
 import { PosterCard } from "@/components/PosterCard";
 import { ContinueCard } from "@/components/ContinueCard";
+import { StoppedAsk } from "@/components/StoppedAsk";
+import { pickStopAsk, stopAskDays, type StopAskTarget } from "@/core/stoppedAsk";
 import { myWatchPositions, positionView, stoppedMovies } from "@/lib/watchPositions";
 import { positionPct, type WatchPositionView } from "@/core/watchPosition";
 import type { HomeStoppedMovie } from "@/core/contracts/home";
@@ -69,6 +71,7 @@ import { RateQueueHomeServer } from "@/components/RateQueueServer";
 import { OneTimeHint } from "@/components/OneTimeHint";
 import { CinemaSection } from "@/components/CinemaSection";
 import { sanitizeUiState } from "@/lib/uiState";
+import { liveTour } from "@/core/tour";
 import { PRIVACY_HINT } from "@/core/privacyNotice";
 /* 🆕 D-1066: نواةُ الرئيسية — الحسابُ هناك، الرسمُ هنا */
 import {
@@ -384,7 +387,10 @@ async function HomeBody({
   /* الأفلامُ الواقفة: وجودُها معروفٌ الآن (شرطُ رسم القسم)، وأسماؤها وصورُها (TMDB) تُنتظر داخل القسم الذي يبثّ وحدَه */
   /* `stoppedMovies` لا تجلب شيئاً حين لا فيلمَ حديثاً (٣٠ يوماً) — والقسمُ يعيد `null` إن لم يبقَ ما يُرسم */
   const hasStoppedMovie = positions.some((p) => p.kind === "movie" && !watchedMovieIds.has(p.tmdb_id));
-  const stoppedMoviesP = hasStoppedMovie ? stoppedMovies(positions, watchedMovieIds) : Promise.resolve([]);
+  /* 🆕 T839 — هل الفيلمُ في مكتبته؟ «تراجع» بعد «شاهدته» يُخرج ما أدخله التأشيرُ وحدَه (D-238). مكتبةٌ فارغةٌ قد تكون قراءةً فشلت
+     (`getFollows` يعيد `[]`): «لا يُعرف» لا «ليس فيها» — فلا يُخرَج شيء */
+  const followedMovies = new Set(followRows.filter((f) => f.media_type === "movie").map((f) => f.tmdb_id));
+  const stoppedMoviesP = hasStoppedMovie ? stoppedMovies(positions, watchedMovieIds).then((ms) => ms.map((m) => ({ ...m, ...(followRows.length ? { followed: followedMovies.has(m.id) } : {}) }))) : Promise.resolve([]);
 
 
   return (
@@ -604,6 +610,9 @@ async function HomeBody({
                   continueExtra={continueExtra}
                   stoppedAt={stoppedAt}
                   stoppedMovies={stoppedMoviesP}
+                  stopAskKept={sanitizeUiState(profile?.ui_state).stopAsk}
+                  /* الجولةُ جاريةٌ في حسابه: لا يُزاحَم مسارُها بسؤال — كما في التطبيق (`tourBusy`) */
+                  stopAskOff={liveTour(sanitizeUiState(profile?.ui_state).tour)?.s === "active"}
                   order={prefs.continueOrder}
                   canReorder={continueQueueItems.length > 1}
                   viewSwitch={prefs.viewSwitch}
@@ -1226,6 +1235,8 @@ async function ContinueSection({
   continueExtra,
   stoppedAt,
   stoppedMovies: stoppedMoviesP,
+  stopAskKept,
+  stopAskOff,
   order,
   canReorder,
   viewSwitch,
@@ -1241,6 +1252,10 @@ async function ContinueSection({
   stoppedAt: Map<string, WatchPositionView>;
   /** 🆕 T822 — أفلامٌ وقف في منتصفها (أحدثُ ثلاثة): تتقدّم الصفَّ خارج ترتيب صاحبه — تأتي وتذهب مع التشغيل */
   stoppedMovies: Promise<HomeStoppedMovie[]>;
+  /** 🆕 T839 — توقّفاتٌ أُجيب عنها بـ«لسا بكمّله» (`ui_state.stopAsk`): سؤالُ «كمّلت …؟» لا يعود إليها */
+  stopAskKept: string[];
+  /** 🆕 T839 — الجولةُ التعريفيّةُ جارية: السؤالُ يغيب حتى تنتهي */
+  stopAskOff: boolean;
   /** 🆕 أولويّةُ صاحب الصفّ (D-605) — تُطبَّق على بطاقاته كلِّها */
   order: string[];
   /** وصفٌّ بعنصرٍ واحدٍ لا يُرتَّب (D-217) */
@@ -1421,7 +1436,27 @@ async function ContinueSection({
     );
   };
 
-  return <ByHomeView section="continue" visual={rail("visual")} compact={rail("compact")} />;
+  /* 🆕 T839 — **«كمّلت …؟»**: سؤالٌ واحدٌ تحت الصفّ عن توقّفٍ مرّ عليه يوم (`core/stoppedAsk` — القاعدةُ نفسُها في التطبيق).
+     من يُسأل عنه بطاقاتُ هذا الصفّ التي لها موضع: الأفلامُ الواقفة، وحلقةُ «التالي» التي وقف فيها. `key` بمفتاح التوقّف:
+     جوابٌ عن واحدٍ لا يُخفي سؤالَ الذي بعده */
+  /* `runtime` و`followed` يرافقان الهدف: الحلقةُ تُؤشَّر بمدّتها كما يفعل ✓ بطاقتها، وفيلمٌ لم يكن في المكتبة يخرج منها عند «تراجع» */
+  const askTargets: (StopAskTarget & { runtime: number | null; followed: boolean | null })[] = [
+    ...movieStops.map((m) => ({ kind: "movie" as const, id: m.id, title: m.title, season: null, episode: null, position: m.position, runtime: null, followed: m.followed ?? null })),
+    ...continueTop.flatMap((i, n) => {
+      const ex = continueExtra[n];
+      const position = ex?.season != null && ex?.episode != null ? stoppedAt.get(`${i.id}:${ex.season}:${ex.episode}`) : undefined;
+      return position ? [{ kind: "tv" as const, id: i.id, title: i.name, season: ex!.season ?? null, episode: ex!.episode ?? null, position, runtime: ex!.runtime ?? null, followed: null }] : [];
+    }),
+  ];
+  const askNow = new Date().getTime();
+  const ask = stopAskOff ? null : pickStopAsk(askTargets, stopAskKept, askNow);
+
+  return (
+    <div>
+      <ByHomeView section="continue" visual={rail("visual")} compact={rail("compact")} />
+      {ask ? <StoppedAsk key={ask.ask_key} target={{ kind: ask.kind, id: ask.id, title: ask.title, season: ask.season, episode: ask.episode, position: ask.position }} runtime={ask.runtime} followed={ask.followed} askKey={ask.ask_key} days={stopAskDays(ask.position.at, askNow)} locale={locale} /> : null}
+    </div>
+  );
 }
 
 /**

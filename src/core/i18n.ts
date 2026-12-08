@@ -399,7 +399,13 @@ const ar = {
           ? `قبل ${n} ساعات`
           : `قبل ${n} ساعة`,
   agoYesterday: "أمس",
-  agoDays: (n: number) => (n === 2 ? "قبل يومين" : `قبل ${n} أيام`),
+  /* T839 — المعدودُ بآخر خانتَين: ٣–١٠ «أيام»، ١١–٩٩ «يوماً»، وما سواها «يوم» («قبل 100 يوم» · «قبل 105 أيام»): سؤالُ التوقّف يبلغ
+     شهوراً، و«قبل 15 أيام» لحن */
+  agoDays: (n: number) => {
+    if (n === 2) return "قبل يومين";
+    const r = n % 100;
+    return `قبل ${n} ${r >= 3 && r <= 10 ? "أيام" : r >= 11 ? "يوماً" : "يوم"}`;
+  },
 
   searchModeTitles: "أعمال",
   searchModePeople: "أشخاص",
@@ -514,6 +520,13 @@ const ar = {
   /* 🆕 T821 — «كمّل من حيث وقفت»: موضعُ المشاهدة كما أرسله سيرفرُ العضو — الساعةُ بعدّاد المشغّل («23:10») */
   stoppedAt: (clock: string) => `وقفت عند ${clock}`,
   stoppedAtFrom: (clock: string, source: string) => `وقفت عند ${clock} · ${source}`,
+  /* 🆕 T839 — «كمّلت …؟»: سؤالُ الرئيسيّة بعد يومٍ على التوقّف (خالد ٨ ديسمبر) — الأجوبةُ بلهجته كما اختارها */
+  stopAskTitle: (title: string) => `كمّلت ${title}؟`,
+  stopAskWhen: (clock: string, when: string, source: string) => `وقفت عند ${clock} ${when} · ${source}`,
+  stopAskDone: "شاهدته",
+  stopAskKeep: "لسا بكمّله",
+  stopAskLeave: "ما بكمّله",
+  stopAskDoneToast: "أُشّر مشاهَداً",
   episodeNum: (e: number) => `الحلقة ${e}`,
   nextEpisodeTitle: "الحلقة التالية",
   watchedItBtn: "شاهدتها",
@@ -668,20 +681,22 @@ const ar = {
     "ابحث عنها يدوياً وأضفها — الأسماء هنا كما وردت في التصدير.",
   importCancel: "إيقاف",
   importTraktTitle: "Trakt",
-  importTraktHint: "اربط حسابك في Trakt ونجلب مشاهداتك وتقييماتك مباشرةً.",
-  importTraktConnect: "الربط مع Trakt",
+  /* 🆕 T839 (خالد ٨ ديسمبر: «الربط الحالي نفس نظام الاستيراد .. ليه مسميه ربط») — **استيرادٌ لا ربط**: نجلب مرّةً ونفكّ الإذن، ولا شيءَ
+     يصل بعدها. «ربط» تَعِد باتصالٍ دائمٍ غير موجود — وتبقى لما اتصالُه مستمرّ (الأجهزة والمنصّات) */
+  importTraktHint: "استورد من حسابك في Trakt: نجلب مشاهداتك وتقييماتك مرة واحدة.",
+  importTraktConnect: "استورد من Trakt",
   /* D-155: النصّ يقول الحال والطريقَ الذي يعمل فعلاً. 🆕 R279 (أحمد ١٩ نوفمبر: «صحح النص فقط») — حجّةُ «VIP» سقطت:
      تطبيقاتُ Trakt الجديدة مجّانيّة بـPKCE، والربطُ يُفكّ بعد الاستيراد فلا يأخذ مكانَ Plex أو Infuse (R274–R278).
      🆕 R281: الربطُ صار في التطبيق أيضاً (`importTraktHint` سطرُ صفِّه)، و`importTraktWhy` يبقى لنسخٍ لم يصلها التحديث. */
-  importTraktOff: "ربط Trakt غير متاح على هذا الموقع.",
+  importTraktOff: "الاستيراد من Trakt غير متاح على هذا الموقع.",
   importTraktWhy:
-    "ربط Trakt متاح من الموقع: افتح loopztv.com ← الإعدادات ← الاستيراد والتصدير، ونجلب مشاهداتك وتقييماتك مرة وحدة.",
+    "الاستيراد من Trakt متاح من الموقع: افتح loopztv.com ← الإعدادات ← الاستيراد والتصدير، ونجلب مشاهداتك وتقييماتك مرة وحدة.",
   importTraktAlt:
     "وإن كان عندك ملف تصدير من تراكت: ارفعه في بطاقة Simkl أعلاه — قارئُها يقبل أي تصديرٍ يحمل معرّفات TMDB.",
-  importTraktDenied: "أُلغي الربط.",
+  importTraktDenied: "أُلغي الاستيراد.",
   importTraktFailed: "تعذّر الاتصال بـTrakt. حاول مرة أخرى.",
   /* 🆕 T837 — Trakt رفض الربط (`invalid_grant`): الحسابُ المجانيّ هناك يربط تطبيقاً واحداً — يُقال احتمالاً لا جزماً */
-  apiTraktGrant: "رفض Trakt الربط. إن كان حسابك المجاني مربوطاً بتطبيق آخر فافصله من إعدادات Trakt (التطبيقات المتصلة) ثم حاول مرة أخرى.",
+  apiTraktGrant: "رفض Trakt الإذن بالاستيراد. إن كان حسابك المجاني هناك مربوطاً بتطبيق آخر فافصله من إعدادات Trakt (التطبيقات المتصلة) ثم حاول مرة أخرى.",
   /* 🆕 R281 — الربطُ من التطبيق: الاستيرادُ يجري على الخادم في طلبٍ واحد وقد يطول بمكتبةٍ كبيرة، فالسطرُ يقول ما يلزم */
   importTraktWorking: "نجلب مكتبتك من Trakt… خلّ التطبيق مفتوح",
   importFileHint: "صيغ مقبولة: zip أو csv أو json.",
@@ -714,8 +729,8 @@ const ar = {
   importHeroTitle: "انقل مكتبتك إلى لوبز",
   importHeroHint: "ارفع ملف التصدير من أي تطبيق، ونعرف مصدره بأنفسنا.",
   importPrivacyLine: "يُقرأ الملف على جهازك، ولا يُرسل منه إلا ما يلزم",
-  importTraktRow: "اربط Trakt",
-  importTraktRowHint: "نجلب مشاهداتك وتقييماتك مباشرة، بلا ملف",
+  importTraktRow: "استورد من Trakt",
+  importTraktRowHint: "نجلب مشاهداتك وتقييماتك مرة واحدة، بلا ملف",
   importGuidesSub: "اختر التطبيق الذي تنتقل منه لترى خطواته",
   importOtherNote: "تطبيق آخر؟ ابحث في إعداداته عن «تصدير» أو «Export». ما في مكتبتك يبقى، ويُضاف الناقص فقط.",
   importDataSection: "بياناتك",
@@ -4977,6 +4992,12 @@ const en: Dict = {
   seasonEpLine: (s: number, e: number) => `Season ${s} · Episode ${e}`,
   stoppedAt: (clock: string) => `Stopped at ${clock}`,
   stoppedAtFrom: (clock: string, source: string) => `Stopped at ${clock} · ${source}`,
+  stopAskTitle: (title: string) => `Finished ${title}?`,
+  stopAskWhen: (clock: string, when: string, source: string) => `Stopped at ${clock} ${when} · ${source}`,
+  stopAskDone: "Watched it",
+  stopAskKeep: "Still on it",
+  stopAskLeave: "Leave it",
+  stopAskDoneToast: "Marked as watched",
   episodeNum: (e: number) => `Episode ${e}`,
   nextEpisodeTitle: "Next episode",
   watchedItBtn: "Watched it",
@@ -5099,16 +5120,16 @@ const en: Dict = {
   importCancel: "Stop",
   importTraktTitle: "Trakt",
   importTraktHint:
-    "Connect your Trakt account and we'll pull your history and ratings directly.",
-  importTraktConnect: "Connect Trakt",
-  importTraktOff: "Trakt linking is not available on this site.",
+    "Import from your Trakt account: we bring in your history and ratings once.",
+  importTraktConnect: "Import from Trakt",
+  importTraktOff: "Importing from Trakt is not available on this site.",
   importTraktWhy:
-    "Trakt linking is available on the website: open loopztv.com → Settings → Import & export, and we bring in your watches and ratings once.",
+    "Importing from Trakt is available on the website: open loopztv.com → Settings → Import & export, and we bring in your watches and ratings once.",
   importTraktAlt:
     "If you have an export file from Trakt: upload it in the Simkl card above — its reader accepts any export carrying TMDB ids.",
-  importTraktDenied: "Linking was cancelled.",
+  importTraktDenied: "Import was cancelled.",
   importTraktFailed: "Couldn't reach Trakt. Please try again.",
-  apiTraktGrant: "Trakt refused the link. If your free account is already connected to another app, remove it in Trakt settings (Connected apps) and try again.",
+  apiTraktGrant: "Trakt refused access for the import. If your free account there is already connected to another app, remove it in Trakt settings (Connected apps) and try again.",
   importTraktWorking: "Bringing in your Trakt library\u2026 keep the app open",
   importFileHint: "Accepted: zip, csv or json.",
   importLetterboxdTitle: "Letterboxd",
@@ -5134,8 +5155,8 @@ const en: Dict = {
   importHeroTitle: "Bring your library to Loopz",
   importHeroHint: "Upload the export file from any app — we work out where it came from.",
   importPrivacyLine: "The file is read on your device; only what's needed is sent",
-  importTraktRow: "Connect Trakt",
-  importTraktRowHint: "We bring in your watches and ratings directly, no file needed",
+  importTraktRow: "Import from Trakt",
+  importTraktRowHint: "We bring in your watches and ratings once, no file needed",
   importGuidesSub: "Pick the app you're moving from to see its steps",
   importOtherNote: "Another app? Look in its settings for “Export”. What's already in your library stays; only what's missing is added.",
   importDataSection: "Your data",

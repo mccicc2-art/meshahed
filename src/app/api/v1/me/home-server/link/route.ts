@@ -1,3 +1,4 @@
+import { notifyLinkFailure } from "@/lib/push";
 import type { NextRequest } from "next/server";
 import { issueHomeServerToken, revokeHomeServerToken } from "@/lib/homeServer";
 import { linkGate } from "@/lib/deviceLinks";
@@ -35,7 +36,12 @@ export async function POST(req: NextRequest) {
     const rl = await sharedLimited(`home-server-link:${auth.user.id}`, 10, 60 * 60_000);
     if (rl) return rl;
     const out = await issueHomeServerToken(auth.user.id, server);
-    if (!out.ok) return out.reason === "limit" ? fail("conflict", { message_key: "apiLinkSlotsFull" }) : fail("upstream");
+    if (!out.ok) {
+      if (out.reason === "limit") return fail("conflict", { message_key: "apiLinkSlotsFull" });
+      /* 🆕 T839 — إصدارُ الرابط فشل عندنا (لا خانة): ينبّه المديرين ويُكتب — كربط المنصّات (T836) */
+      notifyLinkFailure({ what: server ?? "home", code: "link", hands: true }, { log: true });
+      return fail("upstream");
+    }
     const token = out.token;
     const origin = new URL(req.url).origin;
     return ok<HomeServerLinkResult>({ linked: true, webhook_url: `${origin}/api/v1/home-server/${token}` }, ["me:home-server", "me:links"]);

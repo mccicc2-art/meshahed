@@ -264,7 +264,9 @@ export async function GET(req: NextRequest) {
     const continueOrdered = applyQueueOrder(cont, (x) => x.key, prefs.continueOrder);
     /* 🆕 T822 — أفلامٌ وقف في منتصفها: حقلٌ بجانب الصفّ لا داخله (تطبيقٌ أقدمُ لا يعرف بطاقةَ فيلم)، والعميلُ يضعها أوّلَ الصفّ
        خارج ترتيب صاحبه */
-    const continueMovies = await moviesP;
+    const followedMovies = new Set(followRows.filter((f) => f.media_type === "movie").map((f) => f.tmdb_id));
+    /* مكتبةٌ فارغةٌ قد تكون قراءةً فشلت (`getFollows` يعيد `[]` عندها): «لا يُعرف» لا «ليس فيها» — وإلّا أخرج «تراجع» فيلماً كان فيها */
+    const continueMovies = (await moviesP).map((m) => ({ ...m, ...(followRows.length ? { followed: followedMovies.has(m.id) } : {}) }));
     lap("movies");
 
     const payload: HomePayload = {
@@ -358,6 +360,7 @@ export async function GET(req: NextRequest) {
           .filter((e): e is readonly [string, "started" | "paused"] => e[1] !== null),
       ),
       hints: sanitizeUiState(profile?.ui_state).hints,
+      stop_ask_kept: sanitizeUiState(profile?.ui_state).stopAsk,
       tour: liveTour(sanitizeUiState(profile?.ui_state).tour),
     };
     lap("build");

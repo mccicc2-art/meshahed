@@ -21,6 +21,7 @@ import { sanitizeTourState, type TourState } from "@/core/tour";
 import { sanitizeChatBg, type ChatBg } from "@/core/chatBg";
 import { sanitizeStoredWidget } from "@/core/widgetFeedV2";
 import { sanitizeRateSkip, sanitizeRateCard } from "@/core/rateQueue";
+import { sanitizeStopAsk } from "@/core/stoppedAsk";
 import { sanitizeWeekSuggest, type WeekSuggestPrefs } from "@/core/weekSuggest";
 import { parseTabPrefs, serializeTabPrefs } from "@/core/tabPrefs";
 import { parseHiddenRails, serializeHiddenRails } from "@/core/railPrefs";
@@ -117,6 +118,11 @@ export interface UiState {
   rateSkip: string[];
   /** 🆕 T530 — حتى متى أخفى صاحبُها بطاقةَ «بانتظار تقييمك» في الرئيسيّة (✕ = أسبوع) */
   rateCard: string | null;
+  /**
+   * 🆕 T839 — **«لسا بكمّله»**: توقّفاتٌ سُئل عنها صاحبُها في الرئيسيّة فأبقاها (`core/stoppedAsk.ts`). في الحساب لا في الجهاز:
+   * من أجاب في الهاتف لا يُسأل في المتصفّح. 🔴 ويمرّ هنا كالودجت: مفتاحٌ لا يعرفه المطهِّرُ يسقط في أوّل كتابة
+   */
+  stopAsk: string[];
   /** 🆕 T606 — ما يظهر في «أسبوعك» حين يفرغ (السينما · لذوقك). 🔴 ويمرّ هنا كالودجت: مفتاحٌ لا يعرفه المطهِّرُ يسقط في أوّل كتابة */
   week: WeekSuggestPrefs;
   views: PageViews;
@@ -131,7 +137,7 @@ const HINTS_CAP = 100;
 
 /** قيمة العمود (أو أي مجهول) إلى شكلٍ مضمون — الفاسد يسقط صامتاً */
 export function sanitizeUiState(value: unknown): UiState {
-  const out: UiState = { hints: [], tour: null, filters: [], tpl: [], chatBg: sanitizeChatBg(null), widget: null, rateSkip: [], rateCard: null, week: sanitizeWeekSuggest(null), views: { ...NO_VIEWS }, comm: { ...NO_COMM } };
+  const out: UiState = { hints: [], tour: null, filters: [], tpl: [], chatBg: sanitizeChatBg(null), widget: null, rateSkip: [], rateCard: null, stopAsk: [], week: sanitizeWeekSuggest(null), views: { ...NO_VIEWS }, comm: { ...NO_COMM } };
   if (!value || typeof value !== "object") return out;
   const v = value as Record<string, unknown>;
   if (Array.isArray(v.hints)) {
@@ -147,6 +153,7 @@ export function sanitizeUiState(value: unknown): UiState {
   out.widget = sanitizeStoredWidget(v.widget);
   out.rateSkip = sanitizeRateSkip(v.rateSkip);
   out.rateCard = sanitizeRateCard(v.rateCard);
+  out.stopAsk = sanitizeStopAsk(v.stopAsk);
   out.week = sanitizeWeekSuggest(v.week);
   out.views = sanitizePageViews(v.views);
   out.comm = sanitizeCommPrefs(v.comm);

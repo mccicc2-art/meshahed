@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
+import { AppState, BackHandler, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -46,6 +46,7 @@ import { cacheFileState } from "../cachePersist";
 import { HOME_TOP_H, HomeTopBar, HomeStats, HomeViewSwitch } from "./HomeHeader";
 import { WeekStrip } from "./WeekStrip";
 import { RateQueueCard } from "./RateQueueCard";
+import { StoppedAsk } from "./StoppedAsk";
 import { RATE_QUEUE_KEY } from "../member/rateQueue";
 import { HistoryShareSheet } from "../member/HistoryShareSheet";
 import { Icon } from "../icons";
@@ -56,6 +57,7 @@ import type { HomePayload, HomeMixedCard, HomeViewBody, HomeQueueItem, HomeFrien
 import { nextHomeView, sanitizeHomeView, sectionView, type HomeSection, type HomeView } from "@/core/homePrefs";
 import { reorderHomePayload, towatchQueueOf } from "./queueOrder";
 import { movieStopCard, type MovieStopCard } from "@/core/watchPosition";
+import { pickStopAsk, type StopAskTarget } from "@/core/stoppedAsk";
 import type { WeekSuggestPrefs } from "@/core/weekSuggest";
 import type { UiStateBody } from "@/core/contracts/library";
 import { HomeAllSheet, type AllSection } from "./HomeAllSheet";
@@ -666,6 +668,102 @@ export function HomeScreen() {
     [],
   );
 
+  /* ——— 🆕 T839 — «كمّلت …؟»: سؤالٌ واحدٌ تحت «أكمل المشاهدة» عن توقّفٍ مرّ عليه يوم (`core/stoppedAsk`) ——— */
+  /* «الآن» يُقرأ مرّةً عند فتح الشاشة: السؤالُ لا يظهر فجأةً وسط التصفّح لأنّ دقيقةً أكملت اليوم */
+  const [askNow, setAskNow] = useState(() => Date.now());
+  /* …لكنّ التطبيقَ يبقى حيّاً أيّاماً (مراجعةٌ مستقلّة): «الآن» مجمَّداً عند أوّل فتحٍ لا يبلغ معه توقّفٌ لاحقٌ يومَه أبداً. فيُحدَّث حين
+     تعود الشاشةُ إلى الواجهة (تبويبٌ أو رجوعٌ من الخلفيّة) — لحظةٌ لا تصفّحَ فيها */
+  useFocusEffect(useCallback(() => setAskNow(Date.now()), []));
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") setAskNow(Date.now());
+    });
+    return () => sub.remove();
+  }, []);
+  const [askBusy, setAskBusy] = useState(false);
+  type AskCard = Extract<HomePayload["sections"]["continue"][number], { type: "show" }> | MovieStopCard;
+  type Ask = StopAskTarget & { card: AskCard; ask_key: string };
+  /* التفاؤل: البطاقةُ (أو شارةُ موضعها) تغيب مع الجواب فيغيب السؤالُ معها — لا ينتظر جلبَ الرئيسيّة فيُضغط مرّتين */
+  const askGone = useCallback(
+    (a: Ask) =>
+      qc.setQueryData<HomePayload>(HOME_KEY, (prev) =>
+        prev
+          ? {
+              ...prev,
+              sections: {
+                ...prev.sections,
+                continue_movies: a.kind === "movie" ? (prev.sections.continue_movies ?? []).filter((m) => m.id !== a.id) : prev.sections.continue_movies,
+                continue: a.kind === "tv" ? prev.sections.continue.map((c) => (c.key === a.card.key && c.type === "show" ? { ...c, position: undefined } : c)) : prev.sections.continue,
+              },
+            }
+          : prev,
+      ),
+    [qc],
+  );
+  const askDone = useCallback(
+    async (a: Ask) => {
+      /* الحلقة: ✓ البطاقة نفسُه (تفاؤلُه و«تراجعُه» والتقييمُ السريع) — لا طريقَ ثانٍ للتأشير */
+      if (a.card.type === "show") return void markNext(a.card);
+      setAskBusy(true);
+      haptic.success();
+      const movie = (watched: boolean) => write<TrackResult>("/api/v1/track/movie", { movieTmdbId: a.id, runtime: null, watched } satisfies ToggleMovieBody);
+      askGone(a);
+      try {
+        await movie(true);
+        invalidateHome();
+        /* الموضعُ لا يُمسح بالتأشير (الخادمُ يُخفي بطاقةَ ما شوهد)، فـ«تراجع» يعيد البطاقةَ بموضعها كما كانت. وفيلمٌ أدخله التأشيرُ
+           المكتبةَ يخرج منها (D-238: من لم يكن متابعاً قبلها لا يبقى متابعاً بعدها) — `followed` غائبٌ من خادمٍ أقدم ⇒ لا يُخرَج شيء */
+        const wasOut = a.card.type === "movie" && a.card.followed === false;
+        const undo = () =>
+          void movie(false)
+            .then(() => (wasOut ? write<unknown>("/api/v1/track/unfollow", { tmdbId: a.id, mediaType: "movie" } satisfies UnfollowBody) : undefined))
+            .then(invalidateHome)
+            .catch(onError);
+        toastHost.current?.say(t.stopAskDoneToast, { label: t.undoWatched, onPress: undo }, 6000, "success");
+      } catch (e) {
+        invalidateHome();
+        onError(e);
+      } finally {
+        setAskBusy(false);
+      }
+    },
+    [markNext, askGone, invalidateHome, onError, t],
+  );
+  /* «لسا بكمّله»: يُحفظ في الحساب (لا يُسأل في جهازٍ آخر)، والبطاقةُ باقية. **الأزرارُ مقفلةٌ حتى يعود الردّ** (مراجعةٌ مستقلّة):
+     السؤالُ التالي يظهر فوراً تحت الإصبع نفسِه، وضغطةٌ ثانيةٌ كانت ستجيب عن عملٍ لم يُقرأ — وكتابتان معاً تُضيع إحداهما على الخادم.
+     والردُّ `ok:false` فشلٌ كغيره (الفعلُ يبتلع أخطاءَه): يُعاد السؤالُ ويُقال إنّ الحفظ تعذّر، لا يعود صامتاً */
+  const askKeep = useCallback(
+    async (a: Ask) => {
+      setAskBusy(true);
+      haptic.pick();
+      qc.setQueryData<HomePayload>(HOME_KEY, (prev) => (prev ? { ...prev, stop_ask_kept: [...(prev.stop_ask_kept ?? []), a.ask_key] } : prev));
+      try {
+        const r = await write<{ ok: boolean }>("/api/v1/me/prefs/ui-state", { addStopAsk: a.ask_key } satisfies UiStateBody);
+        if (!r.ok) throw new Error("not saved");
+      } catch (e) {
+        qc.setQueryData<HomePayload>(HOME_KEY, (prev) => (prev ? { ...prev, stop_ask_kept: (prev.stop_ask_kept ?? []).filter((k) => k !== a.ask_key) } : prev));
+        onError(e);
+      } finally {
+        invalidateHome();
+        setAskBusy(false);
+      }
+    },
+    [qc, invalidateHome, onError],
+  );
+  /* «ما بكمّله»: «انسَ موضع التوقف» نفسُه في قائمة الضغط المطوّل (`actLib`) — فعلٌ واحدٌ ببابَين */
+  const askLeave = useCallback(
+    async (a: Ask) => {
+      setAskBusy(true);
+      haptic.pick();
+      const item = holdItemOf(a.card);
+      askGone(a);
+      const ok = await actLib("forget", item);
+      if (ok === false) invalidateHome();
+      setAskBusy(false);
+    },
+    [holdItemOf, askGone, actLib, invalidateHome],
+  );
+
   /* ——— الأقسام: مفتاحٌ ⇐ عقدةٌ، والغائبُ لا يُرسم (خريطةُ `sections` في الصفحة حرفاً) ——— */
   const sections = useMemo(() => {
     if (!d) return null;
@@ -673,6 +771,14 @@ export function HomeScreen() {
     /* 🆕 T822 — **أفلامٌ وقف في منتصفها تتقدّم الصفّ**: أقربُ ما يُكمَل الآن، وتصل في حقلٍ بجانب `continue` (العقد) فتُضمّ هنا.
        خارج ترتيب صاحب الصفّ عمداً: تأتي وتذهب مع التشغيل، وليست في طابور «إعادة الترتيب» */
     const contCards = [...(s.continue_movies ?? []).map(movieStopCard), ...s.continue];
+    /* 🆕 T839 — من يُسأل عنه: بطاقاتُ هذا الصفّ التي لها موضع. حمولةٌ بلا `stop_ask_kept` (خادمٌ أقدم أو مخبأٌ قديم) لا يُسأل معها —
+       لا يُعرف ما أُجيب عنه؛ والجولةُ لا يُزاحَم مسارُها بسؤال */
+    const askTargets: (StopAskTarget & { card: AskCard })[] = [];
+    for (const c of contCards) {
+      if (c.type === "movie") askTargets.push({ kind: "movie", id: c.id, title: c.title, season: null, episode: null, position: c.position, card: c });
+      else if (c.type === "show" && c.position) askTargets.push({ kind: "tv", id: c.id, title: c.title, season: c.season, episode: c.episode, position: c.position, card: c });
+    }
+    const ask = d.stop_ask_kept && !tourBusy ? pickStopAsk(askTargets, d.stop_ask_kept, askNow) : null;
     const mixedRow = (x: HomeMixedCard) => <MediaRow key={x.key} title={x.title} subtitle={mixedRowSubtitle(x)} posterPath={x.poster_path} progress={x.progress} onPress={() => openTitle(x.kind, x.id)} />;
     const posterRow = (items: CardItem[], hold: typeof holdLibOpen = holdLibOpen) => <Rail>{items.map((it) => <PosterCard key={it.key} item={it} width={posterW} onPress={pressItem} onHold={hold} />)}</Rail>;
     /* 🗑️ D-1488 — «رتّب الأقسام» غادر رؤوسَ الأقسام الخمسة (أحمد ٢٠ أكتوبر: «شيلها منها»)؛ البابُ صار بطاقةَ «خصّص رئيسيتك» آخرَ الصفحة والإعدادات */
@@ -689,6 +795,7 @@ export function HomeScreen() {
             ) : (
               <Rail>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="card" backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? openTitle("movie", c.id) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={(c.type === "show" || c.type === "movie") ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Rail>
             )}
+            {ask ? <StoppedAsk target={ask} now={askNow} busy={askBusy || busyKeys.has(ask.card.key)} onDone={() => void askDone(ask)} onKeep={() => void askKeep(ask)} onLeave={() => void askLeave(ask)} /> : null}
           </View>
         ) : null,
       week: (
@@ -864,7 +971,7 @@ export function HomeScreen() {
       ) : null,
     };
     return d.prefs.order.flatMap((k) => (k === "continue" ? [map[k], stremioNode] : [map[k]])).filter(Boolean);
-  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdItemOf, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError]);
+  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdItemOf, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError, askNow, askBusy, askDone, askKeep, askLeave]);
 
   return (
     <CardStoreContext.Provider value={store}>

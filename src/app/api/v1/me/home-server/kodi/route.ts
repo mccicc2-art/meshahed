@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { issueKodiPairCode } from "@/lib/linkTokens";
 import { revokeKodiToken } from "@/lib/homeServer";
 import { linkGate } from "@/lib/deviceLinks";
+import { notifyLinkFailure } from "@/lib/push";
 import { sharedLimited } from "@/lib/sharedLimit";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok, type Result } from "@/core/contracts/result";
@@ -33,7 +34,11 @@ export async function POST(req: NextRequest) {
     const rl = await sharedLimited(`kodi-code:${auth.user.id}`, 20, 60 * 60_000);
     if (rl) return rl;
     const c = await issueKodiPairCode(auth.user.id);
-    if (!c) return fail("upstream");
+    if (!c) {
+      /* 🆕 T839 — رمزُ الربط لم يُصدَر عندنا: ينبّه المديرين ويُكتب */
+      notifyLinkFailure({ what: "kodi", code: "link", hands: true }, { log: true });
+      return fail("upstream");
+    }
     return ok<KodiResult>({ linked: false, code: c.code, expires_at: c.expires_at }, ["me:home-server", "me:links"]);
   });
 }

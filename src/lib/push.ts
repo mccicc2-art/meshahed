@@ -381,7 +381,23 @@ async function signalNow(input: SignalInput): Promise<void> {
  * - **مرّةً لكلِّ نافذة** (`linkAlertKey`): ساعةٌ لمن يربط بيده ويومٌ للخلفيّة، لكلِّ مديرٍ بمفتاحه — عطلٌ يصيب مئةَ عضوٍ تنبيهٌ واحد.
  * ⚖️ بلا هويّة: لا عضوَ ولا جهازَ في النصّ ولا في المفتاح. إشعارُ حسابٍ لا مجموعةَ له تُكتم. بعد الردّ (`quiet`) وصامتٌ إن فشل.
  */
+/* 🆕 T839 (المراجعةُ المستقلّة) — **عطلٌ على طريقٍ كثيرِ الطلبات لا يُغرق السجلّ**: المنبّهُ صار على Webhook الأجهزة وطلباتِ الإضافة
+   (عشراتٌ في الدقيقة لكلِّ عضو)، وصفُّ السجلّ وقراءةُ المديرين كانا يتكرّران مع كلِّ طلبٍ فاشل والدفعُ وحدَه محدود. فلكلِّ جهةٍ ونوعٍ
+   مرّةٌ في الدقيقة من هذه النسخة من الخادم — والباقي يُرمى قبل أيِّ نداءٍ للقاعدة. رفضُ Trakt لحساب عضو (`memberSide`) خارجها:
+   كثرتُه تُعدّ من صفوفه (`BURST`) فلا يُنقَص منها */
+const linkFailSeen = new Map<string, number>();
+function linkFailRecently(alert: LinkAlert): boolean {
+  if (memberSide(alert)) return false;
+  const key = `${alert.what}:${alert.code}:${alert.hands ? 1 : 0}`;
+  const now = Date.now();
+  if ((linkFailSeen.get(key) ?? 0) > now - 60_000) return true;
+  if (linkFailSeen.size > 200) linkFailSeen.clear();
+  linkFailSeen.set(key, now);
+  return false;
+}
+
 export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** 🆕 T837 — وصفُ السبب للسجلّ وحدَه (لا يدخل التنبيهَ ولا مفتاحَه) */ note?: string } = {}) {
+  if (linkFailRecently(alert)) return;
   quiet(async () => {
     if (!hasServiceKey()) return;
     const db = await createServiceClient();

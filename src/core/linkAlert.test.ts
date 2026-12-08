@@ -31,9 +31,25 @@ test("المفتاح: ساعةٌ لمن يربط بيده، ويومٌ للخل�
 });
 
 test("النصّ والكلمةُ الآمنة", () => {
-  assert.equal(linkAlertText({ what: "trakt", code: "import", hands: true }).title, "فشل ربط Trakt");
-  assert.equal(linkAlertText({ what: "trakt", code: "invalid_grant", hands: true }).title, "Trakt رفض ربط عضو");
+  assert.equal(linkAlertText({ what: "trakt", code: "import", hands: true }).title, "فشل استيراد Trakt");
+  assert.equal(linkAlertText({ what: "trakt", code: "invalid_grant", hands: true }).title, "Trakt رفض استيراد عضو");
+  assert.equal(linkAlertText({ what: "netflix", code: "server", hands: true }).title, "فشل ربط Netflix");
   assert.match(linkAlertText({ what: "disney", code: "unreadable", hands: false }).body, /خلفية/);
+  /* T839 — أجهزةُ البيت والملفّات */
+  assert.equal(linkAlertText({ what: "kodi", code: "link", hands: true }).title, "فشل ربط Kodi");
+  assert.equal(linkAlertText({ what: "plex", code: "position", hands: false }).title, "Plex: رسالة لم تُسجَّل");
+  assert.match(linkAlertText({ what: "plex", code: "position", hands: false }).body, /لم تُحفظ/);
+  assert.equal(linkAlertText({ what: "home", code: "record", hands: false }).title, "سيرفر البيت: رسالة لم تُسجَّل");
+  assert.match(linkAlertText({ what: "kodi", code: "resume", hands: false }).body, /resume/);
+  assert.equal(linkAlertText({ what: "netflix", code: "position", hands: false }).title, "Netflix: موضع لم يُحفظ");
+  assert.match(linkAlertText({ what: "netflix", code: "position", hands: false }).body, /الربط نفسه سليم/);
+  assert.equal(linkAlertText({ what: "netflix", code: "apply", hands: false }).title, "فشل ربط Netflix");
+  assert.match(linkAlertText({ what: "netflix", code: "apply", hands: false }).body, /خلفية/);
+  assert.equal(linkAlertText({ what: "file", code: "finish", hands: true }).title, "فشل استيراد ملف");
+  assert.equal(linkAlertKey({ what: "plex", code: "position", hands: false }, Date.parse("2026-12-08T01:20:00Z")), "linkfail:plex:position:bg:2026-12-08");
+  assert.equal(linkAlertKey({ what: "kodi", code: "link", hands: true }, Date.parse("2026-12-08T01:20:00Z")), "linkfail:kodi:link:2026-12-08T01");
+  assert.equal(linkAlertText({ what: "file", code: "apply", hands: true }).title, "فشل استيراد ملف");
+  assert.match(linkAlertText({ what: "file", code: "apply", hands: true }).body, /يستورد/);
   assert.equal(alertWord("invalid_grant"), "invalid_grant");
   assert.equal(alertWord("free text <b>"), "-");
   assert.equal(alertWord(null), "-");

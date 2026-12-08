@@ -1,3 +1,4 @@
+import { notifyLinkFailure } from "@/lib/push";
 import type { NextRequest } from "next/server";
 import { handle, requireUser, fail } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
@@ -38,8 +39,18 @@ export async function POST(req: NextRequest) {
     /* 🆕 `prime` — مزامنةُ برايم فيديو (هجرة ٢٧٦) */
     /* 🆕 `appletv` — مزامنةُ Apple TV (هجرة ٢٨٤): والقائمةُ من الآن قائمةُ المنصّات الواحدة (`PLATFORM_KINDS`) فلا تُنسى منصّةٌ هنا */
     const source = isPlatformKind(body.source) ? body.source : undefined;
-    const done = await applyImportChunk({ shows, movies, lists, favorites, favoritesName, keep: body.keep === true, reviewFrom, ...(source ? { source } : {}) });
-    return ok(done, []);
+    try {
+      const done = await applyImportChunk({ shows, movies, lists, favorites, favoritesName, keep: body.keep === true, reviewFrom, ...(source ? { source } : {}) });
+      return ok(done, []);
+    } catch (e) {
+      /* 🆕 T839 — الاستيرادُ رمى خطأً عندنا: ينبّه المديرين ويُكتب (باسم المنصّة لمزامنتها، و«ملف» لاستيراد الملفّات) ثمّ يُرمى
+         كما كان — الردُّ للعضو لا يتغيّر. ما يترجمه `handle` إلى حال الطلب (غيرُ مسجّل · طلباتٌ كثيرة · مدخلٌ غيرُ صالح · لم يُعرض بعد)
+         ليس عطلاً فلا ينبّه. ومزامنةُ المنصّة لا يُعرف هنا أبيدِ العضو هي أم خلفيّة ⇒ تُعدّ خلفيّة (مرّةً في اليوم).
+         ⚠️ **لا يغطّي كتابةً ردّتها القاعدة**: `applyImportChunk` لا يرمي عندها (يعدّ أقلّ ويمضي) — تغطيتُها تغييرٌ فيه لم يُطلب */
+      const msg = e instanceof Error ? e.message : "";
+      if (!["غير مسجّل", "طلبات كثيرة", "مدخل غير صالح", "لم يُعرض بعد"].some((w) => msg.includes(w))) notifyLinkFailure({ what: source ?? "file", code: "apply", hands: !source }, { log: true });
+      throw e;
+    }
     /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */
   }, { open: "named" });
 }

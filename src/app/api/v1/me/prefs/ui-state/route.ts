@@ -14,6 +14,8 @@ import type { UiStateBody } from "@/core/contracts/library";
  * **وإصدارٌ أقدمُ لا يكتب فوق أحدث** (`tourWrite`). ⚠️ **والغائبُ لا يُمرَّر**: `tour: undefined`
  * يُبقي المخزَّن، وطلبُ تلميحٍ وحدَه لا يمسّ الجولة.
  *
+ * 🆕 T839 — **و`addStopAsk`**: جوابُ «لسا بكمّله» على سؤال «كمّلت …؟» في الرئيسيّة.
+ *
  * لا `resetHints` ولا `filters` من هنا: بابٌ واحدٌ ضيّقٌ لما تحتاجه الشاشة.
  */
 export const POST = bodyRoute<UiStateBody, { ok: boolean }>(
@@ -22,6 +24,8 @@ export const POST = bodyRoute<UiStateBody, { ok: boolean }>(
       ...(Array.isArray(b.addHints) ? { addHints: b.addHints.map(String).slice(0, 8) } : {}),
       ...(b.tour && typeof b.tour === "object" ? { tour: b.tour } : {}),
       ...(b.week && typeof b.week === "object" ? { week: b.week } : {}),
+      /* 🆕 T839 — «لسا بكمّله» من سؤال الرئيسيّة: مفتاحُ التوقّف وحدَه، والفعلُ يطهّره ويتّحد */
+      ...(typeof b.addStopAsk === "string" ? { addStopAsk: b.addStopAsk.slice(0, 60) } : {}),
     }).then((r) => ({ ok: r.ok })),
   () => ["me:library"],
 );
