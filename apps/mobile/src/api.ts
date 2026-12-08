@@ -56,6 +56,19 @@ export function invalidateTags(tags: Tag[]) {
      المفتوحةُ غيرُ ملفّي تُعلَّم شائخةً فقط (لا جلبَ لما لا يُرى). */
   if (tags.some((t) => t.startsWith("user:") && t.endsWith(":profile")))
     void queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("profile:") });
+  /* 🆕 T842 — **`me:titles` يُشيخ كلَّ صفحات الأعمال** (تسجيلُ خالد ٨ ديسمبر: استورد من Trakt فبقيت صفحةُ العمل بلا تعليقه
+     وتقييمه حتى خرج وعاد): الاستيرادُ والمزامنةُ وجوابُ «شفتها؟» تكتب في أعمالٍ لا يسمّيها الردّ، ومفاتيحُ صفحاتها
+     `title:<نوع>:<رقم>` (ومواسمُها تحته) وصفحةُ الحلقة `episode` — فالمطابقةُ بالبادئة. ما ليس مفتوحاً يُعلَّم شائخاً فقط
+     (يُجلب حين يُفتح)، فلا جلبَ لما لا يُرى.
+     ⚠️ **البادئةُ تشمل `title:community` و`title:extras` عمداً**: «رأيي» ومتوسّطُ النبض فيهما لا في استعلام الصفحة — من ضيّقها
+     إلى `title:(tv|movie):` أعاد العطل (النجومُ تتجدّد والتعليقُ غائب). والإعلانُ والصورُ عامّةٌ لا حالةَ لي فيها فتُستثنى. */
+  if (tags.includes("me:titles"))
+    void queryClient.invalidateQueries({
+      predicate: (q) => {
+        const k = q.queryKey[0];
+        return typeof k === "string" && ((k.startsWith("title:") && k !== "title:trailer" && k !== "title:art") || k === "episode");
+      },
+    });
 }
 
 /**

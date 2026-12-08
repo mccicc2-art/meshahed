@@ -9,6 +9,7 @@ import {
 import { getUser } from "@/lib/data";
 import { decideItemAction } from "@/lib/commandActions";
 import { fieldClass, pillClass } from "@/components/admin/style";
+import { TONE_AR, type InboxTone } from "@/core/adminInbox";
 
 /**
  * ====== أجزاءُ غرفة القيادة المشتركة (التصميم «ب — خريطة الأقسام»، اختيارُ أحمد ٢٧ نوفمبر) ======
@@ -88,10 +89,14 @@ export function ageAr(d: number): string {
   return `منذ ${d} يوماً`;
 }
 
+/**
+ * 🆕 ٨٤٣ — **شارةُ البند بمفردات الصندوق نفسِها** («عاجل» · «مهمّ» · «غير مستعجل»): بندُ الوكيل والمشكلةُ الحيّة بطاقتان متجاورتان
+ * في «المطلوب منك»، وكانت الأولى تقول «عالٍ» والثانيةُ «عاجل» — مقياسان لشيءٍ واحد. «حرج» و«عالٍ» كلاهما «عاجل» للمالك.
+ */
+const SEV_TONE_AR: Record<CommandItem["severity"], InboxTone> = { critical: "urgent", high: "urgent", medium: "important", low: "later" };
 export function SevBadge({ s }: { s: CommandItem["severity"] }) {
-  const hot = s === "critical" || s === "high";
-  const mid = s === "medium";
-  return <span className={pillClass(hot ? "bad" : mid ? "warn" : "mute")}>{SEV_AR[s]}</span>;
+  const t = SEV_TONE_AR[s];
+  return <span className={pillClass(t === "urgent" ? "bad" : t === "important" ? "warn" : "mute")}>{TONE_AR[t]}</span>;
 }
 
 const OPTION_AR: Record<DecisionOption["key"], string> = { a: "أ", b: "ب", c: "ج" };
@@ -153,17 +158,15 @@ export function DecideForm({
       <div className="flex flex-wrap items-center gap-2 text-12 text-muted">
         <SevBadge s={item.severity} />
         {agentName && <span>{agentName}</span>}
-        <span dir="ltr" className="tabular-nums">
-          {item.id}
-        </span>
         <span>· {ageAr(item.age_days)}</span>
-        {!card && <span className={pillClass("mute")}>بصيغةٍ قديمة</span>}
+        {/* بنودُ المالك (`OW-`) بلا بطاقةٍ عمداً: كلامُها في «التفاصيل»، وليست «بصيغةٍ قديمة» */}
+        {!card && !item.id.startsWith("OW-") && <span className={pillClass("mute")}>بصيغةٍ قديمة</span>}
       </div>
 
       {card ? (
         <>
           <div className="space-y-1">
-            <p className="text-16 font-bold leading-relaxed">{card.question}</p>
+            <p className="text-15 font-bold leading-relaxed">{card.question}</p>
             {card.why && <p className="text-12 text-muted leading-relaxed">{card.why}</p>}
           </div>
           <form action={decideItemAction} className="space-y-3">
@@ -290,7 +293,12 @@ export function DecideForm({
         <details className="text-12 text-muted">
           <summary className="cursor-pointer py-1">التفاصيل التقنيّة</summary>
           <div className="space-y-2 pt-1 leading-relaxed">
-            <p>{item.title}</p>
+            <p>
+              {item.title}{" "}
+              <span dir="ltr" className="tabular-nums">
+                {item.id}
+              </span>
+            </p>
             {item.evidence && <p>{item.evidence}</p>}
             {item.proposal && <p>{item.proposal}</p>}
           </div>

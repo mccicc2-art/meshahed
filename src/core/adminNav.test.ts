@@ -6,6 +6,7 @@ import {
   countDecisions,
   isAdminTabKey,
   locateAdmin,
+  peopleAsks,
   sectionStatus,
   tabRoot,
   tabWaiting,
@@ -15,16 +16,16 @@ import {
 const full: AdminStatusInput = {
   counts: { partners: 1, verify: 0, payouts: 2, suspended: 0, reports: 0, testers_missing: 4, feedback: 0 },
   pulse: { members: 243, newToday: 40, activeToday: 68, errors24h: 5, paidNow: 1 },
-  decisions: 1,
-  approved: 25,
+  decisions: 5,
+  live: { errors: 2, health: 4, pending: 3 },
   agents: { total: 12, paused: 1 },
 };
-const none: AdminStatusInput = { counts: null, pulse: null, decisions: null, approved: null, agents: null };
+const none: AdminStatusInput = { counts: null, pulse: null, decisions: null, live: null, agents: null };
 
 test("أربعة تبويبات، وكلُّ قسمٍ في تبويبٍ واحد بمفتاحٍ ومسارٍ لا يتكرّران", () => {
   assert.deepEqual(ADMIN_TABS.map((t) => t.key), ["follow", "decide", "people", "tools"]);
   const all = ADMIN_TABS.flatMap((t) => t.sections);
-  assert.equal(all.length, 16);
+  assert.equal(all.length, 15);
   assert.equal(new Set(all.map((s) => s.key)).size, all.length);
   const paths = all.flatMap((s) => [s.href, ...(s.also ?? [])]);
   assert.equal(new Set(paths).size, paths.length);
@@ -59,6 +60,9 @@ test("الصفحاتُ التي دُمجت تفتح قسمَها الجديد", 
   assert.equal(locateAdmin("/admin/metrics").section?.key, "home");
   assert.equal(locateAdmin("/admin/payouts").section?.key, "partners");
   assert.equal(locateAdmin("/admin/verify").section?.key, "partners");
+  /* ٨٤٣ — «البنود» دُمجت في صندوق القرارات */
+  assert.equal(locateAdmin("/admin/items").section?.key, "command");
+  assert.equal(locateAdmin("/admin/items?state=approved").section?.key, "command");
 });
 
 test("«/admin» وحدَها هي الاستقرار — لا بادئةَ كلِّ مسار", () => {
@@ -81,15 +85,20 @@ test("صفحةُ العناوين بلا قسمٍ مفتوح، ومفتاحٌ غ
 test("سطرُ القسم يكتب ما ينتظر شارةً، وما لا ينتظر كلاماً", () => {
   assert.deepEqual(sectionStatus("testers", full), { waiting: 4, text: "لم يدخلوا اليوم" });
   assert.deepEqual(sectionStatus("reports", full), { text: "لا بلاغ ينتظر" });
-  assert.deepEqual(sectionStatus("partners", full), { waiting: 3, text: "بانتظار قرارك" });
-  assert.deepEqual(sectionStatus("command", full), { waiting: 1, text: "بانتظار قرارك" });
+  assert.deepEqual(sectionStatus("partners", full), { waiting: 3, inInbox: true, text: "بانتظار قرارك" });
+  assert.deepEqual(sectionStatus("command", full), { waiting: 5, text: "تنتظر كلمتك" });
+  assert.deepEqual(sectionStatus("command", { ...full, decisions: 0 }), { text: "لا شيء ينتظرك" });
   assert.equal(sectionStatus("users", full)?.text, "المجموع: 243 · جدد اليوم: 40");
-  assert.equal(sectionStatus("overview", full)?.text, "أعطال في 24 ساعة: 5");
+  /* ما يحسبه الصندوقُ مشكلةً، لا عدّادُ السجلّ الذي نصفُه زياراتٌ بلا تسجيل دخول */
+  assert.equal(sectionStatus("overview", full)?.text, "مشاكل هذا الأسبوع: 2");
+  assert.equal(sectionStatus("overview", { ...full, live: { errors: 0, health: 0, pending: 0 } })?.text, "لا مشاكل هذا الأسبوع");
+  assert.equal(sectionStatus("health", full)?.text, "توصيات: 4");
+  /* قراءةُ الأعطال تعذّرت وقراءةُ الحماية وصلت: الأوّلُ بلا سطر، لا «لا مشاكل» */
+  assert.equal(sectionStatus("overview", { ...full, live: { errors: null, health: 4, pending: 4 } }), null);
   assert.equal(sectionStatus("agents", full)?.text, "يعمل: 11 · موقوف: 1");
-  assert.equal(sectionStatus("items", full)?.text, "تنتظر البناء: 25");
   assert.equal(sectionStatus("home", full)?.text, "نشطون اليوم: 68");
   assert.equal(sectionStatus("subscriptions", full)?.text, "مدفوعة الآن: 1");
-  assert.deepEqual(sectionStatus("feedback", { ...full, counts: { ...full.counts!, feedback: 2 } }), { waiting: 2, text: "لم تُغلق" });
+  assert.deepEqual(sectionStatus("feedback", { ...full, counts: { ...full.counts!, feedback: 2 } }), { waiting: 2, inInbox: true, text: "لم تُغلق" });
   assert.deepEqual(sectionStatus("feedback", full), { text: "لا ملاحظة مفتوحة" });
   /* قسمُ أدواتٍ لا رقمَ رخيصاً له: الاسمُ وحدَه */
   assert.equal(sectionStatus("links", full), null);
@@ -101,20 +110,31 @@ test("قراءةٌ تعذّرت لا تُكتب صفراً", () => {
   assert.equal(sectionStatus("feedback", { ...full, counts: { ...full.counts!, feedback: undefined } }), null);
 });
 
-test("شارةُ التبويب مجموعُ ما ينتظر في أقسامه، والموقوفون ليسوا انتظاراً", () => {
+test("شارةُ التبويب لما ليست له بطاقةٌ في الصندوق، والموقوفون ليسوا انتظاراً", () => {
   const by = Object.fromEntries(ADMIN_TABS.map((t) => [t.key, tabWaiting(t, full)]));
-  assert.deepEqual(by, { follow: 0, decide: 1, people: 7, tools: 0 });
+  /* الشركاءُ الثلاثة بطاقةٌ في الصندوق فلا يُعدّون على «الناس»؛ والمختبرون الأربعة لا بطاقةَ لهم فيبقون */
+  assert.deepEqual(by, { follow: 0, decide: 5, people: 4, tools: 0 });
   const susp = { ...full, counts: { ...full.counts!, suspended: 3 } };
-  assert.equal(tabWaiting(ADMIN_TABS[2], susp), 7);
+  assert.equal(tabWaiting(ADMIN_TABS[2], susp), 4);
   assert.match(sectionStatus("users", susp)!.text, /موقوفون: 3$/);
 });
 
-test("عددُ القرارات: المفتوحُ وحدَه، والطابورُ قرارٌ واحدٌ حتى يُوافَق عليه كلُّه", () => {
+test("عددُ بطاقات الصندوق: المفتوحُ، وموافقةُ الرفع واحدة، والمشاكلُ الحيّة، وبطاقةٌ لكلِّ طابورٍ في «الناس»", () => {
   const items = [{ status: "open" }, { status: "approved" }, { status: "deferred" }, { status: "in_queue" }];
-  assert.equal(countDecisions(null, []), null);
-  assert.equal(countDecisions({ items_open: items }, null), 1);
-  assert.equal(countDecisions({ items_open: items }, [{ task_id: 1 }, { task_id: 2 }]), 2);
-  assert.equal(countDecisions({ items_open: items, releases_pending: [{ tasks: [1] }] }, [{ task_id: 1 }, { task_id: 2 }]), 2);
-  assert.equal(countDecisions({ items_open: items, releases_pending: [{ tasks: [1, 2] }] }, [{ task_id: 1 }, { task_id: 2 }]), 1);
-  assert.equal(countDecisions({ items_open: [] }, []), 0);
+  const c0 = { ...full.counts!, partners: 0, payouts: 0 };
+  assert.equal(countDecisions({ items_open: items }, [], 0, c0), 1);
+  assert.equal(countDecisions({ items_open: items }, [{ task_id: 1 }, { task_id: 2 }], 0, c0), 2);
+  assert.equal(countDecisions({ items_open: items, releases_pending: [{ tasks: [1] }] }, [{ task_id: 1 }, { task_id: 2 }], 0, c0), 2);
+  assert.equal(countDecisions({ items_open: items, releases_pending: [{ tasks: [1, 2] }] }, [{ task_id: 1 }, { task_id: 2 }], 0, c0), 1);
+  assert.equal(countDecisions({ items_open: [] }, [], 0, c0), 0);
+  assert.equal(countDecisions({ items_open: items }, [], 3, c0), 4);
+  assert.equal(countDecisions({ items_open: [] }, [], 0, full.counts), 1);
+  assert.equal(countDecisions({ items_open: [] }, [], 2, { ...full.counts!, reports: 6, feedback: 1 }), 5);
+  /* قراءةٌ واحدةٌ تعذّرت: لا عدد — لا «لا شيء ينتظرك» والمعاينةُ معطّلة */
+  assert.equal(countDecisions(null, [], 2, full.counts), null);
+  assert.equal(countDecisions({ items_open: items }, null, 0, c0), null);
+  assert.equal(countDecisions({ items_open: items }, [], null, c0), null);
+  assert.equal(countDecisions({ items_open: items }, [], 0, null), null);
+  assert.deepEqual(peopleAsks(full.counts).map((a) => [a.key, a.n]), [["partners", 3]]);
+  assert.deepEqual(peopleAsks(null), []);
 });

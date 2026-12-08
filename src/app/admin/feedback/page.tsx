@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminWhen } from "@/components/admin/when";
 import { adminChanged } from "@/lib/admin";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
@@ -30,7 +31,7 @@ const PLATFORM_AR: Record<string, string> = { android: "أندرويد", ios: "i
 const SCREEN_AR: Record<string, string> = { settings: "الإعدادات" };
 
 const riyadh = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }) : "—";
+  adminWhen(iso);
 
 async function done(formData: FormData) {
   "use server";

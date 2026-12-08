@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getAmAdmin } from "@/lib/data";
 import { getAdminNavCounts, getAdminPulse } from "@/lib/admin";
 import { getCommandBoard, getReleaseQueue } from "@/lib/command";
+import { getLiveInbox } from "@/lib/adminLive";
 import { AdminSections } from "@/components/admin/AdminSections";
 import { countDecisions, type AdminStatusInput } from "@/core/adminNav";
 
@@ -34,7 +35,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
      و«الروابط» خلفها. ثانيةٌ ونصفٌ ثمّ تُرسم سطورُ «القرارات» بلا حال (`null` ⇒ الاسمُ وحدَه)؛ والصفحةُ التي تحتاج اللوحةَ تنتظرها هي */
   const soon = <T,>(p: Promise<T | null>): Promise<T | null> =>
     Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
-  const [counts, pulse, board, queue] = await Promise.all([getAdminNavCounts(), getAdminPulse(), soon(getCommandBoard()), soon(getReleaseQueue())]);
+  /* 🆕 ٨٤٣ — والمشاكلُ الحيّة معها (قراءتان من الإنتاج وواحدةٌ من المعاينة) بالمهلة نفسِها: شارةُ «القرارات» تعدّها، وسطرا
+     «الاستقرار» و«الأداء والحماية» يكتبانها. `cache()` فالقسمُ الذي يعرضها يشارك الطلبَ نفسَه */
+  const [counts, pulse, board, queue, live] = await Promise.all([
+    getAdminNavCounts(),
+    getAdminPulse(),
+    soon(getCommandBoard()),
+    soon(getReleaseQueue()),
+    soon(getLiveInbox()),
+  ]);
   /* شكلٌ ناقصٌ من المعاينة يُعامل غياباً: الغلافُ يقرأ منه مصفوفتَين، وسقوطُه يُسقط كلَّ صفحات الإدارة */
   const okBoard = board && Array.isArray(board.items_open) && Array.isArray(board.agents) ? board : null;
   const status: AdminStatusInput = {
@@ -48,8 +57,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           paidNow: pulse.paid.now,
         }
       : null,
-    decisions: countDecisions(okBoard, queue),
-    approved: okBoard ? okBoard.items_open.filter((i) => i.status === "approved").length : null,
+    /* سجلُّ التوجيهات لم يُقرأ = لا نعرف ما وُجّه فيه = لا عدد (لا شارةَ تعدّ ما وجّه فيه مرّتين) */
+    decisions: countDecisions(okBoard, queue, live && live.canRaise ? live.pending.length : null, counts),
+    /* قراءةٌ من الإنتاج تعذّرت لا تُكتب «لا مشاكل»: السطرُ يُرسم باسمه وحدَه */
+    live: live
+      ? {
+          errors: live.errorsRead ? live.all.filter((p) => p.key.startsWith("err:")).length : null,
+          health: live.healthRead ? live.all.filter((p) => p.key.startsWith("health:")).length : null,
+          pending: live.pending.length,
+        }
+      : null,
     agents: okBoard ? { total: okBoard.agents.length, paused: okBoard.agents.filter((a) => a.paused).length } : null,
   };
 

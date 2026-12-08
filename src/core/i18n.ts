@@ -731,6 +731,9 @@ const ar = {
   importPrivacyLine: "يُقرأ الملف على جهازك، ولا يُرسل منه إلا ما يلزم",
   importTraktRow: "استورد من Trakt",
   importTraktRowHint: "نجلب مشاهداتك وتقييماتك مرة واحدة، بلا ملف",
+  /* 🆕 T841 — لمن دخل حسابَ Trakt غلطاً */
+  importTraktOther: "استورد من حساب Trakt آخر",
+  importTraktOtherHint: "يفتح صفحة دخول Trakt لتختار الحساب",
   importGuidesSub: "اختر التطبيق الذي تنتقل منه لترى خطواته",
   importOtherNote: "تطبيق آخر؟ ابحث في إعداداته عن «تصدير» أو «Export». ما في مكتبتك يبقى، ويُضاف الناقص فقط.",
   importDataSection: "بياناتك",
@@ -5157,6 +5160,8 @@ const en: Dict = {
   importPrivacyLine: "The file is read on your device; only what's needed is sent",
   importTraktRow: "Import from Trakt",
   importTraktRowHint: "We bring in your watches and ratings once, no file needed",
+  importTraktOther: "Import from another Trakt account",
+  importTraktOtherHint: "Opens the Trakt sign-in page so you can pick the account",
   importGuidesSub: "Pick the app you're moving from to see its steps",
   importOtherNote: "Another app? Look in its settings for “Export”. What's already in your library stays; only what's missing is added.",
   importDataSection: "Your data",

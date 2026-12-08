@@ -67,7 +67,8 @@ export async function POST(req: NextRequest) {
     return ok(
       /* 🆕 T516 — `pending`: تعليقاتُه بلا تقييم بنصوصها — التطبيقُ يفتح ورقةَ النجوم بها ثمّ يكتبها `import/review` */
       { shows: done.shows, episodes: done.episodes, movies: done.movies, reviews: done.reviews, unmatched: done.unmatched.slice(0, 200), pending: done.pending },
-      ["home", "me:library", "me:stats", "me:ratings", "me:diary"],
+      /* 🆕 T842 — `me:titles`: الاستيرادُ كتب مشاهداتٍ وتقييماتٍ وتعليقاتٍ في أعمالٍ قد تكون صفحاتُها محفوظةً في التطبيق */
+      ["home", "me:library", "me:stats", "me:ratings", "me:diary", "me:titles"],
     );
     /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */
   }, { open: "named" });

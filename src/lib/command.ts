@@ -252,3 +252,67 @@ export async function commandRequestControl(agent: string, action: "pause" | "re
   const { error } = await db.rpc("cmd_request_control", { p_agent: agent, p_action: action, p_cron: null, p_reason: reason, p_by_name: byName, p_by_user: byUser });
   if (error) throw new Error(error.message);
 }
+
+/* ——— 🆕 صندوقُ القرارات (المهمّة ٨٤٣ · هجرةُ المعاينة ٠٦) ——— */
+
+export interface RaisedRow {
+  key: string;
+  id: string;
+  status: string;
+  at: string;
+}
+
+/**
+ * مفاتيحُ المشاكل التي وجّه فيها المالك (وما زال توجيهُه قائماً) — كي لا تُعرض عليه مرّتين.
+ * `null` = المعاينةُ لا تُجيب أو الهجرةُ ٠٦ لم تُشغَّل: الصندوقُ يعرض المشاكلَ بلا أزرار ويقول لماذا، ولا يرسم زرّاً لا يسجّل.
+ */
+export const getRaised = cache(async function getRaised(): Promise<RaisedRow[] | null> {
+  const db = preview();
+  if (!db) return null;
+  const { data, error } = await db.rpc("cmd_raised");
+  if (error || !Array.isArray(data)) return null;
+  return data as RaisedRow[];
+});
+
+/** المالكُ يفتح بنداً مقرَّراً من مشكلةٍ حيّة — نصوصُه يحسبها الخادمُ من المفتاح، لا تأتي من النموذج */
+export async function commandRaise(p: {
+  key: string;
+  decision: "approve" | "defer" | "reject";
+  source: string;
+  severity: string;
+  area: string;
+  title: string;
+  evidence: string;
+  proposal: string;
+  kind: string;
+  byName: string;
+  byUser: string;
+  reason: string;
+}): Promise<string> {
+  const db = preview();
+  if (!db) throw new Error("command_unavailable");
+  const { data, error } = await db.rpc("cmd_raise", {
+    p_key: p.key,
+    p_decision: p.decision,
+    p_source: p.source,
+    p_severity: p.severity,
+    p_area: p.area,
+    p_title: p.title,
+    p_evidence: p.evidence,
+    p_proposal: p.proposal,
+    p_kind: p.kind,
+    p_by_name: p.byName,
+    p_by_user: p.byUser,
+    p_reason: p.reason,
+  });
+  if (error) throw new Error(error.message);
+  return String(data);
+}
+
+/** قرارٌ مسجَّلٌ نظر فيه المنفّذُ ولم يجد ما يبنيه: المالكُ يغلقه حين يُنفَّذ */
+export async function commandSettle(item: string, byName: string, reason: string) {
+  const db = preview();
+  if (!db) throw new Error("command_unavailable");
+  const { error } = await db.rpc("cmd_settle", { p_item: item, p_by_name: byName, p_reason: reason });
+  if (error) throw new Error(error.message);
+}

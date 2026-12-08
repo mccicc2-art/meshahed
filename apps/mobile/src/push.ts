@@ -2,7 +2,7 @@ import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
-import { NO_COOKIES, api, qk, queryClient } from "./api";
+import { NO_COOKIES, api, invalidateTags, qk, queryClient } from "./api";
 import { HOME_KEY } from "./home/useHome";
 import { CONFIG } from "./config";
 import { session } from "./session";
@@ -289,6 +289,8 @@ try {
     if (typeof tag === "string" && tag.startsWith("auto-")) {
       void queryClient.invalidateQueries({ queryKey: HOME_KEY });
       void queryClient.invalidateQueries({ queryKey: qk.tag("me:library") });
+      /* 🆕 T842 — وصفحةُ ذلك العمل إن كانت مفتوحة: كانت تبقى «لم تُشاهَد» والإشعارُ يقول «سُجّلت» (القاعدةُ الواحدة في `api.ts`) */
+      invalidateTags(["me:titles"]);
     }
   });
   /* 🆕 T366 — **والعودةُ من الخلفيّة تعيد سؤالَ البطاقة**: إشعارٌ وصل والتطبيقُ خلفيٌّ لا يمرّ بالمستمع أعلاه، و`refetchOnWindowFocus`

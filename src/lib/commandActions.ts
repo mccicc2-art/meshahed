@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { adminChanged } from "@/lib/admin";
 import { getAmAdmin, getUser } from "@/lib/data";
-import { COMMAND_APPROVERS, commandApproveRelease, commandDecide, commandDecideOption, commandRequestControl } from "@/lib/command";
+import { COMMAND_APPROVERS, commandApproveRelease, commandDecide, commandDecideOption, commandRaise, commandRequestControl, commandSettle } from "@/lib/command";
+import { getLiveInbox } from "@/lib/adminLive";
 
 /**
  * ====== أفعالُ غرفة القيادة — كلُّها تسجيلُ قرارٍ لا تنفيذ ======
@@ -102,4 +103,65 @@ export async function controlAgentAction(formData: FormData) {
   }
   adminChanged();
   redirect(`${to}?ok=control`);
+}
+
+/**
+ * 🆕 **المالكُ يوجّه في مشكلةٍ حيّة** (المهمّة ٨٤٣ — أحمد ٨ ديسمبر: «كيف أصلح الأخطاء وأوجّه بإصلاحها؟»).
+ *
+ * 🔑 **النموذجُ يحمل مفتاحاً لا نصّاً**: العنوانُ والدليلُ والحلُّ يُعاد حسابُها هنا من القراءة الحيّة (`getLiveInbox`) — فلا يكتب
+ * أحدٌ في سجلّ المنفّذ كلاماً من حقلٍ مخفيّ، ومشكلةٌ زالت بين الرسم والضغط تُرفض ولا تُفتح بنداً عن شيءٍ لم يعد قائماً.
+ * 🔑 **وهو تسجيلٌ كسائر الأفعال هنا**: «أصلِح» بندٌ موافَقٌ عليه يقرؤه المنفّذ في دورته، والرفعُ بعده بكلمة «ارفع».
+ * والإغلاقُ يحتاج سبباً كإغلاق أيِّ بند (أحمد ٢٧ نوفمبر «أ»)، والتوجيهُ والتأجيلُ لا.
+ */
+const RAISE_NOTE: Record<string, string> = { "أصلِح": "وجّه بالإصلاح", "تحقّق منه": "وجّه بالتحقّق من السبب", "وافق": "وافق على الحلّ" };
+const RAISE_OK = { approve: "raised", defer: "deferred", reject: "closed" } as const;
+
+export async function raiseProblemAction(formData: FormData) {
+  const to = back(formData);
+  const decision = String(formData.get("decision") ?? "") as keyof typeof RAISE_OK;
+  try {
+    const who = await approver();
+    if (!Object.hasOwn(RAISE_OK, decision)) throw new Error("bad_decision");
+    const key = String(formData.get("key") ?? "");
+    const live = await getLiveInbox();
+    const p = live.pending.find((x) => x.key === key);
+    if (!p) throw new Error("problem_gone");
+    const note = noteOf(formData);
+    const reason = decision === "reject" ? reasonOf(formData) : note.length >= 3 ? note : decision === "defer" ? "أُجِّل" : RAISE_NOTE[p.go];
+    await commandRaise({
+      key: p.key,
+      decision,
+      source: p.source,
+      severity: p.severity,
+      area: p.area,
+      title: p.title,
+      /* ما قرأه المالك ثمّ الأصلُ الخام: المنفّذُ يبدأ من الثاني، ومن يراجع يعرف ما وُعد به الأوّل */
+      evidence: [p.what, `الأثر المتوقّع: ${p.effect}`, ...p.tech].join("\n").slice(0, 4000),
+      proposal: p.go === "تحقّق منه" ? `تحقّق من السبب أوّلاً، ولا تبنِ قبل أن يتبيّن. ${p.fix}` : p.fix,
+      kind: p.kind,
+      byName: who.name,
+      byUser: who.id,
+      reason,
+    });
+  } catch (e) {
+    redirect(`${to}?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
+  }
+  adminChanged();
+  redirect(`${to}?ok=${RAISE_OK[decision]}`);
+}
+
+/** قرارٌ مسجَّلٌ لا بناءَ فيه (نظر فيه المنفّذُ ولم يفتح له مهمّة): المالكُ يغلقه حين يُنفَّذ، وإلا بقي في القائمة إلى الأبد */
+export async function settleItemAction(formData: FormData) {
+  const to = back(formData);
+  try {
+    const who = await approver();
+    const item = String(formData.get("item") ?? "");
+    if (!/^[A-Z]{1,3}-\d{1,4}$/.test(item)) throw new Error("bad_decision");
+    const note = noteOf(formData);
+    await commandSettle(item, who.name, note.length >= 3 ? note : "نُفِّذ — أُغلق من صندوق القرارات");
+  } catch (e) {
+    redirect(`${to}?err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
+  }
+  adminChanged();
+  redirect(`${to}?ok=settled`);
 }

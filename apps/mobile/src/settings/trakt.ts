@@ -1,6 +1,9 @@
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
+import * as SecureStore from "expo-secure-store";
 import { api, ApiError, write } from "../api";
+import { session } from "../session";
+import { subOf } from "../ownSession";
 import type { TraktPending } from "./TraktPendingSheet";
 
 /**
@@ -42,8 +45,40 @@ function param(url: string, name: string): string | null {
   }
 }
 
-export async function importFromTrakt(): Promise<TraktOutcome> {
+/**
+ * 🆕 T841 — **مَن استورد من Trakt على هذا الجهاز آخرَ مرّة** (تسجيلُ خالد ٨ ديسمبر: دخل حسابَه الثاني في Loopz فاستورد
+ * مكتبةَ حساب Trakt الأساسيّ بلا سؤال). نافذةُ Trakt في أندرويد تشارك كوكيز Chrome، والتطبيقُ لا يمسحها — وTrakt يوافق
+ * تلقائياً لمن سبق أن وافق. فالحلُّ أن يُطلب من Trakt نفسِه عرضُ صفحة الدخول (`prompt=login`، توثيقُ Trakt الرسميّ)
+ * في حالتين قرّرهما خالد: **أوّلُ استيرادٍ على الجهاز** («ب») و**حسابُ Loopz غيرُ من استورد آخرَ مرّة**. ونفسُ الحساب
+ * يبقى مباشراً كما كان. المحفوظُ رقمُ حساب Loopz وحده — لا شيءَ من Trakt.
+ */
+const OWNER_KEY = "loopz.trakt.owner";
+
+async function currentUser(): Promise<string | null> {
+  const token = session.get() ?? (await session.request().catch(() => null));
+  return token ? subOf(token) : null;
+}
+
+function rememberedOwner(): string | null {
   try {
+    return SecureStore.getItem(OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** هل الضغطةُ العاديّة على سطر Trakt تستورد بلا سؤال؟ — سطرُ «من حساب Trakt آخر» يظهر حينها وحدَها */
+export async function traktRemembered(): Promise<boolean> {
+  const me = await currentUser();
+  return !!me && rememberedOwner() === me;
+}
+
+/** `otherAccount`: سطرُ «استيراد من حساب Trakt آخر» — صفحةُ الدخول مهما كان المحفوظ (لمن دخل حساباً غلطاً) */
+export async function importFromTrakt(opts: { otherAccount?: boolean } = {}): Promise<TraktOutcome> {
+  try {
+    const me = await currentUser();
+    /* لا رقمَ حساب ⇒ سؤالٌ احتياطاً: لا نعرف من يستورد فلا نفترض أنّه صاحبُ الحساب المحفوظ */
+    const askWho = opts.otherAccount === true || !me || rememberedOwner() !== me;
     /* ٩٦ حرفاً ستّ عشريّاً: ضمن ٤٣–١٢٨ وحروفُها من أبجديّة PKCE */
     const verifier = hex(48);
     const digest = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 });
@@ -53,7 +88,8 @@ export async function importFromTrakt(): Promise<TraktOutcome> {
     const { data } = await api<{ url: string }>(`/api/v1/me/import/trakt?challenge=${challenge}&state=${state}`);
     if (typeof data?.url !== "string" || !data.url.startsWith("https://")) return { kind: "failed" };
 
-    const back = await WebBrowser.openAuthSessionAsync(data.url, RETURN);
+    const url = askWho ? `${data.url}${data.url.includes("?") ? "&" : "?"}prompt=login` : data.url;
+    const back = await WebBrowser.openAuthSessionAsync(url, RETURN);
     if (back.type !== "success") return back.type === "cancel" || back.type === "dismiss" ? { kind: "cancel" } : { kind: "failed" };
     const error = param(back.url, "error");
     if (error) return error === "access_denied" ? { kind: "cancel" } : { kind: "failed" };
@@ -65,6 +101,14 @@ export async function importFromTrakt(): Promise<TraktOutcome> {
       "/api/v1/me/import/trakt",
       { code, verifier },
     );
+    /* الحفظُ بعد نجاح الاستيراد وحدَه: إلغاءٌ أو فشلٌ لا يجعل الاستيرادَ التالي مباشراً */
+    if (me) {
+      try {
+        SecureStore.setItem(OWNER_KEY, me);
+      } catch {
+        /* تعذّر الحفظ ⇒ يُسأل في المرّة القادمة أيضاً — أهونُ من استيرادٍ من حسابٍ غلط */
+      }
+    }
     return {
       kind: "done",
       ...done,

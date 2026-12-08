@@ -15,6 +15,10 @@
  * - «الشركاء» و«التحويلات» و«التوثيق» قسمٌ واحد: كانت ثلاثَ صفحاتٍ بصفِّ تبويباتٍ ثالث.
  * - «الاشتراكات» إلى «الناس»: صفحتُها مشتركون بأسمائهم، ورقمُها في المؤشّرات أصلاً.
  * - «الوكلاء» إلى «القرارات»: من يرفع البنودَ وتشغيلُه وإيقافُه في تبويب القرار نفسه.
+ *
+ * 🆕 **المهمّة ٨٤٣** (أحمد ٨ ديسمبر: «ليه في أكثر من مكان اتخاذ قرار؟»، واختار «أ»: صندوقٌ واحد): «غرفة القيادة» و«البنود»
+ * صارا «صندوق القرارات» — خمسةَ عشرَ قسماً. وكلُّ ما ينتظر كلمةَ المالك (بندُ وكيل · موافقةُ رفع · مشكلةٌ حيّة · بلاغٌ أو طلب)
+ * بطاقةٌ فيه، وشارةُ «القرارات» عددُ بطاقاته؛ فلا يحمل تبويبٌ آخر شارةً لشيءٍ بطاقتُه في الصندوق.
  */
 
 export type AdminTabKey = "follow" | "decide" | "people" | "tools";
@@ -56,8 +60,8 @@ export const ADMIN_TABS: AdminTab[] = [
     /* تبويبُ القرار يفتح على ما يُقرَّر — صفحةُ عناوينَ قبله ضغطةٌ زائدةٌ كلَّ مرّة */
     home: "/admin/command",
     sections: [
-      { key: "command", href: "/admin/command", label: "غرفة القيادة" },
-      { key: "items", href: "/admin/items", label: "البنود" },
+      /* 🆕 ٨٤٣ — «غرفة القيادة» و«البنود» قسمٌ واحد: كانت الأولى تعرض أهمَّ بندٍ والثانيةُ بقيّتَها بالأزرار نفسِها — مكانان لقرارٍ واحد */
+      { key: "command", href: "/admin/command", label: "صندوق القرارات", also: ["/admin/items"] },
       { key: "strategy", href: "/admin/strategy", label: "الاستراتيجية" },
       { key: "agents", href: "/admin/agents", label: "الوكلاء" },
     ],
@@ -131,16 +135,18 @@ export interface AdminStatusInput {
   } | null;
   /** من `admin_pulse` (الهجرة ٣١٠) */
   pulse: { members: number; newToday: number; activeToday: number; errors24h: number; paidNow: number } | null;
-  /** ما تعرضه غرفةُ القيادة قراراً الآن — `countDecisions` */
+  /** عددُ بطاقات صندوق القرارات الآن — `countDecisions` */
   decisions: number | null;
-  /** بنودٌ وافق عليها ولم تُبنَ بعد */
-  approved: number | null;
+  /** المشاكلُ الحيّة بلغة المالك (`getLiveInbox`): أعطالُ الأسبوع، وتوصياتُ الحماية، وما لم يوجّه فيه منها بعد */
+  live: { errors: number | null; health: number | null; pending: number } | null;
   agents: { total: number; paused: number } | null;
 }
 
 export interface SectionStatus {
-  /** عددٌ ينتظر فعلاً من المدير — يُرسم شارةً، ويدخل في شارة تبويبه */
+  /** عددٌ ينتظر فعلاً من المدير — يُرسم شارةً على سطر القسم */
   waiting?: number;
+  /** بطاقتُه في صندوق القرارات: شارةُ «القرارات» تحمله، فلا يدخل في شارة تبويبه هو (إشارتان لشيءٍ واحد مكانان للقرار) */
+  inInbox?: boolean;
   text: string;
 }
 
@@ -155,12 +161,13 @@ export function sectionStatus(key: string, s: AdminStatusInput): SectionStatus |
   switch (key) {
     case "home":
       return s.pulse ? { text: `نشطون اليوم: ${s.pulse.activeToday}` } : null;
+    /* ٨٤٣ — كان «أعطال في 24 ساعة: 9» ونصفُها زياراتٌ بلا تسجيل دخول. العددُ هنا ما يحسبه الصندوقُ مشكلةً، لا كلُّ سطرٍ في السجلّ */
     case "overview":
-      return s.pulse ? { text: s.pulse.errors24h > 0 ? `أعطال في 24 ساعة: ${s.pulse.errors24h}` : "لا أعطال في 24 ساعة" } : null;
+      return typeof s.live?.errors === "number" ? { text: s.live.errors > 0 ? `مشاكل هذا الأسبوع: ${s.live.errors}` : "لا مشاكل هذا الأسبوع" } : null;
+    case "health":
+      return typeof s.live?.health === "number" ? { text: s.live.health > 0 ? `توصيات: ${s.live.health}` : "لا توصيات" } : null;
     case "command":
-      return s.decisions === null ? null : wait(s.decisions, "بانتظار قرارك", "لا قرار ينتظر");
-    case "items":
-      return s.approved === null ? null : { text: s.approved > 0 ? `تنتظر البناء: ${s.approved}` : "لا شيء ينتظر البناء" };
+      return s.decisions === null ? null : wait(s.decisions, "تنتظر كلمتك", "لا شيء ينتظرك");
     case "agents":
       return s.agents ? { text: `يعمل: ${s.agents.total - s.agents.paused}${s.agents.paused > 0 ? ` · موقوف: ${s.agents.paused}` : ""}` } : null;
     case "users":
@@ -172,33 +179,60 @@ export function sectionStatus(key: string, s: AdminStatusInput): SectionStatus |
     case "testers":
       return c ? wait(c.testers_missing, "لم يدخلوا اليوم", "دخل الجميع اليوم") : null;
     case "reports":
-      return c ? wait(c.reports, "بانتظار قرارك", "لا بلاغ ينتظر") : null;
+      return c ? inbox(wait(c.reports, "بانتظار قرارك", "لا بلاغ ينتظر")) : null;
     case "feedback":
-      return c && typeof c.feedback === "number" ? wait(c.feedback, "لم تُغلق", "لا ملاحظة مفتوحة") : null;
+      return c && typeof c.feedback === "number" ? inbox(wait(c.feedback, "لم تُغلق", "لا ملاحظة مفتوحة")) : null;
     case "partners":
-      return c ? wait(c.partners + c.payouts + c.verify, "بانتظار قرارك", "لا طلب ينتظر") : null;
+      return c ? inbox(wait(c.partners + c.payouts + c.verify, "بانتظار قرارك", "لا طلب ينتظر")) : null;
     default:
       return null;
   }
 }
+const inbox = (st: SectionStatus): SectionStatus => (st.waiting ? { ...st, inInbox: true } : st);
 
-/** شارةُ التبويب مجموعُ ما ينتظر في أقسامه — كي لا يختفي «بلاغٌ ينتظر» داخل تبويبٍ لم يُفتح */
+/**
+ * شارةُ التبويب ما ينتظر في أقسامه **وليست له بطاقةٌ في الصندوق** — كي لا يختفي «مختبرون لم يدخلوا» داخل تبويبٍ لم يُفتح،
+ * ولا يُعدَّ البلاغُ مرّتين (مرّةً على «الناس» ومرّةً على «القرارات»).
+ */
 export function tabWaiting(tab: AdminTab, s: AdminStatusInput): number {
-  return tab.sections.reduce((sum, sec) => sum + (sectionStatus(sec.key, s)?.waiting ?? 0), 0);
+  return tab.sections.reduce((sum, sec) => {
+    const st = sectionStatus(sec.key, s);
+    return sum + (st?.inInbox ? 0 : (st?.waiting ?? 0));
+  }, 0);
+}
+
+/** ما ينتظر حكماً في «الناس» بطاقةَ رابطٍ في الصندوق: الحكمُ نفسُه في صفحته (يحتاج قراءةَ المحتوى)، والصندوقُ يدلّ عليه */
+export interface PeopleAsk {
+  key: "reports" | "partners" | "feedback";
+  n: number;
+  href: string;
+}
+export function peopleAsks(c: AdminStatusInput["counts"]): PeopleAsk[] {
+  if (!c) return [];
+  const asks: PeopleAsk[] = [
+    { key: "reports", n: c.reports, href: "/admin/reports" },
+    { key: "partners", n: c.partners + c.payouts + c.verify, href: "/admin/partners" },
+    { key: "feedback", n: c.feedback ?? 0, href: "/admin/feedback" },
+  ];
+  return asks.filter((a) => a.n > 0);
 }
 
 /**
- * عددُ القرارات كما تعرضها غرفةُ القيادة: بنودٌ `open` وحدَها (المؤجَّلُ قرارٌ اتُّخذ)، وطابورُ رفعٍ لم يُوافَق عليه كلُّه
- * (الطابورُ كلُّه موافقةٌ واحدة). كان في صفحة المؤشّرات؛ صار هنا لأنّ الشريطَ الأصفر وسطرَ القسم وشارةَ التبويب تقرأه كلُّها —
- * ثلاثةُ أعدادٍ لقرارٍ واحد هي العشوائيّةُ نفسُها.
+ * عددُ بطاقات صندوق القرارات: بنودُ الوكلاء `open` وحدَها (المؤجَّلُ قرارٌ اتُّخذ)، وطابورُ رفعٍ لم يُوافَق عليه كلُّه (الطابورُ
+ * كلُّه موافقةٌ واحدة)، والمشاكلُ الحيّة التي لم يوجّه فيها بعد، وبطاقةٌ لكلِّ طابورٍ ينتظر في «الناس».
+ * واحدةٌ يقرؤها الشريطُ الأصفر وسطرُ القسم وشارةُ التبويب ورأسُ الصندوق — أربعةُ أعدادٍ لشيءٍ واحد هي العشوائيّةُ نفسُها.
+ * 🔑 **`null` متى تعذّرت قراءةٌ واحدةٌ منها** (مراجعةٌ خارجيّة ٨٤٣): عددٌ من نصف القراءات يقول «لا شيء ينتظرك» والمعاينةُ معطّلة،
+ * وصفرٌ بلا قراءةٍ يُقرأ «لا شيء» (D-063). `null` يُرسم اسمَ القسم وحدَه بلا شارة.
  */
 export function countDecisions(
   board: { items_open: { status: string }[]; releases_pending?: { tasks: number[] }[] } | null,
   queue: { task_id: number }[] | null,
+  livePending: number | null = null,
+  counts: AdminStatusInput["counts"] = null,
 ): number | null {
-  if (!board) return null;
+  if (!board || !queue || livePending === null || !counts) return null;
   const open = board.items_open.filter((i) => i.status === "open").length;
   const okd = new Set((board.releases_pending ?? []).flatMap((r) => r.tasks));
-  const queueWaits = !!queue && queue.length > 0 && !queue.every((q) => okd.has(q.task_id));
-  return open + (queueWaits ? 1 : 0);
+  const queueWaits = queue.length > 0 && !queue.every((q) => okd.has(q.task_id));
+  return open + (queueWaits ? 1 : 0) + livePending + peopleAsks(counts).length;
 }

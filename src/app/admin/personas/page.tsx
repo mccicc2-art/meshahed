@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminWhen } from "@/components/admin/when";
 import { adminChanged } from "@/lib/admin";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
@@ -42,7 +43,7 @@ const OK_TEXT: Record<string, string> = { paused: "أُوقف النشر", resum
 const NAME_AR = new Map<string, string>(PERSONAS.map((p) => [p.slug, p.name.ar]));
 
 const riyadh = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }) : "—";
+  adminWhen(iso);
 
 async function pause(formData: FormData) {
   "use server";

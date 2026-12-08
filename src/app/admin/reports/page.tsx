@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminWhen } from "@/components/admin/when";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
 import { REPORT_KIND_AR, getAdminReports, type AdminReportRow, type ReportKind, adminChanged } from "@/lib/admin";
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 
 const riyadh = (iso: string | null) =>
   iso
-    ? new Date(iso).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" })
+    ? adminWhen(iso)
     : "—";
 
 /**

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
-import { getAdminPulse } from "@/lib/admin";
+import { getAdminNavCounts, getAdminPulse } from "@/lib/admin";
+import { getLiveInbox } from "@/lib/adminLive";
 import { getAgentScores, getCommandBoard, getReleaseQueue, getScorecards } from "@/lib/command";
 import { Icon } from "@/components/Icon";
 import { Ar } from "@/components/admin/Ar";
@@ -145,12 +146,15 @@ export default async function AdminHomePage() {
   const admin = await getAmAdmin();
   if (!admin) notFound();
 
-  const [pulse, cards, scores, board, queue] = await Promise.all([
+  const [pulse, cards, scores, board, queue, live, counts] = await Promise.all([
     getAdminPulse(),
     getScorecards(),
     getAgentScores(),
     getCommandBoard(),
     getReleaseQueue(),
+    /* ٨٤٣ — الشريطُ الأصفر يعدّ بطاقاتِ الصندوق كلَّها، والقراءتان يشاركهما الغلافُ الطلبَ نفسَه (`cache()`) */
+    getLiveInbox(),
+    getAdminNavCounts(),
   ]);
 
   const groups = buildPulseGroups(pulse, cards.now, cards.prev);
@@ -160,8 +164,9 @@ export default async function AdminHomePage() {
   const at = pulse?.at ?? scores?.at ?? board?.generated_at ?? null;
   const nowMs = at ? Date.parse(at) : 0;
 
-  /* العددُ هو ما تعرضه غرفةُ القيادة حين يفتحها الشريط، وهو ما يكتبه سطرُ قسمها وشارةُ تبويبها — من `countDecisions` الواحدة */
-  const decisions = countDecisions(board, queue);
+  /* العددُ هو ما يعرضه صندوقُ القرارات حين يفتحه الشريط، وهو ما يكتبه سطرُ قسمها وشارةُ تبويبها — من `countDecisions` الواحدة */
+  const okBoard = board && Array.isArray(board.items_open) && Array.isArray(board.agents) ? board : null;
+  const decisions = countDecisions(okBoard, queue, live.canRaise ? live.pending.length : null, counts);
   /* «11:10 م» داخل سطرٍ عربيّ: الساعةُ وحدَها تُعزل، واللاحقةُ تتبعها — عزلُ الجملة كلِّها يقلبها «م 11:10» */
   const [, hm, ampm] = (at ? /^(\d{1,2}:\d{2})\s*(.*)$/.exec(clock(at)) : null) ?? [null, at ? clock(at) : "", ""];
 
@@ -186,7 +191,7 @@ export default async function AdminHomePage() {
         className={`${buttonClass({ variant: decisions && decisions > 0 ? "primary" : "surface", full: true })} min-h-12 gap-2`}
       >
         <span>
-          <Ar>{decisions === null ? "تعذّرت قراءة القرارات — افتح غرفة القيادة" : decisionsLine(decisions)}</Ar>
+          <Ar>{decisions === null ? "تعذّرت قراءة القرارات — افتح صندوق القرارات" : decisionsLine(decisions)}</Ar>
         </span>
         <Icon name="chevron-down" size={16} className="-rotate-90 rtl:rotate-90" />
       </Link>
@@ -274,7 +279,7 @@ export default async function AdminHomePage() {
           <p className="text-12 leading-relaxed text-muted">ما يطلبه كلُّ وكيلٍ من قرارك الآن، وما رُفع من تحسيناته، مقارنةً بالأسبوع الذي قبله.</p>
         </div>
         {!scores ? (
-          <p className="text-12 leading-relaxed text-muted">لم يُقرأ أداءُ الوكلاء — يظهر هنا بعد تشغيل هجرة غرفة القيادة الخامسة.</p>
+          <p className="text-12 leading-relaxed text-muted">تعذّرت قراءة أداء الوكلاء الآن.</p>
         ) : scores.agents.length === 0 ? (
           <p className="text-12 leading-relaxed text-muted">لم يرفع أيُّ وكيلٍ بنداً بعد.</p>
         ) : (

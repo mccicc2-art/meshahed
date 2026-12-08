@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { adminWhen } from "@/components/admin/when";
 import { getAmAdmin } from "@/lib/data";
 import {
   getAdminTesters,
@@ -46,14 +47,7 @@ const ERRORS: Record<string, string> = {
   bad_email: "بريدٌ غير صالح — تأكّد من الشكل.",
 };
 
-const riyadh = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString("ar-SA", {
-        timeZone: "Asia/Riyadh",
-        dateStyle: "short",
-        timeStyle: "short",
-      })
-    : "—";
+const riyadh = (iso: string | null) => adminWhen(iso);
 
 /** «منذ» بلا مكتبة — الصفحةُ تُقرأ بالنظرة لا بالتاريخ الكامل. */
 function since(iso: string | null): string {

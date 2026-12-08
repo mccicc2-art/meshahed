@@ -21,7 +21,7 @@ import { ImportFixSheet } from "./ImportFixSheet";
 import type { FixItem } from "@/core/importFix";
 import { importRecords, type ImportResult } from "./importPipeline";
 import { DONE_HOLD_MS, makeLine } from "../links/progressLine";
-import { importFromTrakt } from "./trakt";
+import { importFromTrakt, traktRemembered } from "./trakt";
 import { TraktPendingSheet, type TraktPending } from "./TraktPendingSheet";
 import { pickExportFiles, readExportFiles, SOURCES } from "./importSources";
 
@@ -243,13 +243,25 @@ export function ImportScreen() {
   const [traktBusy, setTraktBusy] = useState(false);
   /** 🆕 T516 — تعليقاتُ Trakt التي تنتظر نجومَها */
   const [pending, setPending] = useState<TraktPending[]>([]);
-  async function connectTrakt() {
+  /* 🆕 T841 — سطرُ «من حساب Trakt آخر» يظهر حين تكون الضغطةُ العاديّة مباشرةً (هذا الحسابُ استورد على هذا الجهاز قبلُ):
+     قبل ذلك تعرض الضغطةُ العاديّةُ صفحةَ دخول Trakt أصلاً فلا معنى للسطر (خالد ٨ ديسمبر) */
+  const [traktKnown, setTraktKnown] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void traktRemembered().then((v) => live && setTraktKnown(v));
+    return () => {
+      live = false;
+    };
+  }, []);
+  async function connectTrakt(otherAccount = false) {
     if (traktBusy || busy) return;
     haptic.pick();
     setTraktBusy(true);
     try {
-      const r = await importFromTrakt();
+      const r = await importFromTrakt({ otherAccount });
       if (r.kind === "done") {
+        /* يُقرأ من المحفوظ لا يُفترض: استيرادٌ لم يُعرف فيه رقمُ الحساب لم يُحفظ، فالضغطةُ التالية تسأل ولا معنى للسطر */
+        void traktRemembered().then(setTraktKnown);
         haptic.success();
         /* 🆕 نغمةُ النجاح صريحةً: الإشعارُ بلا نغمةٍ خطأٌ أحمر (D-1323) — فكان «تمّ الاستيراد» يظهر أحمرَ (أحمد ٢٢ نوفمبر) */
         toast.current?.say(
@@ -365,8 +377,15 @@ export function ImportScreen() {
           </View>
         </View>
         <View style={{ height: 1, backgroundColor: tokens.divider }} />
-        {/* رمزُه الربطُ لا سهمُ المشاركة: السهمُ الصاعد يُقرأ «تصدير» */}
-        <Row icon="link" title={t.importTraktRow} subtitle={traktBusy ? t.importTraktWorking : t.importTraktRowHint} busy={traktBusy} onPress={() => void connectTrakt()} />
+        {/* T841 (خالد ٨ ديسمبر: «الشعار جاي حق ربط .. خله حق استيراد») — رمزُ التنزيل (السهمُ النازل) لا السلسلة: Trakt استيرادٌ مرّةً لا ربطٌ دائم (T839)؛ ولا السهمُ الصاعد: يُقرأ «تصدير» */}
+        <Row icon="download" title={t.importTraktRow} subtitle={traktBusy ? t.importTraktWorking : t.importTraktRowHint} busy={traktBusy} onPress={() => void connectTrakt()} />
+        {/* 🆕 T841 — لمن دخل حسابَ Trakt غلطاً: يفتح صفحةَ دخول Trakt بدل الاستيراد المباشر (خالد ٨ ديسمبر) */}
+        {traktKnown ? (
+          <>
+            <View style={{ height: 1, backgroundColor: tokens.divider }} />
+            <Row icon="person" title={t.importTraktOther} subtitle={t.importTraktOtherHint} disabled={traktBusy} onPress={() => void connectTrakt(true)} />
+          </>
+        ) : null}
       </View>
       {two ? dataGroup : null}
         </>}

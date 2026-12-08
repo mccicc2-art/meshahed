@@ -13,6 +13,7 @@ import { cache } from "@/lib/requestCache";
 import { createClient } from "@/lib/supabase/server";
 import type { AdminSubscribers } from "@/core/adminSubscribers";
 import type { AdminPulse } from "@/core/adminPulse";
+import { deployState, type DeployState } from "@/core/adminInbox";
 
 export type AdminOverview = {
   generated_at: string;
@@ -52,7 +53,8 @@ export type AdminTestersSummary = {
   platforms: { platform: string; users: number; app_users: number }[];
 };
 
-export async function getAdminOverview(): Promise<AdminOverview | null> {
+/* ٨٤٣ — `cache()`: صندوقُ القرارات و«الاستقرار» وغلافُ الإدارة يقرؤونها في الطلب نفسِه — رحلةٌ واحدة */
+export const getAdminOverview = cache(async function getAdminOverview(): Promise<AdminOverview | null> {
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("admin_overview");
@@ -61,7 +63,7 @@ export async function getAdminOverview(): Promise<AdminOverview | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function getAdminTestersSummary(): Promise<AdminTestersSummary | null> {
   try {
@@ -212,25 +214,31 @@ export async function revealUserEmail(userId: string): Promise<string | null> {
   }
 }
 
-/** رأسُ `main` على GitHub — عامٌّ بلا توكن، ويُخزّن دقيقةً كي لا تُحرق حصّةُ ٦٠/ساعة. */
-export async function getGitHubHead(): Promise<{ sha: string; message: string; date: string } | null> {
-  try {
-    const res = await fetch("https://api.github.com/repos/mccicc2-art/meshahed/commits/main", {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "loopz-admin" },
-      next: { revalidate: 60 },
-      /* A-28 — مهلةٌ كي لا تتجمّد لوحةُ الإدارة لأجل سطرٍ واحد؛ تسقط في `catch` ⇒ null */
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { sha: string; commit: { message: string; author: { date: string } } };
-    return { sha: j.sha, message: j.commit.message.split("\n")[0], date: j.commit.author.date };
-  } catch {
-    return null;
-  }
-}
-
 /** بصمةُ النشرة الحيّة — نفسُ ما يُرجعه `/api/build`، بلا رحلةٍ إلى أنفسنا. */
 export const LIVE_SHA = process.env.VERCEL_GIT_COMMIT_SHA ?? null;
+
+/**
+ * 🆕 ٨٤٣ — **هل وصل آخرُ رفعٍ إلى الموقع؟** مقارنةُ GitHub بين النشرة الحيّة و`main` (عامّةٌ بلا توكن)، والحكمُ في
+ * `deployState`. كانت الصفحةُ تقرأ رأسَ `main` بقراءةٍ محفوظةٍ دقيقةً — والمحفوظُ يعيش بعد النشر، فقالت عن النشرة الأحدث
+ * إنّها متأخّرة (رآه أحمد ٨ ديسمبر) — قرأت رأسَ `main` القديم بعد أن تغيّرت النشرة. هنا العكس: الرابطُ مفتاحُه النشرةُ نفسُها.
+ * تعذّرُ القراءة `unknown` يُكتب «تعذّر التحقّق» — لا أخضرَ يطمئن ولا أحمرَ يُفزع.
+ */
+export async function getDeployState(): Promise<DeployState> {
+  if (!LIVE_SHA) return "unknown";
+  try {
+    const res = await fetch(`https://api.github.com/repos/mccicc2-art/meshahed/compare/${LIVE_SHA}...main`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "loopz-admin" },
+      /* الرابطُ يحمل بصمةَ النشرة الحيّة فيتغيّر بكلِّ نشر: حفظُ دقيقةٍ آمنٌ ويحمي حصّةَ GitHub بلا توكن (٦٠ في الساعة لعنوان Vercel المشترك) */
+      next: { revalidate: 60 },
+      /* A-28 — مهلةٌ كي لا تتجمّد صفحةُ الإدارة لأجل سطرٍ واحد */
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return "unknown";
+    return deployState(await res.json(), Date.now());
+  } catch {
+    return "unknown";
+  }
+}
 
 /** الحدودُ التي نقيس عليها. الخطّةُ المجانيّةُ في Supabase توقف لا تفوتر. */
 export const LIMITS = {
@@ -489,6 +497,10 @@ export const ADMIN_ERRORS: [string, string][] = [
   ["unknown option", "الخيارُ غير موجودٍ في هذا البند — أعد تحميل الصفحة."],
   ["unknown agent", "الوكيلُ غير موجودٍ في السجلّ."],
   ["not in queue", "تغيّر الطابورُ منذ فتحت الصفحة — أعد التحميل ثمّ وافق."],
+  /* 🆕 ٨٤٣ — صندوقُ القرارات: توجيهُ المالك في مشكلةٍ حيّة، وإغلاقُ قرارٍ مسجَّل */
+  ["problem_gone", "لم تعد هذه المشكلة ظاهرة — أعد تحميل الصفحة."],
+  ["not settleable", "هذا البند لم يعد قراراً مسجَّلاً بلا بناء — أعد تحميل الصفحة."],
+  ["Could not find the function", "تسجيل التوجيه لم يُفعَّل بعد في سجلّ الوكلاء."],
 ];
 
 /** **والخامُ يُعرض حين لا يُعرف** — **رسالةٌ مبهمةٌ أسوأُ من رسالةٍ إنجليزيّة** (D-855). */
@@ -508,6 +520,11 @@ export const ADMIN_OK: Record<string, string> = {
   decided: "سُجّل قرارك — يُنفَّذ في محادثةٍ تقرأ الموافقات",
   release: "سُجّلت موافقتك على الرفع",
   control: "سُجّل طلبُ التحكّم — الإيقافُ فوريّ، والباقي في تشغيل المجلس التالي",
+  /* 🆕 ٨٤٣ — لا وعدَ بأكثر ممّا يحدث: الزرُّ يسجّل، والمنفّذُ يبدأ في دورته، والرفعُ بكلمةٍ منه */
+  raised: "سُجّل توجيهك — يبدأ المنفّذ خلال نحو ساعتين نهاراً، والرفع يبقى بكلمة «ارفع» منك",
+  deferred: "أُجِّل — تجده تحت «ما وجّهت به»",
+  closed: "أُغلق — لن يُعرض عليك ثلاثين يوماً",
+  settled: "أُغلق القرار المسجَّل",
 };
 
 /**
@@ -590,7 +607,7 @@ export type AdminHealth = {
   data: Record<string, { rows: number; oldest: string | null }>;
 };
 
-export async function getAdminHealth(): Promise<AdminHealth | null> {
+export const getAdminHealth = cache(async function getAdminHealth(): Promise<AdminHealth | null> {
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("admin_health");
@@ -599,7 +616,7 @@ export async function getAdminHealth(): Promise<AdminHealth | null> {
   } catch {
     return null;
   }
-}
+});
 
 /**
  * **ما نجمعه ولماذا** — التصنيفُ حكمٌ فيسكن الشيفرة، والعددُ والعمرُ من

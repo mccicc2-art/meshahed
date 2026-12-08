@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { adminWhen } from "@/components/admin/when";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
 import { getAdminBilling, getAdminSubscribers, PROVIDERS, type AdminBilling } from "@/lib/admin";
@@ -43,7 +44,7 @@ export const dynamic = "force-dynamic";
 const fmt = (n: number | null | undefined) => (n ?? 0).toLocaleString("en-US");
 const sar = (n: number | null | undefined) => `${(n ?? 0).toFixed(2)} ر.س`;
 const riyadh = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" }) : "—";
+  adminWhen(iso);
 
 const STORE_AR: Record<string, string> = { app_store: "App Store", play_store: "Google Play", stripe: "الويب" };
 const PLAN_AR: Record<string, string> = { plus: "Plus", gold: "Gold" };

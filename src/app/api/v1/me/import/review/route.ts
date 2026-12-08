@@ -45,6 +45,9 @@ export async function POST(req: NextRequest) {
       stamp,
       "trakt",
     );
-    return ok({ saved: done.reviews > 0, kept: done.reviewsKept > 0 }, ["me:ratings", "me:library"]);
+    /* 🆕 T842 — `me:titles` لا وسمُ العمل وحدَه: ورقةُ النجوم كتبت تقييماً **وتعليقاً**، والتعليقُ («رأيي») ومتوسّطُ النبض ليسا في
+       استعلام الصفحة بل في `title:community` و`title:extras` — ووسمُ العمل لا يبلغهما، فكانت النجومُ ستتجدّد والتعليقُ يبقى غائباً
+       (والتقييمُ التالي يُرسل نصّاً فارغاً فوقه). */
+    return ok({ saved: done.reviews > 0, kept: done.reviewsKept > 0 }, ["me:ratings", "me:library", "me:titles"]);
   });
 }

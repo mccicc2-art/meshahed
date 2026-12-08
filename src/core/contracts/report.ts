@@ -115,6 +115,9 @@ export type StoryTitlesPayload = {
   face?: { name: string; photo: string | null; works: number; titles: Omit<StoryRated, "rating">[] } | null;
   /** 🆕 T767 — **النشاطُ في لوبز هذا الشهر** — لصاحبه وحدَه: تعليقاتُه في النقاشات والردود، وإعجاباتُ مراجعاته، ومتابعوه الجدد */
   activity?: { comments: number; likes: number; followers: number } | null;
+  /** 🆕 T845 — **مراجعاتُ الشهر عدداً** (حصادُ الشهر): لصاحبه ما كتب فيه نصّاً على عملٍ أو حلقة (رقمُ صورته)، ولزائر حصاد عضوٍ
+   *  آخر مراجعاتُ أعماله وحدَها — حلقاتُ غيرك لا تُقرأ بلا دالّةٍ في القاعدة. يغيب من خادمٍ أقدم فتسقط الخانة */
+  reviews?: number | null;
 };
 
 /**

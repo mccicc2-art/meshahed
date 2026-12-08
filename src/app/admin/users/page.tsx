@@ -230,8 +230,7 @@ export default async function AdminUsersPage({
                 (حجّةُ D-927 نفسُها في بلاغ الحساب). */}
             {u.isSystem ? (
               <p className="text-12 text-muted leading-relaxed">
-                حسابُ نظام: يفتح اللوحةَ بـ<code dir="ltr">is_system</code> لا بشارة الإدارة —
-                ولا يُمنح ولا يُسحب ولا يُوقَف من هنا.
+                حسابُ النظام: صلاحيتُه ثابتة، فلا تُمنح ولا تُسحب ولا يُوقَف من هنا.
               </p>
             ) : (
             <form action={setAdmin} className="flex items-center gap-2">

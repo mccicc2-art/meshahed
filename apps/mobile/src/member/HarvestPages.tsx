@@ -510,7 +510,8 @@ export function HTop({ s, titles, width, boxH, note }: { s: ReportStats; titles:
               </View>
             </View>
             <In d={220} rise={6} style={{ alignItems: "center", marginTop: 14 }}>
-              <Text size={38} weight="800" numberOfLines={2} autoDir style={{ textAlign: "center", lineHeight: 46 }}>{one.title}</Text>
+              {/* T845 — العنوانُ الطويلُ يصغر حتى يتّسع سطرين ولا يُقصّ، والسطرُ أطولُ من الحرف فلا يركب سطرَ الوقت تحته (لقطةُ أحمد ٨ ديسمبر) */}
+              <Text size={38} weight="800" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6} autoDir style={{ textAlign: "center", lineHeight: 50, marginBottom: 4 }}>{one.title}</Text>
               {/* سطرٌ واحد كما في اللوحة: الوقتُ والحلقاتُ ثمّ الحصّةُ بلون التمييز */}
               <Lit center size={15} weight="600" parts={[{ t: line(one) }, ...(share ? [{ t: " · " }, { t: share, lit: true }] : [])]} />
               {note ? <Text size={12} muted style={{ textAlign: "center", marginTop: 6 }}>{note}</Text> : null}
@@ -653,7 +654,8 @@ export function HTaste({ s, titles, width }: { s: ReportStats; titles: StoryTitl
               <Avatar uri={photo} size={72} />
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Text size={12} muted>{en ? "Face of the month" : "وجه الشهر"}</Text>
-                <Text size={21} weight="800" numberOfLines={1} autoDir>{face.name}</Text>
+                {/* T845 — الاسمُ على جهة الصفحة كسطرَيه (لا `autoDir`): «Jacob Elordi» كان يلتصق يساراً وعنوانُه وسطرُه يميناً */}
+                <Text size={21} weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{face.name}</Text>
                 <Text size={13} weight="600" muted>
                   {/* بعد «في» المثنّى مجرور: «في عملين» لا «في عملان» (المراجعةُ المستقلّة) */}
                   {en ? `In ${counted(face.works, W.work, locale)} this month` : `في ${face.works === 2 ? "عملين" : counted(face.works, W.work, locale)} هذا الشهر`}
@@ -704,11 +706,12 @@ export function HReview({ r, activity, boxH }: { r: NonNullable<StoryTitlesPaylo
       <View style={{ flex: 1, justifyContent: "center", gap: groupGap }}>
         <In ms={360} rise={10} style={{ alignItems: "center", gap: 6 }}>
           <Poster path={r.poster_path} w={posterW} />
-          <Text size={26} weight="800" numberOfLines={1} autoDir style={{ textAlign: "center" }}>{r.title}</Text>
+          {/* T845 — سطران ويصغر عند الطول: «The Hunger Games: Sunrise on…» كان يُقصّ في سطرٍ واحد */}
+          <Text size={26} weight="800" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} autoDir style={{ textAlign: "center", lineHeight: 32 }}>{r.title}</Text>
           <Score v={r.rating} size={20} />
         </In>
         <In d={120} rise={6} style={{ padding: 16, borderRadius: radius.lg, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, gap: 10 }}>
-          <Text size={48} weight="800" color={tokens.accent} style={{ lineHeight: 40, height: 26 }}>”</Text>
+          {/* T845 (أحمد «١ب») — لا علامةَ اقتباس: كانت مقصوصةً بارتفاعها فيُرى رأسُها «--» فوق النصّ */}
           {open ? (
             <ScrollView style={{ maxHeight: openH }} nestedScrollEnabled>
               <Text size={17} content style={{ lineHeight: 27 }}>{r.text}</Text>
@@ -779,8 +782,12 @@ export function HVisitorCard({ s, titles, name, avatar, month, year, width, onMi
   const persona = personaOf(s, titles, locale);
   /* «في الصدارة» للأوّل حقّاً — قبل إسقاط ما لا ملصقَ له */
   const lead = ranked[0]?.title;
-  const hours = Math.max(1, Math.round(s.minutes / 60));
   const face = titles?.face ?? null;
+  const stats = [
+    { key: "shows", n: Math.max(0, s.titles - s.movies), label: en ? "Shows" : "المسلسلات" },
+    { key: "movies", n: s.movies, label: en ? "Movies" : "الأفلام" },
+    { key: "reviews", n: titles?.reviews ?? 0, label: en ? "Reviews" : "المراجعات" },
+  ].filter((x) => x.n > 0);
   const mid = Math.min(150, Math.round((width - 32) * 0.42));
   const side = Math.round(mid * 0.72);
   return (
@@ -806,7 +813,7 @@ export function HVisitorCard({ s, titles, name, avatar, month, year, width, onMi
         </View>
         ) : null}
         {/* الصفةُ عنواناً و«في الصدارة: …» تحتها — ومع الصفة الاحتياطيّة العملُ الأوّلُ هو العنوان و«في صدارة نوفمبر» تحته (كاتب المحتوى:
-            «رفيق الشاشة» أكبرُ نصٍّ في البطاقة ولا يقول عن صاحبها شيئاً). «في الصدارة: Bohemian Rhapsody» لا «وBohemian…» الملتصقة */}
+            «رفيق الشاشة» أكبرُ نصٍّ في البطاقة ولا يقول عن صاحبها شيئاً). T845 — «في الصدارة» سطرٌ والعنوانُ سطرٌ تحته لا جملةٌ واحدة */}
         {/* البطاقةُ بإطارها من أوّل إطار، والمروحةُ أوّلاً ثمّ الصفةُ والأرقام (مراجعةُ مصمّم الحركة: كانت الأرقامُ تسبق الملصقات) */}
         <In d={180} style={{ alignSelf: "stretch", alignItems: "center" }}>
           {isFallback(persona) && lead ? (
@@ -817,17 +824,26 @@ export function HVisitorCard({ s, titles, name, avatar, month, year, width, onMi
           ) : (
             <>
               <Text size={34} weight="800" color={tokens.accent} style={{ textAlign: "center", lineHeight: 44 }}>{persona}</Text>
-              {lead ? <Text size={17} weight="700" numberOfLines={1} style={{ textAlign: "center", maxWidth: "100%" }}>{en ? `Top title: ${lead}` : `في الصدارة: ${lead}`}</Text> : null}
+              {/* T845 — «في الصدارة» سطرٌ والعنوانُ سطرٌ باتّجاه حروفه: الجملةُ الواحدةُ تخلط العربيّةَ باللاتينيّة فتخرج «Theو…» */}
+              {lead ? <Text size={13} weight="600" muted style={{ textAlign: "center" }}>{en ? "Top title" : "في الصدارة"}</Text> : null}
+              {lead ? <Text size={17} weight="700" numberOfLines={2} autoDir style={{ textAlign: "center", maxWidth: "100%" }}>{lead}</Text> : null}
             </>
           )}
         </In>
         <In d={240} ms={240} style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
-          <StatTile value={hours} label={en ? "Hours watched" : "ساعات المشاهدة"} />
-          {/* الأوسطُ ما غلب وقتَ صاحبه: الحلقاتُ لمن شاهد مسلسلات، والأفلامُ لمن غلبت أفلامُه — لا «2 الحلقات» لمحبّ الأفلام */}
-          {s.episodes > 0 && (s.mix.find((m) => m.key === "movies")?.minutes ?? 0) * 2 <= s.minutes ? <StatTile value={s.episodes} label={en ? "Episodes" : "الحلقات"} /> : <StatTile value={s.movies} label={en ? "Movies" : "الأفلام"} />}
-          <StatTile value={s.activeDays} label={en ? "Days watched" : "أيام المشاهدة"} />
+          {/* T845 (أحمد «أ نفذ») — خاناتُ الصورة المشاركة نفسُها: المسلسلاتُ والأفلامُ والمراجعات، والصفرُ يسقط كما فيها.
+              ⚠️ المراجعاتُ هنا (حصادُ عضوٍ آخر) مراجعاتُ أعماله وحدَها — حلقاتُه لا تُقرأ لزائر، فقد يقلّ الرقمُ عن صورته */}
+          {stats.map((x) => (
+            <StatTile key={x.key} value={x.n} label={x.label} />
+          ))}
         </In>
-        {face ? <Text size={14} weight="600" muted numberOfLines={1} autoDir>{en ? `Face of the month: ${face.name}` : `وجه الشهر: ${face.name}`}</Text> : null}
+        {/* T845 — العنوانُ والاسمُ نصّان في صفّ: الاسمُ اللاتينيُّ داخل جملةٍ عربيّةٍ واحدةٍ يقلب ترتيبَها */}
+        {face ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" }}>
+            <Text size={14} weight="600" muted>{en ? "Face of the month:" : "وجه الشهر:"}</Text>
+            <Text size={14} weight="600" muted numberOfLines={1} style={{ flexShrink: 1 }}>{face.name}</Text>
+          </View>
+        ) : null}
         <View style={{ alignItems: "center", gap: 4 }}>
           <Text size={13} weight="600" muted>{en ? "What's yours?" : "وما حصادك أنت؟"}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

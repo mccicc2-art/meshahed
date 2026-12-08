@@ -1,45 +1,29 @@
 import { notFound } from "next/navigation";
 import { getAmAdmin } from "@/lib/data";
+import { getAdminNavCounts } from "@/lib/admin";
+import { getLiveInbox } from "@/lib/adminLive";
 import { getCommandBoard, getReleaseQueue } from "@/lib/command";
 import { canDecideNow } from "./parts";
-import { CommandRoomView } from "./view";
+import { InboxView } from "./view";
 
 /**
- * ====== 🆕 غرفةُ القيادة (مهمّة ٥٩٣، التصميم «ب — خريطة الأقسام»، اختيارُ أحمد ٢٧ نوفمبر) ======
+ * ====== صندوقُ القرارات (المهمّة ٨٤٣ — كان «غرفة القيادة»، مهمّة ٥٩٣) ======
  *
- * 🎯 **سؤالٌ واحدٌ تجيبه الصفحةُ في خمس ثوانٍ: «ماذا ينتظرني؟»** — لا «ماذا فعل
- * الوكلاء». فالترتيبُ ترتيبُ القرار: العدّادات → أهمُّ بندٍ بأزراره → طابورُ
- * الرفع → الأقسامُ بنقطةِ حالة → نبضُ المنتج. **والتفاصيلُ في «البنود» و«الوكلاء».**
+ * 🎯 **سؤالان**: «ماذا ينتظر كلمتي؟» و«أين وصل ما قلتُه؟» — والجوابُ في `view.tsx`.
  *
- * 🔑 **كلُّ زرٍّ هنا يسجّل لا ينفّذ** (قرار «٢أ»): «وافق على الرفع» صفٌّ في
- * السجلّ، **والرفعُ نفسُه في محادثةٍ تقرأه** — فلا مفتاحَ GitHub في الخادم ولا
- * طريقَ من زرٍّ إلى `main`.
- *
- * ⚖️ **والسجلُّ في مشروع المعاينة لا الإنتاج** (قرار «١أ»): غيابُ المفتاح أو
- * تعطّلُ المعاينة يُظهر سطراً هادئاً لا صفحةً مكسورة — الإدارةُ الباقيةُ تعمل.
+ * 🔑 **خمسُ قراءاتٍ معاً، ثلاثٌ منها يشاركها الغلاف** (`cache()`): لوحةُ الوكلاء وطابورُ الرفع من المعاينة، والمشاكلُ الحيّة
+ * (أعطالُ الإنتاج وتوصياتُه وسجلُّ التوجيهات)، وعدّاداتُ «الناس». الصفحةُ تنتظرها كلَّها — رأسُها يكتب عددَ بطاقاتها.
+ * ⚖️ **والسجلُّ في مشروع المعاينة لا الإنتاج** (قرار «١أ»): تعطّلُه يُكتب سطراً، والمشاكلُ الحيّة وبطاقاتُ «الناس» تبقى.
  */
 export const dynamic = "force-dynamic";
 
-export default async function CommandRoomPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ err?: string; ok?: string }>;
-}) {
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ err?: string; ok?: string }> }) {
   const admin = await getAmAdmin();
   if (!admin) notFound();
   const sp = await searchParams;
-  const [board, queue, canDecide] = await Promise.all([
-    getCommandBoard(),
-    getReleaseQueue(),
-    canDecideNow(),
-  ]);
+  const [board, queue, live, counts, canDecide] = await Promise.all([getCommandBoard(), getReleaseQueue(), getLiveInbox(), getAdminNavCounts(), canDecideNow()]);
+  /* شكلٌ ناقصٌ من المعاينة يُعامل غياباً — كما في الغلاف */
+  const okBoard = board && Array.isArray(board.items_open) && Array.isArray(board.agents) ? board : null;
 
-  return (
-    <CommandRoomView
-      board={board}
-      queue={queue}
-      canDecide={canDecide}
-      sp={sp}
-    />
-  );
+  return <InboxView board={okBoard} queue={queue} live={live} counts={counts} canDecide={canDecide} sp={sp} />;
 }

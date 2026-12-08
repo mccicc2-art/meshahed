@@ -97,15 +97,16 @@ export async function storyTitles(
   const stats =
     known ??
     (await buildPeriodStats(period, period === "month" ? offset : 0, locale, tz, targetId ? { id: targetId } : undefined, { harvest: period === "month" }));
-  const [extra, face, activity] =
+  const [extra, face, activity, reviews] =
     period === "month"
       ? await Promise.all([
           monthExtras(stats.range, targetId && theirs ? { id: targetId, rows: theirs } : undefined),
           monthFace(stats, locale),
           targetId ? Promise.resolve(null) : monthActivity(stats.range),
+          monthReviewCount(stats.range, theirs ?? undefined),
         ])
-      : [null, undefined, undefined];
-  const more = period === "month" ? { face: face ?? null, activity: activity ?? null } : {};
+      : [null, undefined, undefined, undefined];
+  const more = period === "month" ? { face: face ?? null, activity: activity ?? null, reviews: reviews ?? null } : {};
   if (stats.empty) return { top: [], loved: [], ...(extra ?? {}), ...more };
   const all = stats.allTitles;
   const rated = theirs
@@ -201,6 +202,36 @@ async function monthActivity(range: StatsRange): Promise<StoryTitlesPayload["act
     ]);
     if (posts.error || replies.error || likes.error || followers.error) return null;
     return { comments: (posts.count ?? 0) + (replies.count ?? 0), likes: likes.count ?? 0, followers: followers.count ?? 0 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 🆕 T845 — **مراجعاتُ الشهر عدداً** (أحمد ٨ ديسمبر: «خلها مسلسل فلم مراجعة»): رقمُ صورة الحصاد وصفحةِ مشاركته من هنا وحدَه.
+ * - **لصاحبه**: ما كتب فيه نصّاً على عملٍ (`ratings`) أو حلقةٍ (`episode_ratings`) وآخرُ تعديله داخل الشهر، بحدود `StatsRange`
+ *   نفسِها التي يحسب بها `monthExtras`. المخفيُّ بالإشراف لا يُعدّ.
+ * - **لعضوٍ آخر** (`rows` — صفوفُ `user_ratings` التي يراها زائرُه، والمخفيُّ أُسقط قبلها): مراجعاتُ أعماله وحدَها؛ حلقاتُه لا تُقرأ هنا.
+ * الفشلُ `null` فتسقط الخانة — لا رقمٌ مخترَع.
+ */
+export async function monthReviewCount(range: StatsRange, rows?: RatingRow[]): Promise<number | null> {
+  try {
+    const from = new Date(range.from.getTime() - range.shift).toISOString();
+    const to = new Date(range.to.getTime() + 86_400_000 - range.shift).toISOString();
+    if (rows) {
+      const a = Date.parse(from);
+      const z = Date.parse(to);
+      return rows.filter((r) => r.review?.trim() && Date.parse(r.updated_at) >= a && Date.parse(r.updated_at) < z).length;
+    }
+    const uid = await getUserId();
+    if (!uid) return null;
+    const db = await createClient();
+    const [titles, episodes] = await Promise.all([
+      db.from("ratings").select("tmdb_id", { count: "exact", head: true }).eq("user_id", uid).not("review", "is", null).neq("review", "").or("hidden.is.null,hidden.eq.false").gte("updated_at", from).lt("updated_at", to),
+      db.from("episode_ratings").select("show_tmdb_id", { count: "exact", head: true }).eq("user_id", uid).not("review", "is", null).neq("review", "").gte("updated_at", from).lt("updated_at", to),
+    ]);
+    if (titles.error || episodes.error) return null;
+    return (titles.count ?? 0) + (episodes.count ?? 0);
   } catch {
     return null;
   }

@@ -1,8 +1,9 @@
 /* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text -- صورةٌ يرسمها satori على الخادم: لا `next/image` ولا قارئَ شاشة */
 import "server-only";
 
-import { shapedText } from "@/lib/reviewCard";
-import { shareFooter } from "@/lib/shareFooter";
+import { hasArabic, shapedText } from "@/lib/reviewCard";
+import { shareFooter, type FooterInk } from "@/lib/shareFooter";
+import { DEFAULT_THEME, themeById, themeScheme } from "@/core/themes";
 import type { Locale } from "@/core/i18n";
 
 /**
@@ -27,6 +28,57 @@ const FG = "#F7F7F7";
 const MUTED = "#A0A0A0";
 const GAP = 16;
 
+/**
+ * 🆕 T845 — **ألوانُ البطاقة من ثيم صاحبها** (أحمد ٨ ديسمبر «تطلع بألوان ثيمك» ثمّ «١أ»: الثيمُ كلُّه لا لونُ التمييز وحده) —
+ * الخلفيّةُ والنصُّ والخافتُ ولونُ التمييز من `core/themes.ts` نفسِه الذي يرسم التطبيق، فمن اختار النهاريَّ تخرج بطاقتُه فاتحة.
+ * `DARK_INK` هو ما كانت عليه البطاقةُ قبلها — وصورُ صفحات القصّة (`yearPages`) باقيةٌ عليه لأنّ أجسامَها داكنةٌ مرسومةٌ بيدها.
+ */
+export type CardInk = FooterInk & { bg: string; muted: string; tile: string; edge: string; glow: string };
+
+export const DARK_INK: CardInk = {
+  bg: "#050505",
+  fg: FG,
+  muted: MUTED,
+  accent: Y,
+  tile: "#181818",
+  edge: "rgba(255,255,255,0.10)",
+  glow: "rgba(255,212,0,0.16)",
+  url: "#8A8A8A",
+  iconEdge: "#2A2A2A",
+  light: false,
+};
+
+/** لونٌ سداسيٌّ بشفافيّة — للضوء خلف الجملة. ما ليس سداسيّاً يُعاد كما هو (لا لونَ يسقط) */
+function alpha(hex: string, a: number): string {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const h = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+  return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`;
+}
+
+/** ثيمُ العضو (`profiles.theme`، والمصنوعُ «صمّم لونك» منه) ⇒ ألوانُ البطاقة. الغائبُ لوبز الافتراضيّ = `DARK_INK` نفسُه */
+export function inkOfTheme(themeId: string | null | undefined): CardInk {
+  const t = themeById(themeId);
+  /* لوبزُ الافتراضيُّ (عمودُ `profiles.theme` يبدأ «loopz»، والمجهولُ يُردّ إليه) يبقى بطاقتَه كما كانت درجةً درجة — لا رماديّاتُ
+     الواجهة المسطّحة ولا ذيلٌ يخالف أخواتِه الإحدى عشرة (المراجعةُ المستقلّة) */
+  if (!themeId || t === DEFAULT_THEME) return DARK_INK;
+  const v = t.vars;
+  const light = themeScheme(t) === "light";
+  return {
+    bg: v.background,
+    fg: v.foreground,
+    muted: v.muted,
+    accent: v.accent,
+    tile: v.surface,
+    edge: v.border,
+    /* لا ضوءَ على الفاتح: تدرّجُ لونٍ داكنٍ على أبيضَ يُرسم حلقاتٍ مرئيّة (مقيسٌ في تصيير النهاريّ) لا ضوءاً */
+    glow: alpha(v.accent, light ? 0 : 0.16),
+    url: v.muted,
+    iconEdge: v.border,
+    light,
+  };
+}
+
 
 export type YearCardInput = {
   locale: Locale;
@@ -44,12 +96,17 @@ export type YearCardInput = {
   posters: string[];
   /** الخاناتُ بترتيب القراءة: ساعاتٌ · مسلسلاتٌ · أفلام — ما كان صفراً لا يصل */
   stats: { value: string | null; unit: string }[];
+  /** 🆕 T845 — حصادُ الشهر: «في الصدارة» سطراً صغيراً والعنوانُ تحته سطراً مستقلّاً باتّجاه حروفه — جملةٌ واحدةٌ تخلط العربيّةَ
+   *  باللاتينيّة كانت تخرج «Theو…» (لقطةُ أحمد ٨ ديسمبر). يحلّ محلَّ `sub` حين يُعطى */
+  top?: { label: string; title: string };
+  /** 🆕 T845 — ألوانُ الثيم (`inkOfTheme`). الغيابُ = `DARK_INK` */
+  ink?: CardInk;
 };
 
 /** الرأسُ والذيلُ والضوءُ — 🆕 مشتركةٌ بين البطاقة وصور صفحات القصّة (`yearPages`): إطارٌ واحدٌ لا نسختان */
 export type YearFrameInput = Pick<YearCardInput, "locale" | "year" | "month" | "name" | "username" | "avatar">;
 
-export async function yearFrame(c: YearFrameInput) {
+export async function yearFrame(c: YearFrameInput, ink: CardInk = DARK_INK) {
   const ar = c.locale !== "en";
   const dir = ar ? "rtl" : "ltr";
   const row = ar ? "row-reverse" : "row";
@@ -67,11 +124,13 @@ export async function yearFrame(c: YearFrameInput) {
       cta,
       icon: harvest ? "sparkles" : "chart",
       rtl: ar,
+      ink,
     }),
-    shapedText(c.name, { width: 560, size: 40, lineHeight: 1.2, maxLines: 1, color: FG, dir, face: "app" }),
+    shapedText(c.name, { width: c.month ? 500 : 560, size: 40, lineHeight: 1.2, maxLines: 1, color: ink.fg, dir, face: "app" }),
     /* اتّجاهُ الصفحة لا اتّجاهُ الكلمة: في العربيّة يلتصق المعرّفُ اللاتينيُّ بالصورة من اليمين كالاسم فوقه */
-    handle ? shapedText(handle, { width: 560, size: 28, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular" }) : null,
-    shapedText(tag, { width: 230, size: 30, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular", align: "center" }),
+    handle ? shapedText(handle, { width: c.month ? 500 : 560, size: 28, lineHeight: 1.2, maxLines: 1, color: ink.muted, dir, face: "app-regular" }) : null,
+    /* 🆕 T845 — ٢٩٠ للشهر: «November 2026» كان يُقصّ «November …». السنةُ وصورُ صفحاتها على مقاسها القديم */
+    shapedText(tag, { width: c.month ? 290 : 230, size: 30, lineHeight: 1.2, maxLines: 1, color: ink.muted, dir, face: "app-regular", align: "center" }),
   ]);
   return {
     /* ضوءٌ أصفرُ خافتٌ خلف الجملة — لونُ الهويّة يُقرأ في المصغَّرة */
@@ -84,7 +143,7 @@ export async function yearFrame(c: YearFrameInput) {
           width: W,
           height: 700,
           display: "flex",
-          backgroundImage: "radial-gradient(ellipse 520px 300px at 50% 40%, rgba(255,212,0,0.16), rgba(5,5,5,0))",
+          backgroundImage: `radial-gradient(ellipse 520px 300px at 50% 40%, ${ink.glow}, ${alpha(ink.bg, 0)})`,
         }}
       />
     ),
@@ -92,7 +151,7 @@ export async function yearFrame(c: YearFrameInput) {
     header: (
       <div style={{ position: "absolute", top: 262, left: SIDE, width: INNER, display: "flex", flexDirection: row, alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", flexDirection: row, alignItems: "center", gap: 20 }}>
-          <div style={{ width: 96, height: 96, borderRadius: 48, border: `4px solid ${Y}`, display: "flex", overflow: "hidden", backgroundColor: "#181818" }}>
+          <div style={{ width: 96, height: 96, borderRadius: 48, border: `4px solid ${ink.accent}`, display: "flex", overflow: "hidden", backgroundColor: ink.tile }}>
             {c.avatar ? <img src={c.avatar} width={88} height={88} style={{ objectFit: "cover" }} /> : null}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: ar ? "flex-end" : "flex-start" }}>
@@ -117,6 +176,7 @@ export async function yearCardElement(c: YearCardInput) {
   const ar = c.locale !== "en";
   const dir = ar ? "rtl" : "ltr";
   const row = ar ? "row-reverse" : "row";
+  const ink = c.ink ?? DARK_INK;
   const posters = c.posters.length >= 8 ? c.posters.slice(0, 8) : c.posters.length >= 4 ? c.posters.slice(0, 4) : c.posters;
   /* الملصقُ بمقاس شبكة الأربعة دائماً — ملصقان لا يتضخّمان حتى يبتلعا الأرقام */
   const pw = 200;
@@ -124,38 +184,50 @@ export async function yearCardElement(c: YearCardInput) {
   const rows = posters.length > 4 ? 2 : posters.length ? 1 : 0;
   const gridH = rows ? rows * ph + (rows - 1) * GAP : 0;
   const STATS_H = 150;
-  /* الملصقاتُ والأرقامُ كتلةٌ واحدةٌ في وسط ما بين الجملة (٦٠٠) والذيل (١٤٧٠) — صفٌّ واحدٌ لا يترك فراغاً تحته */
-  const blockH = gridH + (gridH ? 40 : 0) + STATS_H;
-  const gridTop = Math.round(600 + Math.max(0, (850 - blockH) / 2));
-  const statsTop = gridTop + gridH + (gridH ? 40 : 0);
+  /* 🆕 T845 — العنوانُ يُرسم باتّجاه حروفه: لاتينيٌّ من اليسار حتى في البطاقة العربيّة، والعربيُّ الأصلُ من اليمين */
+  const topDir = c.top && hasArabic(c.top.title) ? "rtl" : "ltr";
 
-  const [frame, leadT, personaT, subT, ...statT] = await Promise.all([
-    yearFrame(c),
-    shapedText(c.month ? (ar ? "شهري في لوبز" : "My month on Loopz") : c.year === null ? (ar ? "رحلتي في لوبز" : "My Loopz journey") : ar ? "سنتي في لوبز" : "My year on Loopz", { width: INNER, size: 34, lineHeight: 1.2, maxLines: 1, color: MUTED, dir, face: "app-regular", align: "center" }),
-    shapedText(c.persona, { width: INNER, size: 92, lineHeight: 1.15, maxLines: 2, color: Y, dir, face: "app", align: "center" }),
-    c.sub ? shapedText(c.sub, { width: INNER, size: 40, lineHeight: 1.2, maxLines: 1, color: FG, dir, face: "app", align: "center" }) : Promise.resolve(null),
+  const [frame, leadT, personaT, subT, topLabelT, topTitleT, ...statT] = await Promise.all([
+    yearFrame(c, ink),
+    shapedText(c.month ? (ar ? "شهري في لوبز" : "My month on Loopz") : c.year === null ? (ar ? "رحلتي في لوبز" : "My Loopz journey") : ar ? "سنتي في لوبز" : "My year on Loopz", { width: INNER, size: 34, lineHeight: 1.2, maxLines: 1, color: ink.muted, dir, face: "app-regular", align: "center" }),
+    shapedText(c.persona, { width: INNER, size: 92, lineHeight: 1.15, maxLines: 2, color: ink.accent, dir, face: "app", align: "center" }),
+    c.sub && !c.top ? shapedText(c.sub, { width: INNER, size: 40, lineHeight: 1.2, maxLines: 1, color: ink.fg, dir, face: "app", align: "center" }) : Promise.resolve(null),
+    c.top ? shapedText(c.top.label, { width: INNER, size: 32, lineHeight: 1.2, maxLines: 1, color: ink.muted, dir, face: "app-regular", align: "center" }) : Promise.resolve(null),
+    /* سطران ثمّ «…» — «The Hunger Games: Sunrise on the Reaping» يُقرأ كاملاً لا مقصوصاً بعد كلمته الثالثة */
+    c.top ? shapedText(c.top.title, { width: INNER, size: 42, lineHeight: 1.2, maxLines: 2, color: ink.fg, dir: topDir, face: "app", align: "center" }) : Promise.resolve(null),
     ...c.stats.flatMap((s) => [
-      s.value ? shapedText(s.value, { width: INNER / 3, size: 96, lineHeight: 1.1, maxLines: 1, color: Y, dir: "ltr", face: "app", align: "center" }) : Promise.resolve(null),
-      shapedText(s.unit, { width: INNER / 3, size: s.value ? 32 : 44, lineHeight: 1.2, maxLines: 1, color: s.value ? MUTED : Y, dir, face: s.value ? "app-regular" : "app", align: "center" }),
+      s.value ? shapedText(s.value, { width: INNER / 3, size: 96, lineHeight: 1.1, maxLines: 1, color: ink.accent, dir: "ltr", face: "app", align: "center" }) : Promise.resolve(null),
+      shapedText(s.unit, { width: INNER / 3, size: s.value ? 32 : 44, lineHeight: 1.2, maxLines: 1, color: s.value ? ink.muted : ink.accent, dir, face: s.value ? "app-regular" : "app", align: "center" }),
     ]),
   ]);
 
+  /* الملصقاتُ والأرقامُ كتلةٌ واحدةٌ في وسط ما بين الجملة (٦٠٠) والذيل (١٤٧٠) — صفٌّ واحدٌ لا يترك فراغاً تحته.
+     🆕 T845 — وتنزل تحت الجملة إن طالت في الشهر (صفةٌ في سطرين وعنوانٌ في سطرين): الجملةُ لا تركب الملصقات. السنةُ بلا سطر
+     العنوان على حسابها القديم — الحدُّ فيها كان يدفع ثمانيةَ ملصقاتٍ وأرقامَها إلى الذيل */
+  const SENT_TOP = 420;
+  const sentH = [leadT, personaT, subT, topLabelT, topTitleT].filter((x) => !!x).reduce((h, x, i) => h + x!.height + (i ? 10 : 0), 0);
+  const blockH = gridH + (gridH ? 40 : 0) + STATS_H;
+  const gridTop = Math.max(Math.round(600 + Math.max(0, (850 - blockH) / 2)), c.top ? SENT_TOP + sentH + 40 : 0);
+  const statsTop = gridTop + gridH + (gridH ? 40 : 0);
+
   return (
-    <div style={{ width: W, height: YEAR_CARD.height, display: "flex", flexDirection: "column", backgroundColor: "#050505", position: "relative" }}>
+    <div style={{ width: W, height: YEAR_CARD.height, display: "flex", flexDirection: "column", backgroundColor: ink.bg, position: "relative" }}>
       {frame.glow}
       {frame.header}
 
       {/* الجملة */}
-      <div style={{ position: "absolute", top: 420, left: SIDE, width: INNER, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+      <div style={{ position: "absolute", top: SENT_TOP, left: SIDE, width: INNER, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
         {img(leadT)}
         {img(personaT)}
         {img(subT)}
+        {img(topLabelT)}
+        {img(topTitleT)}
       </div>
 
       {/* ملصقاتُ السنة — صفّان من أربعة أو صفٌّ واحد */}
       <div style={{ position: "absolute", top: gridTop, left: SIDE, width: INNER, display: "flex", flexDirection: row, flexWrap: "wrap", justifyContent: "center", gap: GAP }}>
         {posters.map((src, i) => (
-          <div key={i} style={{ width: pw, height: ph, borderRadius: 18, overflow: "hidden", display: "flex", border: "2px solid rgba(255,255,255,0.10)", backgroundColor: "#111111" }}>
+          <div key={i} style={{ width: pw, height: ph, borderRadius: 18, overflow: "hidden", display: "flex", border: `2px solid ${ink.edge}`, backgroundColor: ink.tile }}>
             <img src={src} width={pw} height={ph} style={{ objectFit: "cover" }} />
           </div>
         ))}

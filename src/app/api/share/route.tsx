@@ -41,7 +41,7 @@ import { asStatsPeriod, buildPeriodStats, statsRange } from "@/lib/periodStats";
 import { dailyLineAr, hm, reportLead } from "@/core/statsFormat";
 import { shapedText } from "@/lib/reviewCard";
 import { asTimeZone } from "@/core/zone";
-import { yearCardElement, YEAR_CARD } from "@/lib/yearCard";
+import { inkOfTheme, yearCardElement, YEAR_CARD } from "@/lib/yearCard";
 import { yearPageElement, type YearPage } from "@/lib/yearPages";
 import { shareFooter } from "@/lib/shareFooter";
 import { countedUnit, harvestPersona, monthName, yearPersona } from "@/core/yearPersona";
@@ -53,7 +53,7 @@ import { getTv, tvImdbIdStrict } from "@/lib/tmdb";
 import { seasonImdbRatings } from "@/lib/omdb";
 import { allow } from "@/core/ratelimit";
 import { loopzArt } from "@/lib/curatedArt";
-import { asHistoryPeriod, cardArt, historyTitles, myRatingsFor, parseHide, storyTitles, type HistoryPeriod } from "@/lib/historyShare";
+import { asHistoryPeriod, cardArt, historyTitles, monthReviewCount, myRatingsFor, parseHide, storyTitles, type HistoryPeriod } from "@/lib/historyShare";
 
 export const runtime = "nodejs";
 
@@ -521,13 +521,20 @@ async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year
   /* 🆕 كلُّ الأوقات بالأيّام («128 يوماً» في القصّة) — والساعاتُ إن لم يبلغ يوماً */
   const days = scope === "all" ? Math.floor(stats.minutes / 1440) : 0;
   const shows = stats.titles - stats.movies;
-  const raw: { n: number; w: Parameters<typeof countedUnit>[1] }[] = month
+  /* 🆕 T845 — الشهرُ (أحمد ٨ ديسمبر: «٢٠ ساعة حلقتان ٧ أيام … ماهي واضحة، خلها مسلسل فلم مراجعة»): **عددُ المسلسلات والأفلام
+     والمراجعات** — رقمٌ دائماً فوق عنوانٍ معرَّفٍ ثابت يصحّ مع كلِّ عدد («المسلسلات · الأفلام · المراجعات»)، لا «حلقتان» كلمةً
+     كبيرةً بلا رقمٍ في وسط الصفّ. الصفرُ يسقط كما كان */
+  const monthStats = month
     ? [
-        /* 🆕 T767 — الشهرُ (المقترحُ المعتمد «١أ»): الساعاتُ · الحلقاتُ · أيّامُ المشاهدة */
-        { n: hours, w: { one: "ساعة واحدة", two: "ساعتان", few: "ساعات", many: "ساعة", hundred: "ساعة", en1: "hour", enN: "hours" } },
-        { n: stats.episodes, w: { one: "حلقة واحدة", two: "حلقتان", few: "حلقات", many: "حلقة", hundred: "حلقة", en1: "episode", enN: "episodes" } },
-        { n: stats.activeDays, w: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوم", hundred: "يوم", en1: "day", enN: "days" } },
+        { n: shows, unit: locale === "en" ? "Shows" : "المسلسلات" },
+        { n: stats.movies, unit: locale === "en" ? "Movies" : "الأفلام" },
+        { n: (await monthReviewCount(stats.range)) ?? 0, unit: locale === "en" ? "Reviews" : "المراجعات" },
       ]
+        .filter((x) => x.n > 0)
+        .map((x) => ({ value: num(x.n, "en"), unit: x.unit }))
+    : null;
+  const raw: { n: number; w: Parameters<typeof countedUnit>[1] }[] = month
+    ? []
     : [
     days > 0
       ? { n: days, w: { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوم", hundred: "يوم", en1: "day", enN: "days" } }
@@ -543,7 +550,8 @@ async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year
   /* «في الصدارة» للأوّل حقّاً — قبل إسقاط ما لا ملصقَ له (المراجعةُ المستقلّة) */
   const first = stats.topTitles[0];
   const lead = month && first ? (first.key === top[0]?.key ? arts?.[0]?.title : (await cardArt(first)).title) || first.title : "";
-  const sub = month && lead ? (locale === "en" ? `with ${lead} on top` : `و${lead} في الصدارة`) : undefined;
+  /* 🆕 T845 — «في الصدارة» سطرٌ والعنوانُ سطرٌ (لا جملةٌ واحدةٌ تخلط الاتّجاهين) */
+  const leadLine = month && lead ? { label: locale === "en" ? "Top title" : "في الصدارة", title: lead } : undefined;
   const el = await yearCardElement({
     locale,
     year: scope === "all" ? null : stats.range.from.getUTCFullYear(),
@@ -553,10 +561,12 @@ async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year
     username: profile?.username ?? null,
     avatar,
     persona,
-    sub,
+    top: leadLine,
     posters: posters.filter((p): p is string => !!p),
     /* لا خانةَ صفر: ما لم يُشاهَد منه شيءٌ لا يُرسم */
-    stats: raw.filter((x) => x.n > 0).map((x) => countedUnit(x.n, x.w, locale)),
+    stats: monthStats ?? raw.filter((x) => x.n > 0).map((x) => countedUnit(x.n, x.w, locale)),
+    /* 🆕 T845 — بثيم صاحبها (أحمد «١أ»): الحصادُ والسنةُ وكلُّ الأوقات بطاقةٌ واحدة */
+    ink: inkOfTheme(profile?.theme),
   });
   return new ImageResponse(el, {
     ...YEAR_CARD,
@@ -792,3 +802,4 @@ async function episodesImage(locale: Locale, tvId: number) {
   });
   return new ImageResponse(el, { ...EPISODE_CARD, headers: { "Cache-Control": "private, no-store" } });
 }
+

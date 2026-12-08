@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { showNextEpisodeCard } from "@/core/nextEpisodeCard";
 import type { WhenTarget } from "./WhenSheet";
 import { mark } from "../perfMarks";
 import { Pressable, View, type ViewInstance } from "react-native";
@@ -273,8 +274,12 @@ export function SeasonAccordion({
   const seenIn = (n: number) => show.me.watched.some((k) => k.startsWith(`${n}:`));
 
   /* الحلقةُ التالية: أوّلُ حلقةٍ مبثوثةٍ لم تُشاهَد بترتيب المواسم (والمخفيُّ بالفلر لا يُعدّ) */
+  /* 🆕 T842 (خالد ٨ ديسمبر) — **لمن يتابع العملَ أو وضعه في مكتبته**: عملٌ ليس في مكتبته لا يُسأل «شاهدتها؟» عن حلقته الأولى
+     (`showNextEpisodeCard`). `watched` و`show.me` من مخبأ الصفحة نفسِه الذي تعدّله الأفعالُ متفائلةً (دائرةُ حلقة · «للمشاهدة» ·
+     «شاهدت الموسم») — فالبطاقةُ تظهر وتغيب مع الضغطة لا بعد الجلب */
+  const watching = showNextEpisodeCard({ watchedCount: watched.size, following: show.me.following, dropped: show.me.dropped, positions: show.me.positions?.length });
   const nextEp = useMemo(() => {
-    if (pending) return null;
+    if (pending || !watching) return null;
     for (const sm of show.seasons) {
       if (sm.season_number < 1 || sm.aired <= 0) continue;
       const f = sm.first_episode ?? 1;
@@ -284,7 +289,7 @@ export function SeasonAccordion({
       }
     }
     return null;
-  }, [show.seasons, watched, skip, pending]);
+  }, [show.seasons, watched, skip, pending, watching]);
   const nextQ = useQuery({ ...seasonQuery(show.id, nextEp?.season ?? 1, showRatings || (nextEp ? seenIn(nextEp.season) : false)), enabled: !!nextEp });
   const nextData = nextEp ? nextQ.data?.episodes.find((e) => e.episode_number === nextEp.episode) ?? null : null;
   const markNext = useMutation({

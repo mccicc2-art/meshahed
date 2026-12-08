@@ -8,6 +8,7 @@ import { stackAboveRoots } from "../nativeStack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qk, write, ApiError, isGuest, useGuestUpgrade, downloadTo } from "../api";
+import { session } from "../session";
 import { File, Paths } from "expo-file-system";
 import { useApp } from "../state";
 import { haptic } from "../haptics";
@@ -559,6 +560,32 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     return () => sub.remove();
   }, [flushQuick]);
   useEffect(() => flushQuick, [kind, id, flushQuick]);
+  /* 🆕 T842 — **العودةُ من الخلفيّة تجدّد صفحةَ العمل إن شاخت** (تسجيلُ خالد ٨ ديسمبر): ما يُكتب والتطبيقُ في الخلفيّة — مشاهدةٌ
+     سجّلها جهازُ البيت أو منصّةٌ، أو استيرادٌ أُكمل في المتصفّح — لا يصل التطبيقَ بوسم، والصفحةُ المفتوحةُ لا تُعيد الجلبَ من
+     نفسها (`refetchOnWindowFocus` مطفأ). `stale` يحصر الجلبَ فيما مضى عليه `staleTime` (دقيقة)، فتبديلٌ سريعٌ بين تطبيقين
+     لا يكلّف طلباً؛ و`inactive` العابرة (مركزُ الإشعارات في الآيفون) ليست خلفيّة. المفتاحُ بادئةٌ فتدخل المواسمُ المفتوحة،
+     ومعها «رأيي» والنبض (`title:community`/`title:extras`) — التعليقُ المستوردُ فيهما لا في استعلام الصفحة.
+     ⚠️ **الرمزُ أوّلاً**: العودةُ بعد ساعةٍ تجد الرمزَ منتهياً، و`softGet` بلا رمزٍ يجلب ردَّ زائر — فكانت صفحةٌ صحيحةٌ ستنقلب
+     هيكلاً معطَّلاً حتى يصل الرمز. يُطلب الرمزُ ثمّ يُجلب؛ وإن تعذّر بقيت الصفحةُ على ما فيها (قديمٌ صحيحٌ خيرٌ من زائر). */
+  useEffect(() => {
+    let wasBg = false;
+    let gone = false;
+    const mine = [qk.title(kind, id), communityKey(kind, id), extrasKey(kind, id)] as const;
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "background") wasBg = true;
+      else if (st === "active" && wasBg) {
+        wasBg = false;
+        void (session.has() ? Promise.resolve(true) : session.request().then((t) => !!t, () => false)).then((ready) => {
+          if (!ready || gone) return;
+          for (const queryKey of mine) void qc.refetchQueries({ queryKey, type: "active", stale: true });
+        });
+      }
+    });
+    return () => {
+      gone = true;
+      sub.remove();
+    };
+  }, [qc, kind, id]);
 
   const webPath = `/${kind === "tv" ? "show" : "movie"}/${id}`;
   /* 🆕 T647 — ما يخرج من التطبيق الرابطُ القصير `/s/t4607` (`core/shareLink`): بطاقتُه تمرّ من جدار البوتات إلى واتساب الآيفون.

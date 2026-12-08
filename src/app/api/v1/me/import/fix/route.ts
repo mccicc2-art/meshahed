@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     if (body?.apply === true) {
       const done = await applyImportFixes(supabase, auth.user.id, pairs);
-      return ok({ items: [], ...done }, ["home", "me:library", "me:stats", "me:ratings", "me:diary"]);
+      return ok({ items: [], ...done }, ["home", "me:library", "me:stats", "me:ratings", "me:diary", "me:titles"]);
     }
     return ok({ items: await findImportFixes(supabase, auth.user.id, pairs), fixed: 0, failed: 0 }, []);
   });
