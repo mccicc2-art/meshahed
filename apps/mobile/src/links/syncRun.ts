@@ -94,3 +94,63 @@ export async function sessionReady(key: string, again: () => void): Promise<bool
   }
   return false;
 }
+
+/** 🆕 T869 — دونها بلا ردٍّ واحد ⇐ عالقة (خالد ٨ ديسمبر: «بدون اي رد خل الحد مثل ماهو ٣ دقايق») */
+export const SYNC_IDLE_MS = 3 * 60_000;
+/** 🆕 T869 — سقفُ المهمّة كلِّها ولو كانت تتقدّم (خالد: «المدة الكلية ١٠ دقايق») */
+export const SYNC_TOTAL_MS = 10 * 60_000;
+const WATCH_TICK_MS = 5_000;
+
+/** حارسُ مهمّة مزامنة: `beat` عند كلِّ ردّ، و`fields` للقياس — أطولُ صمتٍ بين ردّين (`worst`، ms) وسببُ القطع (`why`) */
+export type SyncWatch = { beat: () => void; stop: () => void; fields: () => { worst: number; why?: "idle" | "total" } };
+
+/**
+ * 🆕 T869 — **مهمّةٌ تعمل لا تُقطع** (خالد ٨ ديسمبر: «الاستيراد ما ابغاه يتوقف اذا ما فيه خطأ حدث»): كانت كلُّ مهمّةٍ تُقطع بعد ثلاث
+ * دقائق (أربعٍ لبعضها) ولو كانت تقرأ وتكتب — الآن تُقطع **حين تصمت** ثلاثَ دقائق بلا ردٍّ واحد، أو حين تبلغ عشرَ دقائق كلَّها.
+ * وفي علامة `nfx.sync` أطولُ صمتٍ مرّ بها (`worst`) وسببُ القطع إن قُطعت (`why`) — «ركّب قياس نشوف كيف الأوضاع مع المستخدمين».
+ */
+export function watchSync(onOut: () => void, idleMs = SYNC_IDLE_MS, totalMs = SYNC_TOTAL_MS): SyncWatch {
+  const start = Date.now();
+  let last = start;
+  let worst = 0;
+  let why: "idle" | "total" | undefined;
+  const timer = setInterval(() => {
+    const now = Date.now();
+    if (why) return;
+    if (now - last >= idleMs) why = "idle";
+    else if (now - start >= totalMs) why = "total";
+    if (!why) return;
+    worst = Math.max(worst, now - last);
+    clearInterval(timer);
+    onOut();
+  }, WATCH_TICK_MS);
+  return {
+    beat: () => {
+      const now = Date.now();
+      worst = Math.max(worst, now - last);
+      last = now;
+    },
+    stop: () => clearInterval(timer),
+    fields: () => ({ worst: Math.round(Math.max(worst, why ? 0 : Date.now() - last)), ...(why ? { why } : {}) }),
+  };
+}
+
+/**
+ * 🆕 T869 — مرجعُ صفحة المنصّة نفسُه، وكلُّ ردٍّ منها نبضةٌ للحارس (`watchSync`): كلُّ دالّةٍ فيه تعيد وعداً، فحين يُحسم الوعدُ —
+ * ردٌّ أو فشلُ ردّ — تمرّ النبضة. الصفحةُ التي لا تجيب شيئاً هي وحدها التي تصمت.
+ */
+export function beating<T extends object>(ref: T, beat: () => void): T {
+  return new Proxy(ref, {
+    get(target, key, recv) {
+      const v = Reflect.get(target, key, recv) as unknown;
+      if (typeof v !== "function") return v;
+      return (...args: unknown[]) => {
+        const out = (v as (...a: unknown[]) => unknown).apply(target, args);
+        if (out && typeof (out as Promise<unknown>).then === "function") {
+          (out as Promise<unknown>).then(beat, beat);
+        }
+        return out;
+      };
+    },
+  });
+}

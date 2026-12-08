@@ -1,4 +1,5 @@
 import { num, type Dict, type Locale } from "@/core/i18n";
+import { partnerWords } from "@/core/partnerWords";
 import { partnerExample, partnerMoney, PARTNER_EXAMPLE_PRICE } from "@/core/billing";
 import { Icon } from "@/components/Icon";
 import { SettingsGroup, settingsCard, settingsCardRows } from "@/components/settings/SettingsGroup";
@@ -156,7 +157,8 @@ export function PartnerIntro({
         steps={
           steps?.rows ??
           ([
-            [t.prtStep1, t.prtStep1Sub],
+            /* 🆕 T871 — الطلبُ صار ضغطةً بحساب X الموثّق، فلا «أخبرنا أين تنشر» */
+            [t.prtStep1, partnerWords(locale).step1Sub],
             [t.prtStep2, t.prtStep2Sub],
             [t.prtStep3, t.prtStep3Sub],
           ] as const)

@@ -11,6 +11,7 @@ import { ok } from "@/core/contracts/result";
 import { fail } from "@/lib/v1";
 import { titleOf } from "@/core/media";
 import type { CuratedRailPayload, CuratedCard } from "@/core/contracts/discover";
+import { warmTitles } from "@/lib/titleWarm";
 
 /**
  * `GET /api/v1/discover/rail?tab=shows|movies&key=<CuratedKey>` — صفٌّ منسَّقٌ
@@ -21,6 +22,9 @@ import type { CuratedRailPayload, CuratedCard } from "@/core/contracts/discover"
  * للضيف** كما «اكتشف» نفسُها (D-627)؛ الحدُّ بعنوان الشبكة.
  * ⚠️ **`private`**: `buildSection` تطيع تفضيلاتِ المحتوى لكلِّ قارئ.
  */
+/** بطاقاتُ الصفّ الأولى التي تُسخَّن — ما يملأ الشاشةَ وتمريرةً قصيرة */
+const RAIL_WARM = 8;
+
 export async function GET(req: NextRequest) {
   /* 🆕 PF-03 (وكيل الأداء ٢ ديسمبر) — **`Server-Timing`**: `pre` ما قبل بناء الصفّ (الختمُ والحدُّ والمعاملات) · `rail` بناؤه ·
      `build` الردّ — كي يُقاس المعالجُ وحدَه بلا طرح مسافة الشبكة. أسماءُ مراحلَ ومددٌ فقط، كمسار الملفّ (T663). */
@@ -121,6 +125,9 @@ export async function GET(req: NextRequest) {
           date: dateOfResult(r) || null,
           backdrop_path: r.backdrop_path ?? null,
         }));
+      /* 🆕 T864 — **أوائلُ الصفّ تُسخَّن تفاصيلُها بعد الردّ** (`lib/titleWarm.ts`): ٤١٪ من فتح صفحة العمل كان ينتظر TMDB نصفَ
+         ثانيةٍ لعملٍ رآه العضوُ في بطاقةٍ لتوّه. ما يُرى قبل التمرير الأفقيّ وحدَه — لا الخمسون */
+      warmTitles(cards, RAIL_WARM);
       /* أبوابُ «عرض الكلّ» كما تضعها الصفحة: للأنمي `airing-now`/`most-popular`/`upcoming` وحدَها */
       const sectionKey =
         key === "cinemas" && type !== "anime"

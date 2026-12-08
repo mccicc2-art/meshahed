@@ -6,7 +6,6 @@ import {
   getMyInviteStats,
   getMyInviteList,
   getMyPartnerState,
-  getMyPartnerApplication,
   getMyPartnerDetails,
   getMyPartnerBalance,
   getMyPayoutRequests,
@@ -36,6 +35,7 @@ import { SettingsRow } from "@/components/settings/SettingsRow";
 import { InviteLinkCard } from "@/components/settings/InviteLinkCard";
 import { Disclosure, PartnerIntro, SectionTitle, TermsCard } from "@/components/partners/PartnerIntro";
 import { partnerWords } from "@/core/partnerWords";
+import { sanitizeSocials, socialUrl } from "@/core/socials";
 
 export const dynamic = "force-dynamic";
 
@@ -56,15 +56,22 @@ async function submitApplication(formData: FormData) {
   if (!formData.get("terms")) {
     redirect(`${back}&apply=1&err=${encodeURIComponent("الموافقة على الشروط مطلوبة / Terms agreement is required")}`);
   }
+  /* 🆕 T871 (أحمد ٨ ديسمبر: «الطلبات هنا كثير، قللها» ثمّ «تويتر شرط الان») — **الطلبُ حسابُ X الموثّق نفسُه**: الرابطُ يُبنى في
+     الخادم من المعرّف الذي كتبه ربطُ X (`syncXIdentity`) — لا من خانةٍ يكتبها العضو، ولا خاناتٍ غيره */
+  /* ⚖️ المعرّفُ من `sync_x_identity` (هويّةُ X في `auth.identities`، بجسمٍ `definer`) لا من `profiles.socials`: العمودُ يقبل
+     الكتابةَ من صاحبه مباشرةً، فمعرّفٌ يُكتب بيده يجعل الطلبَ باسم حسابِ غيره (مراجعةُ T871). والدالّةُ تعيد كتابةَ `socials.x` معه */
+  const { data: verified } = await (await createClient()).rpc("sync_x_identity");
+  const xUrl = socialUrl("x", typeof verified === "string" ? verified : null);
+  if (!xUrl) redirect(`${back}&apply=1&err=${encodeURIComponent(partnerWords((await getT()).locale).formNoAccount)}`);
   try {
     await applyPartner({
-      channelUrl: String(formData.get("channel") ?? ""),
-      contentType: String(formData.get("content") ?? ""),
-      platforms: String(formData.get("platforms") ?? ""),
-      followersRange: String(formData.get("followers") ?? ""),
-      country: String(formData.get("country") ?? ""),
-      contentLanguage: String(formData.get("language") ?? ""),
-      reason: String(formData.get("reason") ?? ""),
+      channelUrl: xUrl,
+      contentType: "",
+      platforms: "",
+      followersRange: "",
+      country: "",
+      contentLanguage: "",
+      reason: "",
     });
   } catch (e) {
     redirect(`${back}&apply=1&err=${encodeURIComponent((e as Error).message.slice(0, 120))}`);
@@ -485,9 +492,7 @@ async function PartnersTab({
   const xOk = !!me?.x_verified_at;
   /* 🆕 T818 — التقديمُ بتوثيق X وحدَه (أحمد «٢أ»): سقط شرطُ بلس، والشراكةُ نفسُها تعطيه (الهجرة ٣٠٦) */
   const eligible = xOk;
-  /* التعبئةُ المسبقة تُقرأ فقط حين يُعرض النموذجُ فوق طلبٍ قائم */
-  const app =
-    showForm && state.appStatus !== null ? await getMyPartnerApplication() : null;
+  /* 🆕 T871 — لا تعبئةَ مسبقة: النموذجُ بلا خانات (حسابُ X يُقرأ من الملفّ) */
 
   /* ———— موافَقٌ عليه: لوحةُ الشريك — على نموذجه الثالث بالضبط (D-770c) ————
      حكمُه الجديد «حتى هذي الصفحة الداخلية صممها مثل كذا» نقضٌ معلَنٌ
@@ -797,13 +802,7 @@ async function PartnersTab({
             </p>
           )}
           <div className="mt-3.5 flex items-center justify-center gap-2">
-            <Link
-              href={`${BASE}?tab=partners&edit=1`}
-              replace
-              className={buttonClass({ variant: "surface", size: "sm" })}
-            >
-              {t.prtEdit}
-            </Link>
+            {/* 🆕 T871 — «تعديل الطلب» سقط: الطلبُ بلا خانات، وإعادةُ إرساله كانت تمحو خاناتِ طلبٍ أُرسل بالنموذج الطويل */}
             <form action={withdrawApplication}>
               <button
                 type="submit"
@@ -836,6 +835,8 @@ async function PartnersTab({
         </>
       );
     }
+    const pw = partnerWords(locale);
+    const xHandle = sanitizeSocials(me?.socials).x ?? null;
     return (
       <>
         {state.appStatus === "rejected" && (
@@ -853,19 +854,20 @@ async function PartnersTab({
         <form action={submitApplication}>
           <SettingsGroup label={t.prtApplyTitle}>
             <div className="pb-3.5">
-              <Field name="channel" label={t.prtFieldChannel} value={app?.channelUrl ?? ""} required dir="ltr" />
-              <Field name="content" label={t.prtFieldContent} value={app?.contentType ?? ""} required />
-              <Field name="platforms" label={t.prtFieldPlatforms} value={app?.platforms ?? ""} required />
-              <Field name="followers" label={t.prtFieldFollowers} value={app?.followersRange ?? ""} />
-              <Field name="country" label={t.prtFieldCountry} value={app?.country ?? ""} required />
-              <Field name="language" label={t.prtFieldLanguage} value={app?.contentLanguage ?? ""} required />
-              <Field name="reason" label={t.prtFieldReason} value={app?.reason ?? ""} textarea />
+              {/* 🆕 T871 — لا خانات (أحمد: «مو لازم يكتب شي غير كذا»): حسابُه في X الموثّق يُرسل مع الطلب، يُرى هنا ولا يُحرَّر */}
+              <div className="p-3.5 pb-0">
+                <span className="block mb-1.5 text-12 font-semibold text-muted">{pw.formAccount}</span>
+                <p className="text-14 font-semibold" dir="ltr">
+                  {xHandle ? `@${xHandle}` : "—"}
+                </p>
+                <p className="mt-1.5 text-12 text-muted leading-relaxed">{xHandle ? pw.formAccountNote : pw.formNoAccount}</p>
+              </div>
               <label className="flex items-center gap-2.5 px-3.5 pt-3.5 text-14">
                 <input type="checkbox" name="terms" required className="size-4 accent-accent" />
                 {t.prtTermsAgree}
               </label>
               <div className="px-3.5 pt-3.5">
-                <button type="submit" className={buttonClass({ full: true })}>
+                <button type="submit" disabled={!xHandle} className={buttonClass({ full: true })}>
                   {t.prtSubmit}
                 </button>
               </div>

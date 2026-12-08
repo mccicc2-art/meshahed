@@ -108,7 +108,7 @@ import { addStopAsk } from "@/core/stoppedAsk";
 import { sanitizeWeekSuggest } from "@/core/weekSuggest";
 import type { ChatBgChoice, ChatBgPayload, ChatBgPostersPayload } from "@/core/contracts/settings";
 import { searchGifs, type GifHit } from "@/lib/gif";
-import { IMPORT_CAPS, type ImportPayload, type ImportRun, type ResolveRequest, type ResolveResult } from "@/core/importer";
+import { IMPORT_CAPS, type ImportPayload, type ImportRun, type MatchCand, type ResolveRequest, type ResolveResult } from "@/core/importer";
 import { readImportRuns, recordImportRun, writeImportedReviews } from "@/lib/importRuns";
 import { cleanReviewText, reviewDate } from "@/core/importParse";
 import { getTv, getMovie } from "@/lib/tmdb";
@@ -6495,9 +6495,79 @@ export async function deleteMyAccount(): Promise<{ error?: "busy" | "failed" }> 
 export async function resolveImportItems(
   requests: ResolveRequest[],
 ): Promise<ResolveResult[]> {
+  return (await resolveImportItemsFull(requests)).results;
+}
+
+/**
+ * 🆕 T869 — المطابقةُ ومعها **مرشّحو ما لم يُحسم** (`cands`، بترتيب الطلب): طلبُ «قائمتي» (`ev.strict`) لا يختار الأشهرَ بين أعمالٍ
+ * باسمٍ واحد — يعود بلا عمل ومعه مرشّحوه ليختار العضو. الردُّ القديم (`results`) كما هو لكلِّ قارئ.
+ */
+export async function resolveImportItemsFull(
+  requests: ResolveRequest[],
+): Promise<{ results: ResolveResult[]; cands: (MatchCand[] | null)[] }> {
   const { supabase, user } = await requireUser("import-resolve", 90, 60_000);
   const list = (requests ?? []).slice(0, 40);
-  const { findByExternalId, getMovie, getTv, searchByNameBoth, searchNameCandidates, titleOf, tvByEpisode } = await import("@/lib/tmdb");
+  const candsOut: (MatchCand[] | null)[] = list.map(() => null);
+  const { findByExternalId, getMovie, getTv, searchByNameBoth, searchNameCandidates, titleOf, tvByEpisode, exactNameCandidates, castNamesEn, netflixEpisodeMap } = await import("@/lib/tmdb");
+  const { decideWork, withoutTail, EV_MAX_CANDS } = await import("@/core/evidenceMatch");
+  const yearOfRow = (r: { release_date?: string; first_air_date?: string }) => {
+    const y = Number(((r.release_date || r.first_air_date) ?? "").slice(0, 4));
+    return y > 1870 ? y : null;
+  };
+  const candOf = (r: { id: number; poster_path: string | null; release_date?: string; first_air_date?: string }, media: "tv" | "movie"): MatchCand => ({
+    tmdbId: r.id,
+    mediaType: media,
+    title: titleOf(r as never),
+    posterPath: safeImagePath(r.poster_path),
+    year: yearOfRow(r),
+  });
+
+  /* 🆕 T869 — **الحكمُ بالأدلّة** (`core/evidenceMatch.ts`، خالد «اعتمد»): الاسمُ كما هو ثمّ بلا ما بين القوسين في آخره («The Office (U.S.)»).
+     ممثّلو المرشّحين يُطلبون حين تعطي المنصّةُ ممثّلين وفي الاسم أكثرُ من عمل — أو عملٌ واحدٌ بسنةٍ غير سنتها (الحارسُ على المرشّح الوحيد).
+     لا مطابقَ بالاسم تماماً ⇐ الاحتياطُ القويّ (`rescue`) وحدَه، لا «الأقربُ اسماً». تعذُّرُ TMDB ⇐ `null` بلا مرشّحين (يُعاد لاحقاً). */
+  const strictResolve = async (i: number, rawName: string, media: "tv" | "movie", year: number | undefined, ev: NonNullable<Extract<ResolveRequest, { kind: "name-tv" }>["ev"]>): Promise<ResolveResult> => {
+    const cast = (Array.isArray(ev.cast) ? ev.cast : []).map((x) => String(x ?? "").slice(0, 80)).filter(Boolean).slice(0, 10);
+    const lang = typeof ev.lang === "string" ? ev.lang.slice(0, 5) : undefined;
+    const names = [rawName, withoutTail(rawName)].filter((x): x is string => !!x);
+    let shown: MatchCand[] | null = null;
+    for (const name of names) {
+      const { exact, any } = await exactNameCandidates(name, media, year);
+      if (!exact.length) {
+        if (!shown && any.length) shown = any.slice(0, 5).map((r) => candOf(r, media));
+        continue;
+      }
+      /* أكثرُ من ستّة أعمالٍ بالاسم نفسِه («Home» · «Mother»): لا يُحكم إلّا بمرشّحٍ وحيدٍ بسنة المنصّة نفسِها (سنةٌ صارمة) — ثمّ حارسُ
+         الممثّلين عليه. وغيرُ ذلك يُعرض: الخطواتُ على ستّةٍ مقطوعين قد تستبعد العملَ الصحيح ثمّ تختار غيرَه (المراجعةُ المستقلّة) */
+      const crowded = exact.length > EV_MAX_CANDS;
+      const sameYear = crowded && year && !ev.yearSoft ? exact.filter((r) => yearOfRow(r) === year) : [];
+      if (crowded && sameYear.length !== 1) {
+        candsOut[i] = exact.slice(0, EV_MAX_CANDS).map((r) => candOf(r, media));
+        return null;
+      }
+      const pool = crowded ? sameYear : exact.slice(0, EV_MAX_CANDS);
+      const cands = pool.map((r) => ({ id: r.id, year: yearOfRow(r), lang: r.original_language ?? null }));
+      const needCast = cast.length > 0 && (pool.length > 1 || (!!year && cands[0].year !== year));
+      const castOf = needCast ? new Map<number, string[]>() : null;
+      if (castOf) {
+        await Promise.all(pool.map(async (r) => {
+          const names = await castNamesEn(media, r.id);
+          if (names) castOf.set(r.id, names);
+        }));
+      }
+      const v = decideWork(cands, { year: year ?? null, cast, lang, yearSoft: ev.yearSoft === true }, castOf);
+      if ("pick" in v) {
+        const row = pool.find((r) => r.id === v.pick);
+        if (row) return { tmdbId: row.id, mediaType: media, title: titleOf(row), posterPath: safeImagePath(row.poster_path) };
+      }
+      const left = "left" in v ? v.left : [];
+      candsOut[i] = (left.length ? pool.filter((r) => left.includes(r.id)) : pool).map((r) => candOf(r, media));
+      return null;
+    }
+    const saved = await rescue(rawName, media, year).catch(() => null);
+    if (saved) return saved;
+    candsOut[i] = shown;
+    return null;
+  };
   const { nameVariants, rescuePick } = await import("@/core/importRescue");
 
   /* 🆕 T848 — **احتياطُ ما لم يجده الاسم** (خالد ٨ ديسمبر «3 … احتياط لها اذا ما عرفت عمل»): الاسمُ بلا ما أضافه الملفّ (سنةٌ
@@ -6525,7 +6595,7 @@ export async function resolveImportItems(
   const malIdx = fribb ? (await fribb.fribbIndex()).idx : null;
   if (fribb && !malIdx) throw new Error("تعذّر تحميل جدول ربط الأنمي — حاول بعد دقائق / Couldn't load the anime mapping — try again in a few minutes");
 
-  const one = async (req: ResolveRequest): Promise<ResolveResult> => {
+  const one = async (req: ResolveRequest, idx: number): Promise<ResolveResult> => {
     try {
       if (req.kind === "mal") {
         const e = malIdx?.byMal.get(intId(req.id));
@@ -6600,12 +6670,17 @@ export async function resolveImportItems(
 
       /* 🆕 نتفليكس — المسلسلُ بحلقةٍ منه أوّلاً (`tvByEpisode`)، ثمّ بالاسم كأيِّ ملفّ */
       if (req.kind === "netflix-tv") {
-        const hit = (await tvByEpisode(String(req.name ?? "").slice(0, 200), intIn(req.s, 0, 100), intIn(req.e, 0, 20_000), String(req.title ?? "").slice(0, 300))) ?? (await searchByNameBoth(String(req.name ?? "").slice(0, 200), "tv")).hit;
+        const aligned = await tvByEpisode(String(req.name ?? "").slice(0, 200), intIn(req.s, 0, 100), intIn(req.e, 0, 20_000), String(req.title ?? "").slice(0, 300));
+        const hit = aligned ?? (await searchByNameBoth(String(req.name ?? "").slice(0, 200), "tv")).hit;
         if (!hit) return null;
-        return { tmdbId: hit.id, mediaType: "tv", title: titleOf(hit), posterPath: safeImagePath(hit.poster_path) };
+        /* 🆕 T869 — حلقاتُ المسلسل تُطابَق واحدةً واحدة (`netflixEpisodeMap`) حين يرسلها التطبيق — تطبيقٌ قديمٌ بلا `eps` كما كان */
+        const eps = Array.isArray(req.eps) ? req.eps.slice(0, 400).map((x) => ({ s: intIn(x?.s, 0, 100), e: intIn(x?.e, 0, 20_000), t: String(x?.t ?? "").slice(0, 300) })) : null;
+        const epMap = eps?.length ? await netflixEpisodeMap(hit.id, eps, !!aligned).catch(() => null) : null;
+        return { tmdbId: hit.id, mediaType: "tv", title: titleOf(hit), posterPath: safeImagePath(hit.poster_path), ...(epMap ? { epMap } : {}) };
       }
 
       const media = req.kind === "name-tv" ? "tv" : "movie";
+      if (req.ev && req.ev.strict === true) return await strictResolve(idx, String(req.name ?? "").slice(0, 200), media, typeof req.year === "number" ? req.year : undefined, req.ev);
       const { hit, legacy, failed } = await searchByNameBoth(String(req.name ?? "").slice(0, 200), media, req.year);
       /* `failed`: TMDB تعذّر لا «لم يجد» — الاحتياطُ لا يضاعف الطلبات على خدمةٍ متعثّرة */
       if (!hit) return failed ? null : await rescue(String(req.name ?? "").slice(0, 200), media, req.year).catch(() => null);
@@ -6624,9 +6699,9 @@ export async function resolveImportItems(
 
   const out: ResolveResult[] = [];
   for (let i = 0; i < list.length; i += 10) {
-    out.push(...(await Promise.all(list.slice(i, i + 10).map(one))));
+    out.push(...(await Promise.all(list.slice(i, i + 10).map((r, k) => one(r, i + k)))));
   }
-  return out;
+  return { results: out, cands: candsOut };
 }
 
 /**

@@ -128,11 +128,37 @@ export type ResolveRequest =
   | { kind: "imdb"; id: string; media: "tv" | "movie" | "episode" | "any" }
   /* 🆕 MyAnimeList — رقمُ العمل هناك، يُربط بجدول Fribb (`lib/fribb.ts`) */
   | { kind: "mal"; id: number }
-  | { kind: "name-tv"; name: string; year?: number }
+  | { kind: "name-tv"; name: string; year?: number; ev?: ResolveEvidence }
   /* 🆕 نتفليكس — المسلسلُ باسمه **وحلقةٍ منه** (موسمُها ورقمُها واسمُها بالإنجليزيّة): يُختار من نتائج البحث ما في موسمه حلقةٌ
      بهذا الاسم وهذا الرقم، وإلّا فالمطابقةُ بالاسم كما هي. `show` معرّفُه في نتفليكس — للمفتاح وحده */
-  | { kind: "netflix-tv"; name: string; show: string; s: number; e: number; title: string }
-  | { kind: "name-movie"; name: string; year?: number };
+  /* 🆕 T869 — `eps`: كلُّ حلقات المسلسل في الدفعة (رقمُها عند نتفليكس واسمُها) — تعود مطابَقةً واحدةً واحدة (`epMap`)، فلا تُكتب
+     حلقةٌ برقم نتفليكس حين يرقّم نتفليكس مواسمه من جديد (سبونج بوب: «الموسم ١» عنده هو التاسع) */
+  | { kind: "netflix-tv"; name: string; show: string; s: number; e: number; title: string; eps?: { s: number; e: number; t: string }[] }
+  | { kind: "name-movie"; name: string; year?: number; ev?: ResolveEvidence };
+
+/**
+ * 🆕 T869 — **أدلّةُ المنصّة على العمل** («قائمتي»، خالد ٨ ديسمبر «اعتمد»): `strict` يحكم بالأدلّة ولا يختار الأشهر بين أعمالٍ باسمٍ
+ * واحد — الاسمُ والسنة، ثمّ الاسمُ بلا سنة، ثمّ الممثّلون، ثمّ اللغة (`core/evidenceMatch.ts`). وما لم يُحسم يعود بلا عمل ومعه
+ * مرشّحوه (`cands` في ردِّ المطابقة) ليختار العضو.
+ */
+export interface ResolveEvidence {
+  strict: true;
+  /** الممثّلون كما تكتبهم المنصّة، الأهمُّ أوّلاً */
+  cast?: string[];
+  /** لغةُ العمل الأصليّة (رمزٌ من حرفين) */
+  lang?: string;
+  /** سنةُ المنصّة ليست سنةَ البدء (مسلسلُ نتفليكس) — تستبعد ولا تختار وحدها */
+  yearSoft?: true;
+}
+
+/** 🆕 T869 — مرشّحٌ لم يُحسم بين أعمالٍ باسمٍ واحد: يُعرض على العضو بملصقه وسنته */
+export interface MatchCand {
+  tmdbId: number;
+  mediaType: "tv" | "movie";
+  title: string;
+  posterPath: string | null;
+  year: number | null;
+}
 
 export type ResolveResult =
   | {
@@ -146,6 +172,8 @@ export type ResolveResult =
       span?: { season: number | null; offset: number };
       /** 🆕 T537 — فيلمٌ بالاسم: ما كانت القاعدةُ القديمة ستختاره حين يخالف الاختيارَ الجديد — مرشَّحُ «تصحيح استيرادٍ سابق» */
       was?: { tmdbId: number; title: string };
+      /** 🆕 T869 — حلقاتُ `netflix-tv` (`eps`) بمفتاح «موسمُ نتفليكس:رقمُها» ⇐ موسمُها ورقمُها في TMDB، أو `null`: لم تُعرف فلا تُكتب */
+      epMap?: Record<string, [number, number] | null>;
     }
   | null;
 

@@ -306,7 +306,7 @@ function StatsStoryInner({ from, scope = "all", member }: { from: NativeRoot | "
             <HarvestHead name={headName} avatar={headAvatar} month={monthLabel} />
           ) : (
           <Text size={13} weight="600" muted numberOfLines={1} style={{ flex: 1, textAlign: "center" }}>
-            {scope === "year" ? (en ? `${year} Wrapped` : `حصاد ${year}`) : en ? "Your stats · All time" : "إحصائياتك · كلّ الأوقات"}
+            {scope === "year" ? (en ? `${year} Wrapped` : `ملخص ${year}`) : en ? "Your stats · All time" : "إحصائياتك · كلّ الأوقات"}
           </Text>
           )}
           {/* 🆕 الحصاد: كلُّ صفحةٍ تُشارَك صورتَها هي (وقتُك · مسلسلُ سنتك · بصمتُك · ما أحببت)، والمدخلُ والأخيرةُ البطاقة.
@@ -724,7 +724,7 @@ function IntroPage({ name, year, month }: { name: string; year: number; month: s
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6 }}>
         {name ? <Text size={16} weight="700" muted>{name}</Text> : null}
         {/* T747 — حصادُ غيرك: «حصاد» بلا ضمير، واسمُه فوقها يقول لمن */}
-        <Text size={44} weight="800" style={{ textAlign: "center", lineHeight: 56 }}>{en ? (them ? "Their" : "Your") : them ? "حصاد" : "حصادك في"}</Text>
+        <Text size={44} weight="800" style={{ textAlign: "center", lineHeight: 56 }}>{en ? (them ? "Their" : "Your") : them ? "ملخص" : "ملخصك في"}</Text>
         {/* T819 — سطرٌ واحدٌ يصغر ليتّسع، كغلاف الحصاد (`HIntro`): ٧٢ ثابتةٌ تكسر September وNovember وDecember و«أغسطس» */}
         <Text size={72} weight="800" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={{ lineHeight: 88, textAlign: "center", alignSelf: "stretch" }}>{month}</Text>
         {en ? <Text size={44} weight="800" style={{ lineHeight: 56 }}>Wrapped</Text> : null}
@@ -737,7 +737,7 @@ function IntroPage({ name, year, month }: { name: string; year: number; month: s
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6 }}>
       {name ? <Text size={16} weight="700" muted>{name}</Text> : null}
-      <Text size={44} weight="800" style={{ textAlign: "center", lineHeight: 56 }}>{en ? "Your" : "حصادك في"}</Text>
+      <Text size={44} weight="800" style={{ textAlign: "center", lineHeight: 56 }}>{en ? "Your" : "ملخصك في"}</Text>
       <Text size={84} weight="800" color={tokens.accent} style={{ lineHeight: 96, fontVariant: ["tabular-nums"] }}>{String(year)}</Text>
       {en ? <Text size={44} weight="800" style={{ lineHeight: 56 }}>Wrapped</Text> : null}
       <Text size={15} muted style={{ textAlign: "center", marginTop: 18 }}>{en ? "Your year on Loopz, in six pages" : "سنتك في لوبز في ستّ صفحات"}</Text>

@@ -8,7 +8,7 @@ import { Icon } from "../icons";
 import { Text } from "../ui";
 import { radius } from "../theme";
 import { DeviceLabel, DeviceMark, PLATFORM_TINT, PlatformMark } from "./DeviceMark";
-import { PLATFORMS_HIDDEN, deviceName, platformName } from "./api";
+import { PLATFORMS_HIDDEN, deviceName, platformName, platformsHidden } from "./api";
 import type { DeviceKind, DeviceLinksState, PlatformKind } from "@/core/contracts/deviceLinks";
 import { DEVICE_KINDS, PLATFORM_KINDS } from "@/core/deviceLinks";
 import { ORBIT_OVERFLOW_SHOWN, orbitRadius, orbitRingMax, orbitSlots, type OrbitFill } from "@/core/orbitSlots";
@@ -74,12 +74,12 @@ export type Slot =
   | OrbitFill;
 
 /** الخاناتُ بالترتيب — المربوطُ بترتيب «من أجهزتك» الثابت، ثمّ ما بقي (🆕 T655 — المنطقُ في `@/core/orbitSlots` للويب والجوّال) */
-export function slotsOf(d: DeviceLinksState, width = Infinity): Slot[] {
+export function slotsOf(d: DeviceLinksState, width = Infinity, hidden: readonly PlatformKind[] = PLATFORMS_HIDDEN): Slot[] {
   const linked = linkedSlots(d);
   /* ما بقي ممّا يُربط: الأجهزةُ والمنصّاتُ كلُّها ناقصاً المربوطَ والموقوف (الموقوفُ يعود من «اختر ما يبقى» لا من «+») */
-  const taken = d.devices.filter((x) => x.linked).length + (d.platforms ?? []).filter((p) => !PLATFORMS_HIDDEN.includes(p.platform)).length;
-  /* 🆕 T657 — المخفيّةُ للربط الجديد لا تُحسب ممّا بقي */
-  return orbitSlots(linked, d, DEVICE_KINDS.length + PLATFORM_KINDS.length - PLATFORMS_HIDDEN.length - taken, Number.isFinite(width) ? ringMaxOf(width) : undefined);
+  const taken = d.devices.filter((x) => x.linked).length + (d.platforms ?? []).filter((p) => !hidden.includes(p.platform)).length;
+  /* 🆕 T657 — المخفيّةُ للربط الجديد لا تُحسب ممّا بقي (🆕 T869 — ومنها ما للإدارة وحدها، بحسب العضو) */
+  return orbitSlots(linked, d, DEVICE_KINDS.length + PLATFORM_KINDS.length - hidden.length - taken, Number.isFinite(width) ? ringMaxOf(width) : undefined);
 }
 
 /** المربوطُ وحده بالترتيب نفسِه — للمدار ولورقة «+N» */
@@ -123,8 +123,8 @@ export function Orbit({
    *  وتتوهّج بخطٍّ متقطّعٍ تجري عليه نقاطٌ إلى القلب، وما سواها باهتٌ — والمدارُ للعرض وحده (لا لمس) */
   linking?: PlatformKind;
 }) {
-  const { t, tokens, locale } = useApp();
-  const slots = withLinking(slotsOf(d, width), linking, d);
+  const { t, tokens, locale, me } = useApp();
+  const slots = withLinking(slotsOf(d, width, platformsHidden(!!me?.admin)), linking, d);
   /* فوق الثماني يضيق ما بين الشارات: الساعةُ الرمليّةُ على الشارة تكفي، وسطرُ «بانتظار» يقع على التي تحتها */
   const roomy = slots.length <= 8;
   const TILE = orbitTile(width);

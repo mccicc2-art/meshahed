@@ -98,10 +98,46 @@ export async function loadProfile(
      اليوم**، وهو السلوكُ الذي سبق D-825 حرفاً. */
   const wants = (s: ProfileSection) => prefs.order.includes(s);
 
+  /* 🆕 المهمّة ٨٦٢ — **الترجمةُ تبدأ حين يصل صفُّها لا حين تنتهي الموجةُ كلُّها**. كانت مرحلةُ `names` (~١٧٠ms في قياس وكيل الأداء
+     ٨ ديسمبر) تنتظر أبطأَ قراءةٍ في الموجة (~١٥٠ms) ثمّ تبدأ — والترجمةُ لا تحتاج من الموجة إلّا صفوفَها. فالتقييماتُ والمكتبةُ والمفضّلةُ
+     ومراجعاتُ الشخصيّة تُترجَم فور وصولها والقراءاتُ الأخرى ما زالت في الطريق. لا تغييرَ في الناتج: الدالّةُ نفسُها على الصفوف
+     نفسِها (`localizeRows` لا تعدّل صفوفَها، فما يُحسب من الخام بعد الموجة — «وين واصل» — يقرأ الخامَ كما كان).
+     `catch` الفارغ لأنّ موجةً تسقط قبل أن يُنتظر الوعدُ المشتقّ تتركه بلا مستمع؛ والوعدُ نفسُه يُنتظر أدناه فيرمي كما كان */
+  const ratingsP = getRatingsOf(profile.id);
+  const followsP = getFollowsOf(profile.id);
+  const favoritesP = getProfileFavorites(profile.id);
+  const personaP = isPersonaId(profile.id) ? getPersonaReviewsOf(profile.id) : Promise.resolve([]);
+  const ratingsL = ratingsP.then((rows) => localizeRows(rows, locale));
+  const followsL = followsP.then((rows) => localizeRows(rows, locale));
+  /* المفضّلة عناوينُها مخزّنةٌ كبقية الصفوف، فتُترجَم عند العرض (D-048) */
+  const favoritesL = favoritesP.then((rows) => localizeRows(rows, locale));
+  /* 🆕 D-1563 — **مراجعةُ الشخصيّة صفُّ مراجعة**: النصُّ بلغة القارئ، والعنوانُ والملصقُ من الترجمة نفسِها (الكاتبُ قد لا
+     يحفظهما) — فتُرسم في تبويب «مراجعات» بالبطاقة نفسِها. 🆕 D-1565 — **ودرجتُها نجمةُ البطاقة** (الهجرة ٢٢٦)، وهي لا تدخل
+     `ratings` فلا تمسّ متوسّطَ الجمهور ولا إحصاءاتِ الملفّ */
+  const personaL = personaP.then((raw) =>
+    localizeRows(
+      raw.map((p) => ({
+        user_id: profile.id,
+        tmdb_id: p.tmdb_id,
+        media_type: p.media_type,
+        rating: (p.rating ?? null) as number | null,
+        review: personaText(locale, p.body_ar, p.body_en),
+        /* 🆕 T383 — نصُّها الآخرُ لزرِّ «اقرأ بالعربية / Read in English» (صفوفُ الإنسان بلا هذا الحقل) */
+        review_alt: personaAlt(locale, p.body_ar, p.body_en) as PersonaAlt | null,
+        title: p.title,
+        poster_path: p.poster_path,
+        updated_at: p.publish_at,
+        has_spoiler: p.has_spoiler,
+      })),
+      locale,
+    ),
+  );
+  for (const p of [ratingsL, followsL, favoritesL, personaL]) p.catch(() => {});
+
   const [
     rawRatings,
     stats,
-    personaRaw,
+    ,
     relation,
     rawFollows,
     watched,
@@ -121,15 +157,15 @@ export async function loadProfile(
     myState,
     weeklyRanks,
   ] = await Promise.all([
-    getRatingsOf(profile.id),
+    ratingsP,
     getFollowStats(profile.id),
     /* 🆕 D-1563 — **شخصيّةُ لوبز AI مراجعاتُها من جدولها** (لا `ratings`): تُقرأ لها وحدَها، والإنسانُ لا يدفع النداء */
-    isPersonaId(profile.id) ? getPersonaReviewsOf(profile.id) : Promise.resolve([]),
+    personaP,
     getFollowRelation(profile.id),
     /* ⚖️ **وقراءةُ العدّاد سقطت مع عرضه** (D-584) — **نداءٌ لا يُقرأ
          ثمنٌ بلا مقابل** (D-152)؛ والتسجيلُ (`recordProfileView`) باقٍ
          أدناه. */
-    getFollowsOf(profile.id),
+    followsP,
     getWatchedOf(profile.id),
     /* 🆕 **القوائمُ تُقرأ دائماً** (D-438): صارت تبويباً وعدّاداً في
          بطاقة الأرقام، **وعدّادٌ يقول صفراً لأن القسمَ مخفيٌّ كذبٌ**
@@ -139,7 +175,7 @@ export async function loadProfile(
     /* ⚖️ 🆕 **ومفضّلتُه تُقرأ دائماً** (D-658): **صارت تبويباً لا
          قسماً اختياريّاً** — **وتبويبٌ قائمٌ لا يُشترط بمفتاحِ قسمٍ
          سقط** (القاعدة ٣). والنداءُ واحدٌ خفيف. */
-    getProfileFavorites(profile.id),
+    favoritesP,
     /* أغلفة صاحب البروفايل (D-131) — لا تحتاج إلا معرّفَه، فمكانُها
          الموجةُ الأولى لا الثانية (كانت تُنتظر مع الترجمة بلا سبب).
          والدالّة تمرّ بـ`can_view_profile` فالحارس واحد لا اثنان. */
@@ -213,32 +249,8 @@ export async function loadProfile(
 
   /* ملفّ غيرك قد يكون كُتب بلغةٍ غير لغتك — العناوين تُترجَم عند العرض
      (D-048) فلا تُقرأ صفحةٌ نصفها عربي ونصفها إنجليزي */
-  const [nextEp, ratings, follows, favorites, personaReviews] = await Promise.all([
-    nextEpP,
-    localizeRows(rawRatings, locale),
-    localizeRows(rawFollows, locale),
-    /* المفضّلة عناوينُها مخزّنةٌ كبقية الصفوف، فتُترجَم عند العرض (D-048) */
-    localizeRows(rawFavorites, locale),
-    /* 🆕 D-1563 — **مراجعةُ الشخصيّة صفُّ مراجعة**: النصُّ بلغة القارئ، والعنوانُ والملصقُ من الترجمة نفسِها (الكاتبُ قد لا
-       يحفظهما) — فتُرسم في تبويب «مراجعات» بالبطاقة نفسِها. 🆕 D-1565 — **ودرجتُها نجمةُ البطاقة** (الهجرة ٢٢٦)، وهي لا تدخل
-       `ratings` فلا تمسّ متوسّطَ الجمهور ولا إحصاءاتِ الملفّ */
-    localizeRows(
-      personaRaw.map((p) => ({
-        user_id: profile.id,
-        tmdb_id: p.tmdb_id,
-        media_type: p.media_type,
-        rating: (p.rating ?? null) as number | null,
-        review: personaText(locale, p.body_ar, p.body_en),
-        /* 🆕 T383 — نصُّها الآخرُ لزرِّ «اقرأ بالعربية / Read in English» (صفوفُ الإنسان بلا هذا الحقل) */
-        review_alt: personaAlt(locale, p.body_ar, p.body_en) as PersonaAlt | null,
-        title: p.title,
-        poster_path: p.poster_path,
-        updated_at: p.publish_at,
-        has_spoiler: p.has_spoiler,
-      })),
-      locale,
-    ),
-  ]);
+  /* 🆕 المهمّة ٨٦٢ — الترجمةُ بدأت مع وصول كلِّ صفٍّ في الموجة (`*L` أعلاه)؛ هنا يُنتظر ما بقي منها فقط */
+  const [nextEp, ratings, follows, favorites, personaReviews] = await Promise.all([nextEpP, ratingsL, followsL, favoritesL, personaL]);
   lap("names");
 
   /* استبدالٌ في مصدرٍ واحد: كل أقسام البروفايل تُبنى من هذين الصفّين،

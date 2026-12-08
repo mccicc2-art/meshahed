@@ -152,6 +152,24 @@ export function parseProgram(json: unknown): ShahidProgram | null {
   return { id, kind, title: (str(p.title) ?? "").trim(), year: yearOf(p.productionDate) ?? yearOf(p.releaseDate), seasons, runtimeSec: dur != null && dur > 0 ? dur : null };
 }
 
+/**
+ * 🆕 T869 — `product/id` بالإنجليزيّة ⇐ **ممثّلو العمل ولغتُه الأصليّة** (مقيس ٨ ديسمبر: «بيت بابا» ⇐ Mohamed Anwar · Mohamed Mahmoud،
+ * و`contentOriginalLanguage` «ar»). دليلُ المطابقة بين أعمالٍ باسمٍ واحد. `null`: الردُّ ليس عملاً. قائمةٌ فارغة: شاهد لم يكتب ممثّلين.
+ */
+export function parseShahidFacts(json: unknown): { cast: string[]; lang: string | null } | null {
+  const p = obj(obj(json)?.productModel);
+  if (!p || !str(p.id)) return null;
+  const cast = (Array.isArray(p.persons) ? p.persons : [])
+    .map((x) => {
+      const o = obj(x);
+      return (str(o?.fullName) ?? str(o?.name) ?? "").trim();
+    })
+    .filter(Boolean)
+    .slice(0, 10);
+  const lang = (str(p.contentOriginalLanguage) ?? "").trim().toLowerCase();
+  return { cast, lang: /^[a-z]{2}$/.test(lang) ? lang : null };
+}
+
 /** `product/id` لموسم ⇐ معرّفاتُ قوائم حلقاته (قد تكون أكثرَ من قائمة: مجّانيّةٌ وكاملة) */
 export function parseSeasonPlaylists(json: unknown): string[] {
   const p = obj(obj(json)?.productModel);

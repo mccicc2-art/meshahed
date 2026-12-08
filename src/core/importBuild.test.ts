@@ -135,3 +135,31 @@ test("readZip يقرأ بالفاكّ المحقون كما يقرأ بأداة 
     setInflateRaw(null);
   }
 });
+
+test("T869: Netflix episodes of one show travel together for mapping, and the map decides each episode", () => {
+  const recs: RawRecord[] = [
+    { kind: "ep-name", show: "SpongeBob SquarePants", s: 1, e: 1, at: "2026-12-01", nfx: { show: "70155547", title: "Extreme Spots / Squirrel Record" } },
+    { kind: "ep-name", show: "SpongeBob SquarePants", s: 1, e: 2, at: "2026-12-02", nfx: { show: "70155547", title: "Patrick-Man! / Gary's New Toy" } },
+    { kind: "ep-name", show: "SpongeBob SquarePants", s: 1, e: 3, at: "2026-12-03", nfx: { show: "70155547", title: "Unknown Title" } },
+  ];
+  const g = groupForResolve(recs);
+  assert.equal(g.requests.length, 1);
+  const req = g.requests[0];
+  assert.equal(req.kind, "netflix-tv");
+  assert.deepEqual(req.kind === "netflix-tv" ? req.eps : null, [
+    { s: 1, e: 1, t: "Extreme Spots / Squirrel Record" },
+    { s: 1, e: 2, t: "Patrick-Man! / Gary's New Toy" },
+    { s: 1, e: 3, t: "Unknown Title" },
+  ]);
+  const hit: ResolveResult = { tmdbId: 387, mediaType: "tv", title: "SpongeBob SquarePants", posterPath: null, epMap: { "1:1": [9, 1], "1:2": [9, 2], "1:3": null } };
+  const built = buildImport(recs, new Map([[g.keys[0], hit]]));
+  assert.deepEqual(built.shows[0].episodes.map((x) => [x.s, x.e]), [[9, 1], [9, 2]]);
+  assert.ok(built.unmatched.some((u) => u.includes("Unknown Title")));
+});
+
+test("T869: a reply without an episode map keeps Netflix's numbers (older server)", () => {
+  const recs: RawRecord[] = [{ kind: "ep-name", show: "Suits", s: 2, e: 5, at: "2026-12-01", nfx: { show: "70195800", title: "Break Point" } }];
+  const g = groupForResolve(recs);
+  const built = buildImport(recs, new Map([[g.keys[0], { tmdbId: 37680, mediaType: "tv", title: "Suits", posterPath: null }]]));
+  assert.deepEqual(built.shows[0].episodes.map((x) => [x.s, x.e]), [[2, 5]]);
+});

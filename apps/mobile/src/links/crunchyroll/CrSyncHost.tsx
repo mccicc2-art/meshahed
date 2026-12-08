@@ -6,7 +6,7 @@ import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { CR_HOME, CrWeb, type CrWebRef } from "./bridge";
 import { crOf, readCrLocal, runCrSync, writeCrLocal } from "./sync";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
-import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
+import { beating, DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady, watchSync, type SyncWatch } from "../syncRun";
 
 /**
  * ====== 🆕 مضيفُ مزامنة كرانشي رول — مرّةً فوق المكدّس (المهمّة ٨٥٦) ======
@@ -83,9 +83,6 @@ export function requestCrSignOut(): Promise<void> {
   });
 }
 
-const JOB_MS = 3 * 60_000;
-/** الاستيرادُ الأوّل يقرأ السجلَّ كلَّه ويطابق كلَّ مسلسل — مهلةُ Disney+ الأطولُ نفسُها (حزامُ `syncGate` يعرفها) */
-const IMPORT_MS = 4 * 60_000;
 const CHECK_GAP_MS = 10 * 60_000;
 
 export function CrSyncHost() {
@@ -98,6 +95,8 @@ export function CrSyncHost() {
   const busy = useRef(false);
   const lastCheck = useRef(0);
   const startedAt = useRef(0);
+  /* 🆕 T869 — حارسُ المهمّة الجارية: نبضةٌ عند كلِّ ردٍّ من صفحة المنصّة أو من خادم Loopz (طورٌ أو تقدّم) */
+  const watch = useRef<SyncWatch | null>(null);
   const uid = me?.id ?? null;
 
   const check = useCallback(async () => {
@@ -139,8 +138,12 @@ export function CrSyncHost() {
           result: outcome.ok ? "ok" : outcome.reason,
           /* 🆕 المهمّة ٧٣٨ — أين وقفت حين فشلت: الخادم · الصفحة · القراءة · المطابقة · الكتابة */
           ...(outcome.ok ? {} : { stg: line.at() }),
+          /* 🆕 T869 — لماذا لم تُقرأ: ردُّ كرانشي رول برقمه، أو انتقالُ الصفحة، أو المهلة (`CrWebRef.why`) */
+          ...(!outcome.ok && outcome.reason === "unreadable" ? { why: web.current?.why() || "-" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
+          /* 🆕 T869 — أطولُ صمتٍ بين ردّين (`worst`، ms) وسببُ القطع إن قُطعت (`why`: idle · total) — آخراً: سببُ القطع يغلب سببَ الصفحة */
+          ...(watch.current?.fields() ?? {}),
         });
       }
       const end = () => {
@@ -180,10 +183,12 @@ export function CrSyncHost() {
       line.stage("page");
       setAfter(afterOf(p));
     });
-    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), job.kind === "import" ? IMPORT_MS : JOB_MS);
+    /* 🆕 T869 — لا مهلةَ ثابتةً للمهمّة: تُقطع حين تصمت ثلاثَ دقائق بلا ردٍّ أو تبلغ عشرَ دقائق (`watchSync`، خالد ٨ ديسمبر) */
+    watch.current?.stop();
+    watch.current = watchSync(() => finish({ ok: false, reason: "unreadable" }));
     return () => {
       alive = false;
-      clearTimeout(timer);
+      watch.current?.stop();
       setAfter(undefined);
       busy.current = false;
     };
@@ -198,15 +203,19 @@ export function CrSyncHost() {
     }
     busy.current = true;
     try {
-      const outcome = await runCrSync(web.current as CrWebRef, uid, after, {
+      const outcome = await runCrSync(beating(web.current as CrWebRef, () => watch.current?.beat()), uid, after, {
         auto: state.job?.kind === "auto",
         ask: ask.current,
         stopped: () => !state.job || ending,
         phase: (phase) => {
+          watch.current?.beat();
           line.stage(phase);
           set({ phase });
         },
-        pct: (pct) => line.frac(pct / 100),
+        pct: (pct) => {
+          watch.current?.beat();
+          line.frac(pct / 100);
+        },
       });
       if (!outcome.ok && outcome.reason === "signed-out") writeCrLocal(uid, { expired: true });
       finish(outcome);

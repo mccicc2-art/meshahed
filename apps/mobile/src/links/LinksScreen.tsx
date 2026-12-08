@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PAGE_PAD, useLayout } from "../layout";
 import { I18nManager, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
@@ -20,7 +20,7 @@ import { linkedSlots as slotsOfAll, Orbit, OrbitHint, physLeft, slotPoints, slot
 import { SyncCard } from "./SyncCard";
 import { AddedSheet } from "./added";
 import { useAllAdded } from "./hub";
-import { PLATFORMS_HIDDEN, canLinkNetflix, canLinkNow, deviceName, linksWrite, platformName, useLinks } from "./api";
+import { canLinkNetflix, canLinkNow, deviceName, linksWrite, platformName, platformsHidden, useLinks } from "./api";
 import { requestNetflixSync } from "./netflix/NetflixSyncHost";
 import { requestOsnSync } from "./osn/OsnSyncHost";
 import { requestShahidSync } from "./shahid/ShahidSyncHost";
@@ -59,7 +59,10 @@ const LIFT = 46;
 type Rect = { x: number; y: number; w: number; h: number };
 
 export function LinksScreen() {
-  const { t, tokens } = useApp();
+  const { t, tokens, me } = useApp();
+  /* 🆕 T869 — المخفيّةُ عن الربط الجديد لهذا العضو (كرنشي رول للإدارة وحدها) */
+  const admin = !!me?.admin;
+  const hidden = useMemo(() => platformsHidden(admin), [admin]);
   const router = useRouter();
   const { width } = useWindowDimensions();
   /* 🆕 T753 — الآيباد (r15-links-P/L المعتمدة): المدارُ أكبر (نصفُ قطره ١٥٠ — `Orbit`)، وبالعرض صفٌّ: المدارُ وعدّادُه في عمود
@@ -130,10 +133,10 @@ export function LinksScreen() {
   const [allOpen, setAllOpen] = useState(false);
   useEffect(() => {
     if (!d?.ready) return;
-    const slots = slotsOf(d, orbitW);
+    const slots = slotsOf(d, orbitW, hidden);
     const pts = slotPoints(slots.length, orbitW);
     empties.value = slots.flatMap((s, i) => (s.type === "empty" ? [{ i, x: pts[i].x, y: pts[i].y }] : []));
-  }, [d, orbitW, empties]);
+  }, [d, orbitW, empties, hidden]);
   /* الإيماءاتُ تُبنى مرّةً لكلِّ جهاز، والإفلاتُ يقرأ أحدثَ حالٍ من المرجع — لا الحالَ يومَ بُنيت */
   /* الإفلاتُ يسلك بابَ الضغطة نفسَه: موقوفٌ ⇐ «اختر ما يبقى»، وإلّا بابُ الربط (مراجعةُ آيفون: كان الإفلاتُ يفتح صفحةَ الموقوف) */
   const linkRef = useRef<(k: DeviceKind) => void>(link);
@@ -299,7 +302,7 @@ export function LinksScreen() {
   const platformsOff = PLATFORM_KINDS.filter((k) => {
     const p = d.platforms?.find((x) => x.platform === k);
     /* 🆕 T657 — المخفيّةُ لا تُعرض للربط الجديد؛ والموقوفةُ منها تبقى هنا، فهي بابُها الوحيد إلى «اختر ما يبقى» (المراجعة) */
-    return p ? p.stopped : !PLATFORMS_HIDDEN.includes(k);
+    return p ? p.stopped : !hidden.includes(k);
   });
   const platformStopped = (k: PlatformKind) => !!d.platforms?.find((x) => x.platform === k)?.stopped;
   /* بابُ المنصّة الواحد — ضغطُها وإفلاتُها في المدار واختيارُها من الورقة: موقوفةٌ ⇐ «اختر ما يبقى» · مسموحةٌ ⇐ صفحتُها · وإلّا «اربط أجهزتك» */

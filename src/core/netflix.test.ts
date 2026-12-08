@@ -218,7 +218,19 @@ test("المطابقة: مفتاحُ مسلسل نتفليكس لا اسمُه �
   assert.notEqual(recordKey(a), recordKey(anime));
   const g = groupForResolve([a, b, anime]);
   assert.equal(g.requests.length, 2);
-  assert.deepEqual(g.requests[0], { kind: "netflix-tv", name: "ONE PIECE", show: "80217863", s: 2, e: 1, title: "THE BEGINNING AND THE END" });
+  /* 🆕 T869 — حلقاتُ المسلسل كلُّها تُرسل معه لتُطابَق واحدةً واحدة */
+  assert.deepEqual(g.requests[0], {
+    kind: "netflix-tv",
+    name: "ONE PIECE",
+    show: "80217863",
+    s: 2,
+    e: 1,
+    title: "THE BEGINNING AND THE END",
+    eps: [
+      { s: 2, e: 1, t: "THE BEGINNING AND THE END" },
+      { s: 1, e: 1, t: "ROMANCE DAWN" },
+    ],
+  });
   assert.deepEqual(g.requests[1], { kind: "name-tv", name: "One Piece", year: undefined });
 });
 
@@ -240,4 +252,15 @@ test("صفحتا الموسم تُضمّان بلا تكرار", () => {
   const a = parseSeasonEpisodes(season(1, 1, 9, [[2, 1, "A", 100, 100], [3, 2, "B", 100, null]]))!;
   const b = parseSeasonEpisodes(season(1, 1, 9, [[3, 2, "B", 100, null], [4, 3, "C", 100, 95]]))!;
   assert.deepEqual(mergeSeasonPages(a, b).episodes.map((e) => e.number), [1, 2, 3]);
+});
+
+test("T869: DetailModal reply ⇒ cast in order; region-unavailable title ⇒ empty list; foreign reply ⇒ null", async () => {
+  const { parseNetflixCast, detailRequest } = await import("./netflix.ts");
+  const ok = { data: { unifiedEntities: [{ __typename: "Show", cast: { edges: [{ node: { name: "Steve Carell" } }, { node: { name: "John Krasinski" } }, { node: {} }] } }] } };
+  assert.deepEqual(parseNetflixCast(ok), ["Steve Carell", "John Krasinski"]);
+  assert.deepEqual(parseNetflixCast({ data: { unifiedEntities: [{ cast: { edges: [] } }] } }), []);
+  assert.equal(parseNetflixCast({ errors: [{ message: "x" }], data: null }), null);
+  const body = detailRequest("q", 70136120);
+  assert.equal(body.variables.unifiedEntityId, "Video:70136120");
+  assert.equal(body.operationName, "DetailModal");
 });

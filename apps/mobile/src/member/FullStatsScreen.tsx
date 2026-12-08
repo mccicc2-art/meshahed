@@ -179,7 +179,7 @@ export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: 
                   الرقاقةُ من عائلة `Chip` (لا زرٌّ ثالث)، وأرقامُها من كاش الصفحة نفسِه (مفتاحُ الشهر بإزاحته) */}
               {harvestWorthy(harvest.data?.stats) ? (
                 <Chip
-                  label={en ? `${harvestMonth(locale)} Wrapped` : `حصاد ${harvestMonth(locale)}`}
+                  label={en ? `${harvestMonth(locale)} Wrapped` : `ملخص ${harvestMonth(locale)}`}
                   active={false}
                   ink="accent"
                   hitSlop={6}

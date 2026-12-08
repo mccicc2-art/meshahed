@@ -15,6 +15,7 @@ import type { AdminSubscribers } from "@/core/adminSubscribers";
 import type { AdminPulse } from "@/core/adminPulse";
 import { deployState, type DeployState } from "@/core/adminInbox";
 import type { ScreenRow } from "@/core/screens";
+import type { LinkStats } from "@/core/linkStats";
 
 export type AdminOverview = {
   generated_at: string;
@@ -929,11 +930,29 @@ export async function getAdminBilling(): Promise<AdminBilling | null> {
  * `"missing"` = الهجرةُ لم تُشغَّل (الدالّةُ غائبة) فتقول الصفحةُ إنّ العدّ لم يبدأ؛ و`null` = تعذّرت القراءة. فرقٌ يُكتب لا يُخمَّن.
  */
 export type ScreenOpens = { from: string; to: string; first: string | null; rows: ScreenRow[] };
+/**
+ * 🆕 ٨٦١ — **الربطُ والاستيراد**: كم عضواً لكلِّ منصّةٍ وجهازٍ ومصدر استيراد (`admin_link_stats`، الهجرة ٣١٦). أعدادٌ بلا أسماء.
+ * `"missing"` = الهجرةُ لم تُشغَّل، و`null` = تعذّرت القراءة — كأخته `getScreenOpens`.
+ */
+export const getLinkStats = cache(async function getLinkStats(): Promise<LinkStats | "missing" | null> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("admin_link_stats");
+    /* «الدالّةُ غائبة» برمزها وحدَه (مراجعةٌ خارجيّة): «عمودٌ غير موجود» (42703) عطلٌ يُقال «تعذّرت»، لا «شغّل الملفّ» */
+    if (error) return error.code === "PGRST202" || error.code === "42883" ? "missing" : null;
+    if (!data || !Array.isArray((data as LinkStats).rows)) return null;
+    return data as LinkStats;
+  } catch {
+    return null;
+  }
+});
+
 export const getScreenOpens = cache(async function getScreenOpens(days = 7): Promise<ScreenOpens | "missing" | null> {
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("admin_screen_opens", { p_days: days });
-    if (error) return error.code === "PGRST202" || /does not exist|Could not find the function/i.test(error.message) ? "missing" : null;
+    /* «الدالّةُ غائبة» برمزها وحدَه (مراجعةٌ خارجيّة): «عمودٌ غير موجود» (42703) عطلٌ يُقال «تعذّرت»، لا «شغّل الملفّ» */
+    if (error) return error.code === "PGRST202" || error.code === "42883" ? "missing" : null;
     if (!data || !Array.isArray((data as ScreenOpens).rows)) return null;
     return data as ScreenOpens;
   } catch {

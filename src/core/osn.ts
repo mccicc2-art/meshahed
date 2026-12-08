@@ -58,6 +58,8 @@ export interface OsnSeries {
   year: number | null;
   /** معرّفُ الموسم ⇐ رقمُه */
   seasons: Map<string, number>;
+  /** 🆕 T869 — ممثّلوه بالإنجليزيّة (`credits.actors`، في الردِّ نفسِه — مقيس ٨ ديسمبر: Succession ⇐ Brian Cox · Jeremy Strong) */
+  cast?: string[];
 }
 
 export interface OsnEpisode {
@@ -71,6 +73,8 @@ export interface OsnMovie {
   id: string;
   title: string;
   year: number | null;
+  /** 🆕 T869 — ممثّلوه بالإنجليزيّة (Weapons ⇐ Amy Madigan · Julia Garner) */
+  cast?: string[];
 }
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -89,6 +93,12 @@ const yearOf = (v: unknown): number | null => {
   const y = num(v);
   return y != null && y > 1870 && y < 2200 ? Math.trunc(y) : null;
 };
+/** 🆕 T869 — `credits.actors[].fullName.en` بالترتيب — دليلُ المطابقة بين أعمالٍ باسمٍ واحد */
+const castOf = (v: unknown): string[] =>
+  (Array.isArray(obj(v)?.actors) ? (obj(v)?.actors as unknown[]) : [])
+    .map((a) => en(obj(a)?.fullName))
+    .filter(Boolean)
+    .slice(0, 10);
 
 /** صفُّ علامةٍ من `get-latest-bookmarks` أو `get-bookmarks` — وما ليس حلقةً ولا فيلماً يُسقط */
 function bookmarkOf(v: unknown): OsnBookmark | null {
@@ -136,7 +146,8 @@ export function parseSeries(json: unknown): Map<string, OsnSeries> {
       const y = yearOf(o?.year);
       if (y != null && (first == null || y < first)) first = y;
     }
-    out.set(id, { id, title: en(s.title), year: first ?? yearOf(s.year), seasons });
+    const cast = castOf(s.credits);
+    out.set(id, { id, title: en(s.title), year: first ?? yearOf(s.year), seasons, ...(cast.length ? { cast } : {}) });
   }
   return out;
 }
@@ -163,7 +174,8 @@ export function parseMovies(json: unknown): Map<string, OsnMovie> {
     const m = obj(v);
     const id = str(m?.contentId);
     if (!m || !id) continue;
-    out.set(id, { id, title: en(m.title), year: yearOf(m.year) });
+    const cast = castOf(m.credits);
+    out.set(id, { id, title: en(m.title), year: yearOf(m.year), ...(cast.length ? { cast } : {}) });
   }
   return out;
 }
@@ -343,7 +355,7 @@ export function buildOsnMyList(ids: { kind: "show" | "movie"; id: string }[], se
       unnamed = true;
       continue;
     }
-    out.push({ kind: x.kind, title: w.title, year: w.year, id: x.id });
+    out.push({ kind: x.kind, title: w.title, year: w.year, id: x.id, ...(w.cast?.length ? { cast: w.cast } : {}) });
   }
   return { items: out, more: unnamed || !OSN_MYLIST_PRUNABLE };
 }

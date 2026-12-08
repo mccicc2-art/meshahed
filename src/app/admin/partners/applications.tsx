@@ -34,6 +34,9 @@ async function decide(formData: FormData) {
   redirect("/admin/partners?at=apps&ok=1");
 }
 
+/** 🆕 T871 — الطلبُ الجديدُ حسابُ X الموثّق نفسُه؛ وغيرُه (طلبٌ قديم) «القناة» */
+const isXLink = (url: string) => /^https:\/\/(www\.)?(x|twitter)\.com\//i.test(url);
+
 const STATUS_AR: Record<string, string> = {
   pending: "معلّق",
   approved: "موافَق عليه",
@@ -88,9 +91,11 @@ export async function PartnerApplications() {
               </span>
             </div>
 
+            {/* 🆕 T871 — الطلبُ صار حسابَ X الموثّقَ وحدَه (أحمد ٨ ديسمبر) والتحقّقُ هنا: الرابطُ أوّلاً بمنصّته، والخاناتُ القديمةُ
+                تُرسم حين تحمل شيئاً فقط (طلباتٌ سابقةٌ أو نسخُ تطبيقٍ أقدم) — لا صفوفَ «—» فارغة */}
             <dl className="text-14 space-y-1.5">
               <div className="flex gap-2">
-                <dt className="shrink-0 text-muted">القناة:</dt>
+                <dt className="shrink-0 text-muted">{isXLink(a.channelUrl) ? "حساب X" : "القناة"}:</dt>
                 <dd className="min-w-0 truncate" dir="ltr">
                   <a
                     href={a.channelUrl}
@@ -102,27 +107,21 @@ export async function PartnerApplications() {
                   </a>
                 </dd>
               </div>
-              <div className="flex gap-2">
-                <dt className="shrink-0 text-muted">المحتوى:</dt>
-                <dd className="min-w-0">{a.contentType || "—"}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="shrink-0 text-muted">المنصات:</dt>
-                <dd className="min-w-0">{a.platforms || "—"}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt className="shrink-0 text-muted">المتابعون:</dt>
-                <dd className="min-w-0">{a.followersRange || "—"}</dd>
-                <dt className="shrink-0 text-muted ms-3">الدولة واللغة:</dt>
-                <dd className="min-w-0">
-                  {[a.country, a.contentLanguage].filter(Boolean).join(" · ") || "—"}
-                </dd>
-              </div>
-              {a.reason && (
-                <div className="flex gap-2">
-                  <dt className="shrink-0 text-muted">السبب:</dt>
-                  <dd className="min-w-0 leading-relaxed">{a.reason}</dd>
-                </div>
+              {(
+                [
+                  ["المحتوى", a.contentType],
+                  ["المنصات", a.platforms],
+                  ["المتابعون", a.followersRange],
+                  ["الدولة واللغة", [a.country, a.contentLanguage].filter(Boolean).join(" · ")],
+                  ["السبب", a.reason],
+                ] as const
+              ).map(([label, value]) =>
+                value ? (
+                  <div key={label} className="flex gap-2">
+                    <dt className="shrink-0 text-muted">{label}:</dt>
+                    <dd className="min-w-0 leading-relaxed">{value}</dd>
+                  </div>
+                ) : null,
               )}
             </dl>
 

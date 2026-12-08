@@ -22,7 +22,7 @@ import { timeAgo } from "@/core/when";
 import { api } from "../../api";
 import { posterFor } from "../../poster";
 import { IMPORT_CHUNK } from "@/core/importBuild";
-import type { ResolveRequest, ResolveResult } from "@/core/importer";
+import type { MatchCand, ResolveRequest, ResolveResult } from "@/core/importer";
 import type { NetflixPartial } from "@/core/netflix";
 import { PLATFORM_TINT, PlatformMark } from "../DeviceMark";
 import { UnlinkSheet } from "../UnlinkSheet";
@@ -34,8 +34,8 @@ import { clearLocal, linkNetflix, readHistory, readLocal, setPlatformAutoAdd, un
 import { requestNetflixSignOut, requestNetflixSync, useNetflixSync, type NfxSyncState } from "./NetflixSyncHost";
 import { useLayout } from "../../layout";
 import { addOneStarted, setStarted, startedKey, useStarted } from "../started";
-import { addOneMyList, forgetMyListPlatform, setMyList, useMyList } from "../mylist";
-import { myListKey, type MyListItem } from "@/core/mylist";
+import { addOneMyList, addPickedMyList, forgetMyListPlatform, setMyList, useMyList } from "../mylist";
+import { myListKey, myListResolve, type MyListItem } from "@/core/mylist";
 
 /**
  * ====== 🆕 صفحةُ نتفليكس — الفكرةُ «ب»، لوحةُ الملخّص (التصاميمُ المعتمدة ٢٥ نوفمبر: «اعتمد») ======
@@ -883,21 +883,28 @@ function MyListSheet({ platform, uid, items, more, onClose }: { platform: Platfo
   const addingRef = useRef(new Set<string>());
   const added = new Set(st.added);
   const rows = useMemo(() => items.slice(0, 100), [items]);
+  /* 🆕 T869 — العملُ الذي فيه أكثرُ من عملٍ بالاسم نفسِه: ورقةُ «أيّها تقصد؟» مكانَ القائمة حتى يختار العضو أو يرجع */
+  const [choosing, setChoosing] = useState<MyListItem | null>(null);
   const art = useQuery({
-    queryKey: ["mylist-art", platform, rows.map((i) => myListKey(platform, i)).join("|")],
+    queryKey: ["mylist-art", "ev", platform, rows.map((i) => `${myListKey(platform, i)}:${i.cast?.length ?? 0}`).join("|")],
     queryFn: async () => {
       const out = new Map<string, ResolveResult>();
-      const reqs: ResolveRequest[] = rows.map((i) => (i.kind === "show" ? { kind: "name-tv", name: i.title, ...(i.year ? { year: i.year } : {}) } : { kind: "name-movie", name: i.title, ...(i.year ? { year: i.year } : {}) }));
+      const cands = new Map<string, MatchCand[]>();
+      /* 🆕 T869 — الطلبُ نفسُه الذي تضيف به «قائمتي» (بالأدلّة): الملصقُ هنا هو العملُ الذي سيُضاف، لا أشهرُ عملٍ بالاسم */
+      const reqs: ResolveRequest[] = rows.map((i) => myListResolve(i, 0));
       for (let n = 0; n < reqs.length; n += IMPORT_CHUNK.resolve) {
         const slice = reqs.slice(n, n + IMPORT_CHUNK.resolve);
         try {
-          const res = (await api<{ results: ResolveResult[] }>("/api/v1/me/import/resolve", { method: "POST", body: { requests: slice } })).data.results;
-          res.forEach((r, k) => out.set(myListKey(platform, rows[n + k]), r));
+          const res = (await api<{ results: ResolveResult[]; cands?: (MatchCand[] | null)[] }>("/api/v1/me/import/resolve", { method: "POST", body: { requests: slice } })).data;
+          res.results.forEach((r, k) => out.set(myListKey(platform, rows[n + k]), r));
+          (res.cands ?? []).forEach((c, k) => {
+            if (c?.length) cands.set(myListKey(platform, rows[n + k]), c);
+          });
         } catch {
           /* تُترك هذه الدفعةُ بأسمائها — وزرُّها يطابق بنفسه */
         }
       }
-      return out;
+      return { out, cands };
     },
     enabled: rows.length > 0,
     staleTime: Infinity,
@@ -906,6 +913,12 @@ function MyListSheet({ platform, uid, items, more, onClose }: { platform: Platfo
   const addOne = (it: MyListItem) => {
     const k = myListKey(platform, it);
     if (addingRef.current.has(k)) return;
+    /* 🆕 T869 — لم تحسمه الأدلّة وله مرشّحون: يختار العضو بنفسه — لا يُضاف الأشهرُ بالاسم */
+    if (!art.data?.out.get(k) && art.data?.cands.get(k)?.length) {
+      haptic.pick();
+      setChoosing(it);
+      return;
+    }
     addingRef.current.add(k);
     haptic.pick();
     setAdding((s) => new Set(s).add(k));
@@ -922,6 +935,56 @@ function MyListSheet({ platform, uid, items, more, onClose }: { platform: Platfo
         });
       });
   };
+  const pick = (it: MyListItem, c: MatchCand) => {
+    const k = myListKey(platform, it);
+    if (addingRef.current.has(k)) return;
+    addingRef.current.add(k);
+    haptic.pick();
+    setAdding((s) => new Set(s).add(k));
+    void addPickedMyList(uid, platform, it, c)
+      .then((ok) => {
+        if (!ok) return;
+        haptic.success();
+        setChoosing(null);
+      })
+      .finally(() => {
+        addingRef.current.delete(k);
+        setAdding((s) => {
+          const n = new Set(s);
+          n.delete(k);
+          return n;
+        });
+      });
+  };
+  if (choosing) {
+    const k = myListKey(platform, choosing);
+    const list = art.data?.cands.get(k) ?? [];
+    return (
+      <Sheet title={t.myListPickTitle} onClose={onClose} scroll>
+        <View style={{ gap: 12, paddingBottom: 8 }}>
+          <Text size={13} muted style={{ lineHeight: 20 }}>{t.myListPickNote}</Text>
+          <Text size={14} weight="700" autoDir>{choosing.title}</Text>
+          <Group>
+            {list.map((c) => (
+              <PickRow
+                key={`${c.mediaType}-${c.tmdbId}`}
+                hit={{ tmdbId: c.tmdbId, mediaType: c.mediaType, title: c.title, posterPath: c.posterPath }}
+                name={c.title}
+                sub={[c.mediaType === "tv" ? t.typeSeries : t.typeMovie, c.year ? String(c.year) : null].filter(Boolean).join(" · ")}
+                show={c.mediaType === "tv"}
+                pct={null}
+                done={false}
+                busy={adding.has(k)}
+                onOpen={onClose}
+                onAdd={() => pick(choosing, c)}
+              />
+            ))}
+          </Group>
+          <Button variant="ghost" label={t.myListPickBack} onPress={() => setChoosing(null)} />
+        </View>
+      </Sheet>
+    );
+  }
   return (
     <Sheet title={t.myListTitle} onClose={onClose} scroll>
       <View style={{ gap: 12, paddingBottom: 8 }}>
@@ -943,7 +1006,7 @@ function MyListSheet({ platform, uid, items, more, onClose }: { platform: Platfo
           <Group>
             {rows.map((it, i) => {
               const k = myListKey(platform, it);
-              const hit = art.data?.get(k) ?? null;
+              const hit = art.data?.out.get(k) ?? null;
               const sub = [it.kind === "show" ? t.typeSeries : t.typeMovie, it.year ? String(it.year) : null].filter(Boolean).join(" · ");
               const done = added.has(k);
               const name = hit?.title?.trim() || it.title;

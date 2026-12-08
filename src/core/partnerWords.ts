@@ -36,10 +36,24 @@ export type PartnerWords = {
   adminEnd: string;
   adminEndAsk: string;
   adminJoined: (n: number) => string;
+  /* 🆕 T863 — ما جاء به كلُّ شريك (الهجرة ٣١٧) */
+  adminClicks: (n: number) => string;
+  adminSubscribed: (n: number) => string;
+  adminEarned: (amount: number) => string;
+  /* 🆕 T871 — نموذجُ التقديم بلا خانات: حسابُ X الموثّق يُرسل معه */
+  formAccount: string;
+  formAccountNote: string;
+  formNoAccount: string;
+  step1Sub: string;
   /* 🆕 T853 — رابطُ صفحة التقديم في التطبيق للإدارة وحدَها (أحمد «١أ») */
   adminShareTitle: string;
   adminShareHint: string;
 };
+
+/** المبلغُ بخانتين عشريّتين على الأكثر — العمولةُ نسبةٌ من صافي البيع فتخرج كسوراً، والصفرُ الزائد لا يُكتب */
+function money(a: number): string {
+  return a.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
 
 const AR: PartnerWords = {
   leave: "إنهاء الشراكة",
@@ -61,7 +75,8 @@ const AR: PartnerWords = {
   stepX: "وثّق حساب X",
   stepXSub: "الشرط الوحيد للتقديم",
   stepSend: "أرسل طلبك",
-  stepSendSub: "أين تنشر ونوع محتواك — نراجعه ونردّ عليك",
+  /* 🆕 T871 — الطلبُ ضغطةٌ واحدة: حسابُ X الموثّق يُرسل معه، ولا خاناتٍ تُكتب (أحمد ٨ ديسمبر) */
+  stepSendSub: "بضغطة واحدة — نراجع حسابك ونردّ عليك",
   metaTitle: "Loopz Partners — شارك القصص واكسب مع Loopz",
   metaDescription: "برنامج شركاء Loopz لصنّاع المحتوى: عمولة من ٢٥٪ إلى ٣٥٪، وLoopz Plus مجاني طوال شراكتك، وهدية ٧ أيام لجمهورك.",
   adminListTitle: "الشركاء",
@@ -71,6 +86,15 @@ const AR: PartnerWords = {
   adminEnd: "إنهاء الشراكة",
   adminEndAsk: "يتوقّف رابطه عن احتساب مشتركين جدد، ويسقط بلس المجاني، ويبقى ما كسبه.",
   adminJoined: (n) => (n === 0 ? "لا منضمّين" : n === 1 ? "منضمّ واحد" : n === 2 ? "منضمّان" : n <= 10 ? `${n} منضمّين` : `${n} منضمّ`),
+  adminClicks: (n) => (n === 0 ? "لا نقرات" : n === 1 ? "نقرة واحدة" : n === 2 ? "نقرتان" : n <= 10 ? `${n} نقرات` : `${n} نقرة`),
+  adminSubscribed: (n) =>
+    n === 0 ? "لا مشتركين" : n === 1 ? "مشترك واحد" : n === 2 ? "مشتركان" : n <= 10 ? `${n} مشتركين` : `${n} مشترك`,
+  adminEarned: (a) => (a === 0 ? "لا عمولة بعد" : `عمولة ${money(a)} ريال`),
+  formAccount: "حسابك في X",
+  formAccountNote: "يُرسل حسابك الموثّق مع طلبك، ولا شيءَ آخر تكتبه — نراجعه ونردّ عليك هنا.",
+  formNoAccount: "لم نجد معرّف حسابك في X — أعد ربطه من «توثيق الحساب» ثمّ قدّم",
+  /* 🆕 T871 — بدل «أخبرنا أين تنشر محتواك» (`prtStep1Sub`): لا شيءَ يُكتب الآن */
+  step1Sub: "بحسابك في X الموثّق — بضغطة واحدة",
   adminShareTitle: "رابط صفحة التقديم",
   adminShareHint: "أرسله لصنّاع المحتوى — يظهر للإدارة فقط",
 };
@@ -95,7 +119,7 @@ const EN: PartnerWords = {
   stepX: "Verify your X account",
   stepXSub: "The only requirement",
   stepSend: "Send your application",
-  stepSendSub: "Where you post and what you make — we review it and reply",
+  stepSendSub: "One tap — we review your account and reply",
   metaTitle: "Loopz Partners — share the stories, earn with Loopz",
   metaDescription: "The Loopz partner program for creators: 25% to 35% commission, free Loopz Plus while you're a partner, and a 7-day gift for your audience.",
   adminListTitle: "Partners",
@@ -105,6 +129,13 @@ const EN: PartnerWords = {
   adminEnd: "End partnership",
   adminEndAsk: "Their link stops counting new subscribers, free Plus ends, and what they earned stays.",
   adminJoined: (n) => (n === 1 ? "1 joined" : `${n} joined`),
+  adminClicks: (n) => (n === 1 ? "1 click" : `${n} clicks`),
+  adminSubscribed: (n) => (n === 1 ? "1 subscribed" : `${n} subscribed`),
+  adminEarned: (a) => (a === 0 ? "No commission yet" : `SAR ${money(a)} commission`),
+  formAccount: "Your X account",
+  formAccountNote: "Your verified account is sent with your application, nothing else to write — we review it and reply here.",
+  formNoAccount: "We couldn't find your X handle — link it again from account verification, then apply",
+  step1Sub: "With your verified X account — one tap",
   adminShareTitle: "Application page link",
   adminShareHint: "Send it to creators — only admins see this",
 };

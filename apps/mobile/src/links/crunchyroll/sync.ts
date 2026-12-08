@@ -43,6 +43,10 @@ const L = "locale=en-US";
 /** مسلسلاتٌ في نداء المطابقة — حدُّ الخادم */
 const MAP_SHOWS = 10;
 
+/** 🆕 T869 — محاولاتُ صفحة السجلّ الواحدة وفاصلُها (خالد «١أ»: «يعيدها ٣ مرات بفاصل ثانيتين») */
+const READ_TRIES = 3;
+const READ_RETRY_MS = 2_000;
+
 /** ما يُنفق على أسماء المسلسلات وأنواعها في المزامنة الواحدة */
 const SERIES_BUDGET_MS = 45_000;
 
@@ -118,9 +122,17 @@ export async function readCr(web: CrWebRef, after: number | null, stopped: () =>
   const items: CrHistoryItem[] = [];
   let path: string | null = `/content/v2/{account}/watch-history?page_size=100&${L}`;
   for (let page = 0; path && page < CR_MAX_PAGES && !stopped(); page++) {
-    const json = await web.api(withLocale(path));
-    if (json === "auth") return page === 0 ? "auth" : null;
-    const parsed = parseCrHistory(json);
+    /* 🆕 T869 — **الصفحةُ تُعاد قبل أن تُحسب «لم تُقرأ»** (خالد ٨ ديسمبر «١أ»): استيرادُ خالد الأوّل وقف بعد ٢٫٢ ثانية عند أوّل صفحة،
+       والطلبُ نفسُه في متصفّحه أجاب — طلبٌ قطعته الصفحةُ أو عطلٌ عابر. ثلاثُ محاولاتٍ بفاصل ثانيتين، وسببُ آخرها في القياس (`why`) */
+    let json: unknown = null;
+    let parsed: ReturnType<typeof parseCrHistory> = null;
+    for (let tryN = 0; tryN < READ_TRIES && !stopped(); tryN++) {
+      if (tryN) await new Promise((r) => setTimeout(r, READ_RETRY_MS));
+      json = await web.api(withLocale(path));
+      if (json === "auth") return page === 0 ? "auth" : null;
+      parsed = parseCrHistory(json);
+      if (parsed) break;
+    }
     /* صفحةٌ تاليةٌ لم تُقرأ ⇒ المزامنةُ كلُّها «لم تُقرأ»: نصفُ سجلٍّ يُختم حدُّه كان يُضيّع ما بعده (مراجعةٌ مستقلّة) */
     if (!parsed) return null;
     items.push(...parsed.items);

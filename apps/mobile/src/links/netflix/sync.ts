@@ -13,6 +13,8 @@ import {
   parseNetflixMyListCache,
   parseNetflixTitles,
   titlesRequest,
+  detailRequest,
+  parseNetflixCast,
   historyRequest,
   mergeSeasonPages,
   moviesRequest,
@@ -208,7 +210,7 @@ export async function readMovies(web: NetflixWebRef, ready: NfxReady, items: Net
  * الأعمال نفسِه الذي يقرأ تقدّمَ الأفلام. `null`: لم تُقرأ (الصفحةُ لم تُجب أو تغيّر شكلُها) — فيبقى ما قُرئ قبلها كما هو، ولا
  * يُحسب ذلك قائمةً فارغة.
  */
-export async function readNetflixMyList(web: NetflixWebRef, ready: NfxReady, stopped: () => boolean, until = Date.now() + 60_000): Promise<{ items: MyListItem[]; more: boolean } | null> {
+export async function readNetflixMyList(web: NetflixWebRef, ready: NfxReady, stopped: () => boolean, until = Date.now() + 60_000, prev: MyListItem[] = []): Promise<{ items: MyListItem[]; more: boolean } | null> {
   if (!ready.moviesId) return null;
   const raw = await web.ssr(NETFLIX_MYLIST_PATH, NETFLIX_SSR_MARK, 20_000);
   const page = raw ? parseNetflixMyListCache(raw) : null;
@@ -227,7 +229,38 @@ export async function readNetflixMyList(web: NetflixWebRef, ready: NfxReady, sto
   if (stopped()) return null;
   const built = buildNetflixMyList(page, titles);
   const d = dedupeMyList("netflix", built.items);
-  return { items: d.items, more: built.more || d.cut };
+  return { items: await withCast(web, ready, d.items, prev, stopped, until), more: built.more || d.cut };
+}
+
+/** 🆕 T869 — أعمالٌ تُسأل نتفليكس عن ممثّليها في المزامنة الواحدة — الباقي في التالية (ما عُرف يُحفظ مع القائمة على الجهاز) */
+const NFX_CAST_PER_SYNC = 12;
+
+/**
+ * 🆕 T869 — **ممثّلو أعمال «قائمتي»** (خالد «قيس الممثلين»، مقيس ٨ ديسمبر): دليلُ المطابقة بين أعمالٍ باسمٍ واحد. يُسأل عن العمل
+ * مرّةً واحدة — ما عُرف في قراءةٍ سابقة يُنقل كما هو (ولو قائمةً فارغة: عملٌ غيرُ متاحٍ في البلد لا يُسأل عنه كلَّ مرّة). ردٌّ لم يأتِ
+ * لا يُحفظ فيُعاد في المزامنة التالية؛ وفشلُه لا يوقف شيئاً — العملُ يُطابَق بالسنة كما كان.
+ */
+async function withCast(web: NetflixWebRef, ready: NfxReady, items: MyListItem[], prev: MyListItem[], stopped: () => boolean, until: number): Promise<MyListItem[]> {
+  const known = new Map(prev.filter((p) => p.id && Array.isArray(p.cast)).map((p) => [p.id as string, p.cast as string[]]));
+  let asked = 0;
+  const out: MyListItem[] = [];
+  for (const it of items) {
+    const had = it.id ? known.get(it.id) : undefined;
+    if (had) {
+      out.push({ ...it, cast: had });
+      continue;
+    }
+    const vid = Number(it.id);
+    if (!ready.detailId || !Number.isInteger(vid) || vid <= 0 || asked >= NFX_CAST_PER_SYNC || stopped() || Date.now() > until) {
+      out.push(it);
+      continue;
+    }
+    asked++;
+    const cast = parseNetflixCast(await web.gql(detailRequest(ready.detailId, vid), 15_000));
+    out.push(cast ? { ...it, cast } : it);
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return out;
 }
 
 export type SyncPhase = "reading" | ImportPhase;
@@ -350,7 +383,7 @@ export async function runNetflixSync(
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
   /* 🆕 T851 — «قائمتي» آخراً: فشلُها لا يغيّر نتيجةَ المزامنة — تُكتب على الجهاز وحدَه ويضيفها `MyListHost` */
   if (Date.now() - t0 < MYLIST_START_BEFORE_MS && !hooks.stopped()) {
-    const mylist = await readNetflixMyList(web, ready, hooks.stopped, t0 + 150_000).catch(() => null);
+    const mylist = await readNetflixMyList(web, ready, hooks.stopped, t0 + 150_000, readLocal(uid).mylist ?? []).catch(() => null);
     if (mylist) writeLocal(uid, { mylist: mylist.items, mylistMore: mylist.more, mylistAt: Date.now() });
   }
   return { ok: true, episodes, movies, shows, newest, added: summary, asked, stats: { items: fresh.length, rec: built.records.length, part: built.partial.length, skip: built.skipped, unm: unmatched.length } };

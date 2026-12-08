@@ -34,7 +34,8 @@ type MyListFile = {
   pruned?: Record<string, number>;
 };
 const KEEP = 1500;
-const MAX_TRIES = 2;
+/* 🆕 T869 — ثلاثٌ لا اثنتان: ما وقف عند حدّ المحاولتين قبل المطابقة بالأدلّة (سبونج بوب) يُجرَّب مرّةً ثالثةً وحده في المزامنة التالية */
+const MAX_TRIES = 3;
 /** أقصى ما يُحذف في مرّةٍ واحدة — حارسٌ أخير: خللٌ غيرُ متوقَّعٍ لا يُفرغ مكتبةً كاملة */
 const MAX_REMOVE = 20;
 /** محاولاتُ المطابقة المحفوظة — الأحدثُ يبقى، فلا يكبر الملفُّ بلا حدّ */
@@ -119,6 +120,12 @@ async function resolveAll(reqs: ResolveRequest[]): Promise<(ResolveResult | unde
 
 let running: Promise<number> | null = null;
 
+/**
+ * 🆕 T869 — مفتاحُ المحاولات: يتجدّد حين يصل ممثّلو العمل. عملٌ استُنفدت محاولاتُه بلا ممثّلين (لم تُقرأ بعد) يُعاد مرّةً بها —
+ * فالدليلُ الذي يحسم «ذا أوفس» لا يُحرم منه عملٌ سبق قراءةَ ممثّليه (المراجعةُ المستقلّة)
+ */
+const triesKey = (key: string, it: MyListItem): string => (it.cast?.length ? `${key}#c` : key);
+
 /** دفعةٌ واحدةٌ في وقتٍ واحد — 🔴 القفلُ يُفكّ لصاحبه وحدَه (`running === job`)، درسُ `addStarted` (المراجعةُ المستقلّة لـT769) */
 function locked(fn: () => Promise<number>): Promise<number> {
   if (running) return running.then(() => locked(fn));
@@ -145,7 +152,7 @@ async function addItems(uid: string, picks: { platform: PlatformKind; it: MyList
   if (!picks.length) return 0;
   const st = readFile(uid);
   const tried = { ...(st.tried ?? {}) };
-  const reqs = picks.map((p) => myListResolve(p.it, tried[myListKey(p.platform, p.it)] ?? 0));
+  const reqs = picks.map((p) => myListResolve(p.it, tried[triesKey(myListKey(p.platform, p.it), p.it)] ?? 0));
   const [hits, lib] = await Promise.all([resolveAll(reqs), library()]);
   if (!lib) return 0;
   const done: string[] = [];
@@ -157,7 +164,8 @@ async function addItems(uid: string, picks: { platform: PlatformKind; it: MyList
     const hit = hits[i];
     if (hit === undefined) return;
     if (!hit) {
-      tried[key] = (tried[key] ?? 0) + 1;
+      const tk = triesKey(key, p.it);
+      tried[tk] = (tried[tk] ?? 0) + 1;
       return;
     }
     if (lib.has(`${hit.mediaType}:${hit.tmdbId}`)) {
@@ -201,7 +209,7 @@ export function addMyList(uid: string, platforms?: PlatformKind[]): Promise<numb
     for (const k of kinds) {
       for (const it of READ_LOCAL[k](uid).mylist ?? []) {
         const key = myListKey(k, it);
-        if (done.has(key) || seen.has(key) || (tried[key] ?? 0) >= MAX_TRIES) continue;
+        if (done.has(key) || seen.has(key) || (tried[triesKey(key, it)] ?? 0) >= MAX_TRIES) continue;
         seen.add(key);
         picks.push({ platform: k, it });
       }
@@ -217,6 +225,36 @@ export function addOneMyList(uid: string, platform: PlatformKind, it: MyListItem
     if (!uid || readFile(uid).added.includes(key)) return 1;
     await addItems(uid, [{ platform, it }]);
     return readFile(uid).added.includes(key) ? 1 : 0;
+  }).then((n) => n > 0);
+}
+
+/**
+ * 🆕 T869 — **العضوُ اختار بين أعمالٍ باسمٍ واحد** (ورقةُ «أيّها تقصد؟»): يُكتب ما اختاره بمعرّفه، ويُحسب لـ«قائمتي» كما تُحسب
+ * إضافتُها — ما لم يكن في المكتبة قبلُ وحده (فلا يُخرَج بخروجه من قائمة المنصّة ما كان العضوُ أضافه بنفسه). يعيد `true` إن صار فيها.
+ */
+export function addPickedMyList(uid: string, platform: PlatformKind, it: MyListItem, pick: { tmdbId: number; mediaType: "tv" | "movie"; title: string }): Promise<boolean> {
+  return locked(async () => {
+    const key = myListKey(platform, it);
+    if (!uid) return 0;
+    const lib = await library();
+    if (!lib) return 0;
+    const owned: Record<string, MyListOwned> = {};
+    if (!lib.has(`${pick.mediaType}:${pick.tmdbId}`)) {
+      const rec: RawRecord =
+        pick.mediaType === "tv"
+          ? { kind: "tmdb-show", tmdbId: pick.tmdbId, title: pick.title, episodes: [], planned: true }
+          : { kind: "tmdb-movie", tmdbId: pick.tmdbId, title: pick.title, planned: true };
+      const r = await importRecords([rec], { stopped: () => false, phase: () => {}, pct: () => {} }, { keep: true });
+      if (!r) return 0;
+      owned[key] = { p: platform, t: pick.tmdbId, m: pick.mediaType };
+    } else if (Object.values(readFile(uid).owned ?? {}).some((o) => o.t === pick.tmdbId && o.m === pick.mediaType)) {
+      /* في المكتبة لأنّ «قائمتي» منصّةٍ أخرى أضافته ⇒ يُحسب لهذه أيضاً (كـaddItems): لا يخرج حتى يغيب عن القائمتين */
+      owned[key] = { p: platform, t: pick.tmdbId, m: pick.mediaType };
+    }
+    const now = readFile(uid);
+    writeFile(uid, { ...now, added: [...new Set([...now.added, key])], owned: { ...(now.owned ?? {}), ...owned } });
+    bump();
+    return 1;
   }).then((n) => n > 0);
 }
 

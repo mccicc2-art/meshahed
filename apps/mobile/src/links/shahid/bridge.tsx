@@ -154,9 +154,10 @@ export function shahidBootScript(): string {
       saveProfiles(function (pr) { pr.isShowModal = true; pr.profileModalType = "PROFILE_SELECTION"; });
       location.href = ${JSON.stringify(SHAHID_HOME)};
     },
-    api: async function (id, ep, query, auth) {
+    api: async function (id, ep, query, auth, en) {
       try {
-        var h = { "language": "AR", "Accept-Language": "ar", "shahid_os": "WEB", "uuid": "WEB" };
+        /* 🆕 T869 — \`en\`: الردُّ بالإنجليزيّة (أسماءُ الممثّلين تُقارَن بـTMDB بالإنجليزيّة) — للطلب العامّ وحده، بلا جلسة */
+        var h = { "language": en && !auth ? "EN" : "AR", "Accept-Language": en && !auth ? "en" : "ar", "shahid_os": "WEB", "uuid": "WEB" };
         if (auth) {
           var tk = token(), pid = profileId();
           if (!tk || !pid) { post({ t: "api", id: id, status: 401, body: "" }); return; }
@@ -201,7 +202,7 @@ const SIGN_OUT = `(function(){ ["token","profileId","profileType","profileLangua
 
 export type ShahidWebRef = {
   /** طلبُ `GET` إلى واجهة شاهد من الصفحة — `auth`: بجلسة العضو. الردُّ JSON، أو `null`، أو `"auth"` (انتهت الجلسة) */
-  api: (ep: string, query: string, auth: boolean, ms?: number) => Promise<unknown>;
+  api: (ep: string, query: string, auth: boolean, ms?: number, en?: boolean) => Promise<unknown>;
   go: (url: string) => void;
   /** 🆕 المهمّة ٥٦٩ — ملفّاتُ الحساب ومصدرُها للقياس (`st` الحال المحفوظة · `api200` واجهةُ شاهد…) — `null` إن لم تُجب الصفحة */
   profiles: () => Promise<{ list: ShahidProfile[]; src: string } | null>;
@@ -242,7 +243,7 @@ export const ShahidWeb = forwardRef<ShahidWebRef, Props>(function ShahidWeb({ ur
   useImperativeHandle(
     ref,
     () => ({
-      api: async (ep, query, auth, ms = 30_000) => {
+      api: async (ep, query, auth, ms = 30_000, en = false) => {
         const once = () =>
           new Promise<unknown>((resolve) => {
             const id = ++seq.current;
@@ -255,7 +256,7 @@ export const ShahidWeb = forwardRef<ShahidWebRef, Props>(function ShahidWeb({ ur
               clearTimeout(timer);
               resolve(v);
             });
-            web.current?.injectJavaScript(`window.__lz && window.__lz.api(${id}, ${JSON.stringify(ep)}, ${JSON.stringify(query)}, ${auth ? "true" : "false"}); true;`);
+            web.current?.injectJavaScript(`window.__lz && window.__lz.api(${id}, ${JSON.stringify(ep)}, ${JSON.stringify(query)}, ${auth ? "true" : "false"}, ${en ? "true" : "false"}); true;`);
           });
         const v = await once();
         if (v !== null || lastWhy.current !== "nav") return v;

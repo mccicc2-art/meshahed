@@ -56,7 +56,7 @@ test("قائمتي في نتفليكس: الصفُّ برقم تتبّعه بأ�
   assert.deepEqual(page.entries.map((e) => e.videoId), [80021955, 81458416]);
   assert.deepEqual(buildNetflixMyList(page, titles), {
     items: [
-      { kind: "show", title: "Better Call Saul", year: 2015, id: "80021955" },
+      { kind: "show", title: "Better Call Saul", year: 2015, id: "80021955", yearSoft: true },
       { kind: "movie", title: "Glass Onion: A Knives Out Mystery", year: 2022, id: "81458416" },
     ],
     more: false,
@@ -193,9 +193,9 @@ test("قائمةُ Disney+: المعرّفاتُ وحدها، والاسمُ م�
 test("المطابقة: الاسمُ الآخرُ في المحاولة الثانية وبلا سنة", async () => {
   const { myListResolve } = await import("./mylist.ts");
   const it = { kind: "movie" as const, title: "Zootropolis", year: 2016, alt: "زوتروبوليس" };
-  assert.deepEqual(myListResolve(it, 0), { kind: "name-movie", name: "Zootropolis", year: 2016 });
-  assert.deepEqual(myListResolve(it, 1), { kind: "name-movie", name: "زوتروبوليس" });
-  assert.deepEqual(myListResolve({ kind: "show", title: "Dark" }, 1), { kind: "name-tv", name: "Dark" });
+  assert.deepEqual(myListResolve(it, 0), { kind: "name-movie", name: "Zootropolis", year: 2016, ev: { strict: true } });
+  assert.deepEqual(myListResolve(it, 1), { kind: "name-movie", name: "زوتروبوليس", ev: { strict: true } });
+  assert.deepEqual(myListResolve({ kind: "show", title: "Dark" }, 1), { kind: "name-tv", name: "Dark", ev: { strict: true } });
 });
 
 test("الغياب: قراءتان متتاليتان، والعودةُ تصفّر، ومنصّةٌ أخرى تحجز العمل", async () => {
@@ -250,4 +250,27 @@ test("قائمةُ شاهد: المعرّفاتُ تقول التمام، وال
   /* معرّفٌ بلا اسم ⇒ ناقصة */
   assert.equal(buildShahidMyList(["1", "940612"], page.items).more, true);
   assert.match(decodeURIComponent(shahidMyListQuery(2)), /"pageNumber":2,"pageSize":30,"type":"personalized","subtype":"MyList"/);
+});
+
+test("T869: My List asks the server to decide by evidence, with the platform's cast and language", async () => {
+  const { myListResolve } = await import("./mylist.ts");
+  assert.deepEqual(myListResolve({ kind: "show", title: "The Office (U.S.)", year: 2012, cast: ["Steve Carell", " ", "John Krasinski"] }, 0), {
+    kind: "name-tv",
+    name: "The Office (U.S.)",
+    year: 2012,
+    ev: { strict: true, cast: ["Steve Carell", "John Krasinski"] },
+  });
+  assert.deepEqual(myListResolve({ kind: "show", title: "Hob Aswad", lang: "AR" }, 0), { kind: "name-tv", name: "Hob Aswad", ev: { strict: true, lang: "ar" } });
+});
+
+test("T869: a Netflix show's first-season year is soft — it can exclude but never pick alone", async () => {
+  const { myListResolve } = await import("./mylist.ts");
+  assert.deepEqual(myListResolve({ kind: "show", title: "SpongeBob SquarePants", year: 2011, yearSoft: true }, 0), {
+    kind: "name-tv",
+    name: "SpongeBob SquarePants",
+    year: 2011,
+    ev: { strict: true, yearSoft: true },
+  });
+  /* بلا سنة لا معنى لليونة */
+  assert.deepEqual(myListResolve({ kind: "show", title: "Dark", yearSoft: true }, 0), { kind: "name-tv", name: "Dark", ev: { strict: true } });
 });

@@ -5,7 +5,7 @@ import { afterOf, fetchLinks, netflixOf, readLocal, runNetflixSync, syncDue, wri
 import { mark } from "../../perfMarks";
 import { AppState } from "react-native";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
-import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
+import { beating, DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady, watchSync, type SyncWatch } from "../syncRun";
 
 /**
  * ====== 🆕 مضيفُ مزامنة نتفليكس — مرّةً فوق المكدّس (خطّة `PLAN-NETFLIX-SYNC.md`، أحمد «٢ب» و«٣ب») ======
@@ -99,7 +99,6 @@ export function requestNetflixSignOut(): Promise<void> {
 const PAGE_MS = 30_000;
 /** ومن بدء القارئ في الصفحة حتى يجد مفاتيحَها */
 const BOOT_MS = 60_000;
-const JOB_MS = 3 * 60_000;
 const CHECK_GAP_MS = 10 * 60_000;
 
 export function NetflixSyncHost() {
@@ -163,7 +162,9 @@ export function NetflixSyncHost() {
       line.stage("page");
       setAfter(afterOf(p));
     });
-    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), JOB_MS);
+    /* 🆕 T869 — لا مهلةَ ثابتةً للمهمّة: تُقطع حين تصمت ثلاثَ دقائق بلا ردٍّ أو تبلغ عشرَ دقائق (`watchSync`، خالد ٨ ديسمبر) */
+    watch.current?.stop();
+    watch.current = watchSync(() => finish({ ok: false, reason: "unreadable" }));
     /* 🆕 المهمّة ٧٥٩ (أحمد ٤ ديسمبر «١أ») — للصفحة مهلتُها: ثلاثون ثانيةً من فتحها حتى تبدأ القراءة، لا مهلةُ المهمّة كلِّها (ثلاث دقائق
        ثمّ «حاول لاحقاً» بلا سبب: اثنتا عشرة مزامنةً على iOS في يومٍ وقفت كلُّها هنا، `stg=page`) */
     seen.current = { state: "", path: "" };
@@ -185,7 +186,7 @@ export function NetflixSyncHost() {
     pageArm.current = arm;
     return () => {
       alive = false;
-      clearTimeout(timer);
+      watch.current?.stop();
       if (wait) clearTimeout(wait);
       pageArm.current = null;
       setAfter(undefined);
@@ -195,6 +196,8 @@ export function NetflixSyncHost() {
   }, [job]);
 
   const startedAt = useRef(0);
+  /* 🆕 T869 — حارسُ المهمّة الجارية: نبضةٌ عند كلِّ ردٍّ من صفحة المنصّة أو من خادم Loopz (طورٌ أو تقدّم) */
+  const watch = useRef<SyncWatch | null>(null);
   /* آخرُ ما قالته الصفحةُ في هذه المهمّة — لعلامة القياس حين تنتهي مهلتُها */
   const seen = useRef({ state: "", path: "" });
   const pageArm = useRef<((ms: number) => void) | null>(null);
@@ -220,6 +223,8 @@ export function NetflixSyncHost() {
           ...(!outcome.ok && outcome.why === "page" ? { why: seen.current.state || "noboot", go: seen.current.path.replace(/[^\w.-]+/g, ".").replace(/^\.+/, "").slice(0, 16) || "-" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
+          /* 🆕 T869 — أطولُ صمتٍ بين ردّين (`worst`، ms) وسببُ القطع إن قُطعت (`why`: idle · total) — آخراً: سببُ القطع يغلب سببَ الصفحة */
+          ...(watch.current?.fields() ?? {}),
         });
       }
       const end = () => {
@@ -245,15 +250,19 @@ export function NetflixSyncHost() {
       if (!uid || busy.current || ending || !state.job || state.job.kind === "signout" || after === undefined) return;
       busy.current = true;
       try {
-        const outcome = await runNetflixSync(web.current as NetflixWebRef, ready, uid, after, {
+        const outcome = await runNetflixSync(beating(web.current as NetflixWebRef, () => watch.current?.beat()), ready, uid, after, {
           auto: state.job?.kind === "auto",
           ask: ask.current,
           stopped: () => !state.job || ending,
           phase: (phase) => {
-          line.stage(phase);
-          set({ phase });
-        },
-          pct: (pct) => line.frac(pct / 100),
+            watch.current?.beat();
+            line.stage(phase);
+            set({ phase });
+          },
+          pct: (pct) => {
+            watch.current?.beat();
+            line.frac(pct / 100);
+          },
         });
         finish(outcome);
       } catch {

@@ -5,6 +5,7 @@ import { api, queryClient } from "../api";
 import { posterFor } from "../poster";
 import type { ProfilePayload } from "@/core/contracts/profile";
 import { posterWidthFor } from "../posterSizes";
+import { mark } from "../perfMarks";
 
 /**
  * ====== بياناتُ ملفّ الشخص — المفتاحُ والجلبُ في ملفٍّ صغير (🆕 D-1238) ======
@@ -24,14 +25,35 @@ export const profileKey = (username: string) => [`profile:${username.toLowerCase
  */
 const pathOf = (username: string, part?: "first" | "rest") => `/api/v1/profile/${encodeURIComponent(username)}${part ? `?part=${part}` : ""}`;
 
-export async function fetchProfile(username: string) {
+export async function fetchProfile(username: string, src: "open" | "warm" | "acct" = "open") {
   const key = profileKey(username);
   const have = queryClient.getQueryData<ProfilePayload>(key);
   if (have && !have.partial) return (await api<ProfilePayload>(pathOf(username))).data;
-  const light = (await api<ProfilePayload>(pathOf(username, "first"))).data;
+  /* 🆕 المهمّة ٨٦٢ — أين تذهب ثانيةُ الفتح الأوّل؟ الرحلةُ على الجوال وحصّةُ الخادم بمراحلها (`Server-Timing` في المسار منذ R380)
+     — بلا هذه كان يُعرف زمنُ الخادم من قياس الوكيل وحدَه، لا من جوالات الأعضاء، ولا كم يأخذ الرسم.
+     ⚖️ الرحلةُ تشمل انتظارَ رمز الجلسة وإعادةَ المحاولة بعد 401 (كما في `title.open`)، و`src=refetch` حين في الكاش حمولةٌ خفيفةٌ قديمة
+     (`profile.open` يقول حينها `cached=1`، فلا تُطرح منه) */
+  const t0 = performance.now();
+  const light = (
+    await api<ProfilePayload>(pathOf(username, "first"), {
+      onTiming: (st) => mark("profile.net", performance.now() - t0, { src: have ? "refetch" : src, ...stagesOf(st) }),
+    })
+  ).data;
   const now = queryClient.getQueryData<ProfilePayload>(key);
   if (now && !now.partial && light.partial && !light.locked) return { ...light, activity: now.activity, reviews: now.reviews, partial: null };
   return light;
+}
+
+/** مراحلُ `Server-Timing` في مسار الملفّ ← مفاتيحُ العلامة (أسماءٌ ومددٌ فقط) */
+const STAGE_KEY: Record<string, string> = { total: "srv", auth: "sau", wave: "swv", names: "snm" };
+function stagesOf(serverTiming: string | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const part of (serverTiming ?? "").split(",")) {
+    const m = /^\s*([a-z]+)\s*;\s*dur=([0-9.]+)/.exec(part);
+    const k = m ? STAGE_KEY[m[1]] : undefined;
+    if (m && k) out[k] = Math.round(Number(m[2]));
+  }
+  return out;
 }
 
 /** ما وصل من اللوحين — كلُّه، أو النشاطُ وحدَه في الخطوة الأولى من التتمّة */
@@ -214,5 +236,5 @@ export function warmOwnProfile(username: string | null | undefined): void {
     warmImages(d);
   };
   if (have) return after(have);
-  void queryClient.prefetchQuery({ queryKey: key, queryFn: () => fetchProfile(username), staleTime: 60_000 }).then(() => after(queryClient.getQueryData<ProfilePayload>(key)));
+  void queryClient.prefetchQuery({ queryKey: key, queryFn: () => fetchProfile(username, "warm"), staleTime: 60_000 }).then(() => after(queryClient.getQueryData<ProfilePayload>(key)));
 }

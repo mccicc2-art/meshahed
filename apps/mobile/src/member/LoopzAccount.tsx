@@ -72,7 +72,7 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
   const cols = lay.tablet ? 2 : 1;
   const qc = useQueryClient();
   const key = useMemo(() => profileKey(username), [username]);
-  const prof = useQuery({ queryKey: key, queryFn: () => fetchProfile(username), staleTime: 60_000 });
+  const prof = useQuery({ queryKey: key, queryFn: () => fetchProfile(username, "acct"), staleTime: 60_000 });
   const acc = useQuery({ queryKey: ACCOUNT_KEY, queryFn: async () => (await api<LoopzAccountPayload>("/api/v1/loopz/account")).data, staleTime: 60_000 });
   const d = prof.data ?? null;
   const a = acc.data ?? null;

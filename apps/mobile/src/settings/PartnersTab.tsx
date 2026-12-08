@@ -2,14 +2,14 @@ import React, { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
 import { GOLD_FRAME, IdentityBadges, useGoldText } from "../IdentityBadges";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
-import { Group, Row, Field, RowsSkeleton, Chevron } from "./ui";
+import { Group, Row, RowsSkeleton, Chevron } from "./ui";
 import { invalidateSettings, messageOf } from "./api";
 import { PartnerDashboard } from "./PartnerDashboard";
 import type { ToastHostRef } from "../HoldHost";
@@ -31,7 +31,8 @@ import { Sheet } from "../library/Sheet";
  *    ناقصٍ بابٌ إلى إكماله: توثيقُ X شاشةٌ أصليّة (`settings/verify`)، وبلس صفحتُه الويبيّة (باقيةٌ بقرار ٤ في خطّة 11-V).
  *  - 🆕 D-1362 (الدفعة ٢) — **ولوحةُ الموافَق عليه أصليّة** (`PartnerDashboard`: الأرباحُ · بياناتُ التحويل · الهويّة) — كانت الحبّةُ
  *    تفتح له لوحةَ الويب، وهي آخرُ ما بقي من هذا التبويب خارج التطبيق.
- *  - الموافقةُ على الشروط تُعاد مع كلِّ إرسال (خانةُ الويب لا تُحفظ)، والزرُّ معطَّلٌ حتى تُملأ الحقولُ المطلوبة وتُؤشَّر.
+ *  - الموافقةُ على الشروط تُعاد مع كلِّ إرسال (خانةُ الويب لا تُحفظ). 🆕 T871 — لا حقول: حسابُ X الموثّق يُرسل، والزرُّ ينتظر الشروط،
+ *    و«تعديل الطلب» سقط (لا شيءَ يُعدَّل، وإعادةُ الإرسال كانت تمحو خاناتِ طلبٍ أُرسل بالنموذج الطويل).
  */
 const EMPTY: PartnerApplicationFields = { channelUrl: "", contentType: "", platforms: "", followersRange: "", country: "", contentLanguage: "", reason: "" };
 
@@ -139,16 +140,13 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
   /* 🆕 T853 — «انضم من جديد» من لوحة المنتهية شراكتُه: يفتح وجهَ التقديم نفسَه (انضمامُ Gold أو النموذج) */
   const [rejoin, setRejoin] = useState(false);
   const d = q.data;
-  const [f, setF] = useState<PartnerApplicationFields>(EMPTY);
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState<"submit" | "withdraw" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /* النموذجُ يُفتح على ما أُرسل آخرَ مرّة (تعديلٌ أو إعادةُ تقديم) — والموافقةُ تُعاد كلَّ مرّة */
-  const app = d?.application ?? null;
+  /* الموافقةُ على الشروط تُعاد كلَّ مرّة يُفتح النموذج (🆕 T871: لا خاناتٍ تُعبّأ — حسابُ X يبنيه الخادم) */
   const showForm = !!d && (d.status === "rejected" || (form && d.status !== "approved"));
   useEffect(() => {
     if (!showForm) return;
-    setF(app ?? EMPTY);
     setTerms(false);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -248,8 +246,8 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
   /* 🆕 D-gold-perks — عضو Gold ينضمّ مباشرة (أحمد ١٠ نوفمبر «٢ أ»): لا نموذجَ ولا مراجعة، الموافقةُ على الشروط ثمّ «انضم الآن» */
   if (d.requirements.gold) return <GoldJoin q={q} xDone={d.requirements.x} terms={<Disclosure label={t.prtTermsLink}><TermsCard /></Disclosure>} />;
   const dict = t as unknown as Record<string, unknown>;
-  const set = (k: keyof PartnerApplicationFields) => (v: string) => setF((p) => ({ ...p, [k]: v }));
-  const ready = !!(f.channelUrl.trim() && f.contentType.trim() && f.platforms.trim() && f.country.trim() && f.contentLanguage.trim() && terms);
+  /* 🆕 T871 — لا خانات (أحمد ٨ ديسمبر: «قللها … تويتر شرط الان»): حسابُ X الموثّق يُرسل مع الطلب ويبنيه الخادم، فالزرُّ ينتظر الشروطَ وحدَها */
+  const ready = terms;
 
   const submit = async () => {
     if (busy || !ready) return;
@@ -257,11 +255,12 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
     setBusy("submit");
     setError(null);
     try {
-      await api<{ done: boolean }>("/api/v1/me/partner/apply", { method: "POST", body: { ...f, terms: true } satisfies PartnerApplyBody });
+      await api<{ done: boolean }>("/api/v1/me/partner/apply", { method: "POST", body: { ...EMPTY, terms: true } satisfies PartnerApplyBody });
       await q.refetch();
       setForm(false);
     } catch (e) {
-      setError(messageOf(e, dict, t.apiPartnerSubmit));
+      /* رفضٌ على الرابط = لم يجد الخادمُ معرّفَ X في الملفّ (ربطٌ قديمٌ ناقص) — جملتُنا لا جملةُ «https://» */
+      setError(e instanceof ApiError && e.error.field === "channelUrl" ? pw.formNoAccount : messageOf(e, dict, t.apiPartnerSubmit));
     } finally {
       setBusy(null);
     }
@@ -290,7 +289,6 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
           <Text size={14} muted style={{ marginTop: 4, textAlign: "center" }}>{t.prtReviewBody}</Text>
           {d.applied_at ? <Text size={12} muted style={{ marginTop: 4, textAlign: "center" }}>{t.prtAppliedAt(formatDate(d.applied_at, t))}</Text> : null}
           <View style={{ flexDirection: "row", justifyContent: "center", gap: 8, marginTop: 14 }}>
-            <Button size="sm" variant="ghost" label={t.prtEdit} disabled={!!busy} onPress={() => { haptic.pick(); setForm(true); }} />
             <Button size="sm" variant="ghost" label={t.prtCancelApp} busy={busy === "withdraw"} onPress={() => void withdraw()} />
           </View>
           {error ? <Text size={12} color={tokens.error} style={{ marginTop: 10, textAlign: "center" }}>{error}</Text> : null}
@@ -320,13 +318,11 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
           </Card>
         ) : null}
         <Group label={t.prtApplyTitle}>
-          <Field label={t.prtFieldChannel} value={f.channelUrl} onChange={set("channelUrl")} maxLength={300} ltr placeholder="https://" />
-          <Field label={t.prtFieldContent} value={f.contentType} onChange={set("contentType")} maxLength={120} />
-          <Field label={t.prtFieldPlatforms} value={f.platforms} onChange={set("platforms")} maxLength={200} />
-          <Field label={t.prtFieldFollowers} value={f.followersRange} onChange={set("followersRange")} maxLength={40} />
-          <Field label={t.prtFieldCountry} value={f.country} onChange={set("country")} maxLength={60} />
-          <Field label={t.prtFieldLanguage} value={f.contentLanguage} onChange={set("contentLanguage")} maxLength={60} />
-          <Field label={t.prtFieldReason} value={f.reason} onChange={set("reason")} maxLength={600} multiline lines={3} />
+          {/* 🆕 T871 — لا خانات: سطرٌ يقول ما يُرسل (حسابُه في X الموثّق) ثمّ الشروطُ والزرّ */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 14 }}>
+            <Icon name="person-check" size={16} color={tokens.accent} />
+            <Text size={14} style={{ flex: 1, lineHeight: 22 }}>{pw.formAccountNote}</Text>
+          </View>
           <View style={{ padding: 14, gap: 14 }}>
             <AgreeBox checked={terms} onToggle={() => setTerms((v) => !v)} />
             {error ? <Text size={13} color={tokens.error} style={{ lineHeight: 20 }}>{error}</Text> : null}
@@ -346,7 +342,8 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
     [t.prtValMin, t.prtStatMin],
   ];
   const steps: [number, string, string][] = [
-    [1, t.prtStep1, t.prtStep1Sub],
+    /* 🆕 T871 — الطلبُ ضغطةٌ بحساب X الموثّق، فلا «أخبرنا أين تنشر» */
+    [1, t.prtStep1, pw.step1Sub],
     [2, t.prtStep2, t.prtStep2Sub],
     [3, t.prtStep3, t.prtStep3Sub],
   ];

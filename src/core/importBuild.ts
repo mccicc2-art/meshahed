@@ -217,7 +217,14 @@ export function buildImport(records: RawRecord[], resolved: Map<string, ResolveR
     }
 
     if (r.kind === "ep-name") {
-      addShow(hit).episodes.push({ s: r.s, e: r.e, at: r.at });
+      /* 🆕 T869 — حلقةُ نتفليكس طوبقت وحدها (`epMap`): رقمُها في TMDB، أو لا تُكتب حين لم تُعرف — رقمُ نتفليكس قد يكون حلقةً
+         أخرى (مواسمُ مرقّمةٌ من جديد). ردٌّ بلا خريطة (خادمٌ أقدم، أو حلقةٌ فوق السقف) ⇐ رقمُ نتفليكس كما كان */
+      const mapped = r.nfx && hit.epMap ? hit.epMap[`${r.s}:${r.e}`] : undefined;
+      if (mapped === null) {
+        unmatched.add(`${r.show} — ${r.nfx?.title || `S${r.s}E${r.e}`}`);
+        continue;
+      }
+      addShow(hit).episodes.push(mapped ? { s: mapped[0], e: mapped[1], at: r.at } : { s: r.s, e: r.e, at: r.at });
     } else if (r.kind === "ep-tvdb") {
       // المطابقة أعادت المسلسل والموسم والحلقة معاً
       if (hit.season != null && hit.episode != null) {

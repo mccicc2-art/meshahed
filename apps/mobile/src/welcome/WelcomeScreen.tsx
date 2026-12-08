@@ -37,7 +37,7 @@ import { Chip } from "../library/Chip";
 import { Segmented } from "../library/ToolsSheet";
 import { TabSlide } from "../TabSlide";
 import { PlatformMark } from "../links/DeviceMark";
-import { LINKS_KEY, linksQueryFn } from "../links/api";
+import { LINKS_KEY, linksQueryFn, platformsHidden } from "../links/api";
 import { mark } from "../perfMarks";
 import { posterFor } from "../poster";
 import { session } from "../session";
@@ -108,7 +108,7 @@ const COLS = 3;
 const RAIL_W = 420;
 const KEY = WELCOME_KEY;
 
-/** المنصّاتُ الستّ بترتيب صفحة الربط (Apple TV مخفيّة) — 🆕 المهمّة ٨٥٦: Crunchyroll سادستُها */
+/** المنصّاتُ الستّ بترتيب صفحة الربط (Apple TV مخفيّة، وCrunchyroll للإدارة — `platformsHidden`) — 🆕 المهمّة ٨٥٦: Crunchyroll سادستُها */
 const PLATFORMS: PlatformKind[] = ["netflix", "shahid", "osn", "prime", "disney", "crunchyroll"];
 const platformName = (p: PlatformKind, ar: boolean): string =>
   p === "netflix" ? "Netflix" : p === "shahid" ? (ar ? "شاهد" : "Shahid") : p === "osn" ? "OSN+" : p === "prime" ? "Prime Video" : p === "disney" ? "Disney+" : p === "crunchyroll" ? "Crunchyroll" : "Apple TV";
@@ -988,7 +988,8 @@ export function WelcomeScreen() {
             <View>
               <Text size={15} weight="800" style={{ marginBottom: space.md }}>{t.ob2Platforms}</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.md }}>
-                {PLATFORMS.map((p) => {
+                {/* 🆕 T869 — كرنشي رول للإدارة وحدها حتى تنجح مزامنتُها (خالد ٨ ديسمبر «١أ»)؛ المربوطةُ تبقى ظاهرة */}
+                {PLATFORMS.filter((p) => !platformsHidden(!!me?.admin).includes(p) || linked.some((x) => x.platform === p)).map((p) => {
                   const on = linked.some((x) => x.platform === p);
                   return (
                     <View key={p} style={{ width: tile, alignItems: "center", gap: space.sm }}>

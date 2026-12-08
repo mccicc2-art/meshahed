@@ -6,7 +6,7 @@ import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { DISNEY_HOME, DisWeb, type DisPageState, type DisSeen, type DisWebRef } from "./bridge";
 import { disOf, readDisLocal, runDisSync, takeDisRead, writeDisLocal, type DisRead } from "./sync";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
-import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
+import { beating, DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady, watchSync, type SyncWatch } from "../syncRun";
 
 /**
  * ====== 🆕 مضيفُ مزامنة Disney+ — مرّةً فوق المكدّس (المهمّة ٦٥٤، أخو مضيف برايم بحرفه) ======
@@ -84,8 +84,6 @@ export function requestDisSignOut(): Promise<void> {
   });
 }
 
-/* أطولُ من أخواتها: صفحةُ كلِّ عملٍ تُرسم في الصفحة نفسِها (ثوانٍ لكلٍّ منها) */
-const JOB_MS = 4 * 60_000;
 /** كم تُنتظر الصفحةُ حتى تُظهر حسابَها أو زرَّ دخولها */
 const READY_MS = 30_000;
 const CHECK_GAP_MS = 10 * 60_000;
@@ -124,6 +122,8 @@ export function DisSyncHost() {
   const busy = useRef(false);
   const lastCheck = useRef(0);
   const startedAt = useRef(0);
+  /* 🆕 T869 — حارسُ المهمّة الجارية: نبضةٌ عند كلِّ ردٍّ من صفحة المنصّة أو من خادم Loopz (طورٌ أو تقدّم) */
+  const watch = useRef<SyncWatch | null>(null);
   /* ما رآه السكربتُ آخرَ مرّة — سببُ «لم تُقرأ» حين لا تُظهر الصفحةُ حساباً ولا زرَّ دخول (`h` ترويسات · `u` حساب · `b` زرّ · من أين) */
   const waitWhy = useRef("");
   /* 🆕 T659 — قراءةُ نافذة الدخول الجاهزة: الاستيرادُ يجري بها بلا صفحةٍ مخفيّة */
@@ -180,6 +180,8 @@ export function DisSyncHost() {
           ...(!outcome.ok && outcome.reason === "signed-out" ? { why: waitWhy.current || "-" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
+          /* 🆕 T869 — أطولُ صمتٍ بين ردّين (`worst`، ms) وسببُ القطع إن قُطعت (`why`: idle · total) — آخراً: سببُ القطع يغلب سببَ الصفحة */
+          ...(watch.current?.fields() ?? {}),
         });
       }
       const end = () => {
@@ -222,7 +224,9 @@ export function DisSyncHost() {
       setAfter(afterOf(p));
     });
     waitWhy.current = "";
-    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable", why: "time" }), JOB_MS);
+    /* 🆕 T869 — لا مهلةَ ثابتةً للمهمّة: تُقطع حين تصمت ثلاثَ دقائق بلا ردٍّ أو تبلغ عشرَ دقائق (`watchSync`، خالد ٨ ديسمبر) */
+    watch.current?.stop();
+    watch.current = watchSync(() => finish({ ok: false, reason: "unreadable" }));
     /* 🆕 المهمّة ٧٣٨ — مهلةُ ظهور الحساب تبدأ حين تُفتح الصفحة لا حين تبدأ المهمّة: انتظارُ الخادم لا يأكل منها */
     let wait: ReturnType<typeof setTimeout> | null = null;
     const noReady = () => {
@@ -232,7 +236,7 @@ export function DisSyncHost() {
     };
     return () => {
       alive = false;
-      clearTimeout(timer);
+      watch.current?.stop();
       if (wait) clearTimeout(wait);
       if (off.current) clearTimeout(off.current);
       off.current = null;
@@ -253,17 +257,21 @@ export function DisSyncHost() {
     }
     busy.current = true;
     try {
-      const outcome = await runDisSync(pre.current ? null : (web.current as DisWebRef), uid, after, {
+      const outcome = await runDisSync(pre.current ? null : (web.current ? beating(web.current as DisWebRef, () => watch.current?.beat()) : null), uid, after, {
         auto: state.job?.kind === "auto",
         ask: ask.current,
         stopped: () => !state.job || ending,
         phase: (phase) => {
+          watch.current?.beat();
           line.stage(phase);
           /* 🆕 T822 («١ أ») — القراءةُ أطولُ ما في المهمّة (دقيقةٌ إلى ثلاث): خطُّها يزحف بحسب مدّة آخر قراءةٍ ناجحة لا يقف عند آخر حصّتها */
           if (phase === "reading") line.expect(Math.min(READ_EXPECT_MAX_MS, Math.max(READ_EXPECT_MIN_MS, readDisLocal(uid).readMs ?? READ_EXPECT_MS)));
           set({ phase });
         },
-        pct: (pct) => line.frac(pct / 100),
+        pct: (pct) => {
+          watch.current?.beat();
+          line.frac(pct / 100);
+        },
       }, pre.current);
       /* 🆕 T662 (أحمد ٣٠ نوفمبر: «اذا فيه فشل بدل ما يسجل خروج خلنا نعرف وش السبب»): فشلُ المزامنة لا يحكم بأنّ الجلسة انتهت ولا يطلب
          الدخول — الربطُ يبقى، والتنبيهُ يقول السبب، والعلامةُ تحفظ تفصيلَه. (مستخدمُ آيفون حُوّلت صفحتُه المخفيّة إلى دخول Disney فطُلب منه الدخول) */

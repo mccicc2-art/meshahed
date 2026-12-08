@@ -55,6 +55,17 @@ export function canLinkNetflix(d: DeviceLinksState, platform: PlatformKind = "ne
 /* 🆕 T660 — Apple TV مخفيّةٌ حاليّاً (أحمد ٣٠ نوفمبر بعد تجربة R377: «ابل اخفيه حاليا»)؛ Disney+ ظاهرة: استيرادُها نجح على الهاتف */
 export const PLATFORMS_HIDDEN: readonly PlatformKind[] = ["appletv"];
 
+/**
+ * 🆕 T869 — **منصّاتٌ للإدارة وحدها** (خالد ٨ ديسمبر «١أ»: «تخفي كرنشي رول وتخليه ظاهر بس عند خالد» — لحسابات الإدارة): مزامنتُها
+ * لم تنجح بعدُ على الهاتف، فلا يربطها عضوٌ قبل أن تُختبر. والمربوطةُ منها تبقى كالمخفيّة: في المدار، وتُفكّ من صفحتها.
+ */
+const PLATFORMS_ADMIN_ONLY: readonly PlatformKind[] = ["crunchyroll"];
+
+/** المخفيّةُ عن الربط الجديد لهذا العضو — والحارسُ عرضٌ لا أمن: الخادمُ لا يمنع ربطها، والصفحةُ نفسُها لا تُفتح إلّا من هنا */
+export function platformsHidden(admin: boolean): readonly PlatformKind[] {
+  return admin ? PLATFORMS_HIDDEN : [...PLATFORMS_HIDDEN, ...PLATFORMS_ADMIN_ONLY];
+}
+
 /** 🆕 المهمّة ٥٥٧ — اسمُ المنصّة كما يُكتب في كلِّ مكان: اسمُ منتجٍ لا يُترجم — 🆕 المهمّة ٥٦٧: إلّا «شاهد»، اسمٌ عربيٌّ بلغة القارئ */
 export function platformName(p: PlatformKind, t: { shahidName: string }): string {
   return p === "osn" ? "OSN+" : p === "shahid" ? t.shahidName : p === "prime" ? "Prime Video" : p === "appletv" ? "Apple TV" : p === "disney" ? "Disney+" : p === "crunchyroll" ? "Crunchyroll" : "Netflix";

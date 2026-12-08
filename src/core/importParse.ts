@@ -342,13 +342,25 @@ export function recordKey(r: RawRecord): string {
   }
 }
 
+/** 🆕 T869 — حلقاتُ مسلسل نتفليكس الواحد في طلب المطابقة — سقفُ الخادم نفسُه (ما زاد يُكتب برقم نتفليكس كما كان) */
+export const NFX_EPS_PER_SHOW = 400;
+
 export function groupForResolve(records: RawRecord[]): GroupedRaw {
   const map = new Map<string, ResolveRequest>();
   for (const r of records) {
     const key = recordKey(r);
+    /* 🆕 T869 — حلقاتُ نتفليكس كلُّها تُرسل مع طلب مسلسلها (`eps`) فتعود مطابَقةً واحدةً واحدة (`epMap`) — المسلسلُ يُطلب مرّة */
+    if (r.kind === "ep-name" && r.nfx) {
+      const have = map.get(key);
+      const ep = { s: r.s, e: r.e, t: r.nfx.title };
+      if (have && have.kind === "netflix-tv") {
+        if (!have.eps?.some((x) => x.s === ep.s && x.e === ep.e) && (have.eps?.length ?? 0) < NFX_EPS_PER_SHOW) (have.eps ??= []).push(ep);
+        continue;
+      }
+    }
     if (map.has(key)) continue;
     if (r.kind === "ep-name")
-      map.set(key, r.nfx ? { kind: "netflix-tv", name: r.show, show: r.nfx.show, s: r.s, e: r.e, title: r.nfx.title } : { kind: "name-tv", name: r.show, year: r.year });
+      map.set(key, r.nfx ? { kind: "netflix-tv", name: r.show, show: r.nfx.show, s: r.s, e: r.e, title: r.nfx.title, eps: [{ s: r.s, e: r.e, t: r.nfx.title }] } : { kind: "name-tv", name: r.show, year: r.year });
     else if (r.kind === "rating-show") map.set(key, { kind: "name-tv", name: r.show });
     else if (r.kind === "show-watchlist") map.set(key, { kind: "name-tv", name: r.show, year: r.year });
     else if (r.kind === "movie-name" || r.kind === "movie-watchlist")

@@ -6,7 +6,7 @@ import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { PRIME_HOME, PrimeWeb, type PrimeWebRef } from "./bridge";
 import { primeOf, readPrimeLocal, runPrimeSync, writePrimeLocal } from "./sync";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
-import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
+import { beating, DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady, watchSync, type SyncWatch } from "../syncRun";
 
 /**
  * ====== 🆕 مضيفُ مزامنة برايم فيديو — مرّةً فوق المكدّس (المهمّة ٦٠٤، أخو مضيف شاهد بحرفه) ======
@@ -83,7 +83,6 @@ export function requestPrimeSignOut(): Promise<void> {
   });
 }
 
-const JOB_MS = 3 * 60_000;
 const CHECK_GAP_MS = 10 * 60_000;
 
 export function PrimeSyncHost() {
@@ -96,6 +95,8 @@ export function PrimeSyncHost() {
   const busy = useRef(false);
   const lastCheck = useRef(0);
   const startedAt = useRef(0);
+  /* 🆕 T869 — حارسُ المهمّة الجارية: نبضةٌ عند كلِّ ردٍّ من صفحة المنصّة أو من خادم Loopz (طورٌ أو تقدّم) */
+  const watch = useRef<SyncWatch | null>(null);
   const uid = me?.id ?? null;
 
   const check = useCallback(async () => {
@@ -141,6 +142,8 @@ export function PrimeSyncHost() {
           ...(!outcome.ok && outcome.reason === "unreadable" ? { why: web.current?.why() || "job" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
+          /* 🆕 T869 — أطولُ صمتٍ بين ردّين (`worst`، ms) وسببُ القطع إن قُطعت (`why`: idle · total) — آخراً: سببُ القطع يغلب سببَ الصفحة */
+          ...(watch.current?.fields() ?? {}),
         });
       }
       const end = () => {
@@ -180,10 +183,12 @@ export function PrimeSyncHost() {
       line.stage("page");
       setAfter(afterOf(p));
     });
-    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), JOB_MS);
+    /* 🆕 T869 — لا مهلةَ ثابتةً للمهمّة: تُقطع حين تصمت ثلاثَ دقائق بلا ردٍّ أو تبلغ عشرَ دقائق (`watchSync`، خالد ٨ ديسمبر) */
+    watch.current?.stop();
+    watch.current = watchSync(() => finish({ ok: false, reason: "unreadable" }));
     return () => {
       alive = false;
-      clearTimeout(timer);
+      watch.current?.stop();
       setAfter(undefined);
       busy.current = false;
     };
@@ -198,15 +203,19 @@ export function PrimeSyncHost() {
     }
     busy.current = true;
     try {
-      const outcome = await runPrimeSync(web.current as PrimeWebRef, uid, after, {
+      const outcome = await runPrimeSync(beating(web.current as PrimeWebRef, () => watch.current?.beat()), uid, after, {
         auto: state.job?.kind === "auto",
         ask: ask.current,
         stopped: () => !state.job || ending,
         phase: (phase) => {
+          watch.current?.beat();
           line.stage(phase);
           set({ phase });
         },
-        pct: (pct) => line.frac(pct / 100),
+        pct: (pct) => {
+          watch.current?.beat();
+          line.frac(pct / 100);
+        },
       });
       if (!outcome.ok && outcome.reason === "signed-out") writePrimeLocal(uid, { expired: true });
       finish(outcome);

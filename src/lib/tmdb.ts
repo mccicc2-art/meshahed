@@ -3190,6 +3190,111 @@ export async function tvByEpisode(name: string, season: number, episode: number,
 }
 
 /**
+ * 🆕 T869 — **المرشّحون باسمٍ واحدٍ تماماً** (خالد ٨ ديسمبر «اعتمد»): كلُّ ما يطابق اسمُه (أو اسمُه الأصليّ) الاسمَ المطلوب بعد
+ * التطبيع، من بحثَي لغة الواجهة والإنجليزيّة، ومن بحث السنة حين تُعرف (عملٌ مغمورٌ بسنته قد لا يظهر في أوائل البحث بلا سنة).
+ * الصفُّ بلغة الواجهة إن وُجد. لا ترتيبَ بالشهرة يحكم هنا — الحكمُ في `core/evidenceMatch.ts`.
+ */
+export async function exactNameCandidates(name: string, media: "tv" | "movie", year?: number | null): Promise<{ exact: SearchResult[]; any: SearchResult[] }> {
+  const q = name.trim();
+  if (!q) return { exact: [], any: [] };
+  const base = { query: q, include_adult: "false" };
+  const run = async (extra: Record<string, string>) => ((await tmdb<{ results: SearchResult[] }>(`/search/${media}`, { ...base, ...extra })).results ?? []).map((r) => ({ ...r, media_type: media }) as SearchResult);
+  const key = media === "tv" ? "first_air_date_year" : "year";
+  const hasYear = !!year && year > 1870 && year < 2200;
+  const [own, en, dated] = await Promise.all([
+    run({}),
+    run({ language: "en-US" }).catch(() => [] as SearchResult[]),
+    hasYear ? run({ [key]: String(year), language: "en-US" }).catch(() => [] as SearchResult[]) : Promise.resolve([] as SearchResult[]),
+  ]);
+  const ownById = new Map(own.map((r) => [r.id, r]));
+  const seen = new Set<number>();
+  const exact: SearchResult[] = [];
+  /* بحثُ السنة أوّلاً: عملُ سنة المنصّة لا يُقطع حين يكثر المرشّحون (المراجعةُ المستقلّة) */
+  for (const r of [...dated, ...en, ...own]) {
+    if (seen.has(r.id) || !titleMatches(r, q)) continue;
+    seen.add(r.id);
+    exact.push(ownById.get(r.id) ?? r);
+  }
+  return { exact, any: own.length ? own : en };
+}
+
+/** 🆕 T869 — ممثّلو العمل بالإنجليزيّة، الأهمُّ أوّلاً (المسلسلُ بمواسمه كلِّها: `aggregate_credits`) — `null`: تعذّر */
+export async function castNamesEn(media: "tv" | "movie", id: number): Promise<string[] | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  try {
+    const path = media === "tv" ? `/tv/${id}/aggregate_credits` : `/movie/${id}/credits`;
+    const d = await tmdb<{ cast?: { name?: string; order?: number }[] }>(path, { language: "en-US" });
+    return (d.cast ?? [])
+      .slice()
+      .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+      .slice(0, 20)
+      .map((c) => c.name ?? "")
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 🆕 T869 — **حلقاتُ نتفليكس ⇐ حلقاتُ TMDB** (خالد «اعتمد»، الخطوةُ الثانية للحلقة): نتفليكس قد ترقّم مواسمَ مسلسلٍ قديمٍ من جديد
+ * (سبونج بوب: «الموسم ١» عندها هو التاسع، «Extreme Spots» حلقتُه الأولى) — فرقمُها وحده يكتب حلقةً أخرى من ١٩٩٩.
+ * لكلِّ حلقة: ① الموسمُ والرقمُ نفسُهما في TMDB **واسمُها نفسُه** ⇐ هي. ② اسمُها في موسمٍ آخر **مرّةً واحدة** ⇐ تلك. ③ المسلسلُ
+ * تأكّد بحلقةٍ منه برقمها واسمها (`aligned`) والرقمُ موجودٌ في TMDB ⇐ الرقمُ يُصدَّق (أسماءُ الحلقات تختلف بين الترجمات). وغيرُ ذلك
+ * `null`: لا تُكتب. المواسمُ تُقرأ حين تُحتاج وحدها: ما ذكرته حلقاتُ نتفليكس أوّلاً، والبقيّةُ حين يُبحث عن اسمٍ في كلِّ المواسم.
+ */
+export async function netflixEpisodeMap(tvId: number, eps: { s: number; e: number; t: string }[], aligned: boolean): Promise<Record<string, [number, number] | null>> {
+  const out: Record<string, [number, number] | null> = {};
+  const list = eps.filter((x) => Number.isInteger(x.s) && Number.isInteger(x.e) && x.s >= 0 && x.e > 0).slice(0, 400);
+  if (!list.length) return out;
+  const same = (a: string, b: string) => !!a && !!b && (a === b || (a.length >= 6 && b.length >= 6 && (a.startsWith(b) || b.startsWith(a))));
+  const seasons = new Map<number, { e: number; n: string }[] | null>();
+  const load = async (nums: number[]) => {
+    const todo = nums.filter((n) => !seasons.has(n));
+    for (let i = 0; i < todo.length; i += 6) {
+      await Promise.all(
+        todo.slice(i, i + 6).map(async (n) => {
+          const s = await getSeasonIn(tvId, n, "en-US").catch(() => null);
+          seasons.set(n, s ? (s.episodes ?? []).map((x) => ({ e: x.episode_number, n: normTitle(x.name) })) : null);
+        }),
+      );
+    }
+  };
+  await load([...new Set(list.map((x) => x.s))]);
+  /* اسمٌ عامٌّ في TMDB («Episode 5»): لا اسمَ يُقارَن — فالرقمُ يُصدَّق، ولا تضيع حلقاتُ مسلسلٍ لم تُكتب أسماءُ حلقاته (المراجعةُ المستقلّة) */
+  const generic = (n: string) => /^(episode|ep|chapter|الحلقة|حلقة)\s*\d+$/.test(n);
+  const needAll: typeof list = [];
+  for (const x of list) {
+    const key = `${x.s}:${x.e}`;
+    /* موسمُها لم يُقرأ (TMDB تعثّر): لا حكم — المفتاحُ يغيب فيُكتب رقمُ نتفليكس كما كان، ولا تضيع الحلقةُ لعطلٍ عابر */
+    if (seasons.get(x.s) == null) continue;
+    const row = seasons.get(x.s)?.find((y) => y.e === x.e);
+    if (row && (same(row.n, normTitle(x.t)) || generic(row.n))) out[key] = [x.s, x.e];
+    else needAll.push(x);
+  }
+  if (needAll.length) {
+    /* tvSeasonCounts تُرجع [] عند العطل — وقائمةٌ فارغةٌ لمسلسلٍ له حلقاتٌ عطلٌ لا حقيقة */
+    const counts = await tvSeasonCounts(tvId).catch(() => []);
+    /* قائمةُ المواسم لم تُقرأ ⇒ لا بحثَ في كلِّ المواسم: هذه الحلقاتُ بلا حكم (رقمُ نتفليكس) لا «لم تُعرف» */
+    if (!counts.length) return out;
+    const nums = counts.map((c) => c.season_number ?? -1).filter((n) => n >= 0).slice(0, 60);
+    await load(nums);
+    /* موسمٌ من مواسمه لم يُقرأ ⇒ «مرّةً واحدة» لا تُعرف: الحكمُ يُترك لا يُخمَّن */
+    const partial = nums.some((n) => seasons.get(n) == null);
+    for (const x of needAll) {
+      const key = `${x.s}:${x.e}`;
+      const want = normTitle(x.t);
+      const hits: [number, number][] = [];
+      if (want.length >= 3) for (const [sn, rows] of seasons) for (const r of rows ?? []) if (r.n === want) hits.push([sn, r.e]);
+      if (hits.length === 1 && !partial) out[key] = hits[0];
+      else if (!hits.length && aligned && seasons.get(x.s)?.some((y) => y.e === x.e)) out[key] = [x.s, x.e];
+      else if (partial) continue;
+      else out[key] = null;
+    }
+  }
+  return out;
+}
+
+/**
  * 🆕 T537 — **الاختيارُ الجديد ومعه ما كانت القاعدةُ القديمة ستختاره** (`legacy`) من الردّ نفسِه — بلا طلبٍ زائد.
  * لماذا: استيرادٌ سابقٌ بالاسم أدخل «Harmony and Me» مكان «Harmony» ٢٠١٠؛ والقاعدةُ القديمة ثابتة (أوّلُ نتيجةٍ بملصقٍ بلغة
  * الواجهة)، فإعادةُ الاستيراد تعرف أين أخطأت المرّةُ السابقة حين يختلف الاختياران — وتعرضه على صاحبه ليصحّحه (أحمد ٢٤ نوفمبر «١أ»).

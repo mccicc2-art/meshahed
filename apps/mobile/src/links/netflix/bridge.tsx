@@ -31,7 +31,8 @@ export const NETFLIX_SIGNOUT = `${NETFLIX_ORIGIN}/SignOut`;
 export const NETFLIX_GATE = `${NETFLIX_ORIGIN}/ProfilesGate`;
 export const DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-export type NfxReady = { guid: string; name: string; historyId: string | null; seasonId: string | null; moviesId: string | null };
+/** 🆕 T869 — `detailId`: طلبُ «تفاصيل العمل» (`DetailModal`) — ممثّلو أعمال «قائمتي» دليلٌ بين أعمالٍ باسمٍ واحد (مقيس ٨ ديسمبر) */
+export type NfxReady = { guid: string; name: string; historyId: string | null; seasonId: string | null; moviesId: string | null; detailId?: string | null };
 /** 🆕 `left`: «مَن يشاهد؟» اختفت لتوّها بعد أن ظهرت — يُقال فوراً لتغطّي شاشةُ التحميل نتفليكس، و`browse` يؤكّد بعده */
 /** 🆕 T552 — `pin`: خاناتُ رمز قفل الملفّ على صفحات نتفليكس الداخليّة — لا تُعدّ «مَن يشاهد؟» (خاناتُ رمز البريد عند الدخول
  *  أوهمت بأنّ الملفّ اختير، أحمد ٢٥ نوفمبر) */
@@ -44,6 +45,7 @@ export function netflixBootScript(): string {
   const hist = JSON.stringify(NETFLIX_OPS.history);
   const season = JSON.stringify(NETFLIX_OPS.season);
   const movies = JSON.stringify(NETFLIX_OPS.movies);
+  const detail = JSON.stringify(NETFLIX_OPS.detail);
   return `(function () {
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
   var findIds = async function (srcs, ops) {
@@ -109,8 +111,8 @@ export function netflixBootScript(): string {
       var historyId = (await findIds(own, [${hist}]))[${hist}] || null;
       var html = await (await fetch("/browse", { credentials: "include" })).text();
       var bs = []; html.replace(/<script[^>]+src="([^"]+)"/g, function (_, u) { bs.push(u.replace(/&amp;/g, "&")); return _; });
-      var ids = await findIds(bs, [${season}, ${movies}]);
-      post({ t: "ready", guid: String(act.guid), name: String(act.firstName || ""), historyId: historyId, seasonId: ids[${season}] || null, moviesId: ids[${movies}] || null });
+      var ids = await findIds(bs, [${season}, ${movies}, ${detail}]);
+      post({ t: "ready", guid: String(act.guid), name: String(act.firstName || ""), historyId: historyId, seasonId: ids[${season}] || null, moviesId: ids[${movies}] || null, detailId: ids[${detail}] || null });
     } catch (e) { post({ t: "state", state: "error", path: location.pathname }); }
   })();
   return true;
@@ -199,7 +201,7 @@ export const NetflixWeb = forwardRef<NetflixWebRef, Props>(function NetflixWeb({
         pending.current.delete(m.id);
         done(typeof m.body === "string" ? m.body : null);
       } else if (m.t === "ready" && typeof m.guid === "string") {
-        onReady?.({ guid: m.guid, name: m.name ?? "", historyId: m.historyId ?? null, seasonId: m.seasonId ?? null, moviesId: m.moviesId ?? null });
+        onReady?.({ guid: m.guid, name: m.name ?? "", historyId: m.historyId ?? null, seasonId: m.seasonId ?? null, moviesId: m.moviesId ?? null, detailId: m.detailId ?? null });
       } else if (m.t === "state" && m.state) {
         onPageState?.(m.state, m.path ?? "");
       }

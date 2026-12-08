@@ -113,9 +113,9 @@ export async function yearFrame(c: YearFrameInput, ink: CardInk = DARK_INK) {
   const handle = c.username ? `@${c.username}` : "";
   /* كلمةُ الحدث — في الذيل وفي الوسم: «حصاد 2026» · «كلّ الأوقات». 🆕 T744 — حصادُ الشهر (مراجعةُ خبير المحتوى): **الوسمُ مؤرَّخٌ**
      «نوفمبر 2026» (البطاقةُ تُرى بعد شهورٍ خارج سياقها)، **والذيلُ دعوةٌ لمن استلمها** «اصنع حصادك» لا تكرارٌ للوسم */
-  const harvest = c.year === null ? null : ar ? `حصاد ${c.year}` : `${c.year} Wrapped`;
+  const harvest = c.year === null ? null : ar ? `ملخص ${c.year}` : `${c.year} Wrapped`;
   const tag = c.month ? `${c.month} ${c.year ?? ""}`.trim() : (harvest ?? (ar ? "كلّ الأوقات" : "All time"));
-  const cta = c.month ? (ar ? "اصنع حصادك" : "Make yours") : (harvest ?? (ar ? "إحصائياتي" : "My stats"));
+  const cta = c.month ? (ar ? "اصنع ملخصك" : "Make yours") : (harvest ?? (ar ? "إحصائياتي" : "My stats"));
   const [footer, nameT, handleT, tagT] = await Promise.all([
     /* 🆕 الذيلُ الواحد (أحمد ٢٧ نوفمبر): لا رابطَ شخصيّ، وكلمةُ الحدث مكانَ «Join now!» */
     shareFooter({

@@ -127,3 +127,11 @@ test("الصفوف: حلقةٌ مكتملة · ناقصة · فيلم · ما ق
   const later = buildShahidRecords(progress, programs, episodes, movieOf, { after: t("2026-11-26T06:30:00Z"), recheck: new Set(["e3"]) });
   assert.deepEqual(later.records.map((r) => (r.kind === "ep-name" ? `e${r.e}` : "M")), ["e3", "M"]);
 });
+
+test("T869: product/id (English) ⇒ the work's cast and original language for My List evidence", async () => {
+  const { parseShahidFacts } = await import("./shahid.ts");
+  const json = { productModel: { id: "1", productType: "SHOW", persons: [{ fullName: "Mohamed Anwar" }, { fullName: "Mohamed Mahmoud" }, { name: "" }], contentOriginalLanguage: "ar" } };
+  assert.deepEqual(parseShahidFacts(json), { cast: ["Mohamed Anwar", "Mohamed Mahmoud"], lang: "ar" });
+  assert.deepEqual(parseShahidFacts({ productModel: { id: "2", persons: [] } }), { cast: [], lang: null });
+  assert.equal(parseShahidFacts({}), null);
+});

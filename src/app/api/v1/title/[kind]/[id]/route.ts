@@ -21,6 +21,7 @@ import { getLocale } from "@/lib/locale";
 import { ok } from "@/core/contracts/result";
 import type { MovieTitlePayload, TitleArtChoice, TitlePayload, TvTitlePayload } from "@/core/contracts/title";
 import { myPositionsFor, positionView } from "@/lib/watchPositions";
+import { myMovieState, myShowState } from "@/lib/titleMe";
 import { episodeKey } from "@/core/keys";
 
 /**
@@ -149,13 +150,13 @@ async function tvPayload(tvId: number, signedIn: boolean, tm: Timing, late = fal
   /* المهمّة ٣١٩ — النداءاتُ نفسُها بالتوازي نفسِه؛ `tm.time` يقرأ متى انتهى كلٌّ (`me` = حالتي كلُّها معاً) */
   /* 🆕 المهمّة ٦٧٤ — المقطعُ يبدأ مع الباقي ولا يُنتظر معه (`trailerOrLate` بعد الأجزاء) */
   const trlP = tm.time("trl", getTrailer("tv", tvId).catch(() => null));
-  const [tv, [following, watched, rating, art, profile, rated, positions]] = await Promise.all([
+  const [tv, [{ follow: following, watched }, rating, art, profile, rated, positions]] = await Promise.all([
     late ? tm.time("tmdb", getTv(tvId)) : Promise.all([tm.time("tmdb", getTv(tvId)), trlP]).then(([v]) => v),
     tm.time(
       "me",
       Promise.all([
-        signedIn ? getFollowState(tvId, "tv") : { following: false, dropped: false },
-        signedIn ? getWatchedForShow(tvId) : new Set<string>(),
+        /* 🆕 T868 — المتابعةُ والحلقاتُ معاً بلا نداء خدمة الدخول (`lib/titleMe.ts`): كانتا رحلتين متتاليتين وثالثةً للهويّة */
+        signedIn ? myShowState(tvId) : { follow: { following: false, dropped: false }, watched: new Set<string>() },
         // 🆕 D-919: تقييمي مع الصفحة — نداءٌ رابعٌ بالتوازي لا رحلةٌ ثانية من التطبيق
         signedIn ? getMyRating(tvId, "tv") : null,
         signedIn ? myArt(tvId, "tv") : null,
@@ -234,14 +235,13 @@ async function moviePayload(movieId: number, signedIn: boolean, tm: Timing, late
   /* المهمّة ٣١٩ — كما في `tvPayload`: النداءاتُ نفسُها بالتوازي نفسِه، وأزمنتُها للترويسة */
   /* 🆕 المهمّة ٦٧٤ — كما في `tvPayload`: المقطعُ لا يُنتظر مع الباقي */
   const trlP = tm.time("trl", getTrailer("movie", movieId).catch(() => null));
-  const [movie, [following, watched, progress, rating, art, positions]] = await Promise.all([
+  const [movie, [{ follow: following, watched, progress }, rating, art, positions]] = await Promise.all([
     late ? tm.time("tmdb", getMovie(movieId)) : Promise.all([tm.time("tmdb", getMovie(movieId)), trlP]).then(([v]) => v),
     tm.time(
       "me",
       Promise.all([
-        signedIn ? getFollowState(movieId, "movie") : { following: false, dropped: false },
-        signedIn ? isMovieWatched(movieId) : false,
-        signedIn ? getMovieProgress(movieId).catch(() => null) : null,
+        /* 🆕 T868 — المتابعةُ والمشاهدةُ والموضعُ معاً بلا نداء خدمة الدخول (`lib/titleMe.ts`) */
+        signedIn ? myMovieState(movieId) : { follow: { following: false, dropped: false }, watched: false, progress: null },
         signedIn ? getMyRating(movieId, "movie") : null,
         signedIn ? myArt(movieId, "movie") : null,
         /* 🆕 T821 — أين وقفتُ فيه (سيرفرُ بيتي) */

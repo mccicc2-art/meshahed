@@ -30,6 +30,8 @@ export const NETFLIX_OPS = {
   history: "ViewingHistoryPaginated",
   season: "PreviewModalEpisodeSelectorSeasonEpisodes",
   movies: "PreviewModalVideoTitleGroup",
+  /** 🆕 T869 — «تفاصيل العمل»: ممثّلوه ومبتكروه (مقيس ٨ ديسمبر: Money Heist · Suits · The Office (U.S.) · SpongeBob، ٠٫٣ ثانية) */
+  detail: "DetailModal",
 } as const;
 
 /** أفلامٌ في الطلب الواحد — دفعةٌ معقولةٌ لا تُثقل على نتفليكس في الاستيراد الأوّل الطويل */
@@ -130,6 +132,47 @@ export function moviesRequest(id: string, videoIds: number[]) {
     variables: { ids: videoIds.map(String), videoIds },
     extensions: { persistedQuery: { id, version: NETFLIX_PQ_VERSION } },
   };
+}
+
+/**
+ * 🆕 T869 — جسمُ «تفاصيل العمل» لعملٍ واحد — المتغيّراتُ كلُّها إلزاميّةٌ عند نتفليكس (مقيس ٨ ديسمبر: كلُّ ناقصٍ يُرفض
+ * `INVALID_VARIABLES` باسمه)، وقيمُها قيمُ صفحة التصفّح نفسِها.
+ */
+export function detailRequest(id: string, videoId: number) {
+  return {
+    operationName: NETFLIX_OPS.detail,
+    variables: {
+      videoId,
+      unifiedEntityId: `Video:${videoId}`,
+      artworkContext: {},
+      fetchPromoVideoOverride: false,
+      hasPromoVideoOverride: false,
+      includeCroppedLogo: false,
+      isLiveEpisodic: false,
+      promoVideoId: 0,
+      textEvidenceUiContext: "BOB",
+      videoMerchContext: "BROWSE",
+      videoMerchEnabled: false,
+    },
+    extensions: { persistedQuery: { id, version: NETFLIX_PQ_VERSION } },
+  };
+}
+
+/**
+ * 🆕 T869 — ردُّ «تفاصيل العمل» ⇐ ممثّلوه بالترتيب. `null`: الردُّ ليس ردَّه (خطأٌ أو شكلٌ آخر). قائمةٌ فارغة: العملُ غيرُ متاحٍ في
+ * بلد الحساب (مقيس: سبونج بوب ٧٠١٤٧٨١٩ من حسابٍ في بلدٍ آخر) — لا دليلَ فيها، لا «لا ممثّلين».
+ */
+export function parseNetflixCast(json: unknown): string[] | null {
+  const d = obj(obj(json)?.data);
+  const ents = d?.unifiedEntities;
+  if (!Array.isArray(ents)) return null;
+  const e = obj(ents[0]);
+  if (!e) return [];
+  const edges = obj(e.cast)?.edges;
+  return (Array.isArray(edges) ? edges : [])
+    .map((x) => str(obj(obj(x)?.node)?.name))
+    .filter((x): x is string => !!x)
+    .slice(0, 10);
 }
 
 /** ردُّ الأفلام ⇐ تقدّمُ كلِّ فيلمٍ بمعرّفه. ما ليس فيلماً أو بلا معرّفٍ يُتخطّى */
@@ -458,7 +501,8 @@ export function buildNetflixMyList(page: NetflixMyListPage, titles: Map<number, 
     const kind = t.kind !== "other" ? t.kind : e.kind;
     if (kind === "other") continue;
     const year = kind === "show" ? e.releaseYear : (t.latestYear ?? e.releaseYear);
-    out.push({ kind, title: t.title, year, id: String(e.videoId) });
+    /* 🆕 T869 — سنةُ المسلسل عند نتفليكس سنةُ أوّل موسمٍ عندها (سبونج بوب ٢٠١١ والمسلسلُ ١٩٩٩) — تستبعد ولا تختار وحدها */
+    out.push({ kind, title: t.title, year, id: String(e.videoId), ...(kind === "show" ? { yearSoft: true } : {}) });
   }
   return { items: out, more: page.more || unnamed };
 }

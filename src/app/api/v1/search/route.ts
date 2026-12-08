@@ -4,6 +4,7 @@ import { handle, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { asFilter, asScope, runSearch } from "@/lib/searchCore";
 import type { SearchPayload } from "@/core/contracts/search";
+import { warmTitles } from "@/lib/titleWarm";
 
 /**
  * `GET /api/v1/search?q&type` — البحثُ للتطبيق الأصليّ (Phase 11-G · G0).
@@ -16,6 +17,9 @@ import type { SearchPayload } from "@/core/contracts/search";
  * ٤٠/دقيقة بالهويّة أو العنوان — الرقمُ نفسُه، فالتطبيقُ يبحث مع كلِّ ضغطةٍ بعد
  * الحرف الثاني كالويب (debounce ٣٠٠ في الطرفين).
  */
+/** نتائجُ البحث الأولى التي تُسخَّن */
+const SEARCH_WARM = 2;
+
 export async function GET(req: NextRequest) {
   return handle<SearchPayload>(async () => {
     const uid = await getUserId();
@@ -25,7 +29,11 @@ export async function GET(req: NextRequest) {
 
     const url = new URL(req.url);
     /* 🆕 T746 — فلترُ الأعمال (`kind` · `lang`) من التطبيق؛ غيابُه البحثُ كما كان */
-    const payload = await runSearch(url.searchParams.get("q") ?? "", asScope(url.searchParams.get("type")), asFilter(url.searchParams.get("kind"), url.searchParams.get("lang")));
+    const q = url.searchParams.get("q") ?? "";
+    const payload = await runSearch(q, asScope(url.searchParams.get("type")), asFilter(url.searchParams.get("kind"), url.searchParams.get("lang")));
+    /* 🆕 T864 — **أوّلُ النتائج تُسخَّن تفاصيلُها بعد الردّ** (`lib/titleWarm.ts`): من يبحث يضغط غالباً إحدى الأوائل، وفتحُها
+       الأوّل كان ينتظر TMDB نصفَ ثانية. اثنتان فقط، ومن الحرف الثالث — البحثُ يجري مع كلِّ ضغطة، والحرفان نتائجُ عابرة */
+    if (q.trim().length >= 3) warmTitles(payload.titles.map((t) => ({ kind: t.mediaType, id: t.id })), SEARCH_WARM);
     return ok(payload);
   }, { cacheControl: "private, max-age=60" });
 }

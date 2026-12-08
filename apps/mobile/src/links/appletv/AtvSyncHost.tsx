@@ -6,7 +6,7 @@ import type { NfxSyncState } from "../netflix/NetflixSyncHost";
 import { ATV_HOME, AtvWeb, type AtvPageState, type AtvSeen, type AtvWebRef } from "./bridge";
 import { atvOf, readAtvLocal, runAtvSync, takeAtvRead, writeAtvLocal, type AtvReadOut } from "./sync";
 import { afterOpen, queueAuto, trackJob } from "../syncGate";
-import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
+import { beating, DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady, watchSync, type SyncWatch } from "../syncRun";
 
 /**
  * ====== 🆕 مضيفُ مزامنة Apple TV — مرّةً فوق المكدّس (المهمّة ٦٥٢، أخو مضيف برايم بحرفه) ======
@@ -83,7 +83,6 @@ export function requestAtvSignOut(): Promise<void> {
   });
 }
 
-const JOB_MS = 3 * 60_000;
 /** كم تُنتظر الصفحةُ حتى تُظهر حسابَها أو زرَّ دخولها */
 const READY_MS = 30_000;
 const CHECK_GAP_MS = 10 * 60_000;
@@ -98,6 +97,8 @@ export function AtvSyncHost() {
   const busy = useRef(false);
   const lastCheck = useRef(0);
   const startedAt = useRef(0);
+  /* 🆕 T869 — حارسُ المهمّة الجارية: نبضةٌ عند كلِّ ردٍّ من صفحة المنصّة أو من خادم Loopz (طورٌ أو تقدّم) */
+  const watch = useRef<SyncWatch | null>(null);
   /* ما رآه السكربتُ آخرَ مرّة — سببُ «لم تُقرأ» حين لا تُظهر الصفحةُ حساباً ولا زرَّ دخول (`h` ترويسات · `u` حساب · `b` زرّ · من أين) */
   const waitWhy = useRef("");
   /* 🆕 T659 — قراءةُ نافذة الدخول الجاهزة: الاستيرادُ يجري بها بلا صفحةٍ مخفيّة */
@@ -147,6 +148,8 @@ export function AtvSyncHost() {
           ...(!outcome.ok && outcome.reason === "unreadable" ? { why: waitWhy.current || web.current?.why() || "job" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
+          /* 🆕 T869 — أطولُ صمتٍ بين ردّين (`worst`، ms) وسببُ القطع إن قُطعت (`why`: idle · total) — آخراً: سببُ القطع يغلب سببَ الصفحة */
+          ...(watch.current?.fields() ?? {}),
         });
       }
       const end = () => {
@@ -189,7 +192,9 @@ export function AtvSyncHost() {
       setAfter(afterOf(p));
     });
     waitWhy.current = "";
-    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), JOB_MS);
+    /* 🆕 T869 — لا مهلةَ ثابتةً للمهمّة: تُقطع حين تصمت ثلاثَ دقائق بلا ردٍّ أو تبلغ عشرَ دقائق (`watchSync`، خالد ٨ ديسمبر) */
+    watch.current?.stop();
+    watch.current = watchSync(() => finish({ ok: false, reason: "unreadable" }));
     /* 🆕 المهمّة ٧٣٨ — مهلةُ ظهور الحساب تبدأ حين تُفتح الصفحة لا حين تبدأ المهمّة: انتظارُ الخادم لا يأكل منها */
     let wait: ReturnType<typeof setTimeout> | null = null;
     const noReady = () => {
@@ -199,7 +204,7 @@ export function AtvSyncHost() {
     };
     return () => {
       alive = false;
-      clearTimeout(timer);
+      watch.current?.stop();
       if (wait) clearTimeout(wait);
       setAfter(undefined);
       busy.current = false;
@@ -215,15 +220,19 @@ export function AtvSyncHost() {
     }
     busy.current = true;
     try {
-      const outcome = await runAtvSync(pre.current ? null : (web.current as AtvWebRef), uid, after, {
+      const outcome = await runAtvSync(pre.current ? null : (web.current ? beating(web.current as AtvWebRef, () => watch.current?.beat()) : null), uid, after, {
         auto: state.job?.kind === "auto",
         ask: ask.current,
         stopped: () => !state.job || ending,
         phase: (phase) => {
+          watch.current?.beat();
           line.stage(phase);
           set({ phase });
         },
-        pct: (pct) => line.frac(pct / 100),
+        pct: (pct) => {
+          watch.current?.beat();
+          line.frac(pct / 100);
+        },
       }, pre.current);
       if (!outcome.ok && outcome.reason === "signed-out") writeAtvLocal(uid, { expired: true });
       finish(outcome);

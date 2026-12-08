@@ -1152,7 +1152,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                           : setAvatarOpen(true)
                     }
                     accessibilityRole={d.viewer.is_me || avatarViewable || hasHarvest ? "button" : undefined}
-                    accessibilityLabel={d.viewer.is_me ? t.setEditProfile : hasHarvest ? (locale === "en" ? "Monthly wrapped" : "حصاد الشهر") : avatarViewable ? t.profileViewPhoto : undefined}
+                    accessibilityLabel={d.viewer.is_me ? t.setEditProfile : hasHarvest ? (locale === "en" ? "Monthly wrapped" : "ملخص الشهر") : avatarViewable ? t.profileViewPhoto : undefined}
                     /* T747 — الحلقةُ بلون الهويّة تقول «هنا قصّة» قبل الضغط */
                     style={({ pressed }) => ({ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, overflow: "hidden", borderWidth: 3, borderColor: hasHarvest ? tokens.accent : avatarRing, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.95 : 1 }] })}
                   >

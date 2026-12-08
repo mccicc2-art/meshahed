@@ -4506,6 +4506,10 @@ const ar = {
   myListNote: "ما وضعته في «قائمتي» على المنصّة. نقرؤه فقط، ولا نغيّر فيه شيئاً.",
   myListMore: "قرأنا أول ما في قائمتك على المنصّة، وفيها المزيد.",
   myListEmpty: "«قائمتي» فارغة على هذه المنصّة.",
+  /* 🆕 T869 — أكثرُ من عملٍ بالاسم نفسِه ولم تحسمه الأدلّة: يختار العضو (خالد «اعتمد») */
+  myListPickTitle: "أيّها تقصد؟",
+  myListPickNote: "وجدنا أكثر من عمل بهذا الاسم. اختر الصحيح ليُضاف إلى «للمشاهدة».",
+  myListPickBack: "رجوع إلى «قائمتي»",
   /* 🆕 T799 (أحمد «٣ب») — سطرٌ أخضر في بطاقة المنصّة بعد «زامن الآن» بدل الرسالة الطويلة فوق الصفحة */
   syncArrivedNow: (episodes: number, movies: number) => `وصل الآن: ${epMovieCountAr(episodes, movies)}`,
   nfxLinkGroup: "الربط",
@@ -8097,6 +8101,9 @@ const en: Dict = {
   myListNote: "What you put in My List on the service. We only read it and never change it.",
   myListMore: "We read the start of your list on the service; there is more.",
   myListEmpty: "My List is empty on this service.",
+  myListPickTitle: "Which one?",
+  myListPickNote: "More than one title has this name. Pick the right one to add it to To watch.",
+  myListPickBack: "Back to My List",
   syncArrivedNow: (episodes: number, movies: number) => `Just arrived: ${epMovieCountEn(episodes, movies)}`,
   nfxLinkGroup: "Link",
   nfxChangeProfile: "Change profile",

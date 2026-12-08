@@ -121,3 +121,11 @@ test("buildOsnRecords: ما يُعاد فحصه يُقرأ ولو كان قبل 
   assert.equal(again.records.length, 1);
   assert.deepEqual(again.recorded, ["23251"]);
 });
+
+test("T869: OSN+ actors from credits (already in the series reply) travel with My List items", async () => {
+  const { buildOsnMyList } = await import("./osn.ts");
+  const series = parseSeries({ series: { "1170": { contentId: "1170", title: { en: "Succession", ar: "الخلافة" }, year: "2023", seasons: [], credits: { actors: [{ fullName: { en: "Brian Cox", ar: "براين كوكس" } }, { fullName: { en: "Jeremy Strong" } }] } } } });
+  assert.deepEqual(series.get("1170")?.cast, ["Brian Cox", "Jeremy Strong"]);
+  const built = buildOsnMyList([{ kind: "show", id: "1170" }], series, new Map());
+  assert.deepEqual(built.items[0].cast, ["Brian Cox", "Jeremy Strong"]);
+});

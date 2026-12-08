@@ -7,6 +7,7 @@ import {
   buildShahidMyList,
   buildShahidRecords,
   parseShahidMyListIds,
+  parseShahidFacts,
   parseShahidMyListPage,
   SHAHID_MYLIST_MAX_PAGES,
   shahidMyListQuery,
@@ -188,7 +189,7 @@ export function buildShahid(read: ShahidRead, after: number | null): ShahidBuild
  * 🆕 T851 — **«قائمتي» في شاهد**: المعرّفاتُ كلُّها، ثمّ الأسماءُ صفحةً صفحة (ثلاثون) حتى تُعرف كلُّها أو تنتهي الصفحات. `null`: لم تُقرأ —
  * فيبقى ما قُرئ قبلها ولا تُحسب قائمةً فارغة.
  */
-export async function readShahidMyList(web: ShahidWebRef, stopped: () => boolean, until = Date.now() + 60_000): Promise<{ items: MyListItem[]; more: boolean } | null> {
+export async function readShahidMyList(web: ShahidWebRef, stopped: () => boolean, until = Date.now() + 60_000, prev: MyListItem[] = []): Promise<{ items: MyListItem[]; more: boolean } | null> {
   const raw = await web.api(SHAHID_EP.mylistIds, "country=SAU", true, 20_000);
   if (!raw || raw === "auth") return null;
   const ids = parseShahidMyListIds(raw);
@@ -204,7 +205,36 @@ export async function readShahidMyList(web: ShahidWebRef, stopped: () => boolean
   }
   const built = buildShahidMyList(ids, named);
   const d = dedupeMyList("shahid", built.items);
-  return { items: d.items, more: built.more || d.cut };
+  return { items: await withFacts(web, d.items, prev, stopped, until), more: built.more || d.cut };
+}
+
+/** 🆕 T869 — أعمالٌ يُسأل شاهد عن ممثّليها ولغتها في المزامنة الواحدة — الباقي في التالية */
+const SHAHID_FACTS_PER_SYNC = 12;
+
+/**
+ * 🆕 T869 — **ممثّلو أعمال «قائمتي» ولغتُها** (خالد «قيس الممثلين»، مقيس ٨ ديسمبر): من `product/id` العامّ بالإنجليزيّة — دليلٌ
+ * بين أعمالٍ باسمٍ واحد (اللهجاتُ العربيّة تتشابه أسماؤها). مرّةً للعمل: ما عُرف قبلُ يُنقل كما هو، وفشلُ الطلب لا يوقف شيئاً.
+ */
+async function withFacts(web: ShahidWebRef, items: MyListItem[], prev: MyListItem[], stopped: () => boolean, until: number): Promise<MyListItem[]> {
+  const known = new Map(prev.filter((p) => p.id && Array.isArray(p.cast)).map((p) => [p.id as string, p]));
+  let asked = 0;
+  const out: MyListItem[] = [];
+  for (const it of items) {
+    const had = it.id ? known.get(it.id) : undefined;
+    if (had) {
+      out.push({ ...it, cast: had.cast, ...(had.lang ? { lang: had.lang } : {}) });
+      continue;
+    }
+    if (!it.id || asked >= SHAHID_FACTS_PER_SYNC || stopped() || Date.now() > until) {
+      out.push(it);
+      continue;
+    }
+    asked++;
+    const f = parseShahidFacts(await web.api(SHAHID_EP.product, req({ id: it.id }), false, 15_000, true));
+    out.push(f ? { ...it, cast: f.cast, ...(f.lang ? { lang: f.lang } : {}) } : it);
+    await pause();
+  }
+  return out;
 }
 
 export async function runShahidSync(
@@ -269,7 +299,7 @@ export async function runShahidSync(
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
   /* 🆕 T851 — «قائمتي» آخراً (كنتفليكس): فشلُها لا يغيّر نتيجةَ المزامنة */
   if (Date.now() - t0 < MYLIST_START_BEFORE_MS && !hooks.stopped()) {
-    const mylist = await readShahidMyList(web, hooks.stopped, t0 + 150_000).catch(() => null);
+    const mylist = await readShahidMyList(web, hooks.stopped, t0 + 150_000, readShahidLocal(uid).mylist ?? []).catch(() => null);
     if (mylist) writeShahidLocal(uid, { mylist: mylist.items, mylistMore: mylist.more, mylistAt: Date.now() });
   }
   return { ok: true, episodes, movies, shows, newest, added: summary, asked, stats: { items: read.cw.length, rec: built.records.length, part: built.partial.length, skip: built.skipped, unm: unmatched.length } };

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
-import { getAdminNavCounts, getAdminPulse, getScreenOpens } from "@/lib/admin";
+import { getAdminNavCounts, getAdminPulse, getLinkStats, getScreenOpens } from "@/lib/admin";
+import { GROUP_AR, detailOf, membersAr, nameOf, sectionsOf } from "@/core/linkStats";
 import { SCREEN_AR, totalsOf } from "@/core/screens";
 import { getLiveInbox } from "@/lib/adminLive";
 import { getAgentScores, getCommandBoard, getReleaseQueue, getScorecards } from "@/lib/command";
@@ -222,11 +223,72 @@ function ScreensBlock({ opens }: { opens: Awaited<ReturnType<typeof getScreenOpe
   );
 }
 
+/**
+ * 🆕 **الربطُ والاستيراد** (المهمّة ٨٦١ — أحمد ٨ ديسمبر: «كم شخص عمل مزامنة منصّة، وكم شخص عمل استيراد، ووش المنصّات والمشغّلات
+ * وجهاتُ الاستيراد؟»). ثلاثةُ أقسامٍ بنهج «أين يدخل الأعضاء» فوقه — لا عنصرَ جديد: الاسمُ والعدد، وسطرٌ خافتٌ بما وراء العدد.
+ * 🔑 **القائمةُ كاملةٌ بأصفارها** (`sectionsOf`): «OSN+ — لم يربطها أحد» جوابٌ عن «وش المنصّات المستخدمة» مثلُ «نتفليكس ٤».
+ * 🔑 **رأسُ كلِّ قسمٍ عددُ الأعضاء المختلفين** لا مجموعُ السطور: عضوٌ ربط نتفليكس وديزني+ واحدٌ لا اثنان.
+ */
+function LinksBlock({ links }: { links: Awaited<ReturnType<typeof getLinkStats>> }) {
+  const head = (
+    <div>
+      <h2 className="text-14 font-bold">الربط والاستيراد</h2>
+      <p className="text-12 leading-relaxed text-muted">
+        {links && links !== "missing"
+          ? `${links.any} من ${links.members} عضواً مرتبطون الآن بمنصّة أو جهاز، أو أتمّوا استيراد سجلّهم. حسابات الإدارة (أنت وخالد) لا تُعدّ.`
+          : "من ربط منصّة أو جهازاً أو استورد سجلّه. حسابات الإدارة (أنت وخالد) لا تُعدّ."}
+      </p>
+    </div>
+  );
+  if (links === "missing" || !links)
+    return (
+      <section className="space-y-2">
+        {head}
+        <p className="text-12 leading-relaxed text-muted">
+          {links === "missing" ? "تظهر الأرقام بعد تشغيل ملفّ قاعدة البيانات الخاصّ بها في لوحة Supabase." : "تعذّرت القراءة الآن."}
+        </p>
+      </section>
+    );
+  return (
+    <section className="space-y-2">
+      {head}
+      {sectionsOf(links).map((s) => (
+        <div key={s.group} className="space-y-2 rounded-xl bg-surface p-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-14 font-bold">{GROUP_AR[s.group]}</h3>
+            <span className="text-12 text-muted">
+              <Ar>{membersAr(s.members)}</Ar>
+            </span>
+          </div>
+          <ul className="space-y-2">
+            {s.rows.map((r) => (
+              <li key={r.key}>
+                <div className="flex items-baseline justify-between gap-2">
+                  {/* `bdi`: «OSN+» اسمٌ لاتينيٌّ يُقلب في سطرٍ عربيّ («+OSN») بلا عزل */}
+                  <bdi className={`text-14 ${r.members === 0 ? "text-muted" : ""}`}>{nameOf(r.key)}</bdi>
+                  <bdi dir="ltr" className={`text-14 tabular-nums ${r.members === 0 ? "text-muted" : "font-bold"}`}>
+                    {r.members}
+                  </bdi>
+                </div>
+                {r.members > 0 && (
+                  <p className="text-12 leading-relaxed text-muted">
+                    <Ar>{detailOf(r)}</Ar>
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export default async function AdminHomePage() {
   const admin = await getAmAdmin();
   if (!admin) notFound();
 
-  const [pulse, cards, scores, board, queue, live, counts, opens] = await Promise.all([
+  const [pulse, cards, scores, board, queue, live, counts, opens, links] = await Promise.all([
     getAdminPulse(),
     getScorecards(),
     getAgentScores(),
@@ -237,6 +299,8 @@ export default async function AdminHomePage() {
     getAdminNavCounts(),
     /* ٨٥٠ — أين يدخل الأعضاء */
     getScreenOpens(7),
+    /* ٨٦١ — الربطُ والاستيراد */
+    getLinkStats(),
   ]);
 
   const groups = buildPulseGroups(pulse, cards.now, cards.prev);
@@ -356,6 +420,8 @@ export default async function AdminHomePage() {
       ) : null}
 
       <ScreensBlock opens={opens} />
+
+      <LinksBlock links={links} />
 
       <section className="space-y-2">
         <div>

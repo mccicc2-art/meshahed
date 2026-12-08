@@ -14,8 +14,31 @@ import { InviteLinkCard } from "@/components/settings/InviteLinkCard";
  * - **قائمةُ الشركاء** من `admin_partners` (الهجرة ٣١٤): القائمون ثمّ المنتهون. طابورُ الطلبات لا يُري شريكَ Gold — ينضمّ بلا طلب —
  *   ولا الموافَقَ عليه بعد قراره، فلم يكن في اللوحة موضعٌ يُرى فيه شريكٌ قائمٌ ولا يُنهى منه.
  * - **«إنهاء الشراكة»** خلف سطرٍ مطويٍّ يقول ثمنَه، والحارسُ في جسم `admin_end_partner` (`am_admin` + سجلُّ الإدارة).
+ * - 🆕 T863 (أحمد ٨ ديسمبر «نعم»): **سطرُ النتيجة** — النقراتُ فالمنضمّون فالمشتركون فالعمولة، بترتيب القمع نفسِه فيُرى أين
+ *   يتسرّب كلُّ شريك. الأعمدةُ الثلاثة من الهجرة ٣١٧؛ قبل تشغيلها تغيب فيبقى السطرُ على المنضمّين وحدهم ولا يكذب بأصفار.
  */
-type Row = { user_id: string; username: string | null; code: string; approved_at: string; ended_at: string | null; joined: number };
+type Row = {
+  user_id: string;
+  username: string | null;
+  code: string;
+  approved_at: string;
+  ended_at: string | null;
+  joined: number;
+  clicks?: number | null;
+  subscribed?: number | null;
+  earned?: number | string | null;
+};
+
+/** سطرُ القمع لشريكٍ واحد — ما لم تعده الدالةُ (قبل ٣١٧) لا يُكتب صفراً */
+function funnelOf(r: Row, w: ReturnType<typeof partnerWords>): string {
+  const parts: string[] = [];
+  if (typeof r.clicks === "number") parts.push(w.adminClicks(r.clicks));
+  parts.push(w.adminJoined(r.joined));
+  if (typeof r.subscribed === "number") parts.push(w.adminSubscribed(r.subscribed));
+  /* `numeric` يصل رقماً، ويُقبل نصّاً احتياطاً — `Number` يوحّدهما */
+  if (r.earned != null && Number.isFinite(Number(r.earned))) parts.push(w.adminEarned(Number(r.earned)));
+  return parts.join(" · ");
+}
 
 async function endPartner(formData: FormData) {
   "use server";
@@ -51,9 +74,9 @@ export async function PartnerList() {
                 {r.code} · {(r.ended_at ?? r.approved_at).slice(0, 10)}
               </p>
             </div>
-            <span className="text-12 text-muted">{w.adminJoined(r.joined)}</span>
             <span className={pillClass(r.ended_at ? "mute" : "ok")}>{r.ended_at ? w.adminEnded : w.adminActive}</span>
           </div>
+          <p className="text-12 text-muted">{funnelOf(r, w)}</p>
           {r.ended_at ? null : (
             <details>
               <summary className="w-fit cursor-pointer list-none text-12 font-bold text-[color:var(--error)] [&::-webkit-details-marker]:hidden">

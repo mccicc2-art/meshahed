@@ -70,7 +70,9 @@ const BOOT = `(function () {
   window.__lz = {
     api: async function (id, path) {
       try {
-        var t = await token(false);
+        /* 🆕 T869 — بلا رمزٍ يُطلب رمزٌ الآن: مهلةُ العشر ثوانٍ لنبضات صفحة الدخول، لا لطلبٍ صريح — وإلّا وقعت إعاداتُ القراءة
+           الثلاث (كلَّ ثانيتين) كلُّها فيها وفشلت بلا سؤال (خالد ٨ ديسمبر: «كرنشي رول لسى ما يسوي مزامنة») */
+        var t = await token(!tok);
         if (t === "flaky") { post({ t: "api", id: id, status: 0, body: "" }); return; }
         if (!t) { post({ t: "api", id: id, status: refused >= 2 ? 401 : 0, body: "" }); return; }
         var u = path.replace("{account}", window.__lzAcc || "");
@@ -108,6 +110,11 @@ export type CrWebRef = {
   /** طلبٌ `GET` إلى واجهة كرانشي رول بجلسة الصفحة (`{account}` يُستبدل بمعرّف الحساب فيها) — الردُّ JSON، أو `null`، أو `"auth"` */
   api: (path: string, ms?: number) => Promise<unknown>;
   go: (url: string) => void;
+  /**
+   * 🆕 T869 — سببُ آخر طلبٍ لم يُجب، للقياس (خالد ٨ ديسمبر: استيرادٌ توقّف عند أوّل قراءة بعد ٢٫٢ ثانية بلا سبب): `s<رقم>` ردُّ
+   * كرانشي رول برقمه · `s0` لا رمزَ أو انقطاعٌ في الصفحة · `nav` الصفحةُ انتقلت والطلبُ معلّق · `time` لم يُجب في مهلته · `json` ردٌّ لا يُقرأ
+   */
+  why: () => string;
 };
 
 type Props = {
@@ -124,6 +131,7 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
   const web = useRef<WebView<object>>(null);
   const seq = useRef(0);
   const pending = useRef(new Map<number, (v: unknown) => void>());
+  const lastWhy = useRef("");
 
   useImperativeHandle(
     ref,
@@ -131,8 +139,11 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
       api: (path, ms = 30_000) =>
         new Promise((resolve) => {
           const id = ++seq.current;
+          /* سببُ الفشل لآخر طلب لا لطلبٍ قديمٍ نجح بعده غيرُه */
+          lastWhy.current = "";
           const timer = setTimeout(() => {
             pending.current.delete(id);
+            lastWhy.current = "time";
             resolve(null);
           }, ms);
           pending.current.set(id, (v) => {
@@ -142,6 +153,7 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
           web.current?.injectJavaScript(`window.__lz && window.__lz.api(${id}, ${JSON.stringify(path)}); true;`);
         }),
       go: (next) => web.current?.injectJavaScript(`location.href = ${JSON.stringify(next)}; true;`),
+      why: () => lastWhy.current,
     }),
     [],
   );
@@ -159,9 +171,11 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
         if (!done) return;
         pending.current.delete(m.id);
         if (m.status === 401) return done("auth");
+        if (m.status !== 200 || !m.body) lastWhy.current = `s${m.status ?? 0}`;
         try {
           done(m.status === 200 && m.body ? JSON.parse(m.body) : null);
         } catch {
+          lastWhy.current = "json";
           done(null);
         }
       } else if (m.t === "ready" && typeof m.profileId === "string") {
@@ -174,6 +188,7 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
   );
 
   const onLoadStart = useCallback(() => {
+    if (pending.current.size) lastWhy.current = "nav";
     for (const done of pending.current.values()) done(null);
     pending.current.clear();
   }, []);

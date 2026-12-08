@@ -203,7 +203,7 @@ export function HarvestHead({ name, avatar, month }: { name: string; avatar: str
     <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
       <Avatar uri={avatar} size={26} />
       {name ? <Text size={14} weight="700" numberOfLines={1} autoDir style={{ flexShrink: 1 }}>{name}</Text> : null}
-      <Text size={13} weight="600" muted numberOfLines={1} style={{ flexShrink: 0 }}>{locale === "en" ? `· ${month} Wrapped` : `· حصاد ${month}`}</Text>
+      <Text size={13} weight="600" muted numberOfLines={1} style={{ flexShrink: 0 }}>{locale === "en" ? `· ${month} Wrapped` : `· ملخص ${month}`}</Text>
     </View>
   );
 }
@@ -294,8 +294,8 @@ export function HIntro({ s, titles, month, width, boxH, bleed }: { s: ReportStat
       ) : null}
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", marginTop: wall.length ? -28 : 0 }}>
         <In d={160} ms={360} rise={10} style={{ alignItems: "center", alignSelf: "stretch" }}>
-        {/* الإنجليزيّةُ «November / Wrapped» كما تُقال، والعربيّةُ «حصاد / نوفمبر» */}
-        {en ? null : <Text size={42} weight="800" style={{ textAlign: "center", lineHeight: 54 }}>حصاد</Text>}
+        {/* الإنجليزيّةُ «November / Wrapped» كما تُقال، والعربيّةُ «ملخص / نوفمبر» — T866: «ملخص» مكانَ «حصاد» في كلّ ما يقرؤه العضو (أحمد ٨ ديسمبر: «استبدل كلمه حصاد بكلمة ملخص … في كل مكان») */}
+        {en ? null : <Text size={42} weight="800" style={{ textAlign: "center", lineHeight: 54 }}>ملخص</Text>}
         {/* 🆕 T819 — **اسمُ الشهر سطرٌ واحدٌ يصغر ليتّسع** (أحمد ٧ ديسمبر بلقطة «Novemb / er»): ٨٤ ثابتةٌ تكسر الكلمةَ في منتصفها
             — November يحتاج ٤٦٠ نقطةً والمتاحُ ٣٤٢ على آيفون عاديّ، وكذلك January وFebruary وSeptember وOctober وDecember و«أغسطس».
             القصيرُ يبقى بحجمه، والطويلُ يصغر حتى ٤٠٪ (September بخطٍّ كبيرٍ في الإعدادات يحتاج ~٥٥٪) */}
@@ -330,7 +330,7 @@ export function bulkNote(s: ReportStats, mName: string, locale: Locale): string 
   const day = bulk.day ? Number(bulk.day.slice(8, 10)) : null;
   return locale === "en"
     ? `${counted(bulk.episodes, W.ep, locale)} marked at once${day ? ` on ${mName} ${day}` : ""} aren't counted here`
-    : `أُضيفت ${counted(bulk.episodes, W.ep, locale)} دفعة واحدة${day ? ` في ${num(day, locale)} ${mName}` : ""}، ولم تُحسب في الحصاد`;
+    : `أُضيفت ${counted(bulk.episodes, W.ep, locale)} دفعة واحدة${day ? ` في ${num(day, locale)} ${mName}` : ""}، ولم تُحسب في الملخص`;
 }
 
 /* الأسماءُ كاملة (كاتب المحتوى): «إث» خطأُ همزة، و«ثل»/«جم» لا تُقرآن */
@@ -812,7 +812,7 @@ export function HVisitorCard({ s, titles, name, avatar, month, year, width, onMi
         <View style={{ alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
           <Avatar uri={avatar} size={28} />
           <Text size={14} weight="700" numberOfLines={1} autoDir style={{ flexShrink: 1 }}>{name}</Text>
-          <Text size={13} muted numberOfLines={1} style={{ flexShrink: 0 }}>{en ? `· ${month} ${year} Wrapped` : `· حصاد ${month} ${year}`}</Text>
+          <Text size={13} muted numberOfLines={1} style={{ flexShrink: 0 }}>{en ? `· ${month} ${year} Wrapped` : `· ملخص ${month} ${year}`}</Text>
         </View>
         {order.length ? (
         <View style={{ alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: Math.round(mid * 1.5) + 24 }}>
@@ -861,14 +861,14 @@ export function HVisitorCard({ s, titles, name, avatar, month, year, width, onMi
           </View>
         ) : null}
         <View style={{ alignItems: "center", gap: 4 }}>
-          <Text size={13} weight="600" muted>{en ? "What's yours?" : "وما حصادك أنت؟"}</Text>
+          <Text size={13} weight="600" muted>{en ? "What's yours?" : "وما ملخصك أنت؟"}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Logo size={16} />
             <Text size={13} weight="700" style={{ writingDirection: "ltr" }}>loopztv.com</Text>
           </View>
         </View>
       </View>
-      <Button label={en ? "Make yours" : "اصنع حصادك"} onPress={onMine} />
+      <Button label={en ? "Make yours" : "اصنع ملخصك"} onPress={onMine} />
     </View>
   );
 }

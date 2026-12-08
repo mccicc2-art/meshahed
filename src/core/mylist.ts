@@ -22,6 +22,12 @@ export interface MyListItem {
   id?: string | null;
   /** اسمٌ آخرُ للعمل (العربيُّ في Disney+ حين يكون الأوّلُ إنجليزيّاً) — تُطابَق به المحاولةُ الثانية إن لم تُطابِق الأولى */
   alt?: string | null;
+  /** 🆕 T869 — ممثّلو العمل كما تكتبهم المنصّة (نتفليكس · OSN+ · شاهد، مقيسٌ ٨ ديسمبر) — دليلٌ بين أعمالٍ باسمٍ واحد */
+  cast?: string[] | null;
+  /** 🆕 T869 — لغةُ العمل الأصليّة حين تقولها المنصّة (شاهد) */
+  lang?: string | null;
+  /** 🆕 T869 — سنتُه سنةُ أوّل موسمٍ عند المنصّة لا سنةُ بدئه (مسلسلُ نتفليكس) — لا تختار عملاً وحدها */
+  yearSoft?: boolean;
 }
 
 /** عملٌ أضافته «قائمتي» إلى المكتبة: منصّتُه ومعرّفُه في TMDB ونوعُه، وكم قراءةً متتاليةً غاب عن قائمة منصّته */
@@ -72,13 +78,20 @@ export function dedupeMyList(platform: string, items: MyListItem[], keep = MYLIS
   return { items: out, cut: false };
 }
 
-/** طلبُ المطابقة للعمل: الاسمُ الأوّلُ وسنتُه، و**الاسمُ الآخر بعد محاولةٍ لم تُطابِق** (بلا سنة — قد تكون سنةَ الاسم الأوّل) */
+/**
+ * طلبُ المطابقة للعمل: الاسمُ الأوّلُ وسنتُه، و**الاسمُ الآخر بعد محاولةٍ لم تُطابِق** (بلا سنة — قد تكون سنةَ الاسم الأوّل).
+ * 🆕 T869 — **بالأدلّة دائماً** (`ev.strict`، خالد «اعتمد»): الخادمُ لا يختار الأشهرَ بين أعمالٍ باسمٍ واحد، ويجرّب بلا سنةٍ بنفسه
+ * (سنةُ المنصّة للمسلسل قد تكون سنةَ أوّل موسمٍ عندها لا سنةَ بدئه — سبونج بوب ٢٠١١ والمسلسلُ ١٩٩٩)، ومعه الممثّلون واللغة.
+ */
 export function myListResolve(i: MyListItem, tries: number): ResolveRequest {
   const alt = i.alt?.trim();
   const useAlt = tries >= 1 && !!alt && alt !== i.title.trim();
   const name = (useAlt ? (alt as string) : i.title.trim()).slice(0, 200);
   const year = !useAlt && yearOk(i.year) ? { year: i.year } : {};
-  return i.kind === "show" ? { kind: "name-tv", name, ...year } : { kind: "name-movie", name, ...year };
+  const cast = (i.cast ?? []).filter((x) => typeof x === "string" && x.trim()).slice(0, 10);
+  const lang = typeof i.lang === "string" && /^[a-z]{2}$/i.test(i.lang.trim()) ? i.lang.trim().toLowerCase() : null;
+  const ev = { strict: true as const, ...(cast.length ? { cast } : {}), ...(lang ? { lang } : {}), ...(i.yearSoft && "year" in year ? { yearSoft: true as const } : {}) };
+  return i.kind === "show" ? { kind: "name-tv", name, ...year, ev } : { kind: "name-movie", name, ...year, ev };
 }
 
 /**
