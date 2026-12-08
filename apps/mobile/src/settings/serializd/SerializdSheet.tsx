@@ -181,6 +181,18 @@ const BOOT = `(function () {
       var s = ((el.textContent || "") + " " + (el.getAttribute("aria-label") || "")).toLowerCase();
       if ((el.textContent || "").trim().length <= 60 && /google|apple|جوجل|أبل|آبل/.test(s)) { el.style.display = "none"; el.setAttribute("data-lz-hidden", "1"); }
     }
+    /* 🆕 T880 — زرُّ جوجل في Serializd إطارٌ من جوجل نفسِها (Google Identity Services): نصُّه داخل الإطار لا يصله السكربت.
+       فيُخفى صفُّ الدخول بجوجل وأبل كلُّه وخطُّ «or» فوقه — أسماءُ صنفيهما مقيسةٌ على صفحة الدخول (٩ ديسمبر) — وإن تغيّرت الأسماء
+       فإطارُ جوجل وحاويتُه مباشرةً (تسجيلُ خالد: الزرُّ ظاهرٌ ولا يعمل) */
+    var gs = document.querySelectorAll("[class*='authOAuthRow'], [class*='authDivider'], iframe[src*='accounts.google.com']");
+    for (var g = 0; g < gs.length; g++) {
+      var box = gs[g].tagName === "IFRAME" && gs[g].parentElement ? gs[g].parentElement : gs[g];
+      /* حارس: إطارٌ مضافٌ إلى الصفحة مباشرةً يجعل «حاويتَه» الصفحةَ كلَّها — ولا تُخفى حاويةٌ فيها نموذجُ الدخول (المراجعةُ المستقلّة) */
+      if (box === document.body || box === document.documentElement || box.querySelector("input, form")) continue;
+      if (box.getAttribute("data-lz-hidden")) continue;
+      box.style.display = "none";
+      box.setAttribute("data-lz-hidden", "1");
+    }
   };
   tick();
   hideSocial();
@@ -260,8 +272,11 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
-      /* رسائلُ صفحات Serializd وحدها — لا إطارُ «لستُ روبوتاً» ولا غيرُه (المراجعةُ المستقلّة) */
-      if (!/^https:\/\/(www\.)?serializd\.com\//i.test(e.nativeEvent.url ?? "")) return;
+      /* رسائلُ صفحات Serializd وحدها — لا إطارُ «لستُ روبوتاً» ولا غيرُه (المراجعةُ المستقلّة).
+         🆕 T880 — **الأصلُ بلا شَرطة**: أندرويد الحديث يعطي هنا أصلَ المرسِل (`https://www.serializd.com`) لا عنوانَ الصفحة
+         (مصدرُ react-native-webview: `onPostMessage` ← `sourceOrigin`). الشرطُ القديمُ طلب «/» بعده فرُدّت كلُّ رسالة: لا مرحلة
+         ولا قراءة ولا إغلاق بعد الدخول (علامتا خالد ٩ ديسمبر: `stg=open` مرّتين، وتسجيلُه: دخل وبقي يتصفّح) */
+      if (!/^https:\/\/(www\.)?serializd\.com(\/|$)/i.test(e.nativeEvent.url ?? "")) return;
       let m: { t?: string; n?: number; of?: number; s?: string; why?: string; dump?: SerializdDump };
       try {
         m = JSON.parse(e.nativeEvent.data);
