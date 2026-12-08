@@ -26,6 +26,7 @@ import { TraktPendingSheet, type TraktPending } from "./TraktPendingSheet";
 import { pickExportFiles, readExportFiles, SOURCES } from "./importSources";
 import { serializdRecords, type SerializdDump } from "@/core/serializd";
 import { SerializdSheet } from "./serializd/SerializdSheet";
+import { ImportDoneSheet } from "./serializd/ImportDoneSheet";
 
 /**
  * ====== الاستيراد والتصدير (🆕 D-1369 · V-C · C6) — `settings/import/page.tsx` ======
@@ -53,7 +54,8 @@ type Result = ImportResult & { spoilerNote: boolean };
 const MONO: Record<SourceId, string> = { imdb: "IM", mal: "MA", letterboxd: "Lb", simkl: "Si", bingers: "Bi", tvtime: "TV" };
 
 /** ورقةٌ واحدةٌ مفتوحةٌ في كلِّ مرّة (iOS لا يقدّم نافذتين في آنٍ): دليلُ تطبيق، أو الرفعُ (تقدّمُه وحصيلتُه)، أو «استيراداتك» */
-type Open = SourceId | "upload" | "history" | "fix" | null;
+/* 🆕 T881 — `sdDone`: ورقةُ حصيلة Serializd (التصميم «ب») */
+type Open = SourceId | "upload" | "history" | "fix" | "sdDone" | null;
 
 export function ImportScreen() {
   const { t, tokens, locale } = useApp();
@@ -103,6 +105,7 @@ export function ImportScreen() {
 
   async function pick(hint: SourceId | null) {
     if (busy) return;
+    setSdRun(false);
     haptic.pick();
     setError(null);
     /* 🆕 T507 — **ورقةٌ مفتوحةٌ تُغلق قبل المنتقي** (مراجعةُ الوكيل الثاني، البند ٥): المنتقي نافذةٌ أصليّةٌ ثالثة، وبعده تُفتح ورقةُ
@@ -222,13 +225,27 @@ export function ImportScreen() {
       { keep: true, favoritesName: t.favListName, source, headers },
     );
     refreshRuns();
-    if (!done) return void setPhase("idle");
+    if (!done) {
+      /* 🆕 T881 — «إيقاف» في جولة Serializd: لا ورقةَ رفعٍ فارغةٍ تبقى بلا زرّ (المراجعةُ المستقلّة) */
+      if (source === "serializd") {
+        setSdRun(false);
+        setOpen(null);
+      }
+      return void setPhase("idle");
+    }
     /* اكتمل: الخطُّ يبلغ مئةً ويُرى لحظةً قبل أن تحلّ النتيجةُ مكانَه */
     line.done();
     await new Promise((r) => setTimeout(r, DONE_HOLD_MS));
     setResult({ ...done, spoilerNote: source === "letterboxd" && done.reviews > 0 });
     setPhase("done");
     haptic.success();
+    /* 🆕 T881 — Serializd يُختم بورقة حصيلته لا بورقة الرفع: الرفعُ تُغلق ثمّ تُفتح الحصيلة (ورقتان معاً لا تُرسمان على iOS).
+       ومطابقتُه بمعرّفات TMDB فلا تصحيحَ يُسأل عنه بعدها */
+    if (source === "serializd") {
+      setOpen(null);
+      setTimeout(() => setOpen("sdDone"), 350);
+      return;
+    }
     /* 🆕 T537 — هل أدخل استيرادٌ سابقٌ غيرَ ما في هذا الملفّ؟ الخادمُ يقرّر بشروطه، والفشلُ صمتٌ لا يمسّ ما تمّ */
     setFixes([]);
     if (done.fixPairs.length) {
@@ -287,15 +304,17 @@ export function ImportScreen() {
 
   /* 🆕 T876 — Serializd: صفحةُ دخولهم في متصفّح التطبيق تقرأ المكتبةَ وتغلق، ثمّ مسارُ الملفّات نفسُه (المطابقةُ لا تلزم: معرّفاتُ TMDB) */
   const [sdOpen, setSdOpen] = useState(false);
+  /* 🆕 T881 — الجولةُ الجاريةُ من Serializd: ورقةُ الرفع تحمل تقدّمَه وحده (بلا شرح الملفّ ولا زرِّ «اختر ملفاً») */
+  const [sdRun, setSdRun] = useState(false);
+  const [sdUnread, setSdUnread] = useState(0);
   function onSerializd(d: SerializdDump) {
     setSdOpen(false);
+    setSdRun(true);
     /* ورقةٌ واحدةٌ في كلِّ مرّة (iOS): ورقةُ الرفع تُفتح بعد أن تُغلق صفحةُ Serializd */
     setTimeout(() => setOpen("upload"), 350);
-    void guarded(async () => importParsed(serializdRecords(d).records, "serializd")).then(() => {
-      /* ما لم يُقرأ يُقال بعد الحصيلة — لا يُبتلع بصمت (المراجعةُ المستقلّة) */
-      const n = Number(d.unread) || 0;
-      if (n > 0) toast.current?.say(t.importSdUnread(num(n, locale)), undefined, 8000);
-    });
+    /* ما لم يُقرأ يُقال في ورقة الحصيلة نفسِها — الإشعارُ كان يُرسم تحتها فلا يُرى (المراجعةُ المستقلّة) */
+    setSdUnread(Number(d.unread) || 0);
+    void guarded(async () => importParsed(serializdRecords(d).records, "serializd"));
   }
 
   /** الوصفةُ في `PrivacyScreen` قبل D-1369 بحرفها (D-1359): كاشٌ ثمّ ورقةُ المشاركة، وتصديرٌ جديدٌ يمسح ما قبله */
@@ -382,7 +401,8 @@ export function ImportScreen() {
             {/* أثناءَ العمل يحمل الزرُّ التقدّمَ ويبقى فعّالاً (لا `busy` الذي يعطّله): ضغطُه يفتح الورقةَ وفيها «إيقاف» */}
             <Button
               label={busy ? `${phaseLabel} ${num(pct, locale)}%` : t.importUploadPick}
-              onPress={() => (busy || phase === "done" || error ? setOpen("upload") : void pick(null))}
+              /* 🆕 T881 — بعد جولة Serializd انتهت (بخطأ) يفتح الزرُّ المنتقي لا ورقتَها — ورقتُها بلا زرِّ ملف (المراجعةُ المستقلّة) */
+              onPress={() => (busy || (!sdRun && (phase === "done" || error)) ? setOpen("upload") : void pick(null))}
             />
             {/* الطمأنةُ سطرٌ تحت الزرّ لا جملةٌ في الوصف: تُقرأ لحظةَ القرار */}
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
@@ -480,11 +500,23 @@ export function ImportScreen() {
 
       {/* ===== ورقةُ الرفع: التقدّمُ والإيقافُ والحصيلة ===== */}
       {open === "upload" ? (
-        <Sheet title={t.importUploadTitle} onClose={() => setOpen(null)}>
+        <Sheet
+          title={sdRun ? t.importSdRow : t.importUploadTitle}
+          onClose={() => {
+            setOpen(null);
+            /* جولةُ Serializd انتهت بخطأ وأُغلقت ورقتُها ⇐ الشاشةُ إلى أوّلها: الرفعُ التالي ورقتُه كاملةٌ بزرّها */
+            if (sdRun && !busy) {
+              setSdRun(false);
+              setError(null);
+              setPhase("idle");
+            }
+          }}
+        >
           <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
-            <Text size={12} muted style={{ lineHeight: 19, marginBottom: 12 }}>{t.importUploadHint}</Text>
+            {/* 🆕 T881 — جولةُ Serializd بلا ملفّ: لا شرحَ رفعٍ ولا «اختر ملفاً» — «إيقاف» وحده أثناء العمل */}
+            {sdRun ? null : <Text size={12} muted style={{ lineHeight: 19, marginBottom: 12 }}>{t.importUploadHint}</Text>}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Button label={t.importUploadPick} disabled={busy} onPress={() => void pick(null)} style={{ opacity: busy ? 0.5 : 1 }} />
+              {sdRun ? null : <Button label={t.importUploadPick} disabled={busy} onPress={() => void pick(null)} style={{ opacity: busy ? 0.5 : 1 }} />}
               {busy ? <Button label={t.importCancel} variant="ghost" onPress={() => void (stop.current = true)} /> : null}
             </View>
 
@@ -560,6 +592,23 @@ export function ImportScreen() {
           onCancel={() => setReview(null)}
           onImport={(tables, opts) => void runReviewed(tables, opts)}
           onPickSource={(src) => void runAs(src)}
+        />
+      ) : null}
+      {/* 🆕 T881 — ورقةُ حصيلة Serializd. إغلاقُها يُعيد الشاشةَ إلى أوّلها: زرُّ الرفع لا يفتح بعدها ورقةَ رفعٍ فيها حصيلةُ Serializd */}
+      {open === "sdDone" && result ? (
+        <ImportDoneSheet
+          title={t.importSdDoneTitle}
+          counts={{ shows: result.shows, episodes: result.episodes, movies: result.movies, reviews: result.reviews }}
+          notes={[
+            ...(result.reviewsSkipped > 0 ? [t.importReviewsSkipped(num(result.reviewsSkipped, locale))] : []),
+            ...(sdUnread > 0 ? [t.importSdUnread(num(sdUnread, locale))] : []),
+          ]}
+          onClose={() => {
+            setOpen(null);
+            setPhase("idle");
+            setResult(null);
+            setSdRun(false);
+          }}
         />
       ) : null}
       {/* 🆕 T876 — صفحةُ دخول Serializd كاملةَ الشاشة */}
