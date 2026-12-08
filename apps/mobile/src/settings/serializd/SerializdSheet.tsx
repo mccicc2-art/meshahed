@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useApp } from "../../state";
@@ -26,6 +26,15 @@ import type { SerializdDump } from "@/core/serializd";
  * ⚖️ **الاستيرادُ نفسُه ليس هنا**: الشاشةُ تأخذ `SerializdDump` وتمرّره بـ`serializdRecords` إلى مسار الاستيراد المشترك.
  */
 const SD_LOGIN = "https://www.serializd.com/login";
+/* 🆕 T883 — متصفّحُ التطبيق في آيفون يعرّف نفسه بلا «Safari» فيشكّ فيه Cloudflare ويعيد الفحصَ بلا نهاية
+   (علامتا آيفون ٩ ديسمبر: `stg=cf` ‏٢١ و٢٧ ثانية ثم إغلاق). فيُعرَّف تعريفَ سفاري الجوّال بإصدار iOS الذي في الجهاز نفسِه —
+   مطابقٌ للجهاز لا مزيَّف (درسُ T879: تعريفُ الكمبيوتر على جوّالٍ هو ما أدار الفحصَ في أندرويد). أندرويد لا يُمسّ */
+const IOS_SAFARI_UA = (() => {
+  if (Platform.OS !== "ios") return undefined;
+  const v = String(Platform.Version || "18.0").split(".");
+  const os = [v[0] || "18", v[1] || "0", v[2]].filter(Boolean).join("_");
+  return `Mozilla/5.0 (iPhone; CPU iPhone OS ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${v[0] || "18"}.${v[1] || "0"} Mobile/15E148 Safari/604.1`;
+})();
 
 /** القراءةُ كلُّها في الصفحة — الرمزُ لا يخرج منها. الحدودُ تحرس من مكتبةٍ لا تنتهي أو واجهةٍ تغيّرت */
 const BOOT = `(function () {
@@ -331,7 +340,8 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
                   if (r.isTopFrame !== false) setSocial(true);
                   return false;
                 }
-                if (r.isTopFrame === false) return /^https:\/\//i.test(r.url) || r.url === "about:blank";
+                /* T883 — إطاراتُ الفحص الداخليّة قد تُحمَّل من about:srcdoc أو blob: أو data: — منعُها يعلّق الفحصَ في آيفون */
+                if (r.isTopFrame === false) return /^(https:\/\/|about:|blob:|data:)/i.test(r.url);
                 return (
                   /^https:\/\/([a-z0-9-]+\.)*serializd\.com(\/|$)/i.test(r.url) ||
                   /^https:\/\/challenges\.cloudflare\.com\//i.test(r.url) ||
@@ -339,6 +349,7 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
                   r.url === "about:blank"
                 );
               }}
+              userAgent={IOS_SAFARI_UA}
               javaScriptEnabled
               domStorageEnabled
               /* T879 — مربّعُ فحص Cloudflare إطارٌ من نطاقه هو: بلا كوكي الطرف الثالث قد لا يُحفظ اجتيازُه */
