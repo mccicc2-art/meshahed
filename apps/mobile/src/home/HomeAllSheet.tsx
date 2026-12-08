@@ -16,7 +16,8 @@ import { PosterCard, type CardItem } from "../library/PosterCard";
 import { ListCard } from "../library/ListCard";
 import { MediaRow } from "./Cards";
 import { FriendBadge, FriendsNames, FriendsWhoLine, WHO_H, whoOf } from "./Friends";
-import type { HomeExtrasPayload, HomeFriendCard, HomePayload, HomeQueueItem, QueueOrderBody, ToggleMovieBody, TrackResult } from "../contracts";
+import type { HomeExtrasPayload, HomeFriendCard, HomePayload, HomeQueueItem, QueueOrderBody, ToggleMovieBody, TrackResult, UnfollowBody } from "../contracts";
+import { useWatchingMovies, watchingItem } from "./watching";
 import { movieStopCard, positionPct } from "@/core/watchPosition";
 
 /**
@@ -37,7 +38,8 @@ import { movieStopCard, positionPct } from "@/core/watchPosition";
  * 🔑 **ورقةٌ واحدةٌ من مكوّن `Sheet` نفسِه** (القاعدة: ورقةٌ واحدة). لا ضغطَ مطوّلاً على ملصقاتها — كما كانت ورقةُ
  * «مسلسلاتي/أفلامي» قبلها؛ الأفعالُ في الصفّ نفسِه وفي صفحة العمل.
  */
-export type AllSection = "continue" | "towatch" | "upcoming" | "shows" | "movies" | "lists" | "friends" | "queue";
+/** 🆕 T856 — `watching`: ورقةُ «أفلام أشاهدها» (بطاقتُها المجمّعة في «أكمل المشاهدة») */
+export type AllSection = "continue" | "towatch" | "upcoming" | "shows" | "movies" | "lists" | "friends" | "queue" | "watching";
 
 const GAP = 12;
 /** حشوةُ جسد `Sheet` الأفقيّة */
@@ -65,6 +67,7 @@ export function HomeAllSheet({
   onToWatchToggle,
   onToWatchList,
   onQueue,
+  onWatching,
 }: {
   section: AllSection;
   d: HomePayload;
@@ -83,6 +86,8 @@ export function HomeAllSheet({
   onToWatchList: () => void;
   /** 🆕 D-1507 — بطاقةُ «طابور الأفلام» في ورقة «تابِع المشاهدة» تفتح ورقةَ الطابور كما في الصفّ */
   onQueue: () => void;
+  /** 🆕 T856 — بطاقةُ «أفلام أشاهدها» في ورقة «تابِع المشاهدة» تفتح ورقتَها كما في الصفّ */
+  onWatching: () => void;
 }) {
   const { t, tokens } = useApp();
   const { height } = useWindowDimensions();
@@ -91,6 +96,9 @@ export function HomeAllSheet({
   const [who, setWho] = useState<HomeFriendCard | null>(null);
   const s = d.sections;
   const qc = useQueryClient();
+  /* T856 — القاعدةُ نفسُها في الصفّ: من فيلمين واقفين بطاقةٌ واحدة، وعددُها من الخادم */
+  const stoppedTotal = s.continue_movies_total ?? 0;
+  const stoppedGrouped = (s.continue_movies?.length ?? 0) > 0 && s.continue_movies_total != null && stoppedTotal >= 2;
   /* 🆕 D-1507 — أفلامُ الطابور التي أُشّرت للتوّ: تغيب فوراً ويعيدها «تراجع» أو الفشل */
   const [gone, setGone] = useState<Set<number>>(() => new Set());
   const toast = useRef<ToastHostRef>(null);
@@ -121,6 +129,31 @@ export function HomeAllSheet({
       toast.current?.say(t.errSaveShort);
     }
   };
+  /* 🆕 T856 — **«أفلام أشاهدها»**: القائمةُ كلُّها من `/me/watching`، وما تحمله الرئيسيّةُ منها يُرسم حتى تصل */
+  const watching = useWatchingMovies(section === "watching", s.continue_movies);
+  /* ✓ «شاهدته» (خالد «٤أ»): يغيب الفيلمُ فوراً إلى «أكملتها» ورسالةٌ فيها «تراجع» — كتابةُ «كمّلت …؟» نفسُها (T839): الموضعُ لا يُمسح
+     فيعود الفيلمُ بموضعه، وما أدخله التأشيرُ المكتبةَ يخرج منها (`followed`؛ غائبٌ ⇒ لا يُعرف ⇒ لا يُخرَج شيء) */
+  const watchStopped = async (id: number, title: string, followed: boolean | undefined) => {
+    haptic.success();
+    setGoneOne(id, true);
+    const movie = (watched: boolean) => write<TrackResult>("/api/v1/track/movie", { movieTmdbId: id, runtime: null, watched } satisfies ToggleMovieBody);
+    try {
+      /* الكتابةُ تُعلن وسمَ «home» فتُجلب الرئيسيّةُ والقائمةُ بالبادئة — بلا إبطالٍ ثانٍ يُلغي الأوّلَ ويعيده */
+      await movie(true);
+      toast.current?.say(`${title} ✓`, {
+        label: t.undoWatched,
+        onPress: () => {
+          setGoneOne(id, false);
+          void movie(false)
+            .then(() => (followed === false ? write<unknown>("/api/v1/track/unfollow", { tmdbId: id, mediaType: "movie" } satisfies UnfollowBody) : undefined))
+            .catch(() => setGoneOne(id, true));
+        },
+      }, 6000, "success");
+    } catch {
+      setGoneOne(id, false);
+      toast.current?.say(t.errSaveShort);
+    }
+  };
   /* 🔴 D-1354 — **عرضُ الشبكة يُقاس ولا يُفترض** (تسجيلُ أحمد ١١ أكتوبر: «العرض فيه فلمين، ابغاه ثلاثة ما يكون فيه
      مكان فاضي»). كان يُحسب من عرض الشاشة ناقصَ حشوة الورقة — وللورقة إطارٌ بكسلٌ من كلِّ جهة، فزاد مجموعُ ثلاثة
      ملصقاتٍ على المتاح ببكسلٍ واحد (٣٧٨ من ٣٧٧ على شاشته) ونزل الثالثُ إلى السطر التالي. التقديرُ الأوّلُ يطرح
@@ -134,6 +167,7 @@ export function HomeAllSheet({
 
   const title =
     section === "queue" ? t.movieQueue
+    : section === "watching" ? t.watchingMovies
     : section === "continue" ? t.continueWatching
     : section === "towatch" ? t.libToWatch
     : section === "upcoming" ? t.libUpcoming
@@ -149,7 +183,13 @@ export function HomeAllSheet({
   const press = (it: CardItem) => go(it.kind, it.id);
 
   /** شبكةُ ملصقات: كلُّ قسمٍ يعطي بطاقاتِه وما تفعله ضغطتُها */
-  const posters: { item: CardItem; onPress: (it: CardItem) => void; friend?: HomeFriendCard; queued?: { id: number; rank: number } }[] | null = useMemo(() => {
+  const posters: { item: CardItem; onPress: (it: CardItem) => void; friend?: HomeFriendCard; queued?: { id: number; rank: number }; stopped?: { id: number; followed?: boolean } }[] | null = useMemo(() => {
+    /* 🆕 T856 — الأحدثُ أوّلاً كما يرسلها الخادم؛ على كلٍّ شارةُ موضعه والمنصّةُ تحت اسمه و✓ أسفلَ طرفه */
+    if (section === "watching")
+      /* القائمةُ إن تعذّرت (شبكةٌ مقطوعة) فما تحمله الرئيسيّةُ منها — لا ورقةَ فارغةً فوق بطاقةٍ فيها أفلام */
+      return (watching.data?.items ?? s.continue_movies ?? [])
+        .filter((m) => !gone.has(m.id))
+        .map((m) => ({ item: watchingItem(m, { checkGap: true }), onPress: press, stopped: { id: m.id, followed: m.followed } }));
     /* 🆕 D-1507 — **طابورُ الأفلام بترتيبه** (أحمد ٢١ أكتوبر: «يفك صفحة من تحت مثل اذا ضغط all… ويقدر يرتب ايش الاول ويقدر
        يضغط شاهدت»): رقمُ كلِّ فيلمٍ في الطابور، و✓ يخرجه، و«إعادة ترتيب» تحوّل الورقةَ نفسَها إلى السحب */
     if (section === "queue")
@@ -159,9 +199,19 @@ export function HomeAllSheet({
         .map(({ q, id }, i) => ({ item: { ...asItem({ key: q.key, kind: "movie", id, title: q.title ?? "", poster_path: q.poster_path, known: true }), noNext: true }, onPress: press, queued: { id, rank: i + 1 } }));
     if (section === "continue")
       /* 🆕 T822 — والأفلامُ الواقفةُ أوّلاً كما في الصفّ */
-      return [...(s.continue_movies ?? []).map(movieStopCard), ...s.continue].map((c) =>
+      /* 🆕 T856 — ومن فيلمين واقفين: ملصقُ «أفلام أشاهدها» واحدٌ يفتح ورقتَها، كبطاقتها في الصفّ (القاعدةُ نفسُها في `HomeScreen`) */
+      return [...(stoppedGrouped ? (s.continue_movies ?? []).slice(0, 1) : (s.continue_movies ?? [])).map(movieStopCard), ...s.continue].map((c) =>
         c.type === "movie"
-          ? { item: asItem({ key: c.key, kind: "movie", id: c.id, title: c.title, poster_path: c.poster_path, progress: positionPct(c.position) ?? undefined, known: true }), onPress: press }
+          ? stoppedGrouped
+            ? {
+                /* كبطاقته في الصفّ: الفيلمُ الأحدثُ باسمه ومنصّته، وسطرُ القائمة فوقه */
+                item: { ...watchingItem(c, { group: `${t.watchingMovies} · ${stoppedTotal}` }), key: c.key },
+                onPress: () => {
+                  onClose();
+                  onWatching();
+                },
+              }
+            : { item: asItem({ key: c.key, kind: "movie", id: c.id, title: c.title, poster_path: c.poster_path, progress: positionPct(c.position) ?? undefined, known: true }), onPress: press }
           : c.type === "show"
           ? { item: asItem({ key: c.key, kind: "tv", id: c.id, title: c.title, poster_path: c.poster_path, progress: c.progress, known: true }), onPress: press }
           : {
@@ -180,7 +230,7 @@ export function HomeAllSheet({
     if (section === "friends") return s.friends.map((r) => ({ item: asItem({ key: `af-${r.kind}-${r.id}`, kind: r.kind, id: r.id, title: r.title, poster_path: r.poster_path, watched: r.watched }), onPress: press, friend: r }));
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, s, asItem, d.queues.towatch_list, gone]);
+  }, [section, s, asItem, d.queues.towatch_list, gone, watching.data, stoppedGrouped, stoppedTotal, t]);
 
   const count =
     posters ? posters.length
@@ -228,7 +278,7 @@ export function HomeAllSheet({
       ) : (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: -14, minHeight: 36 }}>
-            <Text size={13} muted>{section === "queue" ? t.leftEps(count) : t.listCount(count)}</Text>
+            <Text size={13} muted>{section === "queue" ? t.leftEps(count) : section === "watching" ? t.watchingMoviesSub(count) : t.listCount(count)}</Text>
             {canReorder ? (
               <Pressable onPress={() => setMode("reorder")} hitSlop={6} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, height: 36, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, opacity: pressed ? 0.7 : 1 })}>
                 <Icon name="grip" size={16} color={tokens.accent} />
@@ -262,6 +312,7 @@ export function HomeAllSheet({
                   <View>
                     <PosterCard item={p.item} width={cell} onPress={p.onPress} marquee={false} />
                     {p.queued ? <QueueMarks rank={p.queued.rank} onCheck={() => void watchQueued(p.queued!.id, p.item.title)} /> : null}
+                    {p.stopped ? <QueueMarks at="bottom" onCheck={() => void watchStopped(p.stopped!.id, p.item.title, p.stopped!.followed)} /> : null}
                     {p.friend ? <FriendBadge card={p.friend} /> : null}
                   </View>
                   {p.friend ? <FriendsWhoLine badge card={p.friend} onProfile={(u) => { onClose(); onProfile(u); }} onNames={setWho} /> : null}
@@ -325,7 +376,7 @@ export function HomeAllSheet({
           </ScrollView>
           )}
           {/* إشعارُ «تراجع» داخل الورقة: هي نافذةٌ فوق الرئيسيّة، وإشعارُ الرئيسيّة تحتها لا يُرى */}
-          {section === "queue" ? <View pointerEvents="box-none" style={{ height: 0 }}><ToastHost hostRef={toast} bottom={-64} /></View> : null}
+          {section === "queue" || section === "watching" ? <View pointerEvents="box-none" style={{ height: 0 }}><ToastHost hostRef={toast} bottom={-64} /></View> : null}
         </>
       )}
     </Sheet>
@@ -337,20 +388,24 @@ function RowGap() {
   return <View style={{ height: GAP }} />;
 }
 
-/** 🆕 D-1507 — رقمُ الفيلم في الطابور (طرفُ البداية) و✓ «شاهدته» (الطرفُ الآخر) فوق ملصقه — دائرةُ ✓ بطاقة «تابِع المشاهدة» نفسُها */
-function QueueMarks({ rank, onCheck }: { rank: number; onCheck: () => void }) {
+/** 🆕 D-1507 — رقمُ الفيلم في الطابور (طرفُ البداية) و✓ «شاهدته» (الطرفُ الآخر) فوق ملصقه — دائرةُ ✓ بطاقة «تابِع المشاهدة» نفسُها.
+    🆕 T856 — وفي «أفلام أشاهدها» بلا رقم و✓ **أسفلَ** الطرف (`at="bottom"`): أعلى البداية شارةُ الموضع («1:15:20» تأخذ نصفَ الملصق)،
+    والدائرةُ في الأعلى معها كانت تغطّيها — والاسمُ والمنصّةُ يتركان لها مقعدَها (`checkGap`) */
+function QueueMarks({ rank, onCheck, at = "top" }: { rank?: number; onCheck: () => void; at?: "top" | "bottom" }) {
   const { t, tokens } = useApp();
   return (
     <>
-      <View pointerEvents="none" style={{ position: "absolute", top: 6, start: 6, minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
-        <Text size={11} weight="800" color="#000" style={{ fontVariant: ["tabular-nums"] }}>{rank}</Text>
-      </View>
+      {rank != null ? (
+        <View pointerEvents="none" style={{ position: "absolute", top: 6, start: 6, minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
+          <Text size={11} weight="800" color="#000" style={{ fontVariant: ["tabular-nums"] }}>{rank}</Text>
+        </View>
+      ) : null}
       <Pressable
         onPress={onCheck}
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={t.markWatchedAria}
-        style={({ pressed }) => ({ position: "absolute", top: 6, end: 6, width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+        style={({ pressed }) => ({ position: "absolute", ...(at === "top" ? { top: 6 } : { bottom: 12 }), end: 6, width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
       >
         <Icon name="check" size={16} color="#fff" />
       </Pressable>

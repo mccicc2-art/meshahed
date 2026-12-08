@@ -57,6 +57,15 @@ export type CardItem = {
   release?: string | null;
   /** 🆕 T518 — تقييمُ IMDb (وإلّا TMDB) أعلى طرف الملصق — قسمُ السينما في الرئيسيّة وحدَه («فقط للسينما فالرئيسية») */
   rating?: { imdb: number | null; tmdb: number };
+  /** 🆕 T856 — **أين وقف** في فيلمٍ بدأه ولم يكمله («1:15:20» أو «51%» — `positionMark`): شارةُ بطاقة «أكمل المشاهدة» نفسُها
+      (`StopPill`) أعلى طرف البداية — ورقةُ «أفلام أشاهدها» ورفُّ «أشاهدها» في المكتبة */
+  stopMark?: string;
+  /** 🆕 T856 — سطرٌ ثانٍ تحت الاسم داخل الملصق: المنصّةُ وحدَها (خالد: «تحت اسم العمل تحط فقط اسم المنصة») */
+  sub?: string;
+  /** 🆕 T856 — سطرُ قائمةٍ أصفرُ فوق الاسم («أفلام أشاهدها · ٣») — سطرُ بطاقة «أكمل المشاهدة» المجمّعة نفسُه، في ورقة «تابِع المشاهدة» */
+  group?: string;
+  /** 🆕 T856 — دائرةُ ✓ فوق طرف النهاية أسفلَ الملصق (ورقةُ «أفلام أشاهدها»): الاسمُ والسطرُ يتركان لها مقعدَها */
+  checkGap?: boolean;
   /** 🆕 T637 — تقييمُ صاحب الملفّ (١–١٠) في شبكة «التقييمات» («٣أ»): في مكان شارة التقييم نفسِها وبزجاجها، النجمةُ بلون العلامة */
   stars?: number;
 };
@@ -92,7 +101,7 @@ export const PosterCard = memo(function PosterCard({
   const fx = usePosterFxLayer(item.kind, item.id);
   const ref = useRef<ViewInstance>(null);
   const hold = onHold ? () => ref.current?.measureInWindow((x, y, w, h) => onHold(item, { x, y, width: w, height: h })) : undefined;
-  const a11y = [item.title, typeof item.stars === "number" ? `★ ${item.stars}` : null, item.dropped ? t.libStatusDropped : item.completed ? t.libStatusCompleted : item.paused ? t.pausedBadge : item.progress > 0 ? `${t.libStatusWatching} ${item.progress}%` : null].filter(Boolean).join("، ");
+  const a11y = [item.group, item.title, typeof item.stars === "number" ? `★ ${item.stars}` : null, item.dropped ? t.libStatusDropped : item.completed ? t.libStatusCompleted : item.stopMark ? (item.sub ? t.stoppedAtFrom(item.stopMark, item.sub) : t.stoppedAt(item.stopMark)) : item.paused ? t.pausedBadge : item.progress > 0 ? `${t.libStatusWatching} ${item.progress}%` : null].filter(Boolean).join("، ");
   return (
     <Pressable
       ref={ref}
@@ -185,14 +194,26 @@ export const PosterCard = memo(function PosterCard({
         ) : null}
         {/* 🆕 D-1280 — **علامةُ الإيقاف المؤقّت** في الطرف المقابل لشارة العدد: دائرةُ الصحّ نفسُها مصغَّرةً (زجاجٌ
             أسودُ بحدٍّ أبيضَ خافت) فلا شكلَ ثالثٌ فوق الملصق. تقول لماذا غاب العملُ من «تابِع المشاهدة» */}
-        {item.paused && !item.dropped ? (
+        {item.stopMark ? (
+          <StopPill mark={item.stopMark} inset={8} />
+        ) : item.paused && !item.dropped ? (
           <View style={{ position: "absolute", top: 8, start: 8, width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" }}>
             <Icon name="pause" size={12} color="#fff" />
           </View>
         ) : null}
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingBottom: 8, paddingTop: 28 }}>
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingBottom: 8, paddingTop: 28, paddingEnd: item.checkGap ? 40 : 8 }}>
           <Image source={VEIL} style={StyleSheet.absoluteFill} contentFit="fill" />
+          {item.group ? (
+            <Text size={10} weight="600" color={tokens.accent} numberOfLines={1} style={[styles.shadow, { lineHeight: 13, marginBottom: 1 }]}>
+              {item.group}
+            </Text>
+          ) : null}
           <MarqueeText text={item.title} size={12} weight="600" color="#fff" style={styles.shadow} active={marquee} />
+          {item.sub ? (
+            <Text size={10} weight="600" color="rgba(255,255,255,0.75)" numberOfLines={1} style={[styles.shadow, { lineHeight: 13, marginTop: 1 }]}>
+              {item.sub}
+            </Text>
+          ) : null}
         </View>
         <StatusThread progress={item.progress} completed={item.completed} dropped={item.dropped} />
       </View>
@@ -243,6 +264,22 @@ export function PosterPill({ text, sub }: { text: string; /** 🆕 T620 (س٦٧ 
           {sub}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * 🆕 T856 — **شارةُ «وقفت هنا»** خرجت من بطاقة «أكمل المشاهدة» (T821) إلى مكوّنٍ واحد: هناك فوق المشهد، وهنا فوق الملصق في ورقة
+ * «أفلام أشاهدها» ورفِّ المكتبة (خالد: «الوقت نفس الحالي بالثواني») — شكلٌ واحدٌ لا اثنان (القاعدة ٣). زجاجُ علامة الإيقاف المؤقّت
+ * نفسُه ممدوداً ليحمل الساعة؛ أعلى طرف البداية. `inset` بُعدُها من الحافّة: ١٠ في البطاقة العريضة و٨ كبقيّة شارات الملصق.
+ */
+export function StopPill({ mark, inset }: { mark: string; inset: number }) {
+  return (
+    <View style={{ position: "absolute", top: inset, start: inset, height: 24, borderRadius: 12, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(0,0,0,0.55)" }}>
+      <Icon name="pause" size={11} color="#fff" />
+      <Text size={11} weight="600" color="#fff" style={{ fontVariant: ["tabular-nums"], lineHeight: 14 }}>
+        {mark}
+      </Text>
     </View>
   );
 }

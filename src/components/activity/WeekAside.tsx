@@ -102,5 +102,7 @@ export function sourceName(s: WatchSource | null, t: ReturnType<typeof getDict>,
   if (s === "appletv") return "Apple TV";
   /* 🆕 المهمّة ٦٥٤ */
   if (s === "disney") return "Disney+";
+  /* 🆕 المهمّة ٨٥٦ */
+  if (s === "crunchyroll") return "Crunchyroll";
   return s === "widget" ? t.srcWidget : s === "import" ? t.srcImport : t.srcAuto;
 }

@@ -17,10 +17,11 @@ import {
   type PartnerDetails,
 } from "@/lib/data";
 import { isGold, isPlus } from "@/core/plan";
-import { partnerExample, partnerMoney, partnerRateLabel, partnerTier, PARTNER_EXAMPLE_PRICE, PARTNER_TIERS } from "@/core/billing";
+import { partnerMoney, partnerRateLabel, partnerTier, PARTNER_TIERS } from "@/core/billing";
 import { getMyPartnerEarnings } from "@/lib/partnerEarnings";
 import { applyPartner, cancelPartnerApplication, savePartnerDetails, requestPayout } from "@/lib/actions";
 import { getT } from "@/lib/locale";
+import { createClient } from "@/lib/supabase/server";
 import { siteUrl } from "@/lib/site";
 import { num, type Dict, type Locale } from "@/core/i18n";
 import { timeAgo, formatDate } from "@/core/when";
@@ -33,6 +34,8 @@ import { SettingsPageLayout } from "@/components/settings/SettingsPageLayout";
 import { SettingsGroup, settingsCard, settingsCardRows } from "@/components/settings/SettingsGroup";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { InviteLinkCard } from "@/components/settings/InviteLinkCard";
+import { Disclosure, PartnerIntro, SectionTitle, TermsCard } from "@/components/partners/PartnerIntro";
+import { partnerWords } from "@/core/partnerWords";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +70,15 @@ async function submitApplication(formData: FormData) {
     redirect(`${back}&apply=1&err=${encodeURIComponent((e as Error).message.slice(0, 120))}`);
   }
   redirect(back);
+}
+
+/** 🆕 T853 — إنهاءُ الشراكة: الفعلُ والحارسُ في `leave_partner` (الهجرة ٣١٤) */
+async function leavePartnership() {
+  "use server";
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("leave_partner");
+  if (error) redirect(`${BASE}?tab=partners&perr=${encodeURIComponent(partnerWords((await getT()).locale).leaveFailed)}`);
+  redirect(`${BASE}?tab=partners`);
 }
 
 async function withdrawApplication() {
@@ -125,28 +137,6 @@ function statusLabel(s: InviteStatus, t: Dict): string {
     case "in_progress": return t.rwStProgress;
     default: return t.rwStJoined;
   }
-}
-
-/** عنوانُ قسمٍ بنمط النموذج — نصٌّ عريضٌ خارج البطاقة لا تسميةُ مجموعة */
-function SectionTitle({ children, end }: { children: React.ReactNode; end?: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between px-1 -mb-1">
-      <h2 className="text-15 font-bold">{children}</h2>
-      {end}
-    </div>
-  );
-}
-
-/** «الشروط» خلف سطرٍ مسطَّرٍ يتوسّط الصفحة — كما في النموذج، والمتنُ حاضرٌ بلمسة */
-function Disclosure({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <details>
-      <summary className="block w-fit mx-auto text-14 text-muted underline underline-offset-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-        {label}
-      </summary>
-      <div className="mt-3 text-start">{children}</div>
-    </details>
-  );
 }
 
 /** حقلُ النموذج — سطرُ التسمية فوق الحقل، نسخةٌ واحدةٌ للسبعة */
@@ -396,26 +386,6 @@ async function RewardsTab({ t, locale, all }: { t: Dict; locale: Locale; all: bo
 
 /* ============================ الشركاء ============================ */
 
-function TermsCard({ t }: { t: Dict }) {
-  return (
-    <SettingsGroup label={t.prtTermsTitle}>
-      {[t.prtTermRate, t.prtTermExample(...exampleOf(PARTNER_EXAMPLE_PRICE, t.code)), t.prtTermDirect, t.prtTermHold, t.prtTermRefund, t.prtTermMin, t.prtTermNature].map(
-        (line) => (
-          <p key={line} className="flex items-center gap-2.5 p-3.5 text-14 leading-relaxed">
-            <Icon name="shield" size={15} className="shrink-0 text-accent" />
-            {line}
-          </p>
-        ),
-      )}
-      {/* الصدقُ في وجه الصفحة: لا مالَ قبل فتح الاشتراكات (حكمُه + D-217) */}
-      <p className="flex items-center gap-2.5 p-3.5 text-14 leading-relaxed text-muted">
-        <Icon name="clock" size={15} className="shrink-0" />
-        {t.prtMoneyLater}
-      </p>
-    </SettingsGroup>
-  );
-}
-
 /* 🆕 **بطاقةُ شرط التقديم** (D-855؛ 🆕 T818: سقط صفُّ بلس، وبقي توثيقُ X): **صفٌّ من `SettingsRow` القائم**
    (القاعدة ٣) — **المستوفى صفٌّ ساكنٌ بعلامة صحّ**، **والناقصُ بابٌ
    يودّي إلى إكماله** (توثيقُ X ← `‎/profile/settings/verify` ·
@@ -500,7 +470,8 @@ async function PartnersTab({
 }) {
   const state = await getMyPartnerState();
   const editing = sp.edit === "1" && state.appStatus === "pending";
-  const applying = sp.apply === "1" && state.appStatus === null;
+  /* 🆕 T853 — ومن انتهت شراكتُه يقدّم من جديد بالنموذج نفسِه («انضم من جديد») */
+  const applying = sp.apply === "1" && (state.appStatus === null || state.appStatus === "ended");
   const showForm = applying || state.appStatus === "rejected" || editing;
   /* 🆕 **شرطا التقديم** (D-855، حكمُ أحمد: «ضروري يكون رابط حساب X
      بلوبز وكذلك مشترك بلس»): **توثيقُ X** (`x_verified_at`، D-839)
@@ -525,7 +496,10 @@ async function PartnersTab({
      وزرّا السحب وإكمال الإعداد **معطَّلان بسطرٍ يقول متى يعملان**
      (D-217: زرٌّ يبدو حيّاً ويموت تحت الإصبع فخٌّ لا ميزة).
      قارئُ العمولات الحقيقيُّ يُبنى في جولة فتح الاشتراكات. */
-  if (state.appStatus === "approved" && state.code) {
+  /* 🆕 T853 — **والمنتهيةُ شراكتُه يرى اللوحةَ نفسَها بلا رابطٍ ولا مستوى عمولة** («٢أ»): رصيدُه وتحويلاتُه وبياناتُ التحويل
+     باقيةٌ تُصرف، وفي رأسها «انتهت شراكتك» وبابُ العودة */
+  const ended = state.appStatus === "ended";
+  if ((state.appStatus === "approved" && state.code) || (ended && !applying)) {
     /* 🆕 D-858: حالُ الاستكمال — أربعُ حقائقَ تُقرأ لا تُخمَّن */
     const details = await getMyPartnerDetails();
     const xDone = !!me?.x_verified_at;
@@ -538,7 +512,7 @@ async function PartnersTab({
        (آيبانٌ واسمُ حسابٍ وحدَهما)، والتحويلاتُ لم تُفتح — **فكانت أخطرَ بياناتٍ في المنتج تُجمع بلا غرض**. يُعاد بحثُها مع فتح
        الدفع (والمرجَّحُ رقمٌ لا صورة). ⚖️ الملفُّ المرفوعُ سابقاً والعمودُ `id_file` والمخزنُ `partner-ids` باقيةٌ كما هي («2 ب»). */
     const setupDone = (xDone || gold) && bankDone && phoneDone;
-    const url = siteUrl(`/p/${state.code}`);
+    const url = state.code ? siteUrl(`/p/${state.code}`) : "";
     /* 🆕 D-901: الرصيدُ يُقرأ لا يُثبَّت — `partner_balance` صفرٌ اليوم
        **بالواقع** (لا قناةَ دفع)، وهي الموضعُ الوحيد الذي يتغيّر يومَ الفتح.
        **فالزرُّ يقول «بانتظار الربط» ما دام صفراً، ويصير طلباً حقيقيّاً
@@ -566,8 +540,23 @@ async function PartnersTab({
     const money = (n: number) => partnerMoney(n, locale);
     const outlineBtn =
       "rounded-xl border border-accent font-bold text-accent transition disabled:opacity-50 disabled:cursor-not-allowed";
+    const pw = partnerWords(locale);
     return (
       <>
+        {ended ? (
+          <div className={`${settingsCard} p-5 text-center`}>
+            <Icon name="info" size={26} className="mx-auto text-muted" />
+            <h2 className="mt-2 text-15 font-bold">{pw.endedTitle}</h2>
+            <p className="mt-1 text-14 text-muted leading-relaxed">{pw.endedBody}</p>
+            {eligible ? (
+              <Link href={`${BASE}?tab=partners&apply=1`} replace className={buttonClass({ variant: "surface", size: "sm", className: "mt-3.5" })}>
+                {pw.rejoin}
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {ended && !eligible ? <PartnerReqCard t={t} xOk={xOk} /> : null}
+
         {/* 🆕 **الاستكمالُ في وجه الداخل** (D-858، حكمُه: «لازم أول ما
             يدخل صفحة البارتنر يطلب منه ربط تويتر والبيانات الي
             مااستكملوها») — **مطالبةٌ لا حجب**: يرى لوحتَه كاملةً
@@ -651,12 +640,14 @@ async function PartnersTab({
           </section>
         )}
 
-        <section>
-          <h2 className="px-1 mb-1.5 text-12 font-semibold uppercase tracking-wide text-muted">
-            {t.prtYourLink}
-          </h2>
-          <InviteLinkCard url={url} locale={locale} />
-        </section>
+        {url ? (
+          <section>
+            <h2 className="px-1 mb-1.5 text-12 font-semibold uppercase tracking-wide text-muted">
+              {t.prtYourLink}
+            </h2>
+            <InviteLinkCard url={url} locale={locale} />
+          </section>
+        ) : null}
 
         {/* الأرقامُ الأربعة — نقرات · انضمّوا · اشتركوا · التحويل */}
         <div className={`${settingsCard} grid grid-cols-4 divide-x divide-[color:var(--divider)] rtl:divide-x-reverse text-center`}>
@@ -678,6 +669,7 @@ async function PartnersTab({
           ))}
         </div>
 
+        {ended ? null : (<>
         {/* عمولتك وثلاثُ رقائقِ شروطٍ مصغّرة كنموذجه (D-781) — 🆕 T818 (التصميم «ج»): **نسبةُ مشتركك القادم** ومسارُ المستويات
             (٢٥ ← ٣٠ ← ٣٥٪) وكم بقي — بعددِ «اشتركوا» نفسِه الذي يحسب به الخادمُ النسبة (`partnerShareFor`) */}
         <div className={`${settingsCard} p-4`}>
@@ -724,6 +716,7 @@ async function PartnersTab({
             ))}
           </div>
         </div>
+        </>)}
 
         {/* حركةُ الأرباح — 🆕 هجرة ٢٣٨: سطورُ الدفتر (عمولةٌ · استرجاع) بآخرها أوّلاً، وفارغةٌ بحقٍّ حتى أوّل دفعة */}
         <section className="space-y-3">
@@ -768,6 +761,24 @@ async function PartnersTab({
         <Disclosure label={t.prtTermsLink}>
           <TermsCard t={t} />
         </Disclosure>
+
+        {/* 🆕 T853 — **إنهاءُ الشراكة** في ذيل اللوحة (أحمد «١ب»): خلف سطرٍ مطويٍّ يشرح الثمنَ قبل الزرّ — فعلٌ نادرٌ لا يُضغط خطأً */}
+        {ended ? null : (
+          <details className="text-center">
+            <summary className="mx-auto block w-fit cursor-pointer list-none text-14 font-bold text-[color:var(--error)] [&::-webkit-details-marker]:hidden">
+              {pw.leave}
+            </summary>
+            <div className={`${settingsCard} mt-3 p-4 text-center`}>
+              <p className="text-15 font-bold">{pw.leaveAsk}</p>
+              <p className="mt-1 text-14 text-muted leading-relaxed">{pw.leaveBody}</p>
+              <form action={leavePartnership} className="mt-3.5">
+                <button type="submit" className={buttonClass({ variant: "danger", full: true })}>
+                  {pw.leave}
+                </button>
+              </form>
+            </div>
+          </details>
+        )}
       </>
     );
   }
@@ -867,137 +878,22 @@ async function PartnersTab({
     );
   }
 
-  /* ———— ما قبل التقديم — وجهُ نموذجه حرفاً ———— */
+  /* ———— ما قبل التقديم — وجهُ نموذجه حرفاً، والقطعةُ نفسُها في الصفحة العامّة `/partners` (T853) ———— */
+  /* 🆕 الزرُّ لمن استوفى الشرطَ وحدَه (D-855) — ولغيره بطاقةُ الشرط تحت البطاقة مباشرةً، فالغائبُ يُشرَح لا يُخفى (D-063) */
   return (
-    <>
-      <div className={`${settingsCard} p-6 text-center`}>
-        <Icon name="people" size={40} className="mx-auto text-accent" strokeWidth={1.4} />
-        <h2 className="mt-3 text-24 font-extrabold leading-tight">
-          {t.prtHeroTitle1}
-          <br />
-          {t.prtHeroTitle2}
-        </h2>
-        <p className="mt-2 text-14 text-muted leading-relaxed">{t.prtHeroBody}</p>
-        {/* 🆕 **الزرُّ لمن استوفى الشرطين وحدَه** (D-855) — ولغيره
-            بطاقةُ الشرطين تحت البطاقة مباشرةً، **فالغائبُ يُشرَح لا
-            يُخفى** (D-063). */}
-        {eligible && (
-          <Link
-            href={`${BASE}?tab=partners&apply=1`}
-            replace
-            className={buttonClass({ size: "lg", full: true, className: "mt-4" })}
-          >
+    <PartnerIntro
+      t={t}
+      locale={locale}
+      cta={
+        eligible ? (
+          <Link href={`${BASE}?tab=partners&apply=1`} replace className={buttonClass({ size: "lg", full: true })}>
             {t.prtApplyJoin}
           </Link>
-        )}
-      </div>
-
-      {!eligible && <PartnerReqCard t={t} xOk={xOk} />}
-
-      {/* 🆕 T818 — صارت «٢٥–٣٥٪» (مستوياتُ العمولة). ⚖️ 🆕 **٢٥٪ · سنة · ١٠٠ ريال** (D-782، حكمُ أحمد: «خلها أول
-          سنة فقط، وكذلك ٢٥٪ من الصافي») — **مصحِّحاً «دائمة» التي
-          شُحنت قبلَه بساعة** (D-781).
-          🔴 **والخانةُ الوسطى لم تُفرَّغ بل بُدِّلت**: كانت «٣ · أول
-          دفعات» — **وهي سقفُ العرض** — **فلمّا تبدّل السقفُ صار تركُها
-          كذباً وحذفُها يترك شبكةً بثلثين.**
-          🔑 **واسمُ المفتاح `prtValPeriod` لا `prtValLifetime`**:
-          **قيمةُ هذه الخانة تبدّلت مرّتين في ساعة** — **فاسمٌ يصف
-          موضعَها يبقى، واسمٌ يصف قيمتَها يكذب مع أوّل تعديل.** */}
-      <div className={`${settingsCard} grid grid-cols-3 divide-x divide-[color:var(--divider)] rtl:divide-x-reverse text-center`}>
-        {(
-          [
-            [t.prtValRate, t.prtStatCommission],
-            [t.prtValPeriod, t.prtStatPeriod],
-            [t.prtValMin, t.prtStatMin],
-          ] as const
-        ).map(([v, label]) => (
-          <div key={label} className="py-3.5 px-1">
-            <span className="block text-22 font-extrabold tabular-nums text-accent">{v}</span>
-            <span className="block text-12 text-muted mt-0.5">{label}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* 🆕 T818 — «ماذا تحصل كشريك» (أحمد «١أ»: المزايا قائمةً قبل التقديم) — صفوفُ الإعدادات نفسُها بلا سهم: شرحٌ لا أبواب */}
-      <section className="space-y-3">
-        <SectionTitle>{t.prtPerksTitle}</SectionTitle>
-        <div className={settingsCardRows}>
-          <SettingsRow icon="trending" title={t.prtPerkTier} subtitle={t.prtPerkTierSub} />
-          <SettingsRow icon="sparkle-star" title={t.prtPerkPlus} subtitle={t.prtPerkPlusSub} />
-          <SettingsRow icon="person-plus" title={t.prtPerkGift} subtitle={t.prtPerkGiftSub} />
-          <SettingsRow icon="chart" title={t.prtPerkBadge} subtitle={t.prtPerkBadgeSub} />
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <SectionTitle>{t.prtHowTitle}</SectionTitle>
-        <div className={settingsCardRows}>
-          {(
-            [
-              [1, t.prtStep1, t.prtStep1Sub],
-              [2, t.prtStep2, t.prtStep2Sub],
-              [3, t.prtStep3, t.prtStep3Sub],
-            ] as const
-          ).map(([n, title, sub]) => (
-            <p key={title} className="flex items-center gap-3 p-3.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-14 font-bold text-accent tabular-nums">
-                {num(n, locale)}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-14 font-bold">{title}</span>
-                <span className="block text-12 text-muted mt-0.5">{sub}</span>
-              </span>
-              {/* 🗑️ 🆕 **والسهمُ سقط من الخطوات الثلاث** (D-849، وُجد في
-                  كنسةِ بلاغِ أحمد لا ببلاغٍ عليه): **كان سهمَ صفٍّ في
-                  ثلاثة `<p>` لا تُضغط ولا تفتح شيئاً** — **وهي شرحُ
-                  «كيف يعمل البارتنر» لا أبوابَ فهرس.** **والسهمُ يقول
-                  «هذا بابٌ يُفتح»** (نصُّ `Tail` في `SearchScreen`
-                  حرفاً) — **ووعدٌ يُخلَف أسوأُ من غيابٍ صريح**
-                  (D-030/D-217). */}
-            </p>
-          ))}
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <SectionTitle>{t.prtWhoTitle}</SectionTitle>
-        <div className={settingsCardRows}>
-          <p className="p-3.5 text-14 font-bold">{t.prtWhoHead}</p>
-          {[t.prtWho1, t.prtWho2, t.prtWho3].map((line) => (
-            <p key={line} className="flex items-center gap-2.5 p-3.5 text-14">
-              <span className="grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] border-accent">
-                <Icon name="check" size={11} className="text-accent" strokeWidth={2.2} />
-              </span>
-              {line}
-            </p>
-          ))}
-        </div>
-      </section>
-
-      {/* 🆕 والزرُّ السفليُّ كذلك (D-855) — بطاقةُ الشرطين في رأس
-          الصفحة تكفي، فلا تُكرَّر هنا (القاعدة ٦). */}
-      {eligible && (
-        <Link
-          href={`${BASE}?tab=partners&apply=1`}
-          replace
-          className={buttonClass({ size: "lg", full: true })}
-        >
-          {t.prtApplyJoin}
-        </Link>
-      )}
-
-      <Disclosure label={t.prtTermsLink}>
-        <TermsCard t={t} />
-      </Disclosure>
-
-      <p className="text-center text-12 text-muted">{t.prtReviewNote}</p>
-    </>
+        ) : null
+      }
+      afterHero={eligible ? null : <PartnerReqCard t={t} xOk={xOk} />}
+    />
   );
 }
 
-/** 🆕 مثالُ «شروط العمولة» من السعر في الكود (`partnerExample`) — لا رقمٌ منسوخٌ بيد يفترق عن الحساب يومَ يتبدّل */
-function exampleOf(price: number, locale: Locale): [string, string, string] {
-  const { net, commission } = partnerExample(price);
-  return [partnerMoney(price, locale), partnerMoney(net, locale), partnerMoney(commission, locale)];
-}
 

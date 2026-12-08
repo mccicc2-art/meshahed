@@ -22,6 +22,7 @@ import { ShahidScreen } from "../links/shahid/ShahidScreen";
 import { PrimeScreen } from "../links/prime/PrimeScreen";
 import { AtvScreen } from "../links/appletv/AtvScreen";
 import { DisneyScreen } from "../links/disney/DisneyScreen";
+import { CrunchyrollScreen } from "../links/crunchyroll/CrunchyrollScreen";
 import { useLinks } from "../links/api";
 import { LegalScreen } from "./LegalScreen";
 
@@ -75,6 +76,8 @@ export const SCREENS = {
   appletv: AtvScreen,
   /* 🆕 هجرة ٢٨٥ — صفحةُ Disney+: صفحةُ المنصّة نفسُها */
   disney: DisneyScreen,
+  /* 🆕 هجرة ٣١٥ — صفحةُ Crunchyroll: صفحةُ المنصّة نفسُها */
+  crunchyroll: CrunchyrollScreen,
   /* «سيرفرات البيت» (هجرة ٢٣٥) — رابطٌ قديمٌ قد يفتحها: قبل الهجرة شاشتُها، وبعدها المدار */
   "home-servers": HomeServersEntry,
   /* 🆕 T752 — الخصوصيّةُ والشروطُ قسمان في تقسيم الآيباد (الصورةُ المعتمدة r15-legal): مسارُهما `/legal/[doc]` يبقى للجوال ولشاشة الدخول */

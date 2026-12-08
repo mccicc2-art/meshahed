@@ -45,9 +45,10 @@ export type LinkTableName = "stremio_links" | "nuvio_links" | "home_server_links
 /* 🆕 `shahid` — شاهد (هجرة ٢٧١، المهمّة ٥٦٧): المنصّةُ الثالثة بالطريقة نفسِها */
 /* 🆕 `prime` — برايم فيديو (هجرة ٢٧٦، المهمّة ٦٠٤): المنصّةُ الرابعة بالطريقة نفسِها */
 /* 🆕 `appletv` — Apple TV (هجرة ٢٨٤، المهمّة ٦٥٢): المنصّةُ الخامسة بالطريقة نفسِها
-   🆕 `disney` — Disney+ (هجرة ٢٨٥، المهمّة ٦٥٤): السادسة */
-export type PlatformKind = "netflix" | "osn" | "shahid" | "prime" | "appletv" | "disney";
-export const PLATFORM_KINDS: readonly PlatformKind[] = ["netflix", "osn", "shahid", "prime", "appletv", "disney"];
+   🆕 `disney` — Disney+ (هجرة ٢٨٥، المهمّة ٦٥٤): السادسة
+   🆕 `crunchyroll` — كرانشي رول (هجرة ٣١٥، المهمّة ٨٥٦): السابعة، والأنميُّ بترقيمه */
+export type PlatformKind = "netflix" | "osn" | "shahid" | "prime" | "appletv" | "disney" | "crunchyroll";
+export const PLATFORM_KINDS: readonly PlatformKind[] = ["netflix", "osn", "shahid", "prime", "appletv", "disney", "crunchyroll"];
 export function isPlatformKind(v: unknown): v is PlatformKind {
   return typeof v === "string" && (PLATFORM_KINDS as readonly string[]).includes(v);
 }

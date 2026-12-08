@@ -18,7 +18,7 @@ import { CAL_EXPECTED } from "@/core/calendar";
 import { isPlus, isGold } from "@/core/plan";
 import { goldUntilOf } from "@/lib/billing";
 import { createClient } from "@/lib/supabase/server";
-import { myWatchPositions, positionView, stoppedMovies } from "@/lib/watchPositions";
+import { myMoviePositions, myWatchPositions, positionView, stoppedMovieRows, stoppedMovies, WATCHING_MOVIES_MAX } from "@/lib/watchPositions";
 import type { HomeStoppedMovie } from "@/core/contracts/home";
 
 /** كم تنتظر الرئيسيّةُ أسماءَ الأفلام الواقفة وصورَها من TMDB قبل أن تمضي بدونها */
@@ -119,6 +119,8 @@ export async function GET(req: NextRequest) {
        و`getMovie` ليس نداءَ رفّ (محاولتان بمهلةٍ طويلة) — فلا تنتظره الرئيسيّةُ كلُّها لثلاث بطاقاتٍ اختياريّة: مهلةُ ثانيتين
        ثمّ تغيب هذه المرّة وتحضر في الجلب التالي (المخبأُ دفئ) */
     const positionsP = myWatchPositions();
+    /* 🆕 T856 — عدُّ «أفلام أشاهدها» من مواضع الأفلام وحدَها (قراءتُها مستقلّةٌ عن سقف الحلقات) — بجانب الموجة، وفشلُها قائمةٌ فارغة */
+    const moviePositionsP = myMoviePositions();
     const moviesP = Promise.race([
       positionsP.then((p) => stoppedMovies(p, watchedMovieIds)),
       new Promise<HomeStoppedMovie[]>((resolve) => setTimeout(() => resolve([]), STOPPED_MOVIES_BUDGET_MS)),
@@ -294,7 +296,10 @@ export async function GET(req: NextRequest) {
       plus: isPlus(profile),
       sections: {
         continue: continueOrdered,
-        ...(continueMovies.length ? { continue_movies: continueMovies } : {}),
+        /* 🆕 T856 — **كم فيلماً بدأه ولم يكمله** في مدّة الحفظ كلِّها (لا الثلاثين يوماً ولا الثلاثة): التطبيقُ يجمعها بطاقةً واحدةً من فيلمين
+           (خالد «٣أ») ويقول عددَها، وورقتُها تقرأ القائمةَ من `/me/watching`. عدٌّ بلا TMDB؛ يغيب مع البطاقات (لا وجهَ تُرسم به)،
+           وسقفُه سقفُ الورقة نفسُه — فلا تقول البطاقةُ ٧٥ والورقةُ ستّون */
+        ...(continueMovies.length ? { continue_movies: continueMovies, continue_movies_total: Math.min(WATCHING_MOVIES_MAX, stoppedMovieRows(await moviePositionsP, watchedMovieIds).length) } : {}),
         week: {
           days: body.weekDays.map((d) => ({ date: d.date, weekday: d.weekday, day_num: d.dayNum })),
           entries: body.weekEntries.map((e) => ({ date: e.date, show_id: e.showTmdbId, title: e.title, poster_path: e.posterPath ?? null, ...(e.expected ? { expected: true } : {}) })),

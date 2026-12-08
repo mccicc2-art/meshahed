@@ -3077,7 +3077,7 @@ export async function getMyInviteList(): Promise<InviteEntry[]> {
  *  فالتبويبُ يقرّر وجهَه (تقديم/مراجعة/مرفوض/لوحة) بقراءةٍ واحدة.
  *  ولا أرقامَ أموالٍ هنا أصلاً — حكمُه: «بلا قسم الأموال مؤقتاً» */
 export interface PartnerState {
-  appStatus: "pending" | "approved" | "rejected" | null;
+  appStatus: "pending" | "approved" | "rejected" | "ended" | null;
   appliedAt: string | null;
   code: string | null;
   clicks: number;
@@ -3109,7 +3109,9 @@ export async function getMyPartnerState(): Promise<PartnerState> {
     const status =
       row.app_status === "pending" ||
       row.app_status === "approved" ||
-      row.app_status === "rejected"
+      row.app_status === "rejected" ||
+      /* 🆕 T853 — شراكةٌ انتهت (الهجرة ٣١٤): لا كودَ معها، ورصيدُها يبقى يُصرف */
+      row.app_status === "ended"
         ? row.app_status
         : null;
     return {

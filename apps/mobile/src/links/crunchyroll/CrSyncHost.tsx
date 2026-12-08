@@ -1,0 +1,246 @@
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useApp } from "../../state";
+import { mark } from "../../perfMarks";
+import { afterOf, fetchLinks, syncDue, type SyncOutcome } from "../netflix/sync";
+import type { NfxSyncState } from "../netflix/NetflixSyncHost";
+import { CR_HOME, CrWeb, type CrWebRef } from "./bridge";
+import { crOf, readCrLocal, runCrSync, writeCrLocal } from "./sync";
+import { afterOpen, queueAuto, trackJob } from "../syncGate";
+import { DONE_HOLD_MS, linksForJob, makeSyncLine, sessionReady } from "../syncRun";
+
+/**
+ * ====== 🆕 مضيفُ مزامنة كرانشي رول — مرّةً فوق المكدّس (المهمّة ٨٥٦) ======
+ *
+ * نسخةُ `OsnSyncHost` بقواعده: مزامنةٌ واحدةٌ في وقتٍ واحد ومن مكانٍ واحد (`requestCrSync`)، وصامتةٌ عند الفتح حين يحين موعدُها، وتصطفّ
+ * خلف المنصّات الأخرى، ومهلةُ ثلاث دقائق. الصفحةُ المخفيّةُ صفحةُ السجلّ في الموقع: الموقعُ يُعدّ إعدادَه فيها فيُصنع الرمز، ثمّ تُطلب الواجهة.
+ * - لا جلسة ⇐ «انتهت الجلسة» على الجهاز، ولا محاولةَ تالية حتى يعيد العضوُ الدخول.
+ * - صفحةُ اختيار الملفّ ⇐ «اختر ملفك من جديد» — المزامنةُ الصامتة لا تختار عن العضو.
+ * - الخروجُ عند الفكّ: إبطالُ الجلسة من الموقع ثمّ مسحُ ما تصله الصفحة (`bridge.tsx` — `SIGN_OUT`).
+ */
+export type CrJob = NfxSyncState["job"];
+
+let state: NfxSyncState = { job: null, phase: null, pct: 0, last: null };
+const subs = new Set<() => void>();
+const set = (patch: Partial<NfxSyncState>) => {
+  state = { ...state, ...patch };
+  for (const f of subs) f();
+};
+/* 🆕 المهمّة ٧٣٨ — خطُّ المهمّة كلِّها (`../syncRun.ts`): مراحلُ بحصصٍ لا طورٌ يعدّ من صفر. `opened`: عُرف حدُّ المزامنة وفُتحت الصفحة —
+   قبلها يستبدل طلبُ العضو تلقائيّةً لم تبدأ؛ `ending`: اكتملت والخطُّ على مئة لحظةً قبل أن تُطوى البطاقة */
+const line = makeSyncLine((pct) => {
+  if (state.job && state.job.kind !== "signout") set({ pct });
+});
+let opened = false;
+let ending = false;
+
+export function useCrSync(): NfxSyncState {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => state,
+  );
+}
+
+export function requestCrSync(kind: "auto" | "manual" | "import"): boolean {
+  /* 🆕 المهمّة ٧٣٨ (البند ٣) — «زامن الآن» وتلقائيّةٌ لم تفتح صفحتَها بعد: العضوُ ينتظر عينَه، فتُلغى وتبدأ مهمّتُه فوراً (كان يُتجاهل) */
+  if (state.job && (kind === "auto" || state.job.kind !== "auto" || opened)) return false;
+  opened = false;
+  line.start();
+  set({ job: { kind }, phase: "reading", pct: 0 });
+  return true;
+}
+
+/** يمسح جلسةَ كرانشي رول من متصفّح هذا الجهاز (فكُّ الربط) — يُحلّ حين تنتهي الصفحة أو مهلتُها */
+export function requestCrSignOut(): Promise<void> {
+  return new Promise((resolve) => {
+    const start = () => {
+      set({ job: { kind: "signout" }, phase: null, pct: 0 });
+      const f = () => {
+        if (!state.job) {
+          subs.delete(f);
+          resolve();
+        }
+      };
+      subs.add(f);
+      setTimeout(() => {
+        subs.delete(f);
+        if (state.job?.kind === "signout") set({ job: null, phase: null });
+        resolve();
+      }, 15_000);
+    };
+    if (!state.job) start();
+    else {
+      const f = () => {
+        if (!state.job) {
+          subs.delete(f);
+          start();
+        }
+      };
+      subs.add(f);
+    }
+  });
+}
+
+const JOB_MS = 3 * 60_000;
+/** الاستيرادُ الأوّل يقرأ السجلَّ كلَّه ويطابق كلَّ مسلسل — مهلةُ Disney+ الأطولُ نفسُها (حزامُ `syncGate` يعرفها) */
+const IMPORT_MS = 4 * 60_000;
+const CHECK_GAP_MS = 10 * 60_000;
+
+export function CrSyncHost() {
+  const { me } = useApp();
+  const st = useCrSync();
+  const web = useRef<CrWebRef>(null);
+  const [after, setAfter] = useState<number | null | undefined>(undefined);
+  /* 🆕 T579 — «إضافة مشاهداتي تلقائياً» مطفأ ⇒ هذه المزامنةُ تسأل ولا تكتب (يُقرأ مع حدِّها من الخادم) */
+  const ask = useRef(false);
+  const busy = useRef(false);
+  const lastCheck = useRef(0);
+  const startedAt = useRef(0);
+  const uid = me?.id ?? null;
+
+  const check = useCallback(async () => {
+    if (!uid || state.job) return;
+    /* 🆕 المهمّة ٧٣٨ (البند ١) — لا تلقائيّةَ قبل أن تجهز جلسةُ Loopz (دخولٌ أو تبديلُ حسابٍ للتوّ): تُعاد حين تصل */
+    if (!(await sessionReady("crunchyroll", () => void checkRef.current()))) return;
+    if (state.job) return;
+    const now = Date.now();
+    if (now - lastCheck.current < CHECK_GAP_MS) return;
+    lastCheck.current = now;
+    const p = crOf(await fetchLinks());
+    const loc = readCrLocal(uid);
+    if (!syncDue(p) || loc.expired || loc.profile) return;
+    /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — تصطفّ خلف أيِّ مزامنةٍ جارية لمنصّةٍ أخرى (`../syncGate.ts`) */
+    queueAuto("crunchyroll", () => requestCrSync("auto"));
+  }, [uid]);
+
+  /* 🆕 المهمّة ٦٧٩ (أحمد «٢أ») — بعد عشر ثوانٍ من الفتح ومن كلِّ عودة، لا لحظتَهما: الشاشةُ الأولى تأخذ الشبكةَ وحدَها */
+  useEffect(() => afterOpen(() => void check()), [check]);
+  /* من ينتظر الجلسةَ ينادي آخرَ `check` (صاحبُ الحساب قد تبدّل وهو ينتظر) */
+  const checkRef = useRef(check);
+  useEffect(() => {
+    checkRef.current = check;
+  }, [check]);
+  /* والبوّابةُ تعرف متى تجري مهمّةُ هذه المنصّة ومتى تنتهي — فلا تبدأ تلقائيّةٌ أخرى معها */
+  const busyNow = !!st.job;
+  useEffect(() => trackJob("crunchyroll", busyNow), [busyNow]);
+
+  const finish = useCallback(
+    (outcome: SyncOutcome) => {
+      const kind = state.job?.kind;
+      if (!kind || ending) return;
+      if (kind !== "signout") {
+        const s = outcome.ok ? outcome.stats : undefined;
+        /* قياسُ نتفليكس نفسُه بنوعٍ يسبقه `cr.` — لا اسمَ جديدَ في قائمة الخادم */
+        mark("nfx.sync", Math.max(0, Date.now() - startedAt.current), {
+          /* 🆕 المهمّة ٥٦٨ — نقطةٌ لا نقطتان: القياسُ يقبل `[\w.-]` وحدها، فكان النوعُ بنقطتين يسقط من الصفّ بصمت */
+          kind: `cr.${kind}`,
+          result: outcome.ok ? "ok" : outcome.reason,
+          /* 🆕 المهمّة ٧٣٨ — أين وقفت حين فشلت: الخادم · الصفحة · القراءة · المطابقة · الكتابة */
+          ...(outcome.ok ? {} : { stg: line.at() }),
+          ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
+          ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
+        });
+      }
+      const end = () => {
+        ending = false;
+        set({ job: null, phase: null, pct: 0, last: { at: Date.now(), kind, outcome } });
+      };
+      /* 🆕 المهمّة ٧٣٨ — اكتملت: الخطُّ يبلغ مئةً ويُرى لحظةً ثمّ تُطوى البطاقة. فشلت: يقف حيث هو ولا يقفز */
+      if (outcome.ok && kind !== "signout") {
+        ending = true;
+        line.done();
+        setTimeout(end, DONE_HOLD_MS);
+      } else {
+        line.stop();
+        end();
+      }
+      /* 🆕 المهمّة ٥٦١ — لا شريطَ لمزامنة الفتح: الخادمُ يرسل إشعارَ الجوال ويكتب سطرَ الجرس (أحمد «٢ب»: الاثنان في الثانية نفسِها تكرار) */
+    },
+    [],
+  );
+
+  const job = st.job;
+  useEffect(() => {
+    if (!job || job.kind === "signout") return;
+    startedAt.current = Date.now();
+    let alive = true;
+    /* 🆕 المهمّة ٧٣٨ (البند ٢) — «من أين أكمل؟» يُعاد كلَّ ثانيتين حتى عشرين ثانية، ثمّ تنتهي المهمّةُ بسببها — لا انتظارَ ثلاث دقائق بلا صفحة */
+    void linksForJob(() => alive).then((d) => {
+      /* مهمّةٌ استُبدلت قبل أن يُنظَّف أثرُها لا تمسّ التي بعدها */
+      if (!alive || state.job !== job) return;
+      const p = crOf(d);
+      if (!p || p.stopped) {
+        finish({ ok: false, reason: "server" });
+        return;
+      }
+      ask.current = p.auto_add === false;
+      opened = true;
+      line.stage("page");
+      setAfter(afterOf(p));
+    });
+    const timer = setTimeout(() => finish({ ok: false, reason: "unreadable" }), job.kind === "import" ? IMPORT_MS : JOB_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      setAfter(undefined);
+      busy.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job]);
+
+  const onReady = useCallback(async () => {
+    if (!uid || busy.current || ending || !state.job || after === undefined) return;
+    if (state.job.kind === "signout") {
+      setTimeout(() => set({ job: null, phase: null }), 300);
+      return;
+    }
+    busy.current = true;
+    try {
+      const outcome = await runCrSync(web.current as CrWebRef, uid, after, {
+        auto: state.job?.kind === "auto",
+        ask: ask.current,
+        stopped: () => !state.job || ending,
+        phase: (phase) => {
+          line.stage(phase);
+          set({ phase });
+        },
+        pct: (pct) => line.frac(pct / 100),
+      });
+      if (!outcome.ok && outcome.reason === "signed-out") writeCrLocal(uid, { expired: true });
+      finish(outcome);
+    } catch {
+      finish({ ok: false, reason: "unreadable" });
+    } finally {
+      busy.current = false;
+    }
+  }, [uid, after, finish]);
+
+  const onPageState = useCallback(
+    (s: string) => {
+      /* لحظةُ المئة: المهمّةُ اكتملت — ما تقوله الصفحةُ بعدها لا يعلّم الجهازَ «انتهت الجلسة» ولا يبدأ قراءةً ثانية */
+      if (!state.job || ending) return;
+      if (state.job.kind === "signout") {
+        set({ job: null, phase: null });
+        return;
+      }
+      if (s === "signed-out") {
+        if (uid) writeCrLocal(uid, { expired: true });
+        finish({ ok: false, reason: "signed-out" });
+      } else if (s === "gate") {
+        if (uid) writeCrLocal(uid, { profile: true });
+        finish({ ok: false, reason: "profile" });
+      }
+    },
+    [uid, finish],
+  );
+
+  const mounted = job ? (job.kind === "signout" || after !== undefined ? CR_HOME : null) : null;
+
+  return (
+    <>
+      {mounted ? <CrWeb ref={web} url={mounted} mode="hidden" onReady={() => void onReady()} onPageState={onPageState} signOut={job?.kind === "signout"} /> : null}
+    </>
+  );
+}

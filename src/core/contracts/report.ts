@@ -131,7 +131,8 @@ export type MemberHarvestPayload =
       available: true;
       /** رقمُ الشهر المحصود ٠–١١ — اسمُه يُكتب في الجهاز (`monthName`) */
       month: number;
-      person: { nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean };
+      /** 🆕 T854 — `theme`: ثيمُ صاحب الحصاد — القصّةُ تُرسم به كما يُرسم ملفُّه (T690). يغيب من خادمٍ أقدم ⇒ ثيمُ القارئ */
+      person: { nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean; theme?: string | null };
       /** `null` في `peek=1` — الحلقةُ تسأل عن التوفّر وحدَه */
       stats: ReportStats | null;
       titles: StoryTitlesPayload | null;

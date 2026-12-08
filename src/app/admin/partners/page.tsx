@@ -4,6 +4,7 @@ import { AdminNotice } from "@/components/admin/AdminNotice";
 import { PartnerApplications } from "./applications";
 import { PartnerPayouts } from "./payouts";
 import { VerifyRequests } from "./verify";
+import { PartnerList } from "./list";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
  * في رأس الصفحة باسم طابوره: الصفحةُ تعود إلى أعلاها بعد الفعل، وإشعارٌ فوق الطابور الثالث يقع تحت الشاشة فيُقرأ الخطأُ نجاحاً.
  * والعنوانان القديمان تحويلٌ إلى هنا، وكلُّ طابورٍ له مرساة (`#payouts` · `#verify`) لمن يأتيه برابط.
  */
-const QUEUE_AR: Record<string, string> = { apps: "طلبات الشراكة", payouts: "طلبات التحويل", verify: "طلبات التوثيق" };
+const QUEUE_AR: Record<string, string> = { list: "الشركاء", apps: "طلبات الشراكة", payouts: "طلبات التحويل", verify: "طلبات التوثيق" };
 
 export default async function AdminPartnersPage({
   searchParams,
@@ -38,6 +39,8 @@ export default async function AdminPartnersPage({
           <AdminNotice err={sp.err} ok={sp.ok} />
         </div>
       ) : null}
+      {/* 🆕 T853 — الشركاءُ أنفسُهم ورابطُ التقديم قبل طوابير الطلبات */}
+      <PartnerList />
       <PartnerApplications />
       <PartnerPayouts />
       <VerifyRequests />

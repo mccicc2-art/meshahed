@@ -53,6 +53,9 @@ export function PartnerDashboard({
   toast,
   disclosure,
   terms,
+  ended = false,
+  head,
+  footer,
 }: {
   d: Dash;
   xDone: boolean;
@@ -63,6 +66,12 @@ export function PartnerDashboard({
   /** السطرُ المطويُّ وبطاقةُ الشروط من `PartnersTab` — نسخةٌ واحدةٌ منهما في التبويب كلِّه */
   disclosure: (label: string, children: React.ReactNode) => React.ReactNode;
   terms: React.ReactNode;
+  /** 🆕 T853 — شراكةٌ انتهت (الهجرة ٣١٤): اللوحةُ نفسُها بلا رابطٍ ولا مستوى عمولة — رصيدُه وتحويلاتُه تبقى («٢أ») */
+  ended?: boolean;
+  /** 🆕 T853 — «انتهت شراكتك» وبابُ العودة في رأس اللوحة */
+  head?: React.ReactNode;
+  /** 🆕 T853 — «إنهاء الشراكة» في ذيلها */
+  footer?: React.ReactNode;
 }) {
   const { t, tokens, locale } = useApp();
   const router = useRouter();
@@ -165,6 +174,7 @@ export function PartnerDashboard({
 
   return (
     <>
+      {head}
       {setupDone ? null : (
         <View style={{ gap: 10 }}>
           <Text size={15} weight="700" style={{ paddingHorizontal: 4 }}>{t.prtSetupTitle}</Text>
@@ -224,10 +234,12 @@ export function PartnerDashboard({
         </View>
       ) : null}
 
-      <View style={{ gap: 10 }}>
-        <Text size={12} weight="600" muted style={{ paddingHorizontal: 4, marginBottom: -4 }}>{t.prtYourLink}</Text>
-        <LinkCard url={d.url} toast={toast} />
-      </View>
+      {ended || !d.url ? null : (
+        <View style={{ gap: 10 }}>
+          <Text size={12} weight="600" muted style={{ paddingHorizontal: 4, marginBottom: -4 }}>{t.prtYourLink}</Text>
+          <LinkCard url={d.url} toast={toast} />
+        </View>
+      )}
 
       {/* الأرقامُ الأربعة — نقرات · انضمّوا · اشتركوا · التحويل */}
       <Card style={{ flexDirection: "row" }}>
@@ -242,7 +254,9 @@ export function PartnerDashboard({
         ))}
       </Card>
 
-      {/* عمولتك وثلاثُ رقائقِ شروطٍ مصغّرة (D-781) — 🆕 T818 (التصميم «ج»): نسبةُ مشتركك القادم، ومسارُ المستويات، وكم بقي */}
+      {/* عمولتك وثلاثُ رقائقِ شروطٍ مصغّرة (D-781) — 🆕 T818 (التصميم «ج»): نسبةُ مشتركك القادم، ومسارُ المستويات، وكم بقي.
+          🆕 T853 — وتسقط للمنتهية شراكتُه: لا مشتركَ قادماً يُحتسب له */}
+      {ended ? null : (
       <Card style={{ padding: 16 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
           <Text size={15} weight="700">{t.prtCommTitle}</Text>
@@ -281,6 +295,7 @@ export function PartnerDashboard({
           ))}
         </View>
       </Card>
+      )}
 
       {/* حركةُ الأرباح — 🆕 المهمة ٣٧٠: سطورُ الدفتر (عمولةٌ · استرجاع) بآخرها أوّلاً كالويب، وفارغةٌ بحقٍّ حتى أوّل دفعة */}
       <View style={{ gap: 10 }}>
@@ -310,7 +325,7 @@ export function PartnerDashboard({
 
       {setupDone ? disclosure(t.prtDetailsTitle, setup) : null}
       {disclosure(t.prtTermsLink, terms)}
-
+      {footer}
     </>
   );
 }

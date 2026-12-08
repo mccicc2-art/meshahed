@@ -7,12 +7,14 @@ import { readShahidLocal, useShahidAdded } from "./shahid/sync";
 import { readPrimeLocal, usePrimeAdded } from "./prime/sync";
 import { readAtvLocal, useAtvAdded } from "./appletv/sync";
 import { readDisLocal, useDisAdded } from "./disney/sync";
+import { readCrLocal, useCrAdded } from "./crunchyroll/sync";
 import { requestNetflixSync, useNetflixSync } from "./netflix/NetflixSyncHost";
 import { requestOsnSync, useOsnSync } from "./osn/OsnSyncHost";
 import { requestShahidSync, useShahidSync } from "./shahid/ShahidSyncHost";
 import { requestPrimeSync, usePrimeSync } from "./prime/PrimeSyncHost";
 import { requestAtvSync, useAtvSync } from "./appletv/AtvSyncHost";
 import { requestDisSync, useDisSync } from "./disney/DisSyncHost";
+import { requestCrSync, useCrSync } from "./crunchyroll/CrSyncHost";
 
 /**
  * ====== 🆕 T758 — **المنصّاتُ الستّ من بابٍ واحد** ======
@@ -28,6 +30,7 @@ export const REQUEST_SYNC: Record<PlatformKind, (kind: "auto" | "manual" | "impo
   prime: requestPrimeSync,
   appletv: requestAtvSync,
   disney: requestDisSync,
+  crunchyroll: requestCrSync,
 };
 
 export const READ_LOCAL: Record<PlatformKind, (uid: string) => NfxLocal> = {
@@ -37,6 +40,7 @@ export const READ_LOCAL: Record<PlatformKind, (uid: string) => NfxLocal> = {
   prime: readPrimeLocal,
   appletv: readAtvLocal,
   disney: readDisLocal,
+  crunchyroll: readCrLocal,
 };
 
 export function useAllSyncs(): Record<PlatformKind, NfxSyncState> {
@@ -46,7 +50,8 @@ export function useAllSyncs(): Record<PlatformKind, NfxSyncState> {
   const prime = usePrimeSync();
   const appletv = useAtvSync();
   const disney = useDisSync();
-  return { netflix, osn, shahid, prime, appletv, disney };
+  const crunchyroll = useCrSync();
+  return { netflix, osn, shahid, prime, appletv, disney, crunchyroll };
 }
 
 export type AddedRow = NetflixAddedItem & { platform: PlatformKind };
@@ -60,6 +65,7 @@ export function useAllAdded(on: (p: PlatformKind) => boolean): AddedRow[] {
     ["prime", usePrimeAdded(on("prime")).data?.items],
     ["appletv", useAtvAdded(on("appletv")).data?.items],
     ["disney", useDisAdded(on("disney")).data?.items],
+    ["crunchyroll", useCrAdded(on("crunchyroll")).data?.items],
   ];
   return lists
     .flatMap(([platform, items]) => (on(platform) ? (items ?? []).map((i) => ({ ...i, platform })) : []))

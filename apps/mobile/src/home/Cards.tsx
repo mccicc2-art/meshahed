@@ -9,6 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
 import { backdropUrl } from "@/core/media";
+import { StopPill } from "../library/PosterCard";
 import { positionMark, positionPct, positionSourceName, type MovieStopCard } from "@/core/watchPosition";
 import type { HomeContinueCard, HomeMixedCard } from "../contracts";
 
@@ -44,7 +45,11 @@ export const ContinueCard = memo(function ContinueCard({
   onCheck,
   busy,
   onHold,
+  group,
 }: {
+  /** 🆕 T856 — **بطاقةُ «أفلام أشاهدها»** (خالد «١أ»): الفيلمُ الواقفُ الأحدثُ وجهُها، وهذا عددُ الأفلام كلِّها — يُكتب فوق اسمه
+      سطرَ القائمة نفسَه («طابور الأفلام» في بطاقة الطابور)، والضغطةُ تفتح ورقتَها عند المنادي */
+  group?: number;
   /** 🆕 T822 — أو فيلمٌ وقف في منتصفه (`movieStopCard`): بطاقةٌ يصنعها العميلُ من `continue_movies` */
   card: HomeContinueCard | MovieStopCard;
   /** عرضُ البطاقة وارتفاعُها — `usePosterSizes` */
@@ -133,7 +138,11 @@ export const ContinueCard = memo(function ContinueCard({
   /* الفيلم: الصفُّ يقول «وقفت عند…»، والبطاقةُ (ساعتُها في الشارة فوق) تقول من أين */
   const sub = card.type === "movie" ? (variant === "row" ? t.stoppedAt(positionMark(card.position)) : positionSourceName(card.position.source)) : isShow ? [epLine, variant === "row" ? (stopped ?? (left > 0 ? t.leftEpsFull(left) : null)) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
   /* الفيلمُ في الصفّ سطرُه هو «وقفت عند…» نفسُه — لا يُقرأ مرّتين */
-  const aria = isMovie && pos ? `${title}، ${t.stoppedAtFrom(positionMark(pos), positionSourceName(pos.source))}` : pos ? `${title}، ${sub}، ${t.stoppedAtFrom(positionMark(pos), positionSourceName(pos.source))}` : `${title}، ${sub}`;
+  /* T856 — سطرُ القائمة فوق الاسم: اسمُ القائمة لبطاقات القوائم، و«أفلام أشاهدها · ٣» للبطاقة المجمّعة */
+  const groupLine = group ? `${t.watchingMovies} · ${group}` : null;
+  const listLine = !isTitle ? title : groupLine;
+  const aria0 = isMovie && pos ? `${title}، ${t.stoppedAtFrom(positionMark(pos), positionSourceName(pos.source))}` : pos ? `${title}، ${sub}، ${t.stoppedAtFrom(positionMark(pos), positionSourceName(pos.source))}` : `${title}، ${sub}`;
+  const aria = groupLine ? `${groupLine}، ${aria0}` : aria0;
   /* 🆕 D-1507 — **طابورُ الأفلام يقول ما بقي فيه** (أحمد ٢١ أكتوبر «أ+»): «٤١ / ٤٣» كان يعدّ ما شاهدتَ وخرج من الطابور —
      والقائمةُ نفسُها فيها اثنان. الطابورُ مفتوحٌ يكبر بكلِّ إضافة فلا «نسبةَ إنجاز» له: «باقي ٢» بلا شريطٍ ولا نسبة.
      قوائمُ التشغيل الحقيقيّة لها أوّلٌ وآخر فتبقى «١٠ / ١٥» */
@@ -195,7 +204,7 @@ export const ContinueCard = memo(function ContinueCard({
             onLayout={onCheck ? (e) => setRowTextTop(Math.round(e.nativeEvent.layout.y)) : undefined}
             style={{ flex: 1, minWidth: 0, paddingEnd: onCheck ? 56 : 0 }}
           >
-            {!isTitle ? <Text size={10} weight="600" color={tokens.accent} numberOfLines={1}>{title}</Text> : null}
+            {listLine ? <Text size={10} weight="600" color={tokens.accent} numberOfLines={1}>{listLine}</Text> : null}
             <Text size={15} weight="600" numberOfLines={1}>{isTitle ? title : (card.next.title ?? "—")}</Text>
             {isTitle ? <Text size={12} weight="500" muted numberOfLines={1} style={{ marginTop: 4 }}>{sub}</Text> : null}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
@@ -231,12 +240,7 @@ export const ContinueCard = memo(function ContinueCard({
         <Image source={VEIL} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "60%" }} contentFit="fill" />
         {/* 🆕 T821 — شارةُ «وقفت هنا» في الطرف المقابل للصحّ: زجاجُ علامة الإيقاف المؤقّت نفسُه (`PosterCard`، D-1280) ممدوداً ليحمل
             الساعة — لا شكلَ ثالثٌ فوق الصورة */}
-        {stopped && pos ? (
-          <View style={styles.stopped}>
-            <Icon name="pause" size={11} color="#fff" />
-            <Text size={11} weight="600" color="#fff" style={{ fontVariant: ["tabular-nums"], lineHeight: 14 }}>{positionMark(pos)}</Text>
-          </View>
-        ) : null}
+        {stopped && pos ? <StopPill mark={positionMark(pos)} inset={10} /> : null}
         {/* السطرُ الثاني باقٍ (أيُّ حلقةٍ تالية لا يقولها الشريط). D-1278 — الحشوةُ ١٠ والقاعُ ١٢ (كانا ١٢ و٢٠):
             أحمد «النسبة وعدد الحلقات الباقية نزلها تحت» واختار «داخل البطاقة» — السطرُ يجاور الشريطَ الذي يشرحه.
             والخطّان ١٣ و١١ (كانا ١٤ و١٢: «صغّر الخط شوي»)؛ سطرُ القائمة باقٍ ١٠ فهو عند حدِّ القراءة. */}
@@ -245,10 +249,10 @@ export const ContinueCard = memo(function ContinueCard({
             عاليةً عن الشريط، وسأل أحمد بلقطة: «نص التبويب ما عدلت فيه ونزلته؟». الصورةُ التي اعتمدها رُسمت
             بهذه الأرقام نفسِها. النسبةُ ~١٫٣ هي نسبةُ اسم الرئيسيّة (٢٢/٢٨) فلا تقصّ العربيَّ. */}
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 10, paddingBottom: 8 }}>
-          {!isTitle ? (
+          {listLine ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 }}>
               <Icon name="list" size={11} color={tokens.accent} />
-              <Text size={10} weight="600" color={tokens.accent} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 13 }}>{title}</Text>
+              <Text size={10} weight="600" color={tokens.accent} numberOfLines={1} style={{ flexShrink: 1, lineHeight: 13 }}>{listLine}</Text>
             </View>
           ) : null}
           {/* بلا `paddingEnd`: الدائرةُ في الأعلى (قاعُها ٤٦) والعنوانُ تحتها — والمقعدُ المحجوز كان يقصّ العنوانَ بلا سبب */}
@@ -333,7 +337,6 @@ const styles = StyleSheet.create({
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   shadow: { textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   check: { position: "absolute", borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  stopped: { position: "absolute", top: 10, start: 10, height: 24, borderRadius: 12, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(0,0,0,0.55)" },
   checkRow: { width: ROW_CHECK, height: ROW_CHECK, borderRadius: ROW_CHECK / 2 },
   checkCard: { width: CARD_CHECK, height: CARD_CHECK, borderRadius: CARD_CHECK / 2 },
 });

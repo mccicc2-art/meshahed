@@ -33,7 +33,9 @@ export async function GET() {
     const [state, me] = await Promise.all([getMyPartnerState(), getProfile().catch(() => null)]);
     const application = state.appStatus === "pending" || state.appStatus === "rejected" ? await getMyPartnerApplication() : null;
     let dashboard: PartnerDashboard | null = null;
-    if (state.appStatus === "approved" && state.code) {
+    /* 🆕 T853 — المنتهيةُ شراكتُه يرى رصيدَه وتحويلاتِه كما كانت («٢أ»: ما كسبه يُصرف) — بلا رابط: الكودُ لم يعد ينسب */
+    const ended = state.appStatus === "ended";
+    if ((state.appStatus === "approved" && state.code) || ended) {
       const [details, available, payouts, earnings] = await Promise.all([
         getMyPartnerDetails(),
         getMyPartnerBalance(auth.user.id),
@@ -42,7 +44,7 @@ export async function GET() {
         getMyPartnerEarnings(),
       ]);
       dashboard = {
-        url: siteUrl(`/p/${state.code}`),
+        url: state.code ? siteUrl(`/p/${state.code}`) : "",
         clicks: state.clicks,
         joined: state.joined,
         available,

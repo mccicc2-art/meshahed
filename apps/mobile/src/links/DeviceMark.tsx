@@ -232,6 +232,7 @@ export const PLATFORM_TINT: Record<PlatformKind, string> = {
   prime: "#00A8E1",
   appletv: "#8E8E93",
   disney: "#1F80E0",
+  crunchyroll: "#F47521",
 };
 /** 🆕 المهمّة ٥٦٧ — أخضرُ شاهد كما قيس في shahid.mbc.net (`bg-shahidGreen` ‎#00CC99)، وأغمقُ على أبيض `daylight` كي يُقرأ (أحمد «١أ») */
 const SHAHID_GREEN = "#00CC99";
@@ -242,10 +243,13 @@ const PRIME_BLUE_DAY = "#0079A6";
 /** 🆕 المهمّة ٦٥٤ — أزرقُ «+» في Disney+، وأغمقُ على أبيض `daylight` كي يُقرأ */
 const DISNEY_BLUE = "#1F80E0";
 const DISNEY_BLUE_DAY = "#0B5DB8";
+/** 🆕 المهمّة ٨٥٦ — برتقاليُّ كرانشي رول (‎#F47521، خالد «٤أ»: الكلمةُ بلونهم)، وأغمقُ على أبيض `daylight` كي يُقرأ */
+const CR_ORANGE = "#F47521";
+const CR_ORANGE_DAY = "#C2500F";
 
 export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }: { platform?: PlatformKind; size?: number; state?: "idle" | "on" | "waiting" | "paused" | "alert" }) {
   const { tokens, themeId } = useApp();
-  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" || platform === "disney" ? 0.2 : 0.17)));
+  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" || platform === "disney" ? 0.2 : platform === "crunchyroll" ? 0.19 : 0.17)));
   return (
     <View
       style={{
@@ -260,7 +264,18 @@ export function PlatformMark({ platform = "netflix", size = 56, state = "idle" }
         opacity: state === "paused" ? 0.55 : 1,
       }}
     >
-      {platform === "disney" ? (
+      {platform === "crunchyroll" ? (
+        /* 🆕 المهمّة ٨٥٦ — «Crunchy» وتحتها «roll» ببرتقاليّهم (خالد «٤أ») — كتابةٌ لا شعار (لا شعارَ بلا إذن)؛ سطران كبرايم: الكلمةُ
+           أعرضُ من الخانة سطراً واحداً */
+        <View style={{ alignItems: "center" }}>
+          <Text fixed size={fs} weight="800" color={isLightTheme(themeId) ? CR_ORANGE_DAY : CR_ORANGE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
+            Crunchy
+          </Text>
+          <Text fixed size={fs} weight="800" color={isLightTheme(themeId) ? CR_ORANGE_DAY : CR_ORANGE} style={{ writingDirection: "ltr", lineHeight: Math.round(fs * 1.05) }} numberOfLines={1}>
+            roll
+          </Text>
+        </View>
+      ) : platform === "disney" ? (
         /* 🆕 المهمّة ٦٥٤ — «Disney» بلون النصّ و«+» بأزرقهم (أغمقُ على النهاريّ) — كتابةٌ لا شعار (لا شعارَ بلا إذن)، كـ«OSN+» */
         <Text fixed size={fs} weight="800" style={{ writingDirection: "ltr" }} numberOfLines={1}>
           Disney

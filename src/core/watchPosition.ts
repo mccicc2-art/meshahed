@@ -55,6 +55,7 @@ const SOURCE_NAMES: Record<string, string> = {
   netflix: "Netflix",
   prime: "Prime Video",
   disney: "Disney+",
+  crunchyroll: "Crunchyroll",
   osn: "OSN+",
   shahid: "Shahid",
   appletv: "Apple TV",

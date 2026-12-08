@@ -34,7 +34,7 @@ import { haptic } from "../haptics";
 import { shell, type NativeRoot } from "../shell";
 import { stackAboveRoots } from "../nativeStack";
 import { usePullRefresh } from "../pullRefresh";
-import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, XMark, identityFlags } from "../IdentityBadges";
 import { COVER_VEIL, CoverArt, HomeCover, StatsCard, coverFadeSpan, type StatCell } from "../home/HomeHeader";
 import { PosterCard, type CardItem } from "../library/PosterCard";
 import { ListCard, PlayPill, useListCardW } from "../library/ListCard";
@@ -1212,8 +1212,10 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                     {d.person.hide_name ? null : (
                       /* T510 — الصفُّ يمرّر اللمسَ إلى شارة GOLD وحدها (تفتح لوحةَ الداعمين) */
                       /* ترتيبُ الشارات بينها يتبع خطَّ الاسم أيضاً كبقيّة المواضع (مراجعةُ أندرويد) */
-                      <View pointerEvents={identityFlags(d.person).gold ? "box-none" : "none"} style={{ flexDirection: nameIsRtl(name) !== I18nManager.isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
+                      /* T855 — وعلامةُ X بعدها (حسابٌ وثّق X) تلتقط ضغطتَها كذلك */
+                      <View pointerEvents={identityFlags(d.person).gold || d.person.x ? "box-none" : "none"} style={{ flexDirection: nameIsRtl(name) !== I18nManager.isRTL ? "row-reverse" : "row", alignItems: "center", gap: 4 }}>
                         <IdentityBadges flags={identityFlags(d.person)} nameSize={NAME_SIZE} nameFixed onGold={openSupporters} />
+                        {d.person.x ? <XMark nameSize={NAME_SIZE} nameFixed handle={d.person.x.handle} url={d.person.x.url} /> : null}
                       </View>
                     )}
                   </NameRow>

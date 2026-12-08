@@ -124,6 +124,7 @@ export type {
   DiscoverRail,
   DiscoverCard,
   HomeStoppedMovie,
+  WatchingMoviesPayload,
 } from "@/core/contracts/home";
 /* Phase 11-G — البحثُ الأصليّ: الحمولةُ حمولةُ الويب نفسُها (`searchTypes.ts`) عبر عقد `v1` */
 export type { SearchScope, SearchTitle, SearchArtist, SearchList, SearchTalk, SearchPayload, SearchStoryBody, SearchStoryItem, SearchStoryPayload, SearchStoryTrialsPayload, SearchTrendingItem, SearchTrendingPayload } from "@/core/contracts/search";

@@ -417,5 +417,7 @@ function sourceLabel(s: WatchSource, t: ReturnType<typeof useApp>["t"]): string 
   if (s === "appletv") return "Apple TV";
   /* 🆕 المهمّة ٦٥٤ */
   if (s === "disney") return "Disney+";
+  /* 🆕 المهمّة ٨٥٦ */
+  if (s === "crunchyroll") return "Crunchyroll";
   return s === "stremio" ? t.srcStremio : s === "widget" ? t.srcWidget : s === "import" ? t.srcImport : t.srcAuto;
 }

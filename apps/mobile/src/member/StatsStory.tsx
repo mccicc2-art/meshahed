@@ -8,10 +8,11 @@ import { useQuery } from "@tanstack/react-query";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { api, downloadTo } from "../api";
-import { useApp } from "../state";
+import { ThemeScope, useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
-import { radius } from "../theme";
+import { radius, statusBarStyleOf } from "../theme";
+import { StatusBar } from "expo-status-bar";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { NoTabletScale, useLayout } from "../layout";
@@ -92,9 +93,42 @@ const useThem = () => React.useContext(ThemCtx);
 export function StatsStory(props: { from: NativeRoot | "web"; scope?: StoryScope; member?: string }) {
   return (
     <NoTabletScale>
-      <StatsStoryInner {...props} />
+      {props.member ? (
+        <MemberTheme member={props.member}>
+          <StatsStoryInner {...props} />
+        </MemberTheme>
+      ) : (
+        <StatsStoryInner {...props} />
+      )}
     </NoTabletScale>
   );
+}
+
+/* 🆕 T854 — **حصادُ غيرك بثيمه** (أحمد ٨ ديسمبر «احتاج الحصاد يكون بنفس لون الشخص إذا فتحته»): الحلقةُ حول صورته بلونه وملفُّه بثيمه
+   (`ThemeScope`، T690) — والقصّةُ شاشةٌ مستقلّةٌ كانت تأخذ ثيمَ القارئ. النداءُ نفسُه الذي تقرؤه القصّة (المفتاحُ واحد فلا يُجلب مرّتين)،
+   والثيمُ يصل معه؛ قبل وصوله أو من خادمٍ أقدم ⇒ ثيمُ القارئ كما كان */
+function MemberTheme({ member, children }: { member: string; children: React.ReactNode }) {
+  const mq = useQuery({
+    queryKey: memberHarvestKey(member, false),
+    queryFn: () => fetchMemberHarvest(member),
+    staleTime: REPORT_STALE,
+  });
+  /* سؤالُ الحلقة حول صورته (`peek`) في الكاش من ملفّه، ويحمل الثيمَ نفسَه — فلا تومض شاشةُ التحميل بثيمك قبل ثيمه (مراجعةُ الوكيل) */
+  const peek = useQuery<MemberHarvestPayload>({ queryKey: memberHarvestKey(member, true), enabled: false });
+  const full = mq.data && mq.data.available ? mq.data : null;
+  const cached = peek.data && peek.data.available ? peek.data : null;
+  const theme = full?.person.theme ?? cached?.person.theme ?? null;
+  return (
+    <ThemeScope themeId={theme}>
+      {/* شريطُ الحالة بثيمه كما في ملفّه: ساعةٌ بيضاءُ على أرضٍ فاتحةٍ لا تُرى (مراجعةُ الوكيل) */}
+      {theme ? <StatusBar style={statusBarStyleOf(theme)} /> : null}
+      {children}
+    </ThemeScope>
+  );
+}
+
+async function fetchMemberHarvest(member: string): Promise<MemberHarvestPayload> {
+  return (await api<MemberHarvestPayload>(`/api/v1/profile/${encodeURIComponent(member)}/harvest`)).data;
 }
 
 function StatsStoryInner({ from, scope = "all", member }: { from: NativeRoot | "web"; scope?: StoryScope; member?: string }) {
@@ -121,7 +155,7 @@ function StatsStoryInner({ from, scope = "all", member }: { from: NativeRoot | "
   /* T747 — حصادُ غيرك: أرقامُه وأعمالُه في نداءٍ واحد بحارس ملفّه */
   const mq = useQuery({
     queryKey: memberHarvestKey(member ?? "", false),
-    queryFn: async () => (await api<MemberHarvestPayload>(`/api/v1/profile/${encodeURIComponent(member ?? "")}/harvest`)).data,
+    queryFn: () => fetchMemberHarvest(member ?? ""),
     staleTime: REPORT_STALE,
     enabled: them,
   });
@@ -205,18 +239,23 @@ function StatsStoryInner({ from, scope = "all", member }: { from: NativeRoot | "
   useEffect(() => setRevealed(false), [page]);
   const tap = useCallback(
     (e: GestureResponderEvent) => {
-      const x = e.nativeEvent.locationX;
+      /* T854 — **من حافّة الشاشة لا من العنصر الملموس** (مراجعةُ الوكيل): `locationX` يُقاس من أصغر عنصرٍ تحت الإصبع (ملصقٌ، عنوانٌ،
+         قرص) لا من الصفحة — فضغطةٌ على يسار ملصقٍ في الوسط كانت «رجوعاً» في الإنجليزيّة، وضغطةُ الرجوع في العربيّة لا تقع أبداً
+         على عنصرٍ ضيّق. `pageX` من حافّة الشاشة، والصفحةُ الملموسةُ بعرض الشاشة كلِّها (`winW`) */
+      const x = e.nativeEvent.pageX;
       /* طرفُ البداية (يمينٌ في العربيّة) يرجع، وما سواه يتقدّم — كما تُقلَّب صفحاتُ كتابٍ بلغته */
-      const back = I18nManager.isRTL ? x > width * 0.7 : x < width * 0.3;
-      if (back) {
+      const back = I18nManager.isRTL ? x > winW * 0.7 : x < winW * 0.3;
+      if (month && cur === "rated" && titles?.rated?.low && !revealed) {
+        /* T767 — الضغطةُ الأولى تكشف القاعَ في الصفحة نفسِها، والثانيةُ تتقدّم.
+           T854 — **وفي أيِّ مكانٍ من الشاشة، طرفُ الرجوع أيضاً** (تسجيلُ أحمد ٨ ديسمبر: ضغط ليكشف فرجعت الصفحة): ما دام الملصقُ
+           مخفيّاً فالضغطةُ له، ثمّ يعود التقليبُ كما كان */
+        haptic.pick();
+        setRevealed(true);
+      } else if (back) {
         if (page > 0) {
           haptic.pick();
           setPage(page - 1);
         }
-      } else if (month && cur === "rated" && titles?.rated?.low && !revealed) {
-        /* T767 — الضغطةُ الأولى تكشف القاعَ في الصفحة نفسِها، والثانيةُ تتقدّم */
-        haptic.pick();
-        setRevealed(true);
       } else if (page < last) {
         haptic.pick();
         setPage(page + 1);
@@ -225,7 +264,7 @@ function StatsStoryInner({ from, scope = "all", member }: { from: NativeRoot | "
         close();
       }
     },
-    [page, last, width, them, close, month, cur, titles?.rated?.low, revealed],
+    [page, last, winW, them, close, month, cur, titles?.rated?.low, revealed],
   );
 
   const id: Page = cur;

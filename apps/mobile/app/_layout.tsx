@@ -23,6 +23,7 @@ import { ShahidSyncHost } from "../src/links/shahid/ShahidSyncHost";
 import { PrimeSyncHost } from "../src/links/prime/PrimeSyncHost";
 import { AtvSyncHost } from "../src/links/appletv/AtvSyncHost";
 import { DisSyncHost } from "../src/links/disney/DisSyncHost";
+import { CrSyncHost } from "../src/links/crunchyroll/CrSyncHost";
 import { QuickRateHost } from "../src/quickRate/QuickRate";
 import { StartedHost } from "../src/links/started";
 import { MyListHost } from "../src/links/mylist";
@@ -259,6 +260,8 @@ function Shell() {
       <AtvSyncHost />
       {/* 🆕 هجرة ٢٨٥ — مزامنةُ Disney+ بالطريقة نفسِها (`src/links/disney`) */}
       <DisSyncHost />
+      {/* 🆕 هجرة ٣١٥ — مزامنةُ Crunchyroll بالطريقة نفسِها (`src/links/crunchyroll`) */}
+      <CrSyncHost />
       {/* 🆕 T782 — التقييمُ السريع بعد «شاهدتها» (`src/quickRate`): سطرُ نجومٍ فوق الشريط، من تبويب الحلقات ومن الرئيسيّة */}
       <QuickRateHost />
       {/* 🆕 T769 — «أضف ما بدأته إلى مكتبتك» بعد كلِّ مزامنة (`src/links/started.ts`) — لا يرسم شيئاً */}

@@ -53,6 +53,7 @@ const PROVIDER_NAME: Record<PlatformKind, RegExp> = {
   netflix: /netflix/i,
   prime: /amazon|prime video/i,
   disney: /disney/i,
+  crunchyroll: /crunchyroll/i,
   osn: /osn/i,
   shahid: /shahid/i,
   appletv: /apple tv/i,

@@ -39,7 +39,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
     if (!profile) return fail("not_found");
     const none: MemberHarvestPayload = { available: false };
     if (isPersonaId(profile.id)) return ok(none);
-    if (!sanitizeProfilePrefs(profile.profile_prefs, hasPerks(profile)).statsLink) return ok(none);
+    const prefs = sanitizeProfilePrefs(profile.profile_prefs, hasPerks(profile));
+    if (!prefs.statsLink) return ok(none);
+    /* 🆕 T854 — حصادُه بثيمه (أحمد ٨ ديسمبر «احتاج الحصاد يكون بنفس لون الشخص»): ثيمُ ملفّه نفسُه (`profile_prefs.theme`، T690) */
+    const theme = prefs.theme ?? null;
 
     /* الحظرُ في الاتّجاهين كصفحة الإحصائيات (المراجعةُ المستقلّة) — والدالّةُ تفحصه أيضاً لمن يناديها مباشرة */
     const sb = await createClient();
@@ -66,7 +69,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
       const minutes = kept.reduce((n, x) => n + runtimeMinutes(x.kind, x.runtime), 0);
       const titles = new Set(kept.map((x) => `${x.kind}-${x.tmdbId}`)).size;
       if (minutes < 300 || titles < 2) return ok(none);
-      return ok({ available: true, month: r.from.getUTCMonth(), person: personOf(profile), stats: null, titles: null });
+      return ok({ available: true, month: r.from.getUTCMonth(), person: { ...personOf(profile), theme }, stats: null, titles: null });
     }
     const s = await buildPeriodStats("month", -1, locale, tz, { id: profile.id }, { harvest: true });
     /* عتبةُ الحصاد نفسُها في الجهاز (`harvestWorthy`): شهرٌ خفيفٌ قصّةٌ حزينة */
@@ -75,7 +78,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
     return ok({
       available: true,
       month: s.range.from.getUTCMonth(),
-      person: personOf(profile),
+      person: { ...personOf(profile), theme },
       stats: { ...s, range: { label: s.range.label, days: s.range.days, can_go_next: s.range.canGoNext } },
       titles,
     });

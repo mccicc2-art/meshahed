@@ -45,7 +45,12 @@ const TRAKT_RETURN = /^(?:com\.loopztv\.app:\/\/\/?|\/)?trakt(?:[?#].*)?$/i;
    يمرّ المسارُ كما هو (مراجعةُ الوكيل ٢، البند ٥)؛ و`?card=rating` يخصّ صورةَ المشاركة وحدَها فيسقط */
 const REVIEW_LINK = /^(?:https?:\/\/(?:www\.)?loopztv\.com)?\/review\/(tv|movie)\/(\d+)\/([0-9a-f-]{36})\/?(?:[?#].*)?$/i;
 
+/* 🆕 T853 — **صفحةُ الشركاء العامّة** (`loopztv.com/partners`، أحمد ٨ ديسمبر: «الصفحة تفتح له نفس الصفحة بالتطبيق في حال انه مثبت»)
+   تفتح شاشةَ الشركاء الأصليّة مباشرة — بابُ التقديم نفسُه بحالِ صاحبه (تقديمٌ أو طلبٌ قيد المراجعة أو لوحتُه) */
+const PARTNERS_LINK = /^(?:https?:\/\/(?:www\.)?loopztv\.com)?\/partners\/?(?:[?#].*)?$/i;
+
 export function appLinkTarget(path: string): string | null {
+  if (PARTNERS_LINK.test(path)) return "/settings/invites?tab=partners";
   const r = REVIEW_LINK.exec(path);
   return r ? `/review/${r[1].toLowerCase()}/${r[2]}/${r[3].toLowerCase()}` : null;
 }
@@ -76,6 +81,8 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
       void pendingInvite.set(invite);
       return initial ? "/" : null;
     }
+    /* T853 — فتحٌ باردٌ برابط الشركاء يبدأ من الجذر (الجلسةُ والترحيب قبله)، لا من شاشةٍ تطلب حساباً لم يُقرأ بعد (مراجعةُ الوكيل) */
+    if (initial && PARTNERS_LINK.test(path)) return "/";
     const link = appLinkTarget(path);
     if (link) return link;
     const site = siteLinkTarget(path);

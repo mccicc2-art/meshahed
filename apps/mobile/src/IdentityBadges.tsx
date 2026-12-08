@@ -1,8 +1,8 @@
 import { isLightTheme } from "@/core/themes";
 import React from "react";
-import { I18nManager, Platform, Pressable, View } from "react-native";
+import { I18nManager, Linking, Platform, Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { useApp } from "./state";
 import { haptic } from "./haptics";
 import { Text } from "./ui";
@@ -183,6 +183,38 @@ export function IdentityBadges({ flags, nameSize: rawName, sealOnly = false, onG
       {word === "PLUS" ? wordPill("PLUS", 32, 1.3, t.plusBadge) : word === "PARTNER" ? wordPill("PARTNER", 54, 1.1, t.partnerBadge) : null}
       {flags.verified ? <Image source={VERIFIED} style={{ width: seal, height: seal }} contentFit="contain" accessibilityLabel={t.verifiedBadge} /> : null}
     </>
+  );
+}
+
+/**
+ * 🆕 T855 — **علامةُ X بعد شارة GOLD** (أحمد ٨ ديسمبر: «ب) بعد شارة GOLD» ثمّ «علامه اكس فقط بدون دائرة» و«ارتفاعها في السطر مساوي
+ * لقوله ماتكون اصغر او اعلى منه»): حرفُ X وحدَه بقامة قرص GOLD نفسِها (`PILL_EM` من خطّ الاسم، ويكبر معه في الآيباد كما يكبر القرص)
+ * وفي وسط السطر مثله. الـ`viewBox` مقصوصٌ على حدود الحرف فارتفاعُه المرسومُ هو القامةُ لا أقلّ.
+ * يظهر لحسابٍ وثّق X وحدَه (`person.x` لا يُملأ إلّا بـ`x_verified_at`)، والضغطةُ تفتح حسابَه في X (تطبيقه إن كان مثبّتاً).
+ * لونُه لونُ النصّ (أسودُ في الثيم الفاتح وأبيضُ في الداكن) — شعارُ X أحاديُّ اللون أصلاً.
+ */
+export function XMark({ nameSize: rawName, nameFixed = false, handle, url }: { nameSize: number; nameFixed?: boolean; handle: string; url: string }) {
+  const { tokens } = useApp();
+  const tabUI = useTabletUI();
+  const nameSize = tabUI && !nameFixed ? tabletUiSize(rawName) : rawName;
+  const h = nameSize * PILL_EM;
+  const w = (h * 21.573) / 19.5;
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.pick();
+        void Linking.openURL(url).catch(() => {});
+      }}
+      accessibilityRole="link"
+      accessibilityLabel={`X @${handle}`}
+      /* جانباه ٢ لا ٨: بينه وبين GOLD أربعٌ، ولمسٌ أوسعُ يسرق طرفَ GOLD — وجهتُه تتبع خطَّ الاسم فالجانبان معاً (مراجعةُ الوكيل) */
+      hitSlop={{ top: 14, bottom: 14, left: 2, right: 2 }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      <Svg width={w} height={h} viewBox="1.254 2.25 21.573 19.5">
+        <Path fill={tokens.fg} d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </Svg>
+    </Pressable>
   );
 }
 

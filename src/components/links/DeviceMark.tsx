@@ -120,7 +120,7 @@ export function DeviceMark({ kind, size = 56, state = "idle" }: { kind: DeviceKi
  * أوّلُ من يرسمها جرسُ الويب («أُضيفت من نتفليكس»).
  */
 export function PlatformMark({ platform, size = 56 }: { platform: PlatformKind; size?: number }) {
-  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" || platform === "disney" ? 0.2 : 0.17)));
+  const fs = Math.max(7, Math.round(size * (platform === "osn" ? 0.2 : platform === "shahid" ? 0.24 : platform === "prime" || platform === "appletv" || platform === "disney" ? 0.2 : platform === "crunchyroll" ? 0.19 : 0.17)));
   return (
     <span
       className="relative grid shrink-0 place-items-center rounded-[var(--radius-control)] border border-border bg-surface"
@@ -131,7 +131,13 @@ export function PlatformMark({ platform, size = 56 }: { platform: PlatformKind; 
       {/* 🆕 المهمّة ٦٠٤ — «prime video» نصّاً بأزرقهم (‎#00A8E1، أغمقُ على النهاريّ) — أحمد «١أ»، بلا شعار */}
       {/* 🆕 المهمّة ٦٥٢ — «Apple TV» نصّاً بلون النصّ (Apple بلا لونٍ غيرِ الأسود والأبيض)، بلا شعار — سطران كبرايم */}
       {/* 🆕 المهمّة ٦٥٤ — «Disney» بلون النصّ و«+» بأزرقهم (أغمقُ على النهاريّ)، بلا شعار — كـ«OSN+» */}
-      {platform === "disney" ? (
+      {/* 🆕 المهمّة ٨٥٦ — «Crunchy» وتحتها «roll» ببرتقاليّهم (‎#F47521، أغمقُ على النهاريّ) — خالد «٤أ»، بلا شعار */}
+      {platform === "crunchyroll" ? (
+        <span dir="ltr" className="flex flex-col items-center font-extrabold leading-none" style={{ color: "light-dark(#C2500F, #F47521)" }}>
+          <span style={{ fontSize: fs }}>Crunchy</span>
+          <span style={{ fontSize: fs }}>roll</span>
+        </span>
+      ) : platform === "disney" ? (
         <span dir="ltr" className="font-extrabold leading-none text-foreground" style={{ fontSize: fs }}>
           Disney<span style={{ color: "light-dark(#0B5DB8, #1F80E0)" }}>+</span>
         </span>

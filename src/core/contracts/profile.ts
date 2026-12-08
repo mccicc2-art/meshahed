@@ -161,13 +161,14 @@ export type PartnerApplicationFields = {
   reason: string;
 };
 export type MyPartnerPayload = {
-  status: "pending" | "approved" | "rejected" | null;
+  /** 🆕 T853 — `ended`: شراكةٌ انتهت (الهجرة ٣١٤). النسخُ الأقدمُ لا تعرفها فترسم وجهَ التقديم — وهو بابُ العودة نفسُه */
+  status: "pending" | "approved" | "rejected" | "ended" | null;
   applied_at: string | null;
   /** للرسم وحدَه — الحارسُ في جسم `apply_partner` (D-855) */
   /** 🆕 D-gold-perks — `gold` (اختياريٌّ لخادمٍ أقدم): عضو Gold ينضمّ مباشرة بلا طلب */
   requirements: { x: boolean; plus: boolean; gold?: boolean };
   application: PartnerApplicationFields | null;
-  /** 🆕 D-1362 — لوحةُ الموافَق عليه؛ `null` لغيره */
+  /** 🆕 D-1362 — لوحةُ الموافَق عليه؛ `null` لغيره. 🆕 T853 — وللمنتهية شراكتُه أيضاً، بـ`url` فارغٍ: رصيدُه وتحويلاتُه تبقى («٢أ») */
   dashboard: PartnerDashboard | null;
 };
 /** طلبُ تحويلٍ كما يراه صاحبُه (`my_payout_requests`) */

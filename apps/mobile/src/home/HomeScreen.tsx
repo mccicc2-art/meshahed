@@ -693,6 +693,8 @@ export function HomeScreen() {
               sections: {
                 ...prev.sections,
                 continue_movies: a.kind === "movie" ? (prev.sections.continue_movies ?? []).filter((m) => m.id !== a.id) : prev.sections.continue_movies,
+                /* T856 — وعددُ «أفلام أشاهدها» معها، فلا تبقى البطاقةُ مجمّعةً بفيلمٍ واحد حتى تعود الرئيسيّة */
+                continue_movies_total: a.kind === "movie" && prev.sections.continue_movies_total != null ? Math.max(0, prev.sections.continue_movies_total - 1) : prev.sections.continue_movies_total,
                 continue: a.kind === "tv" ? prev.sections.continue.map((c) => (c.key === a.card.key && c.type === "show" ? { ...c, position: undefined } : c)) : prev.sections.continue,
               },
             }
@@ -770,11 +772,18 @@ export function HomeScreen() {
     const s = d.sections;
     /* 🆕 T822 — **أفلامٌ وقف في منتصفها تتقدّم الصفّ**: أقربُ ما يُكمَل الآن، وتصل في حقلٍ بجانب `continue` (العقد) فتُضمّ هنا.
        خارج ترتيب صاحب الصفّ عمداً: تأتي وتذهب مع التشغيل، وليست في طابور «إعادة الترتيب» */
-    const contCards = [...(s.continue_movies ?? []).map(movieStopCard), ...s.continue];
+    const stoppedCards = (s.continue_movies ?? []).map(movieStopCard);
+    /* 🆕 T856 — **«أفلام أشاهدها» بطاقةٌ واحدة** (خالد ٨ ديسمبر «١أ»، و«٣أ»: من فيلمين — والواحدُ ببطاقته كما كان): وجهُها أحدثُ فيلمٍ وقف
+       فيه، وعددُها من الخادم (مدّةُ الحفظ كلُّها — لا الثلاثةُ التي تحملها الرئيسيّة)، وضغطتُها تفتح ورقتَها */
+    const stoppedTotal = s.continue_movies_total ?? 0;
+    /* العددُ غائبٌ = خادمٌ أقدمُ بلا `/me/watching` ⇒ لا تجميع: ورقةٌ بلا قائمتها تفرغ (مراجعةٌ مستقلّة) */
+    const grouped = stoppedCards.length > 0 && s.continue_movies_total != null && stoppedTotal >= 2;
+    const contCards = [...(grouped ? stoppedCards.slice(0, 1) : stoppedCards), ...s.continue];
     /* 🆕 T839 — من يُسأل عنه: بطاقاتُ هذا الصفّ التي لها موضع. حمولةٌ بلا `stop_ask_kept` (خادمٌ أقدم أو مخبأٌ قديم) لا يُسأل معها —
        لا يُعرف ما أُجيب عنه؛ والجولةُ لا يُزاحَم مسارُها بسؤال */
     const askTargets: (StopAskTarget & { card: AskCard })[] = [];
-    for (const c of contCards) {
+    /* «كمّلت …؟» يُسأل عن كلِّ فيلمٍ واقفٍ وصل، لا عن وجه البطاقة المجمّعة وحده */
+    for (const c of [...stoppedCards, ...s.continue]) {
       if (c.type === "movie") askTargets.push({ kind: "movie", id: c.id, title: c.title, season: null, episode: null, position: c.position, card: c });
       else if (c.type === "show" && c.position) askTargets.push({ kind: "tv", id: c.id, title: c.title, season: c.season, episode: c.episode, position: c.position, card: c });
     }
@@ -791,9 +800,9 @@ export function HomeScreen() {
                 مفتاحُ «زر عرض أكمل المشاهدة» في التخصيص (`viewSwitch`؛ الغائبُ في حمولةٍ أقدم = ظاهر) */}
             <SectionHeader title={t.continueWatching} icon="play" onTitle={() => setAllSheet("continue")} action={d.prefs.viewSwitch !== false ? <HomeViewSwitch view={view} onToggle={toggleView} /> : undefined} seeAll={contCards.length > 1 ? t.allWord : undefined} onSeeAll={() => setAllSheet("continue")} />
             {sectionView(view, "continue") === "compact" ? (
-              <Column>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="row" backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? openTitle("movie", c.id) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={(c.type === "show" || c.type === "movie") ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Column>
+              <Column>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="row" group={grouped && c.type === "movie" ? stoppedTotal : undefined} backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? (grouped ? setAllSheet("watching") : openTitle("movie", c.id)) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" || (c.type === "movie" && !grouped) ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Column>
             ) : (
-              <Rail>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="card" backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? openTitle("movie", c.id) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={(c.type === "show" || c.type === "movie") ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Rail>
+              <Rail>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="card" group={grouped && c.type === "movie" ? stoppedTotal : undefined} backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? (grouped ? setAllSheet("watching") : openTitle("movie", c.id)) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" || (c.type === "movie" && !grouped) ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Rail>
             )}
             {ask ? <StoppedAsk target={ask} now={askNow} busy={askBusy || busyKeys.has(ask.card.key)} onDone={() => void askDone(ask)} onKeep={() => void askKeep(ask)} onLeave={() => void askLeave(ask)} /> : null}
           </View>
@@ -1082,6 +1091,7 @@ export function HomeScreen() {
             setQueueRow("towatchlist");
           }}
           onQueue={() => setAllSheet("queue")}
+          onWatching={() => setAllSheet("watching")}
         />
       ) : null}
       {who ? (

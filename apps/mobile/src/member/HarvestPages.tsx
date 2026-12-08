@@ -469,8 +469,17 @@ export function HTop({ s, titles, width, boxH, note }: { s: ReportStats; titles:
   /* اسمٌ طويلٌ يأخذ سطرين (٨٤) لا سطراً (٤٢) — يُحسب قبل الملصق كي لا يفيض في iPhone SE */
   const titleH = one.title.length > 16 ? 92 : 46;
   const fixed = 46 + 40 + titleH + 54 + (note ? 24 : 0) + rowsH + 24;
-  const heroW = Math.max(110, Math.min(250, Math.round(width * 0.6), Math.floor((boxH - fixed) / 1.5)));
-  const sideW = Math.round(heroW * 0.72);
+  /* T854 — **مروحةٌ أعرض** (أحمد ٨ ديسمبر «٢أ» على لوحة الثلاثة: «البوسترات الخلفية ماهي واضحة»): كان الأوّلُ ٠٫٦ من العرض
+     والجانبيّان ٠٫٧٢ منه، فيغطّي الأوّلُ ثلثَي كلٍّ منهما ولا يبقى إلّا شريطٌ مائل. صار الأوّلُ أصغرَ قليلاً (٠٫٥٤ وسقفُه ٢٣٠)
+     والجانبيّان ٠٫٨٧ منه، ويظهر من كلٍّ منهما قرابةُ نصفه — المسرحُ بعرض ما يظهر (فلا يتباعدون في الآيباد) ولا يتجاوز عرضَ
+     المحتوى: ميلُ ٥° يُخرج الركنَ وشارتَه (٧) نحو ١٤ في هامش الصفحة (٢٤)، ويكبر مع الجوال — مسرحٌ أعرضُ كان يقصّ الشارةَ في Pro Max
+     (مراجعةُ الوكيل) */
+  const heroW = Math.max(110, Math.min(230, Math.round(width * 0.54), Math.floor((boxH - fixed - 6) / 1.5)));
+  const sideW = Math.round(heroW * 0.87);
+  const SIDE_SHOW = 0.6;
+  const stageW = Math.min(width, Math.round(heroW + 6 + 2 * sideW * SIDE_SHOW));
+  /* الملصقان يميلان إلى الخارج: ملصقُ البداية أعلاه نحو حافّة البداية — والدورانُ لا ينقلب مع الجهة فتُقلب إشارتُه بيدنا */
+  const tilt = I18nManager.isRTL ? 5 : -5;
   const pct = s.minutes > 0 ? Math.round((one.minutes / s.minutes) * 100) : 0;
   const allMovies = list.every((x) => x.movie);
   const solo = list.length === 1;
@@ -485,9 +494,9 @@ export function HTop({ s, titles, width, boxH, note }: { s: ReportStats; titles:
       <View style={{ flex: 1, justifyContent: "center" }}>
         {heroW ? (
           <>
-            <View style={{ height: Math.round(heroW * 1.5) + 20 }}>
+            <View style={{ height: Math.round(heroW * 1.5) + 26, width: stageW, alignSelf: "center" }}>
               {two ? (
-                <View style={{ position: "absolute", top: 34, start: 0, transform: [{ rotate: "6deg" }] }}>
+                <View style={{ position: "absolute", top: 8 + Math.round(heroW * 0.2), start: 0, transform: [{ rotate: `${tilt}deg` }] }}>
                   <In d={180} rise={6}>
                     <Poster path={two.poster} w={sideW} />
                     <RankBadge n={2} />
@@ -495,17 +504,24 @@ export function HTop({ s, titles, width, boxH, note }: { s: ReportStats; titles:
                 </View>
               ) : null}
               {three ? (
-                <View style={{ position: "absolute", top: 34, end: 0, transform: [{ rotate: "-6deg" }] }}>
+                <View style={{ position: "absolute", top: 8 + Math.round(heroW * 0.2), end: 0, transform: [{ rotate: `${-tilt}deg` }] }}>
                   <In d={220} rise={6}>
                     <Poster path={three.poster} w={sideW} />
                     <RankBadge n={3} side="end" />
                   </In>
                 </View>
               ) : null}
-              <View style={{ position: "absolute", top: 8, alignSelf: "center", zIndex: 2 }}>
+              <View style={{ position: "absolute", top: 5, alignSelf: "center", zIndex: 2 }}>
                 <In rise={10} ms={300}>
-                  <Poster path={one.poster} w={heroW} />
-                  <RankBadge n={1} size={36} />
+                  {/* T854 — إطارٌ بلون الصفحة يفصل الأوّلَ عن الملصقين خلفه، وظلٌّ تحته — فلا تذوب حافّتُه في ملصقٍ داكن (والإطارُ
+                      من `tokens.bg` فيصحّ في الثيم الفاتح) */}
+                  <View style={{ padding: 3, borderRadius: radius.poster + 3, backgroundColor: tokens.bg, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
+                    <Poster path={one.poster} w={heroW} />
+                  </View>
+                  {/* أندرويد يرسم الأعلى ارتفاعاً (`elevation`) فوق أخيه قبل `zIndex`: الشارةُ فوق الإطار المرفوع ٨ (مراجعةُ الوكيل) */}
+                  <View style={{ position: "absolute", top: 0, start: 0, end: 0, bottom: 0, elevation: 9 }} pointerEvents="none">
+                    <RankBadge n={1} size={36} />
+                  </View>
                 </In>
               </View>
             </View>

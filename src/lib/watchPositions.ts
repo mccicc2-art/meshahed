@@ -43,6 +43,20 @@ export async function myWatchPositions(limit = 200): Promise<PositionRow[]> {
   }
 }
 
+/**
+ * 🆕 T856 — **مواضعُ الأفلام وحدَها**، الأحدثُ أوّلاً: «أفلام أشاهدها» وعدُّها. القراءةُ العامّة (`myWatchPositions`) تجمع الحلقاتِ
+ * والأفلام تحت سقفٍ واحد (٢٠٠)، فمن يتابع مسلسلاتٍ كثيرةً كانت أفلامُه الأقدمُ تسقط من القائمة والعدّ (مراجعةٌ مستقلّة).
+ */
+export async function myMoviePositions(limit = 300): Promise<PositionRow[]> {
+  try {
+    const db = await createClient();
+    const { data } = await db.from("watch_positions").select(COLS).eq("media_type", "movie").gte("updated_at", since()).order("updated_at", { ascending: false }).limit(limit);
+    return ((data ?? []) as Raw[]).map(shape);
+  } catch {
+    return [];
+  }
+}
+
 /** مواضعُه في عملٍ واحد: الفيلمُ صفٌّ على الأكثر، والمسلسلُ صفٌّ لكلِّ حلقةٍ وقف فيها */
 export async function myPositionsFor(kind: "tv" | "movie", tmdbId: number): Promise<PositionRow[]> {
   try {
@@ -92,22 +106,48 @@ const STOPPED_MOVIES_MAX = 3;
 const STOPPED_MOVIE_HOME_DAYS = 30;
 
 /**
+ * 🆕 T856 — صفوفُ الأفلام «الواقفة»: لها موضعٌ ولم تُشاهَد، الأحدثُ أوّلاً. `days`: لا أقدمَ من هذا (`null` = مدّةُ الحفظ كلُّها).
+ * عدُّها لا يحتاج TMDB — فالرئيسيّةُ تعرف كم هي (`continue_movies_total`) بلا نداءٍ واحد.
+ */
+export function stoppedMovieRows(positions: PositionRow[], watchedMovieIds: Set<number>, days: number | null = null): PositionRow[] {
+  const fresh = days == null ? 0 : Date.now() - days * 86_400_000;
+  return positions.filter((p) => p.kind === "movie" && !watchedMovieIds.has(p.tmdb_id) && Date.parse(p.at) >= fresh);
+}
+
+/** 🆕 T856 — سقفُ «أفلام أشاهدها» (الورقةُ والمكتبة): كلُّ فيلمٍ نداءُ TMDB مخبّأ، ومن وقف في أكثرَ من هذا لا يتصفّحها كلَّها */
+export const WATCHING_MOVIES_MAX = 60;
+
+/**
  * 🆕 T822 — **أفلامٌ وقف في منتصفها** لبطاقات «تابِع المشاهدة»: أحدثُ ثلاثةٍ لم تُشاهَد، باسمها وصورتها من TMDB بلغة الطلب.
  * الموضعُ لا يحمل إلّا رقمَ العمل، والفيلمُ قد لا يكون في مكتبته (شغّله من سيرفره وحسب) — فلا يُعتمد على صفِّ المتابعة.
  * فيلمٌ فشل جلبُه يغيب وحدَه.
  */
-export async function stoppedMovies(positions: PositionRow[], watchedMovieIds: Set<number>): Promise<HomeStoppedMovie[]> {
-  const fresh = Date.now() - STOPPED_MOVIE_HOME_DAYS * 86_400_000;
-  const rows = positions.filter((p) => p.kind === "movie" && !watchedMovieIds.has(p.tmdb_id) && Date.parse(p.at) >= fresh).slice(0, STOPPED_MOVIES_MAX);
-  const out = await Promise.all(
-    rows.map(async (p) => {
-      try {
-        const m = await getMovie(p.tmdb_id);
-        return { id: m.id, title: m.title, poster_path: m.poster_path ?? null, backdrop_path: m.backdrop_path ?? null, position: positionView(p) } satisfies HomeStoppedMovie;
-      } catch {
-        return null;
-      }
-    }),
-  );
+export async function stoppedMovies(positions: PositionRow[], watchedMovieIds: Set<number>, opts: { max?: number; days?: number | null; budgetMs?: number } = {}): Promise<HomeStoppedMovie[]> {
+  const rows = stoppedMovieRows(positions, watchedMovieIds, opts.days === undefined ? STOPPED_MOVIE_HOME_DAYS : opts.days).slice(0, opts.max ?? STOPPED_MOVIES_MAX);
+  const one = async (p: PositionRow): Promise<HomeStoppedMovie | null> => {
+    try {
+      const m = await getMovie(p.tmdb_id);
+      return { id: m.id, title: m.title, poster_path: m.poster_path ?? null, backdrop_path: m.backdrop_path ?? null, position: positionView(p) } satisfies HomeStoppedMovie;
+    } catch {
+      return null;
+    }
+  };
+  /* بلا ميزانيّة (الرئيسيّة: ثلاثةٌ تحت سباقِها هي) — كلُّها معاً كما كانت */
+  if (!opts.budgetMs) return (await Promise.all(rows.map(one))).filter((x): x is HomeStoppedMovie => x != null);
+  /* 🆕 T856 — **قائمةٌ طويلة**: ستّون نداءً معاً على TMDB باردٍ قد تعلّق الردّ (مراجعةٌ مستقلّة). فثمانيةٌ في المرّة، وما لم يصل قبل
+     الميعاد يغيب هذه المرّة ويحضر في الجلب التالي (المخبأُ يدفأ) — لا ردَّ معلّق */
+  const out: (HomeStoppedMovie | null)[] = new Array(rows.length).fill(null);
+  const until = Date.now() + opts.budgetMs;
+  let next = 0;
+  const worker = async () => {
+    while (next < rows.length && Date.now() < until) {
+      const i = next++;
+      const left = until - Date.now();
+      out[i] = await Promise.race([one(rows[i]), new Promise<null>((r) => setTimeout(() => r(null), Math.max(0, left)))]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(STOPPED_POOL, rows.length) }, worker));
   return out.filter((x): x is HomeStoppedMovie => x != null);
 }
+/** كم نداءً على TMDB في المرّة لقائمة «أفلام أشاهدها» */
+const STOPPED_POOL = 8;

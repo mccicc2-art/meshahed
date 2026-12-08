@@ -11,7 +11,7 @@
  * ⚖️ **بلا هويّة**: المنصّةُ ونوعُ الفشل وحدَهما — لا عضوَ ولا جهازَ في التنبيه ولا في مفتاحه.
  */
 
-const PLATFORMS = ["netflix", "prime", "disney", "osn", "shahid", "appletv"] as const;
+const PLATFORMS = ["netflix", "prime", "disney", "osn", "shahid", "appletv", "crunchyroll"] as const;
 
 /** اسمُ الجهة كما يُكتب في التنبيه */
 const NAMES: Record<string, string> = {
@@ -19,6 +19,7 @@ const NAMES: Record<string, string> = {
   netflix: "Netflix",
   prime: "Prime Video",
   disney: "Disney+",
+  crunchyroll: "Crunchyroll",
   osn: "OSN+",
   shahid: "Shahid",
   appletv: "Apple TV",

@@ -108,10 +108,10 @@ const COLS = 3;
 const RAIL_W = 420;
 const KEY = WELCOME_KEY;
 
-/** المنصّاتُ الخمس بترتيب صفحة الربط (Apple TV مخفيّة) */
-const PLATFORMS: PlatformKind[] = ["netflix", "shahid", "osn", "prime", "disney"];
+/** المنصّاتُ الستّ بترتيب صفحة الربط (Apple TV مخفيّة) — 🆕 المهمّة ٨٥٦: Crunchyroll سادستُها */
+const PLATFORMS: PlatformKind[] = ["netflix", "shahid", "osn", "prime", "disney", "crunchyroll"];
 const platformName = (p: PlatformKind, ar: boolean): string =>
-  p === "netflix" ? "Netflix" : p === "shahid" ? (ar ? "شاهد" : "Shahid") : p === "osn" ? "OSN+" : p === "prime" ? "Prime Video" : p === "disney" ? "Disney+" : "Apple TV";
+  p === "netflix" ? "Netflix" : p === "shahid" ? (ar ? "شاهد" : "Shahid") : p === "osn" ? "OSN+" : p === "prime" ? "Prime Video" : p === "disney" ? "Disney+" : p === "crunchyroll" ? "Crunchyroll" : "Apple TV";
 
 const nameOnlyMode = (d: WelcomePayload | undefined) => d?.mode === "username";
 

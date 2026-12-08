@@ -39,7 +39,8 @@ import { createRowSight, useRowSeen, type RowSight } from "./rowSight";
 import { Icon } from "../icons";
 import { byTitle, normalizeSearch } from "@/core/arabic";
 import type { TabPref } from "@/core/tabPrefs";
-import type { LibraryItem, LibraryPayload, LibraryStatus, LibraryTab, ShowRefBody, SetDroppedBody, ToggleMovieBody, WatchStateBody, FollowBody, UnfollowBody } from "../contracts";
+import type { LibraryItem, LibraryPayload, LibraryStatus, LibraryTab, ShowRefBody, SetDroppedBody, ToggleMovieBody, WatchStateBody, FollowBody, UnfollowBody, ForgetPositionBody, WatchingMoviesPayload } from "../contracts";
+import { useWatchingMovies, watchingItem, WATCHING_KEY } from "../home/watching";
 import { openProfile, profileHandleOf } from "../member/open";
 import { tp } from "../layout";
 
@@ -300,6 +301,11 @@ export function LibraryScreen() {
     });
   }, []);
 
+  /** 🆕 T856 — الفيلمُ يغيب من رفِّ «أشاهدها» لحظةَ الفعل (القائمةُ المحفوظةُ نفسُها التي يقرؤها الرفّ) */
+  const dropWatching = useCallback((id: number) => {
+    queryClient.setQueryData<WatchingMoviesPayload>(WATCHING_KEY, (prev) => (prev ? { ...prev, items: prev.items.filter((m) => m.id !== id) } : prev));
+  }, []);
+
   const act = useCallback(
     async (a: HoldAction, item: CardItem) => {
       if (a === "review") {
@@ -360,17 +366,26 @@ export function LibraryScreen() {
         } else if (a === "rewatch") {
           patch(item.key, (x) => ({ ...x, watched: 0, rewatch_count: x.rewatch_count + 1, status: statusOf(x, 0, false) }));
           await write<unknown>("/api/v1/track/rewatch", { showTmdbId: item.id } satisfies ShowRefBody);
+        } else if (a === "forget") {
+          /* 🆕 T856 — «انسَ موضع التوقف» من رفِّ «أشاهدها»: يمسح الموضعَ وحدَه، فيعود الفيلمُ إلى رفِّه في المكتبة إن كان فيها.
+             يغيب من الرفّ فوراً، والكتابةُ تُعلن «home» فتُجلب القائمةُ بعدها */
+          dropWatching(item.id);
+          await write<unknown>("/api/v1/track/forget-position", { tmdbId: item.id, mediaType: item.kind, season: item.stop?.season ?? null, episode: item.stop?.episode ?? null } satisfies ForgetPositionBody);
         } else if (a === "all") {
           if (isTv) {
             patch(item.key, (x) => ({ ...x, paused: false, watched: x.aired, status: statusOf(x, x.aired, false) }));
             await write<unknown>("/api/v1/track/show-watched", { showTmdbId: item.id } satisfies ShowRefBody);
           } else {
-            patch(item.key, (x) => ({ ...x, watched: 1, status: "completed" }));
+            /* T856 — ملصقُ رفِّ «أشاهدها» مفتاحُه `wm-` لا مفتاحُ المكتبة: يُرقَّع الصفُّ برقم الفيلم ويغيب من الرفّ فوراً */
+            patch(item.stopOnly ? `mv-${item.id}` : item.key, (x) => ({ ...x, watched: 1, status: "completed" }));
+            if (item.stopOnly) dropWatching(item.id);
             await write<unknown>("/api/v1/track/movie", { movieTmdbId: item.id, runtime: null, watched: true } satisfies ToggleMovieBody);
           }
         }
       } catch (e) {
         void queryClient.invalidateQueries({ queryKey: qk.tag("me:library") });
+        /* التفاؤلُ في رفِّ «أشاهدها» يُعاد من الخادم */
+        if (item.stopOnly) void queryClient.invalidateQueries({ queryKey: WATCHING_KEY });
         const key = e instanceof ApiError ? e.error.message_key : "apiInternal";
         const msg = (t as unknown as Record<string, unknown>)[key];
         say(typeof msg === "string" ? msg : t.apiInternal);
@@ -378,7 +393,7 @@ export function LibraryScreen() {
         return false;
       }
     },
-    [openTitle, patch, t, say],
+    [openTitle, patch, t, say, dropWatching],
   );
   const asItem = useCallback((item: CardItem) => item, []);
 
@@ -768,19 +783,38 @@ function LibraryPane({
 
   /* التجميعُ بالحالة في الفرز «ذكيّ» بلا بحث فقط (G2/G3) — غيرُه شبكةٌ مسطّحة */
   const grouped = sort === "smart" && !q.trim();
+  /* 🆕 T856 — **رفُّ «أشاهدها» في الأفلام** (خالد ٨ ديسمبر «٢ب»): الفيلمُ لا حلقاتِ له، فكان ما بدأه ولم يكمله يقع في «لم أبدأها».
+     الرفُّ أعلى الرفوف بقائمة «أفلام أشاهدها» نفسِها (`/me/watching` — ورقةُ الرئيسيّة تقرؤها)، وملصقُه ملصقُها: شارةُ الموضع والمنصّةُ
+     تحت الاسم. وفيلمٌ فيه يخرج من «لم أبدأها». يغيب مع مصفاة المفضّلة (القائمةُ لا تعرف المفضّل) ومع الأنمي (تبويبُه وحدَه، D-946) */
+  /* لا يُجلب إلّا والمكتبةُ ظاهرة: هي مركَّبةٌ خلف الرئيسيّة، وكلُّ ✓ هناك يُبطل القائمة (مراجعةٌ مستقلّة) */
+  const [inFocus, setInFocus] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setInFocus(true);
+      return () => setInFocus(false);
+    }, []),
+  );
+  const watching = useWatchingMovies(inFocus && grouped && tab === "movies" && !fav);
   const groups = useMemo(() => {
     if (!grouped) return [] as { status: LibraryStatus; items: CardItem[] }[];
+    /* الأنميُّ في تبويبه، والمتروكُ في رفِّه الأحمر بقائمته («كمّل») — لا يُسحبان إلى «أشاهدها» */
+    const kept = new Set((data.data?.items ?? []).filter((x) => x.kind === "movie" && (x.is_anime === true || x.status === "dropped")).map((x) => x.id));
+    const started = tab === "movies" && !fav ? (watching.data?.items ?? []).filter((m) => !kept.has(m.id)) : [];
+    const startedIds = new Set(started.map((m) => m.id));
     const by = new Map<LibraryStatus, CardItem[]>();
+    if (started.length) by.set("watching", started.map((m) => watchingItem(m)));
     for (const { c, x } of list) {
+      /* يخرج من «لم أبدأها» وحدَه */
+      if (x.kind === "movie" && x.status === "unstarted" && startedIds.has(x.id)) continue;
       const b = by.get(x.status);
       if (b) b.push(c);
       else by.set(x.status, [c]);
     }
     return [...by].map(([status, items]) => ({ status, items }));
-  }, [grouped, list]);
+  }, [grouped, list, tab, fav, watching.data, data.data]);
 
   /* D-1044 (F5) — السحبُ يعيد جلبَ المكتبة (كاشُها واحدٌ للتبويبات كلِّها) */
-  const refreshControl = usePullRefresh([qk.tag("me:library")], topPad);
+  const refreshControl = usePullRefresh([qk.tag("me:library"), WATCHING_KEY], topPad);
 
   /* D-1025 (F1) — الصفوفُ المسطّحة للقائمة الافتراضيّة */
   const rows = useMemo(() => buildRows(grouped, list, groups, open, cols), [grouped, list, groups, open, cols]);
@@ -909,7 +943,8 @@ function LibraryPane({
   );
   if (data.isLoading) return wrap(<Skeleton cols={cols} cellW={cellW} />);
   if (data.isError) return wrap(<Empty text={t.apiInternal} cta={t.errorRetry} onCta={() => void data.refetch()} />);
-  if (list.length === 0)
+  /* T856 — رفُّ «أشاهدها» قد يحمل أفلاماً ليست في المكتبة: لا تُخفيه رسالةُ «مكتبتك فارغة» */
+  if (list.length === 0 && !groups.length)
     return wrap(
       <Empty
         text={q.trim() ? t.libSearchEmpty(q.trim()) : tab === "anime" ? t.libAnimeEmpty : t.libraryEmpty}

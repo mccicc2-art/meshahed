@@ -115,6 +115,9 @@ export type HomeContinueCard =
       position?: WatchPositionView;
     };
 
+/** 🆕 T856 — `GET /api/v1/me/watching`: «أفلام أشاهدها» — كلُّ فيلمٍ بدأه ولم يكمله، الأحدثُ أوّلاً (ورقةُ الرئيسيّة ورفُّ المكتبة) */
+export type WatchingMoviesPayload = { items: HomeStoppedMovie[] };
+
 /**
  * 🆕 T822 — فيلمٌ له موضعٌ محفوظٌ ولم يُشاهَد: ما تحتاجه بطاقتُه في «تابِع المشاهدة».
  * ⚠️ ليس من `HomeContinueCard` ولا يدخل `sections.continue` أبداً: تطبيقٌ أقدمُ يقرأ كلَّ ما ليس `show` بطاقةَ قائمة (`next`)
@@ -279,6 +282,8 @@ export type HomePayload = {
     continue: HomeContinueCard[];
     /** 🆕 T822 — أفلامٌ وقف في منتصفها (أحدثُ ثلاثة) — خارج `continue` عمداً (انظر `HomeStoppedMovie`)؛ يغيب حين لا شيء، ومن خادمٍ أقدم */
     continue_movies?: HomeStoppedMovie[];
+    /** 🆕 T856 — كم فيلماً له موضعٌ ولم يُشاهَد (مدّةُ الحفظ كلُّها) — يحضر مع `continue_movies` ويغيب معه، ومن خادمٍ أقدم */
+    continue_movies_total?: number;
     /** 🆕 D-1614 — `expected_label` «حلقة متوقّعة» لورقة اليوم — غائبٌ من خادمٍ أقدم */
     week: {
       days: HomeWeekDay[];

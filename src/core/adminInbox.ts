@@ -73,7 +73,7 @@ export function routeAr(route: string): string {
 
 const PROVIDERS: Record<string, string> = {
   trakt: "Trakt", simkl: "Simkl", plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", kodi: "Kodi", stremio: "Stremio",
-  netflix: "نتفليكس", shahid: "شاهد", osn: "OSN+", prime: "برايم فيديو", disney: "ديزني+",
+  netflix: "نتفليكس", shahid: "شاهد", osn: "OSN+", prime: "برايم فيديو", disney: "ديزني+", crunchyroll: "كرانشي رول",
 };
 
 export interface ErrorGroup {

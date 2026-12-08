@@ -139,7 +139,8 @@ async function pinOf(db: Db, uid: string, paid: string): Promise<{ partner: stri
     const ref = await db.from("referrals").select("inviter_id, source, rejected_at").eq("invitee_id", uid).maybeSingle();
     const r = ref.data as { inviter_id: string; source: string; rejected_at: string | null } | null;
     if (r && r.source === "partner" && !r.rejected_at && r.inviter_id !== uid) {
-      const ok = await db.from("partners").select("user_id").eq("user_id", r.inviter_id).maybeSingle();
+      /* 🆕 T853 — شراكةٌ منتهيةٌ لا تُحتسب لها دفعةٌ جديدة («٢أ»): ما كُسب قبلها يبقى في `partner_commissions` ويُصرف */
+      const ok = await db.from("partners").select("user_id").eq("user_id", r.inviter_id).is("ended_at", null).maybeSingle();
       if (ok.data) partner = r.inviter_id;
     }
   } catch {

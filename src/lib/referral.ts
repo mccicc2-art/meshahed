@@ -69,7 +69,8 @@ export async function ownerOfCode(raw: unknown): Promise<{ userId: string; sourc
       ? { userId: String(friend.data.user_id), source: isLoopz(String(friend.data.user_id)) ? "campaign" : "friend" }
       : null;
     if (!owner) {
-      const partner = await db.from("partners").select("user_id").eq("code", code).maybeSingle();
+      /* 🆕 T853 — رابطُ شراكةٍ منتهيةٍ لا يَنسب (الهجرة ٣١٤ — تُشغَّل قبل نشر هذا السطر: العمودُ يسبقه) */
+      const partner = await db.from("partners").select("user_id").eq("code", code).is("ended_at", null).maybeSingle();
       if (partner.data?.user_id) owner = { userId: String(partner.data.user_id), source: "partner" };
     }
     return owner && (await canInvite(db, owner.userId, owner.source === "campaign")) ? owner : null;

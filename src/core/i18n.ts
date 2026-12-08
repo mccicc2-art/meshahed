@@ -3373,6 +3373,11 @@ const ar = {
   toWatchAutoNote: "قائمة بجميع أفلامك المخطط مشاهدتها",
   /* 🆕 D-1507 — اسمُ طابور «أفلامك بلا قائمة» وحدَه (أحمد ٢١ أكتوبر «ب»): «للمشاهدة» بقي للزرّ ولصفِّ الرئيسيّة */
   movieQueue: "طابور الأفلام",
+  /* 🆕 T856 — **«أفلام أشاهدها»** (خالد ٨ ديسمبر «١أ»): الأفلامُ التي بدأها ولم يكملها بطاقةً واحدةً في «أكمل المشاهدة» وورقةً كورقة الطابور.
+     اسمُ رفّ المكتبة نفسُه (`libStatusWatching` «أشاهدها») مسبوقاً بـ«أفلام» — فالبابان يقولان الشيءَ نفسَه */
+  watchingMovies: "أفلام أشاهدها",
+  /** سطرُ الورقة تحت عنوانها: الترتيبُ من آخر ما شُغِّل */
+  watchingMoviesSub: (n: number) => (n === 0 ? "لا أفلام بدأتها ولم تكملها" : `${arCounted(n, ["فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم"])} · الأحدث أولاً`),
   toWatchOn: "تعمل",
   /** 🆕 T620 (س٧١) — كلمةُ مفتاح القائمة في بطاقتها: تقول أين تظهر بدل «تعمل» */
   listOnHome: "في الرئيسية",
@@ -4606,6 +4611,23 @@ const ar = {
         ? `أُضيف من Apple TV ${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
         : `أُضيفت من Apple TV ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")}`,
   /* 🆕 المهمّة ٦٥٤ — Disney+: الاسمُ اسمُ منتجٍ لا يُترجم. الأفلامُ الأخيرة وحدَها: الموقعُ لا يحفظ للفيلم المنتهي إلّا صفَّ «إعادة مشاهدة» (أحمد «٢أ») */
+  /* 🆕 المهمّة ٨٥٦ — Crunchyroll (اسمُ منتجٍ لا يُترجم، كـNetflix وOSN+): ما يختلف عن بقيّة المنصّات وحده (الاسم، وسطرُ الموافقة: الحلقةُ تُسجَّل من ٨٠٪ — خالد «١») */
+  crConsentLead: "الحلقات والأفلام التي تشاهدها في Crunchyroll تُضاف إلى مكتبتك وحدها، والحلقة تُسجَّل إذا شاهدت ٨٠٪ منها.",
+  crConsent1Title: "تدخل من صفحة Crunchyroll نفسها",
+  crConsent1Sub: "كلمة مرورك تُكتب عند Crunchyroll، ولوبز لا يراها ولا يحفظها.",
+  crContinue: "تابع إلى Crunchyroll",
+  crImportLaterNote: "يمكنك الاستيراد لاحقاً من صفحة Crunchyroll.",
+  crStoppedSub: "انتهت جلستك في Crunchyroll على هذا الجهاز. ما أُضيف إلى مكتبتك باقٍ.",
+  crProfileSub: "طلب Crunchyroll اختيار ملفك قبل قراءة السجلّ، فتوقّفت المزامنة.",
+  crLoginHint: "ادخل بحساب Crunchyroll",
+  crSocialBlocked: "جوجل وأبل لا يسمحان بالدخول من داخل التطبيقات. ادخل ببريد حساب Crunchyroll.",
+  crAdded: (episodes: number, movies: number) =>
+    episodes && movies
+      ? `أُضيفت من Crunchyroll ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")} و${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
+      : movies
+        ? `أُضيف من Crunchyroll ${arCount(movies, "فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم")}`
+        : `أُضيفت من Crunchyroll ${arCount(episodes, "حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة")}`,
+  crName: "Crunchyroll",
   disneyName: "Disney+",
   disneyConsentLead: "حلقات المسلسلات التي تشاهدها في Disney+ تُضاف إلى مكتبتك وحدها، وأفلامك الأخيرة.",
   disneyConsent1Title: "تدخل من صفحة Disney+ نفسها",
@@ -7149,6 +7171,8 @@ const en: Dict = {
   listPlaylistOnToast: "Now showing in Continue Watching",
   toWatchAutoNote: "All the movies you plan to watch",
   movieQueue: "Movie queue",
+  watchingMovies: "Movies I'm watching",
+  watchingMoviesSub: (n: number) => (n === 0 ? "No movies in progress" : `${n === 1 ? "1 movie" : `${n} movies`} · Most recent first`),
   toWatchOn: "On",
   toWatchOff: "Off",
   listOnHome: "On Home",
@@ -8163,6 +8187,22 @@ const en: Dict = {
         ? `Added from Apple TV: ${movies} movie${movies === 1 ? "" : "s"}`
         : `Added from Apple TV: ${episodes} episode${episodes === 1 ? "" : "s"}`,
   /* 🆕 T654 — Disney+ */
+  crConsentLead: "Episodes and movies you watch on Crunchyroll are added to your library on their own; an episode counts once you've watched 80% of it.",
+  crConsent1Title: "You sign in on Crunchyroll's own page",
+  crConsent1Sub: "Your password is typed at Crunchyroll. Loopz never sees or stores it.",
+  crContinue: "Continue to Crunchyroll",
+  crImportLaterNote: "You can import later from the Crunchyroll page.",
+  crStoppedSub: "Your Crunchyroll session on this device ended. Everything added to your library stays.",
+  crProfileSub: "Crunchyroll asked to pick a profile before reading your history, so syncing stopped.",
+  crLoginHint: "Sign in with your Crunchyroll account",
+  crSocialBlocked: "Google and Apple don't allow signing in from inside apps. Use your Crunchyroll email.",
+  crAdded: (episodes: number, movies: number) =>
+    episodes && movies
+      ? `Added from Crunchyroll: ${enCount(episodes, "episode", "episodes")} and ${enCount(movies, "movie", "movies")}`
+      : movies
+        ? `Added from Crunchyroll: ${enCount(movies, "movie", "movies")}`
+        : `Added from Crunchyroll: ${enCount(episodes, "episode", "episodes")}`,
+  crName: "Crunchyroll",
   disneyName: "Disney+",
   disneyConsentLead: "Episodes you watch on Disney+ are added to your library on their own, and so are your latest movies.",
   disneyConsent1Title: "You sign in on Disney+'s own page",

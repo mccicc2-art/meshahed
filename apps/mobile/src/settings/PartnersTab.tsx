@@ -16,6 +16,10 @@ import type { ToastHostRef } from "../HoldHost";
 import { formatDate } from "@/core/when";
 import { partnerExample, partnerMoney, PARTNER_EXAMPLE_PRICE } from "@/core/billing";
 import type { MyPartnerPayload, PartnerApplicationFields, PartnerApplyBody } from "@/core/contracts/profile";
+import { partnerWords, PARTNERS_PATH } from "@/core/partnerWords";
+import { LinkCard } from "./LinkCard";
+import { CONFIG } from "../config";
+import { Sheet } from "../library/Sheet";
 
 /**
  * ====== تبويبُ «Loopz Partners» أصليّاً — الدفعةُ ١ (🆕 D-1361 · Phase 11-V · V-C · C7 — ١١ أكتوبر ٢٠٢٦) ======
@@ -98,8 +102,42 @@ function Requirements({ x }: { x: boolean }) {
   );
 }
 
-export function PartnersTab({ q, form, setForm, toast }: { q: UseQueryResult<MyPartnerPayload>; form: boolean; setForm: (v: boolean) => void; toast: React.RefObject<ToastHostRef | null> }) {
-  const { t, tokens } = useApp();
+type TabProps = { q: UseQueryResult<MyPartnerPayload>; form: boolean; setForm: (v: boolean) => void; toast: React.RefObject<ToastHostRef | null> };
+
+/**
+ * 🆕 T853 — **رابطُ صفحة التقديم للإدارة** (أحمد ٨ ديسمبر: «اهم شي في صفحة الاشتراك زر ارسال صفحه طلب البارتنر عشان اقدر أرسله على
+ * الصناع»، ثمّ «١أ»: للإدارة وحدَها) — فوق التبويب أيّاً كان وجهُه (تقديمٌ أو لوحةٌ أو شراكةٌ منتهية)، لأنّ المديرَ يرسله وهو ليس شريكاً.
+ * بطاقةُ الرابط نفسُها (`LinkCard`: نسخٌ ومشاركة) لا زرٌّ ثانٍ؛ و`me.admin` للرسم وحدَه — الصفحةُ عامّةٌ أصلاً فلا سرَّ يُحرس.
+ * وتغيب حين يفتح المديرُ نموذجَ طلبه بنفسه (`form`): هناك يملأ طلبَه، والبطاقةُ فوقه تشتّت.
+ */
+export function PartnersTab(props: TabProps) {
+  const { me, locale } = useApp();
+  const pw = partnerWords(locale);
+  const admin = !!me?.admin && !props.form;
+  return (
+    <>
+      {admin ? (
+        <View style={{ gap: 10 }}>
+          <View style={{ paddingHorizontal: 4, gap: 2 }}>
+            <Text size={12} weight="600" muted>{pw.adminShareTitle}</Text>
+            <Text size={12} muted>{pw.adminShareHint}</Text>
+          </View>
+          <LinkCard url={`${CONFIG.apiBase}${PARTNERS_PATH}`} toast={props.toast} />
+        </View>
+      ) : null}
+      <PartnersBody {...props} />
+    </>
+  );
+}
+
+function PartnersBody({ q, form, setForm, toast }: TabProps) {
+  const { t, tokens, locale } = useApp();
+  const pw = partnerWords(locale);
+  /* 🆕 T853 — إنهاءُ الشراكة (أحمد «١ب»): سؤالُ تأكيدٍ وسطَ الشاشة يقول الثمنَ قبل الفعل — الورقةُ نفسُها التي يحذف بها مراجعتَه */
+  const [askLeave, setAskLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  /* 🆕 T853 — «انضم من جديد» من لوحة المنتهية شراكتُه: يفتح وجهَ التقديم نفسَه (انضمامُ Gold أو النموذج) */
+  const [rejoin, setRejoin] = useState(false);
   const d = q.data;
   const [f, setF] = useState<PartnerApplicationFields>(EMPTY);
   const [terms, setTerms] = useState(false);
@@ -130,18 +168,75 @@ export function PartnersTab({ q, form, setForm, toast }: { q: UseQueryResult<MyP
     );
   }
   /* الموافَقُ عليه: لوحتُه (D-1362). `dashboard` غائبٌ = خادمٌ أقدمُ من هذه النسخة (دقائقُ النشر) أو موافَقٌ بلا كود — يُعاد السؤال */
+  const leave = async () => {
+    if (leaving) return;
+    haptic.pick();
+    setLeaving(true);
+    try {
+      const r = await api<{ done: boolean }>("/api/v1/me/partner/leave", { method: "POST", body: {} });
+      haptic.success();
+      setAskLeave(false);
+      setRejoin(false);
+      /* شارةُ PARTNER وبلس المجّانيّ يُقرآن من الإعدادات وصفحة الاشتراك — تُبطَل كما بعد الانضمام */
+      invalidateSettings();
+      await q.refetch();
+      /* «لم تكن قائمةً» (نقرةٌ ثانية) لا تُعلَن انتهاءً */
+      if (r.data.done) toast.current?.say(pw.leaveDone);
+    } catch (e) {
+      toast.current?.say(messageOf(e, t as unknown as Record<string, unknown>, pw.leaveFailed));
+    } finally {
+      setLeaving(false);
+    }
+  };
+  const ended = d.status === "ended";
+  if ((d.status === "approved" || (ended && !rejoin && !form)) && d.dashboard) {
+    return (
+      <>
+        <PartnerDashboard
+          d={d.dashboard}
+          xDone={d.requirements.x}
+          gold={!!d.requirements.gold}
+          refetch={q.refetch}
+          toast={toast}
+          disclosure={(label, children) => <Disclosure label={label}>{children}</Disclosure>}
+          terms={<TermsCard />}
+          ended={ended}
+          head={
+            ended ? (
+              <Card style={{ padding: 20, alignItems: "center" }}>
+                <Icon name="info" size={26} color={tokens.muted} />
+                <Text size={15} weight="700" style={{ marginTop: 8, textAlign: "center" }}>{pw.endedTitle}</Text>
+                <Text size={14} muted style={{ marginTop: 4, textAlign: "center", lineHeight: 22 }}>{pw.endedBody}</Text>
+                <View style={{ marginTop: 14 }}>
+                  <Button size="sm" variant="ghost" label={pw.rejoin} onPress={() => { haptic.pick(); setRejoin(true); }} />
+                </View>
+              </Card>
+            ) : null
+          }
+          footer={
+            ended ? null : (
+              <Pressable onPress={() => { haptic.pick(); setAskLeave(true); }} accessibilityRole="button" hitSlop={8} style={{ alignSelf: "center", paddingVertical: 10, paddingHorizontal: 16 }}>
+                <Text size={14} weight="700" color={tokens.error}>{pw.leave}</Text>
+              </Pressable>
+            )
+          }
+        />
+        {askLeave ? (
+          <Sheet title={pw.leaveAsk} onClose={() => setAskLeave(false)} placement="center">
+            <Text size={13} muted style={{ lineHeight: 20, marginBottom: 16 }}>{pw.leaveBody}</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Button label={pw.leaveCancel} variant="ghost" onPress={() => setAskLeave(false)} />
+              <View style={{ flex: 1 }}>
+                <Button label={pw.leave} variant="danger" busy={leaving} onPress={() => void leave()} />
+              </View>
+            </View>
+          </Sheet>
+        ) : null}
+      </>
+    );
+  }
   if (d.status === "approved") {
-    return d.dashboard ? (
-      <PartnerDashboard
-        d={d.dashboard}
-        xDone={d.requirements.x}
-        gold={!!d.requirements.gold}
-        refetch={q.refetch}
-        toast={toast}
-        disclosure={(label, children) => <Disclosure label={label}>{children}</Disclosure>}
-        terms={<TermsCard />}
-      />
-    ) : (
+    return (
       <View style={{ alignItems: "center", gap: 12, paddingTop: 48 }}>
         <Text muted style={{ textAlign: "center" }}>{t.apiInternal}</Text>
         <Button label={t.errorRetry} variant="ghost" onPress={() => void q.refetch()} />
