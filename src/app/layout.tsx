@@ -7,6 +7,7 @@ import { PullToRefresh } from "@/components/PullToRefresh";
 import { BottomNav } from "@/components/BottomNav";
 import { OfflineSync } from "@/components/OfflineSync";
 import { ToastHost } from "@/components/ToastHost";
+import { ScreenBeacon } from "@/components/ScreenBeacon";
 import { PerfMarks } from "@/components/PerfMarks";
 import { LoginGateHost } from "@/components/LoginGateHost";
 import { PlusGateHost } from "@/components/PlusGateHost";
@@ -393,6 +394,8 @@ export default async function RootLayout({
         <ToastHost />
         {/* Phase 11 A0-prep: علاماتُ أوّل محتوى للغلاف — لا شيءَ في المتصفّح */}
         <PerfMarks />
+        {/* 🆕 ٨٥٠ — نبضةُ فتح الصفحة لعدّاد الشاشات (بلا هويّة). داخل التطبيق يُعدّ من علاماته فلا تُركَّب */}
+        {!inShell && <ScreenBeacon />}
         {/* 🆕 بوّابة الزائر (D-627 مرحلة ٢): تُفتح حين يلمس زائرٌ فعلَ
             كتابةٍ — عمارةُ التوست نفسُها، مضيفٌ واحدٌ وحدثُ نافذة */}
         <LoginGateHost locale={locale} />

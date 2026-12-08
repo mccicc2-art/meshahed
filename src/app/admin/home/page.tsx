@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getAmAdmin } from "@/lib/data";
-import { getAdminNavCounts, getAdminPulse } from "@/lib/admin";
+import { getAdminNavCounts, getAdminPulse, getScreenOpens } from "@/lib/admin";
+import { SCREEN_AR, totalsOf } from "@/core/screens";
 import { getLiveInbox } from "@/lib/adminLive";
 import { getAgentScores, getCommandBoard, getReleaseQueue, getScorecards } from "@/lib/command";
 import { Icon } from "@/components/Icon";
@@ -142,11 +143,90 @@ function AgentRow({ a }: { a: AgentScore }) {
 const clock = (iso: string) =>
   new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
 
+/* «8 ديسمبر» ليومٍ بلا ساعة (`2026-12-08`): منتصفُ نهاره بالتوقيت العالميّ كي لا يقفز يوماً في الرياض */
+const dayAr = (d: string) =>
+  new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${d}T12:00:00Z`));
+
+/**
+ * 🆕 **أين يدخل الأعضاء** (المهمّة ٨٥٠ — أحمد ٨ ديسمبر: «وش أكثر صفحة يدخلونها؟»). مجموعُ آخر سبعة أيّامٍ كاملة لكلِّ شاشة،
+ * الأكثرُ أوّلاً، بشريطٍ نسبةً إلى أكثرها وسطرٍ يفصل الموقعَ عن التطبيق. على نهج قسم «ماذا فعل القادم الجديد» فوقه — لا عنصرَ جديد.
+ * 🔑 **المعنى مكتوبٌ تحت الأرقام**: التبويباتُ الخمسة مرّةً لكلِّ جلسة وما سواها كلَّ فتحة، وحساباتُ الفريق لا تُعدّ — بلا هذا السطر
+ * يُقرأ «الرئيسيّة ٤٠ وصفحة العمل ٣٠٠» تفضيلاً وهو اختلافُ عدٍّ.
+ */
+function ScreensBlock({ opens }: { opens: Awaited<ReturnType<typeof getScreenOpens>> }) {
+  const head = (
+    <div>
+      <h2 className="text-14 font-bold">أين يدخل الأعضاء</h2>
+      <p className="text-12 leading-relaxed text-muted">
+        {opens && opens !== "missing" && opens.first
+          ? `آخر سبعة أيّام كاملة${opens.first > opens.from ? `، منذ بدء العدّ في ${dayAr(opens.first)}` : ""}. حسابات الإدارة (أنت وخالد) لا تُعدّ.`
+          : "عدد مرّات فتح كلّ شاشة في الموقع والتطبيق. حسابات الإدارة (أنت وخالد) لا تُعدّ."}
+      </p>
+    </div>
+  );
+  if (opens === "missing")
+    return (
+      <section className="space-y-2">
+        {head}
+        <p className="text-12 leading-relaxed text-muted">يبدأ العدّ بعد تشغيل ملفّ قاعدة البيانات الخاصّ بالعدّاد في لوحة Supabase.</p>
+      </section>
+    );
+  if (!opens)
+    return (
+      <section className="space-y-2">
+        {head}
+        <p className="text-12 leading-relaxed text-muted">تعذّرت قراءة العدّاد الآن.</p>
+      </section>
+    );
+  const totals = totalsOf(opens.rows);
+  if (totals.length === 0)
+    return (
+      <section className="space-y-2">
+        {head}
+        <p className="text-12 leading-relaxed text-muted">
+          {opens.first ? `بدأ العدّ في ${dayAr(opens.first)}. تظهر الأرقام بعد أوّل يوم كامل.` : "لم يصل أيّ عدّ بعد. إن بقي هذا السطر بعد يوم من تشغيل الملفّ فالعدّاد لا يكتب."}
+        </p>
+      </section>
+    );
+  const max = totals[0].total || 1;
+  return (
+    <section className="space-y-2">
+      {head}
+      <ul className="space-y-2.5 rounded-xl bg-surface p-3">
+        {totals.map((t) => (
+          <li key={t.screen}>
+            <div className="flex items-center gap-2">
+              <span className="w-28 shrink-0 text-14 leading-snug">{SCREEN_AR[t.screen]}</span>
+              <span className="block h-1 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+                <span className="block h-full rounded-full bg-foreground/70" style={{ width: `${Math.max(2, Math.round((100 * t.total) / max))}%` }} />
+              </span>
+              <bdi dir="ltr" className="w-12 shrink-0 text-end text-12 tabular-nums">
+                {t.total.toLocaleString("en-US")}
+              </bdi>
+            </div>
+            <p className="mt-0.5 text-12 leading-relaxed text-muted">
+              <Ar>
+                {t.screen === "lists" || t.screen === "trailers"
+                  ? `في الموقع ${t.web.toLocaleString("en-US")} · لا يُعدّ داخل التطبيق`
+                  : `في الموقع ${t.web.toLocaleString("en-US")} · في التطبيق ${t.app.toLocaleString("en-US")}`}
+              </Ar>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="text-12 leading-relaxed text-muted">
+        الرئيسيّة والمكتبة واكتشف والمجتمع والبحث تُعدّ مرّة في كلّ تشغيل للتطبيق أو جلسة في الموقع، وباقي الصفحات تُعدّ كلّ فتحة.
+        وتبويبات التطبيق تُعدّ في نسخته بعد التحديث القادم.
+      </p>
+    </section>
+  );
+}
+
 export default async function AdminHomePage() {
   const admin = await getAmAdmin();
   if (!admin) notFound();
 
-  const [pulse, cards, scores, board, queue, live, counts] = await Promise.all([
+  const [pulse, cards, scores, board, queue, live, counts, opens] = await Promise.all([
     getAdminPulse(),
     getScorecards(),
     getAgentScores(),
@@ -155,6 +235,8 @@ export default async function AdminHomePage() {
     /* ٨٤٣ — الشريطُ الأصفر يعدّ بطاقاتِ الصندوق كلَّها، والقراءتان يشاركهما الغلافُ الطلبَ نفسَه (`cache()`) */
     getLiveInbox(),
     getAdminNavCounts(),
+    /* ٨٥٠ — أين يدخل الأعضاء */
+    getScreenOpens(7),
   ]);
 
   const groups = buildPulseGroups(pulse, cards.now, cards.prev);
@@ -272,6 +354,8 @@ export default async function AdminHomePage() {
         /* تقريرٌ بلا قمع (أقدمُ من القمع أو ناقص) يُقال، لا يُسكت عنه: القسمُ كان صفحةً تقول «يُملأ من أوّل تقرير» */
         <p className="text-12 leading-relaxed text-muted">لم يكتب محلّلُ المنتج «ماذا فعل القادم الجديد» في تقاريره الأخيرة.</p>
       ) : null}
+
+      <ScreensBlock opens={opens} />
 
       <section className="space-y-2">
         <div>

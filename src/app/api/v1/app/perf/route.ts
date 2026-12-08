@@ -6,6 +6,7 @@ import { ok } from "@/core/contracts/result";
 import { APP_UA_TAG } from "@/core/platform";
 import { linkAlertOfSync, type LinkAlert } from "@/core/linkAlert";
 import { notifyLinkFailure } from "@/lib/push";
+import { platformOfModel, screenOfMark } from "@/core/screens";
 
 /* 🆕 T785 — كتابةُ السجلّ بعد الردّ بمهلةٍ قصيرة: عميلُ الخدمة بلا مهلة (`service.ts`)، وفي الزحام تعلّق حتى يقطع Vercel الدالّة */
 const WRITE_TIMEOUT_MS = 5_000;
@@ -141,6 +142,8 @@ const NAMES = new Set([
   "calendar.open",
   /* 🆕 المهمّة ٦٧٤ (فحصُ السلاسة) — فتحُ صفحة «الربط» إلى أوّل رسمٍ بحالها (`cached` ١ = من الملفّ المحفوظ أو مزامنةٍ سبقت) */
   "links.open",
+  /* 🆕 المهمّة ٨٥٠ — أوّلُ وصولٍ إلى تبويبٍ في التشغيل (ms=0، `tab`): عدّادُ الشاشات */
+  "tab.land",
 ]);
 /* 🩺 T813 — **علاماتٌ ترسلها صفحةُ الويب داخل الغلاف لا التطبيقُ الأصليّ** — قائمةٌ مستقلّةٌ لأنّ `NAMES` تطابق `PerfName` في
    التطبيق حرفاً (`scripts/k6/perfNames.test.ts`). `trailer.cover`: غلافُ إعلانٍ لم يُرسم (ms منذ فتح الصفحة؛ المفاتيحُ في
@@ -187,6 +190,9 @@ export async function POST(req: NextRequest) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
     const lim = limited(`v1:app:perf:${uid ?? ip}`, 6, 60_000);
     if (lim) return lim;
+    /* 🆕 ٨٥٠ (مراجعةٌ خارجيّة) — `uid` يُقرأ من الرمز بلا تحقّقٍ من توقيعه، فرمزٌ مزوَّرٌ بمعرّفٍ جديدٍ في كلِّ نداءٍ يأخذ حدّاً جديداً.
+       لسجلّ السرعة لا يهمّ؛ للعدّاد يهمّ — فالعدُّ تحت حدِّ العنوان وحدَه، والعلاماتُ تُكتب كما كانت */
+    const countable = !limited(`v1:screens:${ip}`, 12, 60_000);
     let body: { marks?: unknown; version?: unknown; model?: unknown; lang?: unknown };
     try {
       body = (await req.json()) as typeof body;
@@ -202,6 +208,8 @@ export async function POST(req: NextRequest) {
     const lang = body.lang === "ar" || body.lang === "en" ? ` ${body.lang}` : "";
 
     const parts: string[] = [];
+    /* 🆕 المهمّة ٨٥٠ — علاماتُ الفتح نفسُها عدّادُ الشاشات: لا بناءَ للتطبيق ولا علامةَ جديدة (`core/screens.ts`) */
+    const opened: string[] = [];
     let alert: LinkAlert | null = null;
     for (const raw of body.marks.slice(0, MAX_MARKS)) {
       const m = raw as { name?: unknown; ms?: unknown; extra?: unknown };
@@ -216,6 +224,8 @@ export async function POST(req: NextRequest) {
         }
       }
       parts.push(`${m.name}=${Math.round(m.ms)}${extra.length ? `(${extra.join(",")})` : ""}`);
+      const screen = screenOfMark(m.name, m.extra as Record<string, unknown> | undefined);
+      if (screen) opened.push(screen);
       /* 🆕 T836 — **مزامنةُ منصّةٍ فشلت على هاتف عضو ⇢ منبّهُ فشل الربط** (`core/linkAlert.ts`): النتيجةُ في العلامة أصلاً (T552)،
          فلا تحديثَ للتطبيق. واحدٌ للنداء: دفعةُ علاماتٍ لا تُطلق عشرةَ تنبيهات (والمفتاحُ يمنع التكرار في نافذته) */
       if (m.name === "nfx.sync" && !alert && m.extra && typeof m.extra === "object") alert = linkAlertOfSync(m.extra as Record<string, unknown>);
@@ -244,6 +254,12 @@ export async function POST(req: NextRequest) {
         const supabase = await createServiceClient();
         for (const message of rows.slice(0, 4))
           await supabase.rpc("log_runtime_error", { p_route: "/app/perf", p_digest: `perf:${version}`, p_kind: "perf", p_message: message }).abortSignal(AbortSignal.timeout(WRITE_TIMEOUT_MS));
+        /* 🆕 ٨٥٠ — عدّادُ الشاشات: اسمٌ ومنصّةٌ وعدد، و`uid` لاستبعاد حسابات الفريق وحدَه (لا يُكتب). قبل تشغيل الهجرة ٣١٣
+           يفشل بصمتٍ بعد كتابة السجلّ، فلا يمسّ شيئاً */
+        if (opened.length > 0 && countable)
+          await supabase
+            .rpc("bump_screen_opens", { p_platform: platformOfModel(model), p_screens: opened, p_user: uid ?? null })
+            .abortSignal(AbortSignal.timeout(WRITE_TIMEOUT_MS));
       } catch {
         /* السجلُّ ليس شرطاً للردّ */
       }

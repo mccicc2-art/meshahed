@@ -14,6 +14,7 @@
  * ما قبلها يُعلَّم في الخادم (R342).
  * ⚖️ **الفيلمُ** (أحمد «١أ»): في «إعادة مشاهدة» ⇐ يُسجَّل؛ كان في «متابعة المشاهدة» ثمّ غاب ولم يظهر فيها ⇐ سؤالُ «شاهدته؟».
  */
+import type { MyListItem } from "./mylist.ts";
 import type { RawRecord } from "./importParse.ts";
 
 export const DISNEY_ORIGIN = "https://www.disneyplus.com";
@@ -390,4 +391,40 @@ export function disShape(home: DisHome, entities: Map<string, DisEntity>): strin
   const n = (x: number) => Math.min(99, x);
   const list = [...entities.values()];
   return `c${n(home.cw.length)}r${n(home.rewatch.length)}s${n(list.filter((x) => x.type === "series").length)}m${n(list.filter((x) => x.type === "movie").length)}e${n(list.reduce((k, x) => k + x.episodes.filter((y) => y.progress != null).length, 0))}`;
+}
+
+/* ====== 🆕 T851 — **«قائمتي» في Disney+** (`/browse/watchlist`، مقيسةٌ ٨ ديسمبر بمسلسلٍ وفيلمٍ أُضيفا للقياس ثمّ حُذفا) ======
+ * البطاقاتُ معرّفاتٌ وحدها (لا اسمَ ولا نوع) — فاسمُ كلِّ عملٍ ونوعُه وسنةُ صدوره من صفحته (`parseDisEntity`): الإنجليزيُّ حين يُعرف
+ * (`internalTitle`) وإلّا العربيّ. وما قُرئ اسمُه مرّةً يبقى في ملفّ الجهاز فلا تُقرأ صفحتُه ثانية.
+ */
+export function parseDisWatchlist(raw: unknown): { ids: string[]; total: number | null } | null {
+  const o = obj(raw);
+  if (!o || o.kind !== "watchlist" || !Array.isArray(o.ids)) return null;
+  const ids: string[] = [];
+  for (const v of o.ids) {
+    const id = uuid(v);
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  /* العددُ غائب ⇒ `null`: القراءةُ تُحسب ناقصة (`buildDisMyList`) */
+  return { ids, total: int(o.total, 100_000) };
+}
+
+/**
+ * معرّفاتُ القائمة ⇐ أعمالُها بترتيبها: من صفحةٍ قُرئت الآن، وإلّا ممّا عُرف في مزامنةٍ سابقة. وما لم يُعرف بعد (`missing`) تُقرأ صفحتُه
+ * في المزامنة التالية — والقائمةُ حينها ناقصة (`more`)، فلا يُحذف بها شيءٌ من Loopz.
+ */
+export function buildDisMyList(list: { ids: string[]; total: number | null }, known: MyListItem[], entities: Map<string, DisEntity>): { items: MyListItem[]; missing: string[]; more: boolean } {
+  const byId = new Map(known.filter((k) => k.id).map((k) => [k.id as string, k]));
+  const items: MyListItem[] = [];
+  const missing: string[] = [];
+  for (const id of list.ids) {
+    const en = entities.get(id);
+    const title = en ? (en.titleEn ?? en.titleAr).trim() : "";
+    /* الاسمُ العربيُّ للمحاولة الثانية: «Zootropolis» (الاسمُ الداخليُّ البريطانيّ، مقيس) قد لا يطابق ويطابق «زوتروبوليس» */
+    if (en && title) items.push({ kind: en.type === "series" ? "show" : "movie", title, year: en.year, id, alt: en.titleEn ? en.titleAr : null });
+    else if (byId.has(id)) items.push(byId.get(id) as MyListItem);
+    else missing.push(id);
+  }
+  /* ناقصةٌ إن بقي عملٌ بلا اسم، أو لم يُعرف العدد، أو خالفه ما قُرئ (أقلّ: لم تُرسم كلُّها · أكثر: رابطٌ من غير القائمة) */
+  return { items, missing, more: missing.length > 0 || list.total == null || list.ids.length !== list.total };
 }

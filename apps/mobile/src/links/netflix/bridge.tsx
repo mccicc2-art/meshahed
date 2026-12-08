@@ -84,6 +84,16 @@ export function netflixBootScript(): string {
         var r = await fetch("/graphql", { method: "POST", credentials: "include", headers: ${lang}, body: body });
         post({ t: "gql", id: id, status: r.status, body: await r.text() });
       } catch (e) { post({ t: "gql", id: id, status: 0, body: "" }); }
+    },
+    /* 🆕 T851 — **كاشُ صفحةٍ من نتفليكس** («قائمتي»): تُطلب الصفحةُ بجلسة العضو ويُقصّ منها ما بين العلامة و\`');\` وحده —
+       لا يعود إلى التطبيق شيءٌ غيره (لا كوكي ولا رمز ولا بقيّةُ الصفحة). على صفحات نتفليكس الداخليّة وحدها: المسارُ يبدأ بـ\`/browse\` */
+    ssr: async function (id, path, mark) {
+      try {
+        if (String(path).indexOf("/browse") !== 0) { post({ t: "ssr", id: id, body: "" }); return; }
+        var t = await (await fetch(path, { credentials: "include" })).text();
+        var s = t.indexOf(mark); var e = s < 0 ? -1 : t.indexOf("');", s + mark.length);
+        post({ t: "ssr", id: id, body: s < 0 || e < 0 ? "" : t.slice(s + mark.length, e) });
+      } catch (e) { post({ t: "ssr", id: id, body: "" }); }
     }
   };
   (async function () {
@@ -112,6 +122,8 @@ const BOOT = netflixBootScript();
 export type NetflixWebRef = {
   /** طلبٌ محفوظٌ يخرج من الصفحة بجلستها — الردُّ JSON أو `null` (شبكةٌ أو ردٌّ ليس JSON) */
   gql: (body: object, ms?: number) => Promise<unknown>;
+  /** 🆕 T851 — نصُّ الكاش من صفحةٍ داخليّة (ما بعد `mark` حتى `');`) — `null`: لم يُوجد أو لم تُجب الصفحة */
+  ssr: (path: string, mark: string, ms?: number) => Promise<string | null>;
   go: (url: string) => void;
 };
 
@@ -145,6 +157,19 @@ export const NetflixWeb = forwardRef<NetflixWebRef, Props>(function NetflixWeb({
           });
           web.current?.injectJavaScript(`window.__lz && window.__lz.gql(${id}, ${JSON.stringify(JSON.stringify(body))}); true;`);
         }),
+      ssr: (path, mark, ms = 30_000) =>
+        new Promise((resolve) => {
+          const id = ++seq.current;
+          const timer = setTimeout(() => {
+            pending.current.delete(id);
+            resolve(null);
+          }, ms);
+          pending.current.set(id, (v) => {
+            clearTimeout(timer);
+            resolve(typeof v === "string" && v ? v : null);
+          });
+          web.current?.injectJavaScript(`window.__lz && window.__lz.ssr && window.__lz.ssr(${id}, ${JSON.stringify(path)}, ${JSON.stringify(mark)}); true;`);
+        }),
       go: (next) => web.current?.injectJavaScript(`location.href = ${JSON.stringify(next)}; true;`),
     }),
     [],
@@ -167,6 +192,12 @@ export const NetflixWeb = forwardRef<NetflixWebRef, Props>(function NetflixWeb({
         } catch {
           done(null);
         }
+      } else if (m.t === "ssr" && typeof m.id === "number") {
+        /* نصٌّ كما هو — يُحلَّل في `core/netflix.ts` لا هنا */
+        const done = pending.current.get(m.id);
+        if (!done) return;
+        pending.current.delete(m.id);
+        done(typeof m.body === "string" ? m.body : null);
       } else if (m.t === "ready" && typeof m.guid === "string") {
         onReady?.({ guid: m.guid, name: m.name ?? "", historyId: m.historyId ?? null, seasonId: m.seasonId ?? null, moviesId: m.moviesId ?? null });
       } else if (m.t === "state" && m.state) {

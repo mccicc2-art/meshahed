@@ -121,7 +121,11 @@ export type PerfName =
   /* 🆕 المهمّة ٦٧٤ — فتحُ «الربط» إلى أوّل رسمٍ بحالها */
   | "links.open"
   /* 🆕 T552 — مزامنةُ نتفليكس: مدّتُها ونتيجتُها وأعدادُها — فشلٌ صامتٌ يُقرأ هنا لا يُخمَّن */
-  | "nfx.sync";
+  | "nfx.sync"
+  /* 🆕 المهمّة ٨٥٠ — وصلَ العضوُ إلى تبويبٍ أوّلَ مرّةٍ في هذا التشغيل (ms=0، `tab`): عدّادُ الشاشات. `library.open` و`discover.open`
+     تُطلقان من التركيب المسبق في الخلفيّة (٩٧٪ و٩٤٪ منها `pre:1`) فلا تقولان إنّ أحداً فتحهما، و`tab.switch` من ضغطة الدوك وحدها
+     (السحبُ لا يمرّ بها) — فهذه تُطلق من `tabLanded` نفسِها: الدوك والسحبُ والرابطُ كلُّها */
+  | "tab.land";
 
 type Extra = Record<string, number | string>;
 type Mark = { name: PerfName; ms: number; extra?: Extra };
@@ -405,6 +409,8 @@ export function tabLanded(key: string) {
   const p = pendingTab;
   const seen = landedOnce.has(key);
   landedOnce.add(key);
+  /* ٨٥٠ — مرّةً لكلِّ تبويبٍ في التشغيل: الرجوعُ إليه بعدها ليس زيارةً جديدةً في العدّاد (كما في الموقع: مرّةً للجلسة) */
+  if (!seen) mark("tab.land", 0, { tab: key });
   hangScreen = key;
   if (!p || p.to !== key) return;
   pendingTab = null;

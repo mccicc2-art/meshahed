@@ -2,12 +2,15 @@ import { File, Paths } from "expo-file-system";
 import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../../api";
 import { LINKS_KEY } from "../api";
+import { dedupeMyList, type MyListItem } from "@/core/mylist";
 import {
+  buildOsnMyList,
   buildOsnRecords,
   chunks,
   OSN_EP,
   parseBookmarks,
   parseMovies,
+  parseOsnMyList,
   parseSeasonEpisodes,
   parseSeries,
   seriesToRead,
@@ -19,7 +22,7 @@ import {
 } from "@/core/osn";
 import type { DeviceLinksState, NetflixAddedList, NetflixLinkBody, PlatformLinkInfo, PlatformLinkResult } from "@/core/contracts/deviceLinks";
 import type { NfxAdded, NfxLocal, SyncOutcome, SyncPhase } from "../netflix/sync";
-import { platformAdded, importOrAsk } from "../netflix/sync";
+import { MYLIST_START_BEFORE_MS, platformAdded, importOrAsk } from "../netflix/sync";
 import type { OsnWebRef } from "./bridge";
 
 /**
@@ -144,6 +147,39 @@ export async function readOsn(web: OsnWebRef, after: number | null, stopped: () 
   return { latest, bookmarks, series, episodes, movies, recheck };
 }
 
+/**
+ * 🆕 T851 — **«قائمتي» في OSN+**: طلبُ القائمة، ثمّ أسماءُ مسلسلاتها وأفلامها بالإنجليزيّة من المسارين نفسيهما خمسين خمسين.
+ * `null`: لم تُقرأ (لم تُجب أو انتهت الجلسة) — فيبقى ما قُرئ قبلها، ولا تُحسب قائمةً فارغة.
+ */
+export async function readOsnMyList(web: OsnWebRef, stopped: () => boolean, until = Date.now() + 60_000): Promise<{ items: MyListItem[]; more: boolean } | null> {
+  const raw = await web.api(OSN_EP.mylist, {}, 20_000);
+  if (!raw || raw === "auth") return null;
+  const ids = parseOsnMyList(raw);
+  if (!ids) return null;
+  const series = new Map<string, OsnSeries>();
+  const movies = new Map<string, OsnMovie>();
+  const sIds = ids.filter((x) => x.kind === "show").map((x) => x.id);
+  const mIds = ids.filter((x) => x.kind === "movie").map((x) => x.id);
+  for (const part of chunks(sIds)) {
+    /* الوقتُ نفد ⇒ «لم تُقرأ» — لا نصفُ قائمة */
+    if (stopped() || Date.now() > until) return null;
+    const json = await web.api(OSN_EP.series, { contentIds: part }, 20_000);
+    if (!json || json === "auth") return null;
+    for (const [id, s] of parseSeries(json)) series.set(id, s);
+    await pause();
+  }
+  for (const part of chunks(mIds)) {
+    if (stopped() || Date.now() > until) return null;
+    const json = await web.api(OSN_EP.movies, { contentIds: part }, 20_000);
+    if (!json || json === "auth") return null;
+    for (const [id, m] of parseMovies(json)) movies.set(id, m);
+    await pause();
+  }
+  const built = buildOsnMyList(ids, series, movies);
+  const d = dedupeMyList("osn", built.items);
+  return { items: d.items, more: built.more || d.cut };
+}
+
 export function buildOsn(read: OsnRead, after: number | null): OsnBuild {
   return buildOsnRecords(read.bookmarks, read.series, read.episodes, read.movies, { after, recheck: read.recheck });
 }
@@ -157,6 +193,7 @@ export async function runOsnSync(
 ): Promise<SyncOutcome> {
   hooks.phase("reading");
   hooks.pct(0);
+  const t0 = Date.now();
   const read = await readOsn(web, after, hooks.stopped, hooks.pct, idsOf(readOsnLocal(uid).partial));
   if (read === "auth") return { ok: false, reason: "signed-out" };
   if (!read) return { ok: false, reason: "unreadable" };
@@ -209,6 +246,11 @@ export async function runOsnSync(
     ].slice(0, KEEP),
   });
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
+  /* 🆕 T851 — «قائمتي» آخراً (كنتفليكس): فشلُها لا يغيّر نتيجةَ المزامنة */
+  if (Date.now() - t0 < MYLIST_START_BEFORE_MS && !hooks.stopped()) {
+    const mylist = await readOsnMyList(web, hooks.stopped, t0 + 150_000).catch(() => null);
+    if (mylist) writeOsnLocal(uid, { mylist: mylist.items, mylistMore: mylist.more, mylistAt: Date.now() });
+  }
   return { ok: true, episodes, movies, shows, newest, added: summary, asked, stats: { items: read.bookmarks.length, rec: built.records.length, part: built.partial.length, skip: built.skipped, unm: unmatched.length } };
 }
 

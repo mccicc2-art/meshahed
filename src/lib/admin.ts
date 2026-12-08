@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { AdminSubscribers } from "@/core/adminSubscribers";
 import type { AdminPulse } from "@/core/adminPulse";
 import { deployState, type DeployState } from "@/core/adminInbox";
+import type { ScreenRow } from "@/core/screens";
 
 export type AdminOverview = {
   generated_at: string;
@@ -648,6 +649,9 @@ export const DATA_MAP: {
     keep: "بلا حدّ", pruned: false },
   { table: "profile_views", what: "من زار ملفَّ من", kind: "behaviour",
     keep: "بلا حدّ", pruned: false },
+  /* 🆕 ٨٥٠ — يومٌ وشاشةٌ ومنصّةٌ وعدد: لا شيءَ عن أحد، فلا يُحذف (حجمُه ~٤٥ صفّاً في اليوم) */
+  { table: "screen_opens", what: "عددُ فتح كلِّ شاشةٍ في اليوم لكلِّ منصّة — بلا هويّةٍ ولا جهاز", kind: "technical",
+    keep: "بلا حدّ", pruned: false, decided: true },
   { table: "admin_audit", what: "فعلُ مديرٍ وهدفُه", kind: "technical",
     keep: "بلا حدّ (مقصود: سجلٌّ يُحذف ليس سجلّاً)", pruned: false, decided: true },
   /* A-11 — الهجرة ٢٢٣: وظيفةٌ ليليّةٌ تحذف ما فوق تسعين يوماً (أحمد ٢٣ أكتوبر) */
@@ -920,6 +924,23 @@ export async function getAdminBilling(): Promise<AdminBilling | null> {
  *
  * ⚖️ **وقبل تشغيل الهجرة**: الدالّةُ غائبةٌ ⇒ `null` ⇒ الصفحةُ تقول إنّ الأسماءَ لم تُقرأ وتُبقي أعدادَها (D-063).
  */
+/**
+ * 🆕 ٨٥٠ — **أين يدخل الأعضاء**: مجموعُ فتح كلِّ شاشةٍ لكلِّ منصّةٍ في الأيّام الكاملة الأخيرة (`admin_screen_opens`، الهجرة ٣١٣).
+ * `"missing"` = الهجرةُ لم تُشغَّل (الدالّةُ غائبة) فتقول الصفحةُ إنّ العدّ لم يبدأ؛ و`null` = تعذّرت القراءة. فرقٌ يُكتب لا يُخمَّن.
+ */
+export type ScreenOpens = { from: string; to: string; first: string | null; rows: ScreenRow[] };
+export const getScreenOpens = cache(async function getScreenOpens(days = 7): Promise<ScreenOpens | "missing" | null> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("admin_screen_opens", { p_days: days });
+    if (error) return error.code === "PGRST202" || /does not exist|Could not find the function/i.test(error.message) ? "missing" : null;
+    if (!data || !Array.isArray((data as ScreenOpens).rows)) return null;
+    return data as ScreenOpens;
+  } catch {
+    return null;
+  }
+});
+
 /**
  * 🆕 **ما تُقارن به أرقامُ اليوم** (المهمّة ٨٢٩ · الهجرة ٣١٠) — `admin_pulse` وحدَها، أعدادٌ بلا صفوف، والحارسُ في جسمها.
  * `admin_overview` تعرف «اليوم» ولا تعرف «أمس حتى الساعة نفسها» ولا الأسبوعَ الذي قبله — وبلا المقارنة لا حكمَ «تحسّن أو ساء».

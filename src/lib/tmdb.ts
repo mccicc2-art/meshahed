@@ -3198,7 +3198,7 @@ export async function searchByNameBoth(
   name: string,
   media: "tv" | "movie",
   year?: number,
-): Promise<{ hit: SearchResult | null; legacy: SearchResult | null }> {
+): Promise<{ hit: SearchResult | null; legacy: SearchResult | null; failed?: true }> {
   const none = { hit: null, legacy: null };
   const q = name.trim();
   if (!q) return none;
@@ -3249,7 +3249,8 @@ export async function searchByNameBoth(
         .sort((a, b) => Math.abs(yearOf(a) - year!) - Math.abs(yearOf(b) - year!));
     return { hit: choose(nearOf(all.own), nearOf(all.en)), legacy: old(nearOf(all.own)) };
   } catch {
-    return none;
+    /* 🆕 T848 — «تعذّر» غيرُ «لم يجد»: احتياطُ الاستيراد لا يعمل على خدمةٍ متعثّرة */
+    return { ...none, failed: true };
   }
 }
 

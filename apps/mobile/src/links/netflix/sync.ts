@@ -3,8 +3,16 @@ import { api, queryClient, write } from "../../api";
 import { askRecords, importRecords, type ImportPhase } from "../../settings/importPipeline";
 import type { RawRecord } from "@/core/importParse";
 import { LINKS_KEY, linksQueryFn } from "../api";
+import { dedupeMyList, type MyListItem } from "@/core/mylist";
 import {
+  buildNetflixMyList,
   buildNetflixRecords,
+  NETFLIX_MYLIST_PATH,
+  NETFLIX_SSR_MARK,
+  NETFLIX_TITLES_PER_REQUEST,
+  parseNetflixMyListCache,
+  parseNetflixTitles,
+  titlesRequest,
   historyRequest,
   mergeSeasonPages,
   moviesRequest,
@@ -18,6 +26,7 @@ import {
   type NetflixMovieProgress,
   type NetflixPartial,
   type NetflixSeason,
+  type NetflixTitle,
   type NetflixViewing,
 } from "@/core/netflix";
 import { useQuery } from "@tanstack/react-query";
@@ -56,7 +65,19 @@ export type NfxLocal = {
   partial?: NetflixPartial[];
   /** 🆕 T758 — أحدثُ مشاهدةٍ رآها العضوُ في «آخر ما أُضيف»: ما بعدها يُوسم «جديد» في زيارته التالية */
   seen?: string;
+  /** 🆕 T851 — «قائمتي» في المنصّة كما قُرئت في آخر مزامنةٍ قرأتها (كلُّها لا الجديدُ وحده). غيابُها = لم تُقرأ بعد، لا قائمةٌ فارغة */
+  mylist?: MyListItem[];
+  /** 🆕 T851 — القراءةُ ليست القائمةَ كلَّها (بعدها المزيد · عملٌ بلا اسم · عددٌ لا يُعرف): يُضاف ما فيها ولا يُخرج بها شيء */
+  mylistMore?: boolean;
+  /** 🆕 T851 — متى قُرئت «قائمتي» آخرَ مرّة — الحذفُ يُحسب مرّةً لكلِّ قراءةٍ جديدة، لا لكلِّ مزامنة (المراجعةُ المستقلّة) */
+  mylistAt?: number;
 };
+
+/**
+ * 🆕 T851 — **«قائمتي» آخرَ المزامنة لا في وسطها**: تُقرأ بعد أن يُكتب السجلُّ ويُختم، فتعثّرُها لا يُضيّع مزامنةً. ولا تبدأ إن مضى
+ * من المزامنة ما يقارب مهلتَها (ثلاثُ دقائق، وأربعٌ في Disney+) — تُقرأ في المزامنة التالية.
+ */
+export const MYLIST_START_BEFORE_MS = 90_000;
 
 const fileOf = (uid: string) => new File(Paths.document, `netflix-${uid.replace(/[^a-z0-9-]/gi, "")}.json`);
 
@@ -182,6 +203,33 @@ export async function readMovies(web: NetflixWebRef, ready: NfxReady, items: Net
   return out;
 }
 
+/**
+ * 🆕 T851 — **«قائمتي»** من صفحة السجلّ نفسِها: كاشُ صفحة «قائمتي» (طلبٌ واحد)، ثمّ الأسماءُ بالإنجليزيّة أربعين أربعين بطلب
+ * الأعمال نفسِه الذي يقرأ تقدّمَ الأفلام. `null`: لم تُقرأ (الصفحةُ لم تُجب أو تغيّر شكلُها) — فيبقى ما قُرئ قبلها كما هو، ولا
+ * يُحسب ذلك قائمةً فارغة.
+ */
+export async function readNetflixMyList(web: NetflixWebRef, ready: NfxReady, stopped: () => boolean, until = Date.now() + 60_000): Promise<{ items: MyListItem[]; more: boolean } | null> {
+  if (!ready.moviesId) return null;
+  const raw = await web.ssr(NETFLIX_MYLIST_PATH, NETFLIX_SSR_MARK, 20_000);
+  const page = raw ? parseNetflixMyListCache(raw) : null;
+  if (!page) return null;
+  const ids = page.entries.map((e) => e.videoId);
+  const titles = new Map<number, NetflixTitle>();
+  for (let i = 0; i < ids.length && !stopped(); i += NETFLIX_TITLES_PER_REQUEST) {
+    /* الوقتُ نفد ⇒ «لم تُقرأ» كلُّها — لا نصفُ قائمةٍ تُحسب القائمةَ كلَّها */
+    if (Date.now() > until) return null;
+    const json = await web.gql(titlesRequest(ready.moviesId, ids.slice(i, i + NETFLIX_TITLES_PER_REQUEST)), 20_000);
+    /* دفعةٌ لم تُجب ⇒ لا قراءةَ ناقصةً تُحسب القائمةَ كلَّها */
+    if (!json) return null;
+    for (const [id, t] of parseNetflixTitles(json)) titles.set(id, t);
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  if (stopped()) return null;
+  const built = buildNetflixMyList(page, titles);
+  const d = dedupeMyList("netflix", built.items);
+  return { items: d.items, more: built.more || d.cut };
+}
+
 export type SyncPhase = "reading" | ImportPhase;
 export type SyncOutcome =
   /** 🆕 T579 — `asked`: أسئلةٌ «شاهدتها؟» كُتبت بدل الإضافة (المفتاحُ مطفأ) */
@@ -248,6 +296,7 @@ export async function runNetflixSync(
 ): Promise<SyncOutcome> {
   hooks.phase("reading");
   hooks.pct(0);
+  const t0 = Date.now();
   const items = await readHistory(web, ready, after);
   if (!items) return { ok: false, reason: "unreadable" };
   /* 🆕 المهمّة ٧٣٨ — القراءةُ تبلغ أين وصلت (كانت صفراً حتى تنتهي): السجلُّ ثلثُها، ثمّ المواسمُ عملاً عملاً، ثمّ الأفلام */
@@ -299,6 +348,11 @@ export async function runNetflixSync(
     partial: [...built.partial, ...(prev.partial ?? [])].slice(0, KEEP),
   });
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
+  /* 🆕 T851 — «قائمتي» آخراً: فشلُها لا يغيّر نتيجةَ المزامنة — تُكتب على الجهاز وحدَه ويضيفها `MyListHost` */
+  if (Date.now() - t0 < MYLIST_START_BEFORE_MS && !hooks.stopped()) {
+    const mylist = await readNetflixMyList(web, ready, hooks.stopped, t0 + 150_000).catch(() => null);
+    if (mylist) writeLocal(uid, { mylist: mylist.items, mylistMore: mylist.more, mylistAt: Date.now() });
+  }
   return { ok: true, episodes, movies, shows, newest, added: summary, asked, stats: { items: fresh.length, rec: built.records.length, part: built.partial.length, skip: built.skipped, unm: unmatched.length } };
 }
 

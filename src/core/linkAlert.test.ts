@@ -54,3 +54,10 @@ test("النصّ والكلمةُ الآمنة", () => {
   assert.equal(alertWord("free text <b>"), "-");
   assert.equal(alertWord(null), "-");
 });
+
+test("T848 — rows the database refused say so, not «link failed»", () => {
+  assert.equal(linkAlertText({ what: "file", code: "write", hands: true }).title, "استيراد ملف: صفوف لم تُحفظ");
+  assert.match(linkAlertText({ what: "file", code: "write", hands: true }).body, /قبل ساعة/);
+  assert.equal(linkAlertText({ what: "netflix", code: "write", hands: false }).title, "Netflix: صفوف لم تُحفظ");
+  assert.match(linkAlertText({ what: "netflix", code: "write", hands: false }).body, /اليوم/);
+});

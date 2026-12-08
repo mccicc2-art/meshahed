@@ -25,6 +25,7 @@ import { AtvSyncHost } from "../src/links/appletv/AtvSyncHost";
 import { DisSyncHost } from "../src/links/disney/DisSyncHost";
 import { QuickRateHost } from "../src/quickRate/QuickRate";
 import { StartedHost } from "../src/links/started";
+import { MyListHost } from "../src/links/mylist";
 import { PositionsHost } from "../src/links/positions";
 import { startWidgetFeed } from "../src/widget/feed";
 import { TourHost } from "../src/tour/TourHost";
@@ -262,6 +263,8 @@ function Shell() {
       <QuickRateHost />
       {/* 🆕 T769 — «أضف ما بدأته إلى مكتبتك» بعد كلِّ مزامنة (`src/links/started.ts`) — لا يرسم شيئاً */}
       <StartedHost />
+      {/* 🆕 T851 — «قائمتي» من المنصّات إلى «للمشاهدة» بعد كلِّ مزامنةٍ ناجحة (تعمل وحدها، ويطفئها العضو من ورقتها — خالد «١ نعم تلقائياً») */}
+      <MyListHost />
       {/* 🆕 T825 — «وقفت هنا» من المنصّات بعد كلِّ مزامنة (`src/links/positions.ts`) — لا يرسم شيئاً */}
       <PositionsHost />
       {/* 🆕 D-1318 — الجولةُ أصليّةً: بطاقةٌ فوق المكدّس وفوق الطبقة، وتصمت في الحالة الشائعة (`src/tour/TourHost.tsx`) */}

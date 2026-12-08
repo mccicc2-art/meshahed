@@ -2,10 +2,11 @@ import { File, Paths } from "expo-file-system";
 import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../../api";
 import { LINKS_KEY } from "../api";
-import { buildPrimeRecords, parsePrimeDetail, parsePrimeHistory, primePagesToRead, PRIME_HISTORY_PATH, type PrimeBuild, type PrimeDetail, type PrimeHistoryItem } from "@/core/prime";
+import { buildPrimeRecords, parsePrimeDetail, parsePrimeHistory, parsePrimeWatchlist, primePagesToRead, PRIME_HISTORY_PATH, PRIME_WATCHLIST_PATH, type PrimeBuild, type PrimeDetail, type PrimeHistoryItem } from "@/core/prime";
+import { dedupeMyList, type MyListItem } from "@/core/mylist";
 import type { DeviceLinksState, NetflixAddedList, NetflixLinkBody, PlatformLinkInfo, PlatformLinkResult } from "@/core/contracts/deviceLinks";
 import type { NfxAdded, NfxLocal, SyncOutcome, SyncPhase } from "../netflix/sync";
-import { platformAdded, importOrAsk } from "../netflix/sync";
+import { MYLIST_START_BEFORE_MS, platformAdded, importOrAsk } from "../netflix/sync";
 import type { PrimeWebRef } from "./bridge";
 
 /**
@@ -113,6 +114,19 @@ export function buildPrime(read: PrimeRead, after: number | null): PrimeBuild {
 }
 
 /** مزامنةٌ كاملة: يقرأ، ويطابق، ويكتب، ويختم — كـ`runOsnSync` */
+/**
+ * 🆕 T851 — **قائمةُ المشاهدة في برايم** — صفحةٌ واحدةٌ بالإنجليزيّة (الجسرُ يقلّمها). `null`: لم تُقرأ — فيبقى ما قُرئ قبلها
+ * ولا تُحسب قائمةً فارغة.
+ */
+export async function readPrimeWatchlist(web: PrimeWebRef): Promise<{ items: MyListItem[]; more: boolean } | null> {
+  const page = await web.page(PRIME_WATCHLIST_PATH, 25_000);
+  if (!page || page === "auth" || page.kind !== "watchlist") return null;
+  const r = parsePrimeWatchlist(page.list);
+  if (!r) return null;
+  const d = dedupeMyList("prime", r.items);
+  return { items: d.items, more: r.more || d.cut };
+}
+
 export async function runPrimeSync(
   web: PrimeWebRef,
   uid: string,
@@ -121,6 +135,7 @@ export async function runPrimeSync(
 ): Promise<SyncOutcome> {
   hooks.phase("reading");
   hooks.pct(0);
+  const t0 = Date.now();
   const local = readPrimeLocal(uid);
   /* لا حدَّ (أوّلُ مزامنةٍ أو «استيراد الكل») ⇐ السجلُّ كلُّه؛ وإلّا ما بعد آخر مزامنة */
   const read = await readPrime(web, after, hooks.stopped, hooks.pct, (local.partial ?? []) as LocalPartial[]);
@@ -171,6 +186,11 @@ export async function runPrimeSync(
     ].slice(0, KEEP),
   });
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
+  /* 🆕 T851 — «قائمتي» آخراً (كنتفليكس): فشلُها لا يغيّر نتيجةَ المزامنة */
+  if (Date.now() - t0 < MYLIST_START_BEFORE_MS && !hooks.stopped()) {
+    const mylist = await readPrimeWatchlist(web).catch(() => null);
+    if (mylist) writePrimeLocal(uid, { mylist: mylist.items, mylistMore: mylist.more, mylistAt: Date.now() });
+  }
   return { ok: true, episodes, movies, shows, newest, added: summary, asked, stats: { items: read.items.length, rec: built.records.length, part: built.partial.length, skip: built.skipped, unm: unmatched.length } };
 }
 

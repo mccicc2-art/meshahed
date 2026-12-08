@@ -14,6 +14,7 @@
  *   **بلا معرّف IMDb ولا TMDB**، والاسمُ الإنجليزيُّ عندهم كتابةٌ صوتيّة («Anbar Al Mout») — فالمطابقةُ بالاسم العربيّ والسنة.
  */
 import type { RawRecord } from "./importParse.ts";
+import type { MyListItem } from "./mylist.ts";
 import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 /** نسبةُ «شوهدت» — قاعدةُ نتفليكس وOSN+ نفسُها، أو علامةُ شاهد «اكتملت» */
@@ -30,6 +31,10 @@ export const SHAHID_EP = {
   product: "proxy/v2.1/product/id",
   /** `GET` — عامّ */
   playlist: "proxy/v2.1/product/playlist",
+  /** 🆕 T851 — `GET` بجلسة العضو: معرّفاتُ «قائمتي» كلُّها (`{"ids":[…],"success":true}` — والفارغةُ `ids: []` صريحة، مقيس) */
+  mylistIds: "proxy/v2.1/personalization/ids",
+  /** 🆕 T851 — `GET` بجلسة العضو: أعمالُ «قائمتي» بأسمائها صفحةً صفحة (ثلاثون حدُّ الصفحة، مقيس). الفارغةُ ٤٠٤ — فالعددُ من `mylistIds` */
+  mylistPage: "proxy/v2.1/editorial/carousel",
 } as const;
 
 /** معرّفاتٌ في طلب التقدّم — حدُّ صفحته مئة */
@@ -302,4 +307,60 @@ export function buildShahidRecords(
     }
   }
   return { records, partial, skipped, newest, recorded };
+}
+
+/* ====== 🆕 T851 — **«قائمتي» في شاهد** (مقيسةٌ ٨ ديسمبر بمسلسلٍ وفيلمٍ أُضيفا للقياس بإذن خالد ثمّ حُذفا) ======
+ * مصدران: **المعرّفاتُ كلُّها** (`personalization/ids`) — وبها يُعرف تمامُ القائمة وفراغُها صراحةً؛ و**الأسماء** صفحةً صفحة
+ * (`editorial/carousel` بـ`subtype: "MyList"`): لكلِّ عملٍ معرّفُه واسمُه بلغة الطلب ونوعُه (`MOVIE` · `SHOW`) وتاريخُ إنتاجه.
+ * والمطابقةُ بالاسم العربيّ والسنة كبقيّة شاهد (الإنجليزيُّ عندهم كتابةٌ صوتيّة: «Sharhat Al Awja»).
+ */
+export const SHAHID_MYLIST_PAGE = 30;
+export const SHAHID_MYLIST_MAX_PAGES = 10;
+
+/** طلبُ صفحةٍ من أسماء القائمة */
+export function shahidMyListQuery(page: number): string {
+  return `request=${encodeURIComponent(JSON.stringify({ pageNumber: page, pageSize: SHAHID_MYLIST_PAGE, type: "personalized", subtype: "MyList" }))}&country=SAU`;
+}
+
+/** ردُّ المعرّفات ⇐ معرّفاتُ القائمة. ردٌّ بلا نجاحٍ صريحٍ أو بلا مصفوفة ⇒ `null` («لم تُقرأ» لا «فارغة») */
+export function parseShahidMyListIds(json: unknown): string[] | null {
+  const o = obj(json);
+  if (!o || o.success !== true || !Array.isArray(o.ids)) return null;
+  const out: string[] = [];
+  for (const v of o.ids) {
+    const id = str(v);
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** صفحةُ الأسماء ⇐ عملٌ لكلِّ معرّف، وهل بعدها صفحة */
+export function parseShahidMyListPage(json: unknown): { items: Map<string, { kind: "show" | "movie"; title: string; year: number | null }>; more: boolean } {
+  const o = obj(json);
+  const items = new Map<string, { kind: "show" | "movie"; title: string; year: number | null }>();
+  for (const v of Array.isArray(o?.editorialItems) ? o.editorialItems : []) {
+    const it = obj(obj(v)?.item);
+    const id = str(it?.id);
+    const title = (str(it?.title) ?? "").trim();
+    const type = String(it?.productType ?? "").toUpperCase();
+    const kind = type === "MOVIE" ? "movie" : type === "SHOW" ? "show" : null;
+    if (!it || !id || !title || !kind) continue;
+    items.set(id, { kind, title, year: yearOf(it.productionDate) ?? yearOf(it.releaseDate) });
+  }
+  return { items, more: o?.hasMore === true };
+}
+
+/** المعرّفاتُ والأسماء ⇐ أعمالُ القائمة بترتيبها. معرّفٌ بلا اسم (بثٌّ مباشرٌ أو صفحةٌ لم تُقرأ) يُترك — والقراءةُ حينها ناقصة */
+export function buildShahidMyList(ids: string[], named: Map<string, { kind: "show" | "movie"; title: string; year: number | null }>): { items: MyListItem[]; more: boolean } {
+  const items: MyListItem[] = [];
+  let missing = false;
+  for (const id of ids) {
+    const n = named.get(id);
+    if (!n) {
+      missing = true;
+      continue;
+    }
+    items.push({ kind: n.kind, title: n.title, year: n.year, id });
+  }
+  return { items, more: missing };
 }

@@ -17,6 +17,7 @@
  */
 import type { RawRecord } from "./importParse.ts";
 import { partialExtra, type PartialExtra } from "./positionMatch.ts";
+import type { MyListItem } from "./mylist.ts";
 
 /** نسبةُ «شوهدت» — ما دونها «بدأته ولم تكمله» ولا يدخل المكتبة (أحمد ٢٢ نوفمبر «١ ب») */
 export const NETFLIX_WATCHED_SHARE = 0.9;
@@ -118,11 +119,15 @@ export function seasonRequest(id: string, seasonId: number, count: number, curso
   };
 }
 
-/** جسمُ طلب الأفلام — معرّفاتٌ في طلبٍ واحد */
+/**
+ * جسمُ طلب الأفلام — معرّفاتٌ في طلبٍ واحد.
+ * 🆕 T851 (خالد ٨ ديسمبر «٥أ») — نتفليكس غيّرت متغيّرَه: صار نصوصاً باسمٍ آخر (`ids`) والطلبُ بالأرقام وحدها يُرفض (`INVALID_VARIABLES`،
+ * مقيس) — فبقيت أفلامُ نتفليكس كلُّها «بدأته» منذ التغيير (فيلمٌ واحدٌ دخل من نتفليكس في شهرين). يُرسل الشكلان معاً: الخادمُ يقبل ما يعرفه.
+ */
 export function moviesRequest(id: string, videoIds: number[]) {
   return {
     operationName: NETFLIX_OPS.movies,
-    variables: { videoIds },
+    variables: { ids: videoIds.map(String), videoIds },
     extensions: { persistedQuery: { id, version: NETFLIX_PQ_VERSION } },
   };
 }
@@ -130,7 +135,9 @@ export function moviesRequest(id: string, videoIds: number[]) {
 /** ردُّ الأفلام ⇐ تقدّمُ كلِّ فيلمٍ بمعرّفه. ما ليس فيلماً أو بلا معرّفٍ يُتخطّى */
 export function parseMovieProgress(json: unknown): Map<number, NetflixMovieProgress> {
   const out = new Map<number, NetflixMovieProgress>();
-  const videos = obj(obj(json)?.data)?.videos;
+  /* 🆕 T851 — الردُّ الجديدُ تحت `entities` (مقيس ٨ ديسمبر، والفيلمُ بموضعه ومدّته وسنته كما كان)، والقديمُ تحت `videos` */
+  const d = obj(obj(json)?.data);
+  const videos = Array.isArray(d?.entities) ? d.entities : d?.videos;
   if (!Array.isArray(videos)) return out;
   for (const v of videos) {
     const o = obj(v);
@@ -301,4 +308,157 @@ export function buildNetflixRecords(
     }
   }
   return { records, partial, skipped, newest };
+}
+
+/* ====== 🆕 T851 — **«قائمتي» في نتفليكس** (خالد ٨ ديسمبر «نفذ 3»، مقيسةٌ على ملفّ KHLD في Chrome خالد) ======
+ * - **أين هي**: «قائمتي» صارت صفّاً في صفحة «نتفليكس الخاصة بي» (`/browse/my-list` ⇐ `categoryId: "myProfile"`). والصفحةُ تأتي
+ *   مرسومةً من الخادم ومعها كاشُ GraphQL في نصّها (`netflix.reactContext.models.graphql = JSON.parse('…')`) — فتُقرأ بطلب الصفحة
+ *   نفسِها من صفحة السجلّ بجلسة العضو، **بلا انتقالٍ ولا طلبٍ محفوظٍ جديد**.
+ * - **أيُّ صفٍّ هو**: الاسمُ بلغة الملفّ («My List» · «قائمتي»)، ورقمُ تتبّعه (`trackId` = 273982100) واحدٌ في اللغتين (مقيس).
+ *   فيُعرف بأيٍّ منهما، و**يُؤكَّد كلُّ عملٍ بعلامة نتفليكس نفسِها** (`isInPlaylist`) في طلب الأسماء — فلا يدخل عملٌ من صفٍّ آخر.
+ * - **الاسمُ والسنةُ بالإنجليزيّة** من طلب الأعمال (`PreviewModalVideoTitleGroup` بترويسة اللغة) لا من الصفحة (لغةُ الملفّ).
+ *   وسنةُ المسلسل من الصفحة (`releaseYear` — سنةُ صدوره)، لا من الطلب (`latestYear` — سنةُ آخر موسم، ٢٠٢٢ لـBetter Call Saul).
+ * ⚠️ لم يُقَس صفٌّ أطولُ من ثلاثة أعمال: إن قال الكاشُ إنّ بعده المزيد (`hasNextPage`) يُقرأ الموجودُ ويُقال ذلك (`more`).
+ */
+export const NETFLIX_MYLIST_PATH = "/browse/my-list";
+/** بدايةُ الكاش في نصّ الصفحة — ما بعدها نصٌّ بين علامتَي اقتباسٍ مفردتين حتى `');` */
+export const NETFLIX_SSR_MARK = "netflix.reactContext.models.graphql = JSON.parse('";
+export const NETFLIX_MYLIST_TRACK = 273982100;
+const MYLIST_NAMES = new Set(["my list", "قائمتي"]);
+/** أعمالٌ في طلب الأسماء الواحد */
+export const NETFLIX_TITLES_PER_REQUEST = 40;
+
+/**
+ * نصٌّ بين علامتَي اقتباسٍ في JavaScript ⇐ قيمتُه، **بلا تنفيذ شيء** (لا `eval` ولا `Function` على نصٍّ من صفحةٍ أخرى).
+ * المقيسُ `\\` و`\'` وحدهما، والبقيّةُ احتياطٌ لتغيّرٍ قادم. تسلسلٌ لا يُفهم ⇒ `null` (لا تخمين).
+ */
+export function unescapeJsLiteral(raw: string): string | null {
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c !== "\\") {
+      out += c;
+      continue;
+    }
+    const n = raw[++i];
+    if (n === undefined) return null;
+    if (n === "x" || n === "u") {
+      const len = n === "x" ? 2 : 4;
+      const hex = raw.slice(i + 1, i + 1 + len);
+      if (!new RegExp(`^[0-9a-fA-F]{${len}}$`).test(hex)) return null;
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += len;
+      continue;
+    }
+    const simple: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v", "0": "\0" };
+    out += simple[n] ?? n;
+  }
+  return out;
+}
+
+/** ما في صفحة «قائمتي» من الكاش: الأعمالُ بترتيبها، وأيُّ صفٍّ وُجد، وهل بعده المزيد */
+export interface NetflixMyListPage {
+  entries: { videoId: number; kind: "show" | "movie" | "other"; releaseYear: number | null }[];
+  /** وُجد صفُّ «قائمتي» بعينه — وإلّا جُمعت أعمالُ الصفحة كلِّها لتُصفّى بعلامة نتفليكس (`isInPlaylist`) */
+  found: boolean;
+  /** القراءةُ ليست القائمةَ كلَّها: بعدها المزيد، أو لم يُعرف الصفُّ بعينه — فلا يُخرج بها شيءٌ من المكتبة */
+  more: boolean;
+}
+
+/** نصُّ الكاش (ما بين العلامتين، كما في الصفحة) ⇐ أعمالُ «قائمتي». كاشٌ لا يُفهم ⇒ `null` */
+export function parseNetflixMyListCache(literal: string): NetflixMyListPage | null {
+  const text = unescapeJsLiteral(literal);
+  if (text == null) return null;
+  let data: Obj | null;
+  try {
+    data = obj(obj(JSON.parse(text))?.data);
+  } catch {
+    return null;
+  }
+  if (!data) return null;
+  const resolve = (v: unknown): Obj | null => {
+    const o = obj(v);
+    const ref = str(o?.__ref);
+    return ref ? obj(data[ref]) : o;
+  };
+  const sections = Object.values(data)
+    .map(obj)
+    .filter((n): n is Obj => !!n && /Section$/.test(str(n.__typename)) && !!obj(n.entities));
+  /* لا صفَّ في الصفحة أصلاً ⇒ تغيّر شكلُها: «لم تُقرأ» لا «قائمةٌ فارغة» (قائمةٌ فارغةٌ تُخرج من المكتبة ما أضافته — المراجعةُ المستقلّة) */
+  if (!sections.length) return null;
+  const mine = sections.filter((n) => num(obj(n.loggingData)?.trackId) === NETFLIX_MYLIST_TRACK || MYLIST_NAMES.has(str(n.displayString).toLowerCase()));
+  const pick = mine.length ? mine : sections;
+  const entries: NetflixMyListPage["entries"] = [];
+  const seen = new Set<number>();
+  let more = false;
+  for (const s of pick) {
+    const conn = obj(s.entities);
+    if (obj(conn?.pageInfo)?.hasNextPage === true) more = true;
+    for (const e of Array.isArray(conn?.edges) ? conn.edges : []) {
+      const node = resolve(obj(e)?.node);
+      const ue = resolve(node?.unifiedEntity);
+      const ref = str(obj(node?.unifiedEntity)?.__ref) || str(node?.id);
+      const videoId = num(ue?.videoId) ?? num(/videoId\\?"?:(\d+)|Video:(\d+)/.exec(ref)?.slice(1).find(Boolean));
+      if (videoId == null || seen.has(videoId)) continue;
+      seen.add(videoId);
+      const type = str(ue?.__typename) || (ref.startsWith("Show:") ? "Show" : ref.startsWith("Movie:") ? "Movie" : "");
+      entries.push({ videoId, kind: type === "Show" ? "show" : type === "Movie" ? "movie" : "other", releaseYear: num(ue?.releaseYear) });
+    }
+  }
+  return { entries, found: mine.length > 0, more: mine.length === 0 || more };
+}
+
+/** جسمُ طلب الأعمال بمعرّفاتها — طلبُ الأفلام نفسُه (`moviesRequest`): يعيد المسلسلاتِ أيضاً بأسمائها وعلامة «قائمتي» (مقيس) */
+export const titlesRequest = moviesRequest;
+
+/** عملٌ من ردّ الأعمال */
+export interface NetflixTitle {
+  kind: "show" | "movie" | "other";
+  title: string;
+  latestYear: number | null;
+  /** في «قائمتي» عند نتفليكس الآن (`isInPlaylist`) — `null`: لم يُذكر */
+  inList: boolean | null;
+}
+
+/** ردُّ الأعمال ⇐ عملٌ لكلِّ معرّف. الشكلان: الجديدُ (`data.entities`، مقيس ٨ ديسمبر) والقديمُ (`data.videos`) */
+export function parseNetflixTitles(json: unknown): Map<number, NetflixTitle> {
+  const out = new Map<number, NetflixTitle>();
+  const d = obj(obj(json)?.data);
+  const list = Array.isArray(d?.entities) ? d.entities : Array.isArray(d?.videos) ? d.videos : [];
+  for (const v of list) {
+    const o = obj(v);
+    const id = num(o?.videoId);
+    if (!o || id == null) continue;
+    const type = str(o.__typename);
+    out.set(id, {
+      kind: type === "Show" ? "show" : type === "Movie" ? "movie" : "other",
+      title: str(o.title),
+      latestYear: num(o.latestYear),
+      inList: typeof o.isInPlaylist === "boolean" ? o.isInPlaylist : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * الصفحةُ والأسماءُ ⇐ أعمالُ «قائمتي». عملٌ بلا اسمٍ إنجليزيّ يُترك (لا يُطابَق باسم لغة الملفّ وحدَه)، وما تقول نتفليكس إنّه
+ * ليس في القائمة يُترك — وحين لم يُعرف الصفُّ بعينه (`found: false`) لا يُقبل إلّا ما أكّدته نتفليكس صراحةً.
+ */
+export function buildNetflixMyList(page: NetflixMyListPage, titles: Map<number, NetflixTitle>): { items: MyListItem[]; more: boolean } {
+  const out: MyListItem[] = [];
+  /* عملٌ في الصفّ لم يُعرف اسمُه ⇒ القراءةُ ناقصة: يبقى في القائمة عند نتفليكس، فلا يُعدّ خارجاً منها */
+  let unnamed = false;
+  for (const e of page.entries) {
+    const t = titles.get(e.videoId);
+    if (!t || !t.title) {
+      if (page.found) unnamed = true;
+      continue;
+    }
+    if (t.inList === false || (!page.found && t.inList !== true)) continue;
+    const kind = t.kind !== "other" ? t.kind : e.kind;
+    if (kind === "other") continue;
+    const year = kind === "show" ? e.releaseYear : (t.latestYear ?? e.releaseYear);
+    out.push({ kind, title: t.title, year, id: String(e.videoId) });
+  }
+  return { items: out, more: page.more || unnamed };
 }

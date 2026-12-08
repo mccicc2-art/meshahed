@@ -20,7 +20,7 @@ import { withIdentities, withPersonIdentities } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { mentionsIn } from "@/core/contracts/groups";
-import { notifyEpisodeReply, notifyMentions, notifyMessage, notifyNewsReply, notifyReply, notifyShareReply, notifySignal, notifyTalkMention } from "@/lib/push";
+import { notifyEpisodeReply, notifyLinkFailure, notifyMentions, notifyMessage, notifyNewsReply, notifyReply, notifyShareReply, notifySignal, notifyTalkMention } from "@/lib/push";
 import { LOCALE_COOKIE, normalizeLocale } from "@/core/i18n";
 import { REGION_COOKIE, normalizeRegion } from "@/core/region";
 import { TITLE_MODE_COOKIE, parseTitleMode, accountTitleMode } from "@/core/titleMode";
@@ -6495,9 +6495,27 @@ export async function deleteMyAccount(): Promise<{ error?: "busy" | "failed" }> 
 export async function resolveImportItems(
   requests: ResolveRequest[],
 ): Promise<ResolveResult[]> {
-  await requireUser("import-resolve", 90, 60_000);
+  const { supabase, user } = await requireUser("import-resolve", 90, 60_000);
   const list = (requests ?? []).slice(0, 40);
-  const { findByExternalId, searchByNameBoth, titleOf, tvByEpisode } = await import("@/lib/tmdb");
+  const { findByExternalId, getMovie, getTv, searchByNameBoth, searchNameCandidates, titleOf, tvByEpisode } = await import("@/lib/tmdb");
+  const { nameVariants, rescuePick } = await import("@/core/importRescue");
+
+  /* 🆕 T848 — **احتياطُ ما لم يجده الاسم** (خالد ٨ ديسمبر «3 … احتياط لها اذا ما عرفت عمل»): الاسمُ بلا ما أضافه الملفّ (سنةٌ
+     بين قوسين · موسم · عنوانٌ فرعيّ)، ولا يُقبل مرشّحُه إلّا بدليلٍ قويّ (`core/importRescue`). يعمل لما فشل وحدَه — فلا يغيّر
+     نتيجةً تجدها المطابقةُ اليوم، ولا يكلّف الاستيرادَ الناجحَ طلباً. وتعذُّرُ أيِّ خطوةٍ فيه = «لم نجد» كما كان. */
+  const rescue = async (name: string, media: "tv" | "movie", year?: number) => {
+    for (const q of nameVariants(name, year)) {
+      const cands = await searchNameCandidates(q.name, media, 3, media === "movie" ? q.year : undefined);
+      if (!cands.length) continue;
+      /* في مكتبته (RLS: صفوفُه وحدَه) — فشلُ القراءة «لا يُعرف»، والسنةُ تحكم وحدَها */
+      const { data } = await supabase.from("follows").select("tmdb_id").eq("user_id", user.id).eq("media_type", media).in("tmdb_id", cands.map((c) => c.id));
+      const i = rescuePick(cands, { media, year: q.year, cut: q.cut === true, library: new Set((data ?? []).map((r) => r.tmdb_id as number)) });
+      if (i == null) continue;
+      const row = media === "tv" ? await getTv(cands[i].id) : await getMovie(cands[i].id);
+      return { tmdbId: row.id, mediaType: media, title: titleOf(row), posterPath: safeImagePath(row.poster_path) };
+    }
+    return null;
+  };
 
   /* 🆕 **MyAnimeList ⇐ جدولُ Fribb** (`lib/fribb.ts`): رقمُ MAL يعطي مسلسلَ TMDB وموسمَه وإزاحتَه — لا بحثَ بالاسم (موسمُ أنمي
      باسمٍ ياباني يطابق خطأً). يُحمَّل مرّةً للدفعة وحين تطلبه وحدَه. **وتعذُّرُه خطأٌ يُقال** لا «لم نجد» على كلِّ عمل: من يرى
@@ -6588,8 +6606,9 @@ export async function resolveImportItems(
       }
 
       const media = req.kind === "name-tv" ? "tv" : "movie";
-      const { hit, legacy } = await searchByNameBoth(String(req.name ?? "").slice(0, 200), media, req.year);
-      if (!hit) return null;
+      const { hit, legacy, failed } = await searchByNameBoth(String(req.name ?? "").slice(0, 200), media, req.year);
+      /* `failed`: TMDB تعذّر لا «لم يجد» — الاحتياطُ لا يضاعف الطلبات على خدمةٍ متعثّرة */
+      if (!hit) return failed ? null : await rescue(String(req.name ?? "").slice(0, 200), media, req.year).catch(() => null);
       return {
         tmdbId: hit.id,
         mediaType: media,
@@ -6655,6 +6674,13 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
   /* 🆕 T612 — والمنصّاتُ من قائمتها (`PLATFORM_KINDS`): كلُّ منصّةٍ تُضاف هناك تُوسم هنا دون تعديل */
   const source = isPlatformKind(payload?.source) ? payload.source : ("import" as const);
   const upsertOpts = (onConflict: string) => ({ onConflict, ...(keep ? { ignoreDuplicates: true } : {}) });
+  /* 🆕 T848 — **ما ردّته القاعدةُ لا يمرّ بصمت** (خالد ٨ ديسمبر «6 نفذها»): الكتاباتُ الأربع (المتابعات · الأفلام · التقييمات ·
+     الحلقات) كانت تُعدّ أقلَّ وتمضي — فالعضوُ يرى «تمّ» ونحن لا نعرف أنّ جزءاً لم يُكتب. تُجمع رموزُ الرفض هنا ويُنبَّه المديرون
+     مرّةً في آخر الدفعة (بحدّ التنبيه نفسِه). الردُّ للعضو لا يتغيّر. */
+  const rejected: string[] = [];
+  const noteReject = (table: string) => ({ error }: { error: { code?: string } | null }) => {
+    if (error) rejected.push(`${table}_${error.code || "x"}`);
+  };
 
   /* 🆕 **IMDb — ما يُعلَّم ضمناً يُحسب هنا لا عند العميل** (R58): «المسلسلُ كلُّه» (`all`، «١ ب») و«الحلقةُ وما قبلها»
      (`upTo`، «٢ أ») يحتاجان مواسمَ العمل كما يعرفها TMDB اليوم — فتُجلب تفاصيلُه مرّةً لكلِّ مسلسلٍ منها (خمسةٌ في
@@ -6820,9 +6846,11 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
      الجداولُ الثلاثةُ الباقية معاً — مستقلّةٌ تماماً بعضُها عن بعض. */
   const followRows = [...showFollowRows, ...movieFollowRows];
   if (followRows.length) {
-    await supabase
-      .from("follows")
-      .upsert(followRows, upsertOpts("user_id,tmdb_id,media_type"));
+    noteReject("follows")(
+      await supabase
+        .from("follows")
+        .upsert(followRows, upsertOpts("user_id,tmdb_id,media_type")),
+    );
   }
 
   /* 🆕 **الضمنيُّ لا يدهس ما عند صاحبه**: حلقةٌ أشّرها في Loopz بتاريخها الحقيقيّ تبقى كما هي — فما شوهد يُقرأ أوّلاً
@@ -6889,14 +6917,16 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
     writes.push(
       supabase
         .from("watched_movies")
-        .upsert(watchedMovieRows, upsertOpts("user_id,movie_tmdb_id")),
+        .upsert(watchedMovieRows, upsertOpts("user_id,movie_tmdb_id"))
+        .then(noteReject("watched_movies")),
     );
   }
   if (ratingRows.length) {
     writes.push(
       supabase
         .from("ratings")
-        .upsert(ratingRows, upsertOpts("user_id,tmdb_id,media_type")),
+        .upsert(ratingRows, upsertOpts("user_id,tmdb_id,media_type"))
+        .then(noteReject("ratings")),
     );
   }
   // دفعات حتى لا يُرفض الطلب لضخامته — كما كان
@@ -6908,6 +6938,7 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
         .upsert(slice, upsertOpts("user_id,show_tmdb_id,season_number,episode_number"))
         .then(({ error }) => {
           if (!error) epCount += slice.length;
+          else noteReject("watched_episodes")({ error });
         }),
     );
   }
@@ -7009,6 +7040,14 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
       favorites = added?.length ?? 0;
       if (favorites) await supabase.from("user_lists").update({ updated_at: stamp }).eq("id", fav.id);
     }
+  }
+
+  /* المنصّةُ باسمها ومزامنتُها خلفيّة (حدُّها مرّةً في اليوم)؛ وما سواها ملفٌّ يرفعه العضو بيده الآن (مرّةً في الساعة) */
+  if (rejected.length) {
+    const platform = isPlatformKind(payload?.source) ? payload.source : null;
+    /* الملاحظةُ بصيغة ما يقبله السجلّ (`notifyLinkFailure`: حروفٌ صغيرةٌ وأرقامٌ و«_» وحدَها) — وإلّا سقطت بصمت ولم يجد المديرُ السببَ */
+    const note = [...new Set(rejected)].map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_")).join("__").slice(0, 120);
+    notifyLinkFailure({ what: platform ?? "file", code: "write", hands: !platform }, { log: true, note });
   }
 
   return {

@@ -14,6 +14,7 @@
  * ⚠️ **ما يصل هنا مقلَّمٌ في الصفحة نفسِها**: لا رمزَ ولا رابطَ حذفٍ ولا معرّفَ ملفّ — أسماءٌ وأرقامٌ وأوقاتٌ وحالاتُ تشغيل.
  */
 import type { RawRecord } from "./importParse.ts";
+import type { MyListItem } from "./mylist.ts";
 import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 export const PRIME_ORIGIN = "https://www.primevideo.com";
@@ -242,4 +243,48 @@ export function buildPrimeRecords(items: PrimeHistoryItem[], pages: Map<string, 
     }
   }
   return { records, partial, skipped, newest, recorded };
+}
+
+/* ====== 🆕 T851 — **قائمةُ المشاهدة في برايم** (`/mystuff/watchlist`، مقيسةٌ ٨ ديسمبر بمسلسلٍ وفيلمٍ أُضيفا للقياس ثمّ حُذفا) ======
+ * الصفحةُ نفسُها تحمل القائمة (`init.preparations.body.content` من نوع `MyStuffWatchlistView`): حاويةٌ (`Grid`) فيها الأعمالُ بأسمائها
+ * ونوعها (`Movie` · `TV Show`) وسنتها ورابطها، و`estimatedTotal` عددُها كلُّه. والجسرُ يطلبها بالإنجليزيّة كصفحات العمل.
+ * ⚖️ سنةُ المسلسل هنا سنةُ موسمه المعروض (Reacher ⇐ 2023 وصدر 2022) — فلا تُرسل له؛ وللفيلم تُرسل.
+ */
+export const PRIME_WATCHLIST_PATH = "/mystuff/watchlist";
+
+/** ما يحمله الجسرُ من الصفحة مقلَّماً: عملٌ عملٌ بلا روابط تشغيلٍ ولا صور */
+export interface PrimeWatchlistSlim {
+  items: { t: unknown; k: unknown; y: unknown; p: unknown }[];
+  total: unknown;
+  /** وُجدت الحاوياتُ في الصفحة (مصفوفة) — غيابُها تغيّرُ شكلٍ لا قائمةٌ فارغة */
+  ok?: unknown;
+}
+
+/**
+ * القائمةُ المقلَّمة ⇐ أعمال «قائمتي». ما ليس فيلماً ولا مسلسلاً (رياضةٌ مثلاً) يُترك. `null`: الصفحةُ تغيّر شكلُها (لا حاويات) — «لم تُقرأ»
+ * لا «قائمةٌ فارغة». والمعرّفُ مسارُ العمل **بلا بادئة اللغة** (`/-/en/detail/X` و`/detail/X` عملٌ واحد — المراجعةُ المستقلّة).
+ */
+export function parsePrimeWatchlist(raw: unknown): { items: MyListItem[]; more: boolean } | null {
+  const o = obj(raw);
+  if (!o || o.ok !== true || !Array.isArray(o.items)) return null;
+  const list = o.items;
+  const items: MyListItem[] = [];
+  let odd = false;
+  for (const v of list) {
+    const x = obj(v);
+    const title = str(x?.t);
+    const kind = str(x?.k);
+    if (!x || !title || !kind) {
+      odd = true;
+      continue;
+    }
+    const k = /^movie$/i.test(kind) ? "movie" : /tv|show|series|season/i.test(kind) ? "show" : null;
+    if (!k) continue;
+    const y = int(x.y, 2100);
+    const path = detailPath(x.p);
+    items.push({ kind: k, title, year: k === "movie" && y != null && y > 1870 ? y : null, id: path ? path.replace(/^\/-\/[a-z]{2}(?=\/)/, "") : null });
+  }
+  const total = int(o.total, 100_000);
+  /* عددٌ لا يُعرف · أكثرُ ممّا قُرئ · بطاقةٌ لا تُفهم ⇒ ناقصة */
+  return { items, more: odd || total == null || total > list.length };
 }

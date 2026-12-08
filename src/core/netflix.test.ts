@@ -156,11 +156,23 @@ const MOVIES = {
 test("طلبُ الأفلام: معرّفاتٌ في طلبٍ واحد، والردُّ ⇐ موضعٌ ومدّةٌ وسنة", () => {
   const r = moviesRequest("abc", [1, 2]);
   assert.equal(r.operationName, "PreviewModalVideoTitleGroup");
-  assert.deepEqual(r.variables, { videoIds: [1, 2] });
+  assert.deepEqual(r.variables, { ids: ["1", "2"], videoIds: [1, 2] });
   const m = parseMovieProgress(MOVIES);
   assert.equal(m.size, 3);
   assert.deepEqual(m.get(81763251), { positionSec: 5491, runtimeSec: 5871, year: 2026 });
   assert.equal(parseMovieProgress({ errors: [] }).size, 0);
+  /* 🆕 T851 — الشكلُ الجديد (مقيس ٨ ديسمبر): `data.entities`، وفيه ما ليس فيلماً و`null` لمعرّفٍ لا يُعرف */
+  const now = parseMovieProgress({
+    data: {
+      entities: [
+        { __typename: "Movie", videoId: 81458416, bookmark: { position: 8000 }, displayRuntimeSec: 8480, latestYear: 2022 },
+        null,
+        { __typename: "Show", videoId: 80021955, latestYear: 2022 },
+      ],
+    },
+  });
+  assert.equal(now.size, 1);
+  assert.deepEqual(now.get(81458416), { positionSec: 8000, runtimeSec: 8480, year: 2022 });
 });
 
 test("الأفلام: ٩٠٪ تدخل بسنتها، وموضعٌ صفرٌ يبقى «بدأته» (أحمد «١أ»)", () => {

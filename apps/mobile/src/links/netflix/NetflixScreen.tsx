@@ -34,6 +34,8 @@ import { clearLocal, linkNetflix, readHistory, readLocal, setPlatformAutoAdd, un
 import { requestNetflixSignOut, requestNetflixSync, useNetflixSync, type NfxSyncState } from "./NetflixSyncHost";
 import { useLayout } from "../../layout";
 import { addOneStarted, setStarted, startedKey, useStarted } from "../started";
+import { addOneMyList, forgetMyListPlatform, setMyList, useMyList } from "../mylist";
+import { myListKey, type MyListItem } from "@/core/mylist";
 
 /**
  * ====== 🆕 صفحةُ نتفليكس — الفكرةُ «ب»، لوحةُ الملخّص (التصاميمُ المعتمدة ٢٥ نوفمبر: «اعتمد») ======
@@ -44,7 +46,7 @@ import { addOneStarted, setStarted, startedKey, useStarted } from "../started";
  *   ثمّ «السجلّ» (ما دخل · لم نطابقه · بدأته ولم تكمله) و«الربط» (غيّر الملفّ الشخصي · فك الربط).
  * - **للمجانيّ**: الربطُ لـLoopz+ (أحمد «٣ب») — بابُ الاشتراك.
  */
-type Overlay = null | "consent" | "login" | "ask" | "unlink" | "added" | "unmatched" | "partial";
+type Overlay = null | "consent" | "login" | "ask" | "unlink" | "added" | "unmatched" | "partial" | "mylist";
 export type LoginWhy = "link" | "relogin" | "profile";
 
 /**
@@ -138,6 +140,8 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
   const added = drv.useAdded(!!nfx);
   const uid = me?.id ?? "";
   const [local, setLocal] = useState<NfxLocal>(() => (uid ? drv.readLocal(uid) : {}));
+  /* 🆕 T851 — مع الخطّافات قبل أيِّ رجوعٍ مبكّر (قاعدةُ الخطّافات — المراجعةُ المستقلّة: كان بعدها فينهار الرسمُ حين تصل الحال) */
+  const myList = useMyList(uid);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [why, setWhy] = useState<LoginWhy>("link");
   const [found, setFound] = useState<{ name: string; episodes: number; movies: number } | null>(null);
@@ -243,7 +247,9 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
       await drv.link(found.name, importAll);
       haptic.pick();
       setOverlay(null);
-      if (uid) setLocal(drv.writeLocal(uid, { added: [], unmatched: [], partial: [] }));
+      /* 🆕 T851 — «قائمتي» ملفٍّ سابقٍ لا تبقى لملفٍّ جديد: تُقرأ في أوّل مزامنةٍ له */
+      if (uid) setLocal(drv.writeLocal(uid, { added: [], unmatched: [], partial: [], mylist: undefined, mylistMore: undefined, mylistAt: undefined }));
+      if (uid) void forgetMyListPlatform(uid, drv.platform);
       if (importAll) drv.requestSync("import");
       if (from === "welcome") router.back();
     } catch (e) {
@@ -282,6 +288,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
       ) : null}
       {overlay === "unmatched" ? <ListSheet title={t.nfxUnmatched} note={t.nfxUnmatchedNote} rows={(local.unmatched ?? []).map((u) => ({ title: u }))} onClose={() => setOverlay(null)} /> : null}
       {overlay === "partial" ? <StartedSheet platform={drv.platform} uid={uid} partial={local.partial ?? []} onClose={() => setOverlay(null)} /> : null}
+      {overlay === "mylist" ? <MyListSheet platform={drv.platform} uid={uid} items={local.mylist ?? []} more={!!local.mylistMore} onClose={() => setOverlay(null)} /> : null}
     </>
   );
 
@@ -424,6 +431,8 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
       {heading(t.nfxAutoAddGroup)}
       <Group>
         <Toggle icon="repeat" label={t.nfxAutoAdd} hint={t.nfxAutoAddHint} checked={autoAdd ?? nfx.auto_add !== false} onChange={() => void flipAuto(!(autoAdd ?? nfx.auto_add !== false))} />
+        {/* 🆕 T851 — «قائمتي» في المنصّة: يظهر بعد أن تقرأها مزامنةٌ أوّلَ مرّة (المنصّاتُ التي تُقرأ قائمتُها وحدها) */}
+        {local.mylist ? <Row icon="bookmark" title={t.myListRow(drv.name)} subtitle={myList.on ? t.myListSubOn : t.myListSubOff} badge={local.mylist.length ? count(local.mylist.length) : undefined} onPress={() => setOverlay("mylist")} /> : null}
         <Row icon="person" title={t.changeProfileOf(drv.name)} onPress={() => openLogin("profile")} />
         {nfx.since_at ? <Row icon="download" title={t.nfxImportPast} onPress={() => openLogin("profile")} /> : null}
       </Group>
@@ -691,6 +700,57 @@ function AskSheet({ drv, found, busy, onClose, onChoose }: { drv: PlatformDriver
 }
 
 /**
+ * 🆕 T851 — **صفُّ عملٍ في ورقة** («بدأته ولم تكمله» و«قائمتي»): ملصقُه واسمُه في Loopz، وسطرُ النوع، وشريطُ ما شوهد إن عُرف، و«أضف»
+ * أو «أُضيف». صفٌّ واحدٌ للورقتين (لا نسختان منه — المراجعةُ المستقلّة).
+ * مراجعةُ T799 — الصفُّ `View` والجزءُ الذي يفتح العمل `Pressable` بجانب الزرّ لا حولَه: صفٌّ قابلٌ للّمس كلُّه عنصرٌ واحدٌ لقارئ الشاشة فلا
+ * يبلغ «أضف» داخله. والفاصلُ بين الصفوف يرسمه `Group`.
+ */
+function PickRow({ hit, name, sub, show, pct, done, busy, onOpen, onAdd }: { hit: ResolveResult | null; name: string; sub: string; show: boolean; pct: number | null; done: boolean; busy: boolean; onOpen: () => void; onAdd: () => void }) {
+  const { t, tokens } = useApp();
+  const router = useRouter();
+  const poster = hit?.posterPath ? posterFor(hit.posterPath, 42) : null;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 14 }}>
+      <Pressable
+        disabled={!hit}
+        onPress={() => {
+          if (!hit) return;
+          onOpen();
+          router.push({ pathname: "/title/[kind]/[id]", params: { kind: hit.mediaType, id: String(hit.tmdbId), from: "links" } });
+        }}
+        accessibilityRole={hit ? "link" : "text"}
+        accessibilityLabel={`${name} · ${sub}`}
+        style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.75 : 1 })}
+      >
+        <View style={{ width: 42, height: 63, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+          {/* الملصقُ زينةٌ: الاسمُ في وصف الصفّ نفسِه */}
+          {poster ? <Image source={{ uri: poster }} alt="" accessible={false} style={{ width: 42, height: 63 }} contentFit="cover" /> : <Icon name={show ? "tv" : "film"} size={18} color={tokens.muted} />}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text size={14} weight="700" numberOfLines={2} autoDir style={{ lineHeight: 19 }}>{name}</Text>
+          <Text size={12.5} muted numberOfLines={1} style={{ marginTop: 2 }}>{sub}</Text>
+          {pct != null ? (
+            <View style={{ height: 4, borderRadius: 2, backgroundColor: tokens.divider, overflow: "hidden", marginTop: 6 }}>
+              <View style={{ width: `${Math.max(2, Math.min(100, pct))}%`, height: "100%", backgroundColor: tokens.accent }} />
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+      {done ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="check" size={14} color={tokens.success} />
+          <Text size={13} weight="700" color={tokens.success}>{t.startedAdded}</Text>
+        </View>
+      ) : busy ? (
+        <ActivityIndicator size="small" color={tokens.muted} />
+      ) : (
+        <Button size="sm" variant="ghost" label={t.startedAdd} onPress={onAdd} />
+      )}
+    </View>
+  );
+}
+
+/**
  * 🆕 T769 — **«بدأته ولم تكمله»** (أحمد ٥ ديسمبر «ج»): مفتاحُ «أضف ما بدأته إلى مكتبتك» فوق القائمة — لكلِّ المنصّات المربوطة ومطفأٌ حتى
  * يُشغَّل («١ب ٢ب») — وكلُّ صفٍّ أُضيف يقول «أُضيف». صفٌّ واحدٌ لكلِّ عمل (`startedKey`): حلقاتُ المسلسل الواحد صفُّه بأحدثها.
  */
@@ -701,8 +761,7 @@ function AskSheet({ drv, found, busy, onClose, onChoose }: { drv: PlatformDriver
  * (لن يُضاف). ولمسةُ الصفّ تفتح صفحةَ العمل لمن يريد أن يكمله.
  */
 function StartedSheet({ platform, uid, partial, onClose }: { platform: PlatformKind; uid: string; partial: NonNullable<NfxLocal["partial"]>; onClose: () => void }) {
-  const { t, tokens } = useApp();
-  const router = useRouter();
+  const { t } = useApp();
   const st = useStarted(uid);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<ReadonlySet<string>>(() => new Set());
@@ -788,53 +847,125 @@ function StartedSheet({ platform, uid, partial, onClose }: { platform: PlatformK
               const pct = p.share != null ? Math.round(p.share * 100) : null;
               const sub = [p.show ? t.typeSeries : t.typeMovie, p.show && p.season != null && p.episode != null ? t.seasonEpLine(p.season, p.episode) : null, pct != null ? t.startedWatchedPct(pct) : null].filter(Boolean).join(" · ");
               const done = added.has(k);
-              const poster = hit?.posterPath ? posterFor(hit.posterPath, 42) : null;
               const name = hit?.title?.trim() || p.show || p.title;
               return (
-                /* مراجعةُ T799 — الصفُّ `View` والجزءُ الذي يفتح العمل `Pressable` بجانب الزرّ لا حولَه: صفٌّ قابلٌ للّمس كلُّه عنصرٌ واحدٌ
-                   لقارئ الشاشة فلا يبلغ «أضف» داخله. والفاصلُ بين الصفوف يرسمه `Group` */
-                <View key={`${k}-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 14 }}>
-                  <Pressable
-                    disabled={!hit}
-                    onPress={() => {
-                      if (!hit) return;
-                      onClose();
-                      router.push({ pathname: "/title/[kind]/[id]", params: { kind: hit.mediaType, id: String(hit.tmdbId), from: "links" } });
-                    }}
-                    accessibilityRole={hit ? "link" : "text"}
-                    accessibilityLabel={`${name} · ${sub}`}
-                    style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.75 : 1 })}
-                  >
-                    <View style={{ width: 42, height: 63, borderRadius: radius.sm, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-                      {poster ? <Image source={{ uri: poster }} style={{ width: 42, height: 63 }} contentFit="cover" /> : <Icon name={p.show ? "tv" : "film"} size={18} color={tokens.muted} />}
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text size={14} weight="700" numberOfLines={2} autoDir style={{ lineHeight: 19 }}>{name}</Text>
-                      <Text size={12.5} muted numberOfLines={1} style={{ marginTop: 2 }}>{sub}</Text>
-                      {pct != null ? (
-                        <View style={{ height: 4, borderRadius: 2, backgroundColor: tokens.divider, overflow: "hidden", marginTop: 6 }}>
-                          <View style={{ width: `${Math.max(2, Math.min(100, pct))}%`, height: "100%", backgroundColor: tokens.accent }} />
-                        </View>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                  {done ? (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                      <Icon name="check" size={14} color={tokens.success} />
-                      <Text size={13} weight="700" color={tokens.success}>{t.startedAdded}</Text>
-                    </View>
-                  ) : adding.has(k) || (busy && st.on) || (art.isPending && !hit) ? (
-                    <ActivityIndicator size="small" color={tokens.muted} />
-                  ) : (
-                    <Button size="sm" variant="ghost" label={t.startedAdd} onPress={() => addOne(p)} />
-                  )}
-                </View>
-              );
+                <PickRow
+                  key={`${k}-${i}`}
+                  hit={hit}
+                  name={name}
+                  sub={sub}
+                  show={!!p.show}
+                  pct={pct}
+                  done={done}
+                  busy={adding.has(k) || (busy && st.on) || (art.isPending && !hit)}
+                  onOpen={onClose}
+                  onAdd={() => addOne(p)}
+                />              );
             })}
           </Group>
         ) : (
           <Text size={14} muted style={{ textAlign: "center", paddingVertical: 12 }}>{t.nfxEmpty}</Text>
         )}
+      </View>
+    </Sheet>
+  );
+}
+
+/**
+ * 🆕 T851 — **ورقةُ «قائمتي»** (خالد ٨ ديسمبر «نفذ 3»): المفتاحُ فوق القائمة، ثمّ كلُّ عملٍ بملصقه واسمه في Loopz وزرُّ «أضف» لكلٍّ
+ * وحده — أختُ ورقة «بدأته ولم تكمله» بصفّها وزرّها وبابِ مطابقتها نفسِه (`/api/v1/me/import/resolve`)، بلا سطر النسبة.
+ */
+function MyListSheet({ platform, uid, items, more, onClose }: { platform: PlatformKind; uid: string; items: MyListItem[]; more: boolean; onClose: () => void }) {
+  const { t } = useApp();
+  const st = useMyList(uid);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<ReadonlySet<string>>(() => new Set());
+  const addingRef = useRef(new Set<string>());
+  const added = new Set(st.added);
+  const rows = useMemo(() => items.slice(0, 100), [items]);
+  const art = useQuery({
+    queryKey: ["mylist-art", platform, rows.map((i) => myListKey(platform, i)).join("|")],
+    queryFn: async () => {
+      const out = new Map<string, ResolveResult>();
+      const reqs: ResolveRequest[] = rows.map((i) => (i.kind === "show" ? { kind: "name-tv", name: i.title, ...(i.year ? { year: i.year } : {}) } : { kind: "name-movie", name: i.title, ...(i.year ? { year: i.year } : {}) }));
+      for (let n = 0; n < reqs.length; n += IMPORT_CHUNK.resolve) {
+        const slice = reqs.slice(n, n + IMPORT_CHUNK.resolve);
+        try {
+          const res = (await api<{ results: ResolveResult[] }>("/api/v1/me/import/resolve", { method: "POST", body: { requests: slice } })).data.results;
+          res.forEach((r, k) => out.set(myListKey(platform, rows[n + k]), r));
+        } catch {
+          /* تُترك هذه الدفعةُ بأسمائها — وزرُّها يطابق بنفسه */
+        }
+      }
+      return out;
+    },
+    enabled: rows.length > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const addOne = (it: MyListItem) => {
+    const k = myListKey(platform, it);
+    if (addingRef.current.has(k)) return;
+    addingRef.current.add(k);
+    haptic.pick();
+    setAdding((s) => new Set(s).add(k));
+    void addOneMyList(uid, platform, it)
+      .then((ok) => {
+        if (ok) haptic.success();
+      })
+      .finally(() => {
+        addingRef.current.delete(k);
+        setAdding((s) => {
+          const n = new Set(s);
+          n.delete(k);
+          return n;
+        });
+      });
+  };
+  return (
+    <Sheet title={t.myListTitle} onClose={onClose} scroll>
+      <View style={{ gap: 12, paddingBottom: 8 }}>
+        <Text size={13} muted style={{ lineHeight: 20 }}>{t.myListNote}</Text>
+        <Group>
+          <Toggle
+            label={t.myListAutoTitle}
+            hint={t.myListAutoHint}
+            checked={st.on}
+            disabled={busy || !uid}
+            onChange={() => {
+              haptic.pick();
+              setBusy(true);
+              void setMyList(uid, !st.on).finally(() => setBusy(false));
+            }}
+          />
+        </Group>
+        {rows.length ? (
+          <Group>
+            {rows.map((it, i) => {
+              const k = myListKey(platform, it);
+              const hit = art.data?.get(k) ?? null;
+              const sub = [it.kind === "show" ? t.typeSeries : t.typeMovie, it.year ? String(it.year) : null].filter(Boolean).join(" · ");
+              const done = added.has(k);
+              const name = hit?.title?.trim() || it.title;
+              return (
+                <PickRow
+                  key={`${k}-${i}`}
+                  hit={hit}
+                  name={name}
+                  sub={sub}
+                  show={it.kind === "show"}
+                  pct={null}
+                  done={done}
+                  busy={adding.has(k) || (busy && st.on) || (art.isPending && !hit)}
+                  onOpen={onClose}
+                  onAdd={() => addOne(it)}
+                />              );
+            })}
+          </Group>
+        ) : (
+          <Text size={14} muted style={{ textAlign: "center", paddingVertical: 12 }}>{t.myListEmpty}</Text>
+        )}
+        {more ? <Text size={12.5} muted style={{ textAlign: "center" }}>{t.myListMore}</Text> : null}
       </View>
     </Sheet>
   );

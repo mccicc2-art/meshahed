@@ -15,6 +15,7 @@
  * - الحقلُ المجهولُ في الطلب يُرفض («unknown field») — فالأجسامُ هنا بحرف ما قيس.
  */
 import type { RawRecord } from "./importParse.ts";
+import type { MyListItem } from "./mylist.ts";
 import { partialExtra, type PartialExtra } from "./positionMatch.ts";
 
 /** نسبةُ «شوهدت» — قاعدةُ نتفليكس نفسُها (أحمد ٢٢ نوفمبر «١ ب»)، أو علامةُ OSN+ «اكتملت» */
@@ -30,6 +31,8 @@ export const OSN_EP = {
   seasons: "media/v1/get-episodes-by-season",
   movies: "media/v1/get-movies",
   profiles: "account/v1/get-profiles",
+  /** 🆕 T851 — «قائمتي» (مقيس ٨ ديسمبر على ملفّ KHLD: `{"items":[{"content":{"series":{"contentId":"1170"}},"isDeleted":false,…}]}`) */
+  mylist: "media/v1/get-my-list",
 } as const;
 
 /** معرّفاتٌ في الطلب الواحد — دفعةٌ معقولةٌ لا تُثقل على OSN+ في الاستيراد الأوّل */
@@ -294,4 +297,53 @@ export function buildOsnRecords(
     }
   }
   return { records, partial, skipped, newest, recorded };
+}
+
+/**
+ * 🆕 T851 — **«قائمتي» في OSN+** ⇐ معرّفاتُ مسلسلاتها وأفلامها بترتيبها. ما حذفه العضو (`isDeleted`) لا يُقرأ. والأسماءُ بالإنجليزيّة
+ * تُطلب بعدها من مساري المسلسلات والأفلام نفسيهما (`parseSeries` · `parseMovies`).
+ * ⚠️ المسلسلُ مقيس؛ والفيلمُ بشكل علامات المشاهدة نفسِه (`content.movie.contentId`) ولم يُرَ في القائمة بعد.
+ */
+export function parseOsnMyList(json: unknown): { kind: "show" | "movie"; id: string }[] | null {
+  const items = obj(json)?.items;
+  /* بلا `items` ⇒ تغيّر شكلُ الردّ: «لم تُقرأ» لا «قائمةٌ فارغة» (المراجعةُ المستقلّة) */
+  if (!Array.isArray(items)) return null;
+  const out: { kind: "show" | "movie"; id: string }[] = [];
+  const seen = new Set<string>();
+  for (const v of items) {
+    const it = obj(v);
+    if (!it || it.isDeleted === true) continue;
+    const c = obj(it.content);
+    const sr = str(obj(c?.series)?.contentId) ?? str(obj(c?.seriesContentId)?.value);
+    const mv = str(obj(c?.movie)?.contentId) ?? str(obj(c?.movieContentId)?.value);
+    const one = sr ? { kind: "show" as const, id: sr } : mv ? { kind: "movie" as const, id: mv } : null;
+    if (!one || seen.has(`${one.kind}:${one.id}`)) continue;
+    seen.add(`${one.kind}:${one.id}`);
+    out.push(one);
+  }
+  return out;
+}
+
+/**
+ * ⚠️ **حدُّ الصفحة في ردّ القائمة لم يُقَس** (القائمةُ المقيسةُ عملٌ واحد) — فقراءةُ OSN+ تُعدّ ناقصةً دائماً: يُضاف ما فيها ولا يُخرج
+ * بها شيءٌ من المكتبة حتى تُقاس قائمةٌ طويلة (المراجعةُ المستقلّة). حينها يُبدَّل هذا بالحدّ المقيس.
+ */
+export const OSN_MYLIST_PRUNABLE = false;
+
+/**
+ * معرّفاتُ القائمة والأسماءُ ⇐ أعمالُ «قائمتي». عملٌ لم يُعرف اسمُه يُترك ويُعاد في المزامنة التالية — والقراءةُ حينها ناقصة (`more`)
+ * فلا يُعدّ خارجاً من القائمة.
+ */
+export function buildOsnMyList(ids: { kind: "show" | "movie"; id: string }[], series: Map<string, OsnSeries>, movies: Map<string, OsnMovie>): { items: MyListItem[]; more: boolean } {
+  const out: MyListItem[] = [];
+  let unnamed = false;
+  for (const x of ids) {
+    const w = x.kind === "show" ? series.get(x.id) : movies.get(x.id);
+    if (!w || !w.title) {
+      unnamed = true;
+      continue;
+    }
+    out.push({ kind: x.kind, title: w.title, year: w.year, id: x.id });
+  }
+  return { items: out, more: unnamed || !OSN_MYLIST_PRUNABLE };
 }

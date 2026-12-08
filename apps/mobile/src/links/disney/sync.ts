@@ -3,11 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../../api";
 import { LINKS_KEY } from "../api";
 import { mark } from "../../perfMarks";
-import { arabicRetry, buildDisRecords, disEntitiesToRead, disShape, parseDisEntity, parseDisHome, type DisBuild, type DisEntity, type DisHome, type DisSnapshot } from "@/core/disney";
+import { arabicRetry, buildDisMyList, buildDisRecords, disEntitiesToRead, disShape, parseDisEntity, parseDisHome, parseDisWatchlist, type DisBuild, type DisEntity, type DisHome, type DisSnapshot } from "@/core/disney";
+import { dedupeMyList, type MyListItem } from "@/core/mylist";
 import type { RawRecord } from "@/core/importParse";
 import type { DeviceLinksState, NetflixAddedList, NetflixLinkBody, PlatformLinkInfo, PlatformLinkResult } from "@/core/contracts/deviceLinks";
 import type { NfxAdded, NfxLocal, SyncOutcome, SyncPhase } from "../netflix/sync";
-import { platformAdded, importOrAsk } from "../netflix/sync";
+import { MYLIST_START_BEFORE_MS, platformAdded, importOrAsk } from "../netflix/sync";
 import type { DisWebRef } from "./bridge";
 
 /**
@@ -237,6 +238,35 @@ async function importBoth(records: RawRecord[], arabic: Record<string, string>, 
   };
 }
 
+/** 🆕 T851 — صفحاتُ أعمالٍ جديدةٍ في «قائمتي» تُقرأ في المزامنة الواحدة — والباقي في التي تليها (القراءةُ صفحةً صفحة وتطول) */
+const MYLIST_NEW_PER_SYNC = 4;
+
+/**
+ * 🆕 T851 — **«قائمتي» في Disney+**: صفحةُ القائمة (معرّفاتٌ)، ثمّ صفحةُ كلِّ عملٍ لم يُعرف اسمُه — ما قرأته المزامنةُ نفسُها
+ * يُؤخذ بلا قراءة. `null`: لم تُقرأ القائمة — فيبقى ما قُرئ قبلها ولا تُحسب فارغة.
+ */
+export async function readDisMyList(web: DisWebRef, known: MyListItem[], seen: Map<string, DisEntity>, stopped: () => boolean, until = Date.now() + 90_000): Promise<{ items: MyListItem[]; more: boolean } | null> {
+  const raw = await web.read("watchlist", undefined, 45_000);
+  const list = raw && raw !== "auth" ? parseDisWatchlist(raw) : null;
+  if (!list) return null;
+  const entities = new Map<string, DisEntity>();
+  for (const id of list.ids) {
+    const en = seen.get(id);
+    if (en) entities.set(id, en);
+  }
+  const need = buildDisMyList(list, known, entities).missing.slice(0, MYLIST_NEW_PER_SYNC);
+  for (const id of need) {
+    /* صفحةُ العمل تطول (حتى ٢٠ ثانية) — لا تبدأ واحدةٌ لا يبقى لها وقت؛ ما لم يُقرأ يبقى «ناقصاً» ويُقرأ في التالية */
+    if (stopped() || Date.now() + 20_000 > until) break;
+    const r = await web.read("entity", id, 20_000);
+    const en = r && r !== "auth" ? parseDisEntity(r) : null;
+    if (en) entities.set(id, en);
+  }
+  const built = buildDisMyList(list, known, entities);
+  const d = dedupeMyList("disney", built.items);
+  return { items: d.items, more: built.more || d.cut };
+}
+
 /** مزامنةٌ كاملة: يقرأ، ويطابق باللغتين، ويكتب، ويختم — كـ`runAtvSync`، ومعها اللقطةُ وأفلامُ «متابعة المشاهدة» */
 export async function runDisSync(
   web: DisWebRef | null,
@@ -248,6 +278,7 @@ export async function runDisSync(
 ): Promise<SyncOutcome> {
   hooks.phase("reading");
   hooks.pct(0);
+  const t0 = Date.now();
   const local = readDisLocal(uid);
   const read = pre ?? (web ? await readDis(web, hooks.stopped, hooks.pct, local) : null);
   if (read === "auth") return { ok: false, reason: "signed-out" };
@@ -318,6 +349,11 @@ export async function runDisSync(
     ].slice(0, KEEP),
   });
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
+  /* 🆕 T851 — «قائمتي» آخراً وفي الصفحة نفسِها (لا في نافذة الدخول — قراءتُها أقصر). مهلةُ Disney+ أربعُ دقائق والقراءةُ هنا أطول */
+  if (web && !pre && Date.now() - t0 < MYLIST_START_BEFORE_MS + 30_000 && !hooks.stopped()) {
+    const mylist = await readDisMyList(web, local.mylist ?? [], read.entities, hooks.stopped, t0 + 200_000).catch(() => null);
+    if (mylist) writeDisLocal(uid, { mylist: mylist.items, mylistMore: mylist.more, mylistAt: Date.now() });
+  }
   const items = read.home.cw.length + read.home.rewatch.length + [...read.entities.values()].reduce((n, e) => n + e.episodes.length, 0);
   return { ok: true, episodes, movies, shows, newest, added: summary, asked, stats: { items, rec: built.records.length + built.ask.length, part: built.partial.length, skip: built.skipped, unm: unmatched.length } };
 }

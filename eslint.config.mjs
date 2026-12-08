@@ -51,6 +51,7 @@ const eslintConfig = defineConfig([
       "src/app/api/native-signal/route.ts", // تشخيصُ بوّابة الشاشات الأصليّة (١٤ سبتمبر) — يُزال مع الإصلاح
       "src/app/api/v1/app/crash/route.ts", // D-974 — سقوطُ شاشةٍ أصليّة ⇢ `runtime_errors` (قراءةُ لوحة الإدارة، مستخدمٌ مسجَّل ومحدود)
       "src/lib/widgetToken.ts", // W14 — رمزُ ✓ في الودجت: جدولُ `widget_tokens` بلا سياسة (لا يصله إلّا الخادم)، والكتابةُ لصاحب الرمز وحدَه
+      "src/app/api/v1/screen/route.ts", // 🆕 ٨٥٠ — نبضةُ فتح صفحةٍ في الموقع ⇢ `bump_screen_opens` (عدّادٌ يوميٌّ بلا هويّة، اسمُ شاشةٍ من قائمةٍ مغلقة، محدود)
       "src/app/api/v1/app/perf/route.ts", // D-1024 — علاماتُ أداء الشاشات الأصليّة ⇢ `runtime_errors` بنوع `perf` (مستخدمٌ مسجَّل ومحدود، صفرُ نصٍّ حرّ)
       "src/app/p/[[]code[]]/route.ts",
       "src/app/s/[[]...key[]]/route.ts", // 🆕 T647 — رابطُ المشاركة القصير: يجد القائمةَ **المعلنة** بأوّل عشرة أحرفٍ من معرّفها (عمودُ `id` وحده). سياسةُ `read public lists` للمسجَّلين فقط، وبرنامجُ المعاينة زائرٌ بلا جلسة

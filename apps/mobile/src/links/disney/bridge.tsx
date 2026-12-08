@@ -172,6 +172,67 @@ export function disneyBootScript(): string {
     }
     return { status: 200, body: out };
   };
+  /* ===== 🆕 T851 — «قائمتي» (\`/browse/watchlist\`، مقيسةٌ ٨ ديسمبر بمسلسلٍ وفيلمٍ أُضيفا للقياس ثمّ حُذفا) =====
+     الصفحةُ (\`deeplinkId: "watchlist"\`) شبكةٌ واحدةٌ عددُها كلُّه في \`pagination.totalCount\`، وبطاقاتُها روابطُ إلى صفحات الأعمال
+     (\`/browse/entity-<id>\`) لا اسمَ فيها ولا نوع — فتُجمع المعرّفاتُ وحدها هنا، وتُقرأ صفحةُ كلِّ عملٍ جديدٍ بقارئها (\`readEntity\`).
+     والبطاقاتُ تُرسم حين تظهر: تُمرَّر الصفحةُ حتى يبلغ العددُ تمامَه أو تقف */
+  var readWatchlist = async function () {
+    var L = await langSoon();
+    if (!L) return { status: 0 };
+    go("/" + L + "/browse/watchlist");
+    /* القائمةُ الفارغةُ بلا شبكةٍ ولا بطاقة (\`containers: []\`) — فتُطلب الصفحةُ من أيِّ عنصرٍ داخل \`main\` لا من البطاقات وحدها (مقيس) */
+    var findWl = function () {
+      var p0 = findPage(); if (p0 && p0.deeplinkId === "watchlist") return p0;
+      var els = [].slice.call(document.querySelectorAll("main *")).slice(0, 60);
+      for (var i = 0; i < els.length; i++) {
+        var f = fiberOf(els[i]);
+        for (var d = 0; f && d < 90; d++) {
+          var q = f.memoizedProps;
+          var pg = (q && q.page) || (q && q.value && q.value.page);
+          if (pg && pg.deeplinkId === "watchlist") return pg;
+          f = f.return;
+        }
+      }
+      return null;
+    };
+    var page = await until(findWl, 12000);
+    if (!page || !Array.isArray(page.containers)) return { status: 0 };
+    /* قائمةٌ فارغة: الصفحةُ بلا حاوية (مقيس) — العددُ صفرٌ صريح */
+    if (!page.containers.length) return { status: 200, body: { kind: "watchlist", ids: [], total: 0 } };
+    var c0 = page.containers[0] || {};
+    var tc = c0.pagination && c0.pagination.totalCount;
+    /* عددٌ غائب ⇒ \`null\`: لا يُعرف إن قُرئت كلُّها، فتُحسب ناقصة (لا يُخرج بها شيء — المراجعةُ المستقلّة) */
+    var total = typeof tc === "number" ? tc : null;
+    var grid = null;
+    var collect = function () {
+      var out = [], seen = {};
+      /* بطاقاتُ الشبكة نفسِها إن عُرفت حاويتُها، لا كلُّ رابطٍ في الصفحة (رفٌّ آخر يُدخل أعمالاً ليست في القائمة) */
+      grid = setFor(c0.id);
+      var box = grid || document.querySelector("main");
+      var as = box ? box.querySelectorAll("a[href*='/browse/entity-']") : [];
+      for (var i = 0; i < as.length; i++) {
+        var m = /entity-([0-9a-f-]{36})/i.exec(as[i].getAttribute("href") || "");
+        if (m && !seen[m[1]]) { seen[m[1]] = 1; out.push(m[1]); }
+      }
+      return out;
+    };
+    if (total !== 0) await until(function () { return collect().length ? 1 : 0; }, 5000);
+    var got = collect(), still = 0;
+    window.scrollTo(0, 0);
+    /* حدٌّ بالوقت أيضاً (≈ ١٥ ثانية) — القراءةُ كلُّها دون مهلة الطلب في التطبيق */
+    for (var step = 0; step < 30 && (total == null || got.length < total) && still < 4; step++) {
+      window.scrollBy(0, 900);
+      await wait(450);
+      var n = collect();
+      still = n.length > got.length ? 0 : still + 1;
+      got = n;
+    }
+    window.scrollTo(0, 0);
+    /* الشبكةُ لم تُعرف فجُمع من الصفحة كلِّها ⇒ لا يُقبل إلّا عددٌ يطابق العددَ المعلن تماماً — وإلّا «لم تُقرأ» (رفٌّ آخر في الصفحة
+       يُدخل أعمالاً ليست في القائمة — المراجعةُ المستقلّة) */
+    if (!grid && (total == null || got.length !== total)) return { status: 0 };
+    return { status: 200, body: { kind: "watchlist", ids: got, total: total } };
+  };
   var busy = Promise.resolve();
   window.__lzDis = {
     /* 🆕 زرُّ الدخول في الصفحة نفسِها — يضغطه لوبز ليفتح صفحةَ الدخول مباشرةً (أحمد ٣٠ نوفمبر: «المفترض يفتح مباشرة صفحة تسجيل الدخول») */
@@ -227,7 +288,7 @@ export function disneyBootScript(): string {
     read: function (rid, kind, id, w) {
       busy = busy.then(async function () {
         try {
-          var r = kind === "home" ? await readHome() : await readEntity(id, w);
+          var r = kind === "home" ? await readHome() : kind === "watchlist" ? await readWatchlist() : await readEntity(id, w);
           post(r.status === 200 ? { t: "read", id: rid, status: 200, body: JSON.stringify(r.body) } : { t: "read", id: rid, status: r.status });
         } catch (e) { post({ t: "read", id: rid, status: 0 }); }
       });
@@ -284,7 +345,7 @@ const SIGN_OUT = `(function(){ if (!/(^|\\.)disneyplus\\.com$/i.test(location.ho
 
 export type DisWebRef = {
   /** الرئيسيّة أو صفحةُ عمل كما يرسمها الموقع، مقلَّمةً — أو `null` (لم تُقرأ)، أو `"auth"` (لا حساب) */
-  read: (kind: "home" | "entity", id?: string, ms?: number) => Promise<DisData | null | "auth">;
+  read: (kind: "home" | "entity" | "watchlist", id?: string, ms?: number) => Promise<DisData | null | "auth">;
   /** يضغط زرَّ الدخول في صفحة Disney+ نفسِها — إن بقيت الصفحةُ على `path` ولا نافذةَ مفتوحة */
   signin: (path: string) => void;
   /** 🆕 T660 — يفتح «مَن يشاهد؟» داخل الموقع؛ النتيجةُ في `onProf` (٠ لم تُفتح) */

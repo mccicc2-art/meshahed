@@ -2,8 +2,14 @@ import { File, Paths } from "expo-file-system";
 import { useQuery } from "@tanstack/react-query";
 import { api, queryClient, write } from "../../api";
 import { LINKS_KEY } from "../api";
+import { dedupeMyList, type MyListItem } from "@/core/mylist";
 import {
+  buildShahidMyList,
   buildShahidRecords,
+  parseShahidMyListIds,
+  parseShahidMyListPage,
+  SHAHID_MYLIST_MAX_PAGES,
+  shahidMyListQuery,
   chunks,
   cwSnapshot,
   parsePlaylist,
@@ -21,7 +27,7 @@ import {
 } from "@/core/shahid";
 import type { DeviceLinksState, NetflixAddedList, NetflixLinkBody, PlatformLinkInfo, PlatformLinkResult } from "@/core/contracts/deviceLinks";
 import type { NfxAdded, NfxLocal, SyncOutcome, SyncPhase } from "../netflix/sync";
-import { platformAdded, importOrAsk } from "../netflix/sync";
+import { MYLIST_START_BEFORE_MS, platformAdded, importOrAsk } from "../netflix/sync";
 import type { ShahidWebRef } from "./bridge";
 
 /**
@@ -178,6 +184,29 @@ export function buildShahid(read: ShahidRead, after: number | null): ShahidBuild
 }
 
 /** مزامنةٌ كاملة: يقرأ، ويطابق، ويكتب، ويختم — كـ`runOsnSync` */
+/**
+ * 🆕 T851 — **«قائمتي» في شاهد**: المعرّفاتُ كلُّها، ثمّ الأسماءُ صفحةً صفحة (ثلاثون) حتى تُعرف كلُّها أو تنتهي الصفحات. `null`: لم تُقرأ —
+ * فيبقى ما قُرئ قبلها ولا تُحسب قائمةً فارغة.
+ */
+export async function readShahidMyList(web: ShahidWebRef, stopped: () => boolean, until = Date.now() + 60_000): Promise<{ items: MyListItem[]; more: boolean } | null> {
+  const raw = await web.api(SHAHID_EP.mylistIds, "country=SAU", true, 20_000);
+  if (!raw || raw === "auth") return null;
+  const ids = parseShahidMyListIds(raw);
+  if (!ids) return null;
+  const named = new Map<string, { kind: "show" | "movie"; title: string; year: number | null }>();
+  for (let p = 0; ids.length && p < SHAHID_MYLIST_MAX_PAGES && !stopped() && Date.now() + 20_000 < until; p++) {
+    const json = await web.api(SHAHID_EP.mylistPage, shahidMyListQuery(p), true, 20_000);
+    /* صفحةٌ لم تُجب ⇒ تتوقّف القراءة؛ وما لم يُسمَّ يجعلها ناقصةً تلقائياً */
+    if (!json || json === "auth") break;
+    const page = parseShahidMyListPage(json);
+    for (const [id, n] of page.items) named.set(id, n);
+    if (!page.more || ids.every((id) => named.has(id))) break;
+  }
+  const built = buildShahidMyList(ids, named);
+  const d = dedupeMyList("shahid", built.items);
+  return { items: d.items, more: built.more || d.cut };
+}
+
 export async function runShahidSync(
   web: ShahidWebRef,
   uid: string,
@@ -186,6 +215,7 @@ export async function runShahidSync(
 ): Promise<SyncOutcome> {
   hooks.phase("reading");
   hooks.pct(0);
+  const t0 = Date.now();
   const local = readShahidLocal(uid);
   /* لا حدَّ (أوّلُ مزامنةٍ أو «استيراد الكل») ⇐ كلُّ «تابع المشاهدة»؛ وإلّا ما تغيّر منذ لقطة آخر مزامنة */
   const read = await readShahid(web, after == null ? null : (local.cw ?? null), hooks.stopped, hooks.pct, (local.partial ?? []) as LocalPartial[]);
@@ -237,6 +267,11 @@ export async function runShahidSync(
     ].slice(0, KEEP),
   });
   await queryClient.invalidateQueries({ queryKey: LINKS_KEY });
+  /* 🆕 T851 — «قائمتي» آخراً (كنتفليكس): فشلُها لا يغيّر نتيجةَ المزامنة */
+  if (Date.now() - t0 < MYLIST_START_BEFORE_MS && !hooks.stopped()) {
+    const mylist = await readShahidMyList(web, hooks.stopped, t0 + 150_000).catch(() => null);
+    if (mylist) writeShahidLocal(uid, { mylist: mylist.items, mylistMore: mylist.more, mylistAt: Date.now() });
+  }
   return { ok: true, episodes, movies, shows, newest, added: summary, asked, stats: { items: read.cw.length, rec: built.records.length, part: built.partial.length, skip: built.skipped, unm: unmatched.length } };
 }
 

@@ -1,7 +1,7 @@
 import React, { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { PRIME_ORIGIN } from "@/core/prime";
+import { type PrimeWatchlistSlim, PRIME_ORIGIN } from "@/core/prime";
 import { DESKTOP_UA } from "../netflix/bridge";
 import { fromHost } from "../fromHost";
 
@@ -25,7 +25,7 @@ export type PrimePageState = "signed-out" | "gate" | "ready";
 /** ما رآه السكربت: أرقامٌ لا رموز (بياناتُ الملفّ في الصفحة · ملفٌّ مختار · صفحةُ الاختيار) */
 export type PrimeSeen = { pf: number; id: number; pick: number };
 /** صفحةٌ مقلَّمة — السجلُّ (أيّامُه) أو صفحةُ عمل (عناوينُها وحالُ تشغيلها) */
-export type PrimePageData = { kind: "history"; groups: unknown } | { kind: "detail"; pageTitleId: string; detail: unknown; playback: unknown };
+export type PrimePageData = { kind: "history"; groups: unknown } | { kind: "detail"; pageTitleId: string; detail: unknown; playback: unknown } | { kind: "watchlist"; list: PrimeWatchlistSlim };
 
 export function primeBootScript(): string {
   return `(function () {
@@ -141,6 +141,18 @@ export function primeBootScript(): string {
             var c = w && w.content;
             if (!out && c && c.content && Array.isArray(c.content.titles) && /ActivityHistory/.test(String(c.__type || c.content.__type || ""))) out = { kind: "history", groups: slimHistory(c.content.titles) };
           });
+          /* 🆕 T851 — قائمةُ المشاهدة: الاسمُ والنوعُ والسنةُ والرابطُ وحدها، والعددُ كلُّه — لا روابطَ تشغيلٍ ولا صور */
+          var wc = b.content;
+          if (!out && wc && /MyStuffWatchlistView/.test(String(wc.__type || "")) && wc.baseOutput) {
+            var items = [], total = 0, conts = wc.baseOutput.containers, known = true;
+            (Array.isArray(conts) ? conts : []).forEach(function (c) {
+              /* عددٌ غائبٌ في حاويةٍ فيها أعمال ⇒ لا يُعرف العددُ كلُّه (\`total: null\`) فتُحسب القراءةُ ناقصة */
+              var n = c && c.estimatedTotal;
+              if (typeof n === "number") total += n; else if (c && c.entities && c.entities.length) known = false;
+              ((c && c.entities) || []).forEach(function (e) { if (e) items.push({ t: e.title || e.displayTitle || null, k: e.entityType || null, y: e.releaseYear || null, p: (e.link && e.link.url) || null }); });
+            });
+            out = { kind: "watchlist", list: { items: items, total: known ? total : null, ok: Array.isArray(conts) } };
+          }
           if (!out && (b.atf || b.btf)) out = slimDetail(b);
         }
         post(out ? { t: "page", id: id, status: 200, body: JSON.stringify(out) } : { t: "page", id: id, status: 204 });
