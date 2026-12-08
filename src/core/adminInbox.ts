@@ -52,7 +52,7 @@ export function agoAr(iso: string, nowMs: number): string {
   if (h < 1) return "قبل أقلّ من ساعة";
   if (h < 24) return h === 1 ? "قبل ساعة" : h === 2 ? "قبل ساعتين" : h <= 10 ? `قبل ${h} ساعات` : `قبل ${h} ساعة`;
   const d = Math.round(h / 24);
-  return d === 1 ? "أمس" : d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيّام` : `قبل ${d} يوماً`;
+  return d === 1 ? "أمس" : d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيّام` : `قبل ${d} يوم`; /* T867 — بلا تنوين */
 }
 
 const ROUTES: [RegExp, string][] = [

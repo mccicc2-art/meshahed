@@ -44,8 +44,8 @@ export function StoppedAsk({
   const when = days <= 1 ? t.agoYesterday : t.agoDays(days);
   const stop = t.stopAskWhen(positionMark(target.position), when, positionSourceName(target.position.source));
   const isEp = target.kind === "tv" && target.season != null && target.episode != null;
-  /* الحلقةُ تقول أيَّ حلقةٍ يُسأل عنها — «شاهدته» تؤشّرها هي لا المسلسلَ كلَّه */
-  const sub = isEp ? `${t.seasonEpLine(target.season!, target.episode!)} · ${stop}` : stop;
+  /* الحلقةُ تقول أيَّ حلقةٍ يُسأل عنها — «شاهدتها» تؤشّرها هي لا المسلسلَ كلَّه. T867: رقمُها في العنوان، والموسمُ أوّلَ السطر */
+  const sub = isEp ? `${t.stopAskSeason(target.season!)} · ${stop}` : stop;
 
   /* الجوابُ يُخفي السؤالَ فوراً؛ فشلُ الكتابة يعيده بسببه — لا جوابَ يُدَّعى ولم يُحفظ */
   const answer = (write: () => Promise<unknown>, after?: () => void) => {
@@ -97,13 +97,13 @@ export function StoppedAsk({
     /* `max-w-md`: على الشاشة العريضة ثلاثةُ أزرارٍ بعرض الصفحة كلِّها أشرطةٌ لا أزرار */
     <div className="mt-3 flex max-w-md flex-col gap-3 rounded-2xl border border-border bg-background p-4">
       <div className="flex flex-col gap-1">
-        <h3 className="line-clamp-2 text-base font-bold leading-6">{t.stopAskTitle(target.title)}</h3>
+        <h3 className="line-clamp-2 text-base font-bold leading-6">{t.stopAskTitle(target.title, isEp ? target.episode : null)}</h3>
         <p className="text-13 text-muted">{sub}</p>
       </div>
       <div className="flex gap-2">
-        <Button className="flex-1 min-h-11" onClick={done} disabled={pending}>{t.stopAskDone}</Button>
-        <Button variant="surface" className="flex-1 min-h-11" onClick={keep} disabled={pending}>{t.stopAskKeep}</Button>
-        <Button variant="surface" className="flex-1 min-h-11" onClick={leave} disabled={pending}>{t.stopAskLeave}</Button>
+        <Button className="flex-1 min-h-11" onClick={done} disabled={pending}>{isEp ? t.stopAskDoneEp : t.stopAskDone}</Button>
+        <Button variant="surface" className="flex-1 min-h-11" onClick={keep} disabled={pending}>{isEp ? t.stopAskKeepEp : t.stopAskKeep}</Button>
+        <Button variant="surface" className="flex-1 min-h-11" onClick={leave} disabled={pending}>{isEp ? t.stopAskLeaveEp : t.stopAskLeave}</Button>
       </div>
     </div>
   );

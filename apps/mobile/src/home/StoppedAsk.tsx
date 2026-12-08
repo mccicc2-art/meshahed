@@ -20,19 +20,20 @@ export function StoppedAsk({ target, now, busy, onDone, onKeep, onLeave }: { tar
   const days = stopAskDays(target.position.at, now);
   const when = days <= 1 ? t.agoYesterday : t.agoDays(days);
   const stop = t.stopAskWhen(positionMark(target.position), when, positionSourceName(target.position.source));
-  /* الحلقةُ تقول أيَّ حلقةٍ يُسأل عنها — «شاهدته» تؤشّرها هي لا المسلسلَ كلَّه */
-  const sub = target.kind === "tv" && target.season != null && target.episode != null ? `${t.seasonEpLine(target.season, target.episode)} · ${stop}` : stop;
+  /* الحلقةُ تقول أيَّ حلقةٍ يُسأل عنها — «شاهدتها» تؤشّرها هي لا المسلسلَ كلَّه. T867: رقمُها في العنوان، والموسمُ أوّلَ السطر */
+  const isEp = target.kind === "tv" && target.season != null && target.episode != null;
+  const sub = isEp ? `${t.stopAskSeason(target.season!)} · ${stop}` : stop;
   return (
     <View style={{ marginHorizontal: PAGE_PAD, marginTop: 12, padding: 16, gap: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg }}>
       <View style={{ gap: 4 }}>
-        <Text size={16} weight="700" numberOfLines={2} accessibilityRole="header">{t.stopAskTitle(target.title)}</Text>
+        <Text size={16} weight="700" numberOfLines={2} accessibilityRole="header">{t.stopAskTitle(target.title, isEp ? target.episode : null)}</Text>
         <Text size={13} muted numberOfLines={2}>{sub}</Text>
       </View>
-      {/* ثلاثةٌ متساويةٌ في صفٍّ واحد؛ حشوةُ الزرّ تضيق هنا وحدَها كي تسع «لسا بكمّله» ثلثَ هاتفٍ صغير */}
+      {/* ثلاثةٌ متساويةٌ في صفٍّ واحد؛ حشوةُ الزرّ تضيق هنا وحدَها كي تسع «لن أكملها» ثلثَ هاتفٍ صغير */}
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Button label={t.stopAskDone} onPress={onDone} disabled={busy} style={{ flex: 1, paddingHorizontal: 6 }} />
-        <Button label={t.stopAskKeep} variant="ghost" onPress={onKeep} disabled={busy} style={{ flex: 1, paddingHorizontal: 6 }} />
-        <Button label={t.stopAskLeave} variant="ghost" onPress={onLeave} disabled={busy} style={{ flex: 1, paddingHorizontal: 6 }} />
+        <Button label={isEp ? t.stopAskDoneEp : t.stopAskDone} onPress={onDone} disabled={busy} style={{ flex: 1, paddingHorizontal: 6 }} />
+        <Button label={isEp ? t.stopAskKeepEp : t.stopAskKeep} variant="ghost" onPress={onKeep} disabled={busy} style={{ flex: 1, paddingHorizontal: 6 }} />
+        <Button label={isEp ? t.stopAskLeaveEp : t.stopAskLeave} variant="ghost" onPress={onLeave} disabled={busy} style={{ flex: 1, paddingHorizontal: 6 }} />
       </View>
     </View>
   );

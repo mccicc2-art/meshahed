@@ -399,12 +399,12 @@ const ar = {
           ? `قبل ${n} ساعات`
           : `قبل ${n} ساعة`,
   agoYesterday: "أمس",
-  /* T839 — المعدودُ بآخر خانتَين: ٣–١٠ «أيام»، ١١–٩٩ «يوماً»، وما سواها «يوم» («قبل 100 يوم» · «قبل 105 أيام»): سؤالُ التوقّف يبلغ
-     شهوراً، و«قبل 15 أيام» لحن */
+  /* T839 — المعدودُ بآخر خانتَين: ٣–١٠ «أيام»، وما سواها «يوم» («قبل 100 يوم» · «قبل 105 أيام»): سؤالُ التوقّف يبلغ شهوراً، و«قبل 15 أيام» لحن.
+     T867 — **بلا تنوين** («قبل 11 يوم» لا «يوماً» — قاعدةُ أحمد ٢٨ نوفمبر في المعدود) */
   agoDays: (n: number) => {
     if (n === 2) return "قبل يومين";
     const r = n % 100;
-    return `قبل ${n} ${r >= 3 && r <= 10 ? "أيام" : r >= 11 ? "يوماً" : "يوم"}`;
+    return `قبل ${n} ${r >= 3 && r <= 10 ? "أيام" : "يوم"}`;
   },
 
   searchModeTitles: "أعمال",
@@ -520,13 +520,20 @@ const ar = {
   /* 🆕 T821 — «كمّل من حيث وقفت»: موضعُ المشاهدة كما أرسله سيرفرُ العضو — الساعةُ بعدّاد المشغّل («23:10») */
   stoppedAt: (clock: string) => `وقفت عند ${clock}`,
   stoppedAtFrom: (clock: string, source: string) => `وقفت عند ${clock} · ${source}`,
-  /* 🆕 T839 — «كمّلت …؟»: سؤالُ الرئيسيّة بعد يومٍ على التوقّف (خالد ٨ ديسمبر) — الأجوبةُ بلهجته كما اختارها */
-  stopAskTitle: (title: string) => `كمّلت ${title}؟`,
-  stopAskWhen: (clock: string, when: string, source: string) => `وقفت عند ${clock} ${when} · ${source}`,
+  /* 🆕 T839 — سؤالُ الرئيسيّة بعد يومٍ على التوقّف (خالد ٨ ديسمبر).
+     T867 — **بالفصحى وعن الحلقة نفسِها** (أحمد ٨ ديسمبر «ب» بلقطة «كمّلت Suits؟ … لسا بكمّله · ما بكمّله»): العنوانُ يسمّي الحلقةَ التي
+     يؤشّرها «شاهدتها»، والسطرُ يقول أين ومتى توقّف بترتيبٍ يُقرأ جملةً، والأجوبةُ بجنس ما يُسأل عنه (حلقةٌ أو فيلم).
+     «لن أكملها» يُسقط الموضعَ وحده (`forget`) لا المسلسلَ — فلا يُقال «تركت المسلسل» عن فعلٍ لا يتركه */
+  stopAskTitle: (title: string, episode?: number | null) => (episode != null ? `هل أكملت الحلقة ${episode} من ${title}؟` : `هل أكملت ${title}؟`),
+  stopAskWhen: (clock: string, when: string, source: string) => `توقفت عند ${clock} على ${source} ${when}`,
+  stopAskSeason: (season: number) => `الموسم ${season}`,
   stopAskDone: "شاهدته",
-  stopAskKeep: "لسا بكمّله",
-  stopAskLeave: "ما بكمّله",
-  stopAskDoneToast: "أُشّر مشاهَداً",
+  stopAskDoneEp: "شاهدتها",
+  stopAskKeep: "سأكمله",
+  stopAskKeepEp: "سأكملها",
+  stopAskLeave: "لن أكمله",
+  stopAskLeaveEp: "لن أكملها",
+  stopAskDoneToast: "سُجّلت المشاهدة", /* T867 — بلا تنوين ولا جنس: حلقةٌ كانت أو فيلماً */
   episodeNum: (e: number) => `الحلقة ${e}`,
   nextEpisodeTitle: "الحلقة التالية",
   watchedItBtn: "شاهدتها",
@@ -5027,11 +5034,15 @@ const en: Dict = {
   seasonEpLine: (s: number, e: number) => `Season ${s} · Episode ${e}`,
   stoppedAt: (clock: string) => `Stopped at ${clock}`,
   stoppedAtFrom: (clock: string, source: string) => `Stopped at ${clock} · ${source}`,
-  stopAskTitle: (title: string) => `Finished ${title}?`,
-  stopAskWhen: (clock: string, when: string, source: string) => `Stopped at ${clock} ${when} · ${source}`,
+  stopAskTitle: (title: string, episode?: number | null) => (episode != null ? `Finished episode ${episode} of ${title}?` : `Finished ${title}?`),
+  stopAskWhen: (clock: string, when: string, source: string) => `Stopped at ${clock} on ${source} ${when}`,
+  stopAskSeason: (season: number) => `Season ${season}`,
   stopAskDone: "Watched it",
+  stopAskDoneEp: "Watched it",
   stopAskKeep: "Still on it",
+  stopAskKeepEp: "Still on it",
   stopAskLeave: "Leave it",
+  stopAskLeaveEp: "Leave it",
   stopAskDoneToast: "Marked as watched",
   episodeNum: (e: number) => `Episode ${e}`,
   nextEpisodeTitle: "Next episode",
