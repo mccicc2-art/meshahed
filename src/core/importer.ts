@@ -100,7 +100,8 @@ export interface ImportPayload {
    * 🆕 T507 — **مصدرُ الآراء في هذه الدفعة** (`ratings.imported_from`، هجرة ٢٥٨): `letterboxd` أو `auto` (ملفٌّ بعمود «مراجعة»).
    * غيابُه أو قيمةٌ غيرُهما ⇐ لا تُكتب آراءُ الدفعة (تطبيقٌ قديمٌ لا يرسل آراءً أصلاً). وTrakt يكتب آراءه على الخادم.
    */
-  reviewFrom?: "letterboxd" | "auto";
+  /* 🆕 T876 — `serializd`: آراءُ Serializd (هجرة ٣١٨) */
+  reviewFrom?: "letterboxd" | "auto" | "serializd";
 }
 
 /** ما لم نستطع مطابقته — يُعرض بالاسم كي يضيفه صاحبه يدوياً إن شاء */
@@ -188,7 +189,7 @@ export function earliestAt(a: string | undefined, b: string | undefined): string
    ============================================================ */
 
 /** المصادرُ التي يعرفها السجلّ — `auto` ملفٌّ من تطبيقٍ لا نعرفه، قُرئ بأعمدته بعد مراجعة صاحبه */
-export const IMPORT_RUN_SOURCES = ["imdb", "mal", "letterboxd", "simkl", "bingers", "tvtime", "trakt", "plex", "auto"] as const;
+export const IMPORT_RUN_SOURCES = ["imdb", "mal", "letterboxd", "simkl", "bingers", "tvtime", "trakt", "plex", "auto", "serializd"] as const;
 export type ImportRunSource = (typeof IMPORT_RUN_SOURCES)[number];
 
 /** ما يرسله العميلُ في ختام الاستيراد — حصيلتُه لا محتواه */
@@ -357,6 +358,9 @@ export function importRunTitle(
       return t.importTraktTitle;
     case "plex":
       return "Plex";
+    /* 🆕 T876 — اسمُ علامةٍ لا يُترجم */
+    case "serializd":
+      return "Serializd";
     default:
       return t.importAutoTitle;
   }

@@ -70,7 +70,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ key:
   const html = page({
     lang: locale,
     title: textOf(meta.openGraph?.title) ?? textOf(meta.title) ?? t.metaTitle,
-    description: textOf(meta.openGraph?.description) ?? textOf(meta.description) ?? t.metaDescription,
+    /* 🆕 T874 — صفحةٌ تقول «بلا وصف» صراحةً (`description: null` — القائمة) تخرج بلا وصف: صندوقُ واتساب يصير سطرَ العنوان وحده.
+       والغيابُ وحده (لا `null`) يبقى على وصف الموقع كما كان */
+    description: meta.description === null ? "" : (textOf(meta.openGraph?.description) ?? textOf(meta.description) ?? t.metaDescription),
     siteName: t.brand,
     ogType: (meta.openGraph as { type?: string } | undefined)?.type ?? "website",
     images: imagesOf(meta, locale),

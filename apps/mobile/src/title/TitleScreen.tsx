@@ -227,7 +227,9 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   useEffect(() => {
     if (!d || d.kind !== "tv") return;
     const n = firstOpenSeason(d);
-    if (n !== null) void qc.prefetchQuery(seasonQuery(d.id, n));
+    /* 🆕 PF-04 (الأداء ٨ ديسمبر) — **بمفتاح القائمة نفسِه**: القائمةُ تطلب الموسمَ الذي فيه حلقةٌ مشاهَدة بأرقامه (`r=1`، D-1501)،
+       والجلبُ المسبقُ كان يطلبه بلا أرقام ⇒ مفتاحان، فلا يُستعمل المسبَق ويخرج طلبٌ ثانٍ بعد رسم القائمة (482 فتحةً بلا كاش في أسبوع) */
+    if (n !== null) void qc.prefetchQuery(seasonQuery(d.id, n, d.me.watched.some((k) => k.startsWith(`${n}:`))));
   }, [d, qc]);
   const extras = useExtras(kind, id);
   const x = extras.data;

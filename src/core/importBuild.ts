@@ -54,6 +54,9 @@ export function buildImport(records: RawRecord[], resolved: Map<string, ResolveR
       sh.episodes.push(...r.episodes);
       if (r.rating != null) sh.rating = r.rating;
       if (r.state) sh.state = r.state;
+      /* 🆕 T876 — الموسمُ الكاملُ مدىً بلا عدد (`count: null` = بقيّةُ الموسم كلُّه)، يُحسب على الخادم كأخيه في MyAnimeList */
+      for (const se of r.seasons ?? []) (sh.spans ??= []).push({ season: se.season, offset: 0, count: null, at: se.at });
+      if (r.review) sh.review = latestReview(sh.review, r.review);
       showMap.set(r.tmdbId, sh);
       continue;
     }

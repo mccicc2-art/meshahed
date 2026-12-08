@@ -1,3 +1,4 @@
+import { smartBanner } from "@/lib/appLinks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { displayNameOf, getProfileByUsername, getRatingHistogram, getRatingsByGrade } from "@/lib/data";
@@ -109,6 +110,8 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   return {
     openGraph: { title, description, type: "profile", images: [{ url: image, width: 1200, height: 630 }] },
     twitter: { card: "summary_large_image", title, description, images: [image] },
+    /* 🆕 T874 — شريطُ آبل الذكيّ يفتح الملفَّ نفسَه في التطبيق */
+    itunes: smartBanner(`/u/${encodeURIComponent(p.username ?? p.id)}`),
   };
 }
 

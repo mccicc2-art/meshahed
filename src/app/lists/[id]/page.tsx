@@ -1,3 +1,4 @@
+import { smartBanner } from "@/lib/appLinks";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
@@ -63,28 +64,20 @@ export async function generateMetadata({
      الرابطُ بعنوانٍ عربيٍّ إلى قارئٍ إنجليزيّ. **ونصفُ ترجمةٍ يُقرأ عطلاً
      لا تدرّجاً** (D-155). */
   const title = curatedName(slug, pub.name, locale === "en" ? "en" : "ar");
-  const description =
-    pub.subtitle ??
-    (pub.items.length
-      ? pub.items
-          .slice(0, 4)
-          .map((i) => i.title)
-          .filter(Boolean)
-          .join(" · ")
-      : "Loopz");
-
+  /* 🆕 T874 (أحمد ٨ ديسمبر: «هذا صغّر واكتب الكلام في الصور») — **بلا وصف**: صندوقُ واتساب تحت الصورة يُرسم من الوصف، فصار سطرَ
+     العنوان والنطاقَ وحدهما، والوصفُ والأعمالُ داخل الصورة نفسِها. `null` صريحاً لا غياباً: الغيابُ يرث وصفَ الموقع العامّ من الجذر */
   return {
     title,
-    description,
+    description: null,
     openGraph: {
       title,
-      description,
       type: "article",
-      /* 🆕 ن٨ — صورةُ المعاينة الواحدة: الاسمُ كبيرٌ وأوّلُ أربعة أعمالٍ بترتيبها، والذيلُ الواحد.
-         🆕 T828 — من `/s/og` لا `/api/og`: `robots.txt` يمنع `/api/`، فرابطُ القائمة المنسوخُ من المتصفّح كان يظهر في X بلا صورة */
-      images: [{ url: `/s/og/list/${id.toLowerCase()}?l=${locale === "en" ? "en" : "ar"}`, width: 1200, height: 630 }],
+      /* 🆕 ن٨ — صورةُ المعاينة الواحدة. 🆕 T828 — من `/s/og` لا `/api/og`: `robots.txt` يمنع `/api/`.
+         🆕 T874 — `v=2` للتصميم الأصفر: صورةُ التصميم القديم مخزَّنةٌ عند الحافّة بعنوانها القديم */
+      images: [{ url: `/s/og/list/${id.toLowerCase()}?l=${locale === "en" ? "en" : "ar"}&v=2`, width: 1200, height: 630 }],
     },
-    twitter: { card: "summary_large_image", title, description },
+    twitter: { card: "summary_large_image", title },
+    itunes: smartBanner(`/lists/${id.toLowerCase()}`),
   };
 }
 

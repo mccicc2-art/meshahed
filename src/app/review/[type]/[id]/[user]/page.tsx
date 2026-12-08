@@ -1,3 +1,4 @@
+import { smartBanner } from "@/lib/appLinks";
 import Link from "next/link";
 import { realMentions } from "@/lib/mentionsCore";
 import { Suspense } from "react";
@@ -104,6 +105,8 @@ export async function generateMetadata({
         }
       : {}),
     title: t.reviewPageMeta(who, work),
+    /* 🆕 T874 — شريطُ آبل الذكيّ يفتح المراجعةَ نفسَها في التطبيق */
+    itunes: smartBanner(`/review/${type}/${tmdbId}/${user}`),
     /* D-09 (أحمد ٣٠ نوفمبر «نخفيها الآن») — المراجعةُ مفتوحةٌ للزائر من رابطٍ وصله، لا لمحرّك البحث: صفحةٌ باسم كاتبها لا تُفهرَس
        (D-R328-b «محرّكات البحث خارج صفحات الناس») حتى يُحسم فتحُ صفحات الأعمال (D-01) */
     robots: { index: false, follow: false },

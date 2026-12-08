@@ -101,6 +101,8 @@ export type YearCardInput = {
   top?: { label: string; title: string };
   /** 🆕 T845 — ألوانُ الثيم (`inkOfTheme`). الغيابُ = `DARK_INK` */
   ink?: CardInk;
+  /** 🆕 T872 — الملصقُ الأوّلُ ملصقُ «في الصدارة» نفسُه (الأوّلُ حقّاً له ملصق) ⇒ يُرسم كبيراً في الوسط وعنوانُه تحته */
+  leadPoster?: boolean;
 };
 
 /** الرأسُ والذيلُ والضوءُ — 🆕 مشتركةٌ بين البطاقة وصور صفحات القصّة (`yearPages`): إطارٌ واحدٌ لا نسختان */
@@ -201,6 +203,17 @@ export async function yearCardElement(c: YearCardInput) {
     ]),
   ]);
 
+  /* 🆕 T872 — أرقامُ المربّع: بلون النصّ لا بلون التمييز (المربّعُ نفسُه يكفي ليُرى)، وأصغرُ قليلاً ليسعها */
+  const cell = Math.floor((INNER - 40) / Math.max(1, c.stats.length)) - 20;
+  const boxT = c.top && c.leadPoster
+    ? await Promise.all(
+        c.stats.flatMap((s) => [
+          s.value ? shapedText(s.value, { width: cell, size: 76, lineHeight: 1, maxLines: 1, color: ink.fg, dir: "ltr", face: "app", align: "center" }) : Promise.resolve(null),
+          shapedText(s.unit, { width: cell, size: 30, lineHeight: 1.2, maxLines: 1, color: ink.muted, dir, face: "app-regular", align: "center" }),
+        ]),
+      )
+    : [];
+
   /* الملصقاتُ والأرقامُ كتلةٌ واحدةٌ في وسط ما بين الجملة (٦٠٠) والذيل (١٤٧٠) — صفٌّ واحدٌ لا يترك فراغاً تحته.
      🆕 T845 — وتنزل تحت الجملة إن طالت في الشهر (صفةٌ في سطرين وعنوانٌ في سطرين): الجملةُ لا تركب الملصقات. السنةُ بلا سطر
      العنوان على حسابها القديم — الحدُّ فيها كان يدفع ثمانيةَ ملصقاتٍ وأرقامَها إلى الذيل */
@@ -209,6 +222,72 @@ export async function yearCardElement(c: YearCardInput) {
   const blockH = gridH + (gridH ? 40 : 0) + STATS_H;
   const gridTop = Math.max(Math.round(600 + Math.max(0, (850 - blockH) / 2)), c.top ? SENT_TOP + sentH + 40 : 0);
   const statsTop = gridTop + gridH + (gridH ? 40 : 0);
+
+  /* 🆕 T872 — **«في الصدارة» في الوسط** (أحمد ٨ ديسمبر بلقطة حصاد نوفمبر: «الي في الصدارة ما نقدر نوحده او نرتبه و نكبر البوستر»
+     ثمّ «ج نفذ»، ومعه «ارتب و داخل مربع مثل الصوره الثانيه» للأرقام): كان العنوانُ سطراً تحت الصفة وملصقُه رابعَ أربعةٍ صغار — فلا
+     يُعرف أيُّها هو. صار ملصقُه كبيراً في الوسط بإطارٍ من لون الصفحة، والثاني والثالث مائلَين على جانبيه (كمروحة «أفلام الشهر» في
+     التطبيق)، و«في الصدارة» فوقه واسمُه تحته، والأرقامُ في مربّعٍ واحدٍ بفاصلَين كبطاقة «وجه الشهر». الرابعُ لا يُرسم.
+     وحين لا ملصقَ للأوّل حقّاً (`leadPoster` غائب) تبقى البطاقةُ كما كانت — لا يُرسم ملصقُ غيره تحت اسمه */
+  if (c.top && c.leadPoster && posters.length && topLabelT && topTitleT) {
+    const LEAD_TOP = SENT_TOP + [leadT, personaT].filter((x) => !!x).reduce((h, x, i) => h + x!.height + (i ? 10 : 0), 0) + 36;
+    const BOX_H = 170;
+    const RING = 6;
+    /* الملصقُ الأوّلُ أكبرُ ما يسعه ما بين «في الصدارة» وما فوق الذيل (١٤٧٠) بأربعين: صفةٌ في سطرين وعنوانٌ في سطرين يصغّرانه ولا يدفعان المربّعَ فوق الذيل */
+    const room = 1430 - LEAD_TOP - topLabelT.height - 12 - RING * 2 - 20 - topTitleT.height - 28 - BOX_H;
+    const heroH = Math.max(220, Math.min(414, room));
+    const heroW = Math.round(heroH / 1.5);
+    const sideW = Math.round(heroW * 0.74);
+    const sideH = Math.round(sideW * 1.5);
+    const fanTop = LEAD_TOP + topLabelT.height + 12;
+    const gap = Math.round(heroW * 0.18);
+    const sideTop = fanTop + Math.round(heroH * 0.22);
+    const titleTop = fanTop + heroH + RING * 2 + 20;
+    const boxTop = titleTop + topTitleT.height + 28;
+    /* الثاني في جهة البداية (يمينٌ في العربيّة) والثالثُ في المقابلة، وكلٌّ يميل إلى الخارج */
+    const startX = ar ? W / 2 + heroW / 2 + RING + gap : W / 2 - heroW / 2 - RING - gap - sideW;
+    const endX = ar ? W / 2 - heroW / 2 - RING - gap - sideW : W / 2 + heroW / 2 + RING + gap;
+    const side = (src: string | undefined, x: number, deg: number) =>
+      src ? (
+        <div style={{ position: "absolute", top: sideTop, left: Math.round(x), width: sideW, height: sideH, borderRadius: 18, overflow: "hidden", display: "flex", border: `2px solid ${ink.edge}`, backgroundColor: ink.tile, transform: `rotate(${deg}deg)` }}>
+          <img src={src} width={sideW} height={sideH} style={{ objectFit: "cover" }} />
+        </div>
+      ) : null;
+    const shown = c.stats.map((_, i) => i);
+    return (
+      <div style={{ width: W, height: YEAR_CARD.height, display: "flex", flexDirection: "column", backgroundColor: ink.bg, position: "relative" }}>
+        {frame.glow}
+        {frame.header}
+        <div style={{ position: "absolute", top: SENT_TOP, left: SIDE, width: INNER, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+          {img(leadT)}
+          {img(personaT)}
+        </div>
+        <div style={{ position: "absolute", top: LEAD_TOP, left: SIDE, width: INNER, display: "flex", justifyContent: "center" }}>{img(topLabelT)}</div>
+        {side(posters[1], startX, ar ? 5 : -5)}
+        {side(posters[2], endX, ar ? -5 : 5)}
+        <div style={{ position: "absolute", top: fanTop, left: Math.round(W / 2 - heroW / 2 - RING), padding: RING, borderRadius: 18 + RING, display: "flex", backgroundColor: ink.bg, boxShadow: ink.light ? "0 14px 34px rgba(0,0,0,0.18)" : "0 16px 40px rgba(0,0,0,0.75)" }}>
+          <div style={{ width: heroW, height: heroH, borderRadius: 18, overflow: "hidden", display: "flex", backgroundColor: ink.tile }}>
+            <img src={posters[0]} width={heroW} height={heroH} style={{ objectFit: "cover" }} />
+          </div>
+        </div>
+        <div style={{ position: "absolute", top: titleTop, left: SIDE, width: INNER, display: "flex", justifyContent: "center" }}>{img(topTitleT)}</div>
+        {shown.length ? (
+          <div style={{ position: "absolute", top: boxTop, left: SIDE + 20, width: INNER - 40, height: BOX_H, display: "flex", flexDirection: row, alignItems: "center", borderRadius: 40, border: `2px solid ${ink.edge}`, backgroundColor: ink.tile }}>
+            {shown.map((i) => (
+              <div key={i} style={{ flex: 1, height: BOX_H, display: "flex", flexDirection: row, alignItems: "center" }}>
+                {/* فاصلٌ رفيعٌ قبل كلِّ خانةٍ إلّا الأولى */}
+                {i ? <div style={{ width: 2, height: 90, backgroundColor: ink.edge, display: "flex" }} /> : null}
+                <div style={{ flex: 1, height: BOX_H, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, paddingBottom: 10 }}>
+                  {img(boxT[i * 2] ?? null)}
+                  {img(boxT[i * 2 + 1] ?? null)}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {frame.footer}
+      </div>
+    );
+  }
 
   return (
     <div style={{ width: W, height: YEAR_CARD.height, display: "flex", flexDirection: "column", backgroundColor: ink.bg, position: "relative" }}>

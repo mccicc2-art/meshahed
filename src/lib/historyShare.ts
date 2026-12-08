@@ -287,7 +287,10 @@ async function monthExtras(range: StatsRange, target?: { id: string; rows: Ratin
     /* الأدنى يُروى إن نزل عن كلِّ ما فوقه — تعادلُه مع آخر الأعلى («9» تحت «الأقل» و«9» فوقه) يكذب على صاحبه */
     const last = byGrade[byGrade.length - 1];
     const above = byGrade.slice(0, Math.min(3, byGrade.length - 1));
-    const lowRow = byGrade.length >= 2 && above.every((r) => r.rating > last.rating) ? last : null;
+    /* 🆕 T875 (أحمد ٨ ديسمبر: «في القاع شرط ٦ وتحت») — **والقاعُ قاعٌ حقّاً**: ٨ من ١٠ ليست قاعاً («Jumanji 8/10» تحت «وفي القاع»)،
+       فلا يُروى إلّا ما قُيّم ٦ فما دون؛ وإلّا فالصفحةُ أعلاها وحده */
+    const LOW_MAX = 6;
+    const lowRow = byGrade.length >= 2 && last.rating <= LOW_MAX && above.every((r) => r.rating > last.rating) ? last : null;
     const topRows = lowRow ? above : byGrade.slice(0, 3);
 
     /* أفضلُ مراجعة: إعجاباتُها + ردودُها، والأحدثُ عند التعادل */

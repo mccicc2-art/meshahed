@@ -919,40 +919,46 @@ export async function getWatchedForShow(
   if (!uid) return new Set();
 
   // إعادة المشاهدة: ما أُشِّر قبل لحظة البدء لا يُحسب تقدّماً في الدورة الحالية
-  let since: string | null = rewatchSince ?? null;
-  if (rewatchSince === undefined) {
-    try {
-      const { data: fr } = await supabase
-        .from("follows")
-        .select("rewatch_started_at")
-        .eq("user_id", uid)
-        .eq("tmdb_id", showTmdbId)
-        .eq("media_type", "tv")
-        .maybeSingle();
-      since =
-        (fr as { rewatch_started_at?: string | null } | null)
-          ?.rewatch_started_at ?? null;
-    } catch {
-      since = null;
-    }
-  }
+  /* 🆕 PF-04 (الأداء ٨ ديسمبر) — **قراءتان معاً لا متتاليتان**: لحظةُ البدء (`follows`) والحلقاتُ تُقرآن في الوقت نفسِه، والحدُّ يُطبَّق
+     في الكود بعد الجلب كما يفعل أخوه `getWatchedKeysForShows` — المعنى نفسُه (`watched_at >= since`)، ورحلةُ قاعدةٍ أقلّ في
+     كلِّ موسمٍ وصفحةِ عمل */
+  const sinceP: Promise<string | null> =
+    rewatchSince !== undefined
+      ? Promise.resolve(rewatchSince)
+      : (async () => {
+          try {
+            const { data: fr } = await supabase
+              .from("follows")
+              .select("rewatch_started_at")
+              .eq("user_id", uid)
+              .eq("tmdb_id", showTmdbId)
+              .eq("media_type", "tv")
+              .maybeSingle();
+            return (fr as { rewatch_started_at?: string | null } | null)?.rewatch_started_at ?? null;
+          } catch {
+            return null;
+          }
+        })();
 
-  const rows = await pageAll<{ season_number: number; episode_number: number }>(
-    (from, to) => {
-      let q = supabase
+  const [since, rows] = await Promise.all([
+    sinceP,
+    pageAll<{ season_number: number; episode_number: number; watched_at: string | null }>((from, to) =>
+      supabase
         .from("watched_episodes")
-        .select("season_number, episode_number")
+        .select("season_number, episode_number, watched_at")
         .eq("user_id", uid)
-        .eq("show_tmdb_id", showTmdbId);
-      if (since) q = q.gte("watched_at", since);
-      return q
+        .eq("show_tmdb_id", showTmdbId)
         .order("season_number", { ascending: true })
         .order("episode_number", { ascending: true })
-        .range(from, to);
-    },
-  );
+        .range(from, to),
+    ),
+  ]);
+  const sinceMs = since ? Date.parse(since) : null;
   return new Set(
-    rows.map((r) => episodeKey(r.season_number, r.episode_number)),
+    rows
+      /* صفٌّ بلا وقتٍ لا يمرّ حدَّ الإعادة — كما كان `gte` في القاعدة يُسقطه */
+      .filter((r) => sinceMs === null || Number.isNaN(sinceMs) || (r.watched_at !== null && Date.parse(r.watched_at) >= sinceMs))
+      .map((r) => episodeKey(r.season_number, r.episode_number)),
   );
 }
 

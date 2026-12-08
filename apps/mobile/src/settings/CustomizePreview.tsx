@@ -194,7 +194,8 @@ function HomeMini({ who, prefs, values, art, bare }: { who: PreviewWho; prefs: H
       {prefs.stats && !bare ? (
         <StatsStrip items={prefs.statsPick.map((k) => ({ key: k, label: statMeta[k].label, value: values.get(k) ?? "—" }))} />
       ) : null}
-      {prefs.order.map((k) => (
+      {/* 🆕 OW-1 — قسمٌ لا يعرفه قاموسُ هذه النسخة يُترك ولا يُسقط المعاينةَ كلَّها (انهارت شاشةُ الإعدادات في 1.14.1 بقسم «السينما») */}
+      {prefs.order.filter((k) => meta[k]).map((k) => (
         <View key={k} style={{ gap: 5 }}>
           {/* 🆕 R266 — مبدّلُ العرض في رأس «أكمل المشاهدة» كالرئيسيّة، ويغيب بمفتاحه. الرمزُ يصف الحال (D-1321) */}
           <Head icon={meta[k].icon} label={meta[k].label} note={k === "week" ? null : t.allWord} lead={k === "continue" && prefs.viewSwitch ? (prefs.view === "mixed" ? "view-rows" : "view-cards") : undefined} />

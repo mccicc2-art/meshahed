@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getProfile } from "@/lib/data";
 import { updateProfile } from "@/lib/actions";
 import { hasPerks } from "@/core/plan";
-import { sanitizeHomePrefs, touchesPaidHomePrefs } from "@/core/homePrefs";
+import { hideLegacySections, restoreLegacySections, sanitizeHomePrefs, touchesPaidHomePrefs, type HomePrefs } from "@/core/homePrefs";
 import { sanitizeProfilePrefs, touchesPaidProfilePrefs } from "@/core/profilePrefs";
 import { sanitizeUiState } from "@/lib/uiState";
 import { getHiddenRails, getTabPrefs } from "@/lib/locale";
@@ -21,12 +21,21 @@ import type { CustomizePayload, CustomizeSaveBody, CustomizeSaveResult } from "@
  * ⚖️ **وغيرُ المشترك يُردّ بـ`needsPlus` قبل الكتابة** — كما يفتح الويبُ بوّابتَه قبل النداء؛ والخادمُ
  * كان سيحفظ المجّانيَّ وحدَه صامتاً، **وحفظٌ يُعلن النجاحَ وقد أسقط نصفَ ما اختير أسوأُ من المنع المعلن** (D-217).
  */
-async function payloadOf(p: Awaited<ReturnType<typeof getProfile>>): Promise<CustomizePayload> {
+/**
+ * 🆕 OW-1 (المراقب ٨ ديسمبر) — **هل يعرف السائلُ أقسامَ الرئيسيّة كلَّها؟** التطبيقُ الذي أخذ هذا التحديث يرسل `x-loopz-home: 1`
+ * (`apps/mobile/src/api.ts`). بناءٌ أصليٌّ أقدم لا تصله التحديثات (1.14.1) لا يرسلها، وقسمٌ لا يعرفه يُسقط معاينةَ التخصيص
+ * (`LEGACY_UNKNOWN_SECTIONS`) — فيُعطى ترتيبَه بدونه، ويُعاد القسمُ إلى موضعه حين يحفظ.
+ */
+const HOME_LEVEL_HEADER = "x-loopz-home";
+const legacyCaller = (req: NextRequest) => req.headers.get(HOME_LEVEL_HEADER) !== "1";
+
+async function payloadOf(p: Awaited<ReturnType<typeof getProfile>>, legacy: boolean): Promise<CustomizePayload> {
   /* 🆕 T724 — تبويباتُ الصفحات الثلاث وصفوفُها من كوكيّاتها (`getTabPrefs` · `getHiddenRails` — قارئا الصفحات أنفسُهما) */
   const [library, discover, community, hidden] = await Promise.all([getTabPrefs("library"), getTabPrefs("discover"), getTabPrefs("community"), getHiddenRails()]);
+  /* D-1487 — الفعّالُ لخطّته: من لم يرتّب يرى ترتيبَ خطّته */
+  const home = sanitizeHomePrefs(p?.home_prefs, hasPerks(p));
   return {
-    /* D-1487 — الفعّالُ لخطّته: من لم يرتّب يرى ترتيبَ خطّته */
-    home: sanitizeHomePrefs(p?.home_prefs, hasPerks(p)),
+    home: legacy ? { ...home, order: hideLegacySections(home.order) } : home,
     profile: sanitizeProfilePrefs(p?.profile_prefs, hasPerks(p)),
     templates: sanitizeUiState(p?.ui_state).tpl,
     plus: hasPerks(p),
@@ -34,11 +43,11 @@ async function payloadOf(p: Awaited<ReturnType<typeof getProfile>>): Promise<Cus
   };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   return handle<CustomizePayload>(async () => {
     const auth = await requireUser();
     if (!auth.ok) return auth;
-    return ok(await payloadOf(await getProfile()));
+    return ok(await payloadOf(await getProfile(), legacyCaller(req)));
   });
 }
 
@@ -54,13 +63,22 @@ export async function POST(req: NextRequest) {
     }
     if (!b || typeof b !== "object" || (b.home === undefined && b.profile === undefined)) return fail("invalid_input");
     const p = await getProfile();
+    const legacy = legacyCaller(req);
+    /* 🆕 OW-1 — حفظُ نسخةٍ قديمة: ما خُبّئ عنها يعود إلى موضعه من المعروض (الفعّالِ لخطّته، كما في `payloadOf`)، وعلامةُ
+       «رأى السينما» لا يعرفها جسمُها فتبقى المحفوظة — فلا يمحو الحفظُ قسماً لم يُعرض، ولا يُحسب حذفُه تغييراً مدفوعاً */
+    let home: HomePrefs | undefined = b.home === undefined ? undefined : sanitizeHomePrefs(b.home);
+    if (home && legacy) {
+      const shown = sanitizeHomePrefs(p?.home_prefs, hasPerks(p));
+      const sentSeen = typeof (b.home as unknown as Record<string, unknown> | null)?.cinemaSeen === "boolean";
+      home = { ...home, order: restoreLegacySections(home.order, shown.order), cinemaSeen: sentSeen ? home.cinemaSeen : shown.cinemaSeen };
+    }
     /* 🆕 D-1322 — **البوّابةُ على الحقل المدفوع لا على الطلب كلِّه** (حكمُ أحمد ٨ أكتوبر): غيرُ المشترك يجرّب في
        المعاينة، وما هو مجّانيٌّ (وضعُ العرض) يُحفظ له؛ و`needsPlus` يعود **قبل الكتابة** حين يمسّ الوارِدُ حقلاً
        يبيعه بلس — فلا يُعلَن نجاحٌ وقد أُسقط نصفُ ما اختير (D-217). `keepPaid*` في `updateProfile` حارسٌ ثانٍ. */
     if (!hasPerks(p)) {
       const paid =
         /* D-1489 — المعروضُ (الفعّالُ لخطّته) مقابلَ الوارد كما أُرسل: الواردُ لا يُعاد تفسيرُه بالخطّة */
-        (b.home !== undefined && touchesPaidHomePrefs(sanitizeHomePrefs(p?.home_prefs, false), sanitizeHomePrefs(b.home))) ||
+        (home !== undefined && touchesPaidHomePrefs(sanitizeHomePrefs(p?.home_prefs, false), home)) ||
         (b.profile !== undefined && touchesPaidProfilePrefs(sanitizeProfilePrefs(p?.profile_prefs, false), sanitizeProfilePrefs(b.profile)));
       if (paid) return ok({ data: null, needsPlus: true });
     }
@@ -68,9 +86,9 @@ export async function POST(req: NextRequest) {
       nickname: p?.nickname ?? "",
       avatarUrl: p?.avatar_url ?? null,
       favoriteGenres: p?.favorite_genres ?? [],
-      ...(b.home !== undefined ? { homePrefs: sanitizeHomePrefs(b.home) } : {}),
+      ...(home !== undefined ? { homePrefs: home } : {}),
       ...(b.profile !== undefined ? { profilePrefs: sanitizeProfilePrefs(b.profile) } : {}),
     });
-    return ok({ data: await payloadOf(await getProfile()) }, ["home", "user:me:profile"]);
+    return ok({ data: await payloadOf(await getProfile(), legacy) }, ["home", "user:me:profile"]);
   });
 }

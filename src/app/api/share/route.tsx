@@ -514,7 +514,8 @@ async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year
   const top = stats.topTitles.filter((x) => x.poster).slice(0, month ? 4 : 8);
   const arts = month ? await Promise.all(top.map((x) => cardArt(x))) : null;
   const [posters, avatar] = await Promise.all([
-    Promise.all(top.map((x, i) => dataUrl(posterUrl(arts?.[i]?.poster ?? x.poster, "w342")))),
+    /* 🆕 T872 — ملصقُ الصدارة يُرسم بعرض ٢٧٦ فيحتاج w500؛ والبقيّةُ صغيرةٌ على w342 */
+    Promise.all(top.map((x, i) => dataUrl(posterUrl(arts?.[i]?.poster ?? x.poster, month && i === 0 ? "w500" : "w342")))),
     dataUrl(profile?.avatar_url ?? null),
   ]);
   const hours = Math.round(stats.minutes / 60);
@@ -562,6 +563,8 @@ async function yearImage(locale: Locale, scope: "year" | "all" | "month" = "year
     avatar,
     persona,
     top: leadLine,
+    /* 🆕 T872 — الأوّلُ حقّاً هو ملصقُ الصفّ الأوّل وقد وصل ⇒ يُرسم كبيراً تحت «في الصدارة» */
+    leadPoster: !!(month && first && first.key === top[0]?.key && posters[0]),
     posters: posters.filter((p): p is string => !!p),
     /* لا خانةَ صفر: ما لم يُشاهَد منه شيءٌ لا يُرسم */
     stats: monthStats ?? raw.filter((x) => x.n > 0).map((x) => countedUnit(x.n, x.w, locale)),

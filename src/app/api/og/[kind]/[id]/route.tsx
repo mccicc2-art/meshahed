@@ -89,19 +89,24 @@ async function list(id: string, l: "ar" | "en") {
   const ls = await getPublicList(id);
   if (!ls) return null;
   const items = [...ls.items].sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9));
-  const [posters, art] = await Promise.all([
-    Promise.all(items.slice(0, 4).map((i) => dataUrl(posterUrl(i.poster_path, "w342")))),
-    dataUrl(backdropUrl(ls.cover_backdrop ?? null, "w1280")),
-  ]);
+  const watch = ls.kind === "watch_order";
+  const numbered = ls.kind === "ranked" || watch;
+  /* 🆕 T874 — البطلُ بنوع القائمة: ترتيبُ المشاهدة ⇐ آخرُها (الوجهة) والشريطُ أوّلُها، وغيرُها ⇐ أوّلُها والشريطُ ما بعده */
+  const heroAt = items.length ? (watch ? items.length - 1 : 0) : -1;
+  const stripAt = (watch ? items.slice(0, Math.max(0, items.length - 1)) : items.slice(1)).slice(0, 5).map((i) => items.indexOf(i));
+  const draw = (at: number) => dataUrl(posterUrl(items[at]?.poster_path ?? null, at === heroAt ? "w500" : "w342")).then((src) => ({ src, no: numbered ? at + 1 : null }));
+  const [hero, strip] = await Promise.all([heroAt >= 0 ? draw(heroAt) : Promise.resolve(null), Promise.all(stripAt.map(draw))]);
   return listPreview({
     lang: l,
     owner: ls.owner_nickname?.trim() || ls.owner_username || null,
-    count: ls.items.length,
+    count: items.length,
     name: ls.name,
     subtitle: ls.subtitle,
-    posters,
-    ranked: ls.kind === "ranked" || ls.kind === "watch_order",
-    art,
+    hero,
+    strip,
+    more: Math.max(0, items.length - (hero ? 1 : 0) - strip.length),
+    ranked: numbered,
+    smart: ls.kind === "smart",
   });
 }
 

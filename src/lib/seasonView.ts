@@ -15,16 +15,18 @@ import { episodeDisplayName, episodeWordName } from "@/core/episodeName";
  * واحدة)، وفشلُه يعيد القائمةَ كما هي: الترقيعُ يُحسِّن ولا يُشترط.
  */
 export async function getSeasonForView(tvId: number, seasonNumber: number): Promise<SeasonDetails> {
-  const raw = await getSeason(tvId, seasonNumber);
-  const locale = (await getLocale()) === "en" ? "en" : "ar";
+  /* 🆕 PF-04 (الأداء ٨ ديسمبر) — `getTv` لا يحتاج شيئاً من `getSeason`: يبدآن معاً بدل التتابع (رحلةُ TMDB الثانية كانت تنتظر الأولى).
+     فشلُه يبقى كما كان: القائمةُ بلا ترقيع */
+  const tvP = seasonNumber < 1 ? Promise.resolve(null) : getTv(tvId).catch(() => null);
+  const [raw, loc] = await Promise.all([getSeason(tvId, seasonNumber), getLocale()]);
+  const locale = loc === "en" ? "en" : "ar";
   /* 🆕 D-1255 — الاسمُ العامُّ («Episode N»/«الحلقة N») يُكتب بالحروف وبلغة القارئ؛ الحقيقيُّ كما هو —
      و«Episode 3» عنواناً فعليّاً (سجلٌّ مملوء) يبقى كما هو (أحمد). الفارقُ في `isGenericEpisodeName`. */
   const season: SeasonDetails = {
     ...raw,
     episodes: (raw.episodes ?? []).map((e) => ({ ...e, name: episodeDisplayName(e.name, e.episode_number, locale, e) })),
   };
-  if (seasonNumber < 1) return season;
-  const tv = await getTv(tvId).catch(() => null);
+  const tv = await tvP;
   if (!tv) return season;
   const missing = missingAiredEpisodes(tv, seasonNumber, season.episodes);
   if (!missing.length) return season;

@@ -177,38 +177,121 @@ export async function profilePreview(c: { lang: Lang; name: string; initial: str
 }
 
 /* ================= ص٦ القائمة ================= */
-export async function listPreview(c: { lang: Lang; owner: string | null; count: number; name: string; subtitle: string | null; posters: (string | null)[]; ranked: boolean; art: string | null }) {
+/**
+ * 🆕 T874 (أحمد ٨ ديسمبر «١ ج»: «الصورة مليئة بالسواد خلها حيوية وملفتة … اكتب الكلام في الصور») — **أرضٌ صفراءُ بلون لوبز**
+ * (`#FFD400 → #FBBF24 → #F59E0B`، لا لونٌ من البوسترات: «من وين جبت هذي الألوان»)، وبوسترُ «البطل» كبيراً، وشريطُ الأعمال تحت
+ * العنوان. الكلامُ كلُّه في الصورة لأنّ صندوقَ واتساب تحتها صار سطرَ العنوان وحده (الوصفُ حُذف من `generateMetadata`).
+ * ⚖️ **البطلُ بنوع القائمة**: ترتيبُ المشاهدة ⇐ آخرُها (الوجهة: «طريقك إلى …») · المرتّبة ⇐ أوّلُها (الأفضل) · العاديّة ⇐ أوّلُها
+ *    بلا أرقام. الشريطُ ما بعده بأرقامه، و«+N» لما بقي.
+ * ⚖️ **الذيلُ الواحد** (`shareFooter`) بحبره الداكن على الفاتح — في عمود الكلام لا في شريطٍ أسود.
+ */
+export type ListPoster = { src: string | null; no: number | null };
+const INK = "#111111";
+const SUB_INK = "#2A2A2A";
+const YELLOW_BG = "linear-gradient(135deg, #FFD400 0%, #FBBF24 55%, #F59E0B 100%)";
+
+function badge(no: number, size: number, rtl: boolean) {
+  /* الرقمُ في زاوية البداية: يميناً في العربيّة (الشريطُ يُقرأ من اليمين)، ويساراً في الإنجليزيّة */
+  const edge = Math.round(size * 0.22);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        ...(rtl ? { right: edge } : { left: edge }),
+        bottom: Math.round(size * 0.22),
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        minWidth: size,
+        height: size,
+        padding: `0 ${Math.round(size * 0.2)}px`,
+        borderRadius: size,
+        background: INK,
+        color: Y,
+        fontSize: Math.round(size * 0.54),
+      }}
+    >
+      {String(no)}
+    </div>
+  );
+}
+
+function listPoster(p: ListPoster, w: number, h: number, badgeSize: number, radius: number, rtl: boolean, tilt = 0) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        position: "relative",
+        width: w,
+        height: h,
+        borderRadius: radius,
+        overflow: "hidden",
+        background: "#141414",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
+        ...(tilt ? { transform: `rotate(${tilt}deg)` } : {}),
+      }}
+    >
+      {p.src ? <img src={p.src} width={w} height={h} style={{ objectFit: "cover" }} /> : null}
+      {p.no != null ? badge(p.no, badgeSize, rtl) : null}
+    </div>
+  );
+}
+
+export async function listPreview(c: { lang: Lang; owner: string | null; count: number; name: string; subtitle: string | null; hero: ListPoster | null; strip: ListPoster[]; more: number; ranked: boolean; smart?: boolean }) {
   const ar = c.lang === "ar";
-  const TW = 560;
-  const head = c.owner
+  const heroW = 340;
+  const heroH = 510;
+  /* عمودُ الكلام: ما بقي بعد البطل وهوامشه — والقائمةُ بلا أعمالٍ تأخذ العرضَ كلَّه */
+  const TW = c.hero ? 640 : W - SIDE * 2;
+  const n = c.count;
+  const counted = ar
+    ? n === 0 ? "فارغة" : n === 1 ? "عمل واحد" : n === 2 ? "عملان" : n <= 10 ? `${n} أعمال` : `${n} عمل`
+    : n === 0 ? "empty" : `${n} ${n === 1 ? "title" : "titles"}`;
+  /* القائمةُ الذكيّةُ أعمالُها تُحسب عند الفتح لا صفوفٌ في القاعدة (`public_list` يعيدها فارغة): لا عددَ ولا «فارغة» — «قائمة ذكية» */
+  const chipText = c.smart
     ? ar
-      ? `قائمة ${c.owner} · ${c.count === 1 ? "عمل واحد" : c.count === 2 ? "عملان" : c.count <= 10 ? `${c.count} أعمال` : `${c.count} عمل`}`
-      : `${c.owner}'s list · ${c.count} ${c.count === 1 ? "title" : "titles"}`
-    : null;
-  const [h, name, sub] = await Promise.all([
-    head ? line(head, { width: TW, size: 24, color: MUTED, regular: true, rtl: ar }) : Promise.resolve(null),
-    line(c.name, { width: TW, size: 58, lines: 2, rtl: ar && hasArabic(c.name) }),
-    c.subtitle ? line(c.subtitle, { width: TW, size: 26, color: MUTED, regular: true, lines: 2, rtl: ar }) : Promise.resolve(null),
+      ? `قائمة ذكية${c.owner ? ` من ${c.owner}` : ""}`
+      : `${c.owner ? `${c.owner}'s smart list` : "Smart list"}`
+    : ar
+      ? `${c.owner ? `قائمة ${c.owner}` : "قائمة"} · ${counted}${c.ranked && n > 1 ? " بالترتيب" : ""}`
+      : `${c.owner ? `${c.owner}'s list` : "List"} · ${counted}${c.ranked && n > 1 ? " in order" : ""}`;
+  const [chip, name, sub, footer] = await Promise.all([
+    line(chipText, { width: TW - 40, size: 26, color: Y, rtl: ar }),
+    line(c.name, { width: TW, size: 58, lines: 2, color: INK, rtl: ar && hasArabic(c.name) }),
+    c.subtitle ? line(c.subtitle, { width: TW, size: 25, color: SUB_INK, regular: true, lines: 2, rtl: ar }) : Promise.resolve(null),
+    shareFooter({
+      width: TW,
+      height: 64,
+      cta: ar ? "قائمة" : "List",
+      icon: "list",
+      scale: 0.62,
+      rtl: ar,
+      ink: { fg: INK, url: SUB_INK, accent: INK, iconEdge: INK, light: true },
+    }),
   ]);
-  /* أوّلُ أربعة أعمال بترتيبها: الأوّلُ في جهة القراءة (يميناً في العربيّة) */
-  const four = c.posters.slice(0, 4).map((p, i) => poster(p, 112, 168, c.ranked ? String(i + 1) : undefined));
-  return frame({
-    art: c.art,
-    artSide: "full",
-    cta: ar ? "قائمة" : "List",
-    icon: "list",
-    lang: c.lang,
-    children: (
-      <div style={{ display: "flex", width: W - SIDE * 2, flexDirection: ar ? "row-reverse" : "row", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", flexDirection: "column", width: TW, gap: 14, alignItems: ar ? "flex-end" : "flex-start" }}>
-          {h}
-          {name}
-          {sub}
+  const align = ar ? "flex-end" : "flex-start";
+  const strip = c.strip.slice(0, 5);
+  return (
+    <div style={{ width: W, height: H, display: "flex", backgroundImage: YELLOW_BG, fontFamily: OG_FAMILY, position: "relative" }}>
+      {c.hero ? (
+        <div style={{ position: "absolute", top: 46, ...(ar ? { left: 70 } : { right: 70 }), display: "flex" }}>
+          {listPoster(c.hero, heroW, heroH, 64, 20, ar, ar ? -4 : 4)}
         </div>
-        <div style={{ display: "flex", flexDirection: ar ? "row-reverse" : "row", gap: 12, alignItems: "flex-end" }}>{four}</div>
+      ) : null}
+      <div style={{ position: "absolute", top: 52, ...(ar ? { right: 60 } : { left: 60 }), width: TW, display: "flex", flexDirection: "column", alignItems: align, gap: 14 }}>
+        <div style={{ display: "flex", background: INK, borderRadius: 999, padding: "8px 20px 6px" }}>{chip}</div>
+        {name}
+        {sub}
+        {strip.length ? (
+          <div style={{ display: "flex", flexDirection: ar ? "row-reverse" : "row", alignItems: "center", gap: 12, marginTop: 6 }}>
+            {strip.map((p) => listPoster(p, 92, 138, 32, 12, ar))}
+            {c.more > 0 ? <div style={{ display: "flex", fontSize: 30, color: INK, margin: "0 6px" }}>{`+${c.more}`}</div> : null}
+          </div>
+        ) : null}
       </div>
-    ),
-  });
+      <div style={{ position: "absolute", bottom: 26, ...(ar ? { right: 60 } : { left: 60 }), display: "flex" }}>{footer}</div>
+    </div>
+  );
 }
 
 /* ================= ص١١ الدعوة ================= */

@@ -1,3 +1,4 @@
+import { smartBanner } from "./appLinks.ts";
 import type { Metadata } from "next";
 
 /**
@@ -69,5 +70,7 @@ export function titleMetadata(c: TitleCard): Metadata {
     },
     /* الصورةُ العريضة بطاقةٌ كبيرة؛ والبوسترُ الطوليُّ وحده `summary` — البطاقةُ الكبيرة تقصّه عريضاً */
     twitter: { card: wide ? "summary_large_image" : "summary", title, description, ...(image ? { images: [image] } : {}) },
+    /* 🆕 T874 — شريطُ آبل الذكيّ يفتح صفحةَ العمل نفسَها في التطبيق */
+    itunes: smartBanner(c.path),
   };
 }

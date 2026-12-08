@@ -89,7 +89,8 @@ export async function writeImportedReviews(
   items: ReviewItem[],
   stamp: string,
   /** مصدرُ الآراء — يُكتب في `ratings.imported_from` (هجرة ٢٥٨) فتستثنيها دوالُّ النشاط والمجتمع و«أفضل الأسبوع» */
-  from: "letterboxd" | "trakt" | "auto",
+  /* 🆕 T876 — `serializd` (هجرة ٣١٨) */
+  from: "letterboxd" | "trakt" | "auto" | "serializd",
 ): Promise<{ reviews: number; reviewsSkipped: number; reviewsKept: number; needsRating: ReviewItem[] }> {
   const withReview = items.filter((it) => it.review);
   if (!withReview.length) return { reviews: 0, reviewsSkipped: 0, reviewsKept: 0, needsRating: [] };
@@ -146,7 +147,8 @@ export async function writeImportedReviews(
     } else {
       console.error(`[import] reviews write failed: ${error.code || "unknown"}`);
       reviewsSkipped += plan.fresh.length;
-      if (missingColumn(error.code)) {
+      /* 🆕 T876 — وقيدُ المصدر (`23514`): مصدرٌ جديدٌ نُشر كودُه قبل هجرته (٣١٨ لـSerializd) — التقييمُ لا يضيع معه (المراجعةُ المستقلّة) */
+      if (missingColumn(error.code) || error.code === "23514") {
         /* قبل الهجرة: التقييمُ وحده، بختم الدفعة كما كان قبل T507 */
         const { error: e2 } = await supabase
           .from("ratings")

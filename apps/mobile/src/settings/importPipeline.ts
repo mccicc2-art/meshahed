@@ -43,7 +43,8 @@ export async function importRecords(
       opts.source ? { ...summary, source: opts.source, ...(opts.headers?.length ? { headers: opts.headers } : {}) } : {},
     );
   /* 🆕 T507 — آراءُ Letterboxd وعمودُ «المراجعة» وحدهما (`ratings.imported_from`، هجرة ٢٥٨) */
-  const reviewFrom = opts.source === "letterboxd" ? "letterboxd" : opts.source === "auto" ? "auto" : undefined;
+  /* 🆕 T876 — وآراءُ Serializd (هجرة ٣١٨) */
+  const reviewFrom = opts.source === "letterboxd" ? "letterboxd" : opts.source === "auto" ? "auto" : opts.source === "serializd" ? "serializd" : undefined;
   // ===== المطابقة — ما وصل بمعرّف TMDB لا يمرّ من هنا (D-154) =====
   hooks.phase("matching");
   const { requests, keys } = groupForResolve(records);

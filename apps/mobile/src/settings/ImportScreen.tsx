@@ -24,6 +24,8 @@ import { DONE_HOLD_MS, makeLine } from "../links/progressLine";
 import { importFromTrakt, traktRemembered } from "./trakt";
 import { TraktPendingSheet, type TraktPending } from "./TraktPendingSheet";
 import { pickExportFiles, readExportFiles, SOURCES } from "./importSources";
+import { serializdRecords, type SerializdDump } from "@/core/serializd";
+import { SerializdSheet } from "./serializd/SerializdSheet";
 
 /**
  * ====== الاستيراد والتصدير (🆕 D-1369 · V-C · C6) — `settings/import/page.tsx` ======
@@ -283,6 +285,19 @@ export function ImportScreen() {
     }
   }
 
+  /* 🆕 T876 — Serializd: صفحةُ دخولهم في متصفّح التطبيق تقرأ المكتبةَ وتغلق، ثمّ مسارُ الملفّات نفسُه (المطابقةُ لا تلزم: معرّفاتُ TMDB) */
+  const [sdOpen, setSdOpen] = useState(false);
+  function onSerializd(d: SerializdDump) {
+    setSdOpen(false);
+    /* ورقةٌ واحدةٌ في كلِّ مرّة (iOS): ورقةُ الرفع تُفتح بعد أن تُغلق صفحةُ Serializd */
+    setTimeout(() => setOpen("upload"), 350);
+    void guarded(async () => importParsed(serializdRecords(d).records, "serializd")).then(() => {
+      /* ما لم يُقرأ يُقال بعد الحصيلة — لا يُبتلع بصمت (المراجعةُ المستقلّة) */
+      const n = Number(d.unread) || 0;
+      if (n > 0) toast.current?.say(t.importSdUnread(num(n, locale)), undefined, 8000);
+    });
+  }
+
   /** الوصفةُ في `PrivacyScreen` قبل D-1369 بحرفها (D-1359): كاشٌ ثمّ ورقةُ المشاركة، وتصديرٌ جديدٌ يمسح ما قبله */
   const [exporting, setExporting] = useState(false);
   async function exportData() {
@@ -386,6 +401,18 @@ export function ImportScreen() {
             <Row icon="person" title={t.importTraktOther} subtitle={t.importTraktOtherHint} disabled={traktBusy} onPress={() => void connectTrakt(true)} />
           </>
         ) : null}
+        {/* 🆕 T876 — Serializd تحت Trakt: استيرادٌ مرّةً بلا ملفّ مثله، فبرمزه نفسِه */}
+        <View style={{ height: 1, backgroundColor: tokens.divider }} />
+        <Row
+          icon="download"
+          title={t.importSdRow}
+          subtitle={t.importSdRowHint}
+          disabled={busy || traktBusy}
+          onPress={() => {
+            haptic.pick();
+            setSdOpen(true);
+          }}
+        />
       </View>
       {two ? dataGroup : null}
         </>}
@@ -535,6 +562,16 @@ export function ImportScreen() {
           onPickSource={(src) => void runAs(src)}
         />
       ) : null}
+      {/* 🆕 T876 — صفحةُ دخول Serializd كاملةَ الشاشة */}
+      <SerializdSheet
+        visible={sdOpen}
+        onClose={() => setSdOpen(false)}
+        onDump={onSerializd}
+        onFail={() => {
+          setSdOpen(false);
+          toast.current?.say(t.importSdFailed);
+        }}
+      />
     </SettingsScreen>
   );
 }

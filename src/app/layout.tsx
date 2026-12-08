@@ -1,3 +1,4 @@
+import { smartBanner } from "@/lib/appLinks";
 import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -121,6 +122,9 @@ export async function generateMetadata(): Promise<Metadata> {
       title: t.metaTitle,
       description: t.metaDescription,
     },
+    /* 🆕 T874 — شريطُ آبل الذكيّ في Safari على الآيفون: «فتح» لمن ثبّت التطبيق و«تنزيل» لمن لم يثبّته. صفحاتُ العمل والملفّ والقائمة
+       والمراجعة تضع وجهتَها (`smartBanner(path)`)، وما سواها يفتح التطبيقَ على بدايته */
+    itunes: smartBanner(),
   };
 }
 

@@ -6875,7 +6875,7 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
   const reviewsAllowed =
     !carriesReviews || (allow(`${user.id}:import-reviews`, 20, 60_000) && allow(`${user.id}:import-reviews-day`, 200, 86_400_000));
   const reviewFrom =
-    reviewsAllowed && (payload?.reviewFrom === "letterboxd" || payload?.reviewFrom === "auto") ? payload.reviewFrom : null;
+    reviewsAllowed && (payload?.reviewFrom === "letterboxd" || payload?.reviewFrom === "auto" || payload?.reviewFrom === "serializd") ? payload.reviewFrom : null;
   const reviewOf = (it: { review?: ImportPayload["movies"][number]["review"] }) => {
     const r = it.review;
     if (!reviewFrom) return null;

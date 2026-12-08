@@ -432,6 +432,36 @@ export function sanitizeHomePrefs(raw: unknown, plus?: boolean): HomePrefs {
   };
 }
 
+/**
+ * 🆕 OW-1 (المراقب ٨ ديسمبر) — **أقسامٌ لا تعرفها نسخُ التطبيق القديمة**: بناءُ 1.14.1 الأصليُّ (حزمتُه المضمَّنة لا تصلها
+ * التحديثاتُ الهوائيّة، بصمةٌ أخرى) يقرأ `homeSectionMeta(t)[k].icon` لكلِّ قسمٍ في الترتيب — و«السينما» (T512) ليست في قاموسه،
+ * فتنهار معاينةُ «التخصيص» فور فتحها. الخادمُ لا يعرف نسخةَ السائل إلّا بترويسة `x-loopz-home` (التطبيقُ الذي أخذ هذا التحديث
+ * يرسلها)؛ فمن لا يرسلها يُعطى ترتيبَه بلا هذه الأقسام، وحين يحفظ تُعاد إلى مواضعها من المحفوظ — **فلا يُمحى قسمٌ لم يره صاحبُه**.
+ * قسمٌ جديدٌ يُضاف هنا مع رفع رقم الترويسة في التطبيق.
+ */
+export const LEGACY_UNKNOWN_SECTIONS: readonly HomeSection[] = ["cinema"];
+
+/** الترتيبُ كما يُعطى لنسخةٍ لا تعرف `LEGACY_UNKNOWN_SECTIONS` */
+export function hideLegacySections(order: readonly HomeSection[]): HomeSection[] {
+  return order.filter((k) => !LEGACY_UNKNOWN_SECTIONS.includes(k));
+}
+
+/**
+ * ترتيبٌ أرسلته نسخةٌ قديمة: كلُّ قسمٍ خُبّئ عنها وكان في المحفوظ يعود بعد أقرب جارٍ سبقه في المحفوظ وبقي في الوارد
+ * (أو أوّلاً إن لم يبقَ منها شيء) — فالترتيبُ النسبيُّ الذي رآه صاحبُه آخرَ مرّة لا يتغيّر.
+ */
+export function restoreLegacySections(incoming: readonly HomeSection[], stored: readonly HomeSection[]): HomeSection[] {
+  let out = [...incoming];
+  for (const k of LEGACY_UNKNOWN_SECTIONS) {
+    const at = stored.indexOf(k);
+    if (at < 0 || out.includes(k)) continue;
+    let prev = -1;
+    for (let i = at - 1; i >= 0 && prev < 0; i--) prev = out.indexOf(stored[i]);
+    out = [...out.slice(0, prev + 1), k, ...out.slice(prev + 1)];
+  }
+  return out;
+}
+
 /** T512 — ترتيبٌ رتّبه صاحبُه قبل القسم: السينما بعد «للمشاهدة» (أو آخرَ الظاهر إن أخفى «للمشاهدة») */
 function withCinema(order: HomeSection[]): HomeSection[] {
   if (order.includes("cinema")) return order;

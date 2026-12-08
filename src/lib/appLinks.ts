@@ -57,3 +57,18 @@ export function appleAppSiteAssociation() {
     },
   };
 }
+
+/**
+ * 🆕 T874 — **شريطُ آبل الذكيّ** (`<meta name="apple-itunes-app">`، أحمد ٨ ديسمبر «٢ نعم»): رابطُ القائمة من واتساب فتح الموقعَ في
+ * Safari لا التطبيق — النظامُ لا يسلّم الرابطَ للتطبيق إن كان الجهازُ يحمل ملفَّ الربط القديم (يتجدّد مع تثبيت التطبيق أو تحديثه من
+ * المتجر، لا مع التحديث السريع) أو اختار صاحبُه مرّةً «فتح في Safari». الشريطُ يظهر أعلى الصفحة في Safari على الآيفون: «فتح» لمن
+ * ثبّت التطبيق و«تنزيل» لمن لم يثبّته — ولمسةٌ واحدةٌ تفتح **الصفحةَ نفسَها** في التطبيق (`appArgument` ⇐ `+native-intent`،
+ * الطريقُ نفسُه لرابط الموقع).
+ * ⚖️ **الرابطُ الكاملُ على الموقع** لا مخطّطُ التطبيق: `+native-intent` يقرؤه كما يقرأ رابطَ الربط (`siteLinkTarget`)، ونسخةٌ لا تعرف
+ * المسارَ تفتح طبقةَ الويب على الرابط نفسِه لا «Unmatched Route».
+ * ⚖️ Safari وحده يعرض الشريط — متصفّحُ واتساب وX الداخليّان وأندرويد لا يعرضونه، ولا يضرّهم الوسم.
+ */
+export const APPLE_APP_ID = "6820369011";
+export function smartBanner(path?: string): { appId: string; appArgument?: string } {
+  return path ? { appId: APPLE_APP_ID, appArgument: `https://loopztv.com${path}` } : { appId: APPLE_APP_ID };
+}

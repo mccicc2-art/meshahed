@@ -54,8 +54,12 @@ export type RawRecord =
       episodes: { s: number; e: number; at?: string }[];
       rating?: number;
       planned?: boolean;
-      /** 🆕 Bingers — «توقّفتُ عن مشاهدته» ⇐ متروك */
-      state?: "dropped";
+      /** 🆕 Bingers — «توقّفتُ عن مشاهدته» ⇐ متروك · 🆕 T876 Serializd — «Paused» ⇐ موقوفٌ مؤقّتاً */
+      state?: "dropped" | "paused";
+      /** 🆕 T876 — **مواسمُ كاملة** (Serializd يسجّل الموسمَ كلَّه سجلّاً واحداً بلا حلقات): حلقاتُها تُحسب على الخادم (`spans`) */
+      seasons?: { season: number; at?: string }[];
+      /** 🆕 T876 — رأيُه في المسلسل كلِّه، منظَّفاً (`cleanReviewText`) */
+      review?: { text: string; at?: string; spoiler?: boolean };
     }
   | {
       kind: "tmdb-movie";

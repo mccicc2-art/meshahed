@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     const favorites = Array.isArray(body.favorites) ? body.favorites : [];
     const favoritesName = typeof body.favoritesName === "string" ? body.favoritesName : undefined;
     /* 🆕 T507 — مصدرُ الآراء يُمرَّر بقيمته المعروفة وحدها؛ والآراءُ نفسُها تُنقّى في `applyImportChunk` (نصّاً ويوماً) */
-    const reviewFrom = body.reviewFrom === "letterboxd" || body.reviewFrom === "auto" ? body.reviewFrom : undefined;
+    const reviewFrom = body.reviewFrom === "letterboxd" || body.reviewFrom === "auto" || body.reviewFrom === "serializd" ? body.reviewFrom : undefined;
     /* 🆕 مصدرُ الكتابة (هجرة ٢٦٥): مزامنةُ نتفليكس تُوسم `netflix` — عدّادُ صفحتها وشارتُها يقرآن هذا الوسم. كان يسقط هنا
        فيُكتب ما جاء من نتفليكس «استيراداً» ويبقى العدّادُ صفراً (أوّلُ تجربةٍ على جهاز، ٢٥ نوفمبر) */
     /* 🆕 `osn` — مزامنةُ OSN+ (هجرة ٢٦٨) */
