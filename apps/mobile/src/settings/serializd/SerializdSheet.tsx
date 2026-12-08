@@ -6,7 +6,7 @@ import { useApp } from "../../state";
 import { Text } from "../../ui";
 import { Icon } from "../../icons";
 import { num } from "@/core/i18n";
-import { DESKTOP_UA } from "../../links/netflix/bridge";
+import { mark } from "../../perfMarks";
 import type { SerializdDump } from "@/core/serializd";
 
 /**
@@ -17,7 +17,12 @@ import type { SerializdDump } from "@/core/serializd";
  * (`serializddesktop.onrender.com` بترويسة `X-Requested-With: serializd_vercel`) — **ويعيد إلى التطبيق بياناتِ المكتبة وحدها**
  * (معرّفاتُ TMDB · أرقامُ المواسم والحلقات · الأيّام · التقييمُ والرأي). ثمّ يمسح الكوكي من الصفحة: الجلسةُ لا تبقى في الجوّال.
  *
- * ⚖️ **وكيلُ المستخدم سطحُ مكتب** كبقيّة المنصّات (القياسُ على Chrome المكتب). ⚠️ لم يُقَس داخل متصفّح الجوّال بعد.
+ * 🆕 T879 — **هويّةُ الجوّال نفسُه لا سطحُ المكتب** (فيديو خالد ٨ ديسمبر: فحصُ Cloudflare «إجراء التحقق من الأمان» يدور بلا نهاية
+ * ولا تظهر صفحةُ الدخول). Serializd خلف Cloudflare، وهويّةُ «كروم ويندوز» من متصفّحٍ هو أندرويد في الحقيقة تناقضٌ يراه الفحص؛ وعلى
+ * كروم المكتب مرّ الفحصُ وحده. والموقعُ يعمل على الجوّال، والقراءةُ واجهةُ الموقع لا شكلُ صفحته — فلا حاجةَ للتنكّر.
+ * ومربّعُ الفحص إطارٌ من نطاق Cloudflare نفسِه ⇐ كوكيُ الطرف الثالث مسموحٌ في هذه الصفحة وحدها.
+ * ⚖️ **علاماتُ القياس** (`nfx.sync`، `kind: sd.import`): كلُّ فتحٍ ينتهي بعلامةٍ واحدة — أين وقف (فحص · دخول · قراءة) وكم بقي عند
+ * الفحص — فيُعرف من تجربةٍ واحدةٍ على الجهاز أين انقطع، لا بالاستنتاج.
  * ⚖️ **الاستيرادُ نفسُه ليس هنا**: الشاشةُ تأخذ `SerializdDump` وتمرّره بـ`serializdRecords` إلى مسار الاستيراد المشترك.
  */
 const SD_LOGIN = "https://www.serializd.com/login";
@@ -142,10 +147,18 @@ const BOOT = `(function () {
     }
     return { shows: keys.map(function (id) { return shows[id]; }), reviews: reviews, unread: unread };
   };
+  /* أين الصفحةُ الآن — للقياس وحده: فحصُ Cloudflare أم الموقع. يُقال مرّةً لكلِّ تغيّر */
+  var lastStage = "";
+  var stage = function (s) { if (s === lastStage) return; lastStage = s; post({ t: "stage", s: s }); };
+  var isChallenge = function () {
+    return !!(window._cf_chl_opt || document.getElementById("challenge-form") || document.querySelector("script[src*='/cdn-cgi/challenge-platform/']"));
+  };
   var tick = async function () {
     if (started || !/^(www\\.)?serializd\\.com$/.test(location.host)) return;
+    /* الجلسةُ قبل الفحص: كشفٌ خاطئٌ للفحص لا يوقف استيراداً جلستُه موجودة (المراجعةُ المستقلّة) */
     var tok = tokenOf();
-    if (!tok) return;
+    if (!tok) { stage(isChallenge() ? "cf" : "login"); return; }
+    stage("reading");
     started = true;
     post({ t: "progress", n: 0, of: 0 });
     try {
@@ -154,7 +167,9 @@ const BOOT = `(function () {
       post({ t: "dump", dump: dump });
     } catch (e) {
       clear();
-      post({ t: "fail", why: (e && e.message) || "x" });
+      /* سببٌ من قائمةٍ ثابتة: الخادمُ يقبل كلمةً واحدة، ونصُّ خطأ المتصفّح فيه مسافات */
+      var w = e && e.message;
+      post({ t: "fail", why: w === "auth" || w === "net" || w === "budget" ? w : "js" });
     }
   };
   /* أزرارُ الدخول بجوجل وأبل تُخفى (درسُ OSN+): جوجل ترفض الدخول من متصفّحٍ داخل تطبيق — فلا يُعرض بابٌ مسدود */
@@ -193,6 +208,27 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
   /* فتحٌ جديدٌ متصفّحٌ جديد ولو أُعيد الفتحُ قبل أن يُفكّ السابق — لا تستمرّ قراءةٌ قديمةٌ فيه */
   const [seq, setSeq] = useState(0);
   const settled = useRef(false);
+  /* 🆕 T879 — قياسُ الفتح: متى بدأ، وآخرُ مرحلة، وكم بقي عند فحص Cloudflare */
+  const openedAt = useRef(0);
+  const stageNow = useRef("open");
+  const cfSince = useRef(0);
+  const cfMs = useRef(0);
+  const marked = useRef(false);
+  const report = useCallback((result: string, why?: string) => {
+    if (marked.current) return;
+    marked.current = true;
+    if (cfSince.current) cfMs.current += Date.now() - cfSince.current;
+    cfSince.current = 0;
+    /* الخادمُ يُسقط علامةً فوق عشر دقائق — والفتحُ العالقُ عند الفحص هو ما نقيسه، فيُقصّ الرقمُ ولا تضيع العلامة (المراجعةُ المستقلّة).
+       وثواني الفحص في `dur`: مفتاحٌ يقبله الخادم (`cf` كان سيُسقط بصمت) */
+    mark("nfx.sync", Math.min(600_000, Math.max(0, Date.now() - openedAt.current)), {
+      kind: "sd.import",
+      result,
+      stg: stageNow.current,
+      dur: Math.round(cfMs.current / 1000),
+      ...(why ? { why } : {}),
+    });
+  }, []);
 
   /* كلُّ فتحٍ يبدأ من أوّله — قبل أن يُرى، لا بعد الحركة (`onShow`) فلا يومض تقدّمُ فتحٍ سابق */
   useEffect(() => {
@@ -202,6 +238,11 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
       setSocial(false);
       setLive(true);
       setSeq((n) => n + 1);
+      openedAt.current = Date.now();
+      stageNow.current = "open";
+      cfSince.current = 0;
+      cfMs.current = 0;
+      marked.current = false;
       return;
     }
     const id = setTimeout(() => setLive(false), 600);
@@ -211,31 +252,43 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
   const close = useCallback(() => {
     /* إغلاقٌ أثناء القراءة: الجلسةُ تُمسح من الصفحة قبل أن تُغلق — لا تبقى في الجوّال سنةً (المراجعةُ المستقلّة) */
     web.current?.injectJavaScript("window.__lzSdClear && window.__lzSdClear(); true;");
+    /* أُغلق بلا نتيجة ⇐ العلامةُ تقول أين وقف (لا شيء إن كانت النتيجةُ قد قيلت) */
+    if (!settled.current) report("closed");
     settled.current = true;
     onClose();
-  }, [onClose]);
+  }, [onClose, report]);
 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
       /* رسائلُ صفحات Serializd وحدها — لا إطارُ «لستُ روبوتاً» ولا غيرُه (المراجعةُ المستقلّة) */
       if (!/^https:\/\/(www\.)?serializd\.com\//i.test(e.nativeEvent.url ?? "")) return;
-      let m: { t?: string; n?: number; of?: number; dump?: SerializdDump };
+      let m: { t?: string; n?: number; of?: number; s?: string; why?: string; dump?: SerializdDump };
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {
         return;
       }
       if (settled.current) return;
-      if (m.t === "progress") setProg({ n: Number(m.n) || 0, of: Number(m.of) || 0 });
+      if (m.t === "stage" && typeof m.s === "string") {
+        const s = m.s.slice(0, 10);
+        if (s === "cf" && !cfSince.current) cfSince.current = Date.now();
+        if (s !== "cf" && cfSince.current) {
+          cfMs.current += Date.now() - cfSince.current;
+          cfSince.current = 0;
+        }
+        stageNow.current = s;
+      } else if (m.t === "progress") setProg({ n: Number(m.n) || 0, of: Number(m.of) || 0 });
       else if (m.t === "dump" && m.dump) {
         settled.current = true;
+        report("done");
         onDump(m.dump);
       } else if (m.t === "fail") {
         settled.current = true;
+        report("fail", typeof m.why === "string" ? m.why.slice(0, 20) : undefined);
         onFail();
       }
     },
-    [onDump, onFail],
+    [onDump, onFail, report],
   );
 
   return (
@@ -253,7 +306,6 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
               key={seq}
               ref={web}
               source={{ uri: SD_LOGIN }}
-              userAgent={DESKTOP_UA}
               injectedJavaScript={BOOT}
               onMessage={onMessage}
               originWhitelist={["*"]}
@@ -274,7 +326,8 @@ export function SerializdSheet({ visible, onClose, onDump, onFail }: Props) {
               }}
               javaScriptEnabled
               domStorageEnabled
-              thirdPartyCookiesEnabled={false}
+              /* T879 — مربّعُ فحص Cloudflare إطارٌ من نطاقه هو: بلا كوكي الطرف الثالث قد لا يُحفظ اجتيازُه */
+              thirdPartyCookiesEnabled
               setSupportMultipleWindows={false}
               style={{ flex: 1, backgroundColor: tokens.bg }}
             />
