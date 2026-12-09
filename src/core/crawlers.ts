@@ -41,6 +41,15 @@ export const ANSWER_BOTS = [
 /** صفحاتُ التعريف التي يقرؤها `ANSWER_BOTS` — ثابتةٌ ورخيصةُ الرسم. */
 export const ANSWER_PAGES = ["/", "/features", "/privacy"] as const;
 
+/**
+ * 🆕 T888 — **برامجُ معاينة الروابط** (واتساب وX وتيليجرام…): تجلب الصفحةَ لتقرأ العنوانَ والصورة، لا لتفهرس.
+ * كانت تعبيراً داخلَ الوسيط وحدَه؛ صار هنا لأنّ `/get` يحتاجه أيضاً — فقائمةٌ واحدةٌ لا نسختان تفترقان (T632).
+ */
+export const PREVIEW_BOTS = [
+  "facebookexternalhit", "Facebot", "Twitterbot", "WhatsApp", "TelegramBot", "Slackbot", "Discordbot",
+  "LinkedInBot", "SkypeUriPreview", "redditbot", "Pinterestbot", "vkShare", "Embedly", "SnapchatAds",
+] as const;
+
 /** ما لا بدّ أن يصل إليه كلُّ زاحفٍ ليعرف ما يُسمح له: قراءةُ القواعد نفسِها. */
 const ALWAYS_OPEN = new Set(["/robots.txt"]);
 
@@ -50,6 +59,12 @@ function uaRegex(names: readonly string[]): RegExp {
 
 const BLOCKED_RE = uaRegex(BLOCKED_BOTS);
 const ANSWER_RE = uaRegex(ANSWER_BOTS);
+const PREVIEW_RE = uaRegex(PREVIEW_BOTS);
+
+/** هل الطالبُ برنامجُ معاينةٍ للروابط؟ (`PREVIEW_BOTS`) */
+export function isPreviewBot(userAgent: string): boolean {
+  return PREVIEW_RE.test(userAgent);
+}
 
 /** يُزيل الشرطةَ الأخيرة كي تُطابَق `/features/` بـ`/features` (الجذرُ يبقى `/`). */
 function trimSlash(pathname: string): string {

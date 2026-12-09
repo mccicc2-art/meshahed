@@ -10,6 +10,7 @@ import { PlanWordmark } from "@/components/plus/PlanWordmark";
 import { PlusBuyBar } from "@/components/plus/PlusBuyBar";
 import { WORDS, deviceOf, type PlanKey } from "@/components/plus/plusStore";
 import { seoKeywords } from "@/lib/seo";
+import { SITE_IMAGE } from "@/lib/site";
 import { posterUrl } from "@/core/media";
 import { isGold, isPlus } from "@/core/plan";
 import type { Dict } from "@/core/i18n";
@@ -20,14 +21,23 @@ import type { Dict } from "@/core/i18n";
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const ar = locale === "ar";
+  const desc = ar
+    ? "Loopz Plus — اربط حتى ٥ تطبيقات ومشاهدتك تتسجّل وحدها، وابحث بوصف القصة بلا حدّ، وشارة PLUS بجانب اسمك. وكل ما سوى ذلك في Loopz مجّانيٌّ للجميع دائماً."
+    : "Loopz Plus — link up to 5 apps and your watching is tracked for you, search by describing the story with no limit, and a PLUS badge by your name. Everything else in Loopz is free for everyone, always.";
   return {
     title: "Loopz Plus",
-    description: ar
-      ? "Loopz Plus — اربط حتى ٥ تطبيقات ومشاهدتك تتسجّل وحدها، وابحث بوصف القصة بلا حدّ، وشارة PLUS بجانب اسمك. وكل ما سوى ذلك في Loopz مجّانيٌّ للجميع دائماً."
-      : "Loopz Plus — link up to 5 apps and your watching is tracked for you, search by describing the story with no limit, and a PLUS badge by your name. Everything else in Loopz is free for everyone, always.",
+    description: desc,
     keywords: seoKeywords(locale),
     alternates: { canonical: "/plus" },
-    openGraph: { type: "article", url: "/plus" },
+    /* 🆕 T888 — `openGraph` هنا يحلّ محلَّ ما في التخطيط كلَّه، فيسقط معه `og:image` الموروثُ من `app/opengraph-image`
+       ويبقى عنوانُ X عنوانَ الرئيسيّة: فكان رابطُ الصفحة يظهر في X بمربّعٍ رماديٍّ فارغ. الصورةُ والعنوانُ يُكتبان هنا صراحةً */
+    openGraph: { type: "article", url: "/plus", images: [SITE_IMAGE] },
+    twitter: {
+      card: "summary_large_image",
+      title: ar ? "Loopz Plus — Loopz" : "Loopz Plus — Loopz",
+      description: desc,
+      images: [SITE_IMAGE],
+    },
   };
 }
 

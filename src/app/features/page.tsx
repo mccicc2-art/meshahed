@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getT, getLocale } from "@/lib/locale";
 import { Icon } from "@/components/Icon";
 import { seoKeywords } from "@/lib/seo";
+import { SITE_IMAGE } from "@/lib/site";
 import { SECTIONS } from "@/core/features";
 
 /* عنوانٌ ووصفٌ بلغة الزائر لا بالإنجليزية دائماً (D-122): هذه صفحةٌ عامّة
@@ -11,14 +12,23 @@ import { SECTIONS } from "@/core/features";
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const ar = locale === "ar";
+  const desc = ar
+    ? "كل ما يقدر عليه Loopz في صفحة واحدة: تتبّع الحلقات والأفلام والأنمي، اليوميات والإحصاءات، القوائم والجوائز، الأصدقاء والرسائل — مجاناً، وما يخصّ Loopz Plus موسومٌ بجانبه."
+    : "Everything Loopz can do, in one honest page: episode, movie and anime tracking, diary and stats, lists and awards, friends and messages — free, with anything Loopz Plus marked beside it.";
   return {
     title: ar ? "المميزات" : "Features",
-    description: ar
-      ? "كل ما يقدر عليه Loopz في صفحة واحدة: تتبّع الحلقات والأفلام والأنمي، اليوميات والإحصاءات، القوائم والجوائز، الأصدقاء والرسائل — مجاناً، وما يخصّ Loopz Plus موسومٌ بجانبه."
-      : "Everything Loopz can do, in one honest page: episode, movie and anime tracking, diary and stats, lists and awards, friends and messages — free, with anything Loopz Plus marked beside it.",
+    description: desc,
     keywords: seoKeywords(locale),
     alternates: { canonical: "/features" },
-    openGraph: { type: "article", url: "/features" },
+    /* 🆕 T888 — `openGraph` هنا يحلّ محلَّ ما في التخطيط كلَّه، فيسقط معه `og:image` الموروثُ من `app/opengraph-image`
+       ويبقى عنوانُ X عنوانَ الرئيسيّة: فكان رابطُ الصفحة يظهر في X بمربّعٍ رماديٍّ فارغ. الصورةُ والعنوانُ يُكتبان هنا صراحةً */
+    openGraph: { type: "article", url: "/features", images: [SITE_IMAGE] },
+    twitter: {
+      card: "summary_large_image",
+      title: ar ? "المميزات — Loopz" : "Features — Loopz",
+      description: desc,
+      images: [SITE_IMAGE],
+    },
   };
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ANSWER_BOTS, BLOCKED_BOTS, crawlerVerdict, namedRobotsGroups } from "./crawlers.ts";
+import { ANSWER_BOTS, BLOCKED_BOTS, PREVIEW_BOTS, crawlerVerdict, isPreviewBot, namedRobotsGroups } from "./crawlers.ts";
 
 const UA = {
   oaiSearch: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.3; +https://openai.com/searchbot",
@@ -47,4 +47,13 @@ test("robots groups allow the exact pages and disallow the rest", () => {
   assert.match(txt, /User-agent: OAI-SearchBot\nAllow: \/\$\nAllow: \/features\$\nAllow: \/privacy\$\nDisallow: \/\n/);
   assert.match(txt, /User-agent: GPTBot\nDisallow: \/\n/);
   assert.doesNotMatch(txt, /User-agent: GPTBot\nAllow/);
+});
+
+test("link-preview bots are recognised, browsers and blocked crawlers are not", () => {
+  assert.ok(isPreviewBot("Twitterbot/1.0"));
+  assert.ok(isPreviewBot("WhatsApp/2.23.20.0 A"));
+  assert.ok(isPreviewBot("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"));
+  assert.ok(!isPreviewBot("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"));
+  assert.ok(!isPreviewBot("Mozilla/5.0 (compatible; GPTBot/1.2)"));
+  for (const b of PREVIEW_BOTS) assert.ok(!(BLOCKED_BOTS as readonly string[]).includes(b));
 });

@@ -6,7 +6,7 @@ import {
   ownerHash,
   sessionCookieParts,
 } from "@/lib/sessionCookie";
-import { crawlerVerdict } from "@/core/crawlers";
+import { crawlerVerdict, isPreviewBot } from "@/core/crawlers";
 
 /**
  * ترويسةُ «مالك الردّ» — تسميةُ تقسيمٍ لكاش الصفحات في الـsw (D-514).
@@ -251,8 +251,6 @@ async function welcomeGate(request: NextRequest, response: NextResponse): Promis
  * ⚖️ **«زائر» = لا كوكي جلسةٍ أصلاً**: كوكي موجودٌ ورمزُه شاخ يمرّ، والصفحةُ تحكم (`getUser`) — عطلٌ عابرٌ في التجديد لا
  * يُخرج عضواً إلى صفحة الدخول. والتطبيقُ لا يتأثّر: الويبُ فيه يحمل جلسةً دائماً، وصفحتُه الأولى `/app/*`.
  */
-const PREVIEW_UA =
-  /facebookexternalhit|Facebot|Twitterbot|WhatsApp|TelegramBot|Slackbot|Discordbot|LinkedInBot|SkypeUriPreview|redditbot|Pinterestbot|vkShare|Embedly|SnapchatAds/i;
 
 function guestOpen(pathname: string): boolean {
   return (
@@ -317,7 +315,7 @@ function guestGate(request: NextRequest): NextResponse | null {
   if (guestOpen(pathname)) return null;
   const ua = request.headers.get("user-agent") ?? "";
   if (VISITOR_PAGE.test(pathname) && !SEARCH_UA.test(ua)) return null;
-  if (!SEARCH_UA.test(ua) && (PREVIEW_UA.test(ua) || !request.headers.get("sec-fetch-mode"))) return null;
+  if (!SEARCH_UA.test(ua) && (isPreviewBot(ua) || !request.headers.get("sec-fetch-mode"))) return null;
   if (sessionCookieParts(request.cookies.getAll()).length > 0) return null;
   const to = new URL("/login", request.url);
   to.searchParams.set("next", pathname + search);
