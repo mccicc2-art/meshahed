@@ -2019,7 +2019,9 @@ function NudgeCard({ onGo, onLater }: { onGo: () => void; onLater: () => void })
  * **الرسمُ بـSvg لا بأيقونات الصور**: أحمد اشترط أن «أعلاها مساوٍ لبعض وأسفلها مساوٍ لبعض» — والنجمةُ والخطوطُ ارتفاعُهما ١٠ بالضبط
  * كارتفاع أرقام خطّ ١٤، وأيقونةُ PNG تحمل هامشاً داخليّاً يكسر المحاذاة.
  */
-const MARK_H = 10;
+/** 🆕 T899 (أحمد ٩ ديسمبر: «صغّر التقييم والنجمة والخطوط درجة») — ٩ بعد ١٠، ومقاسُ الرقم ١٣ بعد ١٤ */
+const MARK_H = 9;
+const MARK_DIGIT = 13;
 /** 🆕 T898 — نزولُ رقم الشارة على الآيفون، من مقاس خطّه (انظر `TitleMarkBadge`) */
 const MARK_DIGIT_DROP = 0.18;
 function MarkStar({ color }: { color: string }) {
@@ -2032,25 +2034,30 @@ function MarkStar({ color }: { color: string }) {
 function MarkLines({ color }: { color: string }) {
   /* الخطوطُ «حقّ الرفيو» — الثلاثةُ تبدأ وتنتهي داخل المربّع نفسِه فلا يزيد ارتفاعُها على النجمة */
   return (
-    <Svg width={11} height={MARK_H} viewBox="0 0 22 20">
+    <Svg width={10} height={MARK_H} viewBox="0 0 22 20">
       <Path d="M2 2.5h18M2 10h18M2 17.5h12" stroke={color} strokeWidth={4} strokeLinecap="round" fill="none" />
     </Svg>
   );
 }
+/**
+ * 🆕 T899 (لقطةُ أحمد ٩ ديسمبر: «نزّل التقييم خلّه على نفس الخطّ معها بالمسطرة») — **الشارةُ على خطّ قرص الحلقة «S2 E1»**: القرصُ
+ * داخل الملصق (أعلى ٨ وارتفاع ٢٤ من داخل حدّه ١)، والشارةُ فوق غلافه الخارجيّ — فبُعدُها ٩ = ٨ + الحدّ، وارتفاعُها ٢٤ مثله،
+ * فأعلاهما وأسفلهما على خطٍّ واحد. والزجاجُ أخفُّ درجةً (٠٫٦٨ بعد ٠٫٨٢ — «ودرجة بسيطة شفافية»)
+ */
 function TitleMarkBadge({ mark }: { mark: TitleMark | undefined }) {
   const { tokens, locale } = useApp();
   if (!mark || (mark.rating == null && !mark.review)) return null;
   return (
     <View
       pointerEvents="none"
-      style={{ position: "absolute", top: 6, start: 6, height: 22, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, borderRadius: 11, backgroundColor: "rgba(0,0,0,0.82)", borderWidth: 1, borderColor: withAlpha(tokens.accent, 0.45) }}
+      style={{ position: "absolute", top: 9, start: 9, height: 24, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.68)", borderWidth: 1, borderColor: withAlpha(tokens.accent, 0.45) }}
     >
       {mark.rating != null ? (
         <>
           {/* 🆕 T898 (لقطةُ أحمد ٩ ديسمبر: «هذي لازم تكون على صفّ واحد») — **الرقمُ ينزل إلى خطّ النجمة على الآيفون**: صعودُ Poppins
               أطولُ من هبوطه، والسطرُ مقصوصٌ إلى ١٦، فيقع الرقمُ فوق وسط الشارة — قيس في اللقطة نحو ٢٫٥ نقطة (٠٫١٨ من مقاس الخطّ).
               الإزاحةُ نسبةٌ من المقاس كي تبقى صحيحةً مع خطّ النظام الأكبر، والشارةُ بحجمها. أندرويد يحسب سطرَه بغير هذا ولم يُقَس — لا يُمسّ */}
-          <Text size={14} weight="800" color={tokens.accent} style={{ lineHeight: 16, includeFontPadding: false, fontVariant: ["tabular-nums"], ...(Platform.OS === "ios" ? { transform: [{ translateY: 14 * MARK_DIGIT_DROP * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) }] } : null) }}>{num(mark.rating, locale)}</Text>
+          <Text size={MARK_DIGIT} weight="800" color={tokens.accent} style={{ lineHeight: 15, includeFontPadding: false, fontVariant: ["tabular-nums"], ...(Platform.OS === "ios" ? { transform: [{ translateY: MARK_DIGIT * MARK_DIGIT_DROP * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) }] } : null) }}>{num(mark.rating, locale)}</Text>
           <MarkStar color={tokens.accent} />
         </>
       ) : null}
