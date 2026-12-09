@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, PixelRatio, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { PhotoViewer } from "../messages/PhotoViewer";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
@@ -2020,6 +2020,8 @@ function NudgeCard({ onGo, onLater }: { onGo: () => void; onLater: () => void })
  * كارتفاع أرقام خطّ ١٤، وأيقونةُ PNG تحمل هامشاً داخليّاً يكسر المحاذاة.
  */
 const MARK_H = 10;
+/** 🆕 T898 — نزولُ رقم الشارة على الآيفون، من مقاس خطّه (انظر `TitleMarkBadge`) */
+const MARK_DIGIT_DROP = 0.18;
 function MarkStar({ color }: { color: string }) {
   return (
     <Svg width={MARK_H} height={MARK_H} viewBox="3 3 18 17.5">
@@ -2045,7 +2047,10 @@ function TitleMarkBadge({ mark }: { mark: TitleMark | undefined }) {
     >
       {mark.rating != null ? (
         <>
-          <Text size={14} weight="800" color={tokens.accent} style={{ lineHeight: 16, includeFontPadding: false, fontVariant: ["tabular-nums"] }}>{num(mark.rating, locale)}</Text>
+          {/* 🆕 T898 (لقطةُ أحمد ٩ ديسمبر: «هذي لازم تكون على صفّ واحد») — **الرقمُ ينزل إلى خطّ النجمة على الآيفون**: صعودُ Poppins
+              أطولُ من هبوطه، والسطرُ مقصوصٌ إلى ١٦، فيقع الرقمُ فوق وسط الشارة — قيس في اللقطة نحو ٢٫٥ نقطة (٠٫١٨ من مقاس الخطّ).
+              الإزاحةُ نسبةٌ من المقاس كي تبقى صحيحةً مع خطّ النظام الأكبر، والشارةُ بحجمها. أندرويد يحسب سطرَه بغير هذا ولم يُقَس — لا يُمسّ */}
+          <Text size={14} weight="800" color={tokens.accent} style={{ lineHeight: 16, includeFontPadding: false, fontVariant: ["tabular-nums"], ...(Platform.OS === "ios" ? { transform: [{ translateY: 14 * MARK_DIGIT_DROP * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) }] } : null) }}>{num(mark.rating, locale)}</Text>
           <MarkStar color={tokens.accent} />
         </>
       ) : null}
