@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { Segmented } from "../library/ToolsSheet";
+import { editSegItems, type EditSeg } from "./CustomizeScreen";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
@@ -35,7 +37,7 @@ import type { FontBody } from "../contracts";
  * • الخطّ: يُحفظ للحساب والصفحةُ تتبعه؛ ⚠️ **الشاشاتُ الأصليّةُ لا تكبر به بعد**
  *   (قرارٌ مؤجَّل — يمسّ `Text` والتصميمَ المجمَّد D-1076).
  */
-export function AppearanceScreen() {
+export function AppearanceScreen({ seg }: { seg?: EditSeg } = {}) {
   const { t, tokens, locale, me, themeId } = useApp();
   const q = useSettings();
   const s = q.data;
@@ -98,7 +100,13 @@ export function AppearanceScreen() {
   const plus = me?.plus ?? s?.account.plus ?? false;
 
   return (
-    <SettingsScreen wide title={t.setAppearance} toast={toast}>
+    <SettingsScreen
+      wide
+      title={seg ? t.setEditProfile : t.setAppearance}
+      toast={toast}
+      /* 🆕 T895 — وجهٌ ثالثٌ في «تعديل الملف»: الاختياراتُ هنا تُحفظ لحظتَها، فالتبديلُ لا يسأل عن تعديلٍ لم يُحفظ */
+      pinned={seg ? <Segmented items={editSegItems(t)} value={seg.value} onChange={(v) => v !== seg.value && seg.onPick(v as EditSeg["value"])} /> : undefined}
+    >
       {!s ? (
         <RowsSkeleton rows={4} />
       ) : (

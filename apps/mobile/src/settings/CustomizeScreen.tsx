@@ -142,7 +142,14 @@ const WORDS = {
  * البروفايل»): الشاشةُ نفسُها مقصورةً على تبويب الملفّ، ومقسّمُ «البيانات | التخصيص» مكانَ تبويباتها الخمسة. `onPick` يبدّل الوجه —
  * والتبديلُ وفي الوجه تعديلٌ لم يُحفظ يمرّ بورقة «تعديلات لم تُحفظ» نفسِها كالرجوع.
  */
-export type EditSeg = { value: "data" | "custom"; onPick: (v: "data" | "custom") => void };
+export type EditSeg = { value: "data" | "custom" | "appearance"; onPick: (v: "data" | "custom" | "appearance") => void };
+/** 🆕 T895 — وجوهُ «تعديل الملف» الثلاثة بترتيبها: «المظهر واللغة» ثالثُها (أحمد: «ضيف تبويب المظهر و اللغة بحيث يظهر هنا و يكون في
+ *  مكانه الأصلي برضو») — الشاشةُ نفسُها في الإعدادات كما هي. سجلٌّ واحدٌ تقرؤه الوجوهُ الثلاثة */
+export const editSegItems = (t: Dict) => [
+  { id: "data", label: t.editSegData },
+  { id: "custom", label: t.editSegCustom },
+  { id: "appearance", label: t.setAppearance },
+];
 
 export function CustomizeScreen({ seg }: { seg?: EditSeg } = {}) {
   const { t, tokens, locale } = useApp();
@@ -592,7 +599,7 @@ export function CustomizeScreen({ seg }: { seg?: EditSeg } = {}) {
           {/* 🆕 T724 — خمسةٌ تتمرّر بعرض كلماتها (`scroll` — الشكلُ نفسُه)، والمعاينةُ للرئيسيّة والملفّ وحدهما */}
           {seg ? (
             /* T892 — من القلم: «البيانات | التخصيص» مكانَ التبويبات الخمسة (المقسّمُ نفسُه — عائلةُ التحكّم الواحدة) */
-            <Segmented items={[{ id: "data", label: t.editSegData }, { id: "custom", label: t.editSegCustom }]} value={seg.value} onChange={(v) => pickSeg(v as EditSeg["value"])} />
+            <Segmented items={editSegItems(t)} value={seg.value} onChange={(v) => pickSeg(v as EditSeg["value"])} />
           ) : (
             <Segmented scroll={tabsShown.length > 2} items={tabsShown.map((k) => ({ id: k, label: tabNames[k] }))} value={tab} onChange={(v) => setTab(v as Tab)} />
           )}

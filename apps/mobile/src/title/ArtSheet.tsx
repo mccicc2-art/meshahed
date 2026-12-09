@@ -1,8 +1,11 @@
 import React, { useState } from "react";
+import { Platform } from "react-native";
+import { useImageCrop } from "../imageCrop";
+import { haptic } from "../haptics";
 import { FlatList, Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, write } from "../api";
+import { api, write, filePart, postForm, ApiError } from "../api";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
@@ -26,7 +29,53 @@ import { qk } from "../api";
  * ملصقَ TMDB «اختياراً» فيمحو ملصقَه المختار، والعكس. **الآن `current` = `me.art` من الخادم** (null = افتراضيّ)،
  * والتحديثُ متفائلٌ على `me.art` نفسِه ويُرَدّ عند الفشل — لا على `poster_path` الذي يبقى صورةَ TMDB.
  */
-export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload }: { kind: "tv" | "movie"; id: number; current: TitleArtChoice; onPlus: () => void; onClose: () => void; /** 🆕 T894 — صورةٌ من مكتبة الهاتف: الشاشةُ تغلق الورقةَ وتتولّى المنتقي والقصَّ والرفع */ onUpload?: (which: "poster" | "backdrop") => void }) {
+const NONE_ART: TitleArtChoice = { poster: null, backdrop: null };
+
+/**
+ * 🆕 T894 → T895 — **صورةٌ من مكتبة الهاتف غلافاً** — مشتركٌ بين صفحة العمل وملفّي (ضغطةٌ طويلةٌ على ملصق، أحمد ٩ ديسمبر): المنتقي
+ * والقصُّ والرفعُ والحفظ في مكانٍ واحد. الورقةُ تُغلق قبله (`close`) — فوق ورقةٍ (`Modal`) يرفض الآيفون طبقةً ثانيةً بصمت
+ * (عائلة D-1404/D-1455). `cropUi` يُرسم في الشاشة المنادية.
+ */
+export function useArtUpload(onToast: (text: string, tone: "info" | "success" | "error") => void, onSaved?: () => void) {
+  const { t } = useApp();
+  const qc = useQueryClient();
+  const { pickCropped, cropUi } = useImageCrop();
+  const upload = async (kind: "tv" | "movie", id: number, which: "poster" | "backdrop", cur: TitleArtChoice, close: () => void) => {
+    close();
+    await new Promise((r) => setTimeout(r, Platform.OS === "ios" ? 450 : 150));
+    const cropped = await pickCropped(which).catch(() => {
+      onToast(t.errUpload.replace(/[:：]\s*$/, ""), "error");
+      return null;
+    });
+    if (!cropped) return;
+    onToast(t.artUploading, "info");
+    try {
+      const form = new FormData();
+      form.append("kind", which);
+      form.append("mediaType", kind);
+      form.append("tmdbId", String(id));
+      form.append("file", filePart(cropped, `${which}.jpg`, "image/jpeg"));
+      const { url } = await postForm<{ url: string }>("/api/v1/track/title-art/upload", form);
+      const next = which === "poster" ? { poster: url, backdrop: cur.backdrop } : { poster: cur.poster, backdrop: url };
+      await write<{ ok: true }>("/api/v1/track/title-art", { tmdbId: id, mediaType: kind, posterPath: next.poster, backdropPath: next.backdrop } satisfies TitleArtBody);
+      qc.setQueryData<TitlePayload>(qk.title(kind, id), (prev) => (prev ? ({ ...prev, me: { ...prev.me, art: next } } as TitlePayload) : prev));
+      void qc.invalidateQueries({ queryKey: qk.title(kind, id) });
+      void qc.invalidateQueries({ queryKey: extrasKey(kind, id) });
+      void qc.invalidateQueries({ queryKey: qk.tag("me:library") });
+      void qc.invalidateQueries({ queryKey: ["title:art", kind, id] });
+      onSaved?.();
+      haptic.success();
+      onToast(t.artSaved, "success");
+    } catch (e) {
+      const key = e instanceof ApiError ? e.error.message_key : "errUpload";
+      const msg = (t as unknown as Record<string, unknown>)[key];
+      onToast(typeof msg === "string" ? msg : t.apiInternal, "error");
+    }
+  };
+  return { upload, cropUi };
+}
+
+export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload, onSaved }: { kind: "tv" | "movie"; id: number; /** 🆕 T895 — غائبٌ حين تُفتح من الملفّ: يُقرأ من ردّ الخيارات (`mine`) */ current?: TitleArtChoice; onPlus: () => void; onClose: () => void; /** 🆕 T894 — صورةٌ من مكتبة الهاتف: الشاشةُ تغلق الورقةَ وتتولّى المنتقي والقصَّ والرفع */ onUpload?: (which: "poster" | "backdrop", cur: TitleArtChoice) => void; /** 🆕 T895 — بعد كلِّ حفظ (الملفُّ يجدّد ملصقاتِه) */ onSaved?: () => void }) {
   const { t, tokens } = useApp();
   const qc = useQueryClient();
   const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
@@ -36,14 +85,20 @@ export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload }: { kin
     queryFn: async () => (await api<TitleArtOptionsPayload>(`/api/v1/title/${kind}/${id}/art`)).data,
     staleTime: 10 * 60_000,
   });
-  const setArt = (art: TitleArtChoice | null) =>
+  /* 🆕 T895 — الاختيارُ المعروض: ما حُفظ في هذه الورقة، ثمّ ما مرّرته صفحةُ العمل، ثمّ ما قاله الخادم — فالإطارُ يتبع اللمسةَ من الملفّ
+     أيضاً حيث لا كاشَ لصفحة العمل */
+  const [local, setLocal] = useState<TitleArtChoice | null>(null);
+  const cur: TitleArtChoice = local ?? current ?? q.data?.mine ?? NONE_ART;
+  const setArt = (art: TitleArtChoice | null) => {
+    setLocal(art ?? NONE_ART);
     qc.setQueryData<TitlePayload>(qk.title(kind, id), (prev) => (prev ? ({ ...prev, me: { ...prev.me, art } } as TitlePayload) : prev));
+  };
   const save = useMutation({
     mutationFn: (v: TitleArtChoice) => write<{ ok: true }>("/api/v1/track/title-art", { tmdbId: id, mediaType: kind, posterPath: v.poster, backdropPath: v.backdrop } satisfies TitleArtBody),
     /* العلامةُ والبطلُ يتغيّران مع اللمسة لا بعد الرحلة؛ والفشلُ يُرجع ما كان */
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: qk.title(kind, id) });
-      const prev = qc.getQueryData<TitlePayload>(qk.title(kind, id))?.me.art ?? null;
+      const prev = cur.poster || cur.backdrop ? cur : null;
       setArt(v.poster || v.backdrop ? v : null);
       return { prev };
     },
@@ -52,18 +107,20 @@ export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload }: { kin
       void qc.invalidateQueries({ queryKey: qk.title(kind, id) });
       void qc.invalidateQueries({ queryKey: extrasKey(kind, id) });
       void qc.invalidateQueries({ queryKey: qk.tag("me:library") });
+      void qc.invalidateQueries({ queryKey: ["title:art", kind, id] });
+      onSaved?.();
     },
   });
   /* 🆕 T894 — أوّلُ خانةٍ «من صورك» (رفعٌ من مكتبة الهاتف — أحمد ٩ ديسمبر)، وصورتُه المرفوعةُ المختارةُ تُرى بعدها مؤطَّرةً
      (رابطٌ لا مسارُ TMDB فلا تكون بين خيارات TMDB) */
   const UPLOAD = "__upload__";
   const tmdbRows = tab === "poster" ? (q.data?.posters ?? []) : (q.data?.backdrops ?? []);
-  const mine = tab === "poster" ? current.poster : current.backdrop;
+  const mine = tab === "poster" ? cur.poster : cur.backdrop;
   const rows = [...(onUpload ? [UPLOAD] : []), ...(mine && /^https?:\/\//.test(mine) ? [mine] : []), ...tmdbRows];
   const cols = tab === "poster" ? 3 : 2;
   const gap = 8;
   const cellW = (width - 40 - gap * (cols - 1)) / cols;
-  const chosen = tab === "poster" ? current.poster : current.backdrop;
+  const chosen = tab === "poster" ? cur.poster : cur.backdrop;
   const pick = (path: string | null) => {
     if (q.data && !q.data.plus) {
       onPlus();
@@ -71,7 +128,7 @@ export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload }: { kin
     }
     /* لمسُ المختارِ نفسِه يعيده للافتراضيّ (`artChosen`)؛ والتبويبُ الآخرُ يبقى كما اختاره */
     const next = path !== null && path === chosen ? null : path;
-    save.mutate(tab === "poster" ? { poster: next, backdrop: current.backdrop } : { poster: current.poster, backdrop: next });
+    save.mutate(tab === "poster" ? { poster: next, backdrop: cur.backdrop } : { poster: cur.poster, backdrop: next });
   };
   return (
     <Sheet title={t.artTitle} onClose={onClose}>
@@ -99,7 +156,7 @@ export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload }: { kin
           if (item === UPLOAD) {
             return (
               <Pressable
-                onPress={() => (q.data && !q.data.plus ? onPlus() : onUpload?.(tab))}
+                onPress={() => (q.data && !q.data.plus ? onPlus() : onUpload?.(tab, cur))}
                 accessibilityRole="button"
                 accessibilityLabel={t.artUpload}
                 style={{ width: cellW, aspectRatio: tab === "poster" ? 2 / 3 : 16 / 9, borderRadius: radius.poster, borderWidth: 1.5, borderStyle: "dashed", borderColor: tokens.border, backgroundColor: tokens.surface, alignItems: "center", justifyContent: "center", gap: 6, padding: 6 }}

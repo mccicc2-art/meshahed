@@ -290,7 +290,7 @@ export type FavoriteBody = { tmdbId: number; mediaType: TitleKind; title: string
 export type ListToggleItemBody = { listId: string; tmdbId: number; mediaType: TitleKind; title: string; posterPath: string | null; add: boolean };
 
 /** `GET /api/v1/title/{kind}/{id}/art` — صورُ منتقي الغلاف (D-1020) */
-export type TitleArtOptionsPayload = { posters: string[]; backdrops: string[]; plus: boolean };
+export type TitleArtOptionsPayload = { posters: string[]; backdrops: string[]; plus: boolean; /** 🆕 T895 — اختيارُه الحاليّ (`null` = الأصل) — خادمٌ أقدم بلاه */ mine?: TitleArtChoice | null };
 /** `POST /api/v1/track/title-art` — `null` في الاثنين يعيد الافتراضيّ */
 export type TitleArtBody = { tmdbId: number; mediaType: "tv" | "movie"; posterPath: string | null; backdropPath: string | null };
 

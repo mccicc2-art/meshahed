@@ -24,6 +24,7 @@ import { PosterFxScope } from "../posterFx";
 import { LoopzAccountScreen } from "./LoopzAccount";
 import { LOOPZ_USERNAME } from "@/core/loopz";
 import { listCardOf } from "./profileListCard";
+import { ArtSheet, useArtUpload } from "../title/ArtSheet";
 import { BackChevron, Button, PageWash, Text, Toast, toastReducer, TextInput } from "../ui";
 import { Icon, iconOr } from "../icons";
 import { radius, statusBarStyleOf } from "../theme";
@@ -953,6 +954,12 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
     nudgeSeen();
     router.push({ pathname: "/settings/[section]", params: { section: "profile", seg: "custom" } });
   }, [nudgeSeen, router]);
+  /* 🆕 T895 — «غلاف العمل» من ملفّي: الورقةُ نفسُها (`ArtSheet`) ومسارُ «من صورك» المشترك (`useArtUpload`)؛ والحفظُ يجدّد الملفّ */
+  const [artFor, setArtFor] = useState<{ kind: "tv" | "movie"; id: number } | null>(null);
+  const isMe = !!d?.viewer.is_me;
+  const artHold = useMemo(() => (isMe ? (kind: "tv" | "movie", id: number) => setArtFor({ kind, id }) : null), [isMe]);
+  const artSaved = useCallback(() => void qc.invalidateQueries({ queryKey: key }), [qc, key]);
+  const artUp = useArtUpload((text, tone) => setToast({ text, tone }), artSaved);
   /* 🆕 T892 — شاراتُ الملصقات: تقييماتُه ومراجعاتُه المكتوبة (المكتوبةُ تصل مع التتمّة فتظهر خطوطُها بعدها) */
   const marks = useMemo(() => (d ? marksOf([...d.overview.ratings, ...d.reviews]) : new Map<string, TitleMark>()), [d]);
   const bodies = useMemo(() => {
@@ -1020,7 +1027,9 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
         refreshControl={refresh}
       >
         {nudgeOn && k === shown[0] ? <NudgeCard onGo={nudgeGo} onLater={nudgeLater} /> : null}
-        <MarksCtx.Provider value={marks}>{bodies[k]}</MarksCtx.Provider>
+        <ArtHoldCtx.Provider value={artHold}>
+          <MarksCtx.Provider value={marks}>{bodies[k]}</MarksCtx.Provider>
+        </ArtHoldCtx.Provider>
       </ProfilePane>
     ) : null;
 
@@ -1437,6 +1446,18 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
           </View>
         </Sheet>
       ) : null}
+      {/* 🆕 T895 — «غلاف العمل» بضغطةٍ طويلةٍ على ملصقٍ في ملفّي */}
+      {artFor ? (
+        <ArtSheet
+          kind={artFor.kind}
+          id={artFor.id}
+          onPlus={() => setArtFor(null)}
+          onClose={() => setArtFor(null)}
+          onSaved={artSaved}
+          onUpload={(w, cur) => void artUp.upload(artFor.kind, artFor.id, w, cur, () => setArtFor(null))}
+        />
+      ) : null}
+      {artUp.cropUi}
       {toast ? <Toast text={toast.text} tone={toast.tone} bottom={insets.bottom + 16} /> : null}
     </View>
   );
@@ -2042,15 +2063,19 @@ function withAlpha(hex: string, a: number) {
 
 /** شاراتُ صاحب الملفّ بمفتاح العمل — تقرؤها الصفوفُ كلُّها من سياقٍ واحد فلا تُمرَّر خاصّيّةً في كلِّ لوح */
 const MarksCtx = createContext<Map<string, TitleMark>>(new Map());
+/** 🆕 T895 — **ضغطةٌ طويلةٌ على ملصقٍ في ملفّي تفتح «غلاف العمل»** (أحمد ٩ ديسمبر: «لو عملت هولد على الصوره من البروفايل يظهر لي هذي
+ *  مباشره» · «أ»: التطبيق وحدَه). لصاحب الملفّ وحدَه — `null` لزائره فلا تفعل الضغطةُ شيئاً كما كانت */
+const ArtHoldCtx = createContext<((kind: "tv" | "movie", id: number) => void) | null>(null);
 
 /** ملصقٌ في صفٍّ أو شبكة: البطاقةُ وشارتُها، وسطرٌ تحته إن كان («شاهد · ٣ س» · «S2 E6») */
 type MarkedItem = CardItem & { caption?: string };
 const MarkedPoster = React.memo(function MarkedPoster({ item, width, onPress }: { item: MarkedItem; width: number; onPress: (it: CardItem) => void }) {
   const marks = useContext(MarksCtx);
+  const artHold = useContext(ArtHoldCtx);
   return (
     <View style={{ width }}>
       <View>
-        <PosterCard item={item} width={width} fade={false} marquee={false} onPress={onPress} />
+        <PosterCard item={item} width={width} fade={false} marquee={false} onPress={onPress} onHold={artHold ? (it) => { haptic.pick(); artHold(it.kind, it.id); } : undefined} />
         <TitleMarkBadge mark={marks.get(item.key)} />
       </View>
       {item.caption ? (

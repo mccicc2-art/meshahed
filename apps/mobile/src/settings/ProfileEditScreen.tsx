@@ -6,6 +6,7 @@ import type { UiStateBody } from "../contracts";
 import { useLocalSearchParams } from "expo-router";
 import { ProfileScreen } from "./ProfileScreen";
 import { CustomizeScreen, type EditSeg } from "./CustomizeScreen";
+import { AppearanceScreen } from "./AppearanceScreen";
 
 /**
  * 🆕 T892 — **«تعديل الملف» بوجهين** (تصميمُ أحمد ٩ ديسمبر: «اذا ضغط القلم وفك القسم ذا يمينه قسم ثاني حق كوستمايز البروفايل»):
@@ -15,7 +16,7 @@ import { CustomizeScreen, type EditSeg } from "./CustomizeScreen";
  */
 export function ProfileEditScreen() {
   const params = useLocalSearchParams<{ seg?: string }>();
-  const [value, setValue] = useState<EditSeg["value"]>(params.seg === "custom" ? "custom" : "data");
+  const [value, setValue] = useState<EditSeg["value"]>(params.seg === "custom" ? "custom" : params.seg === "appearance" ? "appearance" : "data");
   const seg: EditSeg = { value, onPick: setValue };
   /* فتحُ «التخصيص» يطفئ النقطةَ الذهبيّة على القلم والبطاقةَ معاً — مرّةً لكلِّ حساب (`ui_state.hints`)؛ الفشلُ صامت: تعود النقطةُ وحدَها */
   useEffect(() => {
@@ -26,5 +27,5 @@ export function ProfileEditScreen() {
     );
     void write<{ ok: boolean }>("/api/v1/me/prefs/ui-state", { addHints: [PROFILE_NUDGE_DOT_HINT, PROFILE_NUDGE_HINT] } satisfies UiStateBody).catch(() => {});
   }, [value]);
-  return value === "custom" ? <CustomizeScreen seg={seg} /> : <ProfileScreen seg={seg} />;
+  return value === "custom" ? <CustomizeScreen seg={seg} /> : value === "appearance" ? <AppearanceScreen seg={seg} /> : <ProfileScreen seg={seg} />;
 }

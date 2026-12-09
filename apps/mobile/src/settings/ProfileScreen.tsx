@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Segmented } from "../library/ToolsSheet";
-import type { EditSeg } from "./CustomizeScreen";
+import { editSegItems, type EditSeg } from "./CustomizeScreen";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
@@ -214,7 +214,7 @@ export function ProfileScreen({ seg }: { seg?: EditSeg } = {}) {
     setAsk(true);
   };
   /* T892 — «البيانات | التخصيص» ثابتٌ تحت الترويسة كتبويبات التخصيص */
-  const segBar = seg ? <Segmented items={[{ id: "data", label: t.editSegData }, { id: "custom", label: t.editSegCustom }]} value={seg.value} onChange={(x) => pickSeg(x as EditSeg["value"])} /> : undefined;
+  const segBar = seg ? <Segmented items={editSegItems(t)} value={seg.value} onChange={(x) => pickSeg(x as EditSeg["value"])} /> : undefined;
 
   const saveAction = (
     <Pressable onPress={() => void save()} disabled={!dirty || saving || !!uploading} hitSlop={10} accessibilityRole="button" style={{ height: 44, justifyContent: "center", paddingHorizontal: 4 }}>
