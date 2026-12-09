@@ -25,12 +25,13 @@ import { BUILD_TAG } from "./ota";
  * في الناتج. والدائرةُ تُعامل كمربّعها — الناتجُ مربّعٌ وقد يُعرض مربّعاً في مكانٍ ما.
  * ⚖️ **لا قصَّ النظام** (`allowsEditing`): لا لفَّ فيه على الآيفون، وشكلُه يختلف بين المنصّتين والأجهزة.
  */
-export type CropShape = "circle" | "wide";
+/* 🆕 T894 — «poster» (٢:٣) و«backdrop» (١٦:٩): صورةُ العضو غلافاً لعمل (ورقةُ «غلاف العمل») — الإطارُ نفسُه بنسبة المكان الذي تُعرض فيه */
+export type CropShape = "circle" | "wide" | "poster" | "backdrop";
 
 /** أطولُ طرفٍ للصورة أثناء الضبط — تكفي لقصٍّ حادٍّ ولا تثقل الذاكرة */
 const WORK_EDGE = 2400;
 /** مقاسُ الناتج: الدائرةُ مربّعٌ ٦٤٠، والغلافُ ١٥٠٠ عرضاً */
-const OUT = { circle: 640, wide: 1500 } as const;
+const OUT = { circle: 640, wide: 1500, poster: 780, backdrop: 1280 } as const;
 const MAX_ZOOM = 6;
 
 type Src = { uri: string; w: number; h: number };
@@ -133,8 +134,8 @@ function CropScreen({ job, onClose }: { job: Job; onClose: (uri: string | null) 
   const [working, setWorking] = useState(false);
   const [deg, setDeg] = useState(0);
   /* الإطار: دائرةٌ بعرض الشاشة ناقص الهامش (حتى ٣٢٠)، أو مستطيلٌ ٣:١ بعرض الشاشة */
-  const fw = job.shape === "circle" ? Math.min(sw - 48, 320) : sw - 32;
-  const fh = job.shape === "circle" ? fw : Math.round(fw / 3);
+  const fw = job.shape === "circle" ? Math.min(sw - 48, 320) : job.shape === "poster" ? Math.min(sw - 120, 260) : sw - 32;
+  const fh = job.shape === "circle" ? fw : job.shape === "poster" ? Math.round(fw * 1.5) : job.shape === "backdrop" ? Math.round((fw * 9) / 16) : Math.round(fw / 3);
   const areaH = Math.max(fh + 160, 380);
   /* الصورةُ تغطّي الإطار أوّلاً (cover)، والتكبيرُ فوق ذلك */
   const base = Math.max(fw / src.w, fh / src.h);

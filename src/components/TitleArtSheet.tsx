@@ -13,6 +13,7 @@ import { tap } from "@/lib/haptics";
 import { toast, flashError } from "@/lib/toast";
 import { coalescedRefresh } from "@/core/refresh";
 import { titleArtOptions, setTitleArt, canUseArt } from "@/lib/actions";
+import { fitForUpload } from "@/lib/imageFile";
 import Link from "next/link";
 
 /**
@@ -92,8 +93,39 @@ export function TitleArtSheet({
     });
   }
 
-  const rows = tab === "poster" ? (opts?.posters ?? []) : (opts?.backdrops ?? []);
   const chosen = tab === "poster" ? poster : backdrop;
+  /* 🆕 T894 — صورتُه المرفوعةُ المختارةُ تُرى أوّلَ الشبكة (رابطٌ لا مسارُ TMDB) */
+  const rows = [...(chosen && /^https?:\/\//.test(chosen) ? [chosen] : []), ...(tab === "poster" ? (opts?.posters ?? []) : (opts?.backdrops ?? []))];
+  const [uploading, setUploading] = useState(false);
+  /** 🆕 T894 — **صورةٌ من جهازه غلافاً** (توأمُ «من صورك» في التطبيق): تُصغَّر (`fitForUpload`) وتُرفع بباب التطبيق نفسِه
+   *  (`/api/v1/track/title-art/upload` — جلسةُ الكوكي تكفيه)، ثمّ تُحفظ اختياراً بـ`setTitleArt` كأيّ صورة */
+  async function upload(file: File | undefined) {
+    if (!file || uploading) return;
+    setUploading(true);
+    try {
+      const fitted = await fitForUpload(file);
+      const form = new FormData();
+      form.append("kind", tab);
+      form.append("mediaType", mediaType);
+      form.append("tmdbId", String(tmdbId));
+      form.append("file", fitted);
+      const res = await fetch("/api/v1/track/title-art/upload", { method: "POST", body: form });
+      const j = (await res.json().catch(() => null)) as { data?: { url?: string } } | null;
+      const url = j?.data?.url;
+      if (!res.ok || !url) throw new Error(t.errUpload);
+      if (tab === "poster") {
+        setPoster(url);
+        save(url, backdrop);
+      } else {
+        setBackdrop(url);
+        save(poster, url);
+      }
+    } catch (e) {
+      flashError((e as Error).message || t.errUpload);
+    } finally {
+      setUploading(false);
+    }
+  }
 
   function choose(path: string) {
     tap(8);
@@ -154,8 +186,6 @@ export function TitleArtSheet({
           </div>
         ) : opts === null ? (
           <p className="text-sm text-muted text-center py-10">{t.peopleSearching}</p>
-        ) : rows.length === 0 ? (
-          <p className="text-sm text-muted text-center py-10">{t.artEmpty}</p>
         ) : (
           <>
             {/* «الأصل» أوّلاً: الرجوع خيارٌ ظاهر لا فعلٌ مخفيّ */}
@@ -177,6 +207,17 @@ export function TitleArtSheet({
                   : "grid grid-cols-2 gap-3"
               }
             >
+              <li>
+                <label
+                  className={`flex flex-col items-center justify-center gap-1.5 w-full rounded-xl border-[1.5px] border-dashed border-border bg-surface cursor-pointer hover:border-accent/60 transition text-center px-1 ${
+                    tab === "poster" ? "aspect-[2/3]" : "aspect-video"
+                  } ${uploading ? "opacity-50 pointer-events-none" : ""}`}
+                >
+                  <Icon name="image" size={22} className="text-accent" />
+                  <span className="text-12 font-bold">{uploading ? t.artUploading : t.artUpload}</span>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => void upload(e.target.files?.[0])} />
+                </label>
+              </li>
               {rows.map((path) => {
                 const on = chosen === path;
                 const src =

@@ -26,7 +26,7 @@ import { qk } from "../api";
  * ملصقَ TMDB «اختياراً» فيمحو ملصقَه المختار، والعكس. **الآن `current` = `me.art` من الخادم** (null = افتراضيّ)،
  * والتحديثُ متفائلٌ على `me.art` نفسِه ويُرَدّ عند الفشل — لا على `poster_path` الذي يبقى صورةَ TMDB.
  */
-export function ArtSheet({ kind, id, current, onPlus, onClose }: { kind: "tv" | "movie"; id: number; current: TitleArtChoice; onPlus: () => void; onClose: () => void }) {
+export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload }: { kind: "tv" | "movie"; id: number; current: TitleArtChoice; onPlus: () => void; onClose: () => void; /** 🆕 T894 — صورةٌ من مكتبة الهاتف: الشاشةُ تغلق الورقةَ وتتولّى المنتقي والقصَّ والرفع */ onUpload?: (which: "poster" | "backdrop") => void }) {
   const { t, tokens } = useApp();
   const qc = useQueryClient();
   const width = useSheetWidth(); /* T727 — عرضُ الورقة لا النافذة (الورقةُ ٦٤٠ على الآيباد، وعلى الجوال سواء) */
@@ -54,7 +54,12 @@ export function ArtSheet({ kind, id, current, onPlus, onClose }: { kind: "tv" | 
       void qc.invalidateQueries({ queryKey: qk.tag("me:library") });
     },
   });
-  const rows = tab === "poster" ? (q.data?.posters ?? []) : (q.data?.backdrops ?? []);
+  /* 🆕 T894 — أوّلُ خانةٍ «من صورك» (رفعٌ من مكتبة الهاتف — أحمد ٩ ديسمبر)، وصورتُه المرفوعةُ المختارةُ تُرى بعدها مؤطَّرةً
+     (رابطٌ لا مسارُ TMDB فلا تكون بين خيارات TMDB) */
+  const UPLOAD = "__upload__";
+  const tmdbRows = tab === "poster" ? (q.data?.posters ?? []) : (q.data?.backdrops ?? []);
+  const mine = tab === "poster" ? current.poster : current.backdrop;
+  const rows = [...(onUpload ? [UPLOAD] : []), ...(mine && /^https?:\/\//.test(mine) ? [mine] : []), ...tmdbRows];
   const cols = tab === "poster" ? 3 : 2;
   const gap = 8;
   const cellW = (width - 40 - gap * (cols - 1)) / cols;
@@ -91,6 +96,19 @@ export function ArtSheet({ kind, id, current, onPlus, onClose }: { kind: "tv" | 
         style={{ maxHeight: 420 }}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => {
+          if (item === UPLOAD) {
+            return (
+              <Pressable
+                onPress={() => (q.data && !q.data.plus ? onPlus() : onUpload?.(tab))}
+                accessibilityRole="button"
+                accessibilityLabel={t.artUpload}
+                style={{ width: cellW, aspectRatio: tab === "poster" ? 2 / 3 : 16 / 9, borderRadius: radius.poster, borderWidth: 1.5, borderStyle: "dashed", borderColor: tokens.border, backgroundColor: tokens.surface, alignItems: "center", justifyContent: "center", gap: 6, padding: 6 }}
+              >
+                <Icon name="image" size={22} color={tokens.accent} />
+                <Text size={12} weight="700" style={{ textAlign: "center" }}>{t.artUpload}</Text>
+              </Pressable>
+            );
+          }
           const on = chosen === item;
           const uri = tab === "poster" ? posterUrl(item, "w342") : backdropUrl(item, "w780");
           return (

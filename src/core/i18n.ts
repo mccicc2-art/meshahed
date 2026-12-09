@@ -1024,6 +1024,9 @@ const ar = {
   artChoose: "اختر هذه الصورة",
   artChosen: "المختارة — اضغط للرجوع إلى الأصل",
   artUseDefault: "أعِد الأصل",
+  /* 🆕 T894 — صورةٌ من مكتبة العضو غلافاً */
+  artUpload: "من صورك",
+  artUploading: "جاري رفع الصورة…",
   artSaved: "حُفظ الغلاف",
   artReset: "رجع الغلاف الأصلي",
   // المفضّلات (D-130) — قائمةٌ مثبّتة لا جدولٌ جديد
@@ -5528,6 +5531,8 @@ const en: Dict = {
   artChoose: "Use this image",
   artChosen: "Selected — tap to go back to the default",
   artUseDefault: "Back to default",
+  artUpload: "From your photos",
+  artUploading: "Uploading the photo…",
   artSaved: "Artwork saved",
   artReset: "Back to the original artwork",
   favAria: "Add to my favourites",

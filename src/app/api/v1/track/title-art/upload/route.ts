@@ -1,0 +1,46 @@
+import type { NextRequest } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { UPLOAD_MAX_BYTES } from "@/lib/imageFile";
+import { canUseArt } from "@/lib/actions";
+import { handle, requireUser, fail, limited } from "@/lib/v1";
+import { ok } from "@/core/contracts/result";
+import { sniffBlob } from "@/core/imageMagic";
+
+/**
+ * 🆕 T894 — `POST /api/v1/track/title-art/upload` — **صورةُ العضو نفسِه غلافاً لعمل** (أحمد ٩ ديسمبر: «الشخص يقدر يرفع صوره من
+ * مكتبته للبوستر او الخلفية و يختارها»).
+ *
+ * 🔑 **وصفةُ رفع صورة الملفّ حرفاً** (`/api/v1/me/profile/image`): المخزنُ نفسُه (`avatars`) والحدُّ نفسُه، والنوعُ من البايتات لا من
+ * التصريح، **وبرمز المستخدم** فسياسةُ المخزن (مجلّدُك وحدَك) هي الحَكَم. المجلّدُ `<uid>/art/` كي يعرف الحفظُ صورَه دون غيرها
+ * (`ownArtUrl`)، وحذفُ الحساب يمسحه مع مجلّده (`OWN_BUCKETS`).
+ * الرابطُ يعود ولا يُكتب: الورقةُ تحفظه اختياراً بالباب القائم (`/track/title-art`) — والصورةُ التي تُستبدل يحذفها الحفظُ.
+ */
+export async function POST(req: NextRequest) {
+  return handle<{ url: string }>(async () => {
+    const auth = await requireUser();
+    if (!auth.ok) return auth;
+    const slow = limited(`title-art-upload:${auth.user.id}`, 20, 60_000);
+    if (slow) return slow;
+    if (!(await canUseArt())) return fail("forbidden");
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      return fail("invalid_input");
+    }
+    const kind = form.get("kind") === "backdrop" ? "backdrop" : form.get("kind") === "poster" ? "poster" : null;
+    const media = form.get("mediaType") === "movie" ? "movie" : form.get("mediaType") === "tv" ? "tv" : null;
+    const id = Number(form.get("tmdbId"));
+    const file = form.get("file");
+    if (!kind || !media || !Number.isInteger(id) || id <= 0 || !(file instanceof Blob)) return fail("invalid_input");
+    if (file.size > UPLOAD_MAX_BYTES) return fail("invalid_input", { field: "file", message_key: "apiImageTooLarge" });
+    const real = await sniffBlob(file);
+    if (!real) return fail("invalid_input", { field: "file", message_key: "apiImageInvalid" });
+
+    const supabase = await createClient();
+    const path = `${auth.user.id}/art/${media}-${id}-${kind}-${Date.now()}.${real.ext}`;
+    const { error } = await supabase.storage.from("avatars").upload(path, file, { upsert: true, contentType: real.type });
+    if (error) throw new Error(`upload: ${error.message}`);
+    return ok({ url: supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl });
+  });
+}

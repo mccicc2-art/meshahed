@@ -7615,10 +7615,18 @@ export async function setTitleArt(input: {
 }) {
   const id = intId(input.tmdbId);
   const type = asMediaType(input.mediaType);
-  const poster = safeImagePath(input.posterPath);
-  const backdrop = safeImagePath(input.backdropPath);
   const { supabase, user } = await requireUser("art", 30, 60_000);
+  /* 🆕 T894 — مسارُ TMDB، **أو صورةٌ رفعها صاحبُ الحساب نفسُه** إلى مجلّده (`<uid>/art/…` في مخزن `avatars` لمشروعنا وحدَه —
+     `ownArtUrl`)؛ رابطٌ غيرُ ذلك يسقط كما كان (لا صورةَ خارجيّةً ولا صورةَ غيره) */
+  const poster = safeImagePath(input.posterPath) ?? ownArtUrl(input.posterPath, user.id);
+  const backdrop = safeImagePath(input.backdropPath) ?? ownArtUrl(input.backdropPath, user.id);
   if (!(await canUseArt())) return;
+  /* 🆕 T894 — صورةٌ مرفوعةٌ لم تعد مختارةً تُحذف من المخزن: لا يتراكم في مجلّده ما لا يُرى */
+  const { data: was } = await supabase.from("title_art").select("poster_path, backdrop_path").match({ user_id: user.id, tmdb_id: id, media_type: type }).maybeSingle();
+  const stale = [was?.poster_path, was?.backdrop_path]
+    .filter((u): u is string => !!u && u !== poster && u !== backdrop)
+    .map((u) => (ownArtUrl(u, user.id) ? avatarStoragePath(u, user.id) : null))
+    .filter((x): x is string => !!x);
 
   if (!poster && !backdrop) {
     const { error } = await supabase
@@ -7642,8 +7650,21 @@ export async function setTitleArt(input: {
       fail(error);
     }
   }
+  if (stale.length) await supabase.storage.from("avatars").remove(stale).catch(() => {});
   revalidatePath("/library");
   revalidatePath(`/${type === "tv" ? "show" : "movie"}/${id}`);
+}
+
+/**
+ * 🆕 T894 — **صورةُ غلافٍ رفعها صاحبُ الحساب** (أحمد ٩ ديسمبر: «الشخص يقدر يرفع صوره من مكتبته للبوستر او الخلفية»): رابطُ مخزن
+ * `avatars` في مشروعنا، داخل مجلّد `<uid>/art/` لصاحب الجلسة وحدَه، بأحرفٍ آمنة — وإلّا `null`. يقرؤه الحفظُ (`setTitleArt`) وحدَه.
+ */
+function ownArtUrl(url: string | null, uid: string): string | null {
+  if (!url) return null;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
+  if (!base || !url.startsWith(`${base}/storage/v1/object/public/avatars/`)) return null;
+  const path = avatarStoragePath(url, uid);
+  return path && path.startsWith(`${uid}/art/`) && /^[A-Za-z0-9._\/-]{1,160}$/.test(path) ? url : null;
 }
 
 // ============================================================

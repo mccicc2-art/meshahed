@@ -7,7 +7,8 @@ import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-route
 import { stackAboveRoots } from "../nativeStack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, qk, write, ApiError, isGuest, useGuestUpgrade, downloadTo } from "../api";
+import { api, qk, write, ApiError, isGuest, useGuestUpgrade, downloadTo, filePart, postForm } from "../api";
+import { useImageCrop } from "../imageCrop";
 import { session } from "../session";
 import { File, Paths } from "expo-file-system";
 import { useApp } from "../state";
@@ -53,6 +54,7 @@ import type {
   ShowRefBody,
   ShowWatchedResult,
   TitleExtrasPayload,
+  TitleArtBody,
   TitlePayload,
   ToggleMovieBody,
   TrackResult,
@@ -671,6 +673,40 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const [menuEps, setMenuEps] = useState(false);
   const dotsRef = useRef<ViewInstance>(null);
   const [art, setArt] = useState(false);
+  /* 🆕 T894 — صورةٌ من مكتبة الهاتف غلافاً للعمل: الورقةُ تُغلق أوّلاً ثمّ يُفتح منتقي الصور والقصّ من الشاشة نفسِها — فوق ورقةٍ
+     (`Modal`) يرفض الآيفون طبقةً ثانيةً بصمت (عائلة D-1404/D-1455) */
+  const { pickCropped, cropUi } = useImageCrop();
+  const uploadArt = async (which: "poster" | "backdrop") => {
+    setArt(false);
+    await new Promise((r) => setTimeout(r, Platform.OS === "ios" ? 450 : 150));
+    const cropped = await pickCropped(which).catch(() => {
+      setToast(t.errUpload.replace(/[:：]\s*$/, ""));
+      return null;
+    });
+    if (!cropped || !d) return;
+    setToast({ text: t.artUploading, tone: "info" });
+    try {
+      const form = new FormData();
+      form.append("kind", which);
+      form.append("mediaType", kind);
+      form.append("tmdbId", String(id));
+      form.append("file", filePart(cropped, `${which}.jpg`, "image/jpeg"));
+      const { url } = await postForm<{ url: string }>("/api/v1/track/title-art/upload", form);
+      const cur = qc.getQueryData<TitlePayload>(qk.title(kind, id))?.me.art ?? { poster: null, backdrop: null };
+      const next = which === "poster" ? { poster: url, backdrop: cur.backdrop } : { poster: cur.poster, backdrop: url };
+      await write<{ ok: true }>("/api/v1/track/title-art", { tmdbId: id, mediaType: kind, posterPath: next.poster, backdropPath: next.backdrop } satisfies TitleArtBody);
+      qc.setQueryData<TitlePayload>(qk.title(kind, id), (prev) => (prev ? ({ ...prev, me: { ...prev.me, art: next } } as TitlePayload) : prev));
+      void qc.invalidateQueries({ queryKey: qk.title(kind, id) });
+      void qc.invalidateQueries({ queryKey: extrasKey(kind, id) });
+      void qc.invalidateQueries({ queryKey: qk.tag("me:library") });
+      haptic.success();
+      setToast({ text: t.artSaved, tone: "success" });
+    } catch (e) {
+      const key = e instanceof ApiError ? e.error.message_key : "errUpload";
+      const msg = (t as unknown as Record<string, unknown>)[key];
+      setToast(typeof msg === "string" ? msg : t.apiInternal);
+    }
+  };
   const [sendOpen, setSendOpen] = useState(false);
   const [redCard, setRedCard] = useState(false);
   const favorite = useMutation({
@@ -1203,8 +1239,9 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         />
       ) : null}
       {art && d ? (
-        <ArtSheet kind={kind} id={id} current={d.me.art ?? { poster: null, backdrop: null }} onPlus={() => { setArt(false); openWeb("", "/plus"); }} onClose={() => setArt(false)} />
+        <ArtSheet kind={kind} id={id} current={d.me.art ?? { poster: null, backdrop: null }} onPlus={() => { setArt(false); openWeb("", "/plus"); }} onClose={() => setArt(false)} onUpload={(w) => void uploadArt(w)} />
       ) : null}
+      {cropUi}
       {/* D-1014 — البطاقةُ الحمراء وحدَها في الضغطة المطوّلة على العين */}
       {redCard && d ? (
         <Sheet title={d.name} onClose={() => setRedCard(false)}>
