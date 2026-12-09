@@ -1027,6 +1027,8 @@ const ar = {
   /* 🆕 T894 — صورةٌ من مكتبة العضو غلافاً */
   artUpload: "من صورك",
   artUploading: "جاري رفع الصورة…",
+  /** 🆕 T897 — رفعُ الصور متوقّفٌ مؤقتاً (`ART_UPLOAD_PAUSED`) */
+  apiArtUploadPaused: "أوقفنا رفع الصور مؤقتاً ريثما نعتمد آليةً لمراجعة الصور المرفوعة. نعتذر عن الإزعاج.",
   artSaved: "حُفظ الغلاف",
   artReset: "رجع الغلاف الأصلي",
   // المفضّلات (D-130) — قائمةٌ مثبّتة لا جدولٌ جديد
@@ -5536,6 +5538,7 @@ const en: Dict = {
   artUseDefault: "Back to default",
   artUpload: "From your photos",
   artUploading: "Uploading the photo…",
+  apiArtUploadPaused: "Photo uploads are paused for now while we set up a way to review uploaded images. Sorry for the inconvenience.",
   artSaved: "Artwork saved",
   artReset: "Back to the original artwork",
   favAria: "Add to my favourites",

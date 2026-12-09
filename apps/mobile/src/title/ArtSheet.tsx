@@ -15,6 +15,7 @@ import { posterUrl, backdropUrl } from "@/core/media";
 import { extrasKey } from "./TitleExtras";
 import type { TitleArtBody, TitleArtChoice, TitleArtOptionsPayload, TitlePayload } from "../contracts";
 import { qk } from "../api";
+import { ART_UPLOAD_PAUSED } from "@/core/artUploadPause";
 
 /**
  * ====== غلافُ العمل أصليّاً — D-1020 (١٨ سبتمبر ٢٠٢٦) ======
@@ -43,6 +44,11 @@ export function useArtUpload(onToast: (text: string, tone: "info" | "success" | 
   const upload = async (kind: "tv" | "movie", id: number, which: "poster" | "backdrop", cur: TitleArtChoice, close: () => void) => {
     close();
     await new Promise((r) => setTimeout(r, Platform.OS === "ios" ? 450 : 150));
+    /* 🆕 T897 — الرفعُ متوقّفٌ مؤقتاً: الرسالةُ بعد إغلاق الورقة (فوقها لا تُرى على الآيفون)، ولا منتقيَ ولا قصّ */
+    if (ART_UPLOAD_PAUSED) {
+      onToast(t.apiArtUploadPaused, "info");
+      return;
+    }
     const cropped = await pickCropped(which).catch(() => {
       onToast(t.errUpload.replace(/[:：]\s*$/, ""), "error");
       return null;
@@ -156,7 +162,7 @@ export function ArtSheet({ kind, id, current, onPlus, onClose, onUpload, onSaved
           if (item === UPLOAD) {
             return (
               <Pressable
-                onPress={() => (q.data && !q.data.plus ? onPlus() : onUpload?.(tab, cur))}
+                onPress={() => (q.data && !q.data.plus && !ART_UPLOAD_PAUSED ? onPlus() : onUpload?.(tab, cur))}
                 accessibilityRole="button"
                 accessibilityLabel={t.artUpload}
                 style={{ width: cellW, aspectRatio: tab === "poster" ? 2 / 3 : 16 / 9, borderRadius: radius.poster, borderWidth: 1.5, borderStyle: "dashed", borderColor: tokens.border, backgroundColor: tokens.surface, alignItems: "center", justifyContent: "center", gap: 6, padding: 6 }}

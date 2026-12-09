@@ -11,6 +11,7 @@ import { WORDS } from "./plus/plusStore";
 import { posterUrl, backdropUrl, type MediaType } from "@/core/media";
 import { tap } from "@/lib/haptics";
 import { toast, flashError } from "@/lib/toast";
+import { ART_UPLOAD_PAUSED } from "@/core/artUploadPause";
 import { coalescedRefresh } from "@/core/refresh";
 import { titleArtOptions, setTitleArt, canUseArt } from "@/lib/actions";
 import { fitForUpload } from "@/lib/imageFile";
@@ -208,6 +209,19 @@ export function TitleArtSheet({
               }
             >
               <li>
+                {ART_UPLOAD_PAUSED ? (
+                  /* 🆕 T897 — الرفعُ متوقّفٌ مؤقتاً: الخانةُ نفسُها، وضغطُها يقول السبب بدل فتح الملفّات */
+                  <button
+                    type="button"
+                    onClick={() => toast(t.apiArtUploadPaused, { tone: "info", duration: 5000 })}
+                    className={`flex flex-col items-center justify-center gap-1.5 w-full rounded-xl border-[1.5px] border-dashed border-border bg-surface cursor-pointer hover:border-accent/60 transition text-center px-1 ${
+                      tab === "poster" ? "aspect-[2/3]" : "aspect-video"
+                    }`}
+                  >
+                    <Icon name="image" size={22} className="text-accent" />
+                    <span className="text-12 font-bold">{t.artUpload}</span>
+                  </button>
+                ) : (
                 <label
                   className={`flex flex-col items-center justify-center gap-1.5 w-full rounded-xl border-[1.5px] border-dashed border-border bg-surface cursor-pointer hover:border-accent/60 transition text-center px-1 ${
                     tab === "poster" ? "aspect-[2/3]" : "aspect-video"
@@ -217,6 +231,7 @@ export function TitleArtSheet({
                   <span className="text-12 font-bold">{uploading ? t.artUploading : t.artUpload}</span>
                   <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => void upload(e.target.files?.[0])} />
                 </label>
+                )}
               </li>
               {rows.map((path) => {
                 const on = chosen === path;

@@ -5,6 +5,7 @@ import { canUseArt } from "@/lib/actions";
 import { handle, requireUser, fail, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { sniffBlob } from "@/core/imageMagic";
+import { ART_UPLOAD_PAUSED } from "@/core/artUploadPause";
 
 /**
  * 🆕 T894 — `POST /api/v1/track/title-art/upload` — **صورةُ العضو نفسِه غلافاً لعمل** (أحمد ٩ ديسمبر: «الشخص يقدر يرفع صوره من
@@ -19,6 +20,8 @@ export async function POST(req: NextRequest) {
   return handle<{ url: string }>(async () => {
     const auth = await requireUser();
     if (!auth.ok) return auth;
+    /* 🆕 T897 — الرفعُ متوقّفٌ مؤقتاً: البابُ يرفض والرسالةُ تقول السبب (لا «خطأ» مبهم) */
+    if (ART_UPLOAD_PAUSED) return fail("forbidden", { message_key: "apiArtUploadPaused" });
     const slow = limited(`title-art-upload:${auth.user.id}`, 20, 60_000);
     if (slow) return slow;
     if (!(await canUseArt())) return fail("forbidden");
