@@ -1,4 +1,6 @@
 import "server-only";
+import { ImageResponse } from "next/og";
+import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { shapedText } from "@/lib/reviewCard";
@@ -113,4 +115,16 @@ export async function getCardElement() {
       </div>
     </div>
   );
+}
+
+/**
+ * 🆕 T889 — **الصورةُ نفسُها للبابين** (`/get` و`/download`): JPEG لا PNG — اثنا عشر ملصقاً صوريّاً تجعل الـPNG ~٨٢٠ ك.ب،
+ * وواتساب لا يعرض صورةَ معاينةٍ بهذا الحجم. `sharp` هو ما يستعمله Next نفسُه للصور (تبعيّةٌ صريحةٌ بالإصدار ذاتِه في القفل).
+ */
+export const GET_CARD_ALT = "Loopz — كل ما تشاهده في مكان واحد";
+
+export async function getCardJpeg(): Promise<Response> {
+  const png = Buffer.from(await new ImageResponse(await getCardElement(), { width: 1200, height: 630 }).arrayBuffer());
+  const jpeg = await sharp(png).jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+  return new Response(new Uint8Array(jpeg), { headers: { "content-type": "image/jpeg" } });
 }

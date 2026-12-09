@@ -151,6 +151,8 @@ function welcomeExempt(pathname: string): boolean {
     pathname === "/features" ||
     /* 🆕 T408 — رمزُ QR في نافذة الاشتراك يُمسح من جوّالٍ قد لا يكون داخلاً: تحويلٌ إلى المتجر لا أكثر */
     pathname === "/get" ||
+    /* 🆕 T889 — بابُ التنزيل الثاني بسلوك `/get` نفسِه */
+    pathname === "/download" ||
     pathname === "/privacy" ||
     pathname === "/terms" ||
     pathname === "/account/delete" ||
@@ -266,6 +268,8 @@ function guestOpen(pathname: string): boolean {
     pathname === "/partners" ||
     /* 🆕 T408 — رمزُ QR في نافذة الاشتراك يُمسح من جوّالٍ قد لا يكون داخلاً: تحويلٌ إلى المتجر لا أكثر */
     pathname === "/get" ||
+    /* 🆕 T889 — بابُ التنزيل الثاني بسلوك `/get` نفسِه */
+    pathname === "/download" ||
     pathname === "/privacy" ||
     pathname === "/terms" ||
     pathname === "/account/delete" ||
