@@ -2319,6 +2319,9 @@ const ar = {
   profileActReviewed: "مراجعة",
   profileGenreFirst: "أعلى تصنيف",
   profileGenreSecond: "ثاني تصنيف",
+  /* T893 — سببُ النسبة بجانبها («ب»): الأرقامُ مكتوبةٌ بلغة القارئ قبل أن تصل */
+  profileGenreShare: (pct: string, n: string, total: string, kind: "series" | "movies" | "anime") =>
+    `${pct} · ${n} من ${total} ${kind === "series" ? "مسلسل" : kind === "movies" ? "فيلم" : "أنمي"}`,
   profileEmptyKind: "لا أعمال هنا بعد.",
   /* 🆕 T892 — تنبيهُ ما بعد التحديث لصاحب الملفّ */
   profileNudgeTitle: "صفحتك صارت أقساماً",
@@ -6360,6 +6363,8 @@ const en: Dict = {
   profileActReviewed: "Reviewed",
   profileGenreFirst: "Top genre",
   profileGenreSecond: "Second genre",
+  profileGenreShare: (pct: string, n: string, total: string, kind: "series" | "movies" | "anime") =>
+    `${pct} · ${n} of ${total} ${kind === "series" ? "shows" : kind === "movies" ? "movies" : "anime"}`,
   profileEmptyKind: "Nothing here yet.",
   profileNudgeTitle: "Your page now has tabs",
   profileNudgeBody: "Pick the tabs people see and arrange them, and add anime or lists if you like.",

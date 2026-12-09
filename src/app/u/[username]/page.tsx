@@ -65,7 +65,7 @@ import { PosterFxButton } from "@/components/PosterFx";
 import { LoopzAccount } from "@/components/LoopzAccount";
 import { buildLoopzAccount } from "@/lib/loopzAccount";
 import { dateFmt } from "@/core/enDate";
-import { activityCaption, activityRail, marksOf, recentByKind, topGenres, topRatedOf } from "@/core/profileKinds";
+import { activityCaption, activityRail, marksOf, recentByKind, topGenres } from "@/core/profileKinds";
 import { ProfileNudge } from "@/components/ProfileNudge";
 import { sanitizeUiState } from "@/lib/uiState";
 
@@ -422,7 +422,9 @@ export default async function PublicProfilePage({
       mark={markOf(x.media_type, x.tmdb_id)}
     />
   );
-  const pct = (n: number) => `${num(n, locale)}${locale === "ar" ? "٪" : "%"}`;
+/* T893 («ب») — النسبةُ وسببُها: «٤٠٪ · ٢٠ من ٥٠ مسلسل» — توأمُ التطبيق */
+  const share = (g: { pct: number; count: number; total: number }, kind: ProfileKind) =>
+    t.profileGenreShare(`${num(g.pct, locale)}${locale === "ar" ? "٪" : "%"}`, num(g.count, locale), num(g.total, locale), kind);
   /**
    * 🆕 T892 — **تبويبُ نوع** (مسلسلات · أفلام · أنمي) — توأمُ `KindPane` في التطبيق: المفضّلة · آخر المشاهدات · أعلى تصنيفين بنسبتهما ·
    * أعلى التقييمات · بقية الأعمال، بترتيب صاحبها (`kindSections`)؛ والقسمُ الفارغُ يسقط كلُّه.
@@ -450,17 +452,8 @@ export default async function PublicProfilePage({
         const g = genres[sec === "genre1" ? 0 : 1];
         if (g?.items.length)
           blocks.push(
-            <PosterRail key={sec} deskRail icon="sparkles" title={g.name} action={<span className="text-14 font-bold text-muted tabular-nums">{pct(g.pct)}</span>}>
+            <PosterRail key={sec} deskRail icon="sparkles" title={g.name} action={<span className="text-13 font-semibold text-muted tabular-nums whitespace-nowrap">{share(g, kind)}</span>}>
               {g.items.map((x) => <RailItem key={`kg-${x.media_type}-${x.tmdb_id}`}>{kindCard(x, "c")}</RailItem>)}
-            </PosterRail>,
-          );
-      }
-      if (sec === "top") {
-        const top = topRatedOf(topRated, kind, animeSet);
-        if (top.length)
-          blocks.push(
-            <PosterRail key={sec} deskRail icon="star" title={t.profileTopRated}>
-              {top.map((r) => <RailItem key={`kt-${r.media_type}-${r.tmdb_id}`}>{kindCard(r, "c")}</RailItem>)}
             </PosterRail>,
           );
       }

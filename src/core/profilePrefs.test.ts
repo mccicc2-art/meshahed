@@ -47,9 +47,10 @@ test("tabs, sections and kind sections are free", () => {
 });
 
 test("kind sections: absent means the full default, stored lists are cleaned", () => {
-  const p = sanitizeProfilePrefs({ kindSections: { movies: ["top", "top", "x", "rest"], bogus: ["rest"] } });
-  assert.deepEqual(kindSectionsOf(p, "movies"), ["top", "rest"]);
-  assert.deepEqual(kindSectionsOf(p, "series"), ["favorites", "recent", "genre1", "genre2", "top", "rest"]);
+  const p = sanitizeProfilePrefs({ kindSections: { movies: ["genre1", "genre1", "x", "top", "rest"], bogus: ["rest"] } });
+  /* T893 — «top» خرج من السجلّ فيسقط من المحفوظ */
+  assert.deepEqual(kindSectionsOf(p, "movies"), ["genre1", "rest"]);
+  assert.deepEqual(kindSectionsOf(p, "series"), ["favorites", "recent", "genre1", "genre2", "rest"]);
   assert.equal(p.copiedLists, true);
   assert.equal(sanitizeProfilePrefs({ copiedLists: false }).copiedLists, false);
 });

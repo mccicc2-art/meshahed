@@ -65,36 +65,34 @@ function newestFirst<T extends { at: string }>(rows: readonly T[]): T[] {
   return [...rows].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
 }
 
-/** تصنيفٌ من أعلى تصنيفين: اسمُه بلغة القارئ ونسبتُه من وسوم أعمال النوع، وأعمالُه بترتيبها في القسم */
-export type KindGenre<T> = { slug: string; name: string; pct: number; items: T[] };
+/** تصنيفٌ من أعلى تصنيفين: اسمُه بلغة القارئ، وكم عملاً هو تصنيفُها الأساسيّ من كم، ونسبتُها، وأعمالُه بترتيبها في القسم */
+export type KindGenre<T> = { slug: string; name: string; pct: number; count: number; total: number; items: T[] };
 
 /**
- * **أعلى تصنيفين في نوعٍ ونسبتُهما** (أحمد: «يظهر اعلى اثنين عنده … وجنبها النسبه») — الوسمُ يُعدّ مرّةً لكلِّ عمل (عملٌ بوسمَي
- * «دراما» من فيلمٍ ومسلسل يُحسب دراما واحدة)، والنسبةُ من مجموع الوسوم كما يحسبها «النوع الأكثر» في الإحصائيات (`tallyGenres`)
- * فلا يقول الملفُّ ٣٨٪ والإحصائياتُ ٤١٪ للشيء نفسِه. والتعادلُ يحسمه الاسمُ فلا يتبدّل الترتيبُ بين فتحتين.
+ * **أعلى تصنيفين في نوعٍ ونسبتُهما** (أحمد: «يظهر اعلى اثنين عنده … وجنبها النسبه»).
+ *
+ * ⚖️ T893 — **العملُ في تصنيفٍ واحدٍ لا في كلِّ وسومه** (أحمد ٩ ديسمبر بلقطة: «العمل لايتكرر يا يكون جريمة او دراما»): كان «بيت الورق»
+ * يظهر في «دراما» و«جريمة» معاً لأنّ الوسمَ يُعدّ مرّةً لكلِّ تصنيف. الآن **تصنيفُه الأساسيّ** وحدَه — أوّلُ وسمٍ نعرفه في ترتيب TMDB
+ * (TMDB يرتّب الوسومَ من الأغلب). **والنسبةُ نسبةُ أعمالٍ لا وسوم** («وضح سببها» — «ب»: «٤٠٪ · ٢٠ من ٥٠ مسلسل»): من الأعمال التي لها
+ * تصنيفٌ معروف، فالأرقامُ التي تُكتب تحت العنوان هي ما في الصفّ حرفاً. والتعادلُ يحسمه الاسمُ فلا يتبدّل الترتيبُ بين فتحتين.
  */
 export function topGenres<T extends { genres: number[] | null }>(items: readonly T[], locale: "ar" | "en", n = 2, cap = 30): KindGenre<T>[] {
   const tally = new Map<string, { name: string; count: number; items: T[] }>();
-  let tags = 0;
+  let total = 0;
   for (const it of items) {
-    if (!it.genres?.length) continue;
-    const seen = new Set<string>();
-    for (const id of it.genres) {
-      const g = browseGenreForId(id);
-      if (!g || seen.has(g.slug)) continue;
-      seen.add(g.slug);
-      tags++;
-      const cur = tally.get(g.slug) ?? { name: browseGenreName(g, locale), count: 0, items: [] };
-      cur.count++;
-      if (cur.items.length < cap) cur.items.push(it);
-      tally.set(g.slug, cur);
-    }
+    const g = (it.genres ?? []).map((id) => browseGenreForId(id)).find((x) => !!x);
+    if (!g) continue;
+    total++;
+    const cur = tally.get(g.slug) ?? { name: browseGenreName(g, locale), count: 0, items: [] };
+    cur.count++;
+    if (cur.items.length < cap) cur.items.push(it);
+    tally.set(g.slug, cur);
   }
-  if (!tags) return [];
+  if (!total) return [];
   return [...tally.entries()]
     .sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name))
     .slice(0, n)
-    .map(([slug, v]) => ({ slug, name: v.name, pct: Math.round((v.count * 100) / tags), items: v.items }));
+    .map(([slug, v]) => ({ slug, name: v.name, pct: Math.round((v.count * 100) / total), count: v.count, total, items: v.items }));
 }
 
 /** شارةُ الملصق: تقييمُه (أو لا) وهل كتب عنه — من صفوف التقييمات وحدَها */

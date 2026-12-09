@@ -251,7 +251,9 @@ export type SortableSection = (typeof SORTABLE_SECTIONS)[number];
 export const PROFILE_KINDS = ["series", "movies", "anime"] as const;
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 /** 🆕 T892 — أقسامُ تبويب النوع بترتيبها الافتراضيّ (تصميمُ أحمد ٩ ديسمبر) */
-export const KIND_SECTIONS = ["favorites", "recent", "genre1", "genre2", "top", "rest"] as const;
+/* ⚖️ T893 — «أعلى التقييمات» خرج من تبويبات الأنواع (أحمد ٩ ديسمبر: «الأعلى تقيماً احذفها» · «٢أ»: يبقى في «نظرة عامة»). المحفوظُ منه
+   عند من رتّب يسقط في التنقية (`sanitizeKindSections` تقبل المعروفَ وحدَه) */
+export const KIND_SECTIONS = ["favorites", "recent", "genre1", "genre2", "rest"] as const;
 export type KindSection = (typeof KIND_SECTIONS)[number];
 
 /** أقسامُ نوعٍ بترتيب صاحبها — الغائبُ عن الخريطة على الافتراضيّ كاملاً */
@@ -589,7 +591,6 @@ export function kindSectionMeta(t: Dict): Record<KindSection, { icon: IconName; 
     recent: { icon: "clock", label: t.profileRecentWatched },
     genre1: { icon: "sparkles", label: t.profileGenreFirst },
     genre2: { icon: "sparkles", label: t.profileGenreSecond },
-    top: { icon: "star", label: t.profileTopRated },
     rest: { icon: "grid", label: t.profileRestOf },
   };
 }

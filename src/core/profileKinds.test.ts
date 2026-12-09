@@ -25,15 +25,18 @@ test("activity rail drops lists and repeats", () => {
   assert.deepEqual(activityRail(rows).map((x) => `${x.kind}-${x.tmdb_id}`), ["rate-1", "review-3"]);
 });
 
-test("top genres: share of tags, two at most, ties by name", () => {
-  /* 18 دراما · 80 جريمة · 28 أكشن */
-  const items = [{ genres: [18, 80] }, { genres: [18] }, { genres: [18, 28] }, { genres: null }];
+test("top genres: one primary genre per title, share of titles, ties by name", () => {
+  /* 18 دراما · 80 جريمة · 28 أكشن — التصنيفُ الأساسيُّ أوّلُ وسم */
+  const items = [{ genres: [80, 18] }, { genres: [18] }, { genres: [18, 28] }, { genres: [28] }, { genres: null }];
   const g = topGenres(items, "en");
   assert.equal(g.length, 2);
   assert.equal(g[0].slug, "drama");
-  assert.equal(g[0].pct, 60);
-  assert.equal(g[0].items.length, 3);
-  assert.equal(g[1].pct, 20);
+  assert.equal(g[0].count, 2);
+  assert.equal(g[0].total, 4);
+  assert.equal(g[0].pct, 50);
+  /* لا عملَ في صفّين */
+  const keys = g.flatMap((x) => x.items);
+  assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(topGenres([{ genres: null }], "ar"), []);
 });
 

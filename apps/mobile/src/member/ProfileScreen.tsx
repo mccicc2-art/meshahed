@@ -53,7 +53,7 @@ import { countNoun } from "@/core/countNoun";
 import { KIND_SECTIONS, PROFILE_NUDGE_HINT, PROFILE_SECTIONS, profileSectionMeta, profileTabMeta, sectionKeyOf, type ProfileKind } from "@/core/profilePrefs";
 import { profileUrl } from "@/core/media";
 import { browseGenreName, groupByGenre } from "@/core/browse";
-import { activityCaption, marksOf, topGenres, topRatedOf, type TitleMark } from "@/core/profileKinds";
+import { activityCaption, marksOf, topGenres, type TitleMark } from "@/core/profileKinds";
 import Svg, { Path, Polygon } from "react-native-svg";
 import type {
   ProfileActivity,
@@ -1042,7 +1042,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
         {/* 🆕 T640 (أحمد ٢٩ نوفمبر بلقطة: «تعديل الملف تحذف والعلامة تحطه في الزاوية مكان المشاركة، والمشاركة تكون مكان الإعدادات وتحذف
             الإعدادات من هنا») — في ملفّي: القلمُ ثمّ المشاركةُ في الزاوية؛ الإعداداتُ في القائمة الجانبيّة وحدَها. ملفُّ غيري كما كان */}
         {/* 🆕 T712 (أحمد ٢ ديسمبر: «هذي احذفها من البروفايل»، و«٢أ») — ذهب زرُّ فلاتر البوسترات من هنا إلى «المظهر واللغة»: إعدادُ شكلٍ مكانُه مع السمة */}
-        {d?.viewer.is_me ? <RoundBtn icon="edit" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} onArt={!!d.person.cover_url} dot={!!d.nudge_dot} /> : null}
+        {d?.viewer.is_me ? <RoundBtn icon="edit" label={t.setEditProfile} /* T893 — القلمُ يفتح «التخصيص» (أحمد بلقطة القلم: «وهذا يفتح التخصيص»)، و«البيانات» بجانبه في المقسّم */
+          onPress={() => router.push({ pathname: "/settings/[section]", params: { section: "profile", seg: "custom" } })} onArt={!!d.person.cover_url} dot={!!d.nudge_dot} /> : null}
         {d?.person.username ? <RoundBtn icon="share" label={t.shareLinkLabel} onPress={share} onArt={!!d.person.cover_url} /> : null}
         {/* 🆕 N2 — ⋯ ملفّ غيرك (`ProfileMenu`): رسالة · بلاغ · حظر */}
         {d && !d.viewer.is_me && d.viewer.signed_in ? <RoundBtn icon="dots" label={t.profileMenuAria} btnRef={dotsRef} onPress={() => measureAnchor(dotsRef.current, (a) => { setMenuAt(a); setMenu("menu"); })} onArt={!!d.person.cover_url} /> : null}
@@ -2106,10 +2107,6 @@ function activityItem(r: ProfileActivity, t: ReturnType<typeof useApp>["t"], rec
 }
 const reviewItem = (r: ProfileReview): MarkedItem => ({ key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: 0, completed: false, dropped: false });
 
-/** مفاتيحُ ما وُسم أنمي عند صاحب الملفّ (`kindOf` — D-182): صفُّ الأنمي ومفضّلتُه */
-function animeKeysOf(d: ProfilePayload): Set<string> {
-  return new Set([...d.overview.anime, ...d.favorites.anime].map((x) => `${x.media_type}-${x.tmdb_id}`));
-}
 
 /**
  * 🆕 T892 — **تبويبُ نوع** (مسلسلات · أفلام · أنمي) — تصميمُ أحمد ٩ ديسمبر: «المفضلة، آخر ما شاهد، أعلى تصنيف عنده … ثاني أعلى
@@ -2125,11 +2122,11 @@ function KindPane({ d, kind, posterW, onTitle, onAll }: { d: ProfilePayload; kin
   const favs = kind === "series" ? d.favorites.shows : kind === "movies" ? d.favorites.movies : d.favorites.anime;
   const order = d.kind_sections?.[kind] ?? KIND_SECTIONS;
   const blocks = useMemo(() => {
-    const anime = animeKeysOf(d);
     const prog = new Map(items.map((x) => [`${x.media_type}-${x.tmdb_id}`, "progress" in x ? x.progress : 0] as const));
     const asMarked = (x: ProfileTitle | ProfileShow): MarkedItem => asItem(x);
     const genres = topGenres(items, locale === "ar" ? "ar" : "en");
-    const pct = (n: number) => `${num(n, locale)}${locale === "ar" ? "٪" : "%"}`;
+    /* T893 («ب») — النسبةُ وسببُها: «٤٠٪ · ٢٠ من ٥٠ مسلسل» — العملُ في تصنيفه الأساسيّ وحدَه فالعددُ عددُ الصفّ */
+    const share = (g: (typeof genres)[number]) => t.profileGenreShare(`${num(g.pct, locale)}${locale === "ar" ? "٪" : "%"}`, num(g.count, locale), num(g.total, locale), kind);
     const out: { key: string; icon: string; label: string; side?: string; node: React.ReactNode }[] = [];
     for (const s of order) {
       if (s === "favorites" && favs.length) out.push({ key: s, icon: "heart", label: t.profileTabFavorites, node: <MarkedRail items={favs.map(asMarked)} posterW={posterW} onTitle={onTitle} /> });
@@ -2139,11 +2136,7 @@ function KindPane({ d, kind, posterW, onTitle, onAll }: { d: ProfilePayload; kin
       }
       if (s === "genre1" || s === "genre2") {
         const g = genres[s === "genre1" ? 0 : 1];
-        if (g?.items.length) out.push({ key: s, icon: "sparkles", label: g.name, side: pct(g.pct), node: <MarkedRail items={g.items.map(asMarked)} posterW={posterW} onTitle={onTitle} /> });
-      }
-      if (s === "top") {
-        const top = topRatedOf(d.overview.ratings, kind, anime);
-        if (top.length) out.push({ key: s, icon: "star", label: t.profileTopRated, node: <MarkedRail items={top.map(reviewItem)} posterW={posterW} onTitle={onTitle} /> });
+        if (g?.items.length) out.push({ key: s, icon: "sparkles", label: g.name, side: share(g), node: <MarkedRail items={g.items.map(asMarked)} posterW={posterW} onTitle={onTitle} /> });
       }
       if (s === "rest" && items.length) out.push({ key: s, icon: "grid", label: t.profileRestOf, node: null });
     }
@@ -2168,7 +2161,7 @@ function KindPane({ d, kind, posterW, onTitle, onAll }: { d: ProfilePayload; kin
                   <Text size={14} weight="700" muted>{t.seeAll}</Text>
                 </Pressable>
               ) : b.side ? (
-                <Text size={14} weight="700" muted style={{ fontVariant: ["tabular-nums"] }}>{b.side}</Text>
+                <Text size={13} weight="600" muted numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>{b.side}</Text>
               ) : undefined
             }
           />
