@@ -276,9 +276,12 @@ export async function yearCardElement(c: YearCardInput) {
               <div key={i} style={{ flex: 1, height: BOX_H, display: "flex", flexDirection: row, alignItems: "center" }}>
                 {/* فاصلٌ رفيعٌ قبل كلِّ خانةٍ إلّا الأولى */}
                 {i ? <div style={{ width: 2, height: 90, backgroundColor: ink.edge, display: "flex" }} /> : null}
-                <div style={{ flex: 1, height: BOX_H, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, paddingBottom: 10 }}>
+                {/* 🆕 T891 (أحمد ٩ ديسمبر بلقطة حصاد نوفمبر: «الأرقام مرتفعة بزيادة، نزّلها وقرّبها من الكلمة بحيث تكون موزونة») — صورةُ الرقم
+                    المشكَّلة تحمل تحت الأرقام مساحةَ ما ينزل تحت السطر في الخطّ (ولا شيءَ ينزل في الأرقام)، فكان بينه وبين كلمته ~٥٠ بكسلاً
+                    فارغة والزوجُ يُوسَّط بها: الرقمُ يلتصق بأعلى المربّع. الكلمةُ تصعد ٣٠ بكسلاً تحت رقمها، فيصغر الزوجُ ويتوسّط حقّاً */}
+                <div style={{ flex: 1, height: BOX_H, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6 }}>
                   {img(boxT[i * 2] ?? null)}
-                  {img(boxT[i * 2 + 1] ?? null)}
+                  {img(boxT[i * 2 + 1] ?? null, boxT[i * 2] ? { marginTop: -30 } : {})}
                 </div>
               </div>
             ))}
