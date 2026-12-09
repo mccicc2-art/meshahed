@@ -14,7 +14,7 @@ import {
 import { applyTabPrefs, defaultTab } from "@/core/tabPrefs";
 import { railsHiddenFor, railOff } from "@/core/railPrefs";
 import { boardRows } from "@/core/communityFeed";
-import { BOARD_ALL, BOARD_PREVIEW, COMMUNITY_PAGER_TABS, asCommunityTab, type CommunityPagerTab } from "@/core/communityParams";
+import { BOARD_ALL, BOARD_PREVIEW, VETERANS, COMMUNITY_PAGER_TABS, asCommunityTab, type CommunityPagerTab } from "@/core/communityParams";
 import { buildCommunity, refreshCommunityAfter } from "@/lib/communityCore";
 import { feedRows, roomOut, listOut, followsLoopz } from "@/lib/communityPayload";
 import { vividizeFeed } from "@/lib/vividPoster";
@@ -156,6 +156,8 @@ export async function GET(req: NextRequest) {
         ? { general_room: { posts: core.generalRoom?.posts ?? 0, last_at: core.generalRoom?.lastPostAt ?? null, faces: core.generalRoom?.faces ?? [] } }
         : {}),
       board: {
+        /* 🆕 T896 — «كتّاب مخضرمون» أوّلَ اللوحة: عشرةٌ دائماً (لا يتبع `rows`) — خادمٌ أقدمُ لا يرسله فيغيب القسم */
+        veterans: off("veterans") ? null : boardRows(core.veterans, "veterans", VETERANS.preview),
         featured: off("featured") ? null : boardRows(core.featured, "featured", boardRowsN),
         top: off("topweek") ? null : boardRows(core.board, "top", boardRowsN),
         reviews: off("topreviews") ? null : core.topReviews,

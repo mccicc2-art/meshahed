@@ -3981,6 +3981,34 @@ export async function getPeopleFeatured(
 }
 
 /**
+ * 🆕 T896 (أحمد ٩ ديسمبر: «كتّاب مخضرمون … أي شخص فوق ١٠٠ مراجعة») — **كلُّ من بلغت آراؤه المكتوبة العتبةَ**، ما كتبه في
+ * Loopz وما استورده معاً، مرتّبين بالعدد (`people_veteran_writers`، الهجرة ٣١٩). الشكلُ شكلُ «المميّزين» نفسُه
+ * (`posts` صفرٌ و`total` = `reviews`) فيقرؤه المكوّنُ نفسُه. **وقبل الهجرة يفشل النداء فتعود قائمةٌ فارغة ويغيب القسم** — لا خطأ.
+ */
+export async function getPeopleVeterans(limit = 200, min = 100): Promise<PeopleLeaderRow[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("people_veteran_writers", { p_min: min, p_limit: limit });
+    if (error || !data) return [];
+    return withIdentities(
+      (data as { user_id: string; nickname: string | null; username: string | null; avatar_url: string | null; hide_name: boolean | null; reviews: number; total: number }[]).map((r) => ({
+        id: String(r.user_id),
+        nickname: r.nickname,
+        username: r.username,
+        avatar_url: r.avatar_url,
+        hide_name: Boolean(r.hide_name),
+        posts: 0,
+        reviews: Number(r.reviews ?? 0),
+        total: Number(r.total ?? 0),
+        prevTotal: 0,
+      })),
+    );
+  } catch {
+    return [];
+  }
+}
+
+/**
  * 🆕 T608 (س٥٩ «أ» — أحمد ٢٨ نوفمبر: «الأعضاء المميزين يظهر جميع عدد مراجعاتهم بالكامل») — **الترتيبُ بتسعين يوماً، والرقمُ
  * المعروض كلُّ ما كتب** (`people_all_totals`، الهجرة ٢٧٨). 🆕 T630 — والعرضُ يفرزهم بهذا الرقم (`boardRows`).
  * وقبل الهجرة يفشل النداء فتبقى أرقامُ التسعين كما كانت — لا خطأ.

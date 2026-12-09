@@ -27,7 +27,7 @@ import { useRefetchOnFocus } from "../useRefetchOnFocus";
 import { usePullRefresh } from "../pullRefresh";
 import { afterPaint, coldStartVoid, span, tabLanded } from "../perfMarks";
 import { ListCard, useListCardW } from "../library/ListCard";
-import { Avatar, FaceCell, FeedCard, LeaderCard, RoomCard, TopReviewCard, type CardActs, type CardDoors, type RoomPin } from "./CommunityCards";
+import { Avatar, FaceCell, FeedCard, LeaderCard, RoomCard, TopReviewCard, type CardActs, type CardDoors, type LeaderMode, type RoomPin } from "./CommunityCards";
 import { PERSONA_BOARD, personaLang, personaOf, personaReviewsLabel } from "@/core/personas";
 import { num } from "@/core/i18n";
 import { errorText, isEpReview, likeOf, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
@@ -1069,7 +1069,7 @@ function FreshMark({ count }: { count: number }) {
 /** 🆕 D-1608b — عرضُ بطاقة الشخصيّة في صفّها الأفقيّ: ثلاثٌ ونصفٌ على عرض الهاتف */
 const PERSONA_CARD_W = 112;
 
-const TONE = { featured: "#A78BFA", reviews: "#F26D6D", rising: "#FB923C", talked: "#2DD4BF", lists: "#60A5FA" } as const;
+const TONE = { veterans: "#F472B6", featured: "#A78BFA", reviews: "#F26D6D", rising: "#FB923C", talked: "#2DD4BF", lists: "#60A5FA" } as const;
 
 /**
  * 🆕 T750 — **«لك» على الآيباد أفقيّاً: عمودٌ جانبيٌّ ثابت** («ج» المعتمدة، r23-comm-lk-side): الخطُّ في البداية، وفي جهة النهاية
@@ -1167,7 +1167,7 @@ function SectionHead({ icon, color, title, onAll }: { icon: IconName; color: str
   );
 }
 
-function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode: "featured" | "top" | "rising"; doors: CardDoors; follow?: { acts: CommunityActs; ids: ReadonlySet<string>; asked: ReadonlySet<string> } }) {
+function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode: LeaderMode; doors: CardDoors; follow?: { acts: CommunityActs; ids: ReadonlySet<string>; asked: ReadonlySet<string> } }) {
   const lines: CommunityLeaderRow[][] = [];
   for (let i = 0; i < rows.length; i += 3) lines.push(rows.slice(i, i + 3));
   return (
@@ -1197,7 +1197,7 @@ function Grid({ rows, mode, doors, follow }: { rows: CommunityLeaderRow[]; mode:
 }
 
 /** 🆕 T619 — صفُّ الوجوه (س٦١ «ب»): يلامس حافّتي الشاشة كصفّ القوائم، ويُرى منه خمسةٌ ونصف */
-function FaceRow({ rows, mode, doors, inset = false }: { rows: CommunityLeaderRow[]; mode: "featured" | "rising" | "top"; doors: CardDoors; /** 🆕 T753 — داخل عمود (لوحةُ الأعضاء أفقياً على الآيباد): لا يلامس حافّتي الشاشة */ inset?: boolean }) {
+function FaceRow({ rows, mode, doors, inset = false }: { rows: CommunityLeaderRow[]; mode: LeaderMode; doors: CardDoors; /** 🆕 T753 — داخل عمود (لوحةُ الأعضاء أفقياً على الآيباد): لا يلامس حافّتي الشاشة */ inset?: boolean }) {
   return (
     /* 🔴 T755 — **`flexGrow: 0` في العمود** (لقطةُ الآيباد أفقياً: فراغٌ ~١٣٠ تحت «أعضاء مميّزون» قبل «الأكثر مشاركة»): الصفُّ الأفقيُّ
        `ScrollView` قاعدتُه `flexGrow: 1`، وعمودُ الوجوه يُمدّ إلى قامة عمود المراجعات المجاور فيبتلع الصفُّ الأوّلُ الفرقَ فراغاً تحته.
@@ -1268,6 +1268,14 @@ function Board({ d, doors, acts, onAll }: { d: CommunityPayload; doors: CardDoor
   const cols = useLayout().tier === "tabletLandscape";
   const faces = (
     <>
+      {/* 🆕 T896 (أحمد ٩ ديسمبر: «كتّاب مخضرمون … تكون فوق أوّل شي») — عشرةٌ والرقمُ عددُ مراجعاتهم كلِّها، و«الكل» القائمةُ كاملة */}
+      {b.veterans?.length ? (
+        <>
+          <SectionHead icon="edit" color={TONE.veterans} title={t.peopleBoardVeterans} onAll={() => onAll("veterans")} />
+          <FaceRow rows={b.veterans} mode="veterans" doors={doors} inset={cols} />
+          {gap}
+        </>
+      ) : null}
       {b.featured?.length ? (
         <>
           <SectionHead icon="sparkle-star" color={TONE.featured} title={t.peopleBoardFeatured} onAll={() => onAll("featured")} />
@@ -1401,7 +1409,8 @@ function BoardAll({ section, doors, acts, onBack }: { section: BoardSection; doo
   const ids = useMemo(() => new Set(x?.following_ids ?? []), [x]);
   const asked = useMemo(() => new Set(x?.requested_ids ?? []), [x]);
   const title =
-    section === "featured" ? t.peopleBoardFeatured
+    section === "veterans" ? t.peopleBoardVeterans
+    : section === "featured" ? t.peopleBoardFeatured
     : section === "top" ? t.peopleBoardTop
     : section === "rising" ? t.peopleBoardRising
     : section === "reviews" ? t.peopleBoardTopReview
@@ -1415,7 +1424,7 @@ function BoardAll({ section, doors, acts, onBack }: { section: BoardSection; doo
       {!x ? (
         <ActivityIndicator color={tokens.accent} style={{ marginTop: 24 }} />
       ) : x.leaders && x.leaders.length ? (
-        <Grid rows={x.leaders} mode={section === "featured" ? "featured" : section === "rising" ? "rising" : "top"} doors={doors} follow={{ acts, ids, asked }} />
+        <Grid rows={x.leaders} mode={section === "veterans" ? "veterans" : section === "featured" ? "featured" : section === "rising" ? "rising" : "top"} doors={doors} follow={{ acts, ids, asked }} />
       ) : x.reviews && x.reviews.length ? (
         <View style={{ gap: 10 }}>{x.reviews.map((r) => <TopReviewCard key={`${r.id}-${r.mediaType}-${r.tmdbId}`} r={r} doors={doors} />)}</View>
       ) : x.lists && x.lists.length ? (

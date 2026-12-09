@@ -31,6 +31,7 @@ import {
   getPostViewCounts,
   getListReviewSocial,
   getPeopleFeatured,
+  getPeopleVeterans,
   getPeopleLeaderboard,
   getPeopleRising,
   getPeopleTopReviews,
@@ -53,6 +54,7 @@ import {
   BOARD_PREVIEW,
   GUEST_ROOMS,
   LEADERBOARD_POOL,
+  VETERANS,
   type BoardSection,
 } from "@/core/communityParams";
 
@@ -197,6 +199,8 @@ export async function buildCommunity(o: {
       need("reviews") ? getPeopleTopReviews(7, wantAll ? BOARD_ALL : (o.preview ?? BOARD_PREVIEW)) : [],
       need("lists") ? getTopSavedListCards(7, wantAll ? BOARD_ALL : (o.preview ?? BOARD_PREVIEW)) : [],
       need("rising") ? getPeopleRising(7, wantAll ? LEADERBOARD_POOL.all : LEADERBOARD_POOL.preview) : Promise.resolve(null),
+      /* 🆕 T896 — «كتّاب مخضرمون»: عشرةٌ في الصفّ والقائمةُ كاملةً في «الكل» — والعتبةُ عددٌ لا نافذةُ زمن */
+      need("veterans") ? getPeopleVeterans(wantAll ? VETERANS.all : VETERANS.preview, VETERANS.min) : [],
     ]),
     followingIdsP,
     /* 🆕 D-1608 — آخرُ أقسام اللوحة: الشخصيّاتُ الخمس بعدد مراجعاتها — للّوحة وحدَها (لا «عرض كلّ» لخمسة) */
@@ -267,7 +271,7 @@ export async function buildCommunity(o: {
   };
   const rooms: TalkRoom[] = sortTalkRooms(roomsRaw, (await o.talkSort) ?? "latest", pinRank);
 
-  const [featured, board, topReviews, savedLists, risingRaw] = peopleTab;
+  const [featured, board, topReviews, savedLists, risingRaw, veterans] = peopleTab;
   /* 🆕 T608 (س٥٩ «أ») — **الصاعدون من آخر سبعة أيام، بلا من في المميّزين**. قبل الهجرة ٢٧٨ (`risingRaw` = null) يبقى الطرحُ
      من لوحة الأسبوع كما كان (D-198)، والاستثناءُ يسري على الحالين */
   const featuredIds = new Set(featured.map((r) => r.id));
@@ -282,7 +286,7 @@ export async function buildCommunity(o: {
   const peopleEmpty =
     allView === "rising"
       ? rising.every((r) => r.total - r.prevTotal <= 0)
-      : featured.length === 0 && board.length === 0 && topReviews.length === 0 && !rising.some((r) => r.total > r.prevTotal);
+      : veterans.length === 0 && featured.length === 0 && board.length === 0 && topReviews.length === 0 && !rising.some((r) => r.total > r.prevTotal);
 
   const feedTranslations = await feedTranslationsP;
   const genNews = await genNewsP;
@@ -338,6 +342,7 @@ export async function buildCommunity(o: {
     pins,
     globalPins,
     amAdmin,
+    veterans,
     featured,
     board,
     rising,

@@ -69,7 +69,8 @@ export type RailKey =
   /* D-874 — صفوفُ المكتبة (تبويبُ «قوائمي») */
   | "autogroups"
   | "savedlists"
-  /* D-874 — صفوفُ المجتمع (تبويبُ «أوائل») */
+  /* D-874 — صفوفُ المجتمع (تبويبُ «أوائل») · 🆕 T896 «كتّاب مخضرمون» أوّلُها */
+  | "veterans"
   | "featured"
   | "topweek"
   | "topreviews"
@@ -168,6 +169,12 @@ export const RAILS: RailSpec[] = [
     label: (t, tab) => (tab === "community" ? t.peopleBoardSavedLists : t.savedListsSection),
   },
   /* ===== D-874 · المجتمع — تبويبُ «أوائل» بترتيب ظهوره (D-289/D-291) ===== */
+  {
+    /* 🆕 T896 — أوّلَ التبويب (أحمد ٩ ديسمبر: «تكون فوق أوّل شي») */
+    key: "veterans",
+    tabs: ["community"],
+    label: (t) => t.peopleBoardVeterans,
+  },
   {
     key: "featured",
     tabs: ["community"],

@@ -223,6 +223,8 @@ export type CommunityListCard = LibraryListCard;
 
 /** لوحةُ «الناس» — كلُّ قسمٍ مقصوصٌ كما يُرسم (`boardRows`)، و`null` = مطفأٌ بـ«الصفوف المخفيّة» (D-874) */
 export type CommunityBoard = {
+  /** 🆕 T896 — «كتّاب مخضرمون» (١٠٠ رأيٍ مكتوبٍ فأكثر، المستوردُ داخل) أوّلَ اللوحة — اختياريٌّ: خادمٌ أقدمُ لا يرسله فيغيب القسم */
+  veterans?: CommunityLeaderRow[] | null;
   featured: CommunityLeaderRow[] | null;
   top: CommunityLeaderRow[] | null;
   reviews: CommunityTopReview[] | null;

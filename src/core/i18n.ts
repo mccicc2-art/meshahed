@@ -1358,7 +1358,10 @@ const ar = {
      «اخترناهم بأيدينا»، **والحقيقةُ أنهم محسوبون** بنفس عدّادِ اللوحة
      على تسعين يوماً. **فالسطرُ تحت العنوان ليس زينةً بل تصحيحُ قراءة**
      (D-216: الجملةُ تتبع البيانات). */
-  peopleBoardFeatured: "أعضاء مميّزون",
+  /* 🆕 T896 (أحمد ٩ ديسمبر: «أعضاء تصير كتّاب مميّزون بلوبز») — الاسمُ وحده تغيّر، والعدُّ تفاعلاتٌ كما كان («١أ») */
+  peopleBoardFeatured: "كتّاب مميّزون في لوبز",
+  /** 🆕 T896 — من بلغت آراؤه المكتوبة مئةً فأكثر، ما كتبه هنا وما استورده */
+  peopleBoardVeterans: "كتّاب مخضرمون",
   peopleBoardTop: "الأكثر مشاركةً هذا الأسبوع",
   peopleBoardActions: (n: number) =>
     n === 1
@@ -5766,7 +5769,8 @@ const en: Dict = {
     "No activity yet — write a review or join a discussion and names will show up here",
   // People tab sections (D-263) — an explicit count, never a weighted score
   // “Featured” reads as hand-picked; the note says what it actually measures
-  peopleBoardFeatured: "Featured members",
+  peopleBoardFeatured: "Featured writers on Loopz",
+  peopleBoardVeterans: "Veteran writers",
   peopleBoardTop: "Most active this week",
   peopleBoardActions: (n: number) =>
     n === 1 ? "1 action" : `${num(n, "en")} actions`,

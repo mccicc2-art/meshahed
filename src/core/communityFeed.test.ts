@@ -123,6 +123,8 @@ test("لوحةُ الناس: الصاعدون بالفرق ومن لم يصعد 
   assert.deepEqual(boardRows(rows, "featured", 1).map((r) => r.id), ["a"]);
   /* T630 — «المميّزون» بالرقم المعروض، الأكبرُ أوّلاً (ينقض ترتيبَ الدالّة في T608) */
   assert.deepEqual(boardRows(rows, "featured", 3).map((r) => r.id), ["a", "c", "b"]);
+  /* T896 — «كتّاب مخضرمون» بعدد المراجعات الأكبرِ أوّلاً، وكلُّهم حتى السقف */
+  assert.deepEqual(boardRows(rows, "veterans", 200).map((r) => r.id), ["a", "c", "b", "d"]);
 });
 
 test("المعاملات: القارئُ المتسامحُ للصفحة والباب", () => {

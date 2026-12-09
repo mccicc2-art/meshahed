@@ -77,6 +77,8 @@ import { Icon, type IconName } from "./Icon";
  * يُضاف هنا** (D-145: وصفةٌ لا نسخة).
  */
 const SECTION_TONE = {
+  /** 🆕 T896 ✍️ الورديُّ لـ«كتّاب مخضرمون» — لونٌ لم يشغله قسمٌ قبله */
+  veterans: "text-[#F472B6]",
   /** ✨ البنفسجيُّ للمميّزين — ورث لونَ الاقتراحات المحذوفة (D-270) */
   featured: "text-[#A78BFA]",
   /** 🏆 الذهبُ لونُ العلامة أصلاً — والمرتبةُ الأولى تستحقّه */
@@ -240,7 +242,7 @@ export function PeopleLeaderboard({
 }: {
   rows: PeopleLeaderRow[];
   locale: Locale;
-  mode: "top" | "rising" | "featured";
+  mode: "top" | "rising" | "featured" | "veterans";
   limit?: number;
   /** 🆕 R283 — صفُّ خمسٍ على الحاسوب: يُجلب خمسةٌ ويُخفى ما بعد `limit` على الهاتف */
   deskFive?: boolean;
@@ -278,15 +280,19 @@ export function PeopleLeaderboard({
   if (!list.length) return null;
 
   const icon: IconName =
-    mode === "featured" ? "sparkle-star" : mode === "top" ? "chart" : "trending";
+    mode === "veterans" ? "edit" : mode === "featured" ? "sparkle-star" : mode === "top" ? "chart" : "trending";
   const tone =
-    mode === "featured"
+    mode === "veterans"
+      ? SECTION_TONE.veterans
+      : mode === "featured"
       ? SECTION_TONE.featured
       : mode === "top"
         ? SECTION_TONE.top
         : SECTION_TONE.rising;
   const title =
-    mode === "featured"
+    mode === "veterans"
+      ? t.peopleBoardVeterans
+      : mode === "featured"
       ? t.peopleBoardFeatured
       : mode === "top"
         ? t.peopleBoardTop
@@ -344,7 +350,10 @@ export function PeopleLeaderboard({
                   >
                     {mode === "rising"
                       ? t.peopleBoardDelta(p.total - p.prevTotal)
-                      : t.peopleBoardActions(p.total)}
+                      : /* 🆕 T896 — المخضرمون بعدد مراجعاتهم كلِّها (المكتوبةُ هنا والمستوردة) */
+                        mode === "veterans"
+                        ? t.peopleBoardReviews(p.reviews)
+                        : t.peopleBoardActions(p.total)}
                   </span>
                   {/* **مكوّناتُ الرقم تحته** — وهي سببُ بقاء العدد صريحاً.
                       ⚠️ **وفي «الصاعدين» الرقمان اللذان يُطرحان لا
@@ -354,6 +363,8 @@ export function PeopleLeaderboard({
                   <span className="block mt-0.5 min-h-[1.3em] text-[10px] opacity-80">
                     {mode === "rising"
                       ? t.peopleBoardVsLast(p.total, p.prevTotal)
+                      : mode === "veterans"
+                      ? null
                       : /* ⚖️ **والإعجابُ خرج من المكوّنات** (D-288، بعد
                            تشغيل ٨٩): **`total` صار مشاركاتٍ وآراءَ فقط**،
                            **وتفصيلٌ يذكر ثالثاً لا يجمعه العنوانُ كذبٌ**

@@ -315,7 +315,7 @@ export const FEED_NEWS_KINDS = [
  */
 export function boardRows<R extends { total: number; prevTotal: number }>(
   rows: readonly R[],
-  mode: "top" | "rising" | "featured",
+  mode: "top" | "rising" | "featured" | "veterans",
   limit: number,
 ): R[] {
   return mode === "rising"

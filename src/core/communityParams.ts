@@ -19,7 +19,8 @@ export function asCommunityTab(v: string | undefined | null): CommunityTab {
 }
 
 /** «عرض الكل» — قسمٌ واحدٌ بعشرة (D-264) */
-export const BOARD_SECTIONS = ["featured", "top", "reviews", "lists", "rising"] as const;
+/* 🆕 T896 — «veterans» («كتّاب مخضرمون») أوّلُ الأقسام */
+export const BOARD_SECTIONS = ["veterans", "featured", "top", "reviews", "lists", "rising"] as const;
 export type BoardSection = (typeof BOARD_SECTIONS)[number];
 
 /** مفتاحٌ مجهولٌ (ومنه `people`/`watching` الساقطان، D-270) ⇒ اللوحةُ كاملةً لا `404` */
@@ -31,6 +32,9 @@ export function asBoardSection(v: string | undefined | null): BoardSection | nul
 export const BOARD_PREVIEW = 3;
 export const BOARD_ALL = 10;
 export const LEADERBOARD_POOL = { preview: 20, all: 50 } as const;
+/** 🆕 T896 (أحمد ٩ ديسمبر: «هنا يظهر ١٠ وإذا ضغطت الكل يظهر القائمة كاملة») — «كتّاب مخضرمون»: عشرةٌ في الصفّ، والكلُّ حتى مئتين،
+    والعتبةُ مئةُ رأيٍ مكتوب («٢أ») */
+export const VETERANS = { preview: 10, all: 200, min: 100 } as const;
 /** الزائرُ يرى أفضلَ خمسِ نقاشات (D-628) */
 export const GUEST_ROOMS = 5;
 

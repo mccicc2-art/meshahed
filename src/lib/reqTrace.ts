@@ -130,7 +130,7 @@ const READ_RPCS: ReadonlySet<string> = new Set([
   "my_signals", "my_signals_v2", "my_signals_v3", "my_signals_v4", "my_supporter_state", "my_verification_state",
   "my_week_standing", "new_feed_count", "news_copy_of", "news_gen_stale", "news_host_ok", "news_like_counts",
   "news_post_thread", "news_reply_counts", "news_watch_slice", "partner_balance", "pending_follow_requests",
-  "people_all_totals", "people_featured", "people_leaderboard", "people_rising", "people_to_follow",
+  "people_all_totals", "people_featured", "people_veteran_writers", "people_leaderboard", "people_rising", "people_to_follow",
   "people_to_follow_v2", "people_top_review", "persona_board", "persona_candidates", "persona_review_visible",
   "persona_reviews_of", "post_like_counts", "post_view_counts", "post_vote_scores", "profile_activity",
   "profile_anime_flags", "profile_artists", "profile_episode_keys", "profile_favorites", "profile_saved_lists",

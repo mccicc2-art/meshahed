@@ -9,7 +9,7 @@ import {
   getTitleRooms,
 } from "@/lib/data";
 import { buildCommunity, refreshCommunityAfter } from "@/lib/communityCore";
-import { asCommunityTab as asTab, asBoardSection as asAll } from "@/core/communityParams";
+import { asCommunityTab as asTab, asBoardSection as asAll, VETERANS } from "@/core/communityParams";
 import { getT, getTabPrefs, getFeedStrangers, getFeedSort, getTalkFollowedOnly, getTalkSort, getTranslateEnabled, getHiddenRails, getFeedRatings } from "@/lib/locale";
 import { railsHiddenFor, railOff } from "@/core/railPrefs";
 import { TalkFilters } from "@/components/TalkFilters";
@@ -257,6 +257,7 @@ export default async function PeoplePage({
   const pins = core?.pins ?? null;
   const globalPins = core?.globalPins ?? null;
   const amAdmin = core?.amAdmin ?? false;
+  const veterans = core?.veterans ?? [];
   const featured = core?.featured ?? [];
   const board = core?.board ?? [];
   /* T608 (س٥٩) — الصاعدون من آخر سبعة أيام بلا من في المميّزين (`buildCommunity`) */
@@ -477,6 +478,17 @@ export default async function PeoplePage({
                 >
                   ‹ {t.backAria}
                 </Link>
+                {allView === "veterans" && (
+                  <PeopleLeaderboard
+                    rows={veterans}
+                    locale={locale}
+                    mode="veterans"
+                    limit={VETERANS.all}
+                    meId={user?.id ?? ""}
+                    following={boardFollowing}
+                    follow
+                  />
+                )}
                 {allView === "featured" && (
                   <PeopleLeaderboard
                     rows={featured}
@@ -538,6 +550,18 @@ export default async function PeoplePage({
                <div className="min-w-0">
                 {/* D-874: **الصفُّ المطفأُ يغيب بعنوانه** — الشرطُ هنا لا
                     داخل المكوّن، **كصفوف اكتشف حرفاً** (`railOff`). */}
+                {/* 🆕 T896 — «كتّاب مخضرمون» أوّلاً (أحمد ٩ ديسمبر): عشرةٌ، و«الكل» القائمةُ كاملة */}
+                {!railOff(hiddenRails, "veterans") && (
+                <PeopleLeaderboard
+                  rows={veterans}
+                  locale={locale}
+                  mode="veterans"
+                  limit={VETERANS.preview}
+                  seeAllHref="/people?tab=people&all=veterans"
+                  meId={user?.id ?? ""}
+                  following={boardFollowing}
+                />
+                )}
                 {!railOff(hiddenRails, "featured") && (
                 <PeopleLeaderboard
                   rows={featured}

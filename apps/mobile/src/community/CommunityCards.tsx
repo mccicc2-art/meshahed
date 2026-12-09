@@ -885,7 +885,10 @@ export type LeaderStats = { main: string; sub: string };
  * تحت الاسم — آراؤه حين لا مشاركاتٍ له وإلّا تفاعلاته — وزرُّ متابعةٍ تحته بدل علامة الزاوية. ينقض D-281 («المتابعةُ في عرض الكل
  * وحدَه») بكلمته؛ والزرُّ زرُّ التطبيق الواحد (`Button` الصغير).
  */
-export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, pill = false }: { p: CommunityLeaderRow; mode: "featured" | "top" | "rising"; rank: number; doors: CardDoors; follow?: LeaderFollow; stats?: LeaderStats | null; pill?: boolean }) {
+/** 🆕 T896 — `veterans`: «كتّاب مخضرمون» — الرقمُ عددُ مراجعاته كلِّها (المكتوبةُ هنا والمستوردة) لا تفاعلاتُه */
+export type LeaderMode = "veterans" | "featured" | "top" | "rising";
+
+export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, pill = false }: { p: CommunityLeaderRow; mode: LeaderMode; rank: number; doors: CardDoors; follow?: LeaderFollow; stats?: LeaderStats | null; pill?: boolean }) {
   const { t, tokens, locale } = useApp();
   const who = displayNameOf(p, t.anonymousUser);
   const path = profileHref(p);
@@ -919,7 +922,7 @@ export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, 
         </NameRow>
       </View>
       <Text size={12} weight="700" color={mode === "rising" && !stats ? tokens.success : tokens.accent}>
-        {stats ? stats.main : mode === "rising" ? t.peopleBoardDelta(p.total - p.prevTotal) : pill && p.posts <= 0 ? t.peopleBoardReviews(p.reviews) : t.peopleBoardActions(p.total)}
+        {stats ? stats.main : mode === "rising" ? t.peopleBoardDelta(p.total - p.prevTotal) : mode === "veterans" || (pill && p.posts <= 0) ? t.peopleBoardReviews(p.reviews) : t.peopleBoardActions(p.total)}
       </Text>
       {pill ? (
         follow ? (
@@ -936,7 +939,7 @@ export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, 
       ) : (
         /* T602 — السطرُ يحجز مكانه وإن غاب تفصيلُه (لا صفرَ مطبوعاً): البطاقاتُ في الصفّ بقامةٍ واحدة */
         <Text size={10} muted numberOfLines={stats ? 2 : 1} style={stats ? { textAlign: "center" } : { minHeight: 14 }}>
-          {stats ? stats.sub : mode === "rising" ? t.peopleBoardVsLast(p.total, p.prevTotal) : t.peopleBoardBreakdown(p.posts, p.reviews)}
+          {stats ? stats.sub : mode === "rising" ? t.peopleBoardVsLast(p.total, p.prevTotal) : mode === "veterans" ? "" : t.peopleBoardBreakdown(p.posts, p.reviews)}
         </Text>
       )}
     </Pressable>
@@ -949,7 +952,7 @@ export function LeaderCard({ p, mode, rank, doors, follow = null, stats = null, 
  * (فيه زرُّ المتابعة) — أخفُّ من بطاقة الصفّ بزرّها، ويُرى نحو خمسة بدل ثلاثٍ ونصف.
  */
 /** 🆕 T625 — و`top` (الأكثر مشاركةً هذا الأسبوع) بوجه المميّزين نفسِه، والرقمُ قاعدتُه هي. (حلقاتُ الذهب والفضّة والبرونز أُزيلت في T630) */
-export function FaceCell({ p, mode, doors }: { p: CommunityLeaderRow; mode: "featured" | "rising" | "top"; doors: CardDoors }) {
+export function FaceCell({ p, mode, doors }: { p: CommunityLeaderRow; mode: LeaderMode; doors: CardDoors }) {
   const { t, tokens } = useApp();
   const who = displayNameOf(p, t.anonymousUser);
   const path = profileHref(p);
@@ -960,7 +963,7 @@ export function FaceCell({ p, mode, doors }: { p: CommunityLeaderRow; mode: "fea
   const delta = p.total - p.prevTotal;
   /* الرقمُ قاعدةُ بطاقة الصفّ نفسُها (`LeaderCard` · `pill`): آراؤه حين لا مشاركاتٍ له وإلّا تفاعلاته */
   /* T630 — بكلمةٍ ثابتةٍ بلا تنوين («٤٠ تفاعل» لا «٤٠ تفاعلاً») */
-  const stat = rising ? `↑ ${t.peopleFaceActions(delta)}` : p.posts <= 0 ? t.peopleFaceReviews(p.reviews) : t.peopleFaceActions(p.total);
+  const stat = rising ? `↑ ${t.peopleFaceActions(delta)}` : mode === "veterans" || p.posts <= 0 ? t.peopleFaceReviews(p.reviews) : t.peopleFaceActions(p.total);
   return (
     <Pressable onPress={() => path && doors.onWeb(path)} disabled={!path} accessibilityRole="link" accessibilityLabel={`${who} · ${stat}`} style={{ width: FACE_W, alignItems: "center", gap: 4 }}>
       <View style={{ padding: 2, borderRadius: 999, borderWidth: 2, borderColor: ring }}>

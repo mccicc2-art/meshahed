@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getOutgoingRequestIds, getUser } from "@/lib/data";
 import { getT } from "@/lib/locale";
 import { boardRows } from "@/core/communityFeed";
-import { BOARD_ALL, asBoardSection } from "@/core/communityParams";
+import { BOARD_ALL, VETERANS, asBoardSection } from "@/core/communityParams";
 import { buildCommunity } from "@/lib/communityCore";
 import { listOut } from "@/lib/communityPayload";
 import { handle, limited, fail } from "@/lib/v1";
@@ -10,7 +10,7 @@ import { ok } from "@/core/contracts/result";
 import type { CommunityPeopleAllPayload } from "@/core/contracts/community";
 
 /**
- * `GET /api/v1/community/people?all=<featured|top|rising|reviews|lists>` — «عرض الكل» (D-264).
+ * `GET /api/v1/community/people?all=<veterans|featured|top|rising|reviews|lists>` — «عرض الكل» (D-264).
  *
  * 🔑 **لا يُدفع إلا نداءُ القسم المفتوح** (D-194) — `buildCommunity` بـ`allView` كالصفحة، وحوضُ
  * الصاعدين خمسون (D-311). والصفوفُ المخفيّةُ لا تسري هنا (D-827: من فتح «عرض الكل» يريده).
@@ -39,7 +39,10 @@ export async function GET(req: NextRequest) {
     });
 
     const leaders =
-      section === "featured"
+      /* 🆕 T896 — «الكل» للمخضرمين القائمةُ كاملةً (حتى مئتين) لا عشرة */
+      section === "veterans"
+        ? boardRows(core.veterans, "veterans", VETERANS.all)
+        : section === "featured"
         ? boardRows(core.featured, "featured", BOARD_ALL)
         : section === "top" || section === "rising"
           ? boardRows(section === "rising" ? core.rising : core.board, section, BOARD_ALL)
