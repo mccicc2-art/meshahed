@@ -582,6 +582,11 @@ export function HomeScreen() {
           setAllSheet(e.section);
           return;
         }
+        /* 🆕 T884 — رابطٌ من الموقع لا شاشةَ له: رسالةٌ على الرئيسيّة بدل أن يُفتح الويبُ داخل التطبيق */
+        if (e.type === "link-missing") {
+          toastHost.current?.say(t.linkOpenFailed);
+          return;
+        }
         /* A-24 «أ» — الرابطُ قد يأتي من خارج الودجت، فالسؤالُ قبل الكتابة، والعنوانُ من حمولة الرئيسيّة لا من الرابط.
            عملٌ ليس في الحمولة يُسأل عنه بلا اسم — لا نصَّ يأتي من خارج التطبيق */
         const title = titleInHome(qc.getQueryData<HomePayload>(HOME_KEY), e.id);

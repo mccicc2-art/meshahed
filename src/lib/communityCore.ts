@@ -143,10 +143,11 @@ export async function buildCommunity(o: {
   scope: "all" | "following";
   /** «عرض الكل» لقسمٍ واحد، أو `null` للّوحة */
   allView: BoardSection | null;
-  translateOn: boolean;
+  /** 🆕 PF-06 — أو وعدُه: بابُ التطبيق يقرأ الإعدادات مع الخطّ لا قبله، وهذه أوّلُ ما يُنتظر منها */
+  translateOn: boolean | Promise<boolean>;
   talkFollowedOnly: boolean;
-  /** 🆕 D-1201 — ترتيبُ «النقاشات» (الغيابُ «الأحدث») */
-  talkSort?: TalkSort;
+  /** 🆕 D-1201 — ترتيبُ «النقاشات» (الغيابُ «الأحدث») — 🆕 PF-06 أو وعدُه */
+  talkSort?: TalkSort | Promise<TalkSort>;
   /** 🆕 R58 — منشوراتُ النقاش في الأنشطة و«النقاش العام» — لتطبيقٍ يعرفهما (`?talk=1`) */
   talk?: boolean;
   /** 🆕 D-1605 — مراجعاتُ شخصيّات لوبز AI التي يتابعها القارئ في الخطّ — لمن يعرفها (`personasAware`؛ الويبُ دائماً) */
@@ -173,46 +174,12 @@ export async function buildCommunity(o: {
   /* وعدٌ يُنتظر لاحقاً لا يُترك بلا ماسك: رفضُه قبل أن يُنتظر كان «رفضاً غيرَ مُعالج» يُسقط الدالّة في Node — فيُعلَّق
      عليه ماسكٌ صامتٌ هنا، والانتظارُ أسفلُ يرمي الخطأ نفسَه كما كان */
   for (const p of [genNewsP, followsP, followingIdsP, talkWaveP]) p.catch(() => {});
-  /* 🆕 T790 — مراجعاتُ الحلقات في خطّ «الكل» وحدَه (الزائرُ «الكل» دائماً) — خطُّ المتابَعين يحملها من `following_activity_v2` */
-  const episodesOn = !user || o.scope === "all";
-  const [memberFeed, personaFeed, episodeFeed] = await Promise.all([
-    getCommunityFeed(o.scope, undefined, firstOut),
-    user && o.personas ? getFollowedPersonaFeed(null, PERSONA_PAGE) : Promise.resolve([]),
-    episodesOn ? getCommunityEpisodeFeed(null, EPISODE_FEED_PAGE) : Promise.resolve([]),
-  ]);
-  /* 🆕 D-1605 — **منبعان بمؤشّرٍ واحد** (`mergeFeedStreams`): الخطُّ الأوّلُ سقفُه ٦٠، فما كان من مراجعات الشخصيّات أقدمَ من آخر
-     صفٍّ فيه ينتظر صفحتَه — وإلّا قفز «الأقدم» في التطبيق فوق ما لم يُجلب */
-  const followingFeed = mergeThreeStreams(memberFeed, firstOut.raw >= FIRST_PAGE, personaFeed, personaFeed.length >= PERSONA_PAGE, episodeFeed, episodeFeed.length >= EPISODE_FEED_PAGE).items;
-  /* T799 — واسمُ الحلقة لصفوف رأي الحلقة، يُسأل عنه مع التوطين لا بعده */
-  const epTitlesP = episodeTitlesFor(followingFeed);
-  const localized = withEpisodeTitles(await localizeRows(followingFeed, locale), await epTitlesP);
-
-  /* ترجمةُ المراجعات بلغة القارئ (D-307) — ولا تُترجَم المحجوبات (D-315) — 🆕 D-1605 ولا مراجعاتُ الشخصيّات: نصُّها بلغة القارئ أصلاً */
-  const feedTranslationsP: Promise<Record<string, string>> = o.translateOn
-    ? getBatchTranslations(
-        localized
-          .filter((a) => a.review?.trim() && !a.hasSpoiler && a.kind !== "ep_rate" && !isPersonaId(a.person.id))
-          .map((a) => ({ id: commentViewKey(a.person.id, a.media_type, a.tmdb_id), text: a.review ?? "" })),
-        locale === "ar" ? "ar" : "en",
-      )
-    : Promise.resolve({});
-  feedTranslationsP.catch(() => {});
-
-  /* 🆕 T339 — ما يحتاج الخطَّ وحدَه يبدأ الآن معاً (ردودُ المراجعات · القوائم) — وعددُ المشاهدات ينتظر الأخبارَ معه أسفل */
-  const reviewKeys = localized.filter((a) => a.review?.trim() && a.kind !== "ep_rate").map((a) => commentViewKey(a.person.id, a.media_type, a.tmdb_id));
-  const reviewRepliesP = getReviewReplyCounts(reviewKeys);
-  /* 🆕 T807 — قلوبُ مراجعات الحلقات وردودُها بمفتاحها، ومشاهداتُها في العدّاد نفسِه أسفل */
-  const epKeys = epReviewKeys(localized);
-  const epSocialP = getEpisodeReviewSocial(epKeys);
-  const listSocialP: Promise<Map<string, ListReviewSocial>> = getListReviewSocial([
-    ...new Set(localized.map((a) => a.listId).filter(Boolean) as string[]),
-  ]);
-  for (const p of [reviewRepliesP, epSocialP, listSocialP]) p.catch(() => {});
-
-  /* موجةٌ واحدة (D-263): الغرفُ · التثبيتُ · لوحةُ الناس · من أتابع */
+  /* موجةٌ واحدة (D-263): الغرفُ · التثبيتُ · لوحةُ الناس · من أتابع
+     🆕 PF-06 (قياس الأداء ٨ ديسمبر: المجتمعُ تسعُ موجاتٍ متتالية ≈ ١ث في المعالج) — **تبدأ مع الخطّ لا بعده**: لا شيءَ فيها يقرأ
+     الخطَّ ولا ترجمتَه، فكانت تنتظره بلا سبب. تُنتظر حيث كانت، والقيمُ والترتيبُ كما هما */
   const wantAll = allView !== null;
   const need = (k: BoardSection) => !wantAll || allView === k;
-  const [roomsRaw, pinsWave, peopleTab, boardFollowing, personaBoard] = await Promise.all([
+  const peopleWaveP = Promise.all([
     getTalkRooms(40).then((r) => localizeTalkRooms(r, locale)),
     user
       ? Promise.all([getMyRoomPins(), getGlobalRoomPins(), getAmAdmin()])
@@ -235,6 +202,59 @@ export async function buildCommunity(o: {
     /* 🆕 D-1608 — آخرُ أقسام اللوحة: الشخصيّاتُ الخمس بعدد مراجعاتها — للّوحة وحدَها (لا «عرض كلّ» لخمسة) */
     wantAll ? Promise.resolve([]) : getPersonaBoard(),
   ]);
+  peopleWaveP.catch(() => {});
+
+  /* 🆕 T790 — مراجعاتُ الحلقات في خطّ «الكل» وحدَه (الزائرُ «الكل» دائماً) — خطُّ المتابَعين يحملها من `following_activity_v2` */
+  const episodesOn = !user || o.scope === "all";
+  const [memberFeed, personaFeed, episodeFeed] = await Promise.all([
+    getCommunityFeed(o.scope, undefined, firstOut),
+    user && o.personas ? getFollowedPersonaFeed(null, PERSONA_PAGE) : Promise.resolve([]),
+    episodesOn ? getCommunityEpisodeFeed(null, EPISODE_FEED_PAGE) : Promise.resolve([]),
+  ]);
+  /* 🆕 D-1605 — **منبعان بمؤشّرٍ واحد** (`mergeFeedStreams`): الخطُّ الأوّلُ سقفُه ٦٠، فما كان من مراجعات الشخصيّات أقدمَ من آخر
+     صفٍّ فيه ينتظر صفحتَه — وإلّا قفز «الأقدم» في التطبيق فوق ما لم يُجلب */
+  const followingFeed = mergeThreeStreams(memberFeed, firstOut.raw >= FIRST_PAGE, personaFeed, personaFeed.length >= PERSONA_PAGE, episodeFeed, episodeFeed.length >= EPISODE_FEED_PAGE).items;
+  /* T799 — واسمُ الحلقة لصفوف رأي الحلقة، يُسأل عنه مع التوطين لا بعده */
+  const epTitlesP = episodeTitlesFor(followingFeed);
+  const localized = withEpisodeTitles(await localizeRows(followingFeed, locale), await epTitlesP);
+
+  /* ترجمةُ المراجعات بلغة القارئ (D-307) — ولا تُترجَم المحجوبات (D-315) — 🆕 D-1605 ولا مراجعاتُ الشخصيّات: نصُّها بلغة القارئ أصلاً */
+  const feedTranslationsP: Promise<Record<string, string>> = Promise.resolve(o.translateOn).then((on) =>
+    on
+      ? getBatchTranslations(
+          localized
+            .filter((a) => a.review?.trim() && !a.hasSpoiler && a.kind !== "ep_rate" && !isPersonaId(a.person.id))
+            .map((a) => ({ id: commentViewKey(a.person.id, a.media_type, a.tmdb_id), text: a.review ?? "" })),
+          locale === "ar" ? "ar" : "en",
+        )
+      : {},
+  );
+  feedTranslationsP.catch(() => {});
+
+  /* 🆕 T339 — ما يحتاج الخطَّ وحدَه يبدأ الآن معاً (ردودُ المراجعات · القوائم) — وعددُ المشاهدات ينتظر الأخبارَ معه أسفل */
+  const reviewKeys = localized.filter((a) => a.review?.trim() && a.kind !== "ep_rate").map((a) => commentViewKey(a.person.id, a.media_type, a.tmdb_id));
+  const reviewRepliesP = getReviewReplyCounts(reviewKeys);
+  /* 🆕 T807 — قلوبُ مراجعات الحلقات وردودُها بمفتاحها، ومشاهداتُها في العدّاد نفسِه أسفل */
+  const epKeys = epReviewKeys(localized);
+  const epSocialP = getEpisodeReviewSocial(epKeys);
+  const listSocialP: Promise<Map<string, ListReviewSocial>> = getListReviewSocial([
+    ...new Set(localized.map((a) => a.listId).filter(Boolean) as string[]),
+  ]);
+  for (const p of [reviewRepliesP, epSocialP, listSocialP]) p.catch(() => {});
+
+  /* 🆕 T339 — ما يحتاج الأخبار: الإعجاباتُ وعددُ ردودها وعددُ المشاهدات — معاً، والأخبارُ وصلت */
+  /* 🆕 T686 — إعجاباتُ الأخبار بمفتاح الخبر (الهجرة ٢٩١) لا بالعمل: لكلّ خبرٍ قلبُه، والزائرُ يرى الأعدادَ */
+  /* 🆕 PF-06 — **تنطلق حين تجهز مفاتيحُها** (الأخبارُ ومفاتيحُ الخطّ) لا بعد موجة الغرف والناس: كانت موجةً زائدةً في كلّ فتحة */
+  const postLikesP = genNewsP.then((genNews) =>
+    genNews.length ? getNewsLikes(genNews.map((n) => n.key)) : { counts: {} as Record<string, number>, mine: new Set<string>() },
+  );
+  const newsRepliesP = genNewsP.then((genNews) =>
+    genNews.length ? getNewsReplyCounts(genNews.map((n) => n.key)) : new Map<string, number>(),
+  );
+  const viewCountsP = genNewsP.then((genNews) => getPostViewCounts([...reviewKeys, ...epKeys, ...genNews.map((n) => newsViewKey(n.key))]));
+  for (const p of [postLikesP, newsRepliesP, viewCountsP]) p.catch(() => {});
+
+  const [roomsRaw, pinsWave, peopleTab, boardFollowing, personaBoard] = await peopleWaveP;
   const [pins, globalPins, amAdmin] = pinsWave;
 
   /* درجتان (D-301/D-314): تثبيتُ لوبز ثمّ تثبيتي ثمّ البقية — 🆕 D-1201: وداخلَ كلِّ درجةٍ بترتيب صاحبها
@@ -245,7 +265,7 @@ export async function buildCommunity(o: {
     if (pins?.has(key)) return 1;
     return 0;
   };
-  const rooms: TalkRoom[] = sortTalkRooms(roomsRaw, o.talkSort ?? "latest", pinRank);
+  const rooms: TalkRoom[] = sortTalkRooms(roomsRaw, (await o.talkSort) ?? "latest", pinRank);
 
   const [featured, board, topReviews, savedLists, risingRaw] = peopleTab;
   /* 🆕 T608 (س٥٩ «أ») — **الصاعدون من آخر سبعة أيام، بلا من في المميّزين**. قبل الهجرة ٢٧٨ (`risingRaw` = null) يبقى الطرحُ
@@ -266,14 +286,6 @@ export async function buildCommunity(o: {
 
   const feedTranslations = await feedTranslationsP;
   const genNews = await genNewsP;
-  /* 🆕 T339 — ما يحتاج الأخبار: الإعجاباتُ وعددُ ردودها وعددُ المشاهدات — معاً، والأخبارُ وصلت */
-  /* 🆕 T686 — إعجاباتُ الأخبار بمفتاح الخبر (الهجرة ٢٩١) لا بالعمل: لكلّ خبرٍ قلبُه، والزائرُ يرى الأعدادَ */
-  const postLikesP = genNews.length
-    ? getNewsLikes(genNews.map((n) => n.key))
-    : Promise.resolve({ counts: {} as Record<string, number>, mine: new Set<string>() });
-  const newsRepliesP = genNews.length ? getNewsReplyCounts(genNews.map((n) => n.key)) : Promise.resolve(new Map<string, number>());
-  const viewCountsP = getPostViewCounts([...reviewKeys, ...epKeys, ...genNews.map((n) => newsViewKey(n.key))]);
-  for (const p of [postLikesP, newsRepliesP, viewCountsP]) p.catch(() => {});
 
   /* حالةُ «+ للمشاهدة» ومكتبتي (D-205/D-850) */
   const follows = await followsP;
@@ -437,6 +449,13 @@ export async function buildFeedPage(o: {
  * `pagerTab` يحرس الأولى كما كانت في الصفحة؛ والثانيةُ لكلِّ فتحة.
  */
 export async function refreshCommunityAfter(pagerTab: boolean) {
-  if (pagerTab && (await getNewsGenStale(10))) after(() => refreshLoopzNews());
-  if (await getTalkBulletinStale(180)) after(() => refreshTalkBulletins());
+  /* 🆕 PF-06 (قياس الأداء ٨ ديسمبر) — **سؤالا «هل حان التجديد؟» خرجا من طريق الردّ**: كانا موجتين متتاليتين ينتظرهما كلُّ فاتحٍ
+     للمجتمع (الأولى ٩٩ms وسطاً في الإنتاج) ونتيجتُهما ليست في الردّ. يُطلقان هنا معاً — داخل الطلب، حيث تُقرأ الكوكيز — ويُنتظران
+     في `after()` بعد الإرسال. كلاهما لا يرمي (الفشلُ «لا تجديد»)، والتجديدان معاً كما كانا ردّين مستقلّين */
+  const newsStaleP = pagerTab ? getNewsGenStale(10) : Promise.resolve(false);
+  const talkStaleP = getTalkBulletinStale(180);
+  after(async () => {
+    const [newsStale, talkStale] = await Promise.all([newsStaleP, talkStaleP]);
+    await Promise.all([newsStale ? refreshLoopzNews() : 0, talkStale ? refreshTalkBulletins() : 0]);
+  });
 }

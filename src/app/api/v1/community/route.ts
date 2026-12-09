@@ -42,7 +42,10 @@ export async function GET(req: NextRequest) {
     const askedP = user ? getOutgoingRequestIds().then((s) => s ?? new Set<string>()) : null;
 
     const { locale, t } = await getT();
-    const [tabPrefs, hiddenAll, showStrangers, feedSort, talkFollowedOnly, talkSort, translateOn, showRatings] = await Promise.all([
+    /* 🆕 PF-06 (قياس الأداء ٨ ديسمبر: تسعُ موجاتٍ متتالية ≈ ١ث في المعالج) — **الإعداداتُ تُقرأ مع الخطّ لا قبله**: كانت موجةً
+       كاملةً (قراءةُ الملفّ الشخصيّ) قبل أوّل قراءةٍ للمجتمع، ولا تحتاجها تلك القراءةُ. ما يحتاجه البناءُ منها (الترجمةُ وترتيبُ
+       الغرف) يُمرَّر وعداً يُنتظر حيث يُستعمل، والباقي يُنتظر بعد البناء. والفشلُ يُرمى كما كان */
+    const prefsP = Promise.all([
       getTabPrefs("community"),
       getHiddenRails(),
       getFeedStrangers(),
@@ -52,6 +55,9 @@ export async function GET(req: NextRequest) {
       getTranslateEnabled(),
       getFeedRatings(),
     ]);
+    prefsP.catch(() => {});
+    /* 🆕 PF-06 — سؤالا التجديد يُطلقان الآن ويُنتظران بعد الإرسال (`after`) — لا موجتان في طريق الردّ */
+    await refreshCommunityAfter(true);
     const scope: "all" | "following" =
       user && req.nextUrl.searchParams.get("scope") === "following" ? "following" : "all";
 
@@ -65,8 +71,19 @@ export async function GET(req: NextRequest) {
        — نسخةٌ أقدم ترسم الثلاثة شبكةً، وعشرةٌ فيها أربعةُ أسطرٍ ونصف */
     const boardRowsN = req.nextUrl.searchParams.get("rows") === "10" ? BOARD_ALL : BOARD_PREVIEW;
     /* 🆕 D-1605 — مراجعاتُ الشخصيّات المتابَعة في الخطّ لتطبيقٍ يعرفها وحدَه (D-1565: الأقدمُ لا يرسم شارتَها) */
-    const core = await buildCommunity({ user, locale, scope, allView: null, translateOn, talkFollowedOnly: false, talkSort, talk: wantTalk, personas: await personasAware(), preview: boardRowsN });
-    await refreshCommunityAfter(true);
+    const core = await buildCommunity({
+      user,
+      locale,
+      scope,
+      allView: null,
+      translateOn: prefsP.then((p) => p[6]),
+      talkFollowedOnly: false,
+      talkSort: prefsP.then((p) => p[5]),
+      talk: wantTalk,
+      personas: await personasAware(),
+      preview: boardRowsN,
+    });
+    const [tabPrefs, hiddenAll, showStrangers, feedSort, talkFollowedOnly, talkSort, translateOn, showRatings] = await prefsP;
 
     /* التبويبُ الأوّلُ بترتيب صاحبه (جوابُ أحمد ٢٨ سبتمبر: `defaultTab(tabPrefs, "activity")`) */
     const initial = asCommunityTab(defaultTab(tabPrefs, "activity")) as CommunityPagerTab;

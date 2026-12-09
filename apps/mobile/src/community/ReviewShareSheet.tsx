@@ -33,6 +33,23 @@ export async function shareReviewStory(sharePath: string, dialogTitle: string): 
   await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle });
 }
 
+/**
+ * 🆕 T887 (أحمد ٩ ديسمبر: «المشاركة هنا ابغاها نفس المشاركة إذا فتحت المراجعة») — **وصفةٌ واحدةٌ لصورة «رأيي في الحلقة»**:
+ * صفحةُ الحلقة (`EpisodeScreen`) وقائمةُ ⋯ وذيلُ بطاقة الفيد كلُّها تمرّ من هنا — كان الفيدُ يشارك رابطاً وصفحةُ الحلقة صورةً.
+ * الخادمُ يرسم رأيي أنا وحدي (`409` إن لم أقيّمها) فيُستدعى لرأي صاحب الحساب فقط.
+ */
+export async function shareEpisodeReviewCard(id: number, season: number, episode: number, dialogTitle: string): Promise<void> {
+  /* صورُ المرّات السابقة تُمسح — الكاشُ لا يتضخّم بصورةٍ لكلِّ مشاركة */
+  for (const f of Paths.cache.list()) {
+    if (f instanceof File && f.name.startsWith("loopz-episode-review-")) f.delete();
+  }
+  const file = new File(Paths.cache, `loopz-episode-review-${id}-${season}-${episode}-${Date.now()}.png`);
+  await downloadTo(`/api/v1/me/episode-review-card/image?id=${id}&s=${season}&e=${episode}`, file);
+  const Sharing = await import("expo-sharing");
+  if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
+  await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle });
+}
+
 export function ReviewShareSheet({
   onPick,
   onClose,

@@ -249,8 +249,10 @@ export const LIMITS = {
   supabaseMau: 50_000,
   expectedOpenPolicies: 5, // supabase/README.md: user_follows · communities · imdb_ratings · imdb_chart · title_meta
   /* M-01 (المراقب ٢٠ نوفمبر) — وظيفتان: مجتمعاتُ العناوين، وتنظيفُ `runtime_errors` بعد ٩٠ يوماً (A-11، منذ ٢٣ أكتوبر)؛
-     القيمةُ القديمة (1) جعلت البطاقةَ تنبّه كلَّ يومٍ على وضعٍ سليم */
-  expectedActiveCron: 2,   // loopz-title-communities (D-140) · loopz-runtime-errors-retention (A-11)
+     القيمةُ القديمة (1) جعلت البطاقةَ تنبّه كلَّ يومٍ على وضعٍ سليم.
+     OW-5 (المدقّق ٨ ديسمبر) — صارت ثلاثاً: تنظيفُ زيارات الملفّات بعد ١٨٠ يوماً (هجرة ow5_profile_views_retention، ٩ ديسمبر)؛
+     بقاءُ القيمة ٢ كان سيُظهر «مهمّة دوريّة لا تعمل» على وضعٍ سليم */
+  expectedActiveCron: 3,   // loopz-title-communities (D-140) · loopz-runtime-errors-retention (A-11) · loopz-profile-views-retention (OW-5)
 } as const;
 
 export type Provider = {

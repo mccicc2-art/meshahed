@@ -33,6 +33,7 @@ import { num } from "@/core/i18n";
 import { errorText, isEpReview, likeOf, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
 import { CommunityTools, toolsOnFor } from "./CommunityTools";
 import { FeedMenu } from "./FeedMenu";
+import { shareEpisodeReviewCard } from "./ReviewShareSheet";
 import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
 import { communityLayout, rememberFeedChoice, rememberLayout, subscribeLayout, withFeedChoice } from "./feedChoice";
 import { Segmented } from "../library/ToolsSheet";
@@ -137,6 +138,17 @@ export function CommunityScreen() {
       .then(() => undefined)
       .catch(() => say(t.shareLinkFailed, "error"));
   }, [say, t]);
+  /* 🆕 T887 — ذيلُ مراجعة حلقتي: صورتُها لا رابطُ العمل (القائمةُ ⋯ تفعل الشيءَ نفسَه في `FeedMenu`) */
+  const sharing = useRef(false);
+  const shareEpCard = useCallback((row: CommunityPostRow) => {
+    if (row.kind !== "comment" || row.item.epSeason == null || row.item.epEpisode == null || sharing.current) return;
+    sharing.current = true;
+    shareEpisodeReviewCard(row.item.tmdb_id, row.item.epSeason, row.item.epEpisode, t.shareLinkLabel)
+      .catch(() => say(t.shareFailed, "error"))
+      .finally(() => {
+        sharing.current = false;
+      });
+  }, [say, t]);
   /* 🆕 D-1448 — ورقةُ ⋯ في زاوية البطاقة */
   /* 🆕 D-1626 — ومعه مكانُ النقاط: القائمةُ تنسدل منها */
   const [menuRow, setMenuRow] = useState<{ row: CommunityPostRow; anchor: Anchor } | null>(null);
@@ -157,8 +169,8 @@ export function CommunityScreen() {
     [router],
   );
   const cardActs: CardActs = useMemo(
-    () => ({ like: acts.like, signedIn: acts.signedIn, meId: acts.meId, comment, share, menu: openMenu }),
-    [acts.like, acts.signedIn, acts.meId, comment, share, openMenu],
+    () => ({ like: acts.like, signedIn: acts.signedIn, meId: acts.meId, comment, share, shareEpCard, menu: openMenu }),
+    [acts.like, acts.signedIn, acts.meId, comment, share, shareEpCard, openMenu],
   );
 
   /* التبويباتُ الظاهرةُ بترتيبك، والمفتوحُ أوّلاً من تفضيلك (D-1171) — ما لم يكن للشاشة تبويبٌ تذكره */

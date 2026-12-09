@@ -102,6 +102,8 @@ export function requestMemo(): Map<unknown, unknown> | null {
  * وPostgres نفسُه يرفض الكتابةَ داخل دالّةٍ كهذه. `supabase-js` يرسل كلَّ `.rpc()` بـPOST، فلولا هذه القائمة لأفرغت قراءةٌ
  * مثل `watch_summary` ذاكرةَ الطلب في أوّل الرئيسيّة (ملاحظةُ المراجع المستقلّ). **اسمٌ غائبٌ عنها يُعامل كاتباً**: دالّةٌ جديدةٌ
  * لم تُضف تكلّف قراءةً زائدةً لا بياناتٍ قديمة. تُحدَّث من الاستعلام نفسِه مع كلِّ هجرةٍ تضيف دالّةً قارئة.
+ * 🆕 PF-06 (قياس الأداء ٨ ديسمبر) — ستُّ دوالٍّ لخطّ الحلقات وصوره غابت عنها (`STABLE` في الإنتاج، ٩ ديسمبر)، فكانت
+ * تُفرغ الذاكرةَ وسطَ «المجتمع» وتُقرأ غرفُ النقاش مرّتين في الطلب الواحد.
  */
 const READ_RPCS: ReadonlySet<string> = new Set([
   "active_streak", "admin_android_candidates", "admin_audit_log", "admin_audit_recent", "admin_billing_summary",
@@ -111,10 +113,11 @@ const READ_RPCS: ReadonlySet<string> = new Set([
   "admin_testers_daily", "admin_testers_summary", "admin_titles_missing_genres", "admin_titles_missing_meta",
   "admin_user_content", "admin_users_search", "admin_verification_queue", "am_admin", "are_mutual",
   "calendar_feed", "can_like_news_reply", "can_like_post", "can_like_review_reply", "can_message",
-  "can_touch_post", "can_view_profile", "community_activity", "community_member_count", "community_rating",
+  "can_touch_post", "can_view_profile", "community_activity", "community_episode_reviews", "community_member_count", "community_rating",
   "curated_list_counts", "curated_list_ids", "curated_slug_of", "dm_group_can_add", "dm_group_joined_at",
-  "dm_group_rank", "elcinema_library_candidates", "episode_ratings_of", "episode_reviews", "featured_list_ids",
-  "feed_activity_likes", "feed_review_likes", "follow_people", "follow_people_page", "follow_stats",
+  "dm_group_rank", "elcinema_library_candidates", "episode_ratings_of", "episode_replies", "episode_review_of",
+  "episode_review_social", "episode_reviews", "featured_list_ids", "feed_activity_likes", "feed_episode_images",
+  "feed_review_images", "feed_review_likes", "follow_people", "follow_people_page", "follow_stats",
   "followed_persona_reviews", "following_activity", "following_activity_v2", "for_you_lists",
   "friends_title_state", "global_room_pins", "gold_real", "gold_since", "gold_supporters", "have_conversation",
   "is_blocked", "is_community_member", "is_dm_group_admin", "is_open_title_room", "is_suspended", "last_seen_of",

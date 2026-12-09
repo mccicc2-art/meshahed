@@ -1968,6 +1968,8 @@ const ar = {
   /* 🆕 T626 (أحمد «١أ») — ⋯ صفحة العمل في التطبيق: الفعلُ يشارك الرابط، فلا يَعِد بصورةٍ كـ«شارك بطاقتك» في الويب */
   shareLinkAction: "مشاركة الرابط",
   shareLinkFailed: "تعذّرت المشاركة — جرّب مرّةً أخرى",
+  /* 🆕 T884 — رابطٌ من الموقع لا شاشةَ أصليّةً له (أو قائمةٌ لم تعد تُرى): نرجع إلى الرئيسيّة ونقول ذلك */
+  linkOpenFailed: "تعذّر فتح الرابط",
   backAria: "رجوع",
   readMore: "اقرأ المزيد",
   readLess: "أقل",
@@ -6056,6 +6058,7 @@ const en: Dict = {
   shareLinkLabel: "Share",
   shareLinkAction: "Share link",
   shareLinkFailed: "Couldn't share — try again",
+  linkOpenFailed: "Couldn't open that link",
   backAria: "Back",
   readMore: "Read more",
   readLess: "Read less",

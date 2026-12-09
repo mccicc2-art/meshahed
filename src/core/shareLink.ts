@@ -104,9 +104,13 @@ export function listIdRange(prefix: string): { lo: string; hi: string } | null {
 
 /**
  * 🆕 T650 — **رابطٌ من الموقع وصل التطبيق** (رابطٌ عامٌّ يعلنه `/.well-known/` للآيفون) ⇐ أين يُفتح. قارئٌ واحدٌ يقرؤه
- * `+native-intent` و`WidgetGate` معاً (وهو المختبَر هنا): العملُ والملفُّ والإحصائيّاتُ والقائمةُ شاشاتٌ أصليّة تُدفع بطريق لمسة الودجت
- * (بعد الجذر والجلسة، لا فوق الترحيب)، وما سواها على الموقع (قائمةٌ بأحرفها العشرة، مراجعةٌ باسم صاحبها، صفحةٌ لا شاشةَ لها) يُفتح
- * في طبقة الويب على الرابط نفسِه فيحوّله الخادمُ — **لا رابطَ من الموقع ينتهي بـ«Unmatched Route»**.
+ * `+native-intent` و`WidgetGate` معاً (وهو المختبَر هنا).
+ *
+ * 🔴 **T884 (أحمد ٩ ديسمبر: «في التطبيق يفتح صفحات التطبيق فقط»)** — لا رابطَ من الموقع يُفتح في طبقة الويب بعد اليوم. كان الرابطُ
+ * القصيرُ للقائمة (`/s/l2f1c9a7b3e`) والمراجعةُ باسم صاحبها يخرجان من هنا بنوع `web` فيُفتح الموقعُ داخل التطبيق بتصميم الويب لا
+ * بشاشة القائمة الأصليّة (تسجيلُ أحمد، ٩ ديسمبر ٢:١٥). الآن لكلِّ رابطٍ أحدُ ثلاثة: **شاشةٌ أصليّةٌ** (عملٌ · ملفٌّ · إحصائيّاتٌ ·
+ * قائمةٌ · مراجعةٌ)، أو **شاشةٌ أصليّةٌ بعد سؤال الخادم** (`short-list` · `review` — الأحرفُ العشرةُ واسمُ صاحب المراجعة لا يُحوَّلان
+ * إلى معرّفٍ كاملٍ في الجهاز؛ `/api/v1/links/resolve`)، أو **الرئيسيّةُ** (`home` بلا رسالة، و`none` مع «تعذّر فتح الرابط»).
  * `null` لما ليس من الموقع أصلاً (مخطّطُ التطبيق، روابطُ الودجت) — يقرؤه غيرُه.
  */
 export type SiteLink =
@@ -114,7 +118,17 @@ export type SiteLink =
   | { kind: "profile"; name: string }
   | { kind: "stats"; who: string }
   | { kind: "list"; id: string }
-  | { kind: "web"; path: string };
+  /* T884 — رابطُ قائمةٍ قصير: الأحرفُ العشرةُ الأولى من معرّفها، يحوّلها الخادمُ (`links/resolve`) */
+  | { kind: "short-list"; prefix: string }
+  /* T884 — مراجعةٌ باسم صاحبها (أو معرّفه) والعمل: يحوّلها الخادمُ إلى معرّف صاحبها فتفتح شاشةُ المراجعة الأصليّة */
+  | { kind: "review"; who: string; type: "tv" | "movie"; id: number }
+  /* T884 — جذرُ الموقع: الرئيسيّةُ بلا رسالة */
+  | { kind: "home" }
+  /* T884 — صفحةٌ لا شاشةَ لها في التطبيق: الرئيسيّةُ مع «تعذّر فتح الرابط» — لا ويبَ */
+  | { kind: "none" };
+
+/** ردُّ `GET /api/v1/links/resolve?s=…` — ما حوّله الخادمُ من مفتاحٍ قصير */
+export type ResolvedLink = { kind: "list"; id: string } | { kind: "review"; type: "tv" | "movie"; id: number; user: string };
 
 const SITE = /^https?:\/\/(?:www\.)?loopztv\.com(\/[^#]*)?(?:#.*)?$/i;
 
@@ -124,15 +138,16 @@ export function siteLinkOf(url: string | null | undefined): SiteLink | null {
   const full = m[1] || "/";
   const [rawPath] = full.split("?");
   const p = rawPath.replace(/\/+$/, "") || "/";
-  const web: SiteLink = { kind: "web", path: full };
+  const none: SiteLink = { kind: "none" };
   let w: RegExpExecArray | null;
+  if (p === "/") return { kind: "home" };
   if ((w = /^\/(show|movie)\/(\d{1,9})$/i.exec(p))) {
     const id = Number(w[2]);
-    return id > 0 ? { kind: "work", type: w[1].toLowerCase() === "movie" ? "movie" : "tv", id } : web;
+    return id > 0 ? { kind: "work", type: w[1].toLowerCase() === "movie" ? "movie" : "tv", id } : none;
   }
   if ((w = /^\/u\/([^/]+)(\/stats)?$/i.exec(p))) {
     const who = safeDecode(w[1]).trim().toLowerCase();
-    if (!isWho(who)) return web;
+    if (!isWho(who)) return none;
     return w[2] ? { kind: "stats", who } : { kind: "profile", name: who };
   }
   if ((w = /^\/lists\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(p))) return { kind: "list", id: w[1].toLowerCase() };
@@ -141,9 +156,11 @@ export function siteLinkOf(url: string | null | undefined): SiteLink | null {
     if (k?.kind === "work") return { kind: "work", type: k.type, id: k.id };
     if (k?.kind === "profile") return { kind: "profile", name: k.name };
     if (k?.kind === "stats") return { kind: "stats", who: k.who };
-    return web;
+    if (k?.kind === "list") return { kind: "short-list", prefix: k.prefix };
+    if (k?.kind === "review") return { kind: "review", who: k.who, type: k.type, id: k.id };
+    return none;
   }
-  return web;
+  return none;
 }
 
 function workKey(letter: string, digits: string): Extract<ShortKey, { kind: "work" }> | null {

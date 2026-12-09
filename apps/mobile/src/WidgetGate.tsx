@@ -5,7 +5,8 @@ import { useRouter, useSegments } from "expo-router";
 import { LoopzWidget } from "../modules/loopz-widget";
 import { session } from "./session";
 import { widgetBus } from "./widget/bus";
-import { siteLinkOf } from "@/core/shareLink";
+import { siteLinkOf, type ResolvedLink } from "@/core/shareLink";
+import { api } from "./api";
 
 /**
  * ====== 🆕 لمسةُ الودجت ⇢ الشاشةُ الأصليّة (خطّةُ الودجتات §2.3) ======
@@ -31,6 +32,12 @@ type Action =
   /* 🆕 T650 — رابطُ ملفٍّ أو إحصائيّاته من الموقع (`/u/…` · `/s/ahmed`) — انظر `siteLinkOf` */
   | { do: "profile"; name: string }
   | { do: "stats"; who: string }
+  /* 🆕 T884 (أحمد ٩ ديسمبر: «في التطبيق يفتح صفحات التطبيق فقط») — الرابطُ القصيرُ للقائمة وللمراجعة بالاسم: الخادمُ يحوّله إلى معرّفٍ كامل
+     (`links/resolve`) فتُفتح الشاشةُ الأصليّة؛ لم يوجد ⇐ الرئيسيّةُ مع رسالة. و«home» جذرُ الموقع، و«unknown» صفحةٌ لا شاشةَ لها — لا ويبَ أبداً */
+  | { do: "short-list"; prefix: string }
+  | { do: "short-review"; who: string; kind: "tv" | "movie"; id: number }
+  | { do: "home" }
+  | { do: "unknown" }
   /* A-24 «أ» (المدقّق ٢٦ أكتوبر، قرارُ أحمد ٤ نوفمبر) — لا `title`: العنوانُ من بيانات التطبيق لا من الرابط */
   | { do: "start"; id: number; action: "start" | "unpause" }
   /* 🆕 1.12.7 — لمسةُ إشعار الرسالة الأصليّ (`DmPush.kt`): خيطُ شخصٍ أو قروب — ما يدفعه `PushGate` لإشعار Expo */
@@ -48,7 +55,7 @@ export function widgetActionOf(url: string | null): Action | null {
     return Number.isInteger(id) && id > 0 ? { do: "title", kind: link[1].toLowerCase() === "movie" ? "movie" : "tv", id } : null;
   }
   /* 🆕 T647 · T650 — روابطُ الموقع الأخرى (القصيرةُ `/s/…`، الملفُّ `/u/…` وإحصائيّاتُه، القائمةُ `/lists/<id>`) بالقارئ الواحد
-     `siteLinkOf` — وما ليس شاشةً أصليّةً منها (`web`) فتحه `+native-intent` في طبقة الويب ولا يصل هنا فعلاً */
+     `siteLinkOf` — 🔴 T884: لا طبقةَ ويب بعد اليوم؛ كلُّ رابطٍ منها شاشةٌ أصليّةٌ أو الرئيسيّةُ (مع رسالةٍ حين لا شاشةَ له) */
   const site = siteLinkOf(url);
   if (site) {
     switch (site.kind) {
@@ -60,8 +67,14 @@ export function widgetActionOf(url: string | null): Action | null {
         return { do: "stats", who: site.who };
       case "list":
         return { do: "list", id: site.id };
-      default:
-        return null;
+      case "short-list":
+        return { do: "short-list", prefix: site.prefix };
+      case "review":
+        return { do: "short-review", who: site.who, kind: site.type, id: site.id };
+      case "home":
+        return { do: "home" };
+      case "none":
+        return { do: "unknown" };
     }
   }
   const m =/^com\.loopztv\.app:\/\/w\/([a-z]+)(?:\?(.*))?$/i.exec(url);
@@ -105,6 +118,15 @@ export function widgetActionOf(url: string | null): Action | null {
     }
     default:
       return null;
+  }
+}
+
+/** 🆕 T884 — الأحرفُ العشرةُ (أو اسمُ صاحب المراجعة) ⇐ المعرّفُ الكامل من الخادم؛ أيُّ فشلٍ (خاصّة، محذوفة، لا اتصال) `null` فلا يُفتح شيء */
+async function resolveShort(s: string): Promise<ResolvedLink | null> {
+  try {
+    return (await api<ResolvedLink>(`/api/v1/links/resolve?s=${encodeURIComponent(s)}`)).data;
+  } catch {
+    return null;
   }
 }
 
@@ -191,6 +213,26 @@ export function WidgetGate() {
           return;
         case "list":
           router.push({ pathname: "/list/[id]", params: { id: action.id, from: "home" } });
+          return;
+        case "short-list":
+        case "short-review": {
+          const key = action.do === "short-list" ? `l${action.prefix}` : `${action.who}/${action.kind === "tv" ? "t" : "m"}${action.id}`;
+          void resolveShort(key).then((r) => {
+            if (r?.kind === "list") router.push({ pathname: "/list/[id]", params: { id: r.id, from: "home" } });
+            else if (r?.kind === "review") router.push({ pathname: "/review/[kind]/[id]/[user]", params: { kind: r.type, id: String(r.id), user: r.user, from: "home" } });
+            else {
+              router.navigate("/home");
+              widgetBus.emit({ type: "link-missing" });
+            }
+          });
+          return;
+        }
+        case "home":
+          router.navigate("/home");
+          return;
+        case "unknown":
+          router.navigate("/home");
+          widgetBus.emit({ type: "link-missing" });
           return;
         case "profile":
           router.push({ pathname: "/u/[username]", params: { username: action.name, from: "home" } });

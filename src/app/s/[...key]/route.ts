@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { NextRequest } from "next/server";
-import { listIdRange, parseShortKey, type ShortKey } from "@/core/shareLink";
+import { parseShortKey, type ShortKey } from "@/core/shareLink";
+import { listByPrefix } from "@/lib/shortResolve";
 import { getProfileByUsername } from "@/lib/data";
 import { getT } from "@/lib/locale";
 import { SITE_URL } from "@/lib/site";
-import { createServiceClient } from "@/lib/supabase/service";
 import { limited } from "@/lib/v1";
 import { generateMetadata as profileMeta } from "@/app/u/[username]/page";
 import { generateMetadata as showMeta } from "@/app/show/[id]/page";
@@ -137,27 +137,6 @@ async function resolve(k: ShortKey): Promise<Target | null> {
     }
   }
   return null;
-}
-
-/** أوّلُ قائمةٍ معلنةٍ يبدأ معرّفُها بهذه الأحرف — بالمدى في الفهرس الأساسيّ. الخاصّةُ لا تُوجد لأحد، كأنّها لم تكن */
-async function listByPrefix(prefix: string): Promise<string | null> {
-  const range = listIdRange(prefix);
-  if (!range) return null;
-  try {
-    const db = await createServiceClient();
-    const { data } = await db
-      .from("user_lists")
-      .select("id")
-      .eq("is_public", true)
-      .gte("id", range.lo)
-      .lte("id", range.hi)
-      .order("created_at", { ascending: true })
-      .limit(1);
-    const id = (data?.[0] as { id?: string } | undefined)?.id;
-    return typeof id === "string" ? id : null;
-  } catch {
-    return null;
-  }
 }
 
 /** صورُ الصفحة ⇐ تحت `/s/` — بلا هذا تُرسم البطاقةُ ويجلب الجوّالُ صورتَها من مسارٍ تحت التحدّي فتظهر بلا صورة */

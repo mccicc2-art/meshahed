@@ -117,6 +117,8 @@ export function Avatar({ uri, size = AVATAR }: { uri: string | null; size?: numb
 export type CardActs = Pick<CommunityActs, "like" | "signedIn" | "meId"> & {
   comment: (row: CommunityPostRow) => void;
   share: (path: string, title: string) => void;
+  /** 🆕 T887 — مراجعةُ حلقةٍ لي تُشارَك صورةً (كصفحة الحلقة) لا رابطاً */
+  shareEpCard: (row: CommunityPostRow) => void;
   /** 🆕 D-1448 — ⋯ بجوار العمر: القائمةُ يملكها المستدعي (`FeedMenu`) · D-1626: ومعها مكانُ النقاط */
   menu: (row: CommunityPostRow, anchor: Anchor) => void;
 };
@@ -134,13 +136,17 @@ export type CardActs = Pick<CommunityActs, "like" | "signedIn" | "meId"> & {
  */
 function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardActs; onList?: () => void; share?: { path: string; title: string } }) {
   const { t, tokens, locale } = useApp();
+  /* 🆕 T887 — مراجعةُ حلقةٍ لي: زرُّ المشاركة يعطي صورتَها كقائمة ⋯ وصفحة الحلقة (الخادمُ يرسم رأيي وحدي) */
+  const epCard =
+    row.kind === "comment" && row.item.kind === "ep_rate" && !!acts.meId && row.item.person.id === acts.meId && row.item.rating != null && row.item.epSeason != null && row.item.epEpisode != null;
+  const doShare = () => (epCard ? acts.shareEpCard(row) : share ? acts.share(share.path, share.title) : undefined);
   /* 🆕 D-1503 — **صفُّ تقييم الحلقة: مشاركةٌ وحدَها** — لا قلبَ ولا ردَّ لتقييم الحلقة في القاعدة بعد.
      ↪️ T807 (أحمد «قلب رد و مشاهده و نشر عشان الكل يكون نفس التناسق» · «٣ أ») — **المراجعةُ المكتوبةُ لها الذيلُ كاملاً** (الهجرة ٣٠٤
      وقلبُها في جدولها — `likeBody`). يبقى هذا الفرعُ للتقييم برقمٍ بلا نصّ: لا منشورَ يُعجَب به أو يُردّ عليه */
   if (row.kind === "comment" && row.item.kind === "ep_rate" && !isEpReview(row)) {
     return share ? (
       <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: "auto", paddingTop: 4, marginHorizontal: -10 }}>
-        <Pressable onPress={() => acts.share(share.path, share.title)} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, paddingHorizontal: 10, minHeight: 36 }}>
+        <Pressable onPress={doShare} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, paddingHorizontal: 10, minHeight: 36 }}>
           <Icon name="share" size={16} color={tokens.muted} />
         </Pressable>
       </View>
@@ -190,7 +196,7 @@ function Tail({ row, acts, onList, share }: { row: CommunityPostRow; acts: CardA
         </View>
       ) : null}
       {share ? (
-        <Pressable onPress={() => acts.share(share.path, share.title)} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={pad}>
+        <Pressable onPress={doShare} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.shareLinkLabel} style={pad}>
           <Icon name="share" size={16} color={tokens.muted} />
         </Pressable>
       ) : null}

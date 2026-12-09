@@ -8,7 +8,9 @@
 export type WidgetEvent =
   | { type: "all"; section: "continue" | "towatch" | "upcoming" }
   /* A-24 «أ» — «ابدأ» من الخانة الباهتة يصل سؤالاً: الرئيسيّةُ تعرض توستَ تأكيد ولا تكتب إلّا عند لمسه */
-  | { type: "ask-start"; id: number; action: "start" | "unpause" };
+  | { type: "ask-start"; id: number; action: "start" | "unpause" }
+  /* 🆕 T884 — رابطٌ من الموقع لم يجد شاشةً أصليّةً (قائمةٌ خاصّةٌ أو محذوفة، صفحةٌ لا مقابلَ لها): التطبيقُ يرجع إلى الرئيسيّة وتقول رسالةٌ ذلك — لا ويب */
+  | { type: "link-missing" };
 
 type Listener = (e: WidgetEvent) => void;
 

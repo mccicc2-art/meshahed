@@ -13,8 +13,8 @@ import { episodeKey } from "@/core/keys";
 import { useApp } from "../state";
 import { Button, Text, Toast, TopBar, toastReducer } from "../ui";
 import { Icon } from "../icons";
-import { downloadTo, isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
-import { File, Paths } from "expo-file-system";
+import { isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
+import { shareEpisodeReviewCard } from "../community/ReviewShareSheet";
 import { haptic } from "../haptics";
 import { radius } from "../theme";
 import { StarRow } from "./StarRow";
@@ -76,14 +76,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
     setOffer(false);
     haptic.pick();
     try {
-      for (const f of Paths.cache.list()) {
-        if (f instanceof File && f.name.startsWith("loopz-episode-review-")) f.delete();
-      }
-      const file = new File(Paths.cache, `loopz-episode-review-${id}-${season}-${episode}-${Date.now()}.png`);
-      await downloadTo(`/api/v1/me/episode-review-card/image?id=${id}&s=${season}&e=${episode}`, file);
-      const Sharing = await import("expo-sharing");
-      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-      await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: t.shareLinkLabel });
+      await shareEpisodeReviewCard(id, season, episode, t.shareLinkLabel);
     } catch {
       setToast({ text: t.shareFailed, tone: "error" });
     }

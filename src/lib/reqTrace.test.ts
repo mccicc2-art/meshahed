@@ -166,6 +166,12 @@ test("T786: reads keep the request memo; writes and unknown RPCs clear it", () =
   assert.equal(isWriteCall("api.themoviedb.org GET /3/tv/1"), false);
 });
 
+/* 🆕 PF-06 — دوالُّ خطّ الحلقات قراءةٌ: لا تُفرغ ذاكرةَ الطلب وسطَ «المجتمع» */
+test("PF-06: episode feed read RPCs keep the request memo", () => {
+  for (const rpc of ["community_episode_reviews", "feed_episode_images", "feed_review_images", "episode_review_social", "episode_review_of", "episode_replies"])
+    assert.equal(isWriteCall(`sb POST /rest/v1/rpc/${rpc}`), false, rpc);
+});
+
 test("T786: the memo exists only inside a request and is dropped when it ends", async () => {
   assert.equal(requestMemo(), null);
   let inside: Map<unknown, unknown> | null = null;

@@ -10,7 +10,7 @@ import { write } from "../api";
 import { displayNameOf, profileHref } from "@/core/people";
 import type { CommunityPostRow, TrackResult, UnrateBody } from "../contracts";
 import type { CardDoors } from "./CommunityCards";
-import { ReviewShareSheet, ratingOnlyPath, shareReviewStory } from "./ReviewShareSheet";
+import { ReviewShareSheet, ratingOnlyPath, shareEpisodeReviewCard, shareReviewStory } from "./ReviewShareSheet";
 
 /**
  * ====== 🆕 D-1448 — ورقةُ ⋯ في بطاقة «المجتمع» ======
@@ -97,7 +97,22 @@ export function FeedMenu({
   /* 🆕 ن٧ — وكلُّ رأيٍ له درجةٌ يُشارَك صورةً للقصص أيضاً (ولو بلا نصّ): المشاركةُ تفتح الورقةَ ليُختار الرابطُ أو الصورة */
   const storyable = row.kind === "comment" && !row.item.listId && row.item.kind !== "ep_rate" && row.item.rating != null;
   /* 🆕 T792 — لا «نسخ الرابط» (أحمد ٦ ديسمبر «٢ب»: «مشاركة الرابط تكفي، فيها نسخ») — ورقةُ النظام فيها «نسخ» أصلاً */
-  items.push({ icon: "share", label: t.shareLinkLabel, keep: asks || storyable, present: !(asks || storyable), run: () => (asks || storyable ? setPick(true) : onShare(out(link), shareTitle)) });
+  /* 🆕 T887 (أحمد ٩ ديسمبر: «المشاركة هنا ابغاها نفس المشاركة إذا فتحت المراجعة») — **مراجعةُ حلقةٍ لي ⇒ صورتُها** كما في صفحة الحلقة
+     (`shareEpisodeReviewCard`)، لا رابطُ العمل. الخادمُ يرسم رأيي وحدي، فرأيُ غيري يبقى رابطاً */
+  const epCard =
+    row.kind === "comment" && row.item.kind === "ep_rate" && mine && row.item.rating != null && row.item.epSeason != null && row.item.epEpisode != null
+      ? { id: row.item.tmdb_id, s: row.item.epSeason, e: row.item.epEpisode }
+      : null;
+  items.push({
+    icon: "share",
+    label: t.shareLinkLabel,
+    keep: asks || storyable,
+    present: !(asks || storyable),
+    run: () => {
+      if (epCard) return shareEpisodeReviewCard(epCard.id, epCard.s, epCard.e, t.shareLinkLabel).catch(onError);
+      return asks || storyable ? setPick(true) : onShare(out(link), shareTitle);
+    },
+  });
 
   const remove = async () => {
     if (row.kind !== "comment") return;

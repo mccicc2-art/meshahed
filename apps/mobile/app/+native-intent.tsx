@@ -58,15 +58,16 @@ export function appLinkTarget(path: string): string | null {
 /* 🆕 T647 · T650 — **روابطُ الموقع الأخرى** (`/s/…` القصيرة، `/u/…` و`/u/…/stats`، `/lists/<id>`) تصل هنا حين يعلنها `/.well-known/`
    للآيفون — خطوةٌ تالية بعد أن يأخذ الأعضاءُ هذا التحديث (أحمد «١ب ٢أ»)، وإلّا وصل رابطٌ لا يعرفه تطبيقٌ قديم فرأى «Unmatched Route».
    القارئُ واحدٌ في `core/shareLink` (`siteLinkOf`، مختبَر): العملُ والملفُّ والإحصائيّاتُ والقائمةُ يدفعها `WidgetGate` بطريق لمسة الودجت
-   (يُردّ الرابطُ هنا فارغاً والتطبيقُ مفتوح، و`/` من الصفر — بعد الجذر والجلسة، لا فوق الترحيب؛ مراجعةُ الوكيل ١)، وما سواها على الموقع
-   (قائمةٌ بأحرفها العشرة، مراجعةٌ باسم صاحبها، `/lists/new`، صفحةٌ لا شاشةَ لها) يُفتح في طبقة الويب على الرابط نفسِه — طريقُ الودجت
-   الأوّل المجرَّب (D-1375) — فلا رابطَ من الموقع ينتهي بلا شاشة. والرابطُ بلا نطاقٍ (`/s/ahmed`) يُقرأ كأنّه من الموقع للمسارات الأربعة */
+   (يُردّ الرابطُ هنا فارغاً والتطبيقُ مفتوح، و`/` من الصفر — بعد الجذر والجلسة، لا فوق الترحيب؛ مراجعةُ الوكيل ١).
+   🔴 T884: **وما سواها لا يُفتح في طبقة الويب بعد اليوم** — القائمةُ بأحرفها العشرة والمراجعةُ باسم صاحبها يحوّلهما الخادمُ إلى معرّفٍ كامل
+   فتُفتح شاشتُهما الأصليّة، وصفحةٌ لا شاشةَ لها (`/lists/new`…) ترجع بصاحبها إلى الرئيسيّة مع رسالة. والرابطُ بلا نطاقٍ (`/s/ahmed`) يُقرأ كأنّه من الموقع للمسارات الأربعة */
 const BARE_SITE_PATH = /^\/(?:s|u|lists|show|movie)\//i;
 
-export function siteLinkTarget(path: string): "native" | string | null {
-  const link = siteLinkOf(BARE_SITE_PATH.test(path) ? `https://loopztv.com${path}` : path);
-  if (!link) return null;
-  return link.kind === "web" ? `/web?u=${encodeURIComponent(link.path)}` : "native";
+/** 🔴 T884 — **كلُّ رابطٍ من الموقع شاشةٌ أصليّة** (أحمد ٩ ديسمبر: «في التطبيق يفتح صفحات التطبيق فقط»): كان ما لا شاشةَ أصليّةً له
+   (القائمةُ بأحرفها العشرة، المراجعةُ باسم صاحبها، صفحةٌ بلا مقابل) يُترجم إلى `/web?u=…` فيُفتح الموقعُ داخل التطبيق بتصميم الويب. الآن
+   يُردّ الرابطُ فارغاً والتطبيقُ مفتوح (و`/` من الصفر) و`WidgetGate` يفتح الشاشةَ أو يرجع إلى الرئيسيّة برسالة — لا طبقةَ ويب هنا أبداً */
+export function isSiteLink(path: string): boolean {
+  return siteLinkOf(BARE_SITE_PATH.test(path) ? `https://loopztv.com${path}` : path) !== null;
 }
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string | null {
@@ -85,9 +86,7 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
     if (initial && PARTNERS_LINK.test(path)) return "/";
     const link = appLinkTarget(path);
     if (link) return link;
-    const site = siteLinkTarget(path);
-    if (site === "native") return initial ? "/" : null;
-    if (site) return site;
+    if (isSiteLink(path)) return initial ? "/" : null;
   } catch {
     /* رابطٌ لا يُقرأ — يمرّ كما هو */
   }
