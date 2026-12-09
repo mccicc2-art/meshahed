@@ -24,6 +24,8 @@ import { getDict, isRtl, LOCALE_COOKIE } from "@/core/i18n";
 import { themeById, themeCss, themeScheme } from "@/core/themes";
 import { FONT_UI_COOKIE, FONT_CONTENT_COOKIE, fontAttr, sanitizeFontSize } from "@/core/fontPrefs";
 import { HeaderShell } from "@/components/HeaderShell";
+import { AppBanner } from "@/components/AppBanner";
+import { ANDROID_TEST, STORE_URL } from "@/core/storeLinks";
 import { DesktopSidebar } from "@/components/DesktopSidebar";
 import { DesktopSidebarFrame } from "@/components/DesktopSidebarFrame";
 import { ChromeAutoHide } from "@/components/ChromeAutoHide";
@@ -128,6 +130,18 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/* 🆕 T890 — **شريطُ «حمّل التطبيق» للزائر** (`AppBanner`): كوكي الإخفاء، ومن يراه.
+   Safari الآيفون يُستثنى لأنّ iOS يرسم فيه شريطَ آبل الرسميّ (`smartBanner`، T874) — **والمتصفّحاتُ داخل التطبيقات
+   (X وإنستغرام وفيسبوك وسناب وتيك توك) لا ترسمه**، وهي حيث تُفتح الروابطُ المشاركة غالباً، فتُعرف بوسمها.
+   أندرويد بلا شريطٍ رسميّ فيراه دائماً. والحاسوبُ لا: لا متجرَ يُفتح منه، ولوحُ آخر الصفحة يكفيه. */
+const APP_BANNER_COOKIE = "lz_appbar_off";
+const IN_APP_OR_OTHER_IOS = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Twitter|Instagram|FBAN|FBAV|Snapchat|TikTok|BytedanceWebview|musical_ly|Line\//i;
+function appBannerHref(ua: string): { href: string; android: boolean } | null {
+  if (/Android/i.test(ua)) return { href: ANDROID_TEST.closed ? ANDROID_TEST.optIn : STORE_URL.android, android: true };
+  if (/iPhone|iPod/i.test(ua) && IN_APP_OR_OTHER_IOS.test(ua)) return { href: STORE_URL.ios, android: false };
+  return null;
+}
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -164,6 +178,8 @@ export default async function RootLayout({
      «المكتبة أصليّة». المتصفّحُ لا يركّبهما ولا يدفع ثمنَهما. */
   const inShell = isLoopzApp((await headers()).get("user-agent"));
   const inApp = signedIn && inShell;
+  const appBanner =
+    !signedIn && !inShell && !cookieStore.has(APP_BANNER_COOKIE) ? appBannerHref((await headers()).get("user-agent") ?? "") : null;
 
   return (
     <html
@@ -286,6 +302,15 @@ export default async function RootLayout({
         >
           {t.navHome}
         </a>
+        {appBanner ? (
+          <AppBanner
+            href={appBanner.href}
+            title={t.appBarTitle}
+            cta={appBanner.android ? t.appBarCtaAndroid : t.appBarCtaIos}
+            closeLabel={t.appBarClose}
+            cookieName={APP_BANNER_COOKIE}
+          />
+        ) : null}
         <Suspense fallback={null}>
           <HeaderShell signedIn={signedIn}>
             <Navbar />

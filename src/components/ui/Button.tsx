@@ -12,7 +12,7 @@ import type { ButtonHTMLAttributes } from "react";
  * (`<Link>`)، ورابطٌ يرث شكل الزرّ أصدق من زرٍّ يتظاهر بأنه رابط.
  */
 
-export type ButtonVariant = "primary" | "inverse" | "surface" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "inverse" | "onAccent" | "surface" | "ghost" | "danger";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const BASE =
@@ -40,6 +40,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   /** فعلٌ أول على خلفيةٍ صورية (الغلاف، صفحة الدخول): سطحٌ معاكس للصفحة */
   inverse:
     "bg-[color:var(--surface-inverse)] text-[color:var(--on-surface-inverse)] shadow-[0_10px_28px_rgba(0,0,0,0.28)] hover:brightness-95",
+  /** 🆕 T890 — فعلٌ فوق سطحٍ بلون الهويّة (شريطُ «حمّل التطبيق»): الزرُّ بحبر ذلك السطح ونصُّه بلونه — عكسُ `primary` */
+  onAccent: "bg-[color:var(--on-accent)] text-accent hover:brightness-125",
   /** فعلٌ ثانوي بحدّ */
   surface: "bg-surface-2 border border-border text-foreground hover:border-accent",
   /** فعلٌ خفيف بلا سطح */

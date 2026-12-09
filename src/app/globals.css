@@ -1182,3 +1182,8 @@ summary:focus-visible,
     max-height: max(calc(100dvh - 470px), 380px);
   }
 }
+
+/* 🆕 T890 — شريطُ «حمّل التطبيق» لا يظهر لمن ثبّت الموقعَ تطبيقاً على الشاشة الرئيسيّة (`data-standalone`) */
+:root[data-standalone="1"] .lz-appbar {
+  display: none;
+}
