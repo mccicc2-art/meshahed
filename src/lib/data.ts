@@ -7536,20 +7536,26 @@ export async function getMyListedMovieIds(): Promise<Set<number>> {
 export async function getPublicListsOf(
   userId: string,
   limit = 15,
+  /** 🆕 T892 — `false`: بلا ما نسخه من غيره (`copied_from`) — مفتاحُ «إظهار القوائم المنسوخة» في تخصيص الملفّ */
+  withCopies = true,
 ): Promise<PublicListCard[]> {
   try {
     const supabase = await createClient();
-    const { data: lists } = await supabase
-      .from("user_lists")
-      .select("id, user_id, name, kind, source_slug, updated_at")
-      .eq("is_public", true)
-      .eq("user_id", userId)
-      /* المفضّلة قسمٌ بذاته في البروفايل (D-152) — ولولا هذا السطر
-         لظهرت مرّتين في الصفحة نفسها لمن أعلنها. شيءٌ واحد، مكانٌ واحد.
-         وهي باقيةٌ في `/lists` كما هي: تلك صفحةُ قوائمه لا بروفايله */
-      .neq("kind", "favorites")
+    const base = () =>
+      supabase
+        .from("user_lists")
+        .select("id, user_id, name, kind, source_slug, updated_at")
+        .eq("is_public", true)
+        .eq("user_id", userId)
+        /* المفضّلة قسمٌ بذاته في البروفايل (D-152) — ولولا هذا السطر
+           لظهرت مرّتين في الصفحة نفسها لمن أعلنها. شيءٌ واحد، مكانٌ واحد.
+           وهي باقيةٌ في `/lists` كما هي: تلك صفحةُ قوائمه لا بروفايله */
+        .neq("kind", "favorites");
+    let { data: lists, error } = await (withCopies ? base() : base().is("copied_from", null))
       .order("updated_at", { ascending: false })
       .limit(limit);
+    /* 🆕 T892 — قاعدةٌ بلا العمود (قبل الهجرة ٢٣٣) تردّ خطأً على الشرط وحدَه: القوائمُ كلُّها أصدقُ من صفٍّ فارغ */
+    if (error && !withCopies) ({ data: lists, error } = await base().order("updated_at", { ascending: false }).limit(limit));
     if (!lists?.length) return [];
     return await shapeListCards(lists, false);
   } catch {

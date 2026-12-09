@@ -22,6 +22,9 @@ import type { IconName } from "./iconNames";
 /** أقسام البروفايل القابلة للترتيب والإخفاء */
 /* 🆕 D-1487 — ترتيبُ السجلّ ترتيبُ المخفيّ في ورقة الأقسام: التقييماتُ ثمّ الفنّانون ثمّ القوائم (جدولُ أحمد ٢٠ أكتوبر) */
 export const PROFILE_SECTIONS = [
+  /* 🆕 T892 — «النشاط» أوّلَ «نظرة عامة» (أحمد ٩ ديسمبر: «انشطتك: تظهر فيها آخر عمل شاهده حتى الحلقة او قيّمه او كتب كومنت»).
+     صفُّ ملصقاتٍ من سجلّ النشاط نفسِه (`overview.activity` في العقد) لا تبويبُ النشاط — ذاك سجلٌّ كاملٌ يبقى مخفيّاً يضيفه من يريد */
+  "activity",
   "shows",
   "movies",
   "anime",
@@ -66,15 +69,14 @@ export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
  */
 /* 🆕 T540 — **حجمُ الملصق وعددُ البطاقات خرجا** (أحمد ٢٤ نوفمبر «٢ ب»: «شكل البطاقة» مجّانيّ) — الحقلان نفسُهما في الرئيسيّة
    والملفّ، فلا يكون الملصقُ مجّانيّاً في لوحٍ ومدفوعاً في جاره. وأرقامُ الملفّ وتبويباتُه وأقسامُه باقيةٌ في بلس. */
+/* 🆕 T892 — **ترتيبُ الأقسام والتبويبات وإخفاؤها خرجت من بلس** (أحمد ٩ ديسمبر: «مجاني للجميع»): الملفُّ صار تبويباتٍ يختارها
+   صاحبُها (من ٢ إلى ٥) وأقساماً داخل كلِّ نوع — وتخصيصٌ يُعرض في التنبيه لكلِّ عضوٍ لا يُقفل خلف اشتراك */
 export const PLUS_PROFILE_FIELDS = [
   "stats",
   "statsPick",
   "visits",
   "visitsWho",
   "savedLists",
-  "order",
-  "hiddenTabs",
-  "tabOrder",
 ] as const satisfies readonly (keyof ProfilePrefs)[];
 
 /** 🆕 D-1322 — نظيرُ `touchesPaidHomePrefs`: هل مسّ الوارِدُ حقلاً يبيعه بلس؟ */
@@ -104,6 +106,8 @@ export function profileSectionMeta(t: Dict): Record<ProfileSection, { icon: Icon
     artists: { icon: "people", label: t.shortArtists },
     lists: { icon: "list", label: t.profileListsRail },
     ratings: { icon: "star", label: t.ratingsListTitle },
+    /* 🆕 T892 — الاسمُ والرمزُ اسمُ تبويب «النشاط» نفسِه (`profileTabMeta`) — لا كلمةٌ ثانية */
+    activity: { icon: "clock", label: t.communityTabMine },
   };
 }
 
@@ -216,6 +220,17 @@ export interface ProfilePrefs {
    */
   custom: ProfileCustomField[];
   /**
+   * 🆕 T892 — **أقسامُ تبويبات الأنواع وترتيبُها** (أحمد ٩ ديسمبر: «قسم مسلسلاتك او افلامك او انميك: المفضلة · اخر ما شاهد ·
+   * اعلى تصنيف · ثاني اعلى تصنيف · اعلى التقييمات · بقية الأعمال»). الغائبُ عن قائمة نوعٍ مخفيٌّ، والنوعُ الغائبُ كلُّه على الافتراضيّ.
+   * **والأقسامُ واحدةٌ للأنواع الثلاثة** والمحتوى وحدَه يختلف — فسجلٌّ واحدٌ يرسمها (`KIND_SECTIONS`).
+   */
+  kindSections: Partial<Record<ProfileKind, KindSection[]>>;
+  /**
+   * 🆕 T892 — **قوائمُه المنسوخة من غيره تظهر في «القوائم»** (أحمد ٩ ديسمبر: «بشمل ويقدر يطفيها»). ظاهرةٌ افتراضاً — ما يفعله
+   * الملفُّ اليوم؛ والإطفاءُ يُسقط ما له `copied_from` من صفّ القوائم وتبويبها عن الزائر وعنه.
+   */
+  copiedLists: boolean;
+  /**
    * 🆕 T690 — **ثيمُ صاحب الملفّ كما يراه زائرُه** (أحمد ٢ ديسمبر «٣أ حتى ثيم الحساب يراه من يزور حسابه»). نسخةٌ من
    * `profiles.theme` يكتبها `updateProfile` معه — لأنّ `public_profiles` (ما يقرؤه الزائر) لا يحمل `theme`، وهذا العمودُ فيه.
    * الغيابُ = ملفٌّ بثيم قارئه كما كان.
@@ -231,6 +246,18 @@ export type ProfileCustomField = (typeof PROFILE_CUSTOM_FIELDS)[number];
 /** الأقسامُ التي تقبل ترتيباً يدويّاً — والمفضّلةُ لها بابُها القائم (D-567) */
 export const SORTABLE_SECTIONS = ["shows", "movies", "anime", "artists", "lists"] as const;
 export type SortableSection = (typeof SORTABLE_SECTIONS)[number];
+
+/** 🆕 T892 — تبويباتُ الأنواع الثلاثة — كلُّ تبويبٍ أعمالُ نوعه وحدَه (والأنمي علَمٌ على المسلسل: D-182) */
+export const PROFILE_KINDS = ["series", "movies", "anime"] as const;
+export type ProfileKind = (typeof PROFILE_KINDS)[number];
+/** 🆕 T892 — أقسامُ تبويب النوع بترتيبها الافتراضيّ (تصميمُ أحمد ٩ ديسمبر) */
+export const KIND_SECTIONS = ["favorites", "recent", "genre1", "genre2", "top", "rest"] as const;
+export type KindSection = (typeof KIND_SECTIONS)[number];
+
+/** أقسامُ نوعٍ بترتيب صاحبها — الغائبُ عن الخريطة على الافتراضيّ كاملاً */
+export function kindSectionsOf(prefs: Pick<ProfilePrefs, "kindSections">, kind: ProfileKind): KindSection[] {
+  return prefs.kindSections[kind] ?? [...KIND_SECTIONS];
+}
 
 /**
  * 🆕 **التبويباتُ القابلةُ للإخفاء عن الزائر** (D-617، حكمُ أحمد بلقطةِ
@@ -257,14 +284,46 @@ export type SortableSection = (typeof SORTABLE_SECTIONS)[number];
  * الصريح** (`profileNoTabs`) لا صفحةٌ مبتورةٌ تُقرأ عطلاً: **صاحبُها
  * يرى تبويباتِه كلَّها دائماً، والزائرُ يُقال له «لا شيء ظاهرٌ هنا».**
  */
+/* 🆕 T892 — **ثلاثةُ تبويباتٍ للأنواع وترتيبٌ جديد** (أحمد ٩ ديسمبر: «خلها اوفر فيو ثم مسلسلاتك ثم افلامك ثم ريفيو، الباقي مخفي يقدر
+   يضيفه ومنها انمي»). ترتيبُ السجلّ هو الترتيبُ الافتراضيّ: الأربعةُ الظاهرةُ أوّلاً ثمّ المخفيّة */
 export const HIDEABLE_PROFILE_TABS = [
-  "favorites",
   "overview",
-  "activity",
+  "series",
+  "movies",
   "reviews",
+  "anime",
+  "favorites",
   "lists",
+  "activity",
 ] as const;
 export type HideableProfileTab = (typeof HIDEABLE_PROFILE_TABS)[number];
+
+/** 🆕 T892 — معرّفُ تنبيه «صفحتك صارت أقساماً» في `ui_state.hints` — يُقرأ مرّةً في أيّ جهاز فلا يعود في غيره */
+export const PROFILE_NUDGE_HINT = "profile-tabs-t892";
+/** 🆕 T892 — والنقطةُ الذهبيّةُ على القلم: تبقى حتى يُفتح وجهُ «التخصيص» نفسُه — إغلاقُ البطاقة («لاحقاً») لا يطفئها */
+export const PROFILE_NUDGE_DOT_HINT = "profile-tabs-t892-dot";
+
+/** 🆕 T892 — حدودُ الظاهر (أحمد: «الحد الاقصى يقدر يحط 5 · الاقل 2») — تُطبَّق عند الحفظ، والمحفوظُ قبلها يُقرأ كما هو */
+export const PROFILE_TABS_MIN = 2;
+export const PROFILE_TABS_MAX = 5;
+/** 🆕 T892 — تبويباتٌ وُلدت في T892: من حفظ ترتيبَه قبلها لم يرها فلا تظهر له حتى يختارها (أحمد: «اي شخص مضبطها بنفسه خلها مثل ما هي») */
+const TABS_SINCE_T892: readonly HideableProfileTab[] = ["series", "movies", "anime"];
+
+/**
+ * 🆕 T892 — **ظاهرٌ بين اثنين وخمسة** عند الحفظ: الزائدُ من الذيل يُخفى، والناقصُ يُكمَّل بأوّل المخفيّات بترتيبها.
+ * للحفظ وحدَه — القراءةُ تعرض ما حُفظ (من أطفأ كلَّها قبل اليوم يبقى كما اختار حتى يحفظ من جديد).
+ */
+export function clampProfileTabs(prefs: ProfilePrefs): ProfilePrefs {
+  const order = orderedProfileTabs(prefs);
+  const shown = order.filter((k) => !prefs.hiddenTabs.includes(k));
+  let keep = shown.slice(0, PROFILE_TABS_MAX);
+  for (const k of order) {
+    if (keep.length >= PROFILE_TABS_MIN) break;
+    if (!keep.includes(k)) keep = [...keep, k];
+  }
+  const hidden = order.filter((k) => !keep.includes(k));
+  return { ...prefs, hiddenTabs: hidden };
+}
 
 /**
  * تطبيقُ الترتيب المحفوظ على صفوف قسم: **المحفوظُ أوّلاً بترتيبه، وما
@@ -342,7 +401,9 @@ export const DEFAULT_PROFILE_PREFS: ProfilePrefs = {
   /* 🆕 T543 — **غيرُ المشترك بافتراضيّ المشترك** (أحمد ٢٥ نوفمبر: «خل الغير مشترك مثل المشترك في كل شيء» · «أ»: الشكلُ لا التعديل —
      الترتيبُ والإخفاءُ يبقيان حقولاً تُباع في بلس، `PLUS_PROFILE_FIELDS`): الأقسامُ الستّة ظاهرة، فتسقط بطاقاتُ «مخفيٌّ عن الزوّار» المنقّطة
      التي كانت تملأ نصفَ ملفِّه وهو لا يملك إظهارَها. كانت «مسلسلات · أفلام · أنمي» (D-1487) */
-  order: ["shows", "movies", "anime", "ratings", "artists", "lists"],
+  /* 🆕 T892 — «نظرة عامة» بترتيب أحمد (٩ ديسمبر): النشاط · مسلسلات · أفلام · أنمي · فنّانوه («قسم ظاهر … تحت الانمي») ·
+     أعلى التقييمات · القوائم. كان: مسلسلات · أفلام · أنمي · تقييمات · فنّانون · قوائم (T543) */
+  order: ["activity", "shows", "movies", "anime", "artists", "ratings", "lists"],
   density: "comfortable",
   cards: "full",
   /** **والفراغُ هو الافتراضي** — من لم يكتب لقباً يُعرض اسمُ مستواه */
@@ -360,9 +421,13 @@ export const DEFAULT_PROFILE_PREFS: ProfilePrefs = {
      **والحجّةُ صفحةٌ تبدأ بمكتبته لا بقائمةٍ فارغة** («لا مفضّلات بعد»
      كانت أوّلَ ما يراه الزائر). ⚠️ **ويمسّ من لم يخصّص وحدَه** (ق٨). */
   /* 🆕 T543 — تبويباتُ المشترك للجميع: نظرة عامة · النشاط · المراجعات · المفضّلة، والقوائمُ مطفأة (كانت للمشترك وحدَه، D-1487) */
-  hiddenTabs: ["lists"],
-  tabOrder: ["overview", "activity", "reviews", "favorites", "lists"],
+  /* 🆕 T892 — الظاهرُ أربعة: نظرة عامة · مسلسلات · أفلام · مراجعات، والباقي يضيفه من يريد. كان: overview · activity · reviews ·
+     favorites ظاهرة و«lists» مخفيّة (D-1487). **ويمسّ من لم يرتّب وحدَه** (`sanitizeProfilePrefs`) */
+  hiddenTabs: ["anime", "favorites", "lists", "activity"],
+  tabOrder: [...HIDEABLE_PROFILE_TABS],
   custom: [],
+  kindSections: {},
+  copiedLists: true,
 };
 
 /**
@@ -379,15 +444,29 @@ export const PLUS_HIDDEN_TABS: HideableProfileTab[] = [...DEFAULT_PROFILE_PREFS.
 const KNOWN_PROFILE_ORDERS: readonly (readonly string[])[] = [
   DEFAULT_PROFILE_PREFS.order,
   PLUS_PROFILE_ORDER,
+  ["shows", "movies", "anime", "ratings", "artists", "lists"], // افتراضيُّ ما قبل T892 (T543)
   ["shows", "movies", "anime", "ratings", "lists", "artists"], // افتراضيُّ ما قبل D-1487 (D-941b)
   ["shows", "movies", "anime"], // افتراضيُّ غير المشترك قبل T543 — من لم يرتّب ينتقل إلى الستّة
 ];
 const KNOWN_HIDDEN_TABS: readonly (readonly string[])[] = [
   DEFAULT_PROFILE_PREFS.hiddenTabs,
   PLUS_HIDDEN_TABS,
+  ["lists"], // افتراضيُّ ما قبل T892 (D-1487)
   ["favorites", "lists"], // افتراضيُّ ما قبل D-1487 (D-940)
   ["activity", "favorites", "lists"], // افتراضيُّ غير المشترك قبل T543
 ];
+/** 🆕 T892 — ترتيباتُ التبويبات الافتراضيّة المعروفة كما حُفظت (قبل تذييل الغائب) — من بقي عليها لم يرتّب */
+const KNOWN_TAB_ORDERS: readonly (readonly string[])[] = [
+  DEFAULT_PROFILE_PREFS.tabOrder,
+  ["overview", "activity", "reviews", "favorites", "lists"], // افتراضيُّ ما قبل T892 (D-940)
+];
+/** ترتيبُ التبويبات المخزَّنُ كما كُتب (المعروفُ بلا تكرار، بلا تذييل) — `null` إن لم يُكتب */
+function storedTabOrder(raw: unknown): string[] | null {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (!o || !Array.isArray(o.tabOrder)) return null;
+  const seen = new Set<string>();
+  return o.tabOrder.filter((s): s is string => typeof s === "string" && (HIDEABLE_PROFILE_TABS as readonly string[]).includes(s) && !seen.has(s) && !!seen.add(s));
+}
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -400,9 +479,68 @@ export function profileLayoutUntouched(raw: unknown): boolean {
   return (
     p.custom.length === 0 &&
     KNOWN_PROFILE_ORDERS.some((k) => sameList(k, p.order)) &&
-    sameList(p.tabOrder, DEFAULT_PROFILE_PREFS.tabOrder) &&
-    KNOWN_HIDDEN_TABS.some((k) => sameSet(k, p.hiddenTabs))
+    tabsAtKnownDefault(raw, p)
   );
+}
+
+/**
+ * 🆕 T892 — **التبويباتُ على أحد الافتراضيّات المعروفة**: الترتيبُ المخزَّن (أو غيابُه) افتراضيٌّ والمخفيُّ أحدُ المخفيّات المعروفة.
+ * يُسأل الترتيبُ المخزَّنُ قبل التذييل — تذييلُ تبويبات T892 يجعل كلَّ ترتيبٍ قديمٍ «غيرَ افتراضيّ» لو سُئل بعده.
+ * والمخفيُّ يُسأل كما كُتب (`hiddenTabs` الخام) لا بعد إضافة تبويبات T892 إليه.
+ */
+function tabsAtKnownDefault(raw: unknown, p: ProfilePrefs): boolean {
+  const stored = storedTabOrder(raw);
+  if (stored && !KNOWN_TAB_ORDERS.some((k) => sameList(k, stored))) return false;
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  const rawHidden = o && Array.isArray(o.hiddenTabs) ? o.hiddenTabs.filter((x): x is string => typeof x === "string") : p.hiddenTabs;
+  return KNOWN_HIDDEN_TABS.some((k) => sameSet(k, rawHidden));
+}
+
+/**
+ * 🆕 T892 — **حفظٌ من نسخةٍ لا تعرف T892** (تطبيقٌ لم يأخذ التحديث): لا يعرف تبويباتِ الأنواع ولا قسمَ «النشاط» ولا أقسامَ الأنواع
+ * ولا مفتاحَ المنسوخة، فيرسل ما عُرض له بدونها — وكان الحفظُ سيقرأ غيابَها إخفاءً ويمحو اختيارَه («خلها مثل ما هي»).
+ * فما لم يعرفه يعود إلى المحفوظ (`shown`: الفعّالُ لخطّته)، وما غيّره فيما يعرفه يُحفظ.
+ * والجديدُ يُعرف من جسمه: ترتيبُ تبويباتٍ بلا «series» لا يكتبه إلّا من لا يعرفه (المنقّي الجديدُ يذيّله دائماً).
+ */
+export function restoreLegacyProfilePrefs(raw: unknown, incoming: ProfilePrefs, shown: ProfilePrefs): ProfilePrefs {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const out: ProfilePrefs = { ...incoming };
+  /* مفتاحان غائبان عن الجسم يبقيان على المحفوظ — أيّاً كان الكاتب */
+  if (!("kindSections" in o)) out.kindSections = shown.kindSections;
+  if (!("copiedLists" in o)) out.copiedLists = shown.copiedLists;
+  const stored = storedTabOrder(o);
+  if (!stored || TABS_SINCE_T892.every((k) => stored.includes(k))) return out;
+  const known = (xs: readonly string[]) => xs.filter((k) => !(TABS_SINCE_T892 as readonly string[]).includes(k));
+  const view = (p: ProfilePrefs) => ({ order: known(orderedProfileTabs(p)), hidden: known(p.hiddenTabs) });
+  const a = view(incoming);
+  const b = view(shown);
+  if (sameList(a.order, b.order) && sameSet(a.hidden, b.hidden)) {
+    out.tabOrder = [...shown.tabOrder];
+    out.hiddenTabs = [...shown.hiddenTabs];
+  }
+  /* «النشاط» قسمٌ لا تعرفه: يعود إلى موضعه من المعروض */
+  if (shown.order.includes("activity") && !incoming.order.includes("activity")) {
+    const at = shown.order.indexOf("activity");
+    const order = [...incoming.order];
+    order.splice(Math.min(at, order.length), 0, "activity");
+    out.order = order;
+  }
+  return out;
+}
+
+/**
+ * 🆕 T892 — **ما تراه نسخةٌ أقدم من التطبيق في «التخصيص»** (مراجعةُ الوكيل الثاني): شاشتُها تقرأ `meta[k].label` لكلِّ مفتاح،
+ * فتبويبٌ أو قسمٌ لا تعرفه يُسقطها كلَّها (علّةُ OW-1 نفسُها مع «السينما»). فتُعطى الترتيبَ بلا تبويبات الأنواع وبلا «النشاط»،
+ * و`restoreLegacyProfilePrefs` يعيدها إلى مواضعها حين تحفظ.
+ */
+export function hideNewProfileKeys(p: ProfilePrefs): ProfilePrefs {
+  const isNew = (k: string) => (TABS_SINCE_T892 as readonly string[]).includes(k);
+  return {
+    ...p,
+    tabOrder: p.tabOrder.filter((k) => !isNew(k)),
+    hiddenTabs: p.hiddenTabs.filter((k) => !isNew(k)),
+    order: p.order.filter((k) => k !== "activity"),
+  };
 }
 
 /** 🆕 D-1489 — علامةُ «رتّبه بيده» عند الحفظ — قاعدةُ `markHomeCustom` بحرفها (المُدخَلُ فعّالٌ لخطّته) */
@@ -430,9 +568,29 @@ export function profileTabMeta(t: Dict): Record<HideableProfileTab, { icon: Icon
   return {
     favorites: { icon: "heart", label: t.profileTabFavorites },
     overview: { icon: "grid", label: t.profileTabOverview },
+    /* 🆕 T892 — أسماءُ الأنواع بلا ضمير، واحدةٌ لصاحب الملفّ وزائره (أحمد: «خلها موحده بالكتابة المعروفه للكل»)، ورموزُها رموزُ
+       بطاقة الأرقام نفسِها (الأنمي البوّابة `torii`) */
+    series: { icon: "tv", label: t.shortShows },
+    movies: { icon: "film", label: t.shortMovies },
+    anime: { icon: "torii", label: t.discoverTabAnime },
     activity: { icon: "clock", label: t.communityTabMine },
     reviews: { icon: "comment", label: t.communityTabReviews },
     lists: { icon: "list", label: t.profileTabLists },
+  };
+}
+
+/**
+ * 🆕 T892 — أيقونةُ كلِّ قسمٍ في تبويبات الأنواع واسمُه — سجلٌّ واحدٌ لشاشتَي التخصيص (الويب والتطبيق) وعناوينِ الأقسام في الصفحة.
+ * «أعلى تصنيف» و«ثاني تصنيف» اسمان في التخصيص وحدَه: في الصفحة يُكتب مكانَهما اسمُ التصنيف نفسُه ونسبتُه.
+ */
+export function kindSectionMeta(t: Dict): Record<KindSection, { icon: IconName; label: string }> {
+  return {
+    favorites: { icon: "heart", label: t.profileTabFavorites },
+    recent: { icon: "clock", label: t.profileRecentWatched },
+    genre1: { icon: "sparkles", label: t.profileGenreFirst },
+    genre2: { icon: "sparkles", label: t.profileGenreSecond },
+    top: { icon: "star", label: t.profileTopRated },
+    rest: { icon: "grid", label: t.profileRestOf },
   };
 }
 
@@ -455,13 +613,12 @@ export function sanitizeProfilePrefs(raw: unknown, plus?: boolean): ProfilePrefs
   /* D-1487 — من لم يرتّب يتبع خطّةَ صاحب الملفّ (انظر `defaultProfilePrefs`). التبويباتُ «لم تُرتَّب» حين يكون
      ترتيبُها الافتراضيَّ ومخفيُّها أحدَ المخفيّات المعروفة */
   const plan = defaultProfilePrefs(plus);
-  const tabsUntouched =
-    !clean.custom.includes("tabs") &&
-    sameList(clean.tabOrder, DEFAULT_PROFILE_PREFS.tabOrder) && KNOWN_HIDDEN_TABS.some((k) => sameSet(k, clean.hiddenTabs));
+  const tabsUntouched = !clean.custom.includes("tabs") && tabsAtKnownDefault(raw, clean);
   return {
     ...clean,
     order: !clean.custom.includes("order") && KNOWN_PROFILE_ORDERS.some((k) => sameList(k, clean.order)) ? plan.order : clean.order,
     hiddenTabs: tabsUntouched ? plan.hiddenTabs : clean.hiddenTabs,
+    tabOrder: tabsUntouched ? plan.tabOrder : clean.tabOrder,
   };
 }
 
@@ -470,7 +627,7 @@ function sanitizeStoredProfilePrefs(raw: unknown): ProfilePrefs {
   if (!raw || typeof raw !== "object") return d;
   const o = raw as Record<string, unknown>;
 
-  const bool = (k: "stats" | "statsLink" | "visits" | "savedLists") =>
+  const bool = (k: "stats" | "statsLink" | "visits" | "savedLists" | "copiedLists") =>
     typeof o[k] === "boolean" ? (o[k] as boolean) : d[k];
 
   let order: ProfileSection[] = d.order;
@@ -518,13 +675,19 @@ function sanitizeStoredProfilePrefs(raw: unknown): ProfilePrefs {
     hiddenTabs: Array.isArray(o.hiddenTabs)
       ? (() => {
           const seen = new Set<string>();
-          return o.hiddenTabs.filter(
+          const kept = o.hiddenTabs.filter(
             (s): s is HideableProfileTab =>
               typeof s === "string" &&
               (HIDEABLE_PROFILE_TABS as readonly string[]).includes(s) &&
               !seen.has(s) &&
               !!seen.add(s),
           );
+          /* 🆕 T892 — **تبويبٌ لم يكن يوم الحفظ مخفيٌّ** حتى يختاره صاحبُه: ترتيبٌ مخزَّنٌ لا يعرفه كُتب قبل وجوده (أو من نسخةٍ أقدم
+             من التطبيق لا تعرفه) — وإظهارُه كان سيغيّر صفحةَ من رتّبها بيده («خلها مثل ما هي»). من لم يرتّب يأخذ الافتراضيَّ كاملاً
+             في `sanitizeProfilePrefs` فلا يمسّه هذا */
+          const stored = storedTabOrder(o);
+          const unseen = stored ? TABS_SINCE_T892.filter((k) => !stored.includes(k) && !seen.has(k)) : [];
+          return [...kept, ...unseen];
         })()
       : d.hiddenTabs,
     tabOrder: Array.isArray(o.tabOrder)
@@ -544,10 +707,25 @@ function sanitizeStoredProfilePrefs(raw: unknown): ProfilePrefs {
     custom: Array.isArray(o.custom)
       ? PROFILE_CUSTOM_FIELDS.filter((f) => (o.custom as unknown[]).includes(f))
       : [],
+    kindSections: sanitizeKindSections(o.kindSections),
+    copiedLists: bool("copiedLists"),
     /* 🆕 T690 — يُحفظان كما هما إن صحّا، ويسقطان إن لم يصحّا (فلا يمحوهما كاتبٌ آخرُ يمرّ بالمنقّي) */
     ...(isThemeId(o.theme) ? { theme: normalizeThemeId(o.theme) } : {}),
     ...(sanitizePosterFx(o.posterFx) ? { posterFx: sanitizePosterFx(o.posterFx) } : {}),
   };
+}
+
+/** 🆕 T892 — أقسامُ الأنواع: المعروفُ بلا تكرار لكلِّ نوعٍ معروف؛ النوعُ الغائبُ أو غيرُ المصفوفة يسقط فيعود افتراضيّاً */
+function sanitizeKindSections(raw: unknown): ProfilePrefs["kindSections"] {
+  if (!raw || typeof raw !== "object") return {};
+  const out: ProfilePrefs["kindSections"] = {};
+  for (const kind of PROFILE_KINDS) {
+    const v = (raw as Record<string, unknown>)[kind];
+    if (!Array.isArray(v)) continue;
+    const seen = new Set<string>();
+    out[kind] = v.filter((x): x is KindSection => typeof x === "string" && (KIND_SECTIONS as readonly string[]).includes(x) && !seen.has(x) && !!seen.add(x));
+  }
+  return out;
 }
 
 /** تنقيةُ خريطة الترتيب — أقسامٌ معروفة، مفاتيحُ نصّيّةٌ قصيرة، وبسقف */

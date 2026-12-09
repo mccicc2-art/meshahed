@@ -16,7 +16,7 @@ import type { MemberHarvestPayload } from "@/core/contracts/report";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, write } from "../api";
-import type { FriendsPayload } from "../contracts";
+import type { FriendsPayload, UiStateBody } from "../contracts";
 import { StatusPill } from "../settings/ui";
 import { afterPaint, mark } from "../perfMarks";
 import { ThemeScope, useApp } from "../state";
@@ -50,10 +50,13 @@ import { HIST_MIN, PROFILE_RATINGS_CAP, gradeCountsOf, gradeHistogram, gradeIsLo
 import { displayNameOf } from "@/core/people";
 import { compactNum, num } from "@/core/i18n";
 import { countNoun } from "@/core/countNoun";
-import { PROFILE_SECTIONS, profileSectionMeta, profileTabMeta, sectionKeyOf } from "@/core/profilePrefs";
+import { KIND_SECTIONS, PROFILE_NUDGE_HINT, PROFILE_SECTIONS, profileSectionMeta, profileTabMeta, sectionKeyOf, type ProfileKind } from "@/core/profilePrefs";
 import { profileUrl } from "@/core/media";
 import { browseGenreName, groupByGenre } from "@/core/browse";
+import { activityCaption, marksOf, topGenres, topRatedOf, type TitleMark } from "@/core/profileKinds";
+import Svg, { Path, Polygon } from "react-native-svg";
 import type {
+  ProfileActivity,
   ProfileList,
   ProfilePayload,
   ProfileReview,
@@ -253,7 +256,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   }, [lightAt, needRest]);
 
   const [tab, setTab] = useState<ProfileTabKey | null>(null);
-  const shown = useMemo(() => d?.tabs ?? [], [d?.tabs]);
+  /* 🆕 T892 — `tab_keys` التبويباتُ كلُّها (والأنواعُ منها)؛ `tabs` القديمةُ وحدَها لخادمٍ أقدم */
+  const shown = useMemo(() => d?.tab_keys ?? d?.tabs ?? [], [d?.tab_keys, d?.tabs]);
   const active: ProfileTabKey | null = tab && shown.includes(tab) ? tab : (shown[0] ?? null);
   /* 🗑️ T631 — ورقةُ المتابعين (D-1325) وإعادتُها بموضعها ذهبتا: الرقمُ يفتح صفحةً كاملة (`/follows`) يعود إليها الرجوعُ بنفسه */
   const afterBack = useAfterBack();
@@ -931,18 +935,26 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
    * والغلافُ `ProfilePane` مذكَّرٌ (`memo`) بخصائصَ ثابتةِ الهويّة (دوالُّ لكلِّ مفتاحٍ تُحفظ مرّةً) — فالضغطةُ تحرّك الخطَّ واللوحَ
    * ولا تمسّ ما في داخلهما. الشكلُ والحركةُ والأرقامُ كما هي.
    */
-  /* 🆕 T687 («٣ب») — **عدّادُ «المراجعات» كلُّ التقييمات** مكتوبةً وبلا كتابة — التبويبُ صار يعرضها كلَّها، فعدُّ المكتوبة وحدَها
-     كان يقول «٥» فوق ثمانيةٍ وثلاثين ملصقاً. اللوحُ المؤجَّل يأخذ العددَ من الحمولة الخفيفة (`reviews_rated` — خادمٌ أقدم ⇒ المكتوبة)،
-     وصفوفُ الملفّ مسقوفةٌ بمئتين فما بلا نصٍّ يُعدّ من الخادم حينها (نداءُ الرسم نفسُه — يتشاركان الكاش) */
-  const revCapped = !!d && !d.partial?.withheld.includes("reviews") && d.reviews.length >= PROFILE_RATINGS_CAP;
-  /* لا يُطلب الرسمُ من أجل العدّاد وحده (قاعدةُ `useGradeBins`): يقرأ الكاشَ متى طلبه اللوحُ حين يُرى */
-  const revBins = useGradeBins(username, false);
-  const reviewsCount = useMemo(() => {
-    if (!d) return 0;
-    if (d.partial?.withheld.includes("reviews")) return d.partial.reviews_rated ?? d.partial.reviews_written;
-    const s = splitReviews(d.reviews);
-    return s.written.length + (revCapped && revBins.data ? gradeHistogram(revBins.data.bins).total : s.ratings.length);
-  }, [d, revCapped, revBins.data]);
+  /* 🗑️ T892 — عدّادُ «المراجعات» (T687) ذهب مع أعداد التبويبات (أحمد: «الصف بدون ارقام») — والرسمُ في لوحه كما هو */
+  /* 🆕 T892 — **«صفحتك صارت أقساماً»** لصاحب الملفّ بعد التحديث: أوّلَ لوحِه الأوّل. «لاحقاً» و✕ يطويانها للأبد (في كلِّ جهاز —
+     `ui_state.hints`)، و«خصّص صفحتك» يفتح وجهَ التخصيص في «تعديل الملف». الكاشُ يُرقَّع فوراً فلا تعود البطاقةُ قبل ردّ الخادم */
+  const [nudgeGone, setNudgeGone] = useState(false);
+  const nudgeOn = !!d?.viewer.is_me && !!d.nudge && !nudgeGone;
+  const nudgeSeen = useCallback(() => {
+    setNudgeGone(true);
+    qc.setQueryData<ProfilePayload>(key, (p) => (p ? { ...p, nudge: false } : p));
+    void write<{ ok: boolean }>("/api/v1/me/prefs/ui-state", { addHints: [PROFILE_NUDGE_HINT] } satisfies UiStateBody).catch(() => {});
+  }, [qc, key]);
+  const nudgeLater = useCallback(() => {
+    haptic.pick();
+    nudgeSeen();
+  }, [nudgeSeen]);
+  const nudgeGo = useCallback(() => {
+    nudgeSeen();
+    router.push({ pathname: "/settings/[section]", params: { section: "profile", seg: "custom" } });
+  }, [nudgeSeen, router]);
+  /* 🆕 T892 — شاراتُ الملصقات: تقييماتُه ومراجعاتُه المكتوبة (المكتوبةُ تصل مع التتمّة فتظهر خطوطُها بعدها) */
+  const marks = useMemo(() => (d ? marksOf([...d.overview.ratings, ...d.reviews]) : new Map<string, TitleMark>()), [d]);
   const bodies = useMemo(() => {
     if (!d) return null;
     const o = d.viewer.is_me ? d.owner : null;
@@ -956,8 +968,12 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       activity: wait.includes("activity") ? <PaneWait failed={restFailed} onRetry={needRest} /> : <ActivityList rows={d.activity} onTitle={openTitle} onReview={openWrittenReview} emptyText={t.profileEmptyActivity} bare />,
       reviews: wait.includes("reviews") ? <PaneWait failed={restFailed} onRetry={needRest} /> : <ReviewsPane username={username} posterW={posterW} rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
       lists: <ListsPane d={d} onList={openList} onMember={openMember} savedFlag={o ? { on: o.saved_lists, onToggle: setSaved } : undefined} />,
+      /* 🆕 T892 — تبويباتُ الأنواع؛ «الكلّ» في «بقية الأعمال» يفتح ورقةَ الشبكة القائمة */
+      series: <KindPane d={d} kind="series" posterW={posterW} onTitle={openTitle} onAll={setGrid} />,
+      movies: <KindPane d={d} kind="movies" posterW={posterW} onTitle={openTitle} onAll={setGrid} />,
+      anime: <KindPane d={d} kind="anime" posterW={posterW} onTitle={openTitle} onAll={setGrid} />,
     } satisfies Record<ProfileTabKey, React.ReactNode>;
-  }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity, restFailed, needRest]);
+  }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity, restFailed, needRest, setGrid]);
   /* دوالُّ كلِّ لوحٍ تُصنع مرّةً لعمر الشاشة — `panes`/`syncPane`/`onPaneScroll` ثابتةٌ أصلاً */
   const paneFns = useRef(new Map<ProfileTabKey, { register: (ref: ScrollViewInstance | null) => void; onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void; keep: Animated.AnimatedInterpolation<number> }>()).current;
   const fnsOf = (k: ProfileTabKey) => {
@@ -1003,7 +1019,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
         onSettle={syncOthers}
         refreshControl={refresh}
       >
-        {bodies[k]}
+        {nudgeOn && k === shown[0] ? <NudgeCard onGo={nudgeGo} onLater={nudgeLater} /> : null}
+        <MarksCtx.Provider value={marks}>{bodies[k]}</MarksCtx.Provider>
       </ProfilePane>
     ) : null;
 
@@ -1025,7 +1042,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
         {/* 🆕 T640 (أحمد ٢٩ نوفمبر بلقطة: «تعديل الملف تحذف والعلامة تحطه في الزاوية مكان المشاركة، والمشاركة تكون مكان الإعدادات وتحذف
             الإعدادات من هنا») — في ملفّي: القلمُ ثمّ المشاركةُ في الزاوية؛ الإعداداتُ في القائمة الجانبيّة وحدَها. ملفُّ غيري كما كان */}
         {/* 🆕 T712 (أحمد ٢ ديسمبر: «هذي احذفها من البروفايل»، و«٢أ») — ذهب زرُّ فلاتر البوسترات من هنا إلى «المظهر واللغة»: إعدادُ شكلٍ مكانُه مع السمة */}
-        {d?.viewer.is_me ? <RoundBtn icon="edit" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} onArt={!!d.person.cover_url} /> : null}
+        {d?.viewer.is_me ? <RoundBtn icon="edit" label={t.setEditProfile} onPress={() => router.push("/settings/profile")} onArt={!!d.person.cover_url} dot={!!d.nudge_dot} /> : null}
         {d?.person.username ? <RoundBtn icon="share" label={t.shareLinkLabel} onPress={share} onArt={!!d.person.cover_url} /> : null}
         {/* 🆕 N2 — ⋯ ملفّ غيرك (`ProfileMenu`): رسالة · بلاغ · حظر */}
         {d && !d.viewer.is_me && d.viewer.signed_in ? <RoundBtn icon="dots" label={t.profileMenuAria} btnRef={dotsRef} onPress={() => measureAnchor(dotsRef.current, (a) => { setMenuAt(a); setMenu("menu"); })} onArt={!!d.person.cover_url} /> : null}
@@ -1313,7 +1330,6 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
               <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 8 }} style={{ borderBottomWidth: 1, borderBottomColor: tokens.divider, marginTop: 14 }}>
                 {shown.map((k, i) => {
                   const on = k === (aim ?? active);
-                  const count = k === "activity" ? (d.partial?.activity ?? d.activity.length) : k === "reviews" ? reviewsCount : k === "lists" ? d.lists.public.length + d.lists.saved.length : null;
                   return (
                     <Pressable
                       key={k}
@@ -1328,8 +1344,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
                       accessibilityState={{ selected: on }}
                       style={{ flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 11, paddingHorizontal: 8, borderBottomWidth: 2, borderBottomColor: on && !tabTrack.ready ? tokens.accent : "transparent" }}
                     >
+                      {/* 🆕 T892 — الاسمُ وحده بلا عدد (أحمد ٩ ديسمبر: «الصف بدون ارقام») — الأعدادُ في بطاقة الأرقام فوقه */}
                       <Text size={14} weight={on ? "700" : "600"} color={on ? tokens.fg : tokens.muted}>{tabMeta[k].label}</Text>
-                      {count ? <Text size={11} color={tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{num(count, locale)}</Text> : null}
                     </Pressable>
                   );
                 })}
@@ -1427,7 +1443,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
 
 /* ——————————————————— أجزاءُ الرأس ——————————————————— */
 
-function RoundBtn({ icon, label, onPress, onLongPress, onArt, btnRef }: { icon: "back" | "share" | "edit" | "dots" | "palette"; label: string; onPress: () => void; onLongPress?: () => void; onArt: boolean; btnRef?: React.RefObject<ViewInstance | null> }) {
+function RoundBtn({ icon, label, onPress, onLongPress, onArt, btnRef, dot = false }: { icon: "back" | "share" | "edit" | "dots" | "palette"; label: string; onPress: () => void; onLongPress?: () => void; onArt: boolean; btnRef?: React.RefObject<ViewInstance | null>; /** 🆕 T892 — نقطةٌ ذهبيّةٌ على القلم حتى يُفتح «التخصيص» */ dot?: boolean }) {
   const { tokens } = useApp();
   const fg = onArt ? "#fff" : tokens.fg;
   return (
@@ -1437,6 +1453,7 @@ function RoundBtn({ icon, label, onPress, onLongPress, onArt, btnRef }: { icon: 
       ) : (
         <Icon name={icon} size={20} color={fg} />
       )}
+      {dot ? <View pointerEvents="none" style={{ position: "absolute", top: 7, end: 7, width: 9, height: 9, borderRadius: 5, backgroundColor: tokens.accent, borderWidth: 1.5, borderColor: onArt ? "rgba(0,0,0,0.35)" : tokens.bg }} /> : null}
     </Pressable>
   );
 }
@@ -1568,8 +1585,10 @@ function FollowPill({ state, label, busy, onPress, room }: { state: "none" | "fo
   /* «تابِع» أقصرُ من «متابعة» (الكلمةُ نفسُها في بطاقات البحث). وبعد المتابعة أو الطلب في خانةٍ لا تتّسع لكلمتها (٣٧٥ — مراجعةُ الوكيل)
      يبقى الرمزُ وحده (✓ · ساعة) واسمُه للقارئ الآليّ — الدعوةُ إلى المتابعة وحدها تُكتب دائماً */
   const word = state === "following" ? t.followingPill : state === "requested" ? t.followRequestedPill : t.followPill;
-  const bare = !on && room < 82;
-  const ink = on ? tokens.onAccent : state === "requested" ? tokens.muted : tokens.fg;
+  /* 🆕 T892 — بعد المتابعة رمزُ شخصٍ مع صحٍّ وحده دائماً (أحمد ٩ ديسمبر: «بدون كلمة تتابعه فقط ايقونه شخص مع صح») — واسمُه للقارئ الآليّ */
+  const bare = state === "following" || (!on && room < 82);
+  /* T892 — رمزُ «تتابعه» بلون التمييز كما في التصميم المعتمد (الحدُّ والخلفيّةُ كما هما) */
+  const ink = on ? tokens.onAccent : state === "requested" ? tokens.muted : tokens.accent;
   return (
     <Pressable
       onPress={onPress}
@@ -1594,7 +1613,7 @@ function FollowPill({ state, label, busy, onPress, room }: { state: "none" | "fo
         opacity: busy ? 0.6 : pressed ? 0.8 : 1,
       })}
     >
-      <Icon name={state === "following" ? "check" : state === "requested" ? "clock" : "plus"} size={14} color={ink} />
+      <Icon name={state === "following" ? "person-check" : state === "requested" ? "clock" : "plus"} size={state === "following" ? 18 : 14} color={ink} />
       {bare ? null : (
         <Text size={13} weight={on ? "800" : "700"} color={ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flexShrink: 1 }}>{word}</Text>
       )}
@@ -1760,7 +1779,8 @@ function Rail({ items, posterW, onTitle }: { items: (ProfileTitle | ProfileShow)
   const renderItem = useCallback(
     ({ item }: { item: ProfileTitle | ProfileShow }) => (
       <View style={{ width: posterW + GAP }}>
-        <PosterCard item={asItem(item)} width={posterW} fade={false} onPress={press} />
+        {/* 🆕 T892 — شارةُ التقييم والمراجعة على كلِّ ملصقٍ في الملفّ */}
+        <MarkedPoster item={asItem(item)} width={posterW} onPress={press} />
       </View>
     ),
     [posterW, press],
@@ -1846,11 +1866,8 @@ function Overview({
   const listW = useListCardW();
   const router = useRouter(); // D-1488 — بطاقةُ «خصّص ملفك»
   const meta = profileSectionMeta(t);
-  const rail = useRailLayout(posterW);
   const cap = <T,>(xs: T[]) => (d.display.cards == null ? xs : xs.slice(0, d.display.cards));
   const o = d.overview;
-  /* D-1492 — صفُّ التقييمات افتراضيٌّ كصفوف الأقسام فيأخذ العلاجَ المشترك نفسَه (D-1478) */
-  const { props: ratingsPin } = useRtlRailPin<(typeof o.ratings)[number]>();
   const body = (s: ProfileSectionKey): React.ReactNode => {
     switch (s) {
       case "shows":
@@ -1886,38 +1903,15 @@ function Overview({
           </ReadingRow>
         ) : null;
       case "ratings":
-        return o.ratings.length ? (
-          /* D-1325 — صفُّ التقييمات بالقائمة الأفقيّة نفسِها */
-          <FlatList
-            {...ratingsPin}
-            horizontal
-            data={cap(o.ratings)}
-            keyExtractor={railKey}
-            getItemLayout={rail.getItemLayout}
-            initialNumToRender={rail.first}
-            maxToRenderPerBatch={rail.first}
-            windowSize={3}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={RAIL_PAD_GROW}
-            renderItem={({ item: r }) => (
-              <View style={{ width: posterW + GAP }}>
-                <View style={{ width: posterW }}>
-                  <PosterCard
-                    item={{ key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: 0, completed: false, dropped: false }}
-                    width={posterW}
-                    fade={false}
-                    onPress={(it) => onTitle(it.kind, it.id)}
-                  />
-                  {r.rating != null ? <RatingPill value={r.rating} /> : null}
-                </View>
-              </View>
-            )}
-          />
-        ) : null;
+        /* T892 — شارةُ الملصق بدل «حبّة» التقييم (`RatingPill`) */
+        return o.ratings.length ? <MarkedRail items={cap(o.ratings).map(reviewItem)} posterW={posterW} onTitle={onTitle} /> : null;
+      case "activity":
+        /* 🆕 T892 — «النشاط» أوّلَ النظرة العامّة: آخرُ ما شاهده (حتى الحلقة) أو قيّمه أو راجعه، وسطرٌ تحت كلِّ ملصق */
+        return o.activity?.length ? <MarkedRail items={o.activity.map((r) => activityItem(r, t, false))} posterW={posterW} onTitle={onTitle} /> : null;
     }
   };
   const blocks = d.sections.map((s) => ({ s, node: body(s) })).filter((b) => b.node);
-  const countOf = (s: ProfileSectionKey) => (s === "ratings" ? 0 : o[s].length);
+  const countOf = (s: ProfileSectionKey) => (s === "ratings" || s === "activity" ? 0 : o[s].length);
   /* 🆕 N3 — ما أخفيتَه تراه أنت وحدك (D-152): ما ليس في ترتيبك يُرسم صفّاً منقّطاً بشارته — الويبُ تحت الأقسام */
   const hidden = d.viewer.is_me ? PROFILE_SECTIONS.filter((s) => !d.sections.includes(s)) : [];
   return (
@@ -1928,7 +1922,7 @@ function Overview({
             <SectionHead
               icon={meta[s].icon}
               label={s === "ratings" ? t.profileTopRated : meta[s].label}
-              onSort={onSort && s !== "ratings" && countOf(s) > 1 ? () => onSort(s as SortSec) : undefined}
+              onSort={onSort && s !== "ratings" && s !== "activity" && countOf(s) > 1 ? () => onSort(s as SortSec) : undefined}
             />
             {node}
           </View>
@@ -1955,7 +1949,8 @@ function Overview({
         </View>
       ) : null}
       {/* 🆕 D-1488 — «خصّص ملفك» آخرَ «نظرة عامة»: لصاحب الملفّ ما لم يرتّب؛ تفتح «الرئيسيّة والملفّ» على تبويب الملفّ */}
-      {d.viewer.is_me && d.customize_hint ? (
+      {/* T892 — وبطاقةُ «صفحتك صارت أقساماً» قائمةٌ: دعوتان إلى الشيء نفسِه في صفحةٍ واحدة تكرار */}
+      {d.viewer.is_me && d.customize_hint && !d.nudge ? (
         <Pressable
           onPress={() => router.push({ pathname: "/settings/[section]", params: { section: "home", tab: "profile" } })}
           accessibilityRole="link"
@@ -1968,16 +1963,229 @@ function Overview({
   );
 }
 
-function RatingPill({ value }: { value: number }) {
-  const { tokens, locale } = useApp();
+/* ——————————————————— T892: شارةُ الملصق وتبويباتُ الأنواع ——————————————————— */
+
+/**
+ * 🆕 T892 — بطاقةُ التنبيه بعد التحديث (التصميمُ المعتمد): عنوانٌ وسطرٌ وزرّان و✕. **الأزرارُ من مصنع الأزرار** (`Button` —
+ * أساسيٌّ و«شبحيّ») والإطارُ بلون العلامة الخفيف كتلميح المرّة الواحدة (`OneTimeHint`) — لا شكلٌ ثالث.
+ */
+function NudgeCard({ onGo, onLater }: { onGo: () => void; onLater: () => void }) {
+  const { t, tokens } = useApp();
   return (
-    <View style={{ position: "absolute", top: 6, start: 6, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: tokens.accent }}>
-      <Icon name="star" size={10} color={tokens.onAccent} />
-      <Text size={11} weight="700" color={tokens.onAccent} style={{ fontVariant: ["tabular-nums"] }}>{num(value, locale)}</Text>
+    <View style={{ marginHorizontal: PAGE_PAD, marginTop: 16, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.accent + "40", backgroundColor: tokens.accent + "0D", padding: 14, gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+        <Icon name="sparkle-star" size={18} color={tokens.accent} />
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <Text size={15} weight="700">{t.profileNudgeTitle}</Text>
+          <Text size={13} muted style={{ lineHeight: 19 }}>{t.profileNudgeBody}</Text>
+        </View>
+        <Pressable onPress={onLater} accessibilityRole="button" accessibilityLabel={t.closeLabel} hitSlop={10} style={{ width: 28, height: 28, marginTop: -4, marginEnd: -6, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="close" size={16} color={tokens.muted} />
+        </Pressable>
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button label={t.profileNudgeGo} size="sm" onPress={onGo} style={{ flex: 1 }} />
+        <Button label={t.profileNudgeLater} size="sm" variant="ghost" onPress={onLater} style={{ flex: 1 }} />
+      </View>
     </View>
   );
 }
 
+/**
+ * 🆕 T892 — **شارةُ الملصق** (تصميمُ أحمد «٢»: خلفيّةٌ سوداءُ وكلُّ ما فيها بلون العلامة والنجمةُ ممتلئة) — بدل `RatingPill`.
+ * تقييمٌ ومراجعة: الرقمُ والنجمةُ والخطوط؛ تقييمٌ وحدَه: الرقمُ والنجمة؛ مراجعةٌ وحدَها: الخطوط. لا هذا ولا ذاك: لا شارة.
+ * **الرسمُ بـSvg لا بأيقونات الصور**: أحمد اشترط أن «أعلاها مساوٍ لبعض وأسفلها مساوٍ لبعض» — والنجمةُ والخطوطُ ارتفاعُهما ١٠ بالضبط
+ * كارتفاع أرقام خطّ ١٤، وأيقونةُ PNG تحمل هامشاً داخليّاً يكسر المحاذاة.
+ */
+const MARK_H = 10;
+function MarkStar({ color }: { color: string }) {
+  return (
+    <Svg width={MARK_H} height={MARK_H} viewBox="3 3 18 17.5">
+      <Polygon points="12 3 14.8 9 21 9.7 16.4 14 17.7 20.5 12 17.3 6.3 20.5 7.6 14 3 9.7 9.2 9" fill={color} stroke={color} strokeWidth={1.2} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+function MarkLines({ color }: { color: string }) {
+  /* الخطوطُ «حقّ الرفيو» — الثلاثةُ تبدأ وتنتهي داخل المربّع نفسِه فلا يزيد ارتفاعُها على النجمة */
+  return (
+    <Svg width={11} height={MARK_H} viewBox="0 0 22 20">
+      <Path d="M2 2.5h18M2 10h18M2 17.5h12" stroke={color} strokeWidth={4} strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
+function TitleMarkBadge({ mark }: { mark: TitleMark | undefined }) {
+  const { tokens, locale } = useApp();
+  if (!mark || (mark.rating == null && !mark.review)) return null;
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", top: 6, start: 6, height: 22, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, borderRadius: 11, backgroundColor: "rgba(0,0,0,0.82)", borderWidth: 1, borderColor: withAlpha(tokens.accent, 0.45) }}
+    >
+      {mark.rating != null ? (
+        <>
+          <Text size={14} weight="800" color={tokens.accent} style={{ lineHeight: 16, includeFontPadding: false, fontVariant: ["tabular-nums"] }}>{num(mark.rating, locale)}</Text>
+          <MarkStar color={tokens.accent} />
+        </>
+      ) : null}
+      {mark.review ? <MarkLines color={tokens.accent} /> : null}
+    </View>
+  );
+}
+/** لونٌ بشفافيّة — رموزُ الثيم سداسيّة (`#rrggbb`)، وما سواها يمرّ كما هو */
+function withAlpha(hex: string, a: number) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/** شاراتُ صاحب الملفّ بمفتاح العمل — تقرؤها الصفوفُ كلُّها من سياقٍ واحد فلا تُمرَّر خاصّيّةً في كلِّ لوح */
+const MarksCtx = createContext<Map<string, TitleMark>>(new Map());
+
+/** ملصقٌ في صفٍّ أو شبكة: البطاقةُ وشارتُها، وسطرٌ تحته إن كان («شاهد · ٣ س» · «S2 E6») */
+type MarkedItem = CardItem & { caption?: string };
+const MarkedPoster = React.memo(function MarkedPoster({ item, width, onPress }: { item: MarkedItem; width: number; onPress: (it: CardItem) => void }) {
+  const marks = useContext(MarksCtx);
+  return (
+    <View style={{ width }}>
+      <View>
+        <PosterCard item={item} width={width} fade={false} marquee={false} onPress={onPress} />
+        <TitleMarkBadge mark={marks.get(item.key)} />
+      </View>
+      {item.caption ? (
+        <Text size={12} muted numberOfLines={1} style={{ marginTop: 5, textAlign: "center" }}>{item.caption}</Text>
+      ) : null}
+    </View>
+  );
+});
+
+/** صفُّ ملصقاتٍ بشاراتها — القائمةُ الأفقيّةُ الافتراضيّةُ نفسُها (D-1325) والتثبيتُ نفسُه (D-1478) */
+function MarkedRail({ items, posterW, onTitle }: { items: MarkedItem[]; posterW: number; onTitle: (k: "tv" | "movie", id: number) => void }) {
+  const { first, getItemLayout } = useRailLayout(posterW);
+  const { props: pinProps } = useRtlRailPin<MarkedItem>();
+  const press = useCallback((it: CardItem) => onTitle(it.kind, it.id), [onTitle]);
+  const renderItem = useCallback(
+    ({ item }: { item: MarkedItem }) => (
+      <View style={{ width: posterW + GAP }}>
+        <MarkedPoster item={item} width={posterW} onPress={press} />
+      </View>
+    ),
+    [posterW, press],
+  );
+  return (
+    <FlatList
+      horizontal
+      data={items}
+      renderItem={renderItem}
+      keyExtractor={markedKey}
+      getItemLayout={getItemLayout}
+      initialNumToRender={first}
+      maxToRenderPerBatch={first}
+      windowSize={3}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={RAIL_PAD_GROW}
+      {...pinProps}
+    />
+  );
+}
+const markedKey = (x: MarkedItem) => x.key;
+
+/** صفُّ نشاطٍ ⇠ ملصقٌ بسطره — `recent`: «آخر المشاهدات» (الحلقةُ أو التاريخ وحدَه، أحمد «٣أ») */
+function activityItem(r: ProfileActivity, t: ReturnType<typeof useApp>["t"], recent: boolean, progress = 0): MarkedItem {
+  return {
+    key: `${r.media_type}-${r.tmdb_id}`,
+    kind: r.media_type,
+    id: r.tmdb_id,
+    title: r.title,
+    posterPath: r.poster,
+    progress,
+    completed: progress >= 100,
+    dropped: false,
+    caption: activityCaption(r, t, recent),
+  };
+}
+const reviewItem = (r: ProfileReview): MarkedItem => ({ key: `${r.media_type}-${r.tmdb_id}`, kind: r.media_type, id: r.tmdb_id, title: r.title ?? "", posterPath: r.poster_path, progress: 0, completed: false, dropped: false });
+
+/** مفاتيحُ ما وُسم أنمي عند صاحب الملفّ (`kindOf` — D-182): صفُّ الأنمي ومفضّلتُه */
+function animeKeysOf(d: ProfilePayload): Set<string> {
+  return new Set([...d.overview.anime, ...d.favorites.anime].map((x) => `${x.media_type}-${x.tmdb_id}`));
+}
+
+/**
+ * 🆕 T892 — **تبويبُ نوع** (مسلسلات · أفلام · أنمي) — تصميمُ أحمد ٩ ديسمبر: «المفضلة، آخر ما شاهد، أعلى تصنيف عنده … ثاني أعلى
+ * تصنيف، أعلى التقييمات، بقية الأعمال — وكلُّ وحدةٍ فيها اللي تخصّ قسمها». الأقسامُ بترتيب صاحبها (`kind_sections`) وما أطفأه لا
+ * يُرسم؛ والقسمُ الفارغُ يسقط كلُّه (رأسٌ بلا صفٍّ وعدٌ لا يُوفى). «بقية الأعمال» شبكةٌ بسقفٍ، والكلُّ في ورقة الشبكة القائمة.
+ */
+const REST_CAP = 30;
+function KindPane({ d, kind, posterW, onTitle, onAll }: { d: ProfilePayload; kind: ProfileKind; posterW: number; onTitle: (k: "tv" | "movie", id: number) => void; onAll: (g: Grid) => void }) {
+  const { t, locale } = useApp();
+  const { width } = useWindowDimensions();
+  const o = d.overview;
+  const items: (ProfileTitle | ProfileShow)[] = kind === "series" ? o.shows : kind === "movies" ? o.movies : o.anime;
+  const favs = kind === "series" ? d.favorites.shows : kind === "movies" ? d.favorites.movies : d.favorites.anime;
+  const order = d.kind_sections?.[kind] ?? KIND_SECTIONS;
+  const blocks = useMemo(() => {
+    const anime = animeKeysOf(d);
+    const prog = new Map(items.map((x) => [`${x.media_type}-${x.tmdb_id}`, "progress" in x ? x.progress : 0] as const));
+    const asMarked = (x: ProfileTitle | ProfileShow): MarkedItem => asItem(x);
+    const genres = topGenres(items, locale === "ar" ? "ar" : "en");
+    const pct = (n: number) => `${num(n, locale)}${locale === "ar" ? "٪" : "%"}`;
+    const out: { key: string; icon: string; label: string; side?: string; node: React.ReactNode }[] = [];
+    for (const s of order) {
+      if (s === "favorites" && favs.length) out.push({ key: s, icon: "heart", label: t.profileTabFavorites, node: <MarkedRail items={favs.map(asMarked)} posterW={posterW} onTitle={onTitle} /> });
+      if (s === "recent") {
+        const rows = d.recent?.[kind] ?? [];
+        if (rows.length) out.push({ key: s, icon: "clock", label: t.profileRecentWatched, node: <MarkedRail items={rows.map((r) => activityItem(r, t, true, prog.get(`${r.media_type}-${r.tmdb_id}`) ?? 0))} posterW={posterW} onTitle={onTitle} /> });
+      }
+      if (s === "genre1" || s === "genre2") {
+        const g = genres[s === "genre1" ? 0 : 1];
+        if (g?.items.length) out.push({ key: s, icon: "sparkles", label: g.name, side: pct(g.pct), node: <MarkedRail items={g.items.map(asMarked)} posterW={posterW} onTitle={onTitle} /> });
+      }
+      if (s === "top") {
+        const top = topRatedOf(d.overview.ratings, kind, anime);
+        if (top.length) out.push({ key: s, icon: "star", label: t.profileTopRated, node: <MarkedRail items={top.map(reviewItem)} posterW={posterW} onTitle={onTitle} /> });
+      }
+      if (s === "rest" && items.length) out.push({ key: s, icon: "grid", label: t.profileRestOf, node: null });
+    }
+    return out;
+  }, [d, kind, items, favs, order, locale, t, posterW, onTitle]);
+  if (!blocks.length) return <Empty text={t.profileEmptyKind} />;
+  /* الشبكةُ بأعمدة ورقة «الكلّ» نفسِها — الملصقُ في اللوح وفي الورقة بعرضٍ واحد */
+  const cols = Math.max(3, Math.floor((width - PAGE_PAD * 2 + GAP) / (posterW + GAP)));
+  const w = Math.floor((width - PAGE_PAD * 2 - GAP * (cols - 1)) / cols);
+  const press = (it: CardItem) => onTitle(it.kind, it.id);
+  const grid: Grid = kind === "series" ? "shows" : kind;
+  return (
+    <View>
+      {blocks.map((b) => (
+        <View key={b.key}>
+          <SectionHead
+            icon={b.icon}
+            label={b.label}
+            action={
+              b.key === "rest" && items.length > REST_CAP ? (
+                <Pressable onPress={() => onAll(grid)} accessibilityRole="button" hitSlop={8}>
+                  <Text size={14} weight="700" muted>{t.seeAll}</Text>
+                </Pressable>
+              ) : b.side ? (
+                <Text size={14} weight="700" muted style={{ fontVariant: ["tabular-nums"] }}>{b.side}</Text>
+              ) : undefined
+            }
+          />
+          {b.key === "rest" ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingHorizontal: PAGE_PAD }}>
+              {items.slice(0, REST_CAP).map((x) => (
+                <MarkedPoster key={`${x.media_type}-${x.tmdb_id}`} item={asItem(x)} width={w} onPress={press} />
+              ))}
+            </View>
+          ) : (
+            b.node
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** 🆕 T687 — صفُّ «التقييمات» في تبويب المراجعات: القائمةُ الأفقيّةُ نفسُها (D-1325) بعشرين ملصقاً ونجومها */
 const RatedRail = React.memo(function RatedRail({ rows, posterW, cardOf, onOpen }: { rows: ProfileReview[]; posterW: number; cardOf: (r: ProfileReview) => CardItem; onOpen: (it: CardItem) => void }) {

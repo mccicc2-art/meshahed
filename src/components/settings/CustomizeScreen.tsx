@@ -60,6 +60,7 @@ export function CustomizeScreen({
   avatarPos,
   counters,
   templates = [],
+  nudgePending = false,
   plus = false,
   initialTab = "home",
   pages = null,
@@ -79,6 +80,8 @@ export function CustomizeScreen({
   /* 🆕 **قوالبُ التخصيص** (D-822) — **تُقرأ مرّةً في الخادم وتمرّ للوحين**:
      **العمودُ واحدٌ وفيه السطحان**، **والمكوّنُ يصفّي سطحَه.** */
   templates?: PrefTemplate[];
+  /** 🆕 T892 — تنبيهُ الملفّ لم يُطفأ بعد */
+  nudgePending?: boolean;
   /* 🆕 **الخطّة تمرّ ولا تُقرأ هنا** (D-633): الشاشةُ حاويةٌ، **والحكمُ
      في `lib/plan.ts` والقفلُ في اللوحين** — ولا شرطَ ثالث. */
   plus?: boolean;
@@ -160,6 +163,7 @@ export function CustomizeScreen({
           counters={counters}
           registerReset={registerReset}
           templates={templates}
+          nudgePending={nudgePending}
           plus={plus}
         />
       )}

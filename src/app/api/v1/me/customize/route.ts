@@ -3,7 +3,7 @@ import { getProfile } from "@/lib/data";
 import { updateProfile } from "@/lib/actions";
 import { hasPerks } from "@/core/plan";
 import { hideLegacySections, restoreLegacySections, sanitizeHomePrefs, touchesPaidHomePrefs, type HomePrefs } from "@/core/homePrefs";
-import { sanitizeProfilePrefs, touchesPaidProfilePrefs } from "@/core/profilePrefs";
+import { clampProfileTabs, hideNewProfileKeys, restoreLegacyProfilePrefs, sanitizeProfilePrefs, touchesPaidProfilePrefs } from "@/core/profilePrefs";
 import { sanitizeUiState } from "@/lib/uiState";
 import { getHiddenRails, getTabPrefs } from "@/lib/locale";
 import { handle, requireUser, fail } from "@/lib/v1";
@@ -27,16 +27,19 @@ import type { CustomizePayload, CustomizeSaveBody, CustomizeSaveResult } from "@
  * (`LEGACY_UNKNOWN_SECTIONS`) — فيُعطى ترتيبَه بدونه، ويُعاد القسمُ إلى موضعه حين يحفظ.
  */
 const HOME_LEVEL_HEADER = "x-loopz-home";
-const legacyCaller = (req: NextRequest) => req.headers.get(HOME_LEVEL_HEADER) !== "1";
+/* 🆕 T892 — «٢»: ويعرف تبويبات الأنواع وقسمَ «النشاط» في الملفّ. «١» يعرف أقسامَ الرئيسيّة وحدَها */
+const homeLevel = (req: NextRequest) => Number(req.headers.get(HOME_LEVEL_HEADER)) || 0;
+const legacyCaller = (req: NextRequest) => homeLevel(req) < 1;
+const legacyProfileCaller = (req: NextRequest) => homeLevel(req) < 2;
 
-async function payloadOf(p: Awaited<ReturnType<typeof getProfile>>, legacy: boolean): Promise<CustomizePayload> {
+async function payloadOf(p: Awaited<ReturnType<typeof getProfile>>, legacy: boolean, legacyProfile: boolean): Promise<CustomizePayload> {
   /* 🆕 T724 — تبويباتُ الصفحات الثلاث وصفوفُها من كوكيّاتها (`getTabPrefs` · `getHiddenRails` — قارئا الصفحات أنفسُهما) */
   const [library, discover, community, hidden] = await Promise.all([getTabPrefs("library"), getTabPrefs("discover"), getTabPrefs("community"), getHiddenRails()]);
   /* D-1487 — الفعّالُ لخطّته: من لم يرتّب يرى ترتيبَ خطّته */
   const home = sanitizeHomePrefs(p?.home_prefs, hasPerks(p));
   return {
     home: legacy ? { ...home, order: hideLegacySections(home.order) } : home,
-    profile: sanitizeProfilePrefs(p?.profile_prefs, hasPerks(p)),
+    profile: legacyProfile ? hideNewProfileKeys(sanitizeProfilePrefs(p?.profile_prefs, hasPerks(p))) : sanitizeProfilePrefs(p?.profile_prefs, hasPerks(p)),
     templates: sanitizeUiState(p?.ui_state).tpl,
     plus: hasPerks(p),
     pages: { library, discover, community, hidden_rails: [...hidden] },
@@ -47,7 +50,7 @@ export async function GET(req: NextRequest) {
   return handle<CustomizePayload>(async () => {
     const auth = await requireUser();
     if (!auth.ok) return auth;
-    return ok(await payloadOf(await getProfile(), legacyCaller(req)));
+    return ok(await payloadOf(await getProfile(), legacyCaller(req), legacyProfileCaller(req)));
   });
 }
 
@@ -72,6 +75,11 @@ export async function POST(req: NextRequest) {
       const sentSeen = typeof (b.home as unknown as Record<string, unknown> | null)?.cinemaSeen === "boolean";
       home = { ...home, order: restoreLegacySections(home.order, shown.order), cinemaSeen: sentSeen ? home.cinemaSeen : shown.cinemaSeen };
     }
+    /* 🆕 T892 — ما لم تعرفه نسخةٌ أقدم يعود إلى المحفوظ، ثمّ الظاهرُ بين تبويبين وخمسة */
+    const profile =
+      b.profile === undefined
+        ? undefined
+        : clampProfileTabs(restoreLegacyProfilePrefs(b.profile, sanitizeProfilePrefs(b.profile), sanitizeProfilePrefs(p?.profile_prefs, hasPerks(p))));
     /* 🆕 D-1322 — **البوّابةُ على الحقل المدفوع لا على الطلب كلِّه** (حكمُ أحمد ٨ أكتوبر): غيرُ المشترك يجرّب في
        المعاينة، وما هو مجّانيٌّ (وضعُ العرض) يُحفظ له؛ و`needsPlus` يعود **قبل الكتابة** حين يمسّ الوارِدُ حقلاً
        يبيعه بلس — فلا يُعلَن نجاحٌ وقد أُسقط نصفُ ما اختير (D-217). `keepPaid*` في `updateProfile` حارسٌ ثانٍ. */
@@ -79,7 +87,7 @@ export async function POST(req: NextRequest) {
       const paid =
         /* D-1489 — المعروضُ (الفعّالُ لخطّته) مقابلَ الوارد كما أُرسل: الواردُ لا يُعاد تفسيرُه بالخطّة */
         (home !== undefined && touchesPaidHomePrefs(sanitizeHomePrefs(p?.home_prefs, false), home)) ||
-        (b.profile !== undefined && touchesPaidProfilePrefs(sanitizeProfilePrefs(p?.profile_prefs, false), sanitizeProfilePrefs(b.profile)));
+        (profile !== undefined && touchesPaidProfilePrefs(sanitizeProfilePrefs(p?.profile_prefs, false), profile));
       if (paid) return ok({ data: null, needsPlus: true });
     }
     await updateProfile({
@@ -87,8 +95,8 @@ export async function POST(req: NextRequest) {
       avatarUrl: p?.avatar_url ?? null,
       favoriteGenres: p?.favorite_genres ?? [],
       ...(home !== undefined ? { homePrefs: home } : {}),
-      ...(b.profile !== undefined ? { profilePrefs: sanitizeProfilePrefs(b.profile) } : {}),
+      ...(profile !== undefined ? { profilePrefs: profile } : {}),
     });
-    return ok({ data: await payloadOf(await getProfile(), legacy) }, ["home", "user:me:profile"]);
+    return ok({ data: await payloadOf(await getProfile(), legacy, legacyProfileCaller(req)) }, ["home", "user:me:profile"]);
   });
 }

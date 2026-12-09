@@ -178,7 +178,8 @@ export function profileFirstImages(d: ProfilePayload): string[] {
   /* التسخينُ يبني الروابطَ من العرض نفسِه الذي ترسمه الشاشة (D-1379: بنسبة الشاشة) */
   const w = posterWidthFor(d.viewer.density ?? "comfortable");
   const rows: { poster_path: string | null }[][] = [];
-  const first = d.tabs[0];
+  /* 🆕 T892 — التبويبُ الأوّلُ من `tab_keys` (الأنواعُ منها)؛ خادمٌ أقدم ⇒ `tabs` */
+  const first = (d.tab_keys ?? d.tabs)[0];
   if (first === "overview") {
     /* 🔴 D-1244 — **الصفوفُ المرسومةُ وحدَها تُعدّ** (كما في `Overview`: قسمٌ فارغٌ لا يُرسم). كان القسمُ الفارغ يأخذ
        خانةً من الثلاث، فخرج صفُّ الأنمي عند أحمد من التسخين وبقي آخرَ ما يظهر في كلِّ دخول. */
@@ -187,8 +188,18 @@ export function profileFirstImages(d: ProfilePayload): string[] {
         if (d.overview[s].length) rows.push(d.overview[s]);
       } else if (s === "ratings") {
         if (d.overview.ratings.length) rows.push(d.overview.ratings);
+      } else if (s === "activity") {
+        /* 🆕 T892 — صفُّ «النشاط» ملصقاتُه روابطُ جاهزةٌ (`poster`) لا مساراتٌ — تُسخَّن كما ترسمها الشاشة */
+        const act = d.overview.activity ?? [];
+        if (act.length) for (const a of act.slice(0, PER_ROW)) if (a.poster) out.push(a.poster);
+        if (act.length) rows.push([]);
       } else if (d.overview[s].length) rows.push([]); /* القوائمُ والفنّانون: صفٌّ يأخذ مكانَه في الشاشة بلا ملصقاتِ أعمال */
     }
+  } else if (first === "series" || first === "movies" || first === "anime") {
+    /* 🆕 T892 — تبويبُ النوع يبدأ بمفضّلته ثمّ آخر مشاهداته */
+    const fav = first === "series" ? d.favorites.shows : first === "movies" ? d.favorites.movies : d.favorites.anime;
+    if (fav.length) rows.push(fav);
+    for (const a of (d.recent?.[first] ?? []).slice(0, PER_ROW)) if (a.poster) out.push(a.poster);
   } else if (first === "favorites") {
     const f = d.favorites;
     for (const k of f.order) {

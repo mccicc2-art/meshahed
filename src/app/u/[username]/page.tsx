@@ -1,7 +1,7 @@
 import { smartBanner } from "@/lib/appLinks";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { displayNameOf, getProfileByUsername, getRatingHistogram, getRatingsByGrade } from "@/lib/data";
+import { displayNameOf, getProfile, getProfileByUsername, getRatingHistogram, getRatingsByGrade } from "@/lib/data";
 import { DownloadLoopzBar } from "@/components/DownloadLoopzBar";
 import { getT } from "@/lib/locale";
 import { num } from "@/core/i18n";
@@ -43,6 +43,10 @@ import {
      ترمي `TypeError` وتُسقط الملفَّ كلَّه لمن أشعل صفَّ «فنّانوك». */
   sectionKeyOf,
   orderedProfileTabs,
+  kindSectionsOf,
+  PROFILE_NUDGE_DOT_HINT,
+  PROFILE_NUDGE_HINT,
+  type ProfileKind,
   type ProfileSection,
   type ProfileStatKey,
 } from "@/core/profilePrefs";
@@ -61,6 +65,9 @@ import { PosterFxButton } from "@/components/PosterFx";
 import { LoopzAccount } from "@/components/LoopzAccount";
 import { buildLoopzAccount } from "@/lib/loopzAccount";
 import { dateFmt } from "@/core/enDate";
+import { activityCaption, activityRail, marksOf, recentByKind, topGenres, topRatedOf } from "@/core/profileKinds";
+import { ProfileNudge } from "@/components/ProfileNudge";
+import { sanitizeUiState } from "@/lib/uiState";
 
 /**
  * 🆕 **مقاسُ صورة الملفّ في درجتين** (D-836).
@@ -369,7 +376,118 @@ export default async function PublicProfilePage({
   /* نفس سجلّ شاشة التخصيص — لا خريطةَ ثانية تنحرف عنها (D-152) */
   const hiddenMeta = profileSectionMeta(t);
 
+  /* ===== 🆕 T892 — شاراتُ الملصقات وتبويباتُ الأنواع ونشاطُه (تصميمُ أحمد ٩ ديسمبر) — من `core/profileKinds` الذي يقرؤه التطبيقُ
+     والخادمُ أيضاً: القسمةُ بالنوع والتصنيفان ونسبتُهما والشارةُ حسابٌ واحدٌ لثلاثة قرّاء ===== */
+  const animeSet = new Set([...animeFollows, ...favAnime].map((f) => `tv-${f.tmdb_id}`));
+  const marks = marksOf([...topRated, ...reviewsNewest].map((r) => ({ media_type: r.media_type, tmdb_id: r.tmdb_id, rating: r.rating ?? null, review: r.review ?? null })));
+  const markOf = (media: "tv" | "movie", id: number) => {
+    const m = marks.get(`${media}-${id}`);
+    return m ? { rating: m.rating != null ? num(m.rating, locale) : null, review: m.review } : undefined;
+  };
+  const actRows = activityItems.map((a) => ({
+    kind: a.kind,
+    at: a.at,
+    media_type: a.mediaType,
+    tmdb_id: a.tmdbId,
+    title: a.title,
+    poster: a.poster,
+    season: a.season ?? null,
+    episode: a.episode ?? null,
+    list_name: a.listName ?? null,
+  }));
+  const titleHref = (media: "tv" | "movie", id: number) => `/${media === "tv" ? "show" : "movie"}/${id}`;
+  /** ملصقٌ بشارته وسطرٍ تحته إن كان — صفُّ «النشاط» و«آخر المشاهدات» */
+  const actCard = (r: (typeof actRows)[number], recent: boolean, progress?: number) => (
+    <RailItem key={`act-${r.media_type}-${r.tmdb_id}`}>
+      <PosterCard href={titleHref(r.media_type, r.tmdb_id)} title={r.title} posterPath={r.poster} progress={progress} mark={markOf(r.media_type, r.tmdb_id)} />
+      <p className="mt-1 text-12 text-muted text-center truncate">{activityCaption(r, t, recent)}</p>
+    </RailItem>
+  );
+  const overviewActivity = activityRail(actRows);
+  const recentRows = recentByKind(actRows, animeSet);
+  type KindItem = { media_type: "tv" | "movie"; tmdb_id: number; title: string; poster_path: string | null; progress?: number; next?: { s: number; e: number } | null; genres: number[] | null };
+  const kindItems: Record<ProfileKind, KindItem[]> = {
+    series: shows.map((i) => ({ media_type: "tv" as const, tmdb_id: i.id, title: i.title, poster_path: i.posterPath, progress: i.progress, next: i.next, genres: genresOfKey("tv", i.id) })),
+    movies: movieFollows.map((f) => ({ media_type: "movie" as const, tmdb_id: f.tmdb_id, title: f.title, poster_path: f.poster_path, genres: genresOfKey("movie", f.tmdb_id) })),
+    anime: anime.map((i) => ({ media_type: "tv" as const, tmdb_id: i.id, title: i.title, poster_path: i.posterPath, progress: i.progress, next: i.next, genres: genresOfKey("tv", i.id) })),
+  };
+  const kindCard = (x: { media_type: "tv" | "movie"; tmdb_id: number; title: string | null; poster_path: string | null; progress?: number; next?: { s: number; e: number } | null }, key: string) => (
+    <PosterCard
+      key={key}
+      href={titleHref(x.media_type, x.tmdb_id)}
+      title={x.title ?? "—"}
+      posterPath={x.poster_path}
+      progress={x.progress}
+      next={x.next ? `S${x.next.s} E${x.next.e}` : undefined}
+      mark={markOf(x.media_type, x.tmdb_id)}
+    />
+  );
+  const pct = (n: number) => `${num(n, locale)}${locale === "ar" ? "٪" : "%"}`;
+  /**
+   * 🆕 T892 — **تبويبُ نوع** (مسلسلات · أفلام · أنمي) — توأمُ `KindPane` في التطبيق: المفضّلة · آخر المشاهدات · أعلى تصنيفين بنسبتهما ·
+   * أعلى التقييمات · بقية الأعمال، بترتيب صاحبها (`kindSections`)؛ والقسمُ الفارغُ يسقط كلُّه.
+   */
+  const kindPane = (kind: ProfileKind) => {
+    const items = kindItems[kind];
+    const favs = kind === "series" ? favShows : kind === "movies" ? favMovies : favAnime;
+    const prog = new Map(items.map((x) => [`${x.media_type}-${x.tmdb_id}`, x.progress ?? 0] as const));
+    const genres = topGenres(items, locale === "ar" ? "ar" : "en");
+    const blocks: React.ReactNode[] = [];
+    for (const sec of kindSectionsOf(prefs, kind)) {
+      if (sec === "favorites" && favs.length)
+        blocks.push(
+          <PosterRail key={sec} deskRail icon="heart" title={t.profileTabFavorites}>
+            {favs.map((f) => <RailItem key={`kf-${f.media_type}-${f.tmdb_id}`}>{kindCard(f, "c")}</RailItem>)}
+          </PosterRail>,
+        );
+      if (sec === "recent" && recentRows[kind].length)
+        blocks.push(
+          <PosterRail key={sec} deskRail icon="clock" title={t.profileRecentWatched}>
+            {recentRows[kind].map((r) => actCard(r, true, prog.get(`${r.media_type}-${r.tmdb_id}`)))}
+          </PosterRail>,
+        );
+      if (sec === "genre1" || sec === "genre2") {
+        const g = genres[sec === "genre1" ? 0 : 1];
+        if (g?.items.length)
+          blocks.push(
+            <PosterRail key={sec} deskRail icon="sparkles" title={g.name} action={<span className="text-14 font-bold text-muted tabular-nums">{pct(g.pct)}</span>}>
+              {g.items.map((x) => <RailItem key={`kg-${x.media_type}-${x.tmdb_id}`}>{kindCard(x, "c")}</RailItem>)}
+            </PosterRail>,
+          );
+      }
+      if (sec === "top") {
+        const top = topRatedOf(topRated, kind, animeSet);
+        if (top.length)
+          blocks.push(
+            <PosterRail key={sec} deskRail icon="star" title={t.profileTopRated}>
+              {top.map((r) => <RailItem key={`kt-${r.media_type}-${r.tmdb_id}`}>{kindCard(r, "c")}</RailItem>)}
+            </PosterRail>,
+          );
+      }
+      if (sec === "rest" && items.length)
+        blocks.push(
+          <section key={sec}>
+            <h2 className="flex items-center gap-2 text-17 font-bold mb-3">
+              <Icon name="grid" size={16} className="text-accent" />
+              {t.profileRestOf}
+            </h2>
+            <PosterGrid>{[...items].sort(byTitle).map((x) => kindCard(x, `kr-${x.media_type}-${x.tmdb_id}`))}</PosterGrid>
+          </section>,
+        );
+    }
+    return blocks.length ? <div className="space-y-3">{blocks}</div> : <p className="text-center text-muted py-16 text-sm">{t.profileEmptyKind}</p>;
+  };
+  /* 🆕 T892 — تنبيهُ «صفحتك صارت أقساماً» لصاحب الملفّ — من `ui_state.hints` كالتطبيق (يُقرأ مرّةً في أيّ جهاز فلا يعود في غيره) */
+  const myHints = isMe && !persona ? sanitizeUiState((await getProfile())?.ui_state).hints : null;
+  const nudgeOn = !!myHints && !myHints.includes(PROFILE_NUDGE_HINT);
+  const nudgeDot = !!myHints && !myHints.includes(PROFILE_NUDGE_DOT_HINT);
+
   const sections: Record<ProfileSection, React.ReactNode> = {
+    /* 🆕 T892 — «النشاط» أوّلَ النظرة العامّة: آخرُ ما شاهده (حتى الحلقة) أو قيّمه أو راجعه، وسطرٌ تحت كلِّ ملصق */
+    activity:
+      overviewActivity.length > 0 ? (
+        <PosterRail deskRail title={t.communityTabMine}>{overviewActivity.map((r) => actCard(r, false))}</PosterRail>
+      ) : null,
     shows:
       shows.length > 0 ? (
         <PosterRail
@@ -401,6 +519,7 @@ export default async function PublicProfilePage({
                 posterPath={i.posterPath}
                 progress={i.progress}
                 next={i.next ? `S${i.next.s} E${i.next.e}` : undefined}
+                mark={markOf("tv", i.id)}
               />
             </RailItem>
           ))}
@@ -435,6 +554,7 @@ export default async function PublicProfilePage({
                 href={`/movie/${f.tmdb_id}`}
                 title={f.title}
                 posterPath={f.poster_path}
+                mark={markOf("movie", f.tmdb_id)}
               />
             </RailItem>
           ))}
@@ -472,6 +592,7 @@ export default async function PublicProfilePage({
                 posterPath={i.posterPath}
                 progress={i.progress}
                 next={i.next ? `S${i.next.s} E${i.next.e}` : undefined}
+                mark={markOf("tv", i.id)}
               />
             </RailItem>
           ))}
@@ -554,8 +675,8 @@ export default async function PublicProfilePage({
                 href={`/${r.media_type === "tv" ? "show" : "movie"}/${r.tmdb_id}`}
                 title={r.title ?? "—"}
                 posterPath={r.poster_path}
-                badge={`★ ${r.rating}/10`}
-                badgeTone="rating"
+                /* T892 — شارةُ الملصق الموحّدة بدل «★ ٨/١٠» */
+                mark={markOf(r.media_type, r.tmdb_id)}
               />
             </RailItem>
           ))}
@@ -681,11 +802,14 @@ export default async function PublicProfilePage({
       icon: "grid",
       href: `${base}?tab=overview`,
     },
+    /* 🆕 T892 — تبويباتُ الأنواع، بأسمائها الموحّدة بلا ضمير وبلا أعداد (أحمد: «الصف بدون ارقام») */
+    { key: "series", label: t.shortShows, icon: "tv", href: `${base}?tab=series` },
+    { key: "movies", label: t.shortMovies, icon: "film", href: `${base}?tab=movies` },
+    { key: "anime", label: t.discoverTabAnime, icon: "torii", href: `${base}?tab=anime` },
     {
       key: "activity",
       label: t.communityTabMine,
       icon: "clock",
-      count: activityItems.length,
       href: `${base}?tab=activity`,
     },
     {
@@ -694,14 +818,12 @@ export default async function PublicProfilePage({
       icon: "comment",
       /* 🆕 T688 («٣ب») — كلُّ التقييمات مكتوبةً وبلا كتابة: التبويبُ يعرضها كلَّها */
       /* من الصفوف في كلّ تبويب — الرسمُ لا يُجلب إلّا في تبويبه، فعددٌ يتبدّل حين تفتحه أسوأُ من عددٍ واحد */
-      count: reviewSplit.written.length + reviewSplit.ratings.length,
       href: `${base}?tab=reviews`,
     },
     {
       key: "lists",
       label: t.profileTabLists,
       icon: "list",
-      count: publicLists.length + savedLists.length,
       href: `${base}?tab=lists`,
     },
   ];
@@ -935,9 +1057,11 @@ export default async function PublicProfilePage({
                 prefetch={false}
                 aria-label={t.headerSettings}
                 title={t.headerSettings}
-                className={coverBareControl}
+                className={`${coverBareControl} relative`}
               >
                 <Icon name="settings" size={HEADER_ICON} strokeWidth={2.5} />
+                {/* 🆕 T892 — نقطةٌ ذهبيّةٌ حتى يُفتح تخصيصُ الملفّ مرّة (توأمُ نقطة القلم في التطبيق) */}
+                {nudgeDot && <span aria-hidden className="absolute top-2 end-2 w-2 h-2 rounded-full bg-accent ring-2 ring-black/30" />}
               </Link>
             ) : (
               /* 🗑️ ⚖️ **وقلمُ الغلاف سقط** (D-637، سدادُ دَينٍ مُعلَنٍ منذ
@@ -1631,6 +1755,14 @@ export default async function PublicProfilePage({
         </div>
       )}
 
+      {/* 🆕 T892 — «صفحتك صارت أقساماً» تحت التبويبات لصاحب الملفّ */}
+      {canView && nudgeOn && (
+        <ProfileNudge title={t.profileNudgeTitle} body={t.profileNudgeBody} go={t.profileNudgeGo} later={t.profileNudgeLater} closeLabel={t.closeLabel} href="/profile/settings/home?tab=profile" />
+      )}
+
+      {/* ===== 🆕 T892 — تبويباتُ الأنواع ===== */}
+      {canView && (tab === "series" || tab === "movies" || tab === "anime") && kindPane(tab)}
+
       {/* ===== نظرة عامة — أقسامُه بترتيبه (D-658) ===== */}
       {canView && tab === "overview" && (
         <div className="space-y-3">
@@ -1955,7 +2087,7 @@ export default async function PublicProfilePage({
             ),
           )}
           {/* 🆕 D-1488 — «خصّص ملفك» آخرَ «نظرة عامة»: لصاحب الملفّ ما لم يرتّب تبويباتِه وأقسامَه بيده؛ تفتح «الرئيسيّة والملفّ» على تبويب الملفّ */}
-          {core.customizeHint && (
+          {core.customizeHint && !nudgeOn && (
             <Link
               href="/profile/settings/home?tab=profile"
               className="block text-center text-sm text-muted hover:text-accent border border-dashed border-border rounded-xl py-4 px-3 transition"

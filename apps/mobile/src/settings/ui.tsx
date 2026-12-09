@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, View, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, I18nManager, Platform, Pressable, ScrollView, Text as RNText, View, type ViewInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { GestureHandlerRootView, ScrollView as GHScrollView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,7 +13,7 @@ import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { SYSTEM_FONT_CAP } from "../fontScale";
 import { Chip } from "../library/Chip";
 import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
-import { useLayout, useTabletUI } from "../layout";
+import { tabletUiSize, useLayout, useTabletUI } from "../layout";
 
 /**
  * ====== الإعداداتُ أصليّاً — العائلاتُ الأربع (Phase 11-I) ======
@@ -51,6 +51,21 @@ export function useSettingsPane(): SettingsPaneCtx | null {
 const INLINE_LABEL_W = 104;
 
 /** `toast` — مرجعُ مضيف الإشعار الواحد (القاعدة ٣) يُرسم فوق المحتوى لا داخل التمرير */
+/**
+ * 🆕 T892 — **`@` على سطر اسم المستخدم نفسِه** (أحمد ٩ ديسمبر: «اليوزر خله على نفس الخط مع @»): كانت السابقةُ تُرسم بخطّ الواجهة
+ * (`Text` — خطٌّ عربيٌّ بارتفاعٍ وهوامشَ أخرى) والحقلُ بخطّ النظام، فيتوسّطان صندوقَين مختلفَي الارتفاع ويفترق السطران. الآن
+ * بخطّ الحقل نفسِه ومقاسِه (وسلّمِ الآيباد نفسِه — `TextInput` في `ui`) بلا حشوٍ ولا ارتفاعِ سطر: صندوقان متساويان فخطٌّ واحد.
+ */
+function FieldPrefix({ text }: { text: string }) {
+  const { tokens } = useApp();
+  const tab = useTabletUI();
+  return (
+    <RNText maxFontSizeMultiplier={SYSTEM_FONT_CAP} style={{ fontSize: tab ? tabletUiSize(16) : 16, color: tokens.muted, padding: 0, includeFontPadding: false, textAlignVertical: "center" }}>
+      {text}
+    </RNText>
+  );
+}
+
 export function SettingsScreen({
   title,
   children,
@@ -421,7 +436,7 @@ export function Field({
   if (boxed || inline) {
     const box = (
       <View style={{ flex: inline ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: multiline ? "flex-start" : "center", gap: 4, minHeight: 46, borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.bg, paddingHorizontal: 12, paddingVertical: 10, direction: ltr ? "ltr" : undefined }}>
-        {prefix ? <Text size={16} muted>{prefix}</Text> : null}
+        {prefix ? <FieldPrefix text={prefix} /> : null}
         <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
           value={value}
           onChangeText={onChange}
@@ -434,7 +449,7 @@ export function Field({
           accessibilityLabel={label}
           autoCapitalize={ltr ? "none" : "sentences"}
           autoCorrect={!ltr}
-          style={{ flex: 1, minWidth: 0, padding: 0, fontSize: 16, lineHeight: multiline ? 24 : undefined, minHeight: multiline ? lines * 24 : undefined, color: tokens.fg, textAlign: "left", writingDirection: ltr ? "ltr" : undefined, textAlignVertical: multiline ? "top" : "center" }}
+          style={{ flex: 1, minWidth: 0, padding: 0, fontSize: 16, lineHeight: multiline ? 24 : undefined, minHeight: multiline ? lines * 24 : undefined, color: tokens.fg, textAlign: "left", writingDirection: ltr ? "ltr" : undefined, textAlignVertical: multiline ? "top" : "center", /* T892 — صندوقُ الحقل بلا حشو الخطّ كسابقته (`FieldPrefix`) فيتّفق سطراهما */ includeFontPadding: !!prefix && !multiline ? false : undefined }}
         />
       </View>
     );
@@ -472,7 +487,7 @@ export function Field({
         ) : null}
       </View>
       <View style={{ flexDirection: ltr ? "row" : undefined, alignItems: "center", gap: 4, direction: ltr ? "ltr" : undefined }}>
-        {prefix ? <Text size={16} muted>{prefix}</Text> : null}
+        {prefix ? <FieldPrefix text={prefix} /> : null}
         <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
           value={value}
           onChangeText={onChange}
@@ -493,6 +508,7 @@ export function Field({
             fontSize: 16,
             lineHeight: multiline ? 24 : undefined,
             minHeight: multiline ? lines * 24 : undefined,
+            includeFontPadding: !!prefix && !multiline ? false : undefined,
             color: tokens.fg,
             /* "left" هو «البداية» في هذا المشروع (الاتّجاهُ مفروضٌ عند الإقلاع — `Text` و`SearchScreen`)،
                وحاويةُ `direction:"ltr"` تجعله يساراً فعليّاً للمعرّفات والروابط كما في الويب */

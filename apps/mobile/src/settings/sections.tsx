@@ -3,7 +3,7 @@ import { AppearanceScreen } from "./AppearanceScreen";
 import { ContentScreen } from "./ContentScreen";
 import { PrivacyScreen } from "./PrivacyScreen";
 import { NotificationsScreen, HelpScreen, AboutScreen, AccountScreen } from "./SmallScreens";
-import { ProfileScreen } from "./ProfileScreen";
+import { ProfileEditScreen } from "./ProfileEditScreen";
 import { VerifyScreen } from "./VerifyScreen";
 import { CustomizeScreen } from "./CustomizeScreen";
 import { InvitesScreen } from "./InvitesScreen";
@@ -40,7 +40,8 @@ export const SCREENS = {
   about: AboutScreen,
   account: AccountScreen,
   /* 🆕 Phase 11-I · I3 — تعديلُ الملفّ (D-1106) والتوثيقُ (D-1107) صارا أصليّين */
-  profile: ProfileScreen,
+  /* 🆕 T892 — بوجهَي «البيانات | التخصيص» (`ProfileEditScreen`) */
+  profile: ProfileEditScreen,
   verify: VerifyScreen,
   /* 🆕 D-1112 — «الرئيسيّة والملفّ» صارت أصليّة */
   home: CustomizeScreen,

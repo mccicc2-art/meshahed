@@ -37,8 +37,13 @@ import {
 import {
   defaultProfilePrefs,
   HIDEABLE_PROFILE_TABS,
+  KIND_SECTIONS,
   PROFILE_SECTIONS,
   PROFILE_STATS,
+  PROFILE_TABS_MAX,
+  PROFILE_TABS_MIN,
+  kindSectionMeta,
+  kindSectionsOf,
   orderedProfileTabs,
   profileSectionMeta,
   profileTabMeta,
@@ -132,7 +137,14 @@ const WORDS = {
   },
 } as const;
 
-export function CustomizeScreen() {
+/**
+ * 🆕 T892 — **وجهُ «التخصيص» في «تعديل الملف»** (تصميمُ أحمد ٩ ديسمبر: «اذا ضغط القلم وفك القسم ذا يمينه قسم ثاني حق كوستمايز
+ * البروفايل»): الشاشةُ نفسُها مقصورةً على تبويب الملفّ، ومقسّمُ «البيانات | التخصيص» مكانَ تبويباتها الخمسة. `onPick` يبدّل الوجه —
+ * والتبديلُ وفي الوجه تعديلٌ لم يُحفظ يمرّ بورقة «تعديلات لم تُحفظ» نفسِها كالرجوع.
+ */
+export type EditSeg = { value: "data" | "custom"; onPick: (v: "data" | "custom") => void };
+
+export function CustomizeScreen({ seg }: { seg?: EditSeg } = {}) {
   const { t, tokens, locale } = useApp();
   const w = WORDS[locale === "en" ? "en" : "ar"];
   const router = useRouter();
@@ -145,7 +157,7 @@ export function CustomizeScreen() {
 
   /* 🆕 D-1488 — بطاقةُ «خصّص ملفك» تفتح الشاشةَ على تبويب الملفّ (`?tab=profile`) */
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<Tab>(() => (TABS as string[]).includes(params.tab ?? "") ? (params.tab as Tab) : "profile");
+  const [tab, setTab] = useState<Tab>(() => (seg ? "profile" : (TABS as string[]).includes(params.tab ?? "") ? (params.tab as Tab) : "profile"));
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const [base, setBase] = useState<Draft | null>(null);
@@ -212,6 +224,9 @@ export function CustomizeScreen() {
       });
   }, []);
 
+  /* T892 — وجهُ الملفّ وحدَه: لا تبويبَ يُسحب إليه */
+  const noSwipe = useMemo(() => Gesture.Pan().enabled(false), []);
+
   async function save() {
     if (!d || !home || !profile || !base || !dirty || saving) return;
     /* D-1322 — البوّابةُ على الحقل المدفوع لا على الحفظ كلِّه؛ والخادمُ يحكم بالقاعدة نفسِها (`touchesPaid*`).
@@ -262,10 +277,27 @@ export function CustomizeScreen() {
     }
   }
 
+  /* T892 — الوجهُ المطلوب بعد ورقة «تعديلات لم تُحفظ» (`null` = رجوعٌ عاديّ) */
+  const [toSeg, setToSeg] = useState<EditSeg["value"] | null>(null);
   const leave = () => {
+    if (toSeg && seg) {
+      const v = toSeg;
+      setToSeg(null);
+      return seg.onPick(v);
+    }
     if (router.canGoBack()) router.back();
   };
-  const back = () => (dirty ? setAsk(true) : leave());
+  const back = () => {
+    setToSeg(null);
+    if (dirty) setAsk(true);
+    else if (router.canGoBack()) router.back();
+  };
+  const pickSeg = (v: EditSeg["value"]) => {
+    if (!seg || v === seg.value) return;
+    if (!dirty) return seg.onPick(v);
+    setToSeg(v);
+    setAsk(true);
+  };
 
   /* اسمُ العضو ووجهُه من كاشَين قائمَين (ترويسةُ الرئيسيّة ثمّ الإعدادات) — للمعاينة ولزرّ «افتح صفحتك» */
   const homeCache = queryClient.getQueryData<HomePayload>(HOME_KEY);
@@ -275,7 +307,7 @@ export function CustomizeScreen() {
 
   if (!d || !home || !profile) {
     return (
-      <SettingsScreen wide title={t.custTitle}>
+      <SettingsScreen wide title={seg ? t.setEditProfile : t.custTitle}>
         {q.isError ? <Text muted style={{ textAlign: "center", paddingVertical: 24 }}>{t.apiInternal}</Text> : <RowsSkeleton rows={6} />}
       </SettingsScreen>
     );
@@ -369,11 +401,62 @@ export function CustomizeScreen() {
     myProfile ? (["shows", "movies", "anime"] as const).map((k) => [k, String(myProfile.counts[k])]) : [],
   );
 
+  /**
+   * 🆕 T892 — **ترتيبُ الملفّ** (تصميمُ أحمد ٩ ديسمبر): «تبويبات الصفحة» من اثنين إلى خمسة بعدّادها، ثمّ أقسامُ كلِّ تبويبٍ ظاهرٍ له
+   * أقسام (النظرةُ العامّة وتبويباتُ الأنواع) — **مجّانيٌّ للجميع** (قرارُ أحمد «١ مجاني للجميع»): بلا شارة PLUS.
+   */
+  const tabMeta = profileTabMeta(t);
+  const kMeta = kindSectionMeta(t);
+  const profileArrange = (
+    <>
+      <Section label={`${t.custPageTabsTitle} · ${t.custTabsOf(visibleTabs.length, PROFILE_TABS_MAX)}`} hint={t.custPageTabsHint}>
+        <Card>
+          <ArrangeList
+            all={HIDEABLE_PROFILE_TABS}
+            picked={visibleTabs}
+            meta={tabMeta}
+            min={PROFILE_TABS_MIN}
+            max={PROFILE_TABS_MAX}
+            thumbs
+            onDragChange={setLocked}
+            onChange={(picked) => {
+              /* وصفةُ `ProfileCustomize` حرفاً: الظاهرُ بترتيبه ثمّ المخفيُّ بترتيبه القديم */
+              const hidden = orderedProfileTabs(profile).filter((k) => !picked.includes(k));
+              setProfile({ ...profile, tabOrder: [...picked, ...hidden], hiddenTabs: HIDEABLE_PROFILE_TABS.filter((k): k is HideableProfileTab => hidden.includes(k)) });
+            }}
+          />
+        </Card>
+      </Section>
+      {visibleTabs.map((k) =>
+        k === "overview" ? (
+          <Section key={k} label={tabMeta[k].label} hint={t.custProfileHint}>
+            <Card>
+              <ArrangeList all={PROFILE_SECTIONS} picked={profile.order} meta={profileSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setProfile({ ...profile, order })} />
+            </Card>
+          </Section>
+        ) : k === "series" || k === "movies" || k === "anime" ? (
+          <Section key={k} label={tabMeta[k].label}>
+            <Card>
+              <ArrangeList
+                all={KIND_SECTIONS}
+                picked={kindSectionsOf(profile, k)}
+                meta={kMeta}
+                thumbs
+                onDragChange={setLocked}
+                onChange={(next) => setProfile({ ...profile, kindSections: { ...profile.kindSections, [k]: next } })}
+              />
+            </Card>
+          </Section>
+        ) : null,
+      )}
+    </>
+  );
+
   const overlay = ask ? (
-    <Sheet title={t.setUnsavedTitle} placement="center" onClose={() => setAsk(false)}>
+    <Sheet title={t.setUnsavedTitle} placement="center" onClose={() => { setAsk(false); setToSeg(null); }}>
       <Text size={14} muted style={{ lineHeight: 21 }}>{t.setUnsavedBody}</Text>
       <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-        <Button label={t.setKeepEditing} variant="ghost" style={{ flex: 1 }} onPress={() => setAsk(false)} />
+        <Button label={t.setKeepEditing} variant="ghost" style={{ flex: 1 }} onPress={() => { setAsk(false); setToSeg(null); }} />
         <Button
           label={t.setDiscard}
           variant="danger"
@@ -499,7 +582,7 @@ export function CustomizeScreen() {
 
   return (
     <SettingsScreen wide
-      title={t.custTitle}
+      title={seg ? t.setEditProfile : t.custTitle}
       toast={toast}
       onBack={back}
       action={saveAction}
@@ -507,7 +590,12 @@ export function CustomizeScreen() {
       pinned={
         <>
           {/* 🆕 T724 — خمسةٌ تتمرّر بعرض كلماتها (`scroll` — الشكلُ نفسُه)، والمعاينةُ للرئيسيّة والملفّ وحدهما */}
-          <Segmented scroll={tabsShown.length > 2} items={tabsShown.map((k) => ({ id: k, label: tabNames[k] }))} value={tab} onChange={(v) => setTab(v as Tab)} />
+          {seg ? (
+            /* T892 — من القلم: «البيانات | التخصيص» مكانَ التبويبات الخمسة (المقسّمُ نفسُه — عائلةُ التحكّم الواحدة) */
+            <Segmented items={[{ id: "data", label: t.editSegData }, { id: "custom", label: t.editSegCustom }]} value={seg.value} onChange={(v) => pickSeg(v as EditSeg["value"])} />
+          ) : (
+            <Segmented scroll={tabsShown.length > 2} items={tabsShown.map((k) => ({ id: k, label: tabNames[k] }))} value={tab} onChange={(v) => setTab(v as Tab)} />
+          )}
           {tab === "home" || tab === "profile" ? (
             <CustomizePreview
               /* T796 — مثيلٌ لكلِّ تبويب: لا تنتقل إزاحةُ تمرير «الملف» ولا طولُه المقيس إلى «الرئيسيّة» */
@@ -549,7 +637,7 @@ export function CustomizeScreen() {
       }
       overlay={overlay}
     >
-      <GestureDetector gesture={swipe}>
+      <GestureDetector gesture={seg ? noSwipe : swipe}>
         <View collapsable={false} style={{ gap: 16 }}>
           {isPageTab(tab) ? (
             pages ? (
@@ -613,61 +701,22 @@ export function CustomizeScreen() {
               {/* 🆕 T765 — خاناتُ بطاقة الملفّ صارت في المعاينة نفسِها (`CustomizePreview` · `onSlot`) كخانات الرئيسيّة */}
 
                 {two ? null : (<>
-              <Section label={t.custTabsTitle} hint={t.custTabsHint} plus={locks}>
-                <Card>
-                  <ArrangeList
-                    all={HIDEABLE_PROFILE_TABS}
-                    picked={visibleTabs}
-                    meta={profileTabMeta(t)}
-                    thumbs
-                    onDragChange={setLocked}
-                    onChange={(picked) => {
-                      /* وصفةُ `ProfileCustomize` حرفاً: الظاهرُ بترتيبه ثمّ المخفيُّ بترتيبه القديم */
-                      const hidden = orderedProfileTabs(profile).filter((k) => !picked.includes(k));
-                      setProfile({ ...profile, tabOrder: [...picked, ...hidden], hiddenTabs: HIDEABLE_PROFILE_TABS.filter((k): k is HideableProfileTab => hidden.includes(k)) });
-                    }}
-                  />
-                </Card>
-              </Section>
-
-              <Section label={t.custOverviewTab} hint={t.custProfileHint} plus={locks}>
-                <Card>
-                  <ArrangeList all={PROFILE_SECTIONS} picked={profile.order} meta={profileSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setProfile({ ...profile, order })} />
-                </Card>
-              </Section>
+              {profileArrange}
 
                 </>)}
-              <Section label={t.custListsTab} plus={locks}>
+              <Section label={t.custListsGroup}>
                 <Group>
-                  <Toggle icon="bookmark" label={t.savedListsSection} hint={w.savedListsHint} checked={profile.savedLists} onChange={() => setProfile({ ...profile, savedLists: !profile.savedLists })} />
+                  {/* 🆕 T892 — القوائمُ المنسوخةُ تظهر افتراضاً، ويطفئها من شاء (أحمد «١ بشمل ويقدر يطفيها») — مجّانيّةٌ كالتبويبات */}
+                  <Toggle icon="copy" label={t.custCopiedLists} hint={t.custCopiedListsHint} checked={profile.copiedLists} onChange={() => setProfile({ ...profile, copiedLists: !profile.copiedLists })} />
+                  {/* المحفوظاتُ ما زالت من Plus — القسمُ صار مجّانيّاً فالشارةُ على صفّها لا على عنوانه (مراجعةُ الوكيل) */}
+                  <Toggle icon="bookmark" label={t.savedListsSection} hint={locks ? `${w.savedListsHint} · Loopz Plus` : w.savedListsHint} checked={profile.savedLists} onChange={() => setProfile({ ...profile, savedLists: !profile.savedLists })} />
                 </Group>
               </Section>
 
               {poster(profile.density, (density) => setProfile({ ...profile, density }))}
                 </>}
                 end={two ? (<>
-              <Section label={t.custTabsTitle} hint={t.custTabsHint} plus={locks}>
-                <Card>
-                  <ArrangeList
-                    all={HIDEABLE_PROFILE_TABS}
-                    picked={visibleTabs}
-                    meta={profileTabMeta(t)}
-                    thumbs
-                    onDragChange={setLocked}
-                    onChange={(picked) => {
-                      /* وصفةُ `ProfileCustomize` حرفاً: الظاهرُ بترتيبه ثمّ المخفيُّ بترتيبه القديم */
-                      const hidden = orderedProfileTabs(profile).filter((k) => !picked.includes(k));
-                      setProfile({ ...profile, tabOrder: [...picked, ...hidden], hiddenTabs: HIDEABLE_PROFILE_TABS.filter((k): k is HideableProfileTab => hidden.includes(k)) });
-                    }}
-                  />
-                </Card>
-              </Section>
-
-              <Section label={t.custOverviewTab} hint={t.custProfileHint} plus={locks}>
-                <Card>
-                  <ArrangeList all={PROFILE_SECTIONS} picked={profile.order} meta={profileSectionMeta(t)} thumbs onDragChange={setLocked} onChange={(order) => setProfile({ ...profile, order })} />
-                </Card>
-              </Section>
+              {profileArrange}
 
                 </>) : null}
               />

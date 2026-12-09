@@ -2,13 +2,21 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { updateProfile } from "@/lib/actions";
+import { updateProfile, updateUiState } from "@/lib/actions";
 import { getDict, type Locale } from "@/core/i18n";
 import { openPlusGate } from "@/lib/plusGate";
 import {
   defaultProfilePrefs,
   HIDEABLE_PROFILE_TABS,
+  KIND_SECTIONS,
+  PROFILE_NUDGE_DOT_HINT,
+  PROFILE_NUDGE_HINT,
   PROFILE_SECTIONS,
+  PROFILE_TABS_MAX,
+  PROFILE_TABS_MIN,
+  kindSectionMeta,
+  kindSectionsOf,
+  type ProfileKind,
   PROFILE_STATS,
   type ProfileStatKey,
   orderedProfileTabs,
@@ -61,6 +69,7 @@ export function ProfileCustomize({
   avatarPos,
   counters,
   registerReset,
+  nudgePending = false,
   templates = [],
   plus = false,
 }: {
@@ -78,6 +87,8 @@ export function ProfileCustomize({
   counters?: { followers: number; following: number; visits: number };
   /** يسلّم زرَّ «استعادة» في الترويسة مقبضاً على هذا اللوح (D-465) */
   registerReset?: (fn: () => void) => void;
+  /** 🆕 T892 — تنبيهُ الملفّ ونقطتُه قائمان: فتحُ هذا اللوح يطفئهما */
+  nudgePending?: boolean;
   /* 🆕 **قوالبُ التخصيص** (D-822) — تمرّ كما هي، **والمكوّنُ يملك حالتَها** */
   templates?: PrefTemplate[];
   /* 🆕 **الخطّة** (D-633) — افتراضٌ صامتٌ `false` (D-028) */
@@ -92,6 +103,12 @@ export function ProfileCustomize({
   const [pending, start] = useTransition();
   const [arrange, setArrange] = useState(false);
   const [arrangeTabs, setArrangeTabs] = useState(false);
+  /** 🆕 T892 — ورقةُ ترتيب أقسام تبويب نوع (`null` مغلقة) */
+  const [arrangeKind, setArrangeKind] = useState<ProfileKind | null>(null);
+  /* 🆕 T892 — فتحُ تخصيص الملفّ يطفئ نقطةَ الترس وبطاقةَ «صفحتك صارت أقساماً» (`ui_state.hints` — كالتطبيق) */
+  useEffect(() => {
+    if (nudgePending) void updateUiState({ addHints: [PROFILE_NUDGE_DOT_HINT, PROFILE_NUDGE_HINT] }).catch(() => {});
+  }, [nudgePending]);
 
   const dirty = JSON.stringify(prefs) !== JSON.stringify(base);
 
@@ -257,7 +274,7 @@ export function ProfileCustomize({
           أوفر فيو وفيفورت — وأوفر فيو يكون مقفل والي يبغاه يفعّله»).
           **والبابُ باقٍ وإن تبدّلت هويّتُه** (حجّةُ D-617) — **والسطرُ
           تحت القائمة يقول أيُّهما هو.** */}
-      <SettingsGroup label={t.custTabsTitle}>
+      <SettingsGroup label={`${t.custPageTabsTitle} · ${t.custTabsOf(visibleTabs.length, PROFILE_TABS_MAX)}`}>
         {/* ⚖️ 🆕 **خمسةُ مفاتيحَ صارت ورقةَ ترتيبٍ واحدة** (D-940، طلبُ أحمد:
             «أضِف إمكانيّة تعديل الترتيب للمستخدم») — **الورقةُ نفسُها التي
             ترتّب أقسامَ «نظرة عامة» تحتها** (`SettingsArrangeSheet`: أسهمٌ
@@ -292,10 +309,27 @@ export function ProfileCustomize({
         {prefs.order.length === 0 && ` — ${t.custProfileEmpty}`}
       </p>
 
+      {/* ===== 🆕 T892 — أقسامُ كلِّ تبويب نوعٍ ظاهر (تصميمُ أحمد: «تبويبات الصفحة مع أقسام كل تبويب») — الورقةُ نفسُها ===== */}
+      {visibleTabs
+        .filter((k): k is ProfileKind => k === "series" || k === "movies" || k === "anime")
+        .map((k) => (
+          <SettingsGroup key={k} label={tabMeta[k].label}>
+            <SettingsRow icon="grip" title={t.custArrange} subtitle={t.custSectionsHint} value={t.custShownN(kindSectionsOf(prefs, k).length)} onClick={() => setArrangeKind(k)} />
+          </SettingsGroup>
+        ))}
+
+
       {/* ===== ٤) 🆕 داخل «القوائم» (D-617) — **مفتاحُ D-594 نفسُه من
           بابٍ ثانٍ لا مفتاحٌ ثانٍ**: الرايةُ `savedLists` واحدةٌ، ورقاقةُ
           «متوقّفة» على بطاقة القسم باقيةٌ كما حكم يومَها. */}
-      <SettingsGroup label={t.custListsTab}>
+      <SettingsGroup label={t.custListsGroup}>
+        {/* 🆕 T892 — القوائمُ المنسوخةُ تظهر افتراضاً ويطفئها من شاء (أحمد «١ بشمل ويقدر يطفيها») */}
+        <ToggleRow
+          icon="copy"
+          label={t.custCopiedLists}
+          checked={prefs.copiedLists}
+          onChange={() => set({ ...prefs, copiedLists: !prefs.copiedLists })}
+        />
         <ToggleRow
           icon="bookmark"
           label={t.savedListsSection}
@@ -332,11 +366,13 @@ export function ProfileCustomize({
 
       <SettingsArrangeSheet
         open={arrangeTabs}
-        title={t.custTabsTitle}
-        hint={t.custTabsHint}
+        title={t.custPageTabsTitle}
+        hint={t.custPageTabsHint}
         all={HIDEABLE_PROFILE_TABS}
         picked={visibleTabs}
         meta={tabMeta}
+        min={PROFILE_TABS_MIN}
+        max={PROFILE_TABS_MAX}
         labels={{
           up: t.custMoveUp,
           down: t.custMoveDown,
@@ -378,6 +414,30 @@ export function ProfileCustomize({
         onDone={(order) => {
           set({ ...prefs, order });
           setArrange(false);
+        }}
+        cancelLabel={t.cancelLabel}
+        doneLabel={t.doneLabel}
+      />
+
+      {/* 🆕 T892 — أقسامُ تبويب النوع: المفضّلة · آخر المشاهدات · أعلى تصنيفين · أعلى التقييمات · بقية الأعمال */}
+      <SettingsArrangeSheet
+        open={arrangeKind !== null}
+        title={arrangeKind ? tabMeta[arrangeKind].label : ""}
+        hint={t.custOrderHint}
+        all={KIND_SECTIONS}
+        picked={arrangeKind ? kindSectionsOf(prefs, arrangeKind) : []}
+        meta={kindSectionMeta(t)}
+        labels={{
+          up: t.custMoveUp,
+          down: t.custMoveDown,
+          hide: t.custHide,
+          show: t.custShow,
+          drag: t.custReorder,
+        }}
+        onCancel={() => setArrangeKind(null)}
+        onDone={(next) => {
+          if (arrangeKind) set({ ...prefs, kindSections: { ...prefs.kindSections, [arrangeKind]: next } });
+          setArrangeKind(null);
         }}
         cancelLabel={t.cancelLabel}
         doneLabel={t.doneLabel}

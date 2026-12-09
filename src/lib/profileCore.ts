@@ -170,7 +170,7 @@ export async function loadProfile(
     /* 🆕 **القوائمُ تُقرأ دائماً** (D-438): صارت تبويباً وعدّاداً في
          بطاقة الأرقام، **وعدّادٌ يقول صفراً لأن القسمَ مخفيٌّ كذبٌ**
          (D-374). **والنداءُ واحدٌ خفيف.** */
-    getPublicListsOf(profile.id),
+    getPublicListsOf(profile.id, 15, prefs.copiedLists),
     wants("artists") ? getProfileArtists(profile.id) : Promise.resolve([]),
     /* ⚖️ 🆕 **ومفضّلتُه تُقرأ دائماً** (D-658): **صارت تبويباً لا
          قسماً اختياريّاً** — **وتبويبٌ قائمٌ لا يُشترط بمفتاحِ قسمٍ

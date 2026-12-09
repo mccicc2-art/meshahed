@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Segmented } from "../library/ToolsSheet";
+import type { EditSeg } from "./CustomizeScreen";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
@@ -51,7 +53,7 @@ const snapOf = (d: ProfileEditPayload): Snap => ({
   avatarPos: d.avatar_pos,
 });
 
-export function ProfileScreen() {
+export function ProfileScreen({ seg }: { seg?: EditSeg } = {}) {
   const { t, tokens } = useApp();
   const router = useRouter();
   const openWeb = useOpenWeb();
@@ -74,6 +76,8 @@ export function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
+  /* 🆕 T892 — وجهُ «التخصيص» المطلوب بعد ورقة «تعديلات لم تُحفظ» (`null` = رجوعٌ عاديّ) */
+  const [toSeg, setToSeg] = useState<EditSeg["value"] | null>(null);
   /** رفعاتُ هذه الجلسة التي لم تُحفظ — تُسلَّم للخادم ليحذف ما استُبدل منها */
   const pendingUpload = useRef<{ avatar: string | null; cover: string | null }>({ avatar: null, cover: null });
 
@@ -199,9 +203,18 @@ export function ProfileScreen() {
   }
 
   const back = () => {
+    setToSeg(null);
     if (dirty) return setAsk(true);
     if (router.canGoBack()) router.back();
   };
+  const pickSeg = (to: EditSeg["value"]) => {
+    if (!seg || to === seg.value) return;
+    if (!dirty) return seg.onPick(to);
+    setToSeg(to);
+    setAsk(true);
+  };
+  /* T892 — «البيانات | التخصيص» ثابتٌ تحت الترويسة كتبويبات التخصيص */
+  const segBar = seg ? <Segmented items={[{ id: "data", label: t.editSegData }, { id: "custom", label: t.editSegCustom }]} value={seg.value} onChange={(x) => pickSeg(x as EditSeg["value"])} /> : undefined;
 
   const saveAction = (
     <Pressable onPress={() => void save()} disabled={!dirty || saving || !!uploading} hitSlop={10} accessibilityRole="button" style={{ height: 44, justifyContent: "center", paddingHorizontal: 4 }}>
@@ -210,16 +223,20 @@ export function ProfileScreen() {
   );
 
   const overlay = ask ? (
-    <Sheet title={t.setUnsavedTitle} placement="center" onClose={() => setAsk(false)}>
+    <Sheet title={t.setUnsavedTitle} placement="center" onClose={() => { setAsk(false); setToSeg(null); }}>
       <Text size={14} muted style={{ lineHeight: 21 }}>{t.setUnsavedBody}</Text>
       <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-        <Button label={t.setKeepEditing} variant="ghost" style={{ flex: 1 }} onPress={() => setAsk(false)} />
+        <Button label={t.setKeepEditing} variant="ghost" style={{ flex: 1 }} onPress={() => { setAsk(false); setToSeg(null); }} />
         <Button
           label={t.setDiscard}
           variant="danger"
           style={{ flex: 1 }}
           onPress={() => {
             setAsk(false);
+            if (toSeg && seg) {
+              setToSeg(null);
+              return seg.onPick(toSeg);
+            }
             if (router.canGoBack()) router.back();
           }}
         />
@@ -229,7 +246,7 @@ export function ProfileScreen() {
 
   if (!d || !v) {
     return (
-      <SettingsScreen wide title={t.setEditProfile}>
+      <SettingsScreen wide title={t.setEditProfile} pinned={segBar}>
         {/* 🆕 T653 — **والخطأُ يُعاد منه** (فيديو خالد ٣٠ نوفمبر: الصفحةُ بلا حسابٍ تدور ثمّ تقف على جملةٍ بلا مخرج): زرُّ «حاول مجدداً»
             بالنصّ اللونيّ نفسِه الذي في تبويب التقييمات (`member/ProfileScreen`)، لا زرٌّ جديد */}
         {q.isError ? (
@@ -253,7 +270,7 @@ export function ProfileScreen() {
   );
 
   return (
-    <SettingsScreen wide title={t.setEditProfile} toast={toast} onBack={back} unsaved={dirty} action={saveAction} overlay={overlay}>
+    <SettingsScreen wide title={t.setEditProfile} toast={toast} onBack={back} unsaved={dirty} action={saveAction} overlay={overlay} pinned={segBar}>
       {/* 🆕 T753 — الآيباد بالعرض: البطاقةُ الرئيسيّة في عمود (٦٠٪) والحساباتُ المرتبطة بجانبها؛ غيرُه عمودٌ واحد كما كان */}
       <SplitCols
         startFlex={1.5}

@@ -9,7 +9,7 @@ import { getHiddenRails, getT, getTabPrefs } from "@/lib/locale";
 import { CustomizeScreen } from "@/components/settings/CustomizeScreen";
 import { hasPerks } from "@/core/plan";
 import { sanitizeHomePrefs } from "@/core/homePrefs";
-import { sanitizeProfilePrefs } from "@/core/profilePrefs";
+import { PROFILE_NUDGE_DOT_HINT, sanitizeProfilePrefs } from "@/core/profilePrefs";
 import { sanitizeUiState } from "@/lib/uiState";
 
 /**
@@ -56,6 +56,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       /* 🆕 **قوالبُ التخصيص** (D-822) — **من `ui_state` المقروءِ أصلاً في
          `getProfile`**: **لا نداءَ ثانٍ ولا هجرة** (D-475/D-515). */
       templates={sanitizeUiState(p?.ui_state).tpl}
+      /* 🆕 T892 — تنبيهُ الملفّ ونقطتُه ما زالا قائمَين: يُطفآن حين يُفتح تخصيصُ الملفّ — لا كتابةَ في كلِّ زيارة */
+      nudgePending={!sanitizeUiState(p?.ui_state).hints.includes(PROFILE_NUDGE_DOT_HINT)}
       /* 🆕 D-633 — والحكمُ من `lib/plan.ts` وحدَه */
       plus={hasPerks(p)}
       initialTab={tab === "profile" || tab === "library" || tab === "discover" || tab === "community" ? tab : "home"}

@@ -18,12 +18,15 @@ import { type Socials } from "@/core/socials";
 import { XLinkRow } from "./XLinkRow";
 import { Alert } from "../ui/Alert";
 import { buttonClass } from "../ui/Button";
+import { segmentedItem, segmentedTrackFull } from "../ui/controls";
 import { SettingsPageLayout } from "./SettingsPageLayout";
 import { SettingsRow } from "./SettingsRow";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 
 /** حدُّ النبذة في هذه الشاشة (مواصفةُ أحمد) — والقاعدةُ تقبل ١٦٠ */
 const BIO_MAX = 120;
+/** 🆕 T892 — وجهُ «التخصيص» من «تعديل الملف» */
+const CUSTOM_HREF = "/profile/settings/home?tab=profile";
 
 type Snapshot = {
   nickname: string;
@@ -274,8 +277,16 @@ export function EditProfileForm({
     });
   }
 
+  /** 🆕 T892 — وجهةٌ بعد ورقة «تعديلات لم تُحفظ» غيرُ الرجوع: وجهُ «التخصيص» */
+  const [askTo, setAskTo] = useState<string | null>(null);
   function leave() {
     setAsk(false);
+    if (askTo) {
+      const to = askTo;
+      setAskTo(null);
+      router.push(to);
+      return;
+    }
     if (typeof window !== "undefined" && window.history.length > 1) router.back();
     else router.push("/profile/settings");
   }
@@ -342,6 +353,23 @@ export function EditProfileForm({
         </>
       }
     >
+      {/* 🆕 T892 — «البيانات | التخصيص» (تصميمُ أحمد: القلمُ يفتح قسمين) — عائلةُ المقسّم الواحدة؛ «التخصيص» صفحةُ تخصيص الملفّ
+          نفسُها، والتعديلُ غيرُ المحفوظ يمرّ بورقته قبل الانتقال كما يمرّ بها الرجوع */}
+      <nav className={segmentedTrackFull} aria-label={t.setEditProfile}>
+        <span aria-current="page" className={segmentedItem(true, "flex-1 text-center")}>{t.editSegData}</span>
+        <Link
+          href={CUSTOM_HREF}
+          onClick={(e) => {
+            if (!dirty) return;
+            e.preventDefault();
+            setAskTo(CUSTOM_HREF);
+            setAsk(true);
+          }}
+          className={segmentedItem(false, "flex-1 text-center")}
+        >
+          {t.editSegCustom}
+        </Link>
+      </nav>
       {error && (
         <div ref={alertRef}>
           <Alert>{error}</Alert>
@@ -543,8 +571,10 @@ export function EditProfileForm({
             <label className="block text-12 font-semibold text-muted mb-1.5" htmlFor="ep-user">
               {t.usernameSection}
             </label>
-            <div className="flex items-center gap-1" dir="ltr">
-              <span className="text-[16px] text-muted">@</span>
+            {/* T892 — `@` والاسمُ على خطٍّ واحد (أحمد: «اليوزر خله على نفس الخط مع @»): محاذاةُ الخطّ الأساسيّ وسطرٌ واحدٌ للاثنين،
+                لا توسيطُ صندوقين مختلفَي الارتفاع */}
+            <div className="flex items-baseline gap-1" dir="ltr">
+              <span className="text-[16px] leading-6 text-muted">@</span>
               <input
                 id="ep-user"
                 value={username}
@@ -552,7 +582,7 @@ export function EditProfileForm({
                 maxLength={24}
                 placeholder="ahmed_92"
                 dir="ltr"
-                className="flex-1 min-w-0 bg-transparent text-[16px] outline-none text-left placeholder:text-[color:var(--disabled)]"
+                className="flex-1 min-w-0 bg-transparent text-[16px] leading-6 outline-none text-left placeholder:text-[color:var(--disabled)]"
               />
             </div>
             {cleaned !== username.trim().toLowerCase() && username.trim() !== "" && (
@@ -706,7 +736,10 @@ export function EditProfileForm({
         keepLabel={t.setKeepEditing}
         closeLabel={t.setKeepEditing}
         onDiscard={leave}
-        onKeep={() => setAsk(false)}
+        onKeep={() => {
+          setAsk(false);
+          setAskTo(null);
+        }}
       />
     </SettingsPageLayout>
   );

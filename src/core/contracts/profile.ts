@@ -14,9 +14,15 @@
 import type { PersonLite } from "../people.ts";
 import type { Density } from "../density.ts";
 
-export const PROFILE_TAB_KEYS = ["favorites", "overview", "activity", "reviews", "lists"] as const;
+/* 🆕 T892 — تبويباتُ الأنواع الثلاثة (`series` · `movies` · `anime`) */
+export const PROFILE_TAB_KEYS = ["overview", "series", "movies", "reviews", "anime", "favorites", "lists", "activity"] as const;
 export type ProfileTabKey = (typeof PROFILE_TAB_KEYS)[number];
-export type ProfileSectionKey = "shows" | "movies" | "anime" | "artists" | "lists" | "ratings";
+/** 🆕 T892 — ما تعرفه نسخُ التطبيق قبل T892 — `tabs` يُرسل منها وحدَها، والجديدُ في `tab_keys` */
+export const LEGACY_PROFILE_TAB_KEYS: readonly ProfileTabKey[] = ["favorites", "overview", "activity", "reviews", "lists"];
+/** 🆕 T892 — `activity`: صفُّ «النشاط» أوّلَ «نظرة عامة» */
+export type ProfileSectionKey = "activity" | "shows" | "movies" | "anime" | "artists" | "lists" | "ratings";
+/** 🆕 T892 — أقسامُ تبويب النوع (`core/profilePrefs.KIND_SECTIONS`) */
+export type ProfileKindSection = "favorites" | "recent" | "genre1" | "genre2" | "top" | "rest";
 
 /** عملٌ في شبكةٍ أو صفّ — `genres` لتجميع شبكة «نظرة عامّة» بالتصنيف (D-645) */
 export type ProfileTitle = {
@@ -238,8 +244,15 @@ export type ProfilePayload = {
   /** ما يعرضه صاحبُ الملفّ من صفّ الأرقام، وسقفُ البطاقات في الصفوف (D-152) */
   /** 🆕 D-1630 — `stats_pick`: خاناتُ البطاقة بترتيب صاحبها — اختياريٌّ: خادمٌ أقدم لا يرسله */
   display: { stats: boolean; stats_link: boolean; cards: number | null; stats_pick?: ("shows" | "movies" | "anime" | "stats")[] };
-  /** التبويباتُ الظاهرةُ بترتيب صاحبها — فارغةٌ إن أطفأها كلَّها (D-667) */
+  /** التبويباتُ الظاهرةُ بترتيب صاحبها — فارغةٌ إن أطفأها كلَّها (D-667).
+   *  🆕 T892 — **من التبويبات القديمة وحدَها** (نسخُ التطبيق الأقدم لا ترسم ما لا تعرفه)؛ الجديدُ يقرأ `tab_keys` */
   tabs: ProfileTabKey[];
+  /** 🆕 T892 — التبويباتُ الظاهرةُ كلُّها بترتيب صاحبها — خادمٌ أقدم بلاه (فيُقرأ `tabs`) */
+  tab_keys?: ProfileTabKey[];
+  /** 🆕 T892 — أقسامُ تبويبات الأنواع بترتيب صاحبها — الغائبُ على الافتراضيّ */
+  kind_sections?: { series: ProfileKindSection[]; movies: ProfileKindSection[]; anime: ProfileKindSection[] };
+  /** 🆕 T892 — «آخر المشاهدات» لكلِّ نوع: آخرُ ما شاهده (الأحدثُ أوّلاً، عملٌ مرّةً واحدة) من سجلّ نشاطه */
+  recent?: { series: ProfileActivity[]; movies: ProfileActivity[]; anime: ProfileActivity[] };
   /** 🆕 T690 — فلاترُ ملصقات الملفّ لكلّ نوع — الغيابُ أو `null` = بلا فلتر */
   poster_fx?: import("@/core/posterFx").PosterFx | null;
   /** أقسامُ «نظرة عامّة» بترتيبه */
@@ -248,6 +261,8 @@ export type ProfilePayload = {
   customize_hint?: boolean;
   favorites: { order: ("shows" | "movies")[]; shows: ProfileTitle[]; movies: ProfileTitle[]; anime: ProfileTitle[] };
   overview: {
+    /** 🆕 T892 — صفُّ «النشاط»: آخرُ أفعاله (مشاهدة · تقييم · مراجعة) — يصل في الحمولة الخفيفة أيضاً؛ خادمٌ أقدم بلاه */
+    activity?: ProfileActivity[];
     shows: ProfileShow[];
     anime: ProfileShow[];
     movies: ProfileTitle[];
@@ -271,6 +286,10 @@ export type ProfilePayload = {
   /** أدواتُ صاحب الملفّ (N3) — `null` لغيره.
    *  🆕 N3 — `saved_lists` رايةُ قسم «القوائم المحفوظة» (D-594، `profile_prefs.savedLists`) · `plus` لأنّ الرايةَ من البلس (D-791) */
   owner: { fav_list_id: string | null; fav_keys: string[]; section_order: Record<string, string[]>; saved_lists: boolean; plus: boolean } | null;
+  /** 🆕 T892 — تنبيهُ «صفحتك صارت أقساماً» لصاحب الملفّ — `false` بعد أن يفتح التخصيص أو يغلقه؛ خادمٌ أقدم بلاه */
+  nudge?: boolean;
+  /** 🆕 T892 — النقطةُ الذهبيّةُ على قلم «تعديل الملف» حتى يُفتح «التخصيص» — خادمٌ أقدم بلاه */
+  nudge_dot?: boolean;
 };
 
 /**

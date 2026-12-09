@@ -51,6 +51,7 @@ import {
 } from "@/core/homePrefs";
 import {
   keepPaidProfilePrefs,
+  clampProfileTabs,
   markProfileCustom,
   sanitizeProfilePrefs,
   SORTABLE_SECTIONS,
@@ -360,7 +361,8 @@ export async function updateProfile(input: {
     );
   }
   if (input.profilePrefs !== undefined) {
-    const next = sanitizeProfilePrefs(input.profilePrefs);
+    /* 🆕 T892 — الظاهرُ بين تبويبين وخمسة (أحمد: «الحد الاقصى 5 · الاقل 2») — حارسُ الكاتب الواحد للويب والتطبيق */
+    const next = clampProfileTabs(sanitizeProfilePrefs(input.profilePrefs));
     const marked = markProfileCustom(
       plus ? next : keepPaidProfilePrefs(sanitizeProfilePrefs(storedRow?.profile_prefs, false), next),
       plus,

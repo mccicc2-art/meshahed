@@ -45,6 +45,7 @@ export function PosterCard({
   quickAdd,
   rating,
   next,
+  mark,
 }: {
   href: string;
   title: string;
@@ -69,6 +70,12 @@ export function PosterCard({
    * الخافت وبُعده من الحافّة، وتوأمُ دائرة الإيقاف في الطرف المقابل. ملفُّ العضو أوّلُ قارئٍ له في الويب («١٩ مثل ف المكتبة»).
    */
   next?: string;
+  /**
+   * 🆕 T892 — **شارةُ صاحب الملفّ على ملصقه** (تصميمُ أحمد «٢»): أرضيّةٌ سوداءُ ٨٢٪ وإطارٌ بلون العلامة ٤٥٪، وكلُّ ما فيها بلون العلامة.
+   * تقييمٌ ومراجعة: الرقمُ والنجمةُ الممتلئةُ والخطوط · تقييمٌ وحدَه: الرقمُ والنجمة · مراجعةٌ وحدَها: الخطوط. والرقمُ والنجمةُ والخطوطُ
+   * بارتفاعٍ واحدٍ (١٠) أعلاها وأسفلُها على خطٍّ واحد — كشارة التطبيق (`TitleMarkBadge`) حرفاً. `rating` مكتوبٌ بلغة القارئ.
+   */
+  mark?: { rating: string | null; review: boolean };
   progress?: number; // 0..100
   note?: string;
   /** waiting = حلقة جديدة تنتظرك (ذهبي) بدل الأخضر المعتاد */
@@ -227,6 +234,26 @@ export function PosterCard({
             style={{ background: BADGE_BG[badgeTone] }}
           >
             {badge}
+          </span>
+        )}
+        {mark && (mark.rating != null || mark.review) && (
+          <span
+            className="absolute top-1.5 start-1.5 h-[22px] px-[7px] inline-flex items-center gap-1 rounded-full border"
+            style={{ background: "rgba(0,0,0,0.82)", borderColor: "color-mix(in srgb, var(--accent) 45%, transparent)", color: "var(--accent)" }}
+          >
+            {mark.rating != null && (
+              <>
+                <span className="text-[14px] leading-[10px] font-extrabold tabular-nums">{mark.rating}</span>
+                <svg width="10" height="10" viewBox="3 3 18 17.5" aria-hidden className="shrink-0">
+                  <polygon points="12 3 14.8 9 21 9.7 16.4 14 17.7 20.5 12 17.3 6.3 20.5 7.6 14 3 9.7 9.2 9" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                </svg>
+              </>
+            )}
+            {mark.review && (
+              <svg width="11" height="10" viewBox="0 0 22 20" aria-hidden className="shrink-0">
+                <path d="M2 2.5h18M2 10h18M2 17.5h12" stroke="currentColor" strokeWidth="4" strokeLinecap="round" fill="none" />
+              </svg>
+            )}
           </span>
         )}
         {rating && (typeof rating.imdb === "number" || rating.tmdb > 0) && (

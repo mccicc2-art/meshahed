@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getT } from "@/lib/locale";
-import { getUserId, getProfileByUsername, getIncomingFollowRequests } from "@/lib/data";
+import { getUserId, getProfile, getProfileByUsername, getIncomingFollowRequests } from "@/lib/data";
 import { loadProfile } from "@/lib/profileCore";
 import { canMessage } from "@/lib/actions";
 import { handle, limited, fail } from "@/lib/v1";
@@ -10,10 +10,14 @@ import { isLoopz } from "@/core/loopz";
 import { personaOf } from "@/core/personas";
 import { capCards } from "@/core/cardCount";
 import { splitReviews } from "@/core/profileReviews";
-import { HIDEABLE_PROFILE_TABS, orderedProfileTabs, sanitizeProfilePrefs } from "@/core/profilePrefs";
+import { HIDEABLE_PROFILE_TABS, PROFILE_NUDGE_DOT_HINT, PROFILE_NUDGE_HINT, kindSectionsOf, orderedProfileTabs, sanitizeProfilePrefs } from "@/core/profilePrefs";
+import { activityRail, recentByKind } from "@/core/profileKinds";
+import { sanitizeUiState } from "@/lib/uiState";
 import {
+  LEGACY_PROFILE_TAB_KEYS,
   parseProfileHandle,
   profileWithheld,
+  type ProfileActivity,
   type ProfileList,
   type ProfilePayload,
   type ProfileReview,
@@ -84,6 +88,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
          صاحب الملفّ فقط، والنواةُ تعطيهما قبل موجتها (`onWho`). كانت رحلةً متتاليةً خامسةً في ملفّ غيري. الحكمُ والشروطُ كما كانت */
       type Tail = [Awaited<ReturnType<typeof getProfileByUsername>> | null, Awaited<ReturnType<typeof getIncomingFollowRequests>> | null, Awaited<ReturnType<typeof canMessage>> | null];
       let tailP: Promise<Tail> = Promise.resolve([null, null, null]);
+      let ownP: Promise<Awaited<ReturnType<typeof getProfile>> | null> = Promise.resolve(null);
       const c = await loadProfile(h, locale, {
         lap,
         recordView: part !== "rest",
@@ -94,6 +99,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
             other ? getIncomingFollowRequests() : null,
             other ? canMessage(profileId) : null,
           ]);
+          /* 🆕 T892 — صفُّ صاحب الملفّ (مخبَّأٌ للطلب) لتنبيه «صفحتك صارت أقساماً»: هل قرأه؟ — له وحدَه */
+          if (isMe) ownP = getProfile().catch(() => null);
           /* إن سقطت النواةُ قبل انتظاره فلا رفضَ يتيم — الانتظارُ أدناه يرى الخطأ كما كان */
           tailP.catch(() => {});
         },
@@ -157,11 +164,39 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
          («AI» بجانب الاسم يرسمها `IdentityBadges` من المعرّف)، وتبويبُ «مراجعات» وحدَه — صنوُ صفحة الويب */
       const persona = personaOf(profile.id);
       const pl = locale === "ar" ? "ar" : "en";
-      const tabs = locked ? [] : persona ? (["reviews"] as ProfileTabKey[]) : (orderedProfileTabs(prefs).filter((k) => !hidden(k)) as ProfileTabKey[]);
+      const tabKeys = locked ? [] : persona ? (["reviews"] as ProfileTabKey[]) : (orderedProfileTabs(prefs).filter((k) => !hidden(k)) as ProfileTabKey[]);
+      /* 🆕 T892 — نسخُ التطبيق قبل T892 لا ترسم تبويباً لا تعرفه: `tabs` منها وحدَها، و«نظرة عامة» إن لم يبقَ منها شيء —
+         ملفٌّ بتبويبات الأنواع وحدَها كان سيبدو لها «لا شيء ظاهرٌ هنا» */
+      const legacyTabs = tabKeys.filter((k) => LEGACY_PROFILE_TAB_KEYS.includes(k));
+      const tabs = !locked && !legacyTabs.length && tabKeys.length ? (["overview"] as ProfileTabKey[]) : legacyTabs;
+      /* 🆕 T892 — صفوفُ النشاط بلبوس العقد مرّةً واحدة: يقرؤها «النشاط» و«آخر المشاهدات» وتبويبُ النشاط */
+      const actOut: ProfileActivity[] = locked
+        ? []
+        : c.activityItems.map((a) => ({
+            id: a.id,
+            kind: a.kind,
+            at: a.at,
+            media_type: a.mediaType,
+            tmdb_id: a.tmdbId,
+            title: a.title,
+            poster: a.poster,
+            season: a.season ?? null,
+            episode: a.episode ?? null,
+            rating: a.rating ?? null,
+            list_name: a.listName ?? null,
+            /* 🆕 T525 — مقتطفُ «راجع» وعلامةُ حرقه */
+            review: a.review ?? null,
+            spoiler: a.spoiler ?? false,
+          }));
+      const animeKeys = new Set([...c.animeFollows, ...c.favAnime].map((f) => `tv-${f.tmdb_id}`));
+      const own = await ownP;
+      const seenHints = c.isMe && !persona ? sanitizeUiState(own?.ui_state).hints : null;
+      const nudge = !!seenHints && !seenHints.includes(PROFILE_NUDGE_HINT);
+      const nudgeDot = !!seenHints && !seenHints.includes(PROFILE_NUDGE_DOT_HINT);
       const reviews = locked ? [] : c.reviewsNewest.map(review);
       const split = splitReviews(reviews);
       /* 🆕 T663 — الحمولةُ الخفيفة: اللوحُ الأوّل يُرسل بصفوفه دائماً (من جعل «النشاط» أوّلَ تبويباته يراه فوراً) */
-      const withheld = profileWithheld(part, locked, tabs[0]);
+      const withheld = profileWithheld(part, locked, tabKeys[0]);
       const light = (k: "activity" | "reviews") => withheld.includes(k);
       const payload: ProfilePayload = {
         viewer: { signed_in: !!c.me, is_me: c.isMe, density, can_message: canMsg },
@@ -210,6 +245,16 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
           stats_pick: persona ? [] : prefs.statsPick,
         },
         tabs,
+        tab_keys: tabKeys,
+        kind_sections: {
+          series: kindSectionsOf(prefs, "series"),
+          movies: kindSectionsOf(prefs, "movies"),
+          anime: kindSectionsOf(prefs, "anime"),
+        },
+        /* 🆕 T892 — «آخر المشاهدات» لكلِّ نوع — صغيرةٌ (عشرون لكلّ نوع) فتصل في الحمولة الخفيفة أيضاً */
+        recent: recentByKind(actOut, animeKeys),
+        nudge,
+        nudge_dot: nudgeDot,
         /* 🆕 T690 — فلاترُ الملصقات لكلّ نوع (`core/posterFx`) — يراها الزائر («٣أ»)، في الملفّ وحدَه («٤أ») */
         poster_fx: persona ? null : (prefs.posterFx ?? null),
         sections: prefs.order as ProfileSectionKey[],
@@ -218,8 +263,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
           ? { order: [...c.favOrder], shows: [], movies: [], anime: [] }
           : { order: [...c.favOrder], shows: c.favShows.map(title), movies: c.favMovies.map(title), anime: c.favAnime.map(title) },
         overview: locked
-          ? { shows: [], anime: [], movies: [], artists: [], lists: [], ratings: [] }
+          ? { activity: [], shows: [], anime: [], movies: [], artists: [], lists: [], ratings: [] }
           : {
+              /* 🆕 T892 — صفُّ «النشاط»: عشرون فعلاً بلا تكرار — يصل في الحمولة الخفيفة لأنّه أوّلُ «نظرة عامة» */
+              activity: activityRail(actOut),
               shows: c.shows.map((s) => ({ tmdb_id: s.id, media_type: "tv", title: s.title, poster_path: s.posterPath, genres: genresOf("tv", s.id), progress: s.progress, next: s.next })),
               anime: c.anime.map((s) => ({ tmdb_id: s.id, media_type: "tv", title: s.title, poster_path: s.posterPath, genres: genresOf("tv", s.id), progress: s.progress, next: s.next })),
               movies: c.movieFollows.map(title),
@@ -227,24 +274,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
               lists: c.listsOrdered.map(listOut),
               ratings: c.topRated.map(review),
             },
-        activity: locked || light("activity")
-          ? []
-          : c.activityItems.map((a) => ({
-              id: a.id,
-              kind: a.kind,
-              at: a.at,
-              media_type: a.mediaType,
-              tmdb_id: a.tmdbId,
-              title: a.title,
-              poster: a.poster,
-              season: a.season ?? null,
-              episode: a.episode ?? null,
-              rating: a.rating ?? null,
-              list_name: a.listName ?? null,
-              /* 🆕 T525 — مقتطفُ «راجع» وعلامةُ حرقه */
-              review: a.review ?? null,
-              spoiler: a.spoiler ?? false,
-            })),
+        activity: locked || light("activity") ? [] : actOut,
         reviews: light("reviews") ? [] : reviews,
         /* 🆕 T687 — `reviews_rated`: كلُّ التقييمات مكتوبةً وبلا كتابة — عدّادُ تبويب «المراجعات» صار كلَّها («٣ب») */
         partial: part === "first" && !locked ? { withheld: [...withheld], activity: c.activityItems.length, reviews_written: split.written.length, reviews_rated: split.written.length + split.ratings.length } : null,
