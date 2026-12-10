@@ -1,3 +1,5 @@
+/* البطاقةُ تُرسم بـsatori (`ImageResponse`) لا في متصفّح: `next/image` لا يعمل فيها، ولا قارئَ شاشةٍ يقرأ ملصقاً داخل صورة */
+/* eslint-disable @next/next/no-img-element */
 import "server-only";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
@@ -94,7 +96,7 @@ export async function getCardElement() {
           {c.k.map((k) => {
             const src = ps[k];
             return src ? (
-              <img key={k} src={src} width={PW} height={PH} style={{ display: "flex", borderRadius: 14 }} />
+              <img key={k} src={src} alt="" width={PW} height={PH} style={{ display: "flex", borderRadius: 14 }} />
             ) : (
               <div key={k} style={{ display: "flex", width: PW, height: PH, borderRadius: 14, background: "#151515" }} />
             );
