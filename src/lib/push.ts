@@ -456,6 +456,16 @@ export function notifyPlanEnded(input: { to: string; kept: string | null; stoppe
  * لا ترنّ مرّتين. **يُنتظر ويعيد عددَ الأجهزة**: اللوحةُ تقول للمدير هل وصل أم لا جهازَ للعضو أصلاً (حالُ عضوَي ١٧ نوفمبر).
  */
 export async function notifyPlusGift(input: { to: string; until: string }): Promise<number> {
+  return giftPush({ to: input.to, until: input.until, dedupe: "plusgift", text: (t, day) => ({ title: t.plusGiftPushTitle, body: t.plusGiftPushBody(day) }) });
+}
+
+/** 🆕 T903 — شكرُ صاحب البلاغ الذي حُلّ مع أيّام Plus (`lib/feedbackThanks.ts`) — إشعارٌ واحدٌ لا اثنان: لا تُرسل معه «هدية من Loopz» */
+export async function notifyReportThanks(input: { to: string; feedbackId: string; until: string }): Promise<number> {
+  return giftPush({ to: input.to, until: input.until, dedupe: `fbthanks:${input.feedbackId}`, text: (t, day) => ({ title: t.reportThanksPushTitle, body: t.reportThanksPushBody(day) }) });
+}
+
+/** القلبُ المشترك: يعدّ الأجهزةَ ويكتب آخرَ يومٍ بلغة كلِّ جهاز */
+async function giftPush(input: { to: string; until: string; dedupe: string; text: (t: Dict, day: string) => { title: string; body: string } }): Promise<number> {
   try {
     if (!hasServiceKey()) return 0;
     const db = await createServiceClient();
@@ -467,8 +477,8 @@ export async function notifyPlusGift(input: { to: string; until: string }): Prom
     await deliver({
       to: input.to,
       group: null,
-      dedupe: `plusgift:${input.to}:${last.toISOString().slice(0, 10)}`,
-      build: (t, lang) => ({ title: t.plusGiftPushTitle, body: t.plusGiftPushBody(day(lang)), url: "/plus" }),
+      dedupe: `${input.dedupe}:${input.to}:${last.toISOString().slice(0, 10)}`,
+      build: (t, lang) => ({ ...input.text(t, day(lang)), url: "/plus" }),
     });
     return n;
   } catch {

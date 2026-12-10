@@ -8,6 +8,9 @@ import { buttonClass } from "@/components/ui/Button";
 import { chipClass, chipRow } from "@/components/ui/controls";
 import { AdminNotice } from "@/components/admin/AdminNotice";
 import { pillClass } from "@/components/admin/style";
+import { thankReporter } from "@/lib/feedbackThanks";
+import { thanksLastDay } from "@/core/reportThanks";
+import { getDict } from "@/core/i18n";
 
 /**
  * 🆕 **الملاحظات** (D-1499، أحمد ٢١ أكتوبر: «نبي مكان يقدر الشخص يكتب مشكلة او اقتراح ويرفعها بشكل سريع»).
@@ -47,7 +50,58 @@ async function done(formData: FormData) {
   redirect(`/admin/feedback?state=${back}`);
 }
 
-function Row({ r, state }: { r: AdminFeedbackRow; state: State }) {
+/**
+ * 🆕 T903 — **«شكر + ٧ أيام»**: للمشكلة التي حُلّت. الضغطةُ الأولى رابطٌ يعرض نصَّ الإشعار كما يصل، والثانيةُ ترسل — لا إشعارَ يخرج
+ * بضغطةٍ واحدة. والإرسالُ يُغلق الملاحظة معه.
+ */
+async function thank(formData: FormData) {
+  "use server";
+  const back = String(formData.get("state") ?? "open");
+  let res: { devices: number };
+  try {
+    res = await thankReporter(String(formData.get("id") ?? ""));
+  } catch (e) {
+    redirect(`/admin/feedback?state=${back}&err=${encodeURIComponent((e as Error).message.slice(0, 140))}`);
+  }
+  adminChanged();
+  redirect(`/admin/feedback?state=${back}&ok=thanks&dev=${res.devices}`);
+}
+
+/** آخرُ يومٍ في الهديّة لو أُرسلت الآن، بلغة النصّ */
+const giftDay = (tag: string) =>
+  new Intl.DateTimeFormat(tag, { day: "numeric", month: "long", timeZone: "Asia/Riyadh" }).format(new Date(`${thanksLastDay(Date.now()).lastDay}T09:00:00Z`));
+
+function ThanksPreview({ r, state }: { r: AdminFeedbackRow; state: State }) {
+  const ar = getDict("ar");
+  const en = getDict("en");
+  return (
+    <div className="mt-3 space-y-3 rounded-card border border-border p-3">
+      <p className="text-12 text-muted">هذا ما يصل @{r.username ?? "—"} بلغة جهازه، ومعه 7 أيام من Plus:</p>
+      <div className="space-y-1 text-14">
+        <p className="font-bold">{ar.reportThanksPushTitle}</p>
+        <p>{ar.reportThanksPushBody(giftDay("ar-SA-u-ca-gregory-nu-latn"))}</p>
+      </div>
+      <div className="space-y-1 text-14" dir="ltr">
+        <p className="font-bold">{en.reportThanksPushTitle}</p>
+        <p>{en.reportThanksPushBody(giftDay("en-GB"))}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <form action={thank}>
+          <input type="hidden" name="id" value={r.id} />
+          <input type="hidden" name="state" value={state} />
+          <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
+            أرسل الشكر والهدية
+          </button>
+        </form>
+        <Link href={`/admin/feedback?state=${state}`} className={buttonClass({ variant: "surface", size: "sm" })}>
+          إلغاء
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Row({ r, state, thanking }: { r: AdminFeedbackRow; state: State; thanking: boolean }) {
   const who = r.username ? `@${r.username}` : (r.nickname ?? "—");
   const tech = [PLATFORM_AR[r.platform] ?? r.platform, r.device, r.appVersion].filter(Boolean).join(" · ");
   return (
@@ -77,6 +131,15 @@ function Row({ r, state }: { r: AdminFeedbackRow; state: State }) {
         <p className="text-12 text-muted" dir="ltr" style={{ textAlign: "end" }}>
           {tech}
         </p>
+        {r.kind === "bug" && r.author && !r.doneAt ? (
+          thanking ? (
+            <ThanksPreview r={r} state={state} />
+          ) : (
+            <Link href={`/admin/feedback?state=${state}&thank=${r.id}`} className="inline-block py-2 text-14 text-accent hover:underline">
+              حُلّت؟ اشكره وأهدِه 7 أيام Plus
+            </Link>
+          )
+        ) : null}
       </div>
       <form action={done} className="self-center shrink-0">
         <input type="hidden" name="id" value={r.id} />
@@ -93,7 +156,7 @@ function Row({ r, state }: { r: AdminFeedbackRow; state: State }) {
 export default async function AdminFeedbackPage({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string; err?: string; ok?: string }>;
+  searchParams: Promise<{ state?: string; err?: string; ok?: string; thank?: string; dev?: string }>;
 }) {
   const admin = await getAmAdmin();
   if (!admin) notFound();
@@ -110,7 +173,11 @@ export default async function AdminFeedbackPage({
         </div>
       </header>
 
-      <AdminNotice err={sp.err} ok={sp.ok} />
+      <AdminNotice
+        err={sp.err}
+        ok={sp.ok}
+        okText={sp.ok === "thanks" ? (Number(sp.dev) > 0 ? "مُنح 7 أيام Plus وأُرسل إشعار الشكر، وأُغلقت الملاحظة." : "مُنح 7 أيام Plus وأُغلقت الملاحظة، ولم يصله إشعار: لا جهاز مسجّل له أو تعذّر الإرسال.") : undefined}
+      />
 
       <nav className={`${chipRow} flex gap-2`} aria-label="تصفية الملاحظات">
         {STATES.map((s) => (
@@ -125,7 +192,7 @@ export default async function AdminFeedbackPage({
       ) : (
         <div className="space-y-3">
           {rows.map((r) => (
-            <Row key={r.id} r={r} state={state} />
+            <Row key={r.id} r={r} state={state} thanking={sp.thank === r.id} />
           ))}
         </div>
       )}

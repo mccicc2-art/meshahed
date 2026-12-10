@@ -2752,6 +2752,9 @@ const ar = {
   /** 🆕 المهمّة ٤٠١ — منحةُ Loopz+ من لوحة الإدارة (أحمد ١٨ نوفمبر: «١أ نفذ شكل الاشعار المقترح»). `day` آخرُ يومٍ فيها */
   plusGiftPushTitle: "هدية من Loopz",
   plusGiftPushBody: (day: string) => `حصلت على Loopz Plus حتى ${day}. اضغط لترى ما انفتح لك.`,
+  /** 🆕 T903 — شكرُ من أرسل مشكلةً وحُلّت، مع ٧ أيام Plus. «مرّتين»: التحديثُ الهوائيُّ يُطبَّق في الفتح الثاني */
+  reportThanksPushTitle: "شكراً لتواصلك مع Loopz",
+  reportThanksPushBody: (day: string) => `حللنا المشكلة التي أرسلتها، وأهديناك 7 أيام من Loopz Plus حتى ${day}. أغلق التطبيق وافتحه مرتين ليصلك الإصلاح.`,
   /* 🆕 ====== شاشةُ الاشتراك الأصليّة (بناء 1.14.0 — خطّةُ Loopz+ v2 §٣–§٤، لوحُ «المعمل» `Main`) ======
      الأسعارُ لا تُكتب هنا: نصُّ المتجر بعملة البلد يُمرَّر إلى الدوالّ (الخطّة §٢) */
   pwTierLabel: "نوع الاشتراك",
@@ -6750,6 +6753,8 @@ const en: Dict = {
   planEndedPushFree: "Your account is on the free plan now",
   plusGiftPushTitle: "A gift from Loopz",
   plusGiftPushBody: (day: string) => `You've got Loopz Plus until ${day}. Tap to see what's unlocked.`,
+  reportThanksPushTitle: "Thank you for writing to Loopz",
+  reportThanksPushBody: (day: string) => `We fixed the problem you reported, and gave you 7 days of Loopz Plus, until ${day}. Close and reopen the app twice to get the fix.`,
   pwTierLabel: "Subscription type",
   pwTierPlus: "Plus",
   pwTierGold: "Gold",

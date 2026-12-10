@@ -143,7 +143,8 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
   const cardW = cols === 1 ? "100%" : Math.floor((width - PAGE_PAD * 2 - 10) / 2);
 
   if (data.isLoading) return <View style={{ paddingTop: topPad }}><Loading /></View>;
-  if (data.isError || !data.data)
+  /* T903 — تحديثٌ في الخلفيّة تعذّر لا يُخفي قوائمَ بين يديه: صفحةُ الخطأ لمن لا شيءَ عنده */
+  if (!data.data)
     return <View style={{ paddingTop: topPad }}><Empty text={t.apiInternal} cta={t.errorRetry} onCta={() => void data.refetch()} /></View>;
   const p = data.data;
 

@@ -7,6 +7,7 @@ import { accessToken } from "./auth";
 import { session } from "./session";
 import { currentLocale } from "./i18n";
 import type { AppError, Tag } from "./contracts";
+import { freshenLibraryEcho } from "./freshAfterWrite";
 
 /**
  * ====== عميلُ `/api/v1` — Bearer، شكلٌ واحد، إبطالٌ بالوسوم ======
@@ -50,6 +51,8 @@ export const qk = {
 
 export function invalidateTags(tags: Tag[]) {
   for (const tag of tags) void queryClient.invalidateQueries({ queryKey: [tag] });
+  /* 🆕 T903 — ملفّي وقوائمي ونشاطي تُبنى من المكتبة ولا وسمَ يسمّيها (`freshAfterWrite.ts`) */
+  freshenLibraryEcho(queryClient, tags);
   /* 🆕 N3-fix — **وسمُ ملفّي يُبطل شاشةَ الملفّ الأصليّة** (تسجيلُ أحمد ٣٠ سبتمبر: رتّب التبويبات في «التخصيص» وحفظ، فبقي ملفُّه
      بترتيبه القديم نحو عشرين ثانية): الخادمُ يقول `user:me:profile` بعد التخصيص وتعديل الملفّ والسمة والخصوصيّة، ومفتاحُ الشاشة
      `profile:<اسم>` (N1) — فلم يكن الوسمُ يجده، وانتظرت الشاشةُ `staleTime`. المطابقةُ بالبادئة: `me` لا يعرف اسمَ المستخدم، والملفّاتُ
