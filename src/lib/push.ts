@@ -396,7 +396,7 @@ function linkFailRecently(alert: LinkAlert): boolean {
   return false;
 }
 
-export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** 🆕 T837 — وصفُ السبب للسجلّ وحدَه (لا يدخل التنبيهَ ولا مفتاحَه) */ note?: string } = {}) {
+export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** 🆕 T837 — وصفُ السبب المنقّى للسجلّ، 🆕 T901 ولنصِّ رفض Trakt (لا يدخل مفتاحَ التنبيه) */ note?: string } = {}) {
   if (linkFailRecently(alert)) return;
   quiet(async () => {
     if (!hasServiceKey()) return;
@@ -422,7 +422,7 @@ export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** �
       burst = (count ?? 0) >= BURST;
     }
     const key = linkAlertKey(alert, Date.now(), burst);
-    const text = linkAlertText(alert, burst);
+    const text = linkAlertText(alert, burst, opts.note);
     for (const row of data ?? []) {
       const to = String((row as { id: unknown }).id);
       await deliver({ to, group: null, dedupe: `${key}:${to}`, build: () => ({ title: text.title, body: text.body, url: "/admin/home" }) });

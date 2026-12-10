@@ -33,6 +33,14 @@ test("المفتاح: ساعةٌ لمن يربط بيده، ويومٌ للخل�
 test("النصّ والكلمةُ الآمنة", () => {
   assert.equal(linkAlertText({ what: "trakt", code: "import", hands: true }).title, "فشل استيراد Trakt");
   assert.equal(linkAlertText({ what: "trakt", code: "invalid_grant", hands: true }).title, "Trakt رفض استيراد عضو");
+  /* T901 — السببُ كما قاله Trakt، ولا تخمينَ عن حساب العضو؛ ونصٌّ لم ينقَّ لا يدخل */
+  const refused = { what: "trakt", code: "invalid_grant", hands: true };
+  const said = "this_user_not_allowed_to_sign_in_to_this_client";
+  assert.match(linkAlertText(refused, false, said).body, /«this user not allowed to sign in to this client»/);
+  assert.match(linkAlertText(refused, true, said).body, /«this user not allowed to sign in to this client».*عطلاً/);
+  assert.match(linkAlertText(refused).body, /لم يذكر Trakt السبب/);
+  assert.doesNotMatch(linkAlertText(refused, false, "a@b.com Secret").body, /Secret/);
+  assert.doesNotMatch(linkAlertText(refused).body, /مربوط/);
   assert.equal(linkAlertText({ what: "netflix", code: "server", hands: true }).title, "فشل ربط Netflix");
   assert.match(linkAlertText({ what: "disney", code: "unreadable", hands: false }).body, /خلفية/);
   /* T839 — أجهزةُ البيت والملفّات */
