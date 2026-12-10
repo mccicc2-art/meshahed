@@ -702,8 +702,9 @@ const ar = {
     "وإن كان عندك ملف تصدير من تراكت: ارفعه في بطاقة Simkl أعلاه — قارئُها يقبل أي تصديرٍ يحمل معرّفات TMDB.",
   importTraktDenied: "أُلغي الاستيراد.",
   importTraktFailed: "تعذّر الاتصال بـTrakt. حاول مرة أخرى.",
-  /* 🆕 T837 — Trakt رفض الربط (`invalid_grant`): الحسابُ المجانيّ هناك يربط تطبيقاً واحداً — يُقال احتمالاً لا جزماً */
-  apiTraktGrant: "رفض Trakt الإذن بالاستيراد. إن كان حسابك المجاني هناك مربوطاً بتطبيق آخر فافصله من إعدادات Trakt (التطبيقات المتصلة) ثم حاول مرة أخرى.",
+  /* T837 → 🆕 T900 — Trakt رفض الرمز (`invalid_grant`). كانت الرسالةُ تتّهم حسابَ العضو بأنّه «مربوطٌ بتطبيقٍ آخر»، والسببُ كان عندنا
+     (معرّفُ تطبيق التطوير لا يدخله إلّا المدعوّون). وTrakt استيرادٌ لا ربط (أحمد ١٠ ديسمبر) — فلا حديثَ عن الربط هنا */
+  apiTraktGrant: "تعذّر الاستيراد من Trakt الآن. حاول مرة أخرى بعد قليل.",
   /* 🆕 R281 — الربطُ من التطبيق: الاستيرادُ يجري على الخادم في طلبٍ واحد وقد يطول بمكتبةٍ كبيرة، فالسطرُ يقول ما يلزم */
   importTraktWorking: "نجلب مكتبتك من Trakt… خلّ التطبيق مفتوح",
   importFileHint: "صيغ مقبولة: zip أو csv أو json.",
@@ -5249,7 +5250,7 @@ const en: Dict = {
     "If you have an export file from Trakt: upload it in the Simkl card above — its reader accepts any export carrying TMDB ids.",
   importTraktDenied: "Import was cancelled.",
   importTraktFailed: "Couldn't reach Trakt. Please try again.",
-  apiTraktGrant: "Trakt refused access for the import. If your free account there is already connected to another app, remove it in Trakt settings (Connected apps) and try again.",
+  apiTraktGrant: "Couldn't import from Trakt right now. Please try again in a little while.",
   importTraktWorking: "Bringing in your Trakt library\u2026 keep the app open",
   importFileHint: "Accepted: zip, csv or json.",
   importLetterboxdTitle: "Letterboxd",
