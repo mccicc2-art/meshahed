@@ -623,6 +623,11 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
            جلسةُ الدخول في أندرويد، فتعود الصفحةُ بلا حساب (علامات ٣٠ نوفمبر: «خرجت» بعد كلِّ دخول) */
         thirdPartyCookiesEnabled
         setSupportMultipleWindows={false}
+        /* 🆕 T931 — نافذةُ دخول Apple تُفتح بـ`window.open`، والمتصفّحُ يمنعها بلا لمسةٍ حقيقيّة: ضغطُ لوبز الآليُّ على «Sign In» كان
+           يقع بلا نافذة (علامات خالد ١١ ديسمبر: أربعُ ضغطاتٍ `pressed=yes` و`g0` بلا حوار)، ودخولُه اليدويُّ نجح. بالسماح تُفتح صفحةُ
+           الدخول في الشاشة نفسِها (`setSupportMultipleWindows={false}`) كما فُتحت بلمسته. نافذةُ الدخول الظاهرة وحدَها: المزامنةُ
+           المخفيّة لا دخولَ فيها، فلا تنتقل صفحتُها بلا لمسة (المراجعة) */
+        javaScriptCanOpenWindowsAutomatically={mode === "visible"}
         style={{ flex: 1, backgroundColor: "#000" }}
       />
     </View>

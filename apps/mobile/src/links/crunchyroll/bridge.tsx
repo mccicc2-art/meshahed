@@ -103,11 +103,24 @@ const BOOT = `(function () {
         var t = await token(!tok);
         if (t === "flaky") { post({ t: "api", id: id, status: 0, body: "", why: tokWhy || "tflaky" }); return; }
         if (!t) { post({ t: "api", id: id, status: refused >= 2 ? 401 : 0, body: "", why: tokWhy || "notok" }); return; }
-        var u = path.replace("{account}", window.__lzAcc || "");
+        /* 🆕 T931 — سجلُّ الملفّ الفرعيّ برقم الملفّ لا برقم الحساب: في الملفّ الأساسيّ الرقمان واحد (فحصُ ١١ ديسمبر على حساب أحمد —
+           ملفٌّ واحد، والصفحةُ تطلب برقمٍ يساويهما)، وملفُّ خالد «Khalid rb» رُفض برقم الحساب \`403 forbidden\` والملفُّ مختار.
+           برقم الملفّ أوّلاً، وإن رُفض فبرقم الحساب — فلا يخسر ما كان يعمل */
+        /* الرقمان يُقرآن بعد كلِّ رمز: تجديدُ الرمز قد يغيّر الملفَّ والحساب (المراجعة) — والحسابُ الفارغُ لا يُجرَّب (\`//watch-history\`) */
+        var ids = function () { var acc = window.__lzAcc || "", l = []; if (profile) l.push(profile); if (acc && acc !== profile) l.push(acc); return l.length ? l : [""]; };
+        var list = ids(), second = false;
+        var u = path.replace("{account}", list[0]);
         /* الرمزُ لا يخرج من الموقع: مسارٌ في الموقع نفسِه وحدَه (مراجعةٌ مستقلّة — «//مضيف» عنوانٌ في موقعٍ آخر) */
         if (new URL(u, location.origin).origin !== location.origin) { post({ t: "api", id: id, status: 0, body: "" }); return; }
         var r = await fetch(u, { headers: { "Authorization": t } });
-        if (r.status === 401) { t = await token(true); if (t === "flaky" || !t) { post({ t: "api", id: id, status: t === "flaky" || refused < 2 ? 0 : 401, body: "", why: tokWhy || "notok" }); return; } r = await fetch(u, { headers: { "Authorization": t } }); }
+        if (r.status === 401) { t = await token(true); if (t === "flaky" || !t) { post({ t: "api", id: id, status: t === "flaky" || refused < 2 ? 0 : 401, body: "", why: tokWhy || "notok" }); return; } list = ids(); u = path.replace("{account}", list[0]); r = await fetch(u, { headers: { "Authorization": t } }); }
+        /* رفضٌ من كرانشي رول نفسِه (لا ٤٠١ ولا ٤٢٩ ولا تحدّي Cloudflare) ⇐ الرقمُ الآخر. وإن لم يُجب الآخرُ فالردُّ الأوّلُ هو ما يُبلَّغ —
+           فلا يصير ٤٠١ من رقمٍ لا يطابق «خرجت» تفصلُ الربط (المراجعة) */
+        if (path.indexOf("{account}") >= 0 && list.length > 1 && r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429 && src(r) !== "c") {
+          second = true;
+          var r2 = await fetch(path.replace("{account}", list[1]), { headers: { "Authorization": t } });
+          if (r2.ok) r = r2;
+        }
         var txt = await r.text(), why = "";
         /* 🆕 T927 — ٤٠٣ والرمزُ بلا ملفّ: السببُ معروف — «اختر ملفك» (المزامنةُ المخفيّة تنتهي بسبب \`profile\` ويُفتح الدخولُ لاختياره) */
         if (r.status === 403 && !profile) { say({ s: "gate", why: "noprof" }); post({ t: "api", id: id, status: 403, body: "", why: "s403.noprof" }); return; }
@@ -115,7 +128,8 @@ const BOOT = `(function () {
           /* 🆕 T927 — خطأُ كرانشي رول نفسِه بآخر مقطعٍ من رمزه (\`content.error.forbidden\` ⇐ \`forbidden\`): القياسُ يقول السببَ بالاسم */
           var code = "";
           if (src(r) === "j") { try { var jj = JSON.parse(txt); code = String(jj.code || jj.error || "").split(".").pop().replace(/[^\\w-]/g, "").slice(0, 9); } catch (e) {} }
-          why = "s" + r.status + src(r) + (code ? "." + code : "");
+          /* \`.2\` في آخره: جُرّب الرقمان (الملفّ ثمّ الحساب) ورُفضا كلاهما */
+          why = "s" + r.status + src(r) + (code ? "." + code.slice(0, second ? 6 : 9) : "") + (second ? ".2" : "");
         }
         post({ t: "api", id: id, status: r.status, body: txt, why: why });
       } catch (e) { post({ t: "api", id: id, status: 0, body: "", why: "snet" }); }
