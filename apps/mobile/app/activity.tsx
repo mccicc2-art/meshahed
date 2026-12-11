@@ -1,21 +1,19 @@
 import React from "react";
-import { useLocalSearchParams } from "expo-router";
-import { MyActivityScreen } from "../src/member/MyActivityScreen";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { ActivityFeedScreen } from "../src/member/ActivityFeedScreen";
 import { ErrorBoundary } from "../src/ErrorBoundary";
 import { originOf } from "../src/thread/route";
 
 /**
- * `/activity` — «النشاط» أصليّاً (🆕 D-1213). يُدفع من خانة «الإحصائيات · النشاط» في المكتبة ومن «حصيلة الأسبوع» في الرئيسيّة.
- * V-B (D-1356) — وإن سقطت فرسالةٌ و«حاول مجدداً» يعيد تركيبَها؛ لا صفحةَ ويبٍ بديلة.
+ * `/activity` — «النشاط» (🆕 D-1213؛ 🆕 T937 سجلّاً زمنيّاً بأزرار التقويم — أحمد ١٢ ديسمبر «٦٦ ل١ … نفذ»).
+ * المشاهداتُ صارت «يوميات» (T936): بابُ `scope=watch` القديمُ (إشعارٌ أو رابطٌ محفوظ) يذهب إليها.
  */
 export default function Activity() {
   const { from, scope } = useLocalSearchParams<{ from?: string; scope?: string }>();
-  const origin = originOf(from);
-  /* 🆕 D-1504 — `scope=watch` بابُ «سجلّ المشاهدة»: الشاشةُ نفسُها على رقاقة «مشاهدة»؛ وغيرُ ذلك «الكل» كما كان */
-  const initial = scope === "watch" ? "watch" : undefined;
+  if (scope === "watch") return <Redirect href={{ pathname: "/diary", params: from ? { from } : {} }} />;
   return (
     <ErrorBoundary screen="profile">
-      <MyActivityScreen from={origin} scope={initial} />
+      <ActivityFeedScreen from={originOf(from)} />
     </ErrorBoundary>
   );
 }
