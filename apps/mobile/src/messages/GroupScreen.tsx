@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Keyboard, Platform, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, Keyboard, Platform, Pressable, View, useWindowDimensions, type TextInputInstance, type ViewInstance } from "react-native";
+import { GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -24,7 +25,7 @@ import { PhotoViewer } from "./PhotoViewer";
 import { ChatDock, useKeyboardInset, usePicUpload } from "./chatDock";
 import { DeleteSheet, canUnsend, deleteRemote } from "./DeleteSheet";
 import { MentionList, useMentions } from "./mentions";
-import { Bubble, DayChip } from "./ConversationScreen";
+import { Bubble, DayChip, alpha, useSwipeTimes } from "./ConversationScreen";
 import { GroupAvatar, asBubbleEvent, nameIn, patchGroup, personIn, senderColor, sysLine, titleText } from "./groups";
 import { displayNameOf } from "@/core/people";
 import type { GroupMsgEvent, GroupSendBody, MsgEvent, MsgImage, MsgGroupConversation, SearchTitle } from "../contracts";
@@ -360,6 +361,10 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
   const [readInfo, setReadInfo] = useState<GroupMsgEvent | null>(null);
 
   const listRef = useRef<FlatList<Row>>(null);
+  /* 🆕 T-DM («١٣ أ») — السحبُ الجانبيُّ للأوقات نفسُه، وآخرُ ما أرسلتُ في القروب (سطرُ حالته) */
+  const { width: winW } = useWindowDimensions();
+  const { swipe, gesture: swipeGesture } = useSwipeTimes(winW);
+  const lastMine = useMemo(() => rows.find((r) => r.type === "msg" && r.g.mine)?.key ?? null, [rows]);
   const [flash, setFlash] = useState<string | null>(null);
   const jumpTo = useCallback(
     (mid: string) => {
@@ -383,8 +388,9 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
 
   return (
     <View ref={rootRef} style={{ flex: 1, backgroundColor: tokens.bg }}>
-      <ChatBackdrop bg={chatBg} top={headH} bottom={dockH} />
-      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: pane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
+      <ChatBackdrop bg={chatBg} top={0} bottom={dockH} />
+      {/* 🆕 T-DM (أحمد ١١ ديسمبر «١٣ أ» — القروبُ مثل المحادثة الثنائيّة) — الرأسُ شبهُ شفّافٍ فوق الخيط */}
+      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 3, paddingTop: pane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: alpha(tokens.bg, 0.86) }}>
         {selecting ? (
           <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
             <Pressable onPress={() => setSelected([])} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.msgSelectCancel} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
@@ -439,7 +445,7 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
       </View>
 
       {!g ? (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24, paddingTop: headH + 24 }}>
           {q.isError ? (
             <>
               <Text muted style={{ textAlign: "center" }}>{t.apiInternal}</Text>
@@ -450,6 +456,8 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
           )}
         </View>
       ) : (
+        <GestureHandlerRootView style={{ flex: 1 }}>
+        <GestureDetector gesture={swipeGesture}>
         <FlatList
           ref={listRef}
           /* 🆕 D-1438 — لمسُ المحادثة أو سحبُها يغلق لوحةَ «+» */
@@ -457,16 +465,31 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
           inverted
           data={rows}
           keyExtractor={(r) => r.key}
-          extraData={`${selected.join(",")}|${flash ?? ""}`}
+          extraData={`${selected.join(",")}|${flash ?? ""}|${lastMine ?? ""}`}
           renderItem={({ item }) => {
             if (item.type === "day") return <DayChip label={item.label} />;
             if (item.type === "sys") return <SysChip text={item.text} />;
             const mine = item.g.mine;
             const quotedName = item.g.reply ? nameIn(g, item.g.reply.sender_id, me, t) : "";
-            const bubble = (
+            /* 🆕 T-DM («١٣ أ») — الاسمُ الملوّن فوق أوّل فقاعةٍ من دفعة غيري والصورةُ بجانب آخرها كما كانا، لكنّهما الآن داخل الفقاعة
+               (`above` · `avatar`) فينزاحان معها حين يُسحب الخيطُ لكشف الأوقات */
+            const who = mine ? null : personIn(g, item.g.sender_id);
+            const senderName = mine ? "" : nameIn(g, item.g.sender_id, me, t);
+            return (
               <Bubble
                 e={item.e}
                 peerName={quotedName}
+                who={senderName}
+                swipe={swipe}
+                avatar={mine ? undefined : item.last ? { uri: who?.hide_name ? null : (who?.avatar_url ?? null) } : "slot"}
+                above={
+                  !mine && item.first ? (
+                    <Text size={12} weight="700" color={senderColor(item.g.sender_id)} numberOfLines={1} style={{ marginTop: 6, marginBottom: -1, paddingHorizontal: 4 }}>
+                      {senderName}
+                    </Text>
+                  ) : undefined
+                }
+                status={item.key === lastMine}
                 selecting={selecting}
                 selected={selected.includes(item.g.id)}
                 flash={flash === item.g.id}
@@ -485,33 +508,20 @@ export function GroupScreen({ id, from }: { id: string; from: Origin }) {
                 onImageFail={() => void queryClient.invalidateQueries({ queryKey: MESSAGES_KEY })}
               />
             );
-            if (mine) return bubble;
-            /* رسالةُ غيري: الاسمُ ملوّناً فوق أوّل فقاعةٍ من دفعته، والصورةُ بجانب آخرها — والمسافةُ محجوزةٌ لها في البقيّة */
-            const who = personIn(g, item.g.sender_id);
-            return (
-              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
-                <View style={{ width: 28, marginBottom: 6 }}>{item.last ? <Avatar uri={who?.hide_name ? null : who?.avatar_url ?? null} size={28} /> : null}</View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  {item.first ? (
-                    <Text size={12} weight="700" color={senderColor(item.g.sender_id)} numberOfLines={1} style={{ marginTop: 6, marginBottom: -1, paddingHorizontal: 4 }}>
-                      {nameIn(g, item.g.sender_id, me, t)}
-                    </Text>
-                  ) : null}
-                  {bubble}
-                </View>
-              </View>
-            );
           }}
           onScrollToIndexFailed={(info) => {
             listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
             setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 300);
           }}
           contentContainerStyle={{ paddingHorizontal: PAGE_PAD, paddingVertical: 16 }}
+          ListFooterComponent={<View style={{ height: headH }} />}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           initialNumToRender={16}
           windowSize={11}
         />
+        </GestureDetector>
+        </GestureHandlerRootView>
       )}
 
       {/* 🆕 D-1436 — `@` في آخر الحقل ⇒ أعضاءُ القروب المطابقون فوق الخانة؛ اللمسةُ تكمل الاسمَ ومسافةً بعده */}

@@ -222,6 +222,22 @@ test("لك: الدفعةُ لا تتجاوز ستّ ساعات مهما كثر �
   assert.deepEqual(ids(out), ["c:later", "c:tie", "c:viral"]);
 });
 
+/* 🆕 T-FRESH («٨ ب») — الجديدُ في ساعته الأولى فوق المدفوع بالتفاعل، بالأحدث */
+test("لك: منشورُ الدقيقة الأخيرة فوق منشورٍ عمرُه ٣٩ دقيقةً بإعجابين، والأقدمُ من ساعةٍ يرتّبه التفاعل", () => {
+  const H = 60 * 60 * 1000;
+  const M = 60 * 1000;
+  const now = 100 * H;
+  const out = orderCommunityFeed({
+    comments: [c("liked", now - 39 * M, { likes: 2, tmdb: 1 }), c("new", now - 1 * M, { tmdb: 2 }), c("old-hot", now - 3 * H, { likes: 6, tmdb: 3 }), c("old", now - 2 * H, { tmdb: 4 })],
+    news: [],
+    meId: "me",
+    showStrangers: true,
+    sort: "foryou",
+    now: T0 + now,
+  });
+  assert.deepEqual(ids(out), ["c:new", "c:liked", "c:old-hot", "c:old"]);
+});
+
 test("T683: one Loopz news after every 5 member posts; early news waits, leftovers are dropped", () => {
   const rows = ["n1", "c1", "n2", "c2", "c3", "c4", "c5", "n3", "c6"].map((k) => ({ kind: k[0] === "n" ? "news" : "comment", k }));
   assert.deepEqual(spaceNews(rows, 5).map((r) => r.k), ["n1", "c1", "c2", "c3", "c4", "c5", "n2", "c6"]);

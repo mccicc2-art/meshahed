@@ -42,7 +42,7 @@ export function TitlePicker({ onPick, placeholder }: { onPick: (t: SearchTitle) 
   return (
     <View style={{ gap: 12 }}>
       <SearchField value={q} onChange={setQ} placeholder={placeholder ?? t.searchPlaceholder} autoFocus />
-      <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView nestedScrollEnabled /* T-KB — داخل ورقةٍ تُمرَّر: أندرويد يعطي السحبَ للخارجيّة بلا هذا */ style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {short ? (
           <Text size={13} muted style={{ textAlign: "center", paddingVertical: 40 }}>{t.searchStart}</Text>
         ) : !data ? (

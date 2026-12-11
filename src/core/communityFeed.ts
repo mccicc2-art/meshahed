@@ -132,6 +132,12 @@ export const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
  */
 export const FORYOU_BOOST_MS = 60 * 60 * 1000;
 export const FORYOU_BOOST_CAP = 6;
+/**
+ * 🆕 T-FRESH (أحمد ١١ ديسمبر «٨ ب» — مراجعتا سارة الجديدتان غابتا تحت مراجعتها الأقدم بإعجابين): **الجديدُ في ساعته الأولى أعلى «لك» دائماً**
+ * بالأحدث، ثمّ يأخذ مكانَه بدفعة التفاعل. كانت ساعةٌ لكلّ إعجاب تُنزل منشوراً عمرُه دقيقةٌ تحت منشورٍ عمرُه ٣٩ دقيقةً عليه إعجابان —
+ * فيبدو الجديدُ غائباً. «من أتابعهم» بالأحدث أصلاً فلا يمسّه هذا
+ */
+export const FORYOU_FRESH_MS = 60 * 60 * 1000;
 
 export function orderCommunityFeed<
   C extends FeedCommentLike,
@@ -219,7 +225,10 @@ export function orderCommunityFeed<
   }
   if (o.sort === "foryou") {
     const lead = (r: OrderedFeedRow<C, N, T, G>) => r.at + Math.min(FORYOU_BOOST_CAP, Math.max(0, heat(r))) * FORYOU_BOOST_MS;
-    shown = [...shown].sort((a, b) => lead(b) - lead(a) || b.at - a.at);
+    const freshSince = (o.now ?? Date.now()) - FORYOU_FRESH_MS;
+    const fresh = shown.filter((r) => r.at >= freshSince).sort((a, b) => b.at - a.at);
+    const rest = shown.filter((r) => r.at < freshSince).sort((a, b) => lead(b) - lead(a) || b.at - a.at);
+    shown = [...fresh, ...rest];
   }
   /* «الأفضل» للزائر (D-629): عدٌّ خالصٌ والأحدثُ يفصل التعادل */
   if (o.sort === "top") {

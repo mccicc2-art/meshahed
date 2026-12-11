@@ -13,7 +13,7 @@ import { Avatar } from "../community/CommunityCards";
 import { TitlePicker } from "../search/TitlePickerSheet";
 import { FriendPicker, NoteField } from "./FriendPicker";
 import { displayNameOf, type PersonLite } from "@/core/people";
-import type { MsgShareBody, SearchTitle } from "../contracts";
+import type { MsgShareBody, MsgShareResult, SearchTitle } from "../contracts";
 
 /**
  * ====== الإرسالُ من التطبيق — Phase 11-M · M5 (خطّة §٣) ======
@@ -26,22 +26,28 @@ import type { MsgShareBody, SearchTitle } from "../contracts";
  * `TitlePicker`) **لا منتقٍ ثالث**. والصندوقُ يُبطَل بوسم الخادم (`me:messages`) فيظهر ما أُرسل حين يُفتح.
  */
 
-type Share = Omit<MsgShareBody, "recipient_id" | "note">;
+type Share = Omit<MsgShareBody, "recipient_id" | "recipient_ids" | "note">;
 
 function sendTo(recipient: string, s: Share, note: string | null) {
   return write<{ done: true }>("/api/v1/me/messages/share", { recipient_id: recipient, ...s, note } satisfies MsgShareBody);
+}
+/** 🆕 T-MULTI — أكثرُ من صديقٍ في طلبٍ واحد؛ الخادمُ يقول من وصلهم (خادمٌ أقدم بلا `sent` ⇐ وصل الأوّلُ وحده) */
+async function sendToMany(recipients: string[], s: Share, note: string | null) {
+  const r = await write<MsgShareResult>("/api/v1/me/messages/share", { recipient_id: recipients[0], recipient_ids: recipients, ...s, note } satisfies MsgShareBody);
+  return { sent: r?.sent?.length ?? 1, total: recipients.length };
 }
 
 /** «أرسِله لـ…» — العملُ ثابت */
 export function SendTitleSheet({ share, onClose, onToast, onError }: { share: Share; onClose: () => void; onToast: (s: string) => void; onError: (e: unknown) => void }) {
   const { t } = useApp();
   return (
-    <Sheet title={t.shareSendSheetTitle(share.title ?? "")} onClose={onClose}>
+    <Sheet title={t.shareSendSheetTitle(share.title ?? "")} onClose={onClose} scroll /* T-KB — المحتوى يُمرَّر فوق اللوحة وسحبُه يُنزلها، فـ«أرسل» يُبلَغ دائماً */>
       <FriendPicker
-        onSend={async (recipient, note) => {
-          await sendTo(recipient, share, note);
-          onToast(t.shareSentToast);
+        onSend={async (recipients, note) => {
+          const r = await sendToMany(recipients, share, note);
+          onToast(r.sent < r.total ? t.shareSentPartial(r.sent, r.total) : t.shareSentToMany(r.sent));
           onClose();
+          return r;
         }}
         onError={onError}
       />
@@ -82,7 +88,7 @@ export function StartConversationSheet({
   };
 
   return (
-    <Sheet title={t.convStartTitle(name)} onClose={onClose}>
+    <Sheet title={t.convStartTitle(name)} onClose={onClose} scroll /* T-KB — المحتوى يُمرَّر فوق اللوحة وسحبُه يُنزلها، فـ«أرسل» يُبلَغ دائماً */>
       <View style={{ gap: 12 }}>
         <Text size={12} muted>{t.convStartHint}</Text>
         {/* الطرفُ ثابتٌ فوق البحث — يُذكّر بمن نبدأ معه، بشارته (D-773ب) */}

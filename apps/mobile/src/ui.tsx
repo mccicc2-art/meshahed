@@ -123,6 +123,25 @@ export function firstStrongRtl(text: string): boolean | null {
   return null;
 }
 
+/**
+ * 🆕 T-RTL (أحمد ١١ ديسمبر: «تعديل الكتابة من اليمين لليسار للغة العربية» — مراجعةٌ تبدأ بـ«true story,» ثمّ عربيّةٌ كلُّها كانت
+ * تُكتب من اليسار، وخانةُ الردّ بكلمة «Dexter» كذلك): **جهةُ كلام الناس من غالب كلماته لا من أوّل حرف**. عددُ الكلمات العربيّة مقابل
+ * اللاتينيّة، والتعادلُ للعربيّة (التطبيقُ عربيُّ الأصل). الأسماءُ تبقى على أوّل حرفٍ قويّ (`firstStrongRtl` — T627) لأنّ الاسمَ
+ * كلمةٌ أو كلمتان وجهتُه قرارٌ معتمدٌ مستقلّ. `null` = لا حروف ⇒ يتبع المستدعي جهةَ الواجهة.
+ */
+export function contentIsRtl(text: string): boolean | null {
+  /* بالكلمات لا بالحروف: «Dexter رائع» كلمةٌ لكلٍّ فالتعادلُ للعربيّة — بالحروف كانت ستة لاتينيّةٍ تغلب أربعةً عربيّة */
+  let ar = 0;
+  let la = 0;
+  for (const word of text.split(/\s+/)) {
+    const rtl = firstStrongRtl(word);
+    if (rtl === true) ar++;
+    else if (rtl === false) la++;
+  }
+  if (ar === 0 && la === 0) return null;
+  return ar >= la;
+}
+
 export function Text({
   muted,
   size = 15,
@@ -131,7 +150,7 @@ export function Text({
   content,
   autoDir,
   chat,
-  children,
+  children: rawChildren,
   style: rawStyle,
   fixed,
   ...rest
@@ -187,11 +206,16 @@ export function Text({
      حرفٍ قويّ** (عربيّ أو لاتينيّ؛ الأرقامُ والرموزُ لا تقرّر — قاعدةُ `dir="auto"`)، ونصٌّ بلا حروفٍ يبقى على الواجهة.
      ⚠️ `"left"` في RN هي **بدايةُ اتجاه الواجهة** و`"right"` نهايتُه (تُقلبان في RTL)، فالمكتوبُ «عكسُ الواجهة أم لا»
      لا «يمين أم يسار». و`style` الصريح (توسيط) ما زال يغلب لأنّه يأتي بعد `base`. */
+  let children = rawChildren;
   if ((content || autoDir || chat) && typeof children === "string") {
-    const rtl = firstStrongRtl(children);
+    /* T-RTL — كلامُ الناس بغالب كلماته، والأسماءُ (`autoDir` وحده) بأوّل حرفٍ قويّ كما كانت */
+    const rtl = content || chat ? contentIsRtl(children) : firstStrongRtl(children);
     if (rtl !== null) {
       base.textAlign = rtl === I18nManager.isRTL ? "left" : "right";
       base.writingDirection = rtl ? "rtl" : "ltr";
+      /* T-RTL — أندرويد لا يقرأ `writingDirection` ويبني الفقرةَ من أوّل حرفٍ قويّ: «true story, و المفجع…» كانت تُصفّ يميناً وتُبنى
+         من اليسار. علامةُ RLM غيرُ مرئيّةٍ في العرض وحده (لا في قيمة خانة) تجعل أوّلَ حرفٍ قويٍّ عربيّاً كما قرّر غالبُ الكلمات */
+      if (rtl && Platform.OS === "android" && firstStrongRtl(children) === false) children = `\u200F${children}`;
     }
   }
   if (!fontsReady || typeof children !== "string") {
@@ -293,18 +317,35 @@ function latinPadFit(style: StyleProp<TextStyle>, weight: Weight): TextStyle | n
 }
 
 /**
+ * 🆕 T-RTL — **خانةُ الكتابة تأخذ جهةَ ما يُكتب فيها**، مرّةً واحدةً هنا لا في كلّ شاشة (كانت كلُّ شاشةٍ تكتب `"left"` أو
+ * `isRTL ? "right" : "left"` بنفسها، فخانةُ الردّ تكتب العربيّةَ من اليسار). الفارغةُ على جهة الواجهة، والمكتوبةُ بغالب كلماتها
+ * (`contentIsRtl`). ⚠️ محاذاةُ الخانة **فيزيائيّة** (كما في «بوست جديد» D-1448): `"right"` يمينٌ حقيقيّ. لا تُمسّ خانةٌ اختار
+ * مستدعيها جهتَها صراحةً (`writingDirection`) أو وسّطها، ولا خانةُ بريدٍ أو رابطٍ أو كلمةِ مرور. تُصدَّر لخانة الرسائل التي
+ * تكبّر خطَّها على الآيباد بنفسها (`chatDock`) فلا تمرّ بالسلّم مرّتين.
+ */
+export function inputDir(props: React.ComponentPropsWithRef<typeof RNTextInput>, flat?: TextStyle): TextStyle | null {
+  const f = flat ?? ((StyleSheet.flatten(props.style) ?? {}) as TextStyle);
+  const kb = props.keyboardType;
+  if (f.writingDirection !== undefined || f.textAlign === "center" || props.secureTextEntry || kb === "email-address" || kb === "url") return null;
+  const val = typeof props.value === "string" ? props.value : typeof props.defaultValue === "string" ? props.defaultValue : "";
+  const rtl = (val ? contentIsRtl(val) : null) ?? I18nManager.isRTL;
+  return { textAlign: rtl ? "right" : "left", writingDirection: rtl ? "rtl" : "ltr" };
+}
+
+/**
  * 🆕 T778 — **خانةُ الكتابة الواحدة** (مراجعةُ أحجام الآيباد): `TextInput` نفسُه، ومقاسُ خطّه وسطرُه على الآيباد بسلّم الخطّ
  * (١٥⇐١٧ · ١٧⇐٢٠) — كانت الخانةُ بمقاس الجوال والنصُّ حولها أكبر. الجوالُ كما هو حرفاً: الخصائصُ تمرّ كما كُتبت، والمرجعُ (`ref`)
  * خاصيّةٌ في React 19 فيصل الحقلَ نفسَه. بلا مقاسٍ مكتوب يأخذ ١٤ النظام ⇐ ١٦.
  */
 export function TextInput(props: React.ComponentPropsWithRef<typeof RNTextInput>) {
   const tab = useTabletUI();
-  if (!tab) return <RNTextInput {...props} />;
   const flat = (StyleSheet.flatten(props.style) ?? {}) as TextStyle;
+  const dir = inputDir(props, flat);
+  if (!tab) return dir ? <RNTextInput {...props} style={[props.style, dir]} /> : <RNTextInput {...props} />;
   const from = typeof flat.fontSize === "number" ? flat.fontSize : 14;
   const to = tabletUiSize(from);
   const scaled: TextStyle = typeof flat.lineHeight === "number" ? { fontSize: to, lineHeight: Math.round((flat.lineHeight * to) / from) } : { fontSize: to };
-  return <RNTextInput {...props} style={[props.style, scaled]} />;
+  return <RNTextInput {...props} style={[props.style, scaled, dir]} />;
 }
 
 /**

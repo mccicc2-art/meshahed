@@ -186,7 +186,7 @@ const ar = {
     "ثلاثة تبويبات: نشاط من تتابعهم، ونقاشات الأعمال، والأعضاء. ورسائلك من الزرّ أعلى الشاشة — اضغطه.",
   tourCommunityBodyApp:
     "هنا محادثاتك الخاصة ومجموعاتك، وبجانبها الإشعارات. ومن «محادثة جديدة» تراسل صديقاً أو تُنشئ مجموعة. والزرّ نفسه أعلى الرئيسية أيضاً.",
-  tourLinksTitle: "الربط وLoopz Plus",
+  tourLinksTitle: "مزامنة المشاهدة وLoopz Plus",
   tourLinksBody:
     "اربط Stremio أو سيرفر بيتك، فيسألك Loopz «شاهدت الحلقة؟» حين تُنهي حلقة. والحساب المجاني يربط تطبيقاً واحداً، ومع Plus خمسة وتتبّعٌ تلقائي دون سؤال.",
   /* المشتركُ «تتبّع تلقائي» عنده مفعّلٌ من البداية — فلا يُقال له إنّه سيُسأل */
@@ -1838,6 +1838,13 @@ const ar = {
   shareSendPickHint: "اختر صديقاً من متابعاتك المتبادلة",
   shareNoMutual: "لا متابعات متبادلة بعد — الإرسال متاحٌ لمن تتابعه ويتابعك.",
   shareSentToast: "أُرسل ✓",
+  /* 🆕 T-MULTI — الإرسالُ لأكثر من صديق */
+  /* المثنّى بلفظه لا برقمه («صديقَين»)، والجمعُ بعدده */
+  shareSendToMany: (n: number) => (n <= 1 ? "إرسال" : n === 2 ? "أرسل إلى صديقَين" : `أرسل إلى ${n} أصدقاء`),
+  shareSentToMany: (n: number) => (n <= 1 ? "أُرسل ✓" : n === 2 ? "أُرسل إلى صديقَين ✓" : `أُرسل إلى ${n} أصدقاء ✓`),
+  shareSentPartial: (sent: number, total: number) => `أُرسل إلى ${sent} من ${total} — تعذّر الباقون`,
+  shareSendPickHintMany: (max: number) => `اختر صديقاً أو أكثر من متابعاتك المتبادلة (حتى ${max})`,
+  shareRemoveFriend: (name: string) => `أزل ${name}`,
   shareLoadingPeople: "جارٍ التحميل…",
   // قائمة من أعمال فنان أو أجزاء سلسلة
   worksToListBtn: "أضِف أعماله إلى قائمة",
@@ -4294,7 +4301,7 @@ const ar = {
   stremioForPlus: "لمشتركي Loopz Plus",
   stremioSlotsBadge: "مجاناً لتطبيق واحد · ٥ مع Loopz Plus",
   stremioFullTitle: "خانتك ممتلئة",
-  stremioFullSub: "حسابك المجاني يربط تطبيقاً واحداً، وعندك تطبيق مربوط. فكّه من «الربط» في Loopz، أو اشترك في Loopz Plus واربط حتى ٥ تطبيقات.",
+  stremioFullSub: "حسابك المجاني يربط تطبيقاً واحداً، وعندك تطبيق مربوط. فكّه من «مزامنة المشاهدة» في Loopz، أو اشترك في Loopz Plus واربط حتى ٥ تطبيقات.",
   stremioNoContent: "الإضافة لا تعرض أي محتوى ولا روابط تشغيل.",
   stremioNeedAccount: "تحتاج حساب Loopz واشتراك Loopz Plus لتثبيت الإضافة",
   stremioReady: "رابطك الشخصي جاهز. اضغط وسيفتح Stremio على شاشة التثبيت.",
@@ -4375,7 +4382,8 @@ const ar = {
   kodiLinkedToast: "رُبط Kodi",
   kodiRevoked: "فُكّ ربط Kodi",
   /* 🆕 مدارُ الأجهزة (هجرة ٢٣٧ — أحمد ٥ نوفمبر): صفحةُ «الربط» وصفحاتُ الأجهزة و«اربط أجهزتك» و«اختر ما يبقى» */
-  linksTitle: "الربط",
+  /* 🆕 T-DRAWER (أحمد ١١ ديسمبر: الاسم الأخير «مزامنة المشاهدة» / Watch Sync) */
+  linksTitle: "مزامنة المشاهدة",
   /* 🆕 T758 — صفحةُ الربط وصفحةُ المنصّة وورقةُ «أُضيف إلى مكتبتك» (التصاميمُ المعتمدة ٤ ديسمبر، ومراجعةُ الصياغة COPY-LINKS-REVIEW) */
   linksDevicesSub: "تسجّل ما تشاهده عليها لحظة انتهائه",
   nfxSectionSub: "نقرأ سجلّ مشاهدتك منها ونضيفه إلى مكتبتك",
@@ -4865,7 +4873,7 @@ const en: Dict = {
     "Three tabs: Activity from people you follow, Discussions about titles, and Members. Your messages are behind the button at the top \u2014 tap it.",
   tourCommunityBodyApp:
     "Your private chats and groups live here, with Notifications next to them. Use \u201cNew chat\u201d to message a friend or start a group. The same button is at the top of Home too.",
-  tourLinksTitle: "Linking and Loopz Plus",
+  tourLinksTitle: "Watch Sync and Loopz Plus",
   tourLinksBody:
     "Link Stremio or your home server, and Loopz asks \u201cWatched it?\u201d when you finish an episode. A free account links one app; Plus links five and auto-tracks without asking.",
   tourLinksBodyPlus:
@@ -6001,6 +6009,11 @@ const en: Dict = {
   shareNoMutual:
     "No mutual follows yet — you can send to people who follow you back.",
   shareSentToast: "Sent ✓",
+  shareSendToMany: (n: number) => (n <= 1 ? "Send" : `Send to ${n} friends`),
+  shareSentToMany: (n: number) => (n <= 1 ? "Sent ✓" : `Sent to ${n} friends ✓`),
+  shareSentPartial: (sent: number, total: number) => `Sent to ${sent} of ${total} — the rest failed`,
+  shareSendPickHintMany: (max: number) => `Pick one or more friends you mutually follow (up to ${max})`,
+  shareRemoveFriend: (name: string) => `Remove ${name}`,
   shareLoadingPeople: "Loading…",
   // A list from a person's filmography or a franchise's parts
   worksToListBtn: "Add filmography to a list",
@@ -7969,7 +7982,7 @@ const en: Dict = {
   stremioForPlus: "For Loopz Plus members",
   stremioSlotsBadge: "Free for one app · 5 with Loopz Plus",
   stremioFullTitle: "Your slot is full",
-  stremioFullSub: "Your free account links one app, and one is linked. Unlink it under Linking in Loopz, or get Loopz Plus and link up to 5.",
+  stremioFullSub: "Your free account links one app, and one is linked. Unlink it under Watch Sync in Loopz, or get Loopz Plus and link up to 5.",
   stremioNoContent: "The addon shows no content and no playback links.",
   stremioNeedAccount: "You need a Loopz account and Loopz Plus to install the addon",
   stremioReady: "Your personal link is ready. Tap and Stremio opens on its install screen.",
@@ -8040,7 +8053,7 @@ const en: Dict = {
   kodiLinkedToast: "Kodi linked",
   kodiRevoked: "Kodi unlinked",
   /* 🆕 Device orbit (migration 237 — Ahmed 5 Nov) */
-  linksTitle: "Linking",
+  linksTitle: "Watch Sync",
   linksDevicesSub: "They log what you watch the moment you finish",
   nfxSectionSub: "We read your watch history and add it to your library",
   linksOrbitHint: "Hold any app and drag it to an empty slot",

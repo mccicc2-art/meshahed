@@ -217,7 +217,10 @@ export function parseFollowRequestBody(raw: unknown): FollowRequestBody | null {
  * نفسُه (`SendShareSheet` · `StartConversationSheet` في الويب). الاسمُ والملصقُ لحظةَ الإرسال كما يرسلهما الويب (D-048).
  */
 export type MsgShareBody = {
+  /** الأوّل من `recipient_ids` — يبقى للتطبيق الأقدم الذي يرسل صديقاً واحداً */
   recipient_id: string;
+  /** 🆕 T-MULTI (أحمد ١١ ديسمبر: «اذا بشير لصديقاتي ما اقدر ارسله لهم مره وحده») — حتّى `MSG_SHARE_MAX` صديقاً في ضغطةٍ واحدة */
+  recipient_ids?: string[];
   tmdb_id: number;
   media_type: "tv" | "movie";
   title: string | null;
@@ -227,6 +230,18 @@ export type MsgShareBody = {
 
 /** أقصى طول الملاحظة — حدُّ `sendShare` نفسُه */
 export const MSG_NOTE_MAX = 280;
+/** 🆕 T-MULTI — أقصى عددٍ من الأصدقاء في إرسالٍ واحد (حدُّ «المشاركة» ٢٠ في الدقيقة يتّسع لدفعتين) */
+export const MSG_SHARE_MAX = 10;
+/** 🆕 T-MULTI — ردُّ الإرسال لأكثر من صديق: من وصلهم ومن تعذّر (التطبيقُ الأقدم يقرأ `done` وحده) */
+export type MsgShareResult = { done: true; sent: string[]; failed: string[] };
+
+/** 🆕 T-MULTI — قائمةُ المستلمين من الجسم: `recipient_ids` أو `recipient_id` وحده (التطبيقُ الأقدم)، بلا تكرارٍ وبالحدّ */
+export function recipientsOf(raw: Record<string, unknown>, one: string, many: string): string[] | null {
+  const list = Array.isArray(raw[many]) ? (raw[many] as unknown[]) : typeof raw[one] === "string" ? [raw[one]] : [];
+  const ids = [...new Set(list.filter((x): x is string => typeof x === "string" && UUID.test(x)))];
+  if (!ids.length || ids.length > MSG_SHARE_MAX || ids.length !== list.length) return null;
+  return ids;
+}
 
 /** 🆕 D-1380 — أقصى طول الرسالة النصّيّة — قيدُ `direct_messages.body` في الهجرة ٢٠٠ (`core/dmPolicy` يقرؤه من هنا) */
 export const MSG_TEXT_MAX = 1000;
@@ -285,12 +300,13 @@ export function parseMsgPeerBody(raw: unknown): MsgPeerBody | null {
 export function parseMsgShareBody(raw: unknown): MsgShareBody | null {
   if (!raw || typeof raw !== "object") return null;
   const b = raw as Record<string, unknown>;
-  if (typeof b.recipient_id !== "string" || !UUID.test(b.recipient_id)) return null;
+  const ids = recipientsOf(b, "recipient_id", "recipient_ids");
+  if (!ids) return null;
   const id = Number(b.tmdb_id);
   if (!Number.isInteger(id) || id <= 0) return null;
   if (b.media_type !== "tv" && b.media_type !== "movie") return null;
   const title = typeof b.title === "string" && b.title.trim() ? b.title.trim().slice(0, 300) : null;
   const poster = typeof b.poster_path === "string" && b.poster_path ? b.poster_path : null;
   const note = typeof b.note === "string" ? b.note.replace(/\s+/g, " ").trim().slice(0, MSG_NOTE_MAX) || null : null;
-  return { recipient_id: b.recipient_id, tmdb_id: id, media_type: b.media_type, title, poster_path: poster, note };
+  return { recipient_id: ids[0], recipient_ids: ids, tmdb_id: id, media_type: b.media_type, title, poster_path: poster, note };
 }

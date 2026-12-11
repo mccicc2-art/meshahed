@@ -10,7 +10,7 @@ import { api, write } from "../api";
 import { haptic } from "../haptics";
 import type { FollowBody } from "../contracts";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Button, Text, contentIsRtl } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
@@ -62,8 +62,8 @@ const CLAMP_LINES = 12;
 
 /** 🆕 D-1448 — جهةُ الكلام من أوّل حرفٍ قويّ: عربيٌّ/عبريٌّ ⇒ يمين، لاتينيٌّ ⇒ يسار، ولا حرف ⇒ جهةُ الواجهة («بوست جديد» يقرؤها) */
 export function textIsRtl(text: string): boolean {
-  const strong = /[A-Za-z\u0590-\u08FF]/.exec(text)?.[0] ?? "";
-  return strong ? !/[A-Za-z]/.test(strong) : I18nManager.isRTL;
+  /* T-RTL — نسخةٌ واحدةٌ للقاعدة (`contentIsRtl` في `ui`) لا ثانيةٌ بقواعدَ أخرى: غالبُ الكلمات لا أوّلُ حرف */
+  return contentIsRtl(text) ?? I18nManager.isRTL;
 }
 
 /** 🆕 T602 (q22 «أ») — `big`: نصُّ الرأي أكبرُ بتباعدٍ أوسع (الكلامُ هو البطل)؛ منشوراتُ النقاش تبقى ١٤.

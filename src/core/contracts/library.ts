@@ -319,7 +319,8 @@ export type ListDetailPayload = {
 /** `full` (🆕 T454): الشرطُ كاملٌ من صفحة التعديل — بلا دمجِ «إخفاء»/«ترتيب» القديمين */
 export type SmartRuleBody = { listId: string; rule: Record<string, string>; full?: boolean };
 /** `POST /api/v1/lists/share-friend` — إرسالُ القائمة إلى صديق (متابعةٌ متبادلة)؛ `note` حتّى ٢٨٠ حرفاً */
-export type ShareFriendBody = { listId: string; recipientId: string; note?: string | null };
+/** 🆕 T-MULTI — `recipientIds` حتّى `MSG_SHARE_MAX`؛ `recipientId` وحده للتطبيق الأقدم */
+export type ShareFriendBody = { listId: string; recipientId?: string; recipientIds?: string[]; note?: string | null };
 /** `POST /api/v1/communities/post` — رسالةٌ في مجتمع (رابطُ القائمة في المشاركة) */
 export type CommunityPostBody = { communityId: string; body: string };
 /** `GET /api/v1/me/friends` — من أتابعه ويتابعني، بشكل `PersonLite` (قاعدةُ الإخفاء عند القارئ: `displayNameOf`) */

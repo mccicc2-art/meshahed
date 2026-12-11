@@ -6,7 +6,7 @@ import { ApiError, filePart, postForm } from "../api";
 import { shrinkForUpload } from "../imageShrink";
 import { useImageCrop, type CropShape } from "../imageCrop";
 import { useApp } from "../state";
-import { Text } from "../ui";
+import { Text, inputDir } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
@@ -279,7 +279,8 @@ export function ChatDock({
           accessibilityLabel={searching ? (mode === "gif" ? t.gifSearch : t.searchPlaceholder) : placeholder ?? t.shareReplyPlaceholder}
           returnKeyType={searching ? "search" : undefined}
           onLayout={(e) => setOneLine(e.nativeEvent.layout.height < (tabUI ? 56 : 50))}
-          style={{ flex: 1, minWidth: 0, minHeight: inLH + 18, maxHeight: 4 * inLH + 18, borderRadius: 20, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 14, paddingVertical: 9, fontSize: tabUI ? 18 : 15, lineHeight: inLH, color: tokens.fg, textAlign: "left", textAlignVertical: "center" }}
+          /* T-RTL — جهةُ الخانة من غالب كلمات ما كُتب فيها (`inputDir`) — كانت `"left"` فيكتب الردُّ العربيُّ من اليسار */
+          style={[{ flex: 1, minWidth: 0, minHeight: inLH + 18, maxHeight: 4 * inLH + 18, borderRadius: 20, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 14, paddingVertical: 9, fontSize: tabUI ? 18 : 15, lineHeight: inLH, color: tokens.fg, textAlignVertical: "center" }, inputDir({ value: searching ? q : text })]}
         />
         {searching ? null : (
         <Pressable

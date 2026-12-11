@@ -707,34 +707,56 @@ export function HomeScreen() {
       ),
     [qc],
   );
-  const askDone = useCallback(
-    async (a: Ask) => {
-      /* الحلقة: ✓ البطاقة نفسُه (تفاؤلُه و«تراجعُه» والتقييمُ السريع) — لا طريقَ ثانٍ للتأشير */
-      if (a.card.type === "show") return void markNext(a.card);
-      setAskBusy(true);
+  /* 🆕 T-CHK (أحمد ١١ ديسمبر: «لا يمكن التأشير على الفلم اني شاهدته» ثمّ «أ»: زرٌّ دائريٌّ في زاوية البطاقة الفارغة، والضغطةُ المطوّلةُ
+     باقية) — **فعلٌ واحدٌ لبابين**: ✓ بطاقة الفيلم الموقوف و«أكملته» في سؤال «كمّلت …؟» يكتبان الكتابةَ نفسَها بالتفاؤل نفسِه و«تراجع» نفسِه.
+     كان هذا الجسمُ داخل `askDone` وحده، فلم يكن على البطاقة صحٌّ أصلاً (`onCheck` غائبٌ للفيلم) */
+  const finishMovie = useCallback(
+    async (card: MovieStopCard, said: string) => {
       haptic.success();
-      const movie = (watched: boolean) => write<TrackResult>("/api/v1/track/movie", { movieTmdbId: a.id, runtime: null, watched } satisfies ToggleMovieBody);
-      askGone(a);
+      const movie = (watched: boolean) => write<TrackResult>("/api/v1/track/movie", { movieTmdbId: card.id, runtime: null, watched } satisfies ToggleMovieBody);
+      qc.setQueryData<HomePayload>(HOME_KEY, (prev) =>
+        prev
+          ? {
+              ...prev,
+              sections: {
+                ...prev.sections,
+                continue_movies: (prev.sections.continue_movies ?? []).filter((m) => m.id !== card.id),
+                continue_movies_total: prev.sections.continue_movies_total != null ? Math.max(0, prev.sections.continue_movies_total - 1) : prev.sections.continue_movies_total,
+              },
+            }
+          : prev,
+      );
       try {
         await movie(true);
         invalidateHome();
         /* الموضعُ لا يُمسح بالتأشير (الخادمُ يُخفي بطاقةَ ما شوهد)، فـ«تراجع» يعيد البطاقةَ بموضعها كما كانت. وفيلمٌ أدخله التأشيرُ
            المكتبةَ يخرج منها (D-238: من لم يكن متابعاً قبلها لا يبقى متابعاً بعدها) — `followed` غائبٌ من خادمٍ أقدم ⇒ لا يُخرَج شيء */
-        const wasOut = a.card.type === "movie" && a.card.followed === false;
+        const wasOut = card.followed === false;
         const undo = () =>
           void movie(false)
-            .then(() => (wasOut ? write<unknown>("/api/v1/track/unfollow", { tmdbId: a.id, mediaType: "movie" } satisfies UnfollowBody) : undefined))
+            .then(() => (wasOut ? write<unknown>("/api/v1/track/unfollow", { tmdbId: card.id, mediaType: "movie" } satisfies UnfollowBody) : undefined))
             .then(invalidateHome)
             .catch(onError);
-        toastHost.current?.say(t.stopAskDoneToast, { label: t.undoWatched, onPress: undo }, 6000, "success");
+        toastHost.current?.say(said, { label: t.undoWatched, onPress: undo }, 6000, "success");
       } catch (e) {
         invalidateHome();
         onError(e);
+      }
+    },
+    [qc, invalidateHome, onError, t],
+  );
+  const askDone = useCallback(
+    async (a: Ask) => {
+      /* الحلقة: ✓ البطاقة نفسُه (تفاؤلُه و«تراجعُه» والتقييمُ السريع) — لا طريقَ ثانٍ للتأشير */
+      if (a.card.type === "show") return void markNext(a.card);
+      setAskBusy(true);
+      try {
+        await finishMovie(a.card, t.stopAskDoneToast);
       } finally {
         setAskBusy(false);
       }
     },
-    [markNext, askGone, invalidateHome, onError, t],
+    [markNext, finishMovie, t],
   );
   /* «لسا بكمّله»: يُحفظ في الحساب (لا يُسأل في جهازٍ آخر)، والبطاقةُ باقية. **الأزرارُ مقفلةٌ حتى يعود الردّ** (مراجعةٌ مستقلّة):
      السؤالُ التالي يظهر فوراً تحت الإصبع نفسِه، وضغطةٌ ثانيةٌ كانت ستجيب عن عملٍ لم يُقرأ — وكتابتان معاً تُضيع إحداهما على الخادم.
@@ -805,9 +827,9 @@ export function HomeScreen() {
                 مفتاحُ «زر عرض أكمل المشاهدة» في التخصيص (`viewSwitch`؛ الغائبُ في حمولةٍ أقدم = ظاهر) */}
             <SectionHeader title={t.continueWatching} icon="play" onTitle={() => setAllSheet("continue")} action={d.prefs.viewSwitch !== false ? <HomeViewSwitch view={view} onToggle={toggleView} /> : undefined} seeAll={contCards.length > 1 ? t.allWord : undefined} onSeeAll={() => setAllSheet("continue")} />
             {sectionView(view, "continue") === "compact" ? (
-              <Column>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="row" group={grouped && c.type === "movie" ? stoppedTotal : undefined} backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? (grouped ? setAllSheet("watching") : openTitle("movie", c.id)) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" || (c.type === "movie" && !grouped) ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Column>
+              <Column>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="row" group={grouped && c.type === "movie" ? stoppedTotal : undefined} backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? (grouped ? setAllSheet("watching") : openTitle("movie", c.id)) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? (grouped ? undefined : () => void finishMovie(c, `${c.title} ✓`)) : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" || (c.type === "movie" && !grouped) ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Column>
             ) : (
-              <Rail>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="card" group={grouped && c.type === "movie" ? stoppedTotal : undefined} backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? (grouped ? setAllSheet("watching") : openTitle("movie", c.id)) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? undefined : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" || (c.type === "movie" && !grouped) ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Rail>
+              <Rail>{contCards.map((c) => <ContinueCard key={c.key} card={c} size={contSize} variant="card" group={grouped && c.type === "movie" ? stoppedTotal : undefined} backdropPath={c.type === "show" || c.type === "movie" ? c.backdrop_path : backdropOf(c.next.kind, c.next.id)} onPress={() => (c.type === "movie" ? (grouped ? setAllSheet("watching") : openTitle("movie", c.id)) : c.type === "show" ? openTitle("tv", c.id) : c.type === "towatch" ? setAllSheet("queue") : openList(c.list_id))} onCheck={c.type === "movie" ? (grouped ? undefined : () => void finishMovie(c, `${c.title} ✓`)) : c.type === "show" ? () => void markNext(c) : () => void markListNext(c)} busy={busyKeys.has(c.key)} onHold={c.type === "show" || (c.type === "movie" && !grouped) ? (anchor) => holdLibOpen(holdItemOf(c), anchor) : undefined} />)}</Rail>
             )}
             {ask ? <StoppedAsk target={ask} now={askNow} busy={askBusy || busyKeys.has(ask.card.key)} onDone={() => void askDone(ask)} onKeep={() => void askKeep(ask)} onLeave={() => void askLeave(ask)} /> : null}
           </View>
@@ -985,7 +1007,7 @@ export function HomeScreen() {
       ) : null,
     };
     return d.prefs.order.flatMap((k) => (k === "continue" ? [map[k], stremioNode] : [map[k]])).filter(Boolean);
-  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdItemOf, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError, askNow, askBusy, askDone, askKeep, askLeave]);
+  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, finishMovie, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdItemOf, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError, askNow, askBusy, askDone, askKeep, askLeave]);
 
   return (
     <CardStoreContext.Provider value={store}>

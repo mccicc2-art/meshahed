@@ -63,6 +63,9 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
      كبقيّة الشاشات — ٤٠٩ في ١٣ إنشاً أفقيّاً تأخذ الكبير، والخانةُ الأضيق (حدُّها `FAN_MIN_W` ٣٣٦) تأخذ مقاساً أصغرَ بالنسبة نفسِها.
      فسقط تمريرُ `fan` من هنا */
   const cardH = FAN_CARD_H;
+  /* 🆕 T-ALL (أحمد ١١ ديسمبر: «القوائم القليله ما يحتاج لها زر الكل») — «الكل» لعالمٍ لا يُرى كلُّه بسحبةٍ أو سحبتين: أربعُ قوائمَ فأكثر
+     على الجوال، وعلى الآيباد أكثرُ ممّا يتّسع له صفُّه وواحدةٌ بعده. كان يظهر من قائمتين — وصفٌّ فيه اثنتان يُقرأ كلُّه بسحبةٍ واحدة */
+  const allMin = tablet ? perRow + 1 : 3;
   /* 🆕 D-996 — «الكلّ» للعالم ورقةٌ أصليّة (كان باباً إلى `/news?tab=lists&fr=`): الردُّ يحمل
      مجموعاتِ العالم كاملةً، فالورقةُ تعرضها شبكةً بالبطاقة نفسِها ولا تطلب شيئاً */
   const [allOf, setAllOf] = useState<{ name: string; sets: LibraryListCard[] } | null>(null);
@@ -79,11 +82,11 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
     wasAway.current = away;
   }, [away, refetch, dataUpdatedAt]);
 
-  const rail = (key: string, title: string, lists: LibraryListCard[], seeAll?: boolean) =>
+  const rail = (key: string, title: string, lists: LibraryListCard[], seeAll?: boolean, curated?: boolean) =>
     lists.length === 0 ? null : (
       <View key={key}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_PAD, marginBottom: 10 }}>
-          <Icon name={seeAll ? "sparkle-star" : "list"} size={16} color={tokens.accent} />
+          <Icon name={curated ? "sparkle-star" : "list"} size={16} color={tokens.accent} />
           <Text size={17} weight="700" style={{ flex: 1 }} numberOfLines={1}>{title}</Text>
           {seeAll ? (
             <Pressable onPress={() => setAllOf({ name: title, sets: lists })} hitSlop={8}>
@@ -110,10 +113,10 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
         <>
           {/* الترتيب: لك · أوّلُ العوالم المنسَّقة (كان يُبلَغ برقاقة «منسّقة») · الرائجة · المجتمع · بقيّةُ العوالم */}
           {rail("foryou", t.listsForYou, p.for_you)}
-          {p.franchises.slice(0, 1).map((f) => rail(f.slug, f.name, f.sets, f.sets.length > 1))}
+          {p.franchises.slice(0, 1).map((f) => rail(f.slug, f.name, f.sets, f.sets.length > allMin, true))}
           {rail("trending", t.listsTrending, p.trending)}
           {rail("community", t.publicListsRail, p.community)}
-          {p.franchises.slice(1).map((f) => rail(f.slug, f.name, f.sets, f.sets.length > 1))}
+          {p.franchises.slice(1).map((f) => rail(f.slug, f.name, f.sets, f.sets.length > allMin, true))}
         </>
       )}
       {allOf ? (
@@ -128,6 +131,11 @@ export function ListsRails({ onOpenWeb }: { onOpenWeb: (path: string) => void })
             columnWrapperStyle={tablet ? undefined : { gap: 10 }}
             contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
             style={{ maxHeight: 560 }}
+            /* 🆕 T-ALL (أحمد: «زر الكل يتأخر جدا») — الورقةُ لا تجلب شيئاً (المجموعاتُ في اليد)، فالتأخّرُ رسمُ البطاقات كلِّها قبل أن تنزلق:
+               كانت `FlatList` ترسم عشراً بمراوحها وصورها في الإطار الأوّل (افتراضُها). الآن ما يملأ الورقةَ أوّلاً (أربعةُ صفوف — العددُ بالصفوف مع `numColumns`) والباقي بعد ظهورها */
+            initialNumToRender={4}
+            maxToRenderPerBatch={4}
+            windowSize={5}
             showsVerticalScrollIndicator={false}
             renderItem={({ item }) => (
               <View style={{ flex: 1 }}>

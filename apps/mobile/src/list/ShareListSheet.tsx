@@ -12,7 +12,7 @@ import { Sheet } from "../library/Sheet";
 import { haptic } from "../haptics";
 import { FriendPicker } from "../messages/FriendPicker";
 import { num } from "@/core/i18n";
-import type { CommunitiesPayload, CommunityPostBody, ListUpdateBody, ShareFriendBody } from "../contracts";
+import type { CommunitiesPayload, CommunityPostBody, ListUpdateBody, ShareFriendBody, MsgShareResult } from "../contracts";
 import { shareLink } from "../shareSheet";
 
 /**
@@ -93,7 +93,7 @@ export function ShareListSheet({
 
   const title = view === "friend" ? t.listShareToFriend : view === "community" ? t.listShareToCommunity : t.listShareSheetTitle;
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} scroll /* T-KB — المحتوى يُمرَّر فوق اللوحة وسحبُه يُنزلها، فـ«أرسل» يُبلَغ دائماً */>
       {view !== "main" ? (
         <Pressable onPress={() => setView("main")} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.convBackAria} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginBottom: 8 }}>
           <View style={{ transform: [{ rotate: "90deg" }] }}>
@@ -119,9 +119,11 @@ export function ShareListSheet({
       ) : view === "friend" ? (
         /* 🆕 M5 — المنتقي نفسُه صار مشتركاً (`messages/FriendPicker`) — «أرسِله لـ…» في صفحة العمل يرسم منه أيضاً */
         <FriendPicker
-          onSend={async (recipientId, note) => {
-            await write<{ done: true }>("/api/v1/lists/share-friend", { listId, recipientId, note } satisfies ShareFriendBody);
-            onToast(t.shareSentToast);
+          onSend={async (recipientIds, note) => {
+            /* 🆕 T-MULTI — حتّى عشرة أصدقاء في طلبٍ واحد؛ `recipientId` للخادم الأقدم */
+            const r = await write<MsgShareResult>("/api/v1/lists/share-friend", { listId, recipientId: recipientIds[0], recipientIds, note } satisfies ShareFriendBody);
+            const sent = r?.sent?.length ?? 1;
+            onToast(sent < recipientIds.length ? t.shareSentPartial(sent, recipientIds.length) : t.shareSentToMany(sent));
             onClose();
           }}
           onError={onError}
@@ -166,7 +168,7 @@ function CommunityPicker({ listUrl, onDone, onToast, onError }: { listUrl: strin
       ) : (
         <>
           <Text size={12} muted>{t.listSharePickCommunity}</Text>
-          <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
+          <ScrollView nestedScrollEnabled /* T-KB — داخل ورقةٍ تُمرَّر: أندرويد يعطي السحبَ للخارجيّة بلا هذا */ style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
             {rooms.map((c, i) => (
               <Pressable key={c.id} onPress={() => void post(c.id)} accessibilityRole="button" disabled={!!busyId} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: tokens.divider, opacity: pressed || busyId === c.id ? 0.6 : 1 })}>
                 <View style={{ width: 36, height: 36, borderRadius: 18, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>

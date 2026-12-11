@@ -22,13 +22,22 @@ test("الشخص: معرّفٌ صالحٌ وحدَه", () => {
 
 test("الإرسال (M5): عملٌ صالحٌ لصديق، والملاحظةُ تُطوى وتُقصّ", () => {
   assert.deepEqual(parseMsgShareBody({ recipient_id: U, tmdb_id: 7, media_type: "tv", title: " Lost ", poster_path: "/a.jpg", note: "  شوف\n  هذا " }), {
-    recipient_id: U, tmdb_id: 7, media_type: "tv", title: "Lost", poster_path: "/a.jpg", note: "شوف هذا",
+    recipient_id: U, recipient_ids: [U], tmdb_id: 7, media_type: "tv", title: "Lost", poster_path: "/a.jpg", note: "شوف هذا",
   });
   assert.equal(parseMsgShareBody({ recipient_id: U, tmdb_id: 7, media_type: "tv", title: "x", poster_path: null, note: "   " })?.note, null);
   assert.equal(parseMsgShareBody({ recipient_id: U, tmdb_id: 7, media_type: "tv", note: "y".repeat(400) })?.note?.length, MSG_NOTE_MAX);
   assert.equal(parseMsgShareBody({ recipient_id: U, tmdb_id: 0, media_type: "tv" }), null);
   assert.equal(parseMsgShareBody({ recipient_id: U, tmdb_id: 7, media_type: "anime" }), null);
   assert.equal(parseMsgShareBody({ recipient_id: "x", tmdb_id: 7, media_type: "movie" }), null);
+});
+
+/* 🆕 T-MULTI — حتّى عشرة أصدقاء في إرسالٍ واحد، بلا تكرار، والمعرّفُ الفاسدُ يُسقط الطلب كلَّه */
+test("الإرسال لأكثر من صديق (T-MULTI): القائمةُ والحدّ", () => {
+  const V = U.slice(0, -1) + "2";
+  assert.deepEqual(parseMsgShareBody({ recipient_id: U, recipient_ids: [U, V], tmdb_id: 7, media_type: "tv" })?.recipient_ids, [U, V]);
+  assert.equal(parseMsgShareBody({ recipient_ids: [U, "x"], tmdb_id: 7, media_type: "tv" }), null);
+  assert.equal(parseMsgShareBody({ recipient_ids: [], tmdb_id: 7, media_type: "tv" }), null);
+  assert.equal(parseMsgShareBody({ recipient_ids: Array.from({ length: 11 }, (_, i) => U.slice(0, -2) + String(i + 10)), tmdb_id: 7, media_type: "tv" }), null);
 });
 
 test("طلب المتابعة (N2-fix): معرّفٌ صالحٌ وقرارٌ صريح", () => {

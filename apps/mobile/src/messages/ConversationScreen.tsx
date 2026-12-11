@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLayout, useTabletUI } from "../layout";
-import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, I18nManager, Keyboard, Platform, Pressable, View, useWindowDimensions, type TextInputInstance, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -10,7 +12,7 @@ import { api, queryClient, write } from "../api";
 import { GifImage } from "../thread/GifPicker";
 import { useApp } from "../state";
 import { push } from "../push";
-import { BackChevron, Button, Text, firstStrongRtl, type ToastTone } from "../ui";
+import { BackChevron, Button, Text, contentIsRtl, type ToastTone } from "../ui";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
@@ -496,13 +498,20 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
     [rows],
   );
   const presence = presenceOf(seen.data?.last_seen, t, (iso) => timeAgo(iso, t));
+  /* 🆕 T-DM — السحبُ الجانبيّ للأوقات، وآخرُ ما أرسلتُ (سطرُ حالته)، وصورةُ صاحبه عند آخر رسالةٍ من كلِّ دفعة («١٠ أ») */
+  const { width: winW } = useWindowDimensions();
+  const { swipe, gesture: swipeGesture } = useSwipeTimes(winW);
+  const lastMine = useMemo(() => rows.find((r) => r.type === "ev" && r.e.mine)?.key ?? null, [rows]);
+  const peerAvatar = person?.hide_name ? null : (person?.avatar_url ?? null);
   const canSend = picked ? !sending : (!!text.trim() || !!pic) && !(pic && !pic.path) && !sending;
 
   return (
     <View ref={rootRef} style={{ flex: 1, backgroundColor: tokens.bg }}>
       {/* 🆕 D-1382 — الخلفيّةُ تحت كلِّ شيء؛ الترويسةُ والحقلُ بسطحهما فوقها، والخيطُ شفّافٌ عليها */}
-      <ChatBackdrop bg={chatBg} top={headH} bottom={dockH} />
-      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ paddingTop: pane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
+      <ChatBackdrop bg={chatBg} top={0} bottom={dockH} />
+      {/* 🆕 T-DM («١٢ أ») — **الرأسُ شبهُ شفّافٍ فوق الخيط** (كان أسودَ صلباً): الرسائلُ تمرّ تحته فتُرى من خلفه. لونُ الصفحة نفسُه بشفافيّة ٨٦٪
+          فيصحّ في «النهاري»؛ والضبابيّةُ الحقيقيّةُ مع أوّل بناءٍ مدفوع (مكتبتُها أصليّة) */}
+      <View onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))} style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 3, paddingTop: pane ? 0 : insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: alpha(tokens.bg, 0.86) }}>
         {selecting ? (
           /* 🆕 D-1401 — شريطُ التحديد مكانَ الترويسة كالواتس: رجوعٌ يلغي، والعدد، ثمّ «رد» و«نسخ» */
           <View style={{ height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 8, gap: 4 }}>
@@ -569,13 +578,13 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
 
       {!conv && person ? (
         /* 🆕 D-1380 — خيطٌ لم يبدأ: دعوةٌ لا فراغ، أو سطرُ الإغلاق حين لا يقبل صاحبُه رسائل */
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6, padding: 24 }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6, padding: 24, paddingTop: headH + 24 }}>
           <Icon name={canMsg === false ? "lock" : "comment"} size={26} color={tokens.muted} />
           <Text size={14} weight="700" style={{ textAlign: "center" }}>{canMsg === false ? t.msgNotAcceptingOf(name) : t.convSayHi(name)}</Text>
           {canMsg === false ? null : <Text size={12} muted style={{ textAlign: "center" }}>{t.convSayHiSub}</Text>}
         </View>
       ) : !conv ? (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24, paddingTop: headH + 24 }}>
           {q.isError || fresh.isError ? (
             <>
               <Text muted style={{ textAlign: "center" }}>{t.apiInternal}</Text>
@@ -586,6 +595,8 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
           )}
         </View>
       ) : (
+        <GestureHandlerRootView style={{ flex: 1 }}>
+        <GestureDetector gesture={swipeGesture}>
         <FlatList
           ref={listRef}
           /* 🆕 D-1438 — لمسُ المحادثة أو سحبُها يغلق لوحةَ «+» */
@@ -593,13 +604,17 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
           inverted
           data={rows}
           keyExtractor={(r) => r.key}
-          extraData={`${selected.join(",")}|${flash ?? ""}`}
-          renderItem={({ item }) =>
+          extraData={`${selected.join(",")}|${flash ?? ""}|${peerAvatar ?? ""}|${lastMine ?? ""}`}
+          renderItem={({ item, index }) =>
             item.type === "day" ? (
               <DayChip label={item.label} />
             ) : (
               <Bubble
                 e={item.e}
+                swipe={swipe}
+                /* الخيطُ مقلوب: الأحدثُ أوّلاً، فآخرُ رسالةٍ من دفعته هي التي ليس قبلها في المصفوفة رسالةٌ منه */
+                avatar={item.e.mine ? undefined : index > 0 && rows[index - 1].type === "ev" && !(rows[index - 1] as Extract<Row, { type: "ev" }>).e.mine ? "slot" : { uri: peerAvatar }}
+                status={item.key === lastMine}
                 peerName={name}
                 selecting={selecting}
                 selected={selected.includes(item.key)}
@@ -624,11 +639,15 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
             setTimeout(() => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }), 300);
           }}
           contentContainerStyle={{ paddingHorizontal: PAGE_PAD, paddingVertical: 16 }}
+          /* T-DM — الرأسُ فوق الخيط: أعلى الخيط (ذيلُه في القائمة المقلوبة) يُفسح له فلا تختفي أقدمُ رسالةٍ تحته */
+          ListFooterComponent={<View style={{ height: headH }} />}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           initialNumToRender={16}
           windowSize={11}
         />
+        </GestureDetector>
+        </GestureHandlerRootView>
       )}
 
       {/* 🆕 D-1380 — الحقلُ في كلِّ محادثة، وفي خيطٍ لم يبدأ ما لم يقفل صاحبُه الخاص */}
@@ -722,6 +741,11 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
   );
 }
 
+/** 🆕 T-DM — لونٌ بشفافيّة (`#rrggbb` ⇐ `#rrggbbaa`)؛ صيغةٌ أخرى تبقى كما هي */
+export function alpha(hex: string, a: number): string {
+  return /^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${Math.round(a * 255).toString(16).padStart(2, "0")}` : hex;
+}
+
 /** 🆕 D-1401 — فاصلُ اليوم: شارةٌ صغيرةٌ وسطَ الخيط فوق أوّل رسالةٍ منه */
 export function DayChip({ label }: { label: string }) {
   const { tokens } = useApp();
@@ -768,7 +792,8 @@ function metaPad(e: MsgEvent, t: ReturnType<typeof useApp>["t"]): string {
 }
 /** جهةُ الوقت: نهايةُ الكلام — يسارُ العربيّ ويمينُ الإنجليزيّ أيّاً كانت لغةُ الواجهة (`start`/`end` منطقيّتان فتُقلبان في RTL) */
 function metaSide(body: string): { end: number } | { start: number } {
-  const rtl = firstStrongRtl(body) ?? I18nManager.isRTL;
+  /* T-RTL — جهةُ الفقاعة نفسُها (`Text chat` ⇐ `contentIsRtl`)، وإلّا وقع الوقتُ فوق آخر سطرٍ في «Dexter حلو مره» */
+  const rtl = contentIsRtl(body) ?? I18nManager.isRTL;
   return rtl === I18nManager.isRTL ? { end: 10 } : { start: 10 };
 }
 
@@ -797,6 +822,11 @@ export function Bubble({
   mentions,
   onMention,
   onPath,
+  swipe,
+  avatar,
+  status,
+  above,
+  who,
 }: {
   e: MsgEvent;
   peerName: string;
@@ -816,9 +846,20 @@ export function Bubble({
   onMention?: (username: string) => void;
   /** 🆕 D-1439 — رابطُ لوبز في رسالة: المسارُ يُفتح بالشاشة الأصليّة */
   onPath?: (path: string) => void;
+  /** 🆕 T-DM (أحمد ١١ ديسمبر «١٠ أ») — المحادثةُ الثنائيّة: الوقتُ خارج الفقاعة يظهر بالسحب الجانبيّ (`swipe` مقدارُ السحب)؛ القروبُ بلا هذا كما كان */
+  swipe?: SharedValue<number>;
+  /** 🆕 T-DM — صورةُ صاحب الرسالة بجانب آخر رسالةٍ من دفعته (`uri`)، وفراغُها في باقي الدفعة (`slot`) كي تصطفّ الفقاعات */
+  avatar?: { uri: string | null } | "slot";
+  /** 🆕 T-DM — آخرُ رسالةٍ أرسلتُها: سطرُ حالتها («قرأها ✓✓») ظاهرٌ تحتها دائماً — إخفاءُ الأوقات لا يُخفي القراءة */
+  status?: boolean;
+  /** 🆕 T-DM (القروب «١٣ أ») — ما يعلو الفقاعةَ وينزاح معها (اسمُ المرسل الملوّن فوق أوّل رسالةٍ من دفعته) */
+  above?: React.ReactNode;
+  /** 🆕 T-DM — اسمُ مرسل هذه الرسالة لقارئ الشاشة (في القروب يختلف عن `peerName` الذي هو اسمُ صاحب الاقتباس) */
+  who?: string;
 }) {
   const { t, tokens } = useApp();
   const tabUI = useTabletUI();
+  const swiped = !!swipe;
   /* 🆕 D-1436 — `@عضو` بوزنٍ أثقل ومسطَّر، بلون النصّ نفسِه (على فقاعتي الذهبيّة لونُ التمييز لا يُقرأ). مقاطعُ `Text` داخل
      `Text`: كلُّ مقطعٍ يأخذ خطَّ حروفه (عربيّ/لاتينيّ) كالنصّ الكامل */
   /* 🆕 D-1439 — الروابطُ تُلمس (أحمد ١٦ أكتوبر: «إذا أحد رسل رابط لازم يكون لونه أزرق وأقدر أفتحه»): أزرقُ مسطّرٌ في فقاعات
@@ -847,7 +888,9 @@ export function Bubble({
         <ReplyQuote r={e.reply} peerName={peerName} onPress={tap(() => e.reply && e.reply.kind !== "gone" && onQuote(e.reply.id))} />
       </View>
     ) : null;
-  const textBubble = (body: string, withMeta: boolean, withQuote = false) => (
+  const textBubble = (body: string, withMeta0: boolean, withQuote = false) => {
+    const withMeta = withMeta0 && !swiped;
+    return (
     <View style={{ borderRadius: 18, paddingHorizontal: 14, paddingTop: withQuote ? 6 : 7, paddingBottom: 7, backgroundColor: e.mine ? tokens.bubbleMine : tokens.surface2, alignSelf: e.mine ? "flex-end" : "flex-start", minWidth: withQuote ? 180 : undefined }}>
       {withQuote ? quote : null}
       <Text size={MSG_SIZE} weight="500" chat color={e.mine ? tokens.onBubbleMine : tokens.fg} style={{ lineHeight: MSG_LINE }}>{bodyOf(withMeta ? body + metaPad(e, t) : body)}</Text>
@@ -857,7 +900,8 @@ export function Bubble({
         </View>
       ) : null}
     </View>
-  );
+    );
+  };
 
   let inner: React.ReactNode;
   /* 🆕 D-1441 — حذفها صاحبُها للجميع: سطرٌ خافتٌ مائلٌ بإطارٍ متقطّع مكانَها (لا لونُ صاحبها — لم يبق محتوى)، كالواتس */
@@ -928,7 +972,7 @@ export function Bubble({
               </View>
             ) : null}
             {/* بلا تعليق: الوقتُ على الصورة نفسِها في شريطٍ غامقٍ صغير — لا يصغّرها سطرٌ تحتها */}
-            {!e.body ? (
+            {!e.body && !swiped ? (
               <View style={{ position: "absolute", bottom: 7, end: 7, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9, backgroundColor: "rgba(0,0,0,0.5)" }}>
                 <Meta e={e} onDark />
               </View>
@@ -937,11 +981,13 @@ export function Bubble({
           {e.body ? (
             <View>
               <Text size={MSG_SIZE} weight="500" chat color={e.mine ? tokens.onBubbleMine : tokens.fg} style={{ lineHeight: MSG_LINE, paddingHorizontal: 11, paddingTop: 6, paddingBottom: 6, maxWidth: w }}>
-                {bodyOf(e.body + metaPad(e, t))}
+                {bodyOf(swiped ? e.body : e.body + metaPad(e, t))}
               </Text>
+              {swiped ? null : (
               <View style={[{ position: "absolute", bottom: 6 }, metaSide(e.body)]}>
                 <Meta e={e} />
               </View>
+              )}
             </View>
           ) : null}
         </Pressable>
@@ -978,7 +1024,7 @@ export function Bubble({
       <Pressable onPress={selecting ? () => onToggle(e) : undefined} onLongPress={hold} delayLongPress={300}>
         {textBubble(e.note, true)}
       </Pressable>
-    ) : (
+    ) : swiped ? null : (
       <View style={{ alignSelf: e.mine ? "flex-end" : "flex-start", paddingHorizontal: 6 }}>
         <Meta e={e} />
       </View>
@@ -1006,6 +1052,45 @@ export function Bubble({
     }
   }
   /* 🆕 D-1401 — المحدَّدةُ يتلوّن سطرُها كلُّه كالواتس (لونُ التطبيق خفيفاً)؛ والأصلُ الذي نزل إليه الاقتباسُ يومض مثلَه */
+  if (swipe) {
+    /* 🆕 T-DM — الصورةُ في طرف الفقاعة الخارجيّ (أوّلُ ابنٍ في صفٍّ يبدأ من جهة الواجهة)، والقارئُ الآليّ يسمع الوقتَ والحالةَ مع الرسالة:
+       العمودُ المكشوفُ بالسحب لا يبلغه من لا يسحب */
+    const tick = tickOf(e);
+    const state = tick === "check-double" ? t.msgRead : tick === "check-line" ? t.msgDelivered : tick === "clock" ? t.msgSending : null;
+    const what = e.kind === "reply" ? (e.deleted ? (e.mine ? t.msgDeletedMine : t.msgDeleted) : e.body || (e.gif_id ? "GIF" : t.msgPickImage)) : e.kind === "list" ? (e.list_name ?? "") : (e.title ?? "");
+    const a11y = [e.mine ? t.convYou : (who ?? peerName), what, clockOf(e.created_at, t), state].filter(Boolean).join("، ");
+    return (
+      <Pressable
+        onPress={selecting ? () => onToggle(e) : undefined}
+        onLongPress={hold}
+        delayLongPress={300}
+        accessibilityLabel={a11y}
+        accessibilityState={selecting ? { selected } : undefined}
+        style={{ marginHorizontal: -PAGE_PAD, paddingHorizontal: PAGE_PAD, paddingVertical: 2, backgroundColor: selected || flash ? `${tokens.accent}2e` : "transparent" }}
+      >
+        <SwipeTime e={e} swipe={swipe} />
+        <SwipeRow swipe={swipe}>
+          {avatar ? (
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+              {avatar === "slot" ? <View style={{ width: AVATAR_DM }} /> : <Avatar uri={avatar.uri} size={AVATAR_DM} />}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                {above}
+                {inner}
+              </View>
+            </View>
+          ) : (
+            inner
+          )}
+        </SwipeRow>
+        {status && state ? (
+          <View style={{ alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 6, marginTop: 2 }}>
+            <Text size={11} muted>{state}</Text>
+            {tick ? <Icon name={tick} size={tick === "clock" ? 11 : 13} color={tick === "check-double" ? tokens.accent : tokens.muted} /> : null}
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       onPress={selecting ? () => onToggle(e) : undefined}
@@ -1017,4 +1102,70 @@ export function Bubble({
       {inner}
     </Pressable>
   );
+}
+
+/* ——— 🆕 T-DM (أحمد ١١ ديسمبر: «إخفاء الوقت وإظهاره في حال التمرير على النص المرسل مثل الواتس» — «١٠ أ») ———
+   سحبٌ جانبيٌّ واحدٌ على المحادثة كلِّها (`useSwipeTimes`) يقرؤه كلُّ صفّ: الفقاعاتُ تنزاح نحو بداية الواجهة حتّى `REVEAL`، وعمودُ
+   الأوقات في طرفها الآخر يظهر تحتها ثمّ يعود كلُّ شيءٍ بنابضٍ عند رفع الإصبع. الصفُّ لا يسمع اللمسَ بنفسه (لا إيماءةَ لكلّ صفّ) */
+const REVEAL = 62;
+const AVATAR_DM = 26;
+/** اتّجاهُ الانزياح: نحو بداية الواجهة (يمينٌ في العربيّة) فيتكشّف طرفُ النهاية حيث رسائلي */
+const SHIFT_SIGN = I18nManager.isRTL ? 1 : -1;
+function SwipeRow({ swipe, children }: { swipe: SharedValue<number>; children: React.ReactNode }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: swipe.value * SHIFT_SIGN }] }));
+  return <Reanimated.View style={style}>{children}</Reanimated.View>;
+}
+function SwipeTime({ e, swipe }: { e: MsgEvent; swipe: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, swipe.value / (REVEAL * 0.7)) }));
+  return (
+    <Reanimated.View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[{ position: "absolute", end: 4, bottom: 6, alignItems: "center" }, style] /* بلا عرضٍ ثابت: «11:45 PM ✓✓» والخطُّ المكبَّر لا ينكسران سطرين — مراجعةُ الوكيل */}
+    >
+      <Meta e={e} />
+    </Reanimated.View>
+  );
+}
+/**
+ * الإيماءةُ نفسُها: تبدأ أفقيّةً بعد ١٢ نقطة وتفشل إن سبقها العمودُ (فيمضي تمريرُ الخيط)، ولا تبدأ من حافّة الشاشة (٢٤ نقطة) حيث
+ * رجوعُ النظام. تفعيلُها يلغي الضغطةَ المطوّلة الجارية، فالتحديدُ والسحبُ لا يجتمعان
+ */
+export function useSwipeTimes(width: number) {
+  const swipe = useSharedValue(0);
+  const x0 = useSharedValue(0);
+  const y0 = useSharedValue(0);
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .manualActivation(true)
+        .onTouchesDown((ev, m) => {
+          const p = ev.changedTouches[0];
+          if (!p) return;
+          if (p.absoluteX < 24 || p.absoluteX > width - 24) {
+            m.fail();
+            return;
+          }
+          x0.value = p.absoluteX;
+          y0.value = p.absoluteY;
+        })
+        .onTouchesMove((ev, m) => {
+          const p = ev.allTouches[0];
+          if (!p) return;
+          const dx = (p.absoluteX - x0.value) * SHIFT_SIGN;
+          const dy = Math.abs(p.absoluteY - y0.value);
+          if (dy > 10 && dy > Math.abs(dx)) m.fail();
+          else if (dx > 12) m.activate();
+          else if (dx < -12) m.fail();
+        })
+        .onUpdate((ev) => {
+          swipe.value = Math.max(0, Math.min(REVEAL, ev.translationX * SHIFT_SIGN));
+        })
+        .onFinalize(() => {
+          swipe.value = withSpring(0, { damping: 20, stiffness: 260 });
+        }),
+    [width, swipe, x0, y0],
+  );
+  return { swipe, gesture };
 }
