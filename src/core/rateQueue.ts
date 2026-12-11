@@ -69,8 +69,39 @@ export function sanitizeRateCard(v: unknown): string | null {
   return Number.isFinite(Date.parse(v)) ? v : null;
 }
 
-export function addRateSkip(list: readonly string[], key: string): string[] {
-  return sanitizeRateSkip([...list.filter((k) => k !== key), key]);
+export function addRateSkip(list: readonly string[], key: string | readonly string[]): string[] {
+  /* A-109 (المدقّق ١١ ديسمبر) — دفعةٌ كاملةٌ في كتابةٍ واحدة: كلُّ «لم أشاهده» كانت طلباً يعيد كتابةَ الحالة كلِّها، فمن تخطّى
+     أكثرَ من ثلاثين في الدقيقة ردّه حدُّ `updateUiState` وعادت أعمالُه إلى القائمة بصمت. الترتيبُ محفوظ والأحدثُ آخراً */
+  const keys = typeof key === "string" ? [key] : key;
+  const add = new Set(keys);
+  return sanitizeRateSkip([...list.filter((k) => !add.has(k)), ...keys]);
+}
+
+/** أقصى ما تحمله دفعةُ «لم أشاهده» الواحدة — العميلُ يقسم ما زاد على دفعاتٍ متتالية */
+export const RATE_SKIP_BATCH = 100;
+
+/**
+ * A-109 — جسمُ `POST /api/v1/me/rate-queue/skip`: `{ items: [{kind,id}…] }` (حتى `RATE_SKIP_BATCH`)، أو `{kind,id}` كما ترسله
+ * الحزمُ الأقدم. يعيد المفاتيحَ الصالحة بترتيبها، أو `null` إن لم يصحَّ شيء (فيُرفض الطلب كما كان).
+ */
+export function skipKeysFromBody(b: { kind?: unknown; id?: unknown; items?: unknown }): string[] | null {
+  const one = (kind: unknown, id: unknown): string | null => {
+    const k = kind === "tv" || kind === "movie" ? kind : null;
+    const n = Number(id);
+    return k && Number.isInteger(n) && n > 0 && n < 1e10 ? rateKey(k, n) : null;
+  };
+  if (Array.isArray(b.items)) {
+    if (b.items.length === 0 || b.items.length > RATE_SKIP_BATCH) return null;
+    const keys: string[] = [];
+    for (const it of b.items) {
+      const key = typeof it === "object" && it !== null ? one((it as { kind?: unknown }).kind, (it as { id?: unknown }).id) : null;
+      if (!key) return null;
+      keys.push(key);
+    }
+    return [...new Set(keys)];
+  }
+  const key = one(b.kind, b.id);
+  return key ? [key] : null;
 }
 
 export type RateSource = StatusSource & {

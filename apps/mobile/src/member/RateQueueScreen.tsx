@@ -25,7 +25,7 @@ import { RATE_QUEUE_KEY } from "./rateQueue";
 import { RateDeck } from "./RateDeck";
 import { num } from "@/core/i18n";
 import { messageOf } from "../settings/api";
-import { RATE_DECKS, rateDeckOf, type RateDeckId, type RateQueueItem, type RateQueuePayload } from "@/core/rateQueue";
+import { RATE_DECKS, RATE_SKIP_BATCH, rateDeckOf, type RateDeckId, type RateQueueItem, type RateQueuePayload } from "@/core/rateQueue";
 import type { RateBody, UnrateBody } from "@/core/contracts/track";
 import { tp, useLayout } from "../layout";
 
@@ -102,21 +102,39 @@ export function RateQueueScreen({ from }: { from: NativeRoot | "web" }) {
   const pending = useRef(new Map<string, { r: RateQueueItem; timer: ReturnType<typeof setTimeout> }>());
   /** «لم أشاهده» واحدةٌ بعد الأخرى: الخادمُ يقرأ الحالةَ ويكتبها، فطلبان متوازيان قد يُضيع أحدُهما الآخر (البند ٩) */
   const skips = useRef<Promise<unknown>>(Promise.resolve());
-  const sendSkip = useCallback(
-    (r: RateQueueItem, quiet = false) => {
-      const next = skips.current.then(() => write("/api/v1/me/rate-queue/skip", { kind: r.kind, id: r.id }));
-      skips.current = next.catch(() => undefined);
-      next.catch(() => {
-        if (quiet) return;
+  /* A-109 (المدقّق ١١ ديسمبر) — ما ينتظر الإرسال يخرج **دفعةً واحدة** متى فرغ الطلبُ السابق: طلبٌ لكلِّ عملٍ كان يصطدم بحدّ
+     ثلاثين في الدقيقة عند التخطّي السريع (أو عند المغادرة بأعمالٍ مؤجَّلةٍ كثيرة)، فتعود الأعمالُ إلى القائمة بصمت */
+  const skipQueue = useRef<{ r: RateQueueItem; quiet: boolean }[]>([]);
+  const skipQueued = useRef(false);
+  const flushSkips = useCallback((): void => {
+    if (skipQueued.current || !skipQueue.current.length) return;
+    skipQueued.current = true;
+    const next = skips.current.then(async () => {
+      skipQueued.current = false;
+      const batch = skipQueue.current.splice(0, RATE_SKIP_BATCH);
+      /* ما زاد على الدفعة يُجدوَل بعد هذه (السلسلةُ صارت تنتهي بها) */
+      flushSkips();
+      try {
+        await write("/api/v1/me/rate-queue/skip", { items: batch.map(({ r }) => ({ kind: r.kind, id: r.id })) });
+      } catch {
+        const loud = batch.filter((x) => !x.quiet);
+        if (!loud.length) return;
         setGone((g) => {
           const n = new Set(g);
-          n.delete(keyOf(r));
+          for (const { r } of loud) n.delete(keyOf(r));
           return n;
         });
         toast.current?.say(t.apiInternal);
-      });
+      }
+    });
+    skips.current = next.catch(() => undefined);
+  }, [t]);
+  const sendSkip = useCallback(
+    (r: RateQueueItem, quiet = false) => {
+      skipQueue.current.push({ r, quiet });
+      flushSkips();
     },
-    [t],
+    [flushSkips],
   );
   /* المغادرةُ تكتب ما بقي مؤجَّلاً وتُجدّد العددَ في الرئيسيّة و«تقييماتي» والمكتبة — لا كلُّ تقييم */
   useEffect(

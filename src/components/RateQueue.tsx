@@ -10,7 +10,7 @@ import { Dropdown, DropdownRow } from "@/components/ui/Dropdown";
 import { toast as showToast } from "@/lib/toast";
 import { posterUrl } from "@/core/media";
 import { getDict, num, type Locale } from "@/core/i18n";
-import { RATE_DECKS, rateDeckOf, rateKey, type RateDeckId, type RateQueueItem } from "@/core/rateQueue";
+import { RATE_DECKS, RATE_SKIP_BATCH, rateDeckOf, rateKey, type RateDeckId, type RateQueueItem } from "@/core/rateQueue";
 
 /**
  * ====== 🆕 T530 — «بانتظار تقييمك» في الويب (توأمُ `RateQueueScreen` في التطبيق) ======
@@ -42,6 +42,9 @@ export function RateQueue({ items: initial, locale }: { items: RateQueueItem[]; 
   const [items] = useState(() => initial);
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skips = useRef<Promise<unknown>>(Promise.resolve());
+  /* A-109 — ما ضُغط «لم أشاهده» عليه ولم يُرسَل بعد: يُرسَل دفعةً واحدة متى فرغ الطلبُ السابق */
+  const skipQueue = useRef<RateQueueItem[]>([]);
+  const skipQueued = useRef(false);
   /* أوّلُ رزمةٍ فيها شيء بالترتيب نفسِه (أفلامٌ ثمّ مسلسلاتٌ ثمّ أنمي) */
   const [filter, setFilter] = useState<RateDeckId>(() => RATE_DECKS.find((d) => initial.some((r) => rateDeckOf(r) === d)) ?? "movie");
   const [saved, setSaved] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -93,13 +96,29 @@ export function RateQueue({ items: initial, locale }: { items: RateQueueItem[]; 
     const k = rateKey(r.kind, r.id);
     setMenu(null);
     drop(k);
-    /* واحدةٌ بعد الأخرى (الخادمُ يقرأ الحالةَ ويكتبها، فطلبان متوازيان قد يُضيع أحدُهما الآخر — كالتطبيق) */
-    const next = skips.current.then(() => post("/api/v1/me/rate-queue/skip", { kind: r.kind, id: r.id }));
-    skips.current = next.catch(() => undefined);
-    next.catch(() => {
-        undrop(k);
+    /* واحدٌ بعد الآخر (الخادمُ يقرأ الحالةَ ويكتبها، فطلبان متوازيان قد يُضيع أحدُهما الآخر — كالتطبيق).
+       A-109 (المدقّق ١١ ديسمبر) — **وما تراكم أثناء الطلب يُرسَل دفعةً واحدة**: طلبٌ لكلِّ عملٍ كان يصطدم بحدّ ثلاثين في
+       الدقيقة عند التخطّي السريع، فيعود العملُ إلى القائمة */
+    skipQueue.current.push(r);
+    flushSkips();
+  }
+
+  function flushSkips() {
+    if (skipQueued.current || !skipQueue.current.length) return;
+    skipQueued.current = true;
+    const next = skips.current.then(async () => {
+      skipQueued.current = false;
+      const batch = skipQueue.current.splice(0, RATE_SKIP_BATCH);
+      /* ما زاد على الدفعة يُجدوَل بعد هذه (السلسلةُ صارت تنتهي بها) */
+      flushSkips();
+      try {
+        await post("/api/v1/me/rate-queue/skip", { items: batch.map((x) => ({ kind: x.kind, id: x.id })) });
+      } catch {
+        for (const x of batch) undrop(rateKey(x.kind, x.id));
         showToast(t.apiInternal, { tone: "error" });
-      });
+      }
+    });
+    skips.current = next.catch(() => undefined);
   }
 
   return (

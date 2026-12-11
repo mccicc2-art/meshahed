@@ -63,3 +63,15 @@ test("skips are clean, unique, capped, newest last", () => {
   assert.equal(sanitizeRateCard("2026-11-30T00:00:00.000Z"), "2026-11-30T00:00:00.000Z");
   assert.equal(sanitizeRateCard("soon"), null);
 });
+
+test("A-109: a batch of skips is one union, newest last, cap kept", async () => {
+  const { addRateSkip: add, skipKeysFromBody, RATE_SKIP_BATCH } = await import("./rateQueue.ts");
+  assert.deepEqual(add(["tv-1", "movie-2"], ["movie-2", "tv-3"]), ["tv-1", "movie-2", "tv-3"]);
+  assert.deepEqual(add(["tv-1"], "tv-1"), ["tv-1"]);
+  assert.deepEqual(skipKeysFromBody({ kind: "tv", id: 5 }), ["tv-5"]);
+  assert.deepEqual(skipKeysFromBody({ items: [{ kind: "movie", id: 7 }, { kind: "tv", id: "8" }, { kind: "movie", id: 7 }] }), ["movie-7", "tv-8"]);
+  assert.equal(skipKeysFromBody({ items: [{ kind: "movie", id: 7 }, { kind: "x", id: 1 }] }), null);
+  assert.equal(skipKeysFromBody({ items: [] }), null);
+  assert.equal(skipKeysFromBody({ items: Array.from({ length: RATE_SKIP_BATCH + 1 }, (_, i) => ({ kind: "tv", id: i + 1 })) }), null);
+  assert.equal(skipKeysFromBody({ kind: "tv", id: -1 }), null);
+});
