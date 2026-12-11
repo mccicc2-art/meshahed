@@ -4,6 +4,7 @@ import { useState } from "react";
 import { getDict, type Locale } from "@/core/i18n";
 import { dirOf } from "@/core/dir";
 import { Icon } from "./Icon";
+import { ReviewMarkup } from "./ReviewMarkup";
 
 /**
  * **حاجبُ الحرق** (D-261، قرارُ أحمد: «وصفُ TMDB خلف حاجب حرق»).
@@ -84,7 +85,8 @@ export function SpoilerText({
               dir={dirOf(text)}
               className="fs-content text-14 leading-relaxed text-foreground/80 whitespace-pre-line"
             >
-              {text}
+              {/* 🆕 T924 — الرأيُ المحجوبُ كلُّه يُرى بتنسيقه بعد كشفه */}
+              <ReviewMarkup text={text} locale={locale} />
             </p>
           )}
           {children}

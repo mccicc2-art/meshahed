@@ -9,6 +9,7 @@ import { ogFonts } from "@/lib/og";
 import { REVIEW_OG, REVIEW_POST_WIDTH, reviewOgElement, reviewPostElement, type ReviewShareInput } from "@/lib/reviewPost";
 import { SITE_URL } from "@/lib/site";
 import { dataUrl } from "@/lib/fetchableImage";
+import { plainReview } from "@/core/reviewMarkup";
 
 /* الصورةُ تُرسم بـ`ImageResponse` وتقرأ خطوطَها وعلامةَ لوبز من القرص */
 export const runtime = "nodejs";
@@ -101,7 +102,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ type
     line,
     art,
     rating: r.rating,
-    review: ratingOnly ? null : said,
+    /* 🆕 T924 — الصورةُ نصٌّ بلا رموز، والحرقُ الجزئيُّ يُكتب «(حرق)» لا نصَّه */
+    review: ratingOnly ? null : plainReview(said ?? "", { mark: locale === "en" ? "(spoiler)" : "(حرق)" }) || null,
   };
   const fmt = q.get("format");
   /* 🔴 مراجعةُ الوكيل (T530 ٢، البند ١): المفتاحُ بحروفٍ صغيرة — `ImageResponse` يكتب `cache-control` سنةً، والمفتاحُ الكبيرُ يُضاف

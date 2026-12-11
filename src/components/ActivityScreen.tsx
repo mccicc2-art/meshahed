@@ -1,5 +1,6 @@
 "use client";
 
+import { plainReview } from "@/core/reviewMarkup";
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
@@ -320,7 +321,7 @@ function Row({
             <span className="block text-12 text-muted">{t.spoilerMark}</span>
           ) : item.review ? (
             <span dir="auto" className="block text-13 leading-snug text-foreground/85 line-clamp-2 [overflow-wrap:anywhere]">
-              {item.review}
+              {plainReview(item.review)}
             </span>
           ) : null)}
 

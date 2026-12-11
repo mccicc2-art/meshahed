@@ -1,5 +1,6 @@
 "use server";
 import { cleanRatingExtras } from "@/core/ratingExtras";
+import { clampReview, reviewMentions } from "@/core/reviewMarkup";
 import { saveRatingExtras } from "@/lib/ratingExtras";
 import { cleanReviewImages } from "@/core/reviewImages";
 
@@ -1775,7 +1776,8 @@ export async function rateEpisode(input: {
       p_rating: intIn(input.rating, 1, 10),
       /* يُقصّ هنا كما يُقصّ في القاعدة: رسالةُ خطأٍ من Postgres ليست
          رسالةً للمستخدم (نفس قاعدة النبذة في D-044) */
-      p_review: (input.review ?? "").trim().slice(0, 2000) || null,
+      /* 🆕 T924 («س٤٨ أ») — الحدُّ ما يُرى لا الرموز (`clampReview`): ٢٠٠٠ حرفٍ ظاهرٍ وحتى ٢٦٠٠ بالرموز */
+      p_review: clampReview(input.review ?? "") || null,
       p_runtime: input.runtime == null ? null : intIn(input.runtime, 0, 10_000),
       /* قبل الهجرة ٢١٧ لا مكانَ للراية: تُرسَل وحدَها حين تُعطى، فلا تفشل كتابةٌ من غير مفتاح */
     };
@@ -1785,10 +1787,20 @@ export async function rateEpisode(input: {
     );
     /* 🔴 D-1503 — **الكودُ قد يسبق الهجرة ٢١٧**: دالّةٌ بستّة معاملاتٍ لا تعرف `p_spoiler` (PGRST202) — فيُعاد النداءُ بلا الراية
        ويُحفظ التقييم، ولا يسقط حفظُ رأيٍ لأجل رايةٍ لم يُفعَّل مكانُها بعد */
+    let withSpoiler = typeof input.spoiler === "boolean";
     if (error && (error as { code?: string }).code === "PGRST202" && typeof input.spoiler === "boolean") {
+      withSpoiler = false;
       ({ error } = await supabase.rpc("set_episode_rating", args));
     }
+    /* 🆕 T924 — قيدُ القاعدة القديم (`episode_ratings_review_check`: ٢٠٠٠ حرفٍ خامّ) يردّ رأياً منسّقاً طويلاً حتى تُشغَّل هجرةُ ٣٢٤ —
+       فيُعاد بالحدّ القديم ولا يسقط الحفظ */
+    if (error && (error as { code?: string }).code === "23514" && args.p_review && args.p_review.length > 2000) {
+      const old = { ...args, p_review: clampReview(args.p_review, 2000) || null };
+      ({ error } = await supabase.rpc("set_episode_rating", withSpoiler ? { ...old, p_spoiler: input.spoiler } : old));
+    }
     guard(error);
+    /* 🆕 T924 («س٤٧ أ») — من ذُكر بـ`@` في رأي الحلقة يُخبَر (الدفعُ بمفتاحه: تعديلُ الرأي لا يعيده) */
+    if (args.p_review) notifyReviewMentions(supabase, { actorId: user.id, text: args.p_review, tmdbId: showTmdbId, mediaType: "tv", ep: { season, episode } });
     /* 🆕 R58 — **من قيّم حلقةً فقد شاهدها وما قبلها** (أحمد ٢١ أكتوبر «٢ أ»: «التقييم فقط للحلقة اللي قيّمها»): التقييمُ
        للحلقة وحدَها، والمشاهدةُ تُعلَّم حتى هي — في كلّ مكانٍ يُقيَّم منه (القلم وصفحة العمل، «٣ أ»). أثرٌ لا شرط. */
     /* 🆕 T788 — صورُ مراجعة الحلقة كتابةٌ ثانيةٌ على صفّي (سياسةُ «own episode ratings»)، كصور رأي العمل (T784): الرأيُ لا يسقط
@@ -2614,7 +2626,8 @@ export async function saveRating(input: {
   if (input.mediaType === "movie") await assertMovieOut(input.tmdbId);
 
   const rating = Math.max(1, Math.min(10, Math.round(Number(input.rating) || 1)));
-  const review = input.review.trim().slice(0, 2000);
+  /* 🆕 T924 («س٤٨ أ») — الحدُّ ما يُرى لا الرموز */
+  const review = clampReview(input.review);
 
   /* 🆕 D-1467 — نعرف قبل الكتابة هل هذا أوّلُ تقييمٍ للعمل: المشاهدةُ تُستنتج من التقييم الأوّل وحدَه،
      فتعديلُ نصِّ الرأي لاحقاً لا يعيد مشاهدةً ألغاها صاحبُها بيده */
@@ -2662,6 +2675,8 @@ export async function saveRating(input: {
       .update({ imported_from: null })
       .match({ user_id: user.id, tmdb_id: input.tmdbId, media_type: input.mediaType })
       .not("imported_from", "is", null);
+    /* 🆕 T924 («س٤٧ أ») — من ذُكر بـ`@` في الرأي يُخبَر حين يتغيّر النصّ (مفتاحُ الدفع يمنع تكراره لمن أُخبر) */
+    notifyReviewMentions(supabase, { actorId: user.id, text: review, tmdbId: input.tmdbId, mediaType: input.mediaType === "tv" ? "tv" : "movie" });
   }
 
   if (!before) await watchedFromRating(supabase, user.id, input);
@@ -7198,6 +7213,52 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
     reviews,
     reviewsSkipped: reviewsSkipped + reviewsDropped,
   };
+}
+
+/**
+ * 🆕 T924 (أحمد ١١ ديسمبر «س٤٧ أ») — **من ذُكر بـ`@` في مراجعةٍ يُخبَر**: كانت الإشارةُ تعمل في الردود والنقاش وحدها. حدُّ عشرة
+ * أسماء، وصاحبُ الملفّ الخاصّ لا يُخبَر بإشارته إلّا من يرى مراجعاتِه (متابِعٌ أو ممنوحٌ مكتبتَه) — شرطُ الجرس نفسُه. يُقرأ بجلسة
+ * الكاتب (صفوفُه هو)، والدفعُ من `notifySignal` بمفتاحٍ يمنع تكراره حين يُعدَّل الرأي. الوجهةُ المراجعةُ نفسُها، والحلقةُ بحلقتها.
+ * ⚠️ الدفعُ وحده الآن: سطرُ الجرس الدائم يحتاج فرعاً في `my_signals` (هجرة). بعد الردّ (`after`) — الحفظُ لا ينتظره.
+ */
+function notifyReviewMentions(
+  supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],
+  input: { actorId: string; text: string; tmdbId: number; mediaType: "tv" | "movie"; ep?: { season: number; episode: number } },
+) {
+  const names = reviewMentions(input.text);
+  if (!names.length) return;
+  after(async () => {
+    try {
+      const [{ data: profs }, { data: me }] = await Promise.all([
+        supabase.from("profiles").select("id").in("username", names),
+        supabase.from("profiles").select("is_private").eq("id", input.actorId).maybeSingle(),
+      ]);
+      let to = [...new Set(((profs ?? []) as { id: string }[]).map((p) => p.id))].filter((id) => id !== input.actorId);
+      if (to.length && (me as { is_private?: boolean | null } | null)?.is_private) {
+        const [{ data: f }, { data: g }] = await Promise.all([
+          supabase.from("user_follows").select("follower_id").eq("following_id", input.actorId).in("follower_id", to),
+          supabase.from("library_grants").select("grantee_id").eq("owner_id", input.actorId).in("grantee_id", to),
+        ]);
+        const ok = new Set([...((f ?? []) as { follower_id: string }[]).map((r) => r.follower_id), ...((g ?? []) as { grantee_id: string }[]).map((r) => r.grantee_id)]);
+        to = to.filter((id) => ok.has(id));
+      }
+      const ref = input.ep ? `${input.ep.season}:${input.ep.episode}` : null;
+      for (const id of to)
+        notifySignal({
+          to: id,
+          kind: "mention_review",
+          actorId: input.actorId,
+          tmdbId: input.tmdbId,
+          mediaType: input.mediaType,
+          titleOwner: input.actorId,
+          reviewOwner: input.actorId,
+          ref,
+          dedupe: `mention_review:${input.actorId}:${input.mediaType}:${input.tmdbId}:${ref ?? "t"}:${id}`,
+        });
+    } catch {
+      /* الإخبارُ لا يحبس الحفظ */
+    }
+  });
 }
 
 /** 🆕 T922 — مهلةُ جلب ملصقات الأفلام داخل طلب الكتابة؛ ما يتأخّر عنها يُملأ بعد الردّ */

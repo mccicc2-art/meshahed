@@ -1,3 +1,4 @@
+import { ReviewMarkup } from "@/components/ReviewMarkup";
 import { smartBanner } from "@/lib/appLinks";
 import Link from "next/link";
 import { realMentions } from "@/lib/mentionsCore";
@@ -340,7 +341,7 @@ export default async function ReviewPage({
               dir={dirOf(r.review)}
               className="fs-content mt-3 text-15 leading-relaxed text-foreground whitespace-pre-line"
             >
-              {r.review}
+              <ReviewMarkup text={r.review ?? ""} locale={locale} />
             </p>
           ))}
         {/* 🆕 T784 — صورُ الرأي تتبدّل وحدها؛ ومع إعلان الحرق تختبئ خلف زرٍّ يكشفها القارئ */}

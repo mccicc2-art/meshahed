@@ -1,3 +1,4 @@
+import { ReviewText } from "./ReviewText";
 import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
@@ -295,7 +296,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                     <Text size={13.5} weight="800" color={tokens.accent}>{d.my_rating != null ? t.epEditReview : t.epWriteReview}</Text>
                   </Pressable>
                 </View>
-                {d.my_review ? <Text size={14} style={{ lineHeight: 22 }} numberOfLines={4}>{d.my_review}</Text> : null}
+                {d.my_review ? <ReviewText text={d.my_review} lineHeight={22} numberOfLines={4} /> : null}
                 {d.my_images?.length ? <ReviewImageCarousel images={d.my_images} /> : null}
               </View>
             ) : null}
@@ -362,7 +363,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                             </View>
                           ) : (
                             <>
-                              <Text size={14} style={{ lineHeight: 22 }}>{r.review}</Text>
+                              <ReviewText text={r.review} lineHeight={22} />
                               {r.images?.length ? <ReviewImageCarousel images={r.images} /> : null}
                             </>
                           )}

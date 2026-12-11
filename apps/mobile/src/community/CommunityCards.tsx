@@ -1,3 +1,5 @@
+import { plainReview } from "@/core/reviewMarkup";
+import { ReviewText } from "../title/ReviewText";
 import React, { memo, useRef, useState } from "react";
 import { useTabletUI } from "../layout";
 import { talkActivity } from "@/core/talkSort";
@@ -68,7 +70,7 @@ export function textIsRtl(text: string): boolean {
 
 /** 🆕 T602 (q22 «أ») — `big`: نصُّ الرأي أكبرُ بتباعدٍ أوسع (الكلامُ هو البطل)؛ منشوراتُ النقاش تبقى ١٤.
  *  🆕 T625 (أحمد: «خطّ المراجعات في النشاط صغّره درجة») — ١٧/٢٧ ⇐ ١٦/٢٥ */
-function ClampedText({ text, onPress, big = false }: { text: string; onPress: () => void; big?: boolean }) {
+function ClampedText({ text, onPress, big = false, markup = false }: { text: string; onPress: () => void; big?: boolean; markup?: boolean }) {
   /* ↪️ T778 — كان ×١٫١٦ بالطول على الآيباد وحده (T753)؛ صار سلّمُ الآيباد في `Text` يكبّر النصَّ في الاتّجاهين (١٤⇐١٨ · ١٦⇐١٩)
      فيساوي غرفةَ النقاش (قاعدةُ R54: «حجمٌ واحد» في الغرفة والخطّ) — والضربُ هنا كان سيكبّره مرّتين */
   const size = big ? 16 : 14;
@@ -80,10 +82,15 @@ function ClampedText({ text, onPress, big = false }: { text: string; onPress: ()
   return (
     <View style={{ marginTop: 8 }}>
       <Pressable onPress={onPress}>
-        <Text size={size} content numberOfLines={open ? undefined : CLAMP_LINES} style={{ lineHeight: lh }}>{text}</Text>
+        {/* 🆕 T924 — المراجعةُ بتنسيقها (`ReviewText`): العريضُ والحرقُ الجزئيُّ وغيرُهما — وكلامُ النقاش نصٌّ كما كان */}
+        {markup ? (
+          <ReviewText text={text} size={size} lineHeight={lh} numberOfLines={open ? undefined : CLAMP_LINES} from="community" />
+        ) : (
+          <Text size={size} content numberOfLines={open ? undefined : CLAMP_LINES} style={{ lineHeight: lh }}>{text}</Text>
+        )}
       </Pressable>
       {long === null ? (
-        <Text size={size} content pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onTextLayout={(e) => setLong(e.nativeEvent.lines.length > CLAMP_LINES)} style={{ lineHeight: lh, position: "absolute", left: 0, right: 0, top: 0, opacity: 0 }}>{text}</Text>
+        <Text size={size} content pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onTextLayout={(e) => setLong(e.nativeEvent.lines.length > CLAMP_LINES)} style={{ lineHeight: lh, position: "absolute", left: 0, right: 0, top: 0, opacity: 0 }}>{markup ? plainReview(text, { mark: "▒▒▒▒▒▒▒▒▒▒▒▒" }) : text}</Text>
       ) : null}
       {long ? (
         <Pressable onPress={() => setOpen((v) => !v)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: rtl === I18nManager.isRTL ? "flex-start" : "flex-end", marginTop: 4 }}>
@@ -672,7 +679,7 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
           </Pressable>
         ) : (
           <>
-            {text ? <ClampedText key={text} text={text} onPress={openText} big={!isList} /> : null}
+            {text ? <ClampedText key={text} text={text} onPress={openText} big={!isList} markup /> : null}
             {translated ? (
               <Pressable onPress={() => setOriginal((v) => !v)} hitSlop={8} style={{ alignSelf: "flex-start", marginTop: 4 }}>
                 <Text size={12} weight="700" muted>{original ? t.showTranslation : t.showOriginalText}</Text>
@@ -1022,7 +1029,7 @@ export function TopReviewCard({ r, doors }: { r: CommunityTopReview; doors: Card
           </Pressable>
         ) : (
           <Pressable onPress={() => doors.onWeb(reviewPath)} style={{ marginTop: 8 }}>
-            <Text size={14} content numberOfLines={3} style={{ lineHeight: 21 }}>{r.review}</Text>
+            <ReviewText text={r.review} numberOfLines={3} from="community" />
           </Pressable>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>

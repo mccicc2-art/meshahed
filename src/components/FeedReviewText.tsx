@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getDict, type Locale } from "@/core/i18n";
 import { dirOf, alignOf } from "@/core/dir";
 import { SpoilerText } from "./SpoilerText";
+import { ReviewMarkup } from "./ReviewMarkup";
 import { PERSONA_READ_IN, personaLang, type PersonaAlt } from "@/core/personas";
 
 /**
@@ -81,7 +82,9 @@ export function FeedReviewText({
   return (
     <>
       {page || !href ? (
-        <p dir={dirOf(shown)} className={`fs-content mt-3 text-15 leading-relaxed text-foreground whitespace-pre-line ${alignOf(shown)}`}>{shown}</p>
+        <p dir={dirOf(shown)} className={`fs-content mt-3 text-15 leading-relaxed text-foreground whitespace-pre-line ${alignOf(shown)}`}>
+          <ReviewMarkup text={shown} locale={locale} />
+        </p>
       ) : (
         <Link
           href={href}
@@ -89,7 +92,9 @@ export function FeedReviewText({
           dir={dirOf(shown)}
           className={`block mt-2 ${alignOf(shown)}`}
         >
-          <p className={`fs-content text-14 leading-relaxed ${strong ? "text-foreground/90" : "text-foreground/85"} whitespace-pre-line`}>{shown}</p>
+          <p className={`fs-content text-14 leading-relaxed ${strong ? "text-foreground/90" : "text-foreground/85"} whitespace-pre-line`}>
+            <ReviewMarkup text={shown} locale={locale} />
+          </p>
         </Link>
       )}
       {(alt || translated) && (

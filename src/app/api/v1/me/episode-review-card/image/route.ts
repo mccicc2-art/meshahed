@@ -6,6 +6,7 @@ import { getEpisodeRatings, getProfile } from "@/lib/data";
 import { getEpisode, getTv } from "@/lib/tmdb";
 import { loopzArt } from "@/lib/curatedArt";
 import { dataUrl } from "@/lib/fetchableImage";
+import { plainReview } from "@/core/reviewMarkup";
 import { backdropUrl } from "@/core/media";
 import { getT } from "@/lib/locale";
 import { ogFonts } from "@/lib/og";
@@ -82,7 +83,8 @@ export async function GET(req: NextRequest) {
     line: episodeTitle ? `${base} — ${episodeTitle}` : base,
     art,
     rating: row.rating,
-    review: ratingOnly ? null : review,
+    /* 🆕 T924 — بلا رموز، والحرقُ الجزئيُّ «(حرق)» */
+    review: ratingOnly ? null : plainReview(review ?? "", { mark: rtl ? "(حرق)" : "(spoiler)" }) || null,
   });
   return new ImageResponse(el, { width: REVIEW_POST_WIDTH, height, fonts: await ogFonts(), headers: { "cache-control": "private, no-store" } });
 }

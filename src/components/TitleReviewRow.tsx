@@ -1,3 +1,4 @@
+import { ReviewMarkup } from "./ReviewMarkup";
 import Link from "next/link";
 import { getDict, type Locale } from "@/core/i18n";
 import type { TitleReview } from "@/lib/data";
@@ -146,7 +147,7 @@ export function TitleReviewRow({
                   الأسطح الأربعة** — من رتّب متنَه يُقرأ مرتَّباً كاملاً،
                   **وستّةُ أسطرٍ هنا وثلاثةٌ في الخطّ حدّان لسببٍ واحد.** */}
               <p className="fs-content text-14 leading-relaxed text-foreground/90 whitespace-pre-line">
-                {r.review}
+                <ReviewMarkup text={r.review ?? ""} locale={locale} />
               </p>
             </Link>
           ))}

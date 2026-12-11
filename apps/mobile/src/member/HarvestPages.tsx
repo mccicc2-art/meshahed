@@ -1,3 +1,4 @@
+import { plainReview } from "@/core/reviewMarkup";
 import React, { useState } from "react";
 import { I18nManager, Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
@@ -730,10 +731,10 @@ export function HReview({ r, activity, boxH }: { r: NonNullable<StoryTitlesPaylo
           {/* T845 (أحمد «١ب») — لا علامةَ اقتباس: كانت مقصوصةً بارتفاعها فيُرى رأسُها «--» فوق النصّ */}
           {open ? (
             <ScrollView style={{ maxHeight: openH }} nestedScrollEnabled>
-              <Text size={17} content style={{ lineHeight: 27 }}>{r.text}</Text>
+              <Text size={17} content style={{ lineHeight: 27 }}>{plainReview(r.text)}</Text>
             </ScrollView>
           ) : (
-            <Text size={17} content numberOfLines={lines} style={{ lineHeight: 27 }}>{r.text}</Text>
+            <Text size={17} content numberOfLines={lines} style={{ lineHeight: 27 }}>{plainReview(r.text)}</Text>
           )}
           {!open && r.text.length > 140 ? (
             <Pressable onPress={() => setOpen(true)} hitSlop={10} accessibilityRole="button" style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>

@@ -1,3 +1,7 @@
+import { ReviewText } from "./ReviewText";
+import { ReviewToolbar } from "./ReviewToolbar";
+import { MentionList, useMentions } from "../messages/mentions";
+import { applyFormat, REVIEW_MAX_RAW, REVIEW_MAX_VISIBLE, clampReview, visibleLength } from "@/core/reviewMarkup";
 import { platformFromSource, type FavCharacter, type Feeling, type Platform, type RatingExtras } from "@/core/ratingExtras";
 import { CastRow, FeelingRow, WatchRow, WhenPanel, WherePanel, useRateExtras, type RateExtrasTarget } from "./RateExtras";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -291,7 +295,7 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
       {r.review || r.images?.length ? (
         reveal ? (
           <View style={{ gap: 4 }}>
-            {r.review ? <Text size={14} content style={{ lineHeight: 21 }}>{body}</Text> : null}
+            {r.review ? <ReviewText text={body ?? ""} /> : null}
             {alt ? <PersonaAltButton alt={alt} flip={flip} onFlip={() => setFlip((v) => !v)} /> : null}
             {/* 🆕 T784 — صورُ الرأي تتبدّل وحدها (أحمد «١ أ»)، والحرقُ يحجبها مع النصّ */}
             {r.images?.length ? <ReviewImageCarousel images={r.images} /> : null}
@@ -390,6 +394,33 @@ export function ReviewSheet({
   const [rating, setRating] = useState(initial.rating ?? 0);
   const [body, setBody] = useState(initial.review ?? "");
   const input = useRef<TextInputInstance>(null);
+  /* 🆕 T924 — التحديدُ لشريط التنسيق: يُقرأ من الحقل، ويُكتب مرّةً بعد التنسيق ثمّ يُترك (تحديدٌ مقيَّدٌ يقفل المؤشّر) */
+  const sel = useRef({ start: 0, end: 0 });
+  const [forceSel, setForceSel] = useState<{ start: number; end: number } | undefined>(undefined);
+  const mention = useMentions(body, (fn) => setBody(fn), [], input, { search: true });
+  const fmt = (kind: Parameters<typeof applyFormat>[2] | "mention") => {
+    if (kind === "mention") {
+      /* `@` في آخر النصّ، بمسافةٍ قبله إن لزمت: قائمةُ الأسماء تقرأ آخرَ النصّ كما في الرسائل، فالعلامةُ في وسطه لا تجد قائمةً
+         واختيارُ اسمٍ كان سيكتب في غير مكانها (مراجعةُ الوكيل، البند ٣) */
+      const at = body.length;
+      const pre = at > 0 && !/\s/.test(body[at - 1] ?? "") ? " @" : "@";
+      setBody(body + pre);
+      setForceSel({ start: at + pre.length, end: at + pre.length });
+      return;
+    }
+    const r = applyFormat(body, sel.current, kind);
+    setBody(r.text);
+    setForceSel(r.cursor);
+  };
+  useEffect(() => {
+    if (!forceSel) return;
+    sel.current = forceSel;
+    const h = setTimeout(() => setForceSel(undefined), 50);
+    return () => clearTimeout(h);
+  }, [forceSel]);
+  const shown = visibleLength(body);
+  const nearLimit = shown > REVIEW_MAX_VISIBLE - 200;
+  const hitCount = mention.hits.length;
   const [spoiler, setSpoiler] = useState(initial.has_spoiler);
   const [imgs, setImgs] = useState<ReviewImage[]>(initial.images ?? []);
   /* 🆕 T788 — لوحةُ الصور مكانَ لوحة المفاتيح (أحمد «٣ أ»): `null` = لا لوحة، وإلّا تبويبُها */
@@ -509,7 +540,8 @@ export function ReviewSheet({
     if (!writing || kbH === 0) return;
     const id = setTimeout(fit, 60);
     return () => clearTimeout(id);
-  }, [writing, kbH, fit]);
+    /* 🆕 T924 — قائمةُ الأسماء والعدّادُ يغيّران ما تحت الحقل: يُعاد القياسُ معهما فلا ينزل «حفظ» تحت اللوحة (مراجعةُ الوكيل، البند ٥) */
+  }, [writing, kbH, fit, hitCount, nearLimit]);
   /* لوحةُ المفاتيح تُغلق (رجوعُ أندرويد الأوّل · سحبُ آيفون) والحقلُ لا يفقد تركيزَه وحدَه ⇒ نُفقده إيّاه، فيعود الرقمُ الكبيرُ وسطرُ
      المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
   /* ما كُتب لا يضيع بلمسةٍ خاطئة: الإغلاقُ (× · الرجوع · السحب · خارج الورقة) يسأل حين تغيّر النصّ */
@@ -653,6 +685,10 @@ export function ReviewSheet({
                 ref={input}
                 value={body}
                 onChangeText={setBody}
+                selection={forceSel}
+                onSelectionChange={(e) => {
+                  sel.current = e.nativeEvent.selection;
+                }}
                 autoFocus={!initial.review?.trim()}
                 onFocus={() => {
                   setFocus(true);
@@ -661,7 +697,8 @@ export function ReviewSheet({
                 }}
                 onBlur={() => setFocus(false)}
                 multiline
-                maxLength={2000}
+                /* 🆕 T924 («س٤٨ أ») — الحدُّ ما يُرى (العدّادُ أدناه)، والخامُّ بالرموز حارسٌ أعلى */
+                maxLength={REVIEW_MAX_RAW}
                 placeholder={t.reviewPlaceholder}
                 placeholderTextColor={tokens.muted}
                 textAlignVertical="top"
@@ -675,6 +712,14 @@ export function ReviewSheet({
                    التطبيق (الملفُّ الشخصيّ · الرسائل · دعوةُ القائمة): يميناً بالعربيّة ويساراً بالإنجليزيّة */
                 style={{ ...(writing && focus && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: I18nManager.isRTL ? "right" : "left" }}
               />
+              {/* 🆕 T924 — قائمةُ الأسماء بعد «@»، ثمّ شريطُ التنسيق وقتَ الكتابة وحدَه («س٤٦ أ»)، والعدّادُ قربَ الحدّ */}
+              {writing && focus ? <MentionList hits={mention.hits} onPick={mention.pick} pad={4} /> : null}
+              {writing && focus ? <ReviewToolbar onPress={fmt} /> : null}
+              {nearLimit ? (
+                <Text size={12} weight="600" color={shown > REVIEW_MAX_VISIBLE ? tokens.error : tokens.muted} style={{ alignSelf: "flex-end", fontVariant: ["tabular-nums"] }}>
+                  {`${num(shown, locale)} / ${num(REVIEW_MAX_VISIBLE, locale)}`}
+                </Text>
+              ) : null}
               {/* 🆕 T784 — تصميمُ «أ»: المصغّراتُ فوق صفِّ «فيه حرق · صورة · GIF» — شكلُ كاتب الردود في النقاش (`Composer`) حرفاً */}
               {images ? <ReviewImageThumbs items={imgs} onRemove={(im) => setImgs((cur) => cur.filter((x) => reviewImageKey(x) !== reviewImageKey(im)))} /> : null}
               {/* 🆕 T914 (أحمد «٣١»): مع ما حول التقييم يظهر «فيها حرق» والصورةُ وGIF وقتَ الكتابة وحدَه — الصفُّ للوقت والمنصّة */}
@@ -713,7 +758,7 @@ export function ReviewSheet({
           {/* ٤ — الحفظ: زرٌّ واحد؛ وفي سؤال ما بعد «شاهدته» «لاحقاً» بجانبه */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             {prompt ? <Button label={t.tourLater} variant="ghost" onPress={close} /> : null}
-            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: body.trim() || null, has_spoiler: spoiler && (!!body.trim() || imgs.length > 0), extras: extrasOut(), ...(images && (imgs.length || initial.images?.length) ? { images: imgs } : {}) })} />
+            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: clampReview(body) || null, has_spoiler: spoiler && (!!body.trim() || imgs.length > 0), extras: extrasOut(), ...(images && (imgs.length || initial.images?.length) ? { images: imgs } : {}) })} />
           </View>
           {had && onRemove && !prompt && !writing ? (
             <Pressable onPress={onRemove} hitSlop={8} disabled={busy} style={{ alignSelf: "center", paddingVertical: 2 }}>

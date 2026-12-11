@@ -1,3 +1,4 @@
+import { plainReview } from "@/core/reviewMarkup";
 import Link from "next/link";
 import { boardRows } from "@/core/communityFeed";
 import Image from "next/image";
@@ -687,7 +688,7 @@ export function TopReviews({
                       className={`block mt-2 ${alignOf(row.review)}`}
                     >
                       <p className="text-14 leading-relaxed text-foreground/85 line-clamp-3">
-                        {row.review}
+                        {plainReview(row.review ?? "")}
                       </p>
                     </Link>
                   )}

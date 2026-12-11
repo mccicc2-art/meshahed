@@ -1,3 +1,4 @@
+import { plainReview } from "@/core/reviewMarkup";
 import React, { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
@@ -190,7 +191,7 @@ export function ActivityList({
           {r.kind === "review" && r.spoiler ? (
             <Text size={12} muted>{t.spoilerMark}</Text>
           ) : r.kind === "review" && r.review ? (
-            <Text autoDir size={13} numberOfLines={2} style={{ lineHeight: 19, opacity: 0.85 }}>{r.review}</Text>
+            <Text autoDir size={13} numberOfLines={2} style={{ lineHeight: 19, opacity: 0.85 }}>{plainReview(r.review)}</Text>
           ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             {ep ? <StatusPill label={ep} color={tokens.fg} /> : null}

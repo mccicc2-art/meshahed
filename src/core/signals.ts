@@ -52,7 +52,9 @@ export type SignalKind =
   | "ep_like"
   | "ep_reply"
   | "ep_reply_reply"
-  | "ep_mention";
+  | "ep_mention"
+  /* 🆕 T924 — ذكرك في مراجعته (عملٍ أو حلقة — `ref` «الموسم:الحلقة» للحلقة) */
+  | "mention_review";
 
 /** سطرُ الجرس كما تعيده `mySignals` — الشكلُ نفسُه (`Signal` في `lib/actions`) */
 export type SignalRow = {
@@ -127,6 +129,7 @@ export function signalParts(s: SignalRow, t: Dict, listName: string): { pre: str
       case "ep_reply": return t.notifEpReply(NAME_SLOT, title, epLabel(s, t));
       case "ep_reply_reply": return t.notifReplyReply(NAME_SLOT, title);
       case "ep_mention": return t.notifMentionReply(NAME_SLOT, title);
+      case "mention_review": return t.notifMentionReview(NAME_SLOT, title);
       /* النقاشُ العامّ (`tmdb_id = 0`) بلا عنوانِ عمل: جملتُه تسمّيه */
       case "mention_talk": return isGeneralTalk(s) ? t.notifMentionGeneral(NAME_SLOT) : t.notifMentionTalk(NAME_SLOT, title);
       /* نوعٌ أحدثُ من هذا الإصدار (خادمٌ سبق التطبيق): جملةٌ محايدة لا جملةُ نوعٍ آخر */
@@ -140,7 +143,7 @@ export function signalParts(s: SignalRow, t: Dict, listName: string): { pre: str
 
 /* 🆕 T498 — `list_removed` ليس هنا عمداً: من أُخرج من قائمةٍ خاصّة لا يراها، فوجهتُه ملفُّ من أخرجه */
 const LIST_KINDS = new Set<SignalKind>(["list_review", "like_list_review", "list_reply", "list_reply_reply", "list_copy", "list_invite", "list_like", "list_save", "list_invite_accepted", "list_invite_declined", "mention_list"]);
-const REVIEW_KINDS = new Set<SignalKind>(["reply", "reply_reply", "like_review", "like_rating", "mention_reply", "reply_like"]);
+const REVIEW_KINDS = new Set<SignalKind>(["reply", "reply_reply", "like_review", "like_rating", "mention_reply", "reply_like", "mention_review"]);
 /* 🆕 T509 — ما يقع تحت خبرٍ من Loopz: الوجهةُ الخبرُ بمفتاحه (`ref`) */
 const NEWS_KINDS = new Set<SignalKind>(["news_reply", "news_reply_like", "mention_news"]);
 const TALK_KINDS = new Set<SignalKind>(["talk_reply", "talk_like", "mention_talk"]);
@@ -181,7 +184,7 @@ export function signalHref(s: SignalRow, myId: string | null): string | null {
     if (isGeneralTalk(s)) return `/talk/general/0${at}`;
   }
   /* 🆕 T811 — ما جرى تحت مراجعة حلقة: خيطُها، ومعه الردُّ (`r`) إن كان */
-  if (EP_KINDS.has(s.kind) && s.tmdbId) {
+  if ((EP_KINDS.has(s.kind) || (s.kind === "mention_review" && epRefOf(s.ref))) && s.tmdbId) {
     const ep = epRefOf(s.ref);
     const owner = s.ownerId || myId;
     if (ep && owner) return `/review/tv/${s.tmdbId}/${owner}?s=${ep.season}&e=${ep.episode}${at ? `&r=${s.item}` : ""}`;

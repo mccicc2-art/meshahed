@@ -1,3 +1,4 @@
+import { ReviewText } from "../title/ReviewText";
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
 import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
@@ -2369,7 +2370,7 @@ function ReviewsPane({
                         }}
                         accessibilityRole="link"
                       >
-                        <Text autoDir size={14} style={{ lineHeight: 21 }}>{r.review_alt && flipped.has(k) ? r.review_alt.text : r.review}</Text>
+                        <ReviewText text={(r.review_alt && flipped.has(k) ? r.review_alt.text : r.review) ?? ""} />
                       </Pressable>
                       {r.review_alt ? (
                         <PersonaAltButton

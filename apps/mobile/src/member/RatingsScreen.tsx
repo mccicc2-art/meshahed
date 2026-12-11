@@ -1,3 +1,4 @@
+import { plainReview } from "@/core/reviewMarkup";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, View } from "react-native";
 import { Image } from "expo-image";
@@ -153,7 +154,7 @@ export function RatingsScreen({ from, initialFilter = "with" }: { from: NativeRo
               <Text size={13} color={tokens.accent}>★</Text>
               <Text size={13} weight="600" style={{ fontVariant: ["tabular-nums"] }}>{`${r.rating}/10`}</Text>
             </View>
-            {r.review ? <Text size={12} muted numberOfLines={3} style={{ marginTop: 4, lineHeight: 19 }}>{r.review}</Text> : null}
+            {r.review ? <Text size={12} muted numberOfLines={3} style={{ marginTop: 4, lineHeight: 19 }}>{plainReview(r.review)}</Text> : null}
           </View>
           {filter === "none" && !r.review ? (
             <Button size="sm" variant="ghost" label={t.epWriteReview} onPress={() => setWriting(r)} style={{ alignSelf: "center" }} />

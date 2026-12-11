@@ -1,3 +1,4 @@
+import { ReviewText } from "../title/ReviewText";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReviewImageCarousel } from "../reviewImages/ReviewImages";
 import { useMessagesPane } from "../messages/pane";
@@ -1605,7 +1606,7 @@ function Head({
               </Pressable>
             ) : (
               <View style={{ marginTop: 12, gap: 6 }}>
-                {h.review?.trim() ? <Text size={15} content style={{ lineHeight: 23 }}>{h.review_alt && flip ? h.review_alt.text : h.review}</Text> : null}
+                {h.review?.trim() ? <ReviewText text={h.review_alt && flip ? h.review_alt.text : h.review} size={15} lineHeight={23} /> : null}
                 {h.review_alt ? <PersonaAltButton alt={h.review_alt} flip={flip} onFlip={() => setFlip((v) => !v)} /> : null}
                 {/* 🆕 T784 — صورُ الرأي تتبدّل وحدها، وتُحجب مع النصّ حين فيه حرق */}
                 {h.images?.length ? <ReviewImageCarousel images={h.images} /> : null}

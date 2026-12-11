@@ -1,3 +1,4 @@
+import { ReviewMarkup } from "@/components/ReviewMarkup";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { realMentions } from "@/lib/mentionsCore";
@@ -139,7 +140,7 @@ export async function EpisodeReview({ showId, season, episode, authorId }: { sho
               <SpoilerText text={r.review} locale={locale} />
             ) : (
               <p dir={dirOf(r.review)} className="fs-content mt-3 text-15 leading-relaxed text-foreground whitespace-pre-line">
-                {r.review}
+                <ReviewMarkup text={r.review} locale={locale} />
               </p>
             ))}
           {r.images?.length ? <ReviewImageCarousel images={r.images} className="mt-3" veil={spoiler ? t.spoilerShow : undefined} /> : null}

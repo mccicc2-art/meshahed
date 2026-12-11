@@ -1,3 +1,4 @@
+import { plainReview } from "@/core/reviewMarkup";
 import { getDict, type Locale } from "@/core/i18n";
 import { displayNameOf } from "@/core/people";
 import { getFollows, getTalkRooms, getTitleReviews, getTitleThread } from "@/lib/data";
@@ -98,7 +99,7 @@ export async function OtherReviewsCard({
             key={r.id}
             href={`/review/${mediaType}/${tmdbId}/${r.id}`}
             title={`${r.hide_name ? t.anonymousUser : displayNameOf(r, t.anonymousUser)} · ★ ${r.rating}`}
-            sub={(r.review ?? "").slice(0, 80)}
+            sub={plainReview(r.review ?? "").slice(0, 80)}
             avatar={{ src: r.hide_name ? null : r.avatar_url, name: r.nickname ?? r.username ?? "" }}
           />
         ))}

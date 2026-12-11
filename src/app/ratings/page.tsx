@@ -1,3 +1,4 @@
+import { plainReview } from "@/core/reviewMarkup";
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -202,7 +203,7 @@ export default async function RatingsPage({
                     </span>
                     {r.review?.trim() && (
                       <span className="block text-12 text-muted mt-1 line-clamp-3 leading-relaxed">
-                        {r.review}
+                        {plainReview(r.review)}
                       </span>
                     )}
                   </span>

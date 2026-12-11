@@ -1295,6 +1295,9 @@ const ar = {
     title ? `ردّ ${who} على ردّك في «${title}»` : `ردّ ${who} على ردّك في خبر من Loopz`,
   notifMentionReply: (who: string, title: string) =>
     title ? `ذكرك ${who} في ردٍّ على «${title}»` : `ذكرك ${who} في ردّ`,
+  /* 🆕 T924 — ذكرك في مراجعته («س٤٧ أ») */
+  notifMentionReview: (who: string, title: string) =>
+    title ? `ذكرك ${who} في مراجعته لـ«${title}»` : `ذكرك ${who} في مراجعته`,
   /* 🆕 T509 — أعجب بردّك تحت تعليق · تحت خبر · وذكرُك في ردٍّ تحت خبر (الهجرة ٢٥٩) */
   notifReplyLike: (who: string, title: string) =>
     title ? `أعجب ${who} بردّك على «${title}»` : `أعجب ${who} بردّك`,
@@ -5785,6 +5788,8 @@ const en: Dict = {
     title ? `${who} replied to your reply on “${title}”` : `${who} replied to your reply on a Loopz post`,
   notifMentionReply: (who: string, title: string) =>
     title ? `${who} mentioned you in a reply on “${title}”` : `${who} mentioned you in a reply`,
+  notifMentionReview: (who: string, title: string) =>
+    title ? `${who} mentioned you in their review of “${title}”` : `${who} mentioned you in their review`,
   notifReplyLike: (who: string, title: string) =>
     title ? `${who} liked your reply on “${title}”` : `${who} liked your reply`,
   notifNewsReplyLike: (who: string, title: string) =>
