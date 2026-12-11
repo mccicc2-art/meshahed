@@ -24,7 +24,7 @@ export type AtvReady = { profileId: string; name: string };
 /** `wait`: لا حسابَ ظاهراً ولا زرَّ دخولٍ بعد — الصفحةُ تُحمَّل أو لم تطلب الواجهة */
 export type AtvPageState = "signed-out" | "gate" | "ready" | "wait";
 /** ما رآه السكربت: أعدادٌ وأعلامٌ لا رموز (ترويساتٌ محفوظة · معاملات · حسابٌ ظاهر · زرُّ الدخول · من أين) */
-export type AtvSeen = { h: number; q: number; u: number; b: number; src: string };
+export type AtvSeen = { h: number; q: number; u: number; b: number; src: string; /** 🆕 T927 — نافذةُ الدخول ظاهرة */ g?: number };
 /** ردٌّ مقلَّم — `contents` أعمالٌ بحقولٍ مسمّاة، و`personal` خرائطُ الحال بمعرّفاتها، و`pages` كم صفحةً تُبعت */
 export type AtvApiData = { contents: unknown[]; personal: Record<string, unknown>; pages: number; raw?: number };
 
@@ -209,7 +209,24 @@ export function atvHookScript(): string {
         var t = (els[i].textContent || "").trim();
         if (t.length <= 20 && /^(sign in|تسجيل الدخول)$/i.test(t) && els[i].offsetParent !== null) b = 1;
       }
-      return { h: Object.keys(cap.h).length, q: Object.keys(cap.q).length, u: hasUser() ? 1 : 0, b: b, src: cap.src + primeWord(), sf: cap.q.sf || "" };
+      /* 🆕 T927 — نافذةُ الدخول مفتوحة: حوارٌ في الصفحة أو إطارُ دخول Apple (\`idmsa\`) — بها يُرفع غطاءُ النافذة ويتوقّف الضغط */
+      var g = 0;
+      try {
+        /* ظاهرٌ حقّاً: حجمٌ وظهورٌ وليس تحت \`aria-hidden\` — قوقعةُ حوارٍ مرسومةٌ مخفيّةً أو إطارُ دخولٍ صامتٌ لا تُعدّ (المراجعة) */
+        var shown = function (el) {
+          try {
+            var rc = el.getBoundingClientRect(), cs = getComputedStyle(el);
+            return rc.width > 100 && rc.height > 100 && cs.visibility !== "hidden" && cs.display !== "none" && !el.closest("[aria-hidden=true]");
+          } catch (e) { return false; }
+        };
+        /* صفحةُ الدخول نفسُها في الأعلى (نافذةٌ جديدةٌ تُفتح مكانَ الصفحة حين تُمنع النوافذ) */
+        if (/^(idmsa|appleid|authorize\\.music)\\.apple\\.com$/i.test(location.host)) g = 1;
+        var fr = document.querySelectorAll("iframe");
+        for (var j = 0; j < fr.length && !g; j++) if (/(idmsa|appleid)\\.apple\\.com/i.test(fr[j].src || "") && shown(fr[j])) g = 1;
+        var dl = document.querySelectorAll("[aria-modal=true],[role=dialog],dialog[open]");
+        for (var k = 0; k < dl.length && !g; k++) if (shown(dl[k]) && dl[k].querySelector("iframe, input")) g = 1;
+      } catch (e) {}
+      return { h: Object.keys(cap.h).length, q: Object.keys(cap.q).length, u: hasUser() ? 1 : 0, b: b, g: g, src: cap.src + primeWord(), sf: cap.q.sf || "" };
     },
     /* 🆕 T659 — ما حفظته الصفحةُ من ردود واجهتها. \`nav\`: تُفتح الرئيسيّةُ داخل الصفحة أوّلاً (رابطُها، وإلّا «رجوع») فتطلب رفوفَها بحساب العضو */
     page: async function (id, nav) {
@@ -238,9 +255,15 @@ export function atvHookScript(): string {
     ssr: async function (id, what, arg) {
       /* الأصلُ ثابتٌ ومتجرُ العضو من مسار الصفحة — وإلّا فمن تحويل الموقع نفسِه (\`/\` ⇐ \`/sa\`)، لا متجرَ مفترَض (المراجعة) */
       var ORIGIN = "https://tv.apple.com";
+      /* 🆕 T927 — متجرُ العضو: الجوّالُ يفتح الموقعَ على \`/\` بلا متجرٍ في المسار، ولا يحوّل (علامةُ خالد ١١ ديسمبر \`nostore\`) — فمن المسار،
+         ثمّ MusicKit (\`storefrontId\`)، ثمّ روابطِ الصفحة، ثمّ بياناتِ الرئيسيّة نفسِها */
+      var sfrom = "path";
       var store = (/^\\/([a-z]{2})(\\/|$)/i.exec(location.pathname) || [])[1] || "";
-      if (!store) { try { var rs = await of.call(window, ORIGIN + "/", { credentials: "include", cache: "no-store" }); store = (/^\\/([a-z]{2})(\\/|$)/i.exec(new URL(rs.url).pathname) || [])[1] || ""; } catch (e) {} }
+      if (!store) { sfrom = "mk"; try { var mki = window.MusicKit && window.MusicKit.getInstance && window.MusicKit.getInstance(); var sid = mki && (mki.storefrontId || mki.storefrontCountryCode); if (typeof sid === "string" && /^[a-z]{2}$/i.test(sid)) store = sid; } catch (e) {} }
+      if (!store) { sfrom = "link"; var as = document.querySelectorAll("a[href]"); for (var ai = 0; ai < as.length && !store; ai++) { var mm = /^(?:https:\\/\\/tv\\.apple\\.com)?\\/([a-z]{2})\\/(show|movie|episode|collection|channel|room|search)/i.exec(as[ai].getAttribute("href") || ""); if (mm) store = mm[1]; } }
+      if (!store) { sfrom = "ssr"; try { var rs = await of.call(window, ORIGIN + "/", { credentials: "include", cache: "no-store" }); store = (/^\\/([a-z]{2})(\\/|$)/i.exec(new URL(rs.url).pathname) || [])[1] || ""; if (!store) { var hs = await rs.text(); store = (/"storefront"\\s*:\\s*"([a-z]{2})"/i.exec(hs) || [])[1] || ""; } } catch (e) {} }
       if (!store) { post({ t: "api", id: id, status: 0, why: "nostore" }); return; }
+      store = store.toLowerCase();
       var num = function (v) { return typeof v === "number" && isFinite(v) ? v : null; };
       var yr = function (t) { return typeof t === "number" && t > 0 ? new Date(t).getUTCFullYear() : null; };
       var leftOf = function (s) { var m = /(?:(\\d+)\\s*hrs?\\b\\s*)?(?:(\\d+)\\s*mins?\\b\\s*)?left\\b/i.exec(s || ""); return m && (m[1] || m[2]) ? ((+m[1] || 0) * 60 + (+m[2] || 0)) * 60 : null; };
@@ -283,11 +306,11 @@ export function atvHookScript(): string {
                 sh: cm.showTitle || null, sid: typeof dest.showId === "string" ? dest.showId : null, s: num(cm.seasonNumber), e: num(cm.episodeNumber),
                 et: cm.episodeTitle || null, d: num(p.duration) || num(cm.duration), y: yr(cm.releaseDate || p.releaseDate), p: num(it.progress), left: leftOf(it.ariaLabel) });
             }
-            post({ t: "api", id: id, status: 200, body: JSON.stringify({ cw: cw, src: i === 0 ? "col" : "home", full: i === 0 && !paged }) });
+            post({ t: "api", id: id, status: 200, body: JSON.stringify({ cw: cw, src: (i === 0 ? "col" : "home") + "." + sfrom, full: i === 0 && !paged }) });
             return;
           }
           /* لا رفَّ: حسابٌ بلا «متابعة مشاهدة» (فارغ) أو لا حساب — والحسابُ من الصفحة نفسِها (قائمةُ الحساب)، لا من نصٍّ في HTML */
-          if (hasUser()) post({ t: "api", id: id, status: 200, body: JSON.stringify({ cw: [], src: "empty", full: false }) });
+          if (hasUser()) post({ t: "api", id: id, status: 200, body: JSON.stringify({ cw: [], src: "empty." + sfrom, full: false }) });
           else post({ t: "api", id: id, status: why ? 0 : 401, why: why || "nouser" });
           return;
         }
@@ -375,7 +398,7 @@ export function atvBootScript(): string {
     var key = s + "|" + location.pathname + "|" + JSON.stringify(d);
     if (key === last) return;
     last = key;
-    var seen = { h: d.h, q: d.q, u: d.u, b: d.b, src: d.src };
+    var seen = { h: d.h, q: d.q, u: d.u, b: d.b, g: d.g, src: d.src };
     if (s === "ready") post({ t: "ready", profileId: mark(d.sf || "-"), name: "", path: location.pathname, d: seen });
     else post({ t: "state", state: s, path: /(^|\\.)tv\\.apple\\.com$/i.test(location.host) ? location.pathname : location.host, d: seen });
   };

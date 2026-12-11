@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../../state";
@@ -50,7 +50,7 @@ export function AtvScreen() {
 /** كلمةٌ يقبلها القياس (`[\w.-]{1,16}`): المسارُ والمضيفُ بلا رموزٍ أخرى */
 const word = (v: string) => v.replace(/[^\w.-]+/g, ".").replace(/^\.+|\.+$/g, "").slice(0, 16) || "-";
 /** ما رآه السكربت كلمةً للقياس: ترويسات · حساب · زرُّ الدخول · من أين جاء الحساب */
-const seenWord = (s: AtvSeen | null) => (s ? word(`h${s.h}u${s.u}b${s.b}.${s.src}`) : "-");
+const seenWord = (s: AtvSeen | null) => (s ? word(`h${s.h}u${s.u}b${s.b}g${s.g ?? 0}.${s.src}`) : "-");
 
 /**
  * صفحةُ دخول Apple TV كاملةَ الشاشة. تُفتح على الرئيسية ليدخل صاحبُ الجلسة القائمة مباشرةً، ومَن ظهرت له بلا دخولٍ يضغط «Sign In» في
@@ -68,37 +68,88 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
     mark("nfx.sync", Math.max(0, Date.now() - started.current), { kind: "appletv.login", result, ...extra });
   }, []);
 
-  /* 🆕 صفحةُ الدخول مباشرةً (أحمد ٣٠ نوفمبر بتسجيلٍ: «المفترض يفتح مباشرة صفحة تسجيل الدخول … كل ما تنزل ربط جديد تغلط نفس الغلط»):
-     ظهر زرُّ الدخول في صفحة المنصّة ولا حساب ⇐ يضغطه لوبز بعد لحظة. مرّةً لكلِّ صفحة (لا يُضغط ثانيةً فوق نافذة الدخول وهي مفتوحة)،
-     وثلاثاً على الأكثر — قاعدةٌ لكلِّ منصّةٍ تُربط بمتصفّح التطبيق (كبرايم، R337) */
-  const pressed = useRef<{ n: number; paths: Set<string> }>({ n: 0, paths: new Set() });
-  const pressSignIn = useCallback(
-    (path: string) => {
-      const g = pressed.current;
-      if (done.current || g.n >= 3 || g.paths.has(path)) return;
-      g.n += 1;
-      g.paths.add(path);
-      note("signin", { count: g.n });
-      setTimeout(() => {
-        if (!done.current) web.current?.signin(path);
-      }, 1200);
+  /* 🆕 T927 — **نافذةُ الدخول وحدَها، لا صفحةُ Apple** (خالد ١١ ديسمبر بفيديو: «المفترض مباشرة لصفحة تسجيل الدخول ولا يقدر يتصفح في
+     تطبيقهم»): النافذةُ مغطّاةٌ بمدار الربط من فتحها — الغطاءُ نفسُه في Disney+ (T665) — ويُرفع حين تظهر نافذةُ الدخول وحدَها (`g`).
+     وزرُّ «Sign In» يُضغط ثمّ يُعاد كلَّ ثانيتين ونصف حتى تظهر (علامةُ ١١ ديسمبر: ضُغط مرّةً قبل أن تجهز الصفحة فلم تظهر، ولم يُعَد).
+     أغلقها العضو بلا دخول ⇐ يعود الغطاءُ ويُضغط من جديد. سقفٌ: ستُّ ضغطات، وخمسَ عشرةَ ثانيةً للغطاء ثمّ يُرفع عمّا هو موجود والعلامةُ تقول */
+  const [veil, setVeil] = useState(true);
+  const veilOn = useRef(true);
+  const veilTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lift = useCallback(
+    (why2: string) => {
+      if (veilTimer.current) clearTimeout(veilTimer.current);
+      veilTimer.current = null;
+      if (!veilOn.current || done.current) return;
+      veilOn.current = false;
+      setVeil(false);
+      note("veil", { why: why2 });
     },
     [note],
   );
+  const cover_ = useCallback(() => {
+    if (!veilOn.current) {
+      veilOn.current = true;
+      setVeil(true);
+    }
+    if (veilTimer.current) clearTimeout(veilTimer.current);
+    veilTimer.current = setTimeout(() => lift("time"), 15_000);
+  }, [lift]);
+  const latest = useRef<{ seen: AtvSeen | null; path: string }>({ seen: null, path: "" });
+  const press = useRef<{ n: number; timer: ReturnType<typeof setTimeout> | null; dlg: boolean }>({ n: 0, timer: null, dlg: false });
+  const tryPress = useCallback(() => {
+    const g = press.current;
+    g.timer = null;
+    const s = latest.current.seen;
+    if (done.current || g.n >= 6 || !s || s.g === 1 || s.u === 1 || s.b !== 1) return;
+    g.n += 1;
+    note("signin", { count: g.n });
+    web.current?.signin(latest.current.path);
+    g.timer = setTimeout(tryPress, 2_500);
+  }, [note]);
+  useEffect(() => {
+    cover_();
+    const g = press.current;
+    return () => {
+      if (veilTimer.current) clearTimeout(veilTimer.current);
+      if (g.timer) clearTimeout(g.timer);
+    };
+  }, [cover_]);
 
   const onPageState = useCallback(
     (s: AtvPageState, path: string, seen: AtvSeen | null) => {
       if (done.current) return;
       note(s, { why: seenWord(seen), go: word(path) });
-      if (seen && seen.b === 1 && seen.u === 0) pressSignIn(path);
+      latest.current = { seen, path };
+      const g = press.current;
+      if (seen?.g === 1) {
+        g.dlg = true;
+        if (g.timer) clearTimeout(g.timer);
+        g.timer = null;
+        lift("dlg");
+        return;
+      }
+      /* الضغطُ على «خرجت» وحدَها — وهي بعد أربع ثوانٍ متّصلةٍ بلا حساب (`atvBootScript`): بعد دخولٍ ناجحٍ تعيد Apple تحميلَ الصفحة
+         فيظهر الزرُّ لحظةً قبل الحساب، ولا يُعاد فتحُ الدخول فوق جلسةٍ قائمة (المراجعة) */
+      if (s !== "signed-out" || !seen || seen.b !== 1 || seen.u !== 0) return;
+      /* أُغلقت نافذةُ الدخول ولا حساب ⇐ الغطاءُ يعود والضغطُ من جديد بثلاث ضغطاتٍ أخرى؛ انتهت الضغطاتُ ⇐ لا غطاءَ بلا شيءٍ تحته */
+      if (g.dlg) {
+        g.dlg = false;
+        if (g.n >= 6) g.n = 3;
+        cover_();
+      }
+      if (!g.timer && g.n < 6) g.timer = setTimeout(tryPress, 600);
     },
-    [note, pressSignIn],
+    [note, lift, cover_, tryPress],
   );
 
   const onReady = useCallback(
     (r: AtvReady, _path: string, seen: AtvSeen | null) => {
       if (done.current) return;
       done.current = true;
+      /* لا قياسَ «غطاء» ولا ضغطَ بعد الجاهزيّة (المراجعة) */
+      if (veilTimer.current) clearTimeout(veilTimer.current);
+      if (press.current.timer) clearTimeout(press.current.timer);
+      press.current.timer = null;
       note("ready", { why: seenWord(seen) });
       setCover(true);
       onFound(r.name, async () => {
@@ -123,7 +174,7 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
         <Pressable onPress={onClose} hitSlop={8} accessibilityLabel={t.closeLabel} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
           <Icon name="close" size={18} color={tokens.muted} />
         </Pressable>
-        <Text size={13} muted style={{ flex: 1, lineHeight: 18 }}>{cover ? "" : t.appletvLoginHint}</Text>
+        <Text size={13} muted style={{ flex: 1, lineHeight: 18 }}>{cover || veil ? "" : t.appletvLoginHint}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <AtvWeb
@@ -136,7 +187,7 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
           onPressed={(ok) => note("pressed", { why: ok === 1 ? "yes" : ok === 0 ? "no" : "noscript" })}
           onForeign={(host) => note("foreign", { src: word(host) })}
         />
-        {cover ? <LinkingCover d={d} platform="appletv" reading /> : null}
+        {cover ? <LinkingCover d={d} platform="appletv" reading /> : veil ? <LinkingCover d={d} platform="appletv" reading={false} /> : null}
       </View>
     </View>
   );

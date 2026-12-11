@@ -31,7 +31,7 @@ export type CrPageState = "signed-out" | "gate" | "ready" | "cf";
 const BOOT = `(function () {
   if (window.__lz) return true;
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
-  var tok = null, exp = 0, profile = null, busy = null, pinfo = null, refused = 0, nextTry = 0, tokWhy = "";
+  var tok = null, exp = 0, profile = null, busy = null, pinfo = null, refused = 0, nextTry = 0, tokWhy = "", atGate = false, leaving = false;
   /* 🆕 T919 — مصدرُ ردٍّ لم ينجح، كلمةً للقياس: c إطارُ Cloudflare · j خطأُ الموقع نفسِه · h غيرُ ذلك */
   var src = function (r) { try { if (r.headers.get("cf-mitigated")) return "c"; return /json/i.test(r.headers.get("content-type") || "") ? "j" : "h"; } catch (e) { return "h"; } };
   var dev = function () { try { var d = localStorage.getItem("lzCrDev"); if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()); localStorage.setItem("lzCrDev", d); } return d; } catch (e) { return "lz-" + Date.now(); } };
@@ -54,12 +54,15 @@ const BOOT = `(function () {
   var last = "";
   var say = function (st) { var key = st.s + "|" + (st.profileId || "") + "|" + location.pathname; if (key === last) return; last = key; if (st.s === "ready") post({ t: "ready", profileId: st.profileId, name: st.name, path: location.pathname }); else post({ t: "state", state: st.s, path: location.pathname, why: st.why || "" }); };
   var tick = function () {
+    if (leaving) return;
     /* 🆕 T919 — فحصُ Cloudflare يُرسم على النطاق نفسِه: يُقال للقياس، ولا يُطلب رمزٌ أثناءه (المراجعة) */
     if (window._cf_chl_opt || /just a moment|لحظة واحدة|checking your browser/i.test(document.title || "")) { say({ s: "cf" }); return; }
     if (location.host !== "www.crunchyroll.com") { say({ s: "signed-out", why: "h." + location.host.replace(/^www\\./, "").slice(0, 14) }); return; }
-    if (/\\/profiles(\\/|$)/i.test(location.pathname)) { say({ s: "gate" }); return; }
+    if (/\\/profiles(\\/|$)/i.test(location.pathname)) { atGate = true; say({ s: "gate" }); return; }
+    /* 🆕 T927 — خرج من «مَن يشاهد؟» بعد أن اختار: الموقعُ ينتقل بلا تحميلٍ جديد، فالرمزُ المحفوظُ هنا ما زال بلا ملفّ — يُطلب رمزٌ جديد */
+    if (atGate) { atGate = false; tok = null; exp = 0; pinfo = null; nextTry = 0; }
     token(false).then(function (t) {
-      if (t === "flaky") return;
+      if (leaving || t === "flaky") return;
       if (!t) { if (window.__APP_CONFIG__ && refused >= 2) say({ s: "signed-out", why: "ref." + tokWhy }); return; }
       /* الملفُّ يُسأل عنه مرّةً لكلِّ رمز — لا كلَّ نبضة */
       if (pinfo && pinfo.tok === t) { say(pinfo.st); return; }
@@ -71,6 +74,22 @@ const BOOT = `(function () {
         if (!p) for (var k = 0; k < ps.length; k++) if (ps[k].is_selected) { p = ps[k]; break; }
         if (!p && ps.length === 1) p = ps[0];
         var st = !p ? { s: ps.length > 1 ? "gate" : "ready", profileId: String(profile || "main"), name: "" } : { s: "ready", profileId: String(p.profile_id || profile || "main"), name: String(p.profile_name || p.username || "") };
+        /* 🆕 T927 — **رمزٌ بلا ملفٍّ مختار** (دخولٌ أوّلُ على هذا الجهاز): سجلُّ المشاهدة يخصّ ملفّاً، فيُردّ الطلبُ بـ٤٠٣ من كرانشي رول نفسِه
+           (علامتا خالد ١١ ديسمبر \`s403j\` بعد «جاهز»). وفي Chrome المكتب يحمل الرمزُ الملفَّ المختار فتُجاب القراءة (فحصُ ١١ ديسمبر).
+           ⇐ صفحةُ «مَن يشاهد؟» في الموقع نفسِه ليختار العضو — مرّتين على الأكثر في النافذة، ثمّ يُترك ويقول القياسُ \`noprof\` */
+        /* نافذةُ الدخول الظاهرة وحدَها تنتقل (\`__lzCrVisible\`): المزامنةُ المخفيّة لا أحدَ فيها يختار — تقرأ، وردُّ ٤٠٣ بلا ملفٍّ يقول
+           «اختر ملفك» (\`api\` تحت). و\`leaving\`: لا نبضةَ بعد الانتقال حتى يُرسم «مَن يشاهد؟» — كانت النبضةُ التالية تنتقل ثانيةً (المراجعة) */
+        if (ps.length && !profile && window.__lzCrVisible) {
+          var hops = 0;
+          try { hops = +(sessionStorage.getItem("lzCrProf") || 0); } catch (e) {}
+          if (hops < 2) {
+            try { sessionStorage.setItem("lzCrProf", String(hops + 1)); } catch (e) {}
+            leaving = true;
+            say({ s: "gate", why: "noprof" });
+            location.href = "/profiles";
+            return;
+          }
+        }
         pinfo = { tok: t, st: st };
         say(st);
       }).catch(function () {});
@@ -89,7 +108,16 @@ const BOOT = `(function () {
         if (new URL(u, location.origin).origin !== location.origin) { post({ t: "api", id: id, status: 0, body: "" }); return; }
         var r = await fetch(u, { headers: { "Authorization": t } });
         if (r.status === 401) { t = await token(true); if (t === "flaky" || !t) { post({ t: "api", id: id, status: t === "flaky" || refused < 2 ? 0 : 401, body: "", why: tokWhy || "notok" }); return; } r = await fetch(u, { headers: { "Authorization": t } }); }
-        post({ t: "api", id: id, status: r.status, body: await r.text(), why: r.ok ? "" : "s" + r.status + src(r) });
+        var txt = await r.text(), why = "";
+        /* 🆕 T927 — ٤٠٣ والرمزُ بلا ملفّ: السببُ معروف — «اختر ملفك» (المزامنةُ المخفيّة تنتهي بسبب \`profile\` ويُفتح الدخولُ لاختياره) */
+        if (r.status === 403 && !profile) { say({ s: "gate", why: "noprof" }); post({ t: "api", id: id, status: 403, body: "", why: "s403.noprof" }); return; }
+        if (!r.ok) {
+          /* 🆕 T927 — خطأُ كرانشي رول نفسِه بآخر مقطعٍ من رمزه (\`content.error.forbidden\` ⇐ \`forbidden\`): القياسُ يقول السببَ بالاسم */
+          var code = "";
+          if (src(r) === "j") { try { var jj = JSON.parse(txt); code = String(jj.code || jj.error || "").split(".").pop().replace(/[^\\w-]/g, "").slice(0, 9); } catch (e) {} }
+          why = "s" + r.status + src(r) + (code ? "." + code : "");
+        }
+        post({ t: "api", id: id, status: r.status, body: txt, why: why });
       } catch (e) { post({ t: "api", id: id, status: 0, body: "", why: "snet" }); }
     }
   };
@@ -211,7 +239,8 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
         source={{ uri: url }}
         /* 🆕 T919 — هويّةُ الجهاز (أندرويد: متصفّحُه كما هو · آيفون: سفاري الجوّال) — لا «كروم ويندوز» من هاتف */
         userAgent={DEVICE_UA}
-        injectedJavaScript={signOut ? SIGN_OUT : BOOT}
+        /* 🆕 T927 — الظاهرةُ تُعلَّم قبل السكربت: وحدَها تنتقل إلى «مَن يشاهد؟» */
+        injectedJavaScript={signOut ? SIGN_OUT : `window.__lzCrVisible = ${mode === "visible" ? "true" : "false"};\n${BOOT}`}
         onMessage={onMessage}
         onLoadStart={onLoadStart}
         onNavigationStateChange={(n: WebViewNavigation) => onNav?.(n.url)}
