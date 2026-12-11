@@ -291,8 +291,9 @@ export function ListScreen({ id, from, invite = false }: { id: string; from: Nat
     if (!d || !d.can_save || saveBusy.current) return;
     saveBusy.current = true;
     const want = !d.saved_by_me;
-    /* 🆕 T583 («١ب») — الحفظُ يضعها في «تابِع المشاهدة» معاً، وإلغاؤه يُخرجها (الخادمُ يفعل الأمرين — `lists/save`) */
-    qc.setQueryData<ListDetailPayload>(qk.list(id), (p) => (p ? { ...p, saved_by_me: want, saves: Math.max(0, p.saves + (want ? 1 : -1)), playlist: want ? true : null } : p));
+    /* ↩️ T915 (أحمد ١١ ديسمبر) — **الحفظُ يضيفها موقوفةً** (كان T583 يشغّلها معه): رايتُها `false` بعد الحفظ فيظهر مفتاحُها
+       مطفأً ويشغّلها بنفسه، وإلغاءُ الحفظ يُسقطها (`null` — لا صفَّ حفظٍ فلا مفتاح) */
+    qc.setQueryData<ListDetailPayload>(qk.list(id), (p) => (p ? { ...p, saved_by_me: want, saves: Math.max(0, p.saves + (want ? 1 : -1)), playlist: want ? false : null } : p));
     try {
       await write<{ saved: boolean }>("/api/v1/lists/save", { listId: id, save: want } satisfies SaveListBody);
       if (want) say(t.listSavedToast, "success");

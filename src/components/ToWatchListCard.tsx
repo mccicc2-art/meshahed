@@ -8,7 +8,7 @@ import { tap } from "@/lib/haptics";
 import { toast, flashError } from "@/lib/toast";
 import { Icon } from "./Icon";
 import { ListCardShell } from "./PublicListsRail";
-import { PlayPill } from "./ListPlayToggle";
+import { PlayHint, PlayPill } from "./ListPlayToggle";
 import { HOME_QUEUE_EVENT } from "./HomeQueueOrder";
 
 /**
@@ -140,9 +140,11 @@ export function ToWatchListCard({
             disabled={pending}
             aria-pressed={on}
             aria-label={t.movieQueue}
-            className="shrink-0 active:scale-95 transition disabled:opacity-60"
+            className="shrink-0 flex flex-col items-end active:scale-95 transition disabled:opacity-60"
           >
-            <PlayPill on={on} locale={locale} />
+            {/* 🆕 T915 — «تشغيل» وسطرُ حالها كمفتاح القوائم */}
+            <PlayPill on={on} locale={locale} word={t.listPlay} />
+            <PlayHint on={on} locale={locale} />
           </button>
         }
       />

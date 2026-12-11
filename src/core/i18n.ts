@@ -3496,6 +3496,10 @@ const ar = {
   toWatchOn: "تعمل",
   /** 🆕 T620 (س٧١) — كلمةُ مفتاح القائمة في بطاقتها: تقول أين تظهر بدل «تعمل» */
   listOnHome: "في الرئيسية",
+  /* 🆕 T915 (أحمد ١١ ديسمبر: «خلها واضح انه زر تشغيل») — مفتاحُ القائمة: كلمةُ الزرّ، وتحتها سطرٌ يقول حالَها */
+  listPlay: "تشغيل",
+  listPlayHintOn: "تظهر في أكمل المشاهدة",
+  listPlayHintOff: "لا تظهر في أكمل المشاهدة",
   toWatchOff: "متوقّفة",
   listPlaylistOffToast: "أُزيلت من «تابِع المشاهدة»",
   // غلاف القائمة (D-208) — نصوصُ الاختيار والحفظ مشتركةٌ مع D-131
@@ -7394,6 +7398,9 @@ const en: Dict = {
   toWatchOn: "On",
   toWatchOff: "Off",
   listOnHome: "On Home",
+  listPlay: "Play",
+  listPlayHintOn: "In Continue Watching",
+  listPlayHintOff: "Not in Continue Watching",
   listPlaylistOffToast: "Removed from Continue Watching",
   listCover: "List cover",
   listCoverHint:

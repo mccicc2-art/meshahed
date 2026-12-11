@@ -283,7 +283,8 @@ export function ListCard({
   const kFont = useFontScale();
   const big = tabUI || kFont * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) > 1.05;
   /* 🆕 T620 (س٧١ «أ») — المفتاحُ صار سطراً في عمود الكلام تحت العدد، والقامةُ ثابتةٌ ١٥٤: معه يقصر العنوانُ (سطرٌ حين يكون صاحبٌ،
-     وسطران لقوائمي) والوصفُ سطراً واحداً — ١٤ + ٤٠ + ٢٠ + ٣٤ + ٣٠ + ١٤ تبلغ القامةَ بلا قصٍّ لشريط ♥ ★ */
+     وسطران لقوائمي) والوصفُ سطراً واحداً — ١٤ + ٤٠ + ٢٠ + ٣٤ + ٣٠ + ١٤ تبلغ القامةَ بلا قصٍّ لشريط ♥ ★.
+     🆕 T915 — وسطرُ حال المفتاح (١٥) تحته يأكل فضلةَ القامة ١٦٤: مع صاحبٍ ١٤ + ٤٠ + ٢٣ + ٣٤ + ١٥ + ٢٤ + ١٤ = ١٦٤ حرفاً */
   const hasPlay = card.playlist !== null;
   /* 🆕 T624 (م٣١ «٢أ») — مربّعُ «إضافة للمكتبة» مكانَ إشارة الحفظ، في سطر المفتاح نفسِه: لا يجتمعان (المكتبةُ تُخفيه — `hideSave`) */
   const showAdd = !!card.canSave && !hideSave && !hasPlay;
@@ -298,7 +299,7 @@ export function ListCard({
   const play =
     card.playlist === null ? null : (
       /* 🆕 T620 (س٧١ — أحمد: «كلمة تعمل غير واضحة») — الكلمةُ تقول ما يفعله المفتاح: القائمةُ في صفّ الرئيسيّة؛ صفراءُ مضاءةً ورماديّةٌ مطفأة */
-      <PlayPill palette={c} on={!!card.playlist} label={t.listPlaylist} word={t.listOnHome} disabled={busy || !onPlaylist} onToggle={(on) => onPlaylist?.(on)} />
+      <PlayPill palette={c} on={!!card.playlist} label={t.listPlaylist} word={t.listPlay} disabled={busy || !onPlaylist} onToggle={(on) => onPlaylist?.(on)} />
     );
 
   const stats = card.stats;
@@ -540,7 +541,9 @@ export function ListCard({
         )}
 
         {/* 🆕 T620 (س٧١ «أ» — أحمد: «حطّه في المساحة الفاضية يمين») — المفتاحُ أوّلَ المساحة الفارغة تحت العدد، لا على الملصقات */}
-        {play ? <View style={{ marginTop: 6, flexDirection: "row" }}>{play}</View> : null}
+        {play ? <View style={{ marginTop: big ? 6 : 4, flexDirection: "row" }}>{play}</View> : null}
+        {/* 🆕 T915 — السطرُ تحت المفتاح؛ ويسقط في الخطّ الكبير والآيباد (`big`) كي لا يدفع صفَّ ♥ 💬 ★ خارج القامة الثابتة */}
+        {play && !big ? <PlayHint on={!!card.playlist} palette={c} /> : null}
         {addBox ? <View style={{ marginTop: 6, flexDirection: "row", maxWidth: "100%" }}>{addBox}</View> : null}
         {stats ? (
           /* T624 — العلاماتُ الأربع: ♥ 💬 ★ في عنقودٍ يتقلّص (والرقمُ يُقصّ قبل الرمز)، و↗ مثبّتةٌ آخرَه لا تُقصّ أبداً. بلا هالةٍ: الحجابُ
@@ -624,21 +627,36 @@ export function PlayPill({ on, label, word, disabled, onToggle, palette }: { on:
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
+        gap: 7,
         height: 28,
-        paddingStart: 12,
-        paddingEnd: 6,
+        paddingStart: 5,
+        paddingEnd: 12,
         borderRadius: radius.pill,
         borderWidth: 1,
         borderColor: on ? tokens.accent + "99" : tokens.border,
         backgroundColor: tokens.surface2,
       }}
     >
+      {/* 🆕 T915 (أحمد ١١ ديسمبر: «خلها واضح انه زر تشغيل») — **مسارٌ ومقبضٌ ينزلق** بدل القرص وحدَه: القرصُ كان يُقرأ علامةً لا زرّاً.
+          المقبضُ في آخر المسار مشغّلاً وأوّلِه موقوفاً — `flex-end`/`flex-start` تتبع اتّجاهَ الصفحة فتنعكس في العربيّ بلا حساب */}
+      <View style={{ width: 32, height: 18, borderRadius: 9, padding: 2, flexDirection: "row", justifyContent: on ? "flex-end" : "flex-start", backgroundColor: on ? tokens.accent : tokens.border }}>
+        <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: on ? tokens.onAccent : tokens.muted }} />
+      </View>
       <Text size={12} weight="700" color={on ? tokens.accent : tokens.muted}>
         {word ?? (on ? t.toWatchOn : t.toWatchOff)}
       </Text>
-      <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: on ? tokens.accent : tokens.divider }} />
     </Pressable>
+  );
+}
+
+/** 🆕 T915 — **السطرُ تحت مفتاح القائمة يقول حالَها** («تظهر/لا تظهر في أكمل المشاهدة»): الكلمةُ «تشغيل» وحدَها لا تقول ماذا تشغّل */
+function PlayHint({ on, palette }: { on: boolean; palette: Tokens }) {
+  const { t } = useApp();
+  /* سطرٌ واحدٌ يصغر قليلاً بدل أن يُقصّ: «Not in Continue Watching» تلامس عمودَ ١٣٦ على أندرويد ٣٦٠ */
+  return (
+    <Text size={11} color={palette.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ marginTop: 2, lineHeight: 13 }}>
+      {on ? t.listPlayHintOn : t.listPlayHintOff}
+    </Text>
   );
 }
 

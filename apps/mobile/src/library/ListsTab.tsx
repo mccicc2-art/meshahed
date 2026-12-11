@@ -117,7 +117,8 @@ export function ListsTab({ hiddenRails, onOpenWeb, say, topPad = 0, bottomPad = 
       setBusyId(l.id);
       patch((p) => ({
         ...p,
-        saved: p.saved.map((x) => (x.id === l.id ? { ...x, saved_by_me: save, saves: Math.max(0, x.saves + (save ? 1 : -1)) } : x)),
+        /* T915 — الحفظُ يضيفها موقوفةً: رايتُها `false` فيظهر مفتاحُها مطفأً فوراً */
+        saved: p.saved.map((x) => (x.id === l.id ? { ...x, saved_by_me: save, saves: Math.max(0, x.saves + (save ? 1 : -1)), playlist: save ? false : x.playlist } : x)),
       }));
       try {
         await write<{ saved: boolean }>("/api/v1/lists/save", { listId: l.id, save } satisfies SaveListBody);

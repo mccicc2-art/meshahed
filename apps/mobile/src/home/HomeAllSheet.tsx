@@ -65,6 +65,8 @@ export function HomeAllSheet({
   onProfile,
   onReorder,
   onToWatchToggle,
+  listPlayBusy,
+  onListPlay,
   onToWatchList,
   onQueue,
   onWatching,
@@ -82,6 +84,10 @@ export function HomeAllSheet({
   onProfile: (username: string) => void;
   onReorder: (row: QueueOrderBody["row"], keys: string[]) => void;
   onToWatchToggle: (on: boolean) => void;
+  /** 🆕 T915 — القائمةُ التي يُكتب مفتاحُها الآن (حارسُ الضغطة الثانية) */
+  listPlayBusy: string | null;
+  /** 🆕 T915 — مفتاحُ «تشغيل» على كلِّ قائمةٍ هنا ككاتب الصفّ نفسِه (`setListPlay` في الرئيسيّة) — كان معطَّلاً لغياب كاتبه */
+  onListPlay: (listId: string, on: boolean) => void;
   /** بطاقةُ «للمشاهدة» في القوائم: بابُ ترتيب طابورها — ورقةٌ أخرى، فتُغلق هذه أوّلاً */
   onToWatchList: () => void;
   /** 🆕 D-1507 — بطاقةُ «طابور الأفلام» في ورقة «تابِع المشاهدة» تفتح ورقةَ الطابور كما في الصفّ */
@@ -363,6 +369,8 @@ export function HomeAllSheet({
                         canReview: !!c.can_review,
                         hasMyReview: !!c.my_review,
                       }}
+                      busy={listPlayBusy === c.id}
+                      onPlaylist={(on) => onListPlay(c.id, on)}
                       onPress={() => {
                         onClose();
                         onList(c.id);

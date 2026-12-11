@@ -17,25 +17,41 @@ import { toast, flashError } from "@/lib/toast";
  * ⚠️ **والحالةُ مكتوبةٌ بالكلمة لا باللون وحدَه** (D-142): «تعمل» أو
  * «متوقّفة» — **ورقاقةٌ باهتةٌ بلا كلمة تُقرأ عطلاً لا اختياراً.**
  */
-export function PlayPill({ on, locale }: { on: boolean; locale: Locale }) {
+export function PlayPill({ on, locale, word }: { on: boolean; locale: Locale; /** 🆕 T915 — كلمةٌ واحدةٌ في الحالين («تشغيل») بدل On/Off */ word?: string }) {
   const t = getDict(locale);
   /* ⚖️ 🆕 **الكلمةُ وقرصُها بدل الرمز** (D-677، لقطتا أحمد: «On ●» /
      «Off ○») — **الحالةُ ما زالت مكتوبةً بالكلمة** (D-142)، **والقرصُ
      لبوسُ مفتاحٍ يُقرأ قابلاً للقلب** — ورمزُ التشغيل كان يُقرأ زرَّ
-     تشغيلِ محتوًى (D-030). */
+     تشغيلِ محتوًى (D-030).
+     🆕 T915 (أحمد ١١ ديسمبر: «خلها واضح انه زر تشغيل») — **القرصُ صار مقبضاً في مسارٍ ينزلق**: في آخره مشغّلاً وأوّلِه موقوفاً،
+     و`justify-end/start` تتبع اتّجاهَ الصفحة فتنعكس في العربيّ. كتطبيق الجوال حرفاً (`PlayPill` في `ListCard`) */
   return (
     <span
-      className={`shrink-0 inline-flex items-center gap-1.5 rounded-full ps-3 pe-1.5 h-7 text-12 font-bold border transition ${
+      className={`shrink-0 inline-flex items-center gap-1.5 rounded-full ps-1 pe-3 h-7 text-12 font-bold border transition ${
         on
           ? "border-accent/60 bg-surface-2 text-accent"
           : "border-border bg-surface-2 text-muted"
       }`}
     >
-      {on ? t.toWatchOn : t.toWatchOff}
       <span
         aria-hidden
-        className={`w-4 h-4 rounded-full ${on ? "bg-accent" : "bg-[color:var(--divider)]"}`}
-      />
+        className={`flex w-8 h-[18px] rounded-full p-0.5 ${on ? "justify-end bg-accent" : "justify-start bg-border"}`}
+      >
+        <span className={`w-3.5 h-3.5 rounded-full ${on ? "bg-[color:var(--on-accent)]" : "bg-muted"}`} />
+      </span>
+      {word ?? (on ? t.toWatchOn : t.toWatchOff)}
+    </span>
+  );
+}
+
+/** 🆕 T915 — **سطرُ الحال تحت مفتاح القائمة** («تظهر/لا تظهر في أكمل المشاهدة») — التطبيقُ يرسمه تحت المفتاح نفسِه */
+export function PlayHint({ on, locale }: { on: boolean; locale: Locale }) {
+  const t = getDict(locale);
+  return (
+    /* فوق الملصقات في بطاقة الويب (المفتاحُ آخرَ صفّ الحال): أرضيّةٌ بلون الصفحة كهالة عنقود ♥💬★ (D-686) كي يُقرأ في «النهاري»،
+       وسقفُ عرضٍ يقصّه بدل أن يزاحم العنقود في البطاقة الضيّقة */
+    <span className="block mt-1 max-w-[9.5rem] truncate rounded-full bg-[color:var(--background)]/70 px-1.5 text-12 leading-tight text-muted font-normal">
+      {on ? t.listPlayHintOn : t.listPlayHintOff}
     </span>
   );
 }
@@ -102,9 +118,10 @@ export function ListPlayToggle({
           }
         });
       }}
-      className="shrink-0 active:scale-95 transition disabled:opacity-60"
+      className="shrink-0 flex flex-col items-end active:scale-95 transition disabled:opacity-60"
     >
-      <PlayPill on={on} locale={locale} />
+      <PlayPill on={on} locale={locale} word={t.listPlay} />
+      <PlayHint on={on} locale={locale} />
     </button>
   );
 }

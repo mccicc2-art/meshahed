@@ -10,7 +10,7 @@ import { useBadges } from "../messages/badges";
 import { warmDiscoverOnce } from "../discover/DiscoverScreen";
 import { warmMessagesOnce } from "../messages/common";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, write } from "../api";
+import { ApiError, qk, write } from "../api";
 import { quickRate } from "../quickRate/QuickRate";
 import { seasonQuery } from "../title/SeasonAccordion";
 import { useApp } from "../state";
@@ -54,7 +54,7 @@ import { Icon } from "../icons";
 import { opening } from "../opening/opening";
 import { ContinueCard, MediaRow, mixedRowSubtitle } from "./Cards";
 import { SectionHeader, Rail, Column, Gap, PAGE_PAD } from "./Section";
-import type { HomePayload, HomeMixedCard, HomeViewBody, HomeQueueItem, HomeFriendCard, QueueOrderBody, ToggleEpisodeBody, TrackResult, SetDroppedBody, ShowRefBody, ToggleMovieBody, ToWatchBody, FollowBody, UnfollowBody, ShowWatchedResult, UnmarkEpisodesBody, WatchStateBody, ForgetPositionBody } from "../contracts";
+import type { HomePayload, HomeMixedCard, HomeViewBody, HomeQueueItem, HomeFriendCard, QueueOrderBody, ToggleEpisodeBody, TrackResult, SetDroppedBody, ShowRefBody, ToggleMovieBody, ToWatchBody, ListPlaylistBody, FollowBody, UnfollowBody, ShowWatchedResult, UnmarkEpisodesBody, WatchStateBody, ForgetPositionBody } from "../contracts";
 import { nextHomeView, sanitizeHomeView, sectionView, type HomeSection, type HomeView } from "@/core/homePrefs";
 import { reorderHomePayload, towatchQueueOf } from "./queueOrder";
 import { movieStopCard, type MovieStopCard } from "@/core/watchPosition";
@@ -568,6 +568,38 @@ export function HomeScreen() {
     },
     [toWatchBusy, qc, onError, t],
   );
+  /* 🆕 T915 (بلاغُ فيديو أحمد ١١ ديسمبر: «بعضها تشغيل و ايقاف القائمة لا يعمل») — **مفتاحُ «تشغيل» على كلِّ قائمةٍ في صفّ القوائم**:
+     كان «طابور الأفلام» وحده يُمرَّر له كاتب، فيُرسم مفتاحُ البقيّة معطَّلاً (`disabled` حين لا `onPlaylist`) فتعبر اللمسةُ إلى
+     البطاقة وتفتح القائمة. الكاتبُ هو كاتبُ المكتبة نفسُه (`/api/v1/lists/playlist` — لقائمتي أو لمحفوظتي): تفاؤلٌ في كاش
+     الرئيسيّة مع تراجُع، ثمّ إعادةُ جلبٍ لأنّ صفَّ «أكمل المشاهدة» يتبدّل معه، وحارسٌ لكلِّ قائمةٍ وحدَها */
+  const [listPlayBusy, setListPlayBusy] = useState<string | null>(null);
+  /* الحارسُ لكلِّ قائمةٍ وحدَها في مرجعٍ (ضغطتان في الإطار نفسِه تُصدّان قبل الرسم)، فمفتاحُ قائمةٍ أخرى لا يُبلَع أثناء كتابة الأولى */
+  const listPlayInFlight = useRef(new Set<string>());
+  const setListPlay = useCallback(
+    async (listId: string, on: boolean) => {
+      if (listPlayInFlight.current.has(listId)) return;
+      listPlayInFlight.current.add(listId);
+      setListPlayBusy(listId);
+      haptic.pick();
+      const flip = (p: HomePayload | undefined, v: boolean): HomePayload | undefined =>
+        p ? { ...p, sections: { ...p.sections, lists: { ...p.sections.lists, cards: p.sections.lists.cards.map((c) => (c.id === listId ? { ...c, playlist: v } : c)) } } } : p;
+      qc.setQueryData<HomePayload>(HOME_KEY, (p) => flip(p, on));
+      try {
+        await write<{ on: boolean }>("/api/v1/lists/playlist", { listId, on } satisfies ListPlaylistBody);
+        toastHost.current?.say(on ? t.listPlaylistOnToast : t.listPlaylistOffToast, undefined, undefined, on ? "success" : "info");
+        /* التوستُ فورَ الكتابة، والجلبُ بعده بلا انتظار: صفُّ «أكمل المشاهدة» يتبدّل حين يصل */
+        void qc.invalidateQueries({ queryKey: HOME_KEY });
+        void qc.invalidateQueries({ queryKey: qk.list(listId) });
+      } catch (e) {
+        qc.setQueryData<HomePayload>(HOME_KEY, (p) => flip(p, !on));
+        onError(e);
+      } finally {
+        listPlayInFlight.current.delete(listId);
+        setListPlayBusy((b) => (b === listId ? null : b));
+      }
+    },
+    [qc, onError, t],
+  );
   const queueItemsOf = useCallback((items: HomeQueueItem[]) => items.map((q) => ({ key: q.key, title: q.title ?? "", poster_path: q.poster_path, media_type: q.media_type ?? ("movie" as const) })), []);
 
   /* ——— 🆕 الودجتات: كلُّ تحميلٍ للرئيسيّة يجدّدها (وكلُّ فعلٍ يبطل الرئيسيّة يعيد تحميلها) — `widget/feed.ts` ——— */
@@ -990,6 +1022,8 @@ export function HomeScreen() {
                         canReview: !!c.can_review,
                         hasMyReview: !!c.my_review,
                       }}
+                      busy={listPlayBusy === c.id}
+                      onPlaylist={(on) => void setListPlay(c.id, on)}
                       onPress={() => openList(c.id)}
                     />
                   </View>
@@ -1042,7 +1076,7 @@ export function HomeScreen() {
       ) : null,
     };
     return d.prefs.order.flatMap((k) => (k === "continue" ? [map[k], stremioNode] : [map[k]])).filter(Boolean);
-  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, finishMovie, busyKeys, setToWatch, toWatchBusy, holdLibOpen, holdItemOf, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError, askNow, askBusy, askDone, askKeep, askLeave]);
+  }, [d, stremioNode, extras.data, view, posterW, contSize, cap, asItem, pressItem, openTitle, openList, openWeb, t, tokens, backdropOf, markNext, markListNext, finishMovie, busyKeys, setToWatch, toWatchBusy, setListPlay, listPlayBusy, holdLibOpen, holdItemOf, holdDiscOpen, router, toggleView, tourBusy, setWeekPrefs, listW, onError, askNow, askBusy, askDone, askKeep, askLeave]);
 
   return (
     <CardStoreContext.Provider value={store}>
@@ -1147,6 +1181,8 @@ export function HomeScreen() {
           onProfile={(u) => openProfile(router, u, "home")}
           onReorder={saveQueue}
           onToWatchToggle={(on) => void setToWatch(on)}
+          listPlayBusy={listPlayBusy}
+          onListPlay={(id, on) => void setListPlay(id, on)}
           onToWatchList={() => {
             haptic.pick();
             setAllSheet(null);
