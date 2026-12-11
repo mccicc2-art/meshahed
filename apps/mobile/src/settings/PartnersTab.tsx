@@ -4,7 +4,9 @@ import { useRouter } from "expo-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { api, ApiError } from "../api";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import * as Clipboard from "expo-clipboard";
+import { Button, Text, TextInput } from "../ui";
+import { SYSTEM_FONT_CAP } from "../fontScale";
 import { Icon } from "../icons";
 import { GOLD_FRAME, IdentityBadges, useGoldText } from "../IdentityBadges";
 import { radius } from "../theme";
@@ -16,7 +18,7 @@ import type { ToastHostRef } from "../HoldHost";
 import { formatDate } from "@/core/when";
 import { partnerExample, partnerMoney, PARTNER_EXAMPLE_PRICE } from "@/core/billing";
 import type { MyPartnerPayload, PartnerApplicationFields, PartnerApplyBody } from "@/core/contracts/profile";
-import { partnerWords, PARTNERS_PATH } from "@/core/partnerWords";
+import { partnerWords, PARTNERS_PATH, type PartnerYoutube } from "@/core/partnerWords";
 import { LinkCard } from "./LinkCard";
 import { CONFIG } from "../config";
 import { Sheet } from "../library/Sheet";
@@ -89,8 +91,9 @@ function TermsCard() {
 }
 
 /** شرطُ التقديم (D-855): المستوفى صفٌّ ساكنٌ بعلامة صحّ، والناقصُ بابٌ إلى إكماله.
- *  🆕 T818 — **سقط شرطُ بلس** (أحمد ٧ ديسمبر «٢أ»): الشراكةُ نفسُها تعطيه، فطلبُه قبلها يطرد صانعَ المحتوى قبل أن يجرّب */
-function Requirements({ x }: { x: boolean }) {
+ *  🆕 T818 — **سقط شرطُ بلس** (أحمد ٧ ديسمبر «٢أ»): الشراكةُ نفسُها تعطيه، فطلبُه قبلها يطرد صانعَ المحتوى قبل أن يجرّب
+ *  🆕 T921 (أحمد ١١ ديسمبر «٢ب») — **أو قناةُ يوتيوب** لمن لم يوثّق X: رابطُ القناة، ورمزٌ يضعه في وصفها (`YoutubeApply`) */
+function Requirements({ x, onApplied }: { x: boolean; onApplied?: () => void }) {
   const { t } = useApp();
   const router = useRouter();
   return (
@@ -99,7 +102,87 @@ function Requirements({ x }: { x: boolean }) {
       <Group>
         <Row icon="person-check" title={t.prtReqX} subtitle={x ? undefined : t.prtReqGo} onPress={x ? undefined : () => router.push({ pathname: "/settings/[section]", params: { section: "verify" } })} trailing={x ? <Done /> : undefined} />
       </Group>
+      {x || !onApplied ? null : <YoutubeApply onApplied={onApplied} />}
     </View>
+  );
+}
+
+/** 🆕 T921 — التقديمُ بقناة يوتيوب: رابطٌ وموافقةٌ على الشروط وزرّ. الحكمُ في الخادم (`/api/v1/me/partner/youtube`) */
+function YoutubeApply({ onApplied }: { onApplied: () => void }) {
+  const { t, tokens, locale } = useApp();
+  const pw = partnerWords(locale);
+  const [channel, setChannel] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ready = agree && channel.trim().length > 10;
+  const send = async () => {
+    if (busy || !ready) return;
+    haptic.pick();
+    setBusy(true);
+    setError(null);
+    try {
+      await api<{ code: string }>("/api/v1/me/partner/youtube", { method: "POST", body: { channel: channel.trim(), terms: true } });
+      haptic.success();
+      onApplied();
+    } catch (e) {
+      setError(e instanceof ApiError && e.error.field === "channel" ? pw.ytInvalid : messageOf(e, t as unknown as Record<string, unknown>, t.apiPartnerSubmit));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card style={{ padding: 14, gap: 12 }}>
+      <View style={{ gap: 4 }}>
+        <Text size={14} weight="700">{pw.ytOr}</Text>
+        <Text size={12} muted style={{ lineHeight: 18 }}>{pw.ytHint}</Text>
+      </View>
+      <TextInput
+        maxFontSizeMultiplier={SYSTEM_FONT_CAP}
+        value={channel}
+        onChangeText={setChannel}
+        placeholder={pw.ytPlaceholder}
+        placeholderTextColor={tokens.muted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        maxLength={300}
+        accessibilityLabel={pw.ytOr}
+        style={{ borderRadius: radius.control, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface2, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: tokens.fg, textAlign: "left", writingDirection: "ltr" }}
+      />
+      <AgreeBox checked={agree} onToggle={() => setAgree((v) => !v)} />
+      {error ? <Text size={12} color={tokens.error}>{error}</Text> : null}
+      <Button label={pw.ytSubmit} variant="ghost" busy={busy} disabled={!ready} onPress={() => void send()} />
+    </Card>
+  );
+}
+
+/** 🆕 T921 — رمزُ التحقّق فوق بطاقة «قيد المراجعة» لطلب يوتيوب، بزرِّ نسخ (والنصُّ قابلٌ للتحديد أيضاً) */
+function YoutubeCode({ yt, toast }: { yt: PartnerYoutube; toast: React.RefObject<ToastHostRef | null> }) {
+  const { tokens, locale } = useApp();
+  const pw = partnerWords(locale);
+  let channel = yt.channel.replace(/^https:\/\/www\./, "");
+  try {
+    channel = decodeURI(channel);
+  } catch {}
+  return (
+    <Card style={{ padding: 16, gap: 8 }}>
+      <Text size={14} weight="700">{pw.ytCodeTitle}</Text>
+      <Pressable
+        onPress={() => {
+          haptic.pick();
+          void Clipboard.setStringAsync(yt.code).then(() => toast.current?.say(pw.ytCopied));
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={pw.ytCopy}
+        style={{ borderRadius: radius.control, borderWidth: 1, borderColor: tokens.accent, backgroundColor: tokens.surface2, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}
+      >
+        <Text selectable size={18} weight="700" style={{ letterSpacing: 3, writingDirection: "ltr" }}>{yt.code}</Text>
+        <Text size={12} weight="700" color={tokens.accent}>{pw.ytCopy}</Text>
+      </Pressable>
+      <Text size={12} muted style={{ lineHeight: 18 }}>{pw.ytCodeBody}</Text>
+      <Text size={12} muted numberOfLines={1}>{`${pw.ytChannel}: ${channel}`}</Text>
+    </Card>
   );
 }
 
@@ -193,7 +276,8 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
         <PartnerDashboard
           d={d.dashboard}
           xDone={d.requirements.x}
-          gold={!!d.requirements.gold}
+          /* 🆕 T921 — من دخل بقناة يوتيوب لا يُطلب منه توثيقُ X (صفُّه يُخفى كشريك Gold) — الخانةُ من الخادم الجديد وحده */
+          gold={!!d.requirements.gold || !!(d as MyPartnerPayload & { via_youtube?: boolean }).via_youtube}
           refetch={q.refetch}
           toast={toast}
           disclosure={(label, children) => <Disclosure label={label}>{children}</Disclosure>}
@@ -281,8 +365,11 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
 
   /* ———— قيد المراجعة ———— */
   if (d.status === "pending" && !showForm) {
+    /* 🆕 T921 — `youtube` خانةٌ يرسلها الخادمُ الجديد وحده (خارج العقد، انظر المسار) */
+    const yt = (d as MyPartnerPayload & { youtube?: PartnerYoutube | null }).youtube ?? null;
     return (
       <>
+        {yt ? <YoutubeCode yt={yt} toast={toast} /> : null}
         <Card style={{ padding: 20, alignItems: "center" }}>
           <Icon name="hourglass" size={26} color={tokens.accent} />
           <Text size={15} weight="700" style={{ marginTop: 8, textAlign: "center" }}>{t.prtUnderReview}</Text>
@@ -303,7 +390,7 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
     if (!eligible) {
       return (
         <>
-          <Requirements x={d.requirements.x} />
+          <Requirements x={d.requirements.x} onApplied={() => { setForm(false); void q.refetch(); }} />
           <Disclosure label={t.prtTermsLink}><TermsCard /></Disclosure>
         </>
       );
@@ -357,7 +444,7 @@ function PartnersBody({ q, form, setForm, toast }: TabProps) {
         {apply ? <View style={{ alignSelf: "stretch", marginTop: 16 }}>{apply}</View> : null}
       </Card>
 
-      {eligible ? null : <Requirements x={d.requirements.x} />}
+      {eligible ? null : <Requirements x={d.requirements.x} onApplied={() => void q.refetch()} />}
 
       <Card style={{ flexDirection: "row" }}>
         {facts.map(([v, label], i) => (

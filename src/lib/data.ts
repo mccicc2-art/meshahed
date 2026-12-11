@@ -3217,6 +3217,9 @@ export interface AdminPartnerApp {
   reason: string;
   status: string;
   createdAt: string;
+  /** 🆕 T921 (الهجرة ٣٢٤) — `x` أو `youtube`، ورمزُ التحقّق في وصف القناة لطلب يوتيوب (قبل الهجرة: فارغان) */
+  source: string | null;
+  verifyCode: string | null;
 }
 export async function getAdminPartnerApplications(): Promise<
   AdminPartnerApp[]
@@ -3236,6 +3239,8 @@ export async function getAdminPartnerApplications(): Promise<
       reason: string;
       status: string;
       created_at: string;
+      source?: string | null;
+      verify_code?: string | null;
     };
     const rows = data as Row[];
     const { data: people } = await supabase
@@ -3258,6 +3263,8 @@ export async function getAdminPartnerApplications(): Promise<
       reason: r.reason,
       status: r.status,
       createdAt: r.created_at,
+      source: r.source ?? null,
+      verifyCode: r.verify_code ?? null,
     }));
   } catch {
     return [];

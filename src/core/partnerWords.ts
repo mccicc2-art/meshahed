@@ -40,6 +40,8 @@ export type PartnerWords = {
   adminClicks: (n: number) => string;
   adminSubscribed: (n: number) => string;
   adminEarned: (amount: number) => string;
+  /** 🆕 T921 — لماذا يزيد المنضمّون على النقرات */
+  adminFunnelNote: string;
   /* 🆕 T871 — نموذجُ التقديم بلا خانات: حسابُ X الموثّق يُرسل معه */
   formAccount: string;
   formAccountNote: string;
@@ -48,6 +50,19 @@ export type PartnerWords = {
   /* 🆕 T853 — رابطُ صفحة التقديم في التطبيق للإدارة وحدَها (أحمد «١أ») */
   adminShareTitle: string;
   adminShareHint: string;
+  /* 🆕 T921 — التقديمُ بقناة يوتيوب (أحمد «٢ب»): رمزٌ في وصف القناة يُراجَع بالعين، ويسقط معه شرطُ X */
+  ytOr: string;
+  ytHint: string;
+  ytPlaceholder: string;
+  ytSubmit: string;
+  ytInvalid: string;
+  ytCodeTitle: string;
+  ytCodeBody: string;
+  ytChannel: string;
+  adminYtCode: string;
+  adminYtCheck: string;
+  ytCopy: string;
+  ytCopied: string;
 };
 
 /** المبلغُ بخانتين عشريّتين على الأكثر — العمولةُ نسبةٌ من صافي البيع فتخرج كسوراً، والصفرُ الزائد لا يُكتب */
@@ -72,8 +87,8 @@ const AR: PartnerWords = {
   stepsTitle: "ثلاث خطوات للتقديم",
   stepLogin: "سجّل الدخول",
   stepLoginSub: "بحساب Google — دقيقة واحدة",
-  stepX: "وثّق حساب X",
-  stepXSub: "الشرط الوحيد للتقديم",
+  stepX: "وثّق حساب X أو قناتك في يوتيوب",
+  stepXSub: "أحدهما يكفي للتقديم",
   stepSend: "أرسل طلبك",
   /* 🆕 T871 — الطلبُ ضغطةٌ واحدة: حسابُ X الموثّق يُرسل معه، ولا خاناتٍ تُكتب (أحمد ٨ ديسمبر) */
   stepSendSub: "بضغطة واحدة — نراجع حسابك ونردّ عليك",
@@ -90,13 +105,26 @@ const AR: PartnerWords = {
   adminSubscribed: (n) =>
     n === 0 ? "لا مشتركين" : n === 1 ? "مشترك واحد" : n === 2 ? "مشتركان" : n <= 10 ? `${n} مشتركين` : `${n} مشترك`,
   adminEarned: (a) => (a === 0 ? "لا عمولة بعد" : `عمولة ${money(a)} ريال`),
+  adminFunnelNote: "قد يزيد المنضمّون على النقرات: من كتب كود الشريك بيده يُحتسب منضمّاً دون نقرة على الرابط.",
   formAccount: "حسابك في X",
   formAccountNote: "يُرسل حسابك الموثّق مع طلبك، ولا شيءَ آخر تكتبه — نراجعه ونردّ عليك هنا.",
   formNoAccount: "لم نجد معرّف حسابك في X — أعد ربطه من «توثيق الحساب» ثمّ قدّم",
   /* 🆕 T871 — بدل «أخبرنا أين تنشر محتواك» (`prtStep1Sub`): لا شيءَ يُكتب الآن */
-  step1Sub: "بحسابك في X الموثّق — بضغطة واحدة",
+  step1Sub: "بحسابك في X الموثّق أو قناتك في يوتيوب",
   adminShareTitle: "رابط صفحة التقديم",
   adminShareHint: "أرسله لصنّاع المحتوى — يظهر للإدارة فقط",
+  ytOr: "أو قدّم بقناتك في يوتيوب",
+  ytHint: "ألصق رابط قناتك، وسنعطيك رمزاً تضعه في وصفها لنتأكد أنها لك.",
+  ytPlaceholder: "https://www.youtube.com/@اسمك",
+  ytSubmit: "قدّم بالقناة",
+  ytInvalid: "هذا ليس رابط قناة في يوتيوب — ألصق رابطاً مثل youtube.com/@اسمك",
+  ytCodeTitle: "ضع هذا الرمز في وصف قناتك",
+  ytCodeBody: "نقرأ وصف القناة ونردّ عليك هنا. يمكنك حذف الرمز بعد القبول.",
+  ytChannel: "قناتك",
+  adminYtCode: "رمز التحقّق",
+  adminYtCheck: "افتح القناة وتأكّد أن وصفها فيه هذا الرمز قبل الموافقة",
+  ytCopy: "انسخ",
+  ytCopied: "نُسخ الرمز",
 };
 
 const EN: PartnerWords = {
@@ -116,8 +144,8 @@ const EN: PartnerWords = {
   stepsTitle: "Three steps to apply",
   stepLogin: "Sign in",
   stepLoginSub: "With Google — one minute",
-  stepX: "Verify your X account",
-  stepXSub: "The only requirement",
+  stepX: "Verify your X account or YouTube channel",
+  stepXSub: "Either one is enough to apply",
   stepSend: "Send your application",
   stepSendSub: "One tap — we review your account and reply",
   metaTitle: "Loopz Partners — share the stories, earn with Loopz",
@@ -132,12 +160,25 @@ const EN: PartnerWords = {
   adminClicks: (n) => (n === 1 ? "1 click" : `${n} clicks`),
   adminSubscribed: (n) => (n === 1 ? "1 subscribed" : `${n} subscribed`),
   adminEarned: (a) => (a === 0 ? "No commission yet" : `SAR ${money(a)} commission`),
+  adminFunnelNote: "Joined can exceed clicks: someone who types the partner code by hand joins without clicking the link.",
   formAccount: "Your X account",
   formAccountNote: "Your verified account is sent with your application, nothing else to write — we review it and reply here.",
   formNoAccount: "We couldn't find your X handle — link it again from account verification, then apply",
-  step1Sub: "With your verified X account — one tap",
+  step1Sub: "With your verified X account or your YouTube channel",
   adminShareTitle: "Application page link",
   adminShareHint: "Send it to creators — only admins see this",
+  ytOr: "Or apply with your YouTube channel",
+  ytHint: "Paste your channel link, and we'll give you a code to put in its description so we know it's yours.",
+  ytPlaceholder: "https://www.youtube.com/@yourname",
+  ytSubmit: "Apply with the channel",
+  ytInvalid: "That isn't a YouTube channel link — paste one like youtube.com/@yourname",
+  ytCodeTitle: "Put this code in your channel description",
+  ytCodeBody: "We read the channel description and reply here. You can remove the code once you're accepted.",
+  ytChannel: "Your channel",
+  adminYtCode: "Verification code",
+  adminYtCheck: "Open the channel and check its description has this code before approving",
+  ytCopy: "Copy",
+  ytCopied: "Code copied",
 };
 
 export function partnerWords(locale: string | null | undefined): PartnerWords {
@@ -146,3 +187,6 @@ export function partnerWords(locale: string | null | undefined): PartnerWords {
 
 /** رابطُ صفحة الشركاء العامّة — يُرسَل لصنّاع المحتوى، ويفتح التطبيقَ على صفحة الشركاء حين يكون مثبّتاً (آيفون) */
 export const PARTNERS_PATH = "/partners";
+
+/** 🆕 T921 — طلبٌ بقناة يوتيوب قيد المراجعة: الرابطُ والرمزُ الذي يوضع في وصفها (الويب و`GET /api/v1/me/partner` والتطبيق) */
+export type PartnerYoutube = { channel: string; code: string };

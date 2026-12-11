@@ -35,6 +35,7 @@ import { SettingsRow } from "@/components/settings/SettingsRow";
 import { InviteLinkCard } from "@/components/settings/InviteLinkCard";
 import { Disclosure, PartnerIntro, SectionTitle, TermsCard } from "@/components/partners/PartnerIntro";
 import { partnerWords } from "@/core/partnerWords";
+import { applyPartnerYoutube, getMyYoutubeApplication, partnerViaYoutube } from "@/lib/partnerYoutube";
 import { sanitizeSocials, socialUrl } from "@/core/socials";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +78,30 @@ async function submitApplication(formData: FormData) {
     redirect(`${back}&apply=1&err=${encodeURIComponent((e as Error).message.slice(0, 120))}`);
   }
   redirect(back);
+}
+
+/** 🆕 T921 — التقديمُ بقناة يوتيوب (أحمد «٢ب»): القشرةُ هنا — الموافقةُ على الشروط وترجمةُ الرفض — والفعلُ في `lib/partnerYoutube` */
+async function submitYoutube(formData: FormData) {
+  "use server";
+  const back = `${BASE}?tab=partners`;
+  const pw = partnerWords((await getT()).locale);
+  if (!formData.get("terms")) {
+    redirect(`${back}&yerr=${encodeURIComponent("الموافقة على الشروط مطلوبة / Terms agreement is required")}`);
+  }
+  const r = await applyPartnerYoutube(String(formData.get("channel") ?? ""));
+  if (!r.ok) {
+    redirect(`${back}&yerr=${encodeURIComponent(r.error === "invalid_channel" ? pw.ytInvalid : "تعذّر إرسال الطلب — حاول مجدداً / Could not submit, try again")}`);
+  }
+  redirect(back);
+}
+
+/** رابطُ القناة للقراءة: بلا ‎https://www.‎، والاسمُ العربيُّ المرمَّز يُفكّ */
+function shortChannel(url: string): string {
+  let u = url.replace(/^https:\/\/www\./, "");
+  try {
+    u = decodeURI(u);
+  } catch {}
+  return u;
 }
 
 /** 🆕 T853 — إنهاءُ الشراكة: الفعلُ والحارسُ في `leave_partner` (الهجرة ٣١٤) */
@@ -184,7 +209,7 @@ function Field({
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; edit?: string; apply?: string; all?: string; err?: string; derr?: string; perr?: string; pok?: string }>;
+  searchParams: Promise<{ tab?: string; edit?: string; apply?: string; all?: string; err?: string; derr?: string; perr?: string; pok?: string; yerr?: string }>;
 }) {
   const user = await getUser();
   if (!user) redirect("/login");
@@ -398,12 +423,13 @@ async function RewardsTab({ t, locale, all }: { t: Dict; locale: Locale; all: bo
    يودّي إلى إكماله** (توثيقُ X ← `‎/profile/settings/verify` ·
    بلس ← `‎/plus`) — **فالشرطُ الذي لا يُرفَق ببابه لومٌ لا إرشاد.**
    **والسهمُ يظهر للناقص وحدَه** (D-030: سهمٌ بلا بابٍ وعدٌ يُخلَف). */
-function PartnerReqCard({ t, xOk }: { t: Dict; xOk: boolean }) {
+function PartnerReqCard({ t, xOk, locale, yerr }: { t: Dict; xOk: boolean; locale: Locale; yerr?: string }) {
   const done = (
     <span className="grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] border-accent">
       <Icon name="check" size={11} className="text-accent" strokeWidth={2.2} />
     </span>
   );
+  const pw = partnerWords(locale);
   return (
     <section className="space-y-3">
       <SectionTitle>{t.prtReqTitle}</SectionTitle>
@@ -416,6 +442,33 @@ function PartnerReqCard({ t, xOk }: { t: Dict; xOk: boolean }) {
           trailing={xOk ? done : undefined}
         />
       </div>
+      {/* 🆕 T921 (أحمد «٢ب») — **أو قناةُ يوتيوب**: رابطٌ ورمزٌ يوضع في وصفها، ولا يُشترط معها توثيقُ X */}
+      {xOk ? null : (
+        <form action={submitYoutube} className={`${settingsCard} space-y-3 p-3.5`}>
+          <div>
+            <p className="text-14 font-bold">{pw.ytOr}</p>
+            <p className="mt-1 text-12 text-muted leading-relaxed">{pw.ytHint}</p>
+          </div>
+          {yerr ? <p className="text-12 text-[color:var(--error)]">⚠ {yerr}</p> : null}
+          <input
+            name="channel"
+            type="text"
+            inputMode="url"
+            required
+            dir="ltr"
+            autoComplete="off"
+            placeholder={pw.ytPlaceholder}
+            className="w-full min-w-0 rounded-control border border-border bg-surface-2 px-3 py-2.5 text-14"
+          />
+          <label className="flex items-center gap-2.5 text-14">
+            <input type="checkbox" name="terms" required className="size-4 accent-accent" />
+            {t.prtTermsAgree}
+          </label>
+          <button type="submit" className={buttonClass({ full: true, variant: "surface" })}>
+            {pw.ytSubmit}
+          </button>
+        </form>
+      )}
     </section>
   );
 }
@@ -473,7 +526,7 @@ async function PartnersTab({
 }: {
   t: Dict;
   locale: Locale;
-  sp: { edit?: string; apply?: string; err?: string; derr?: string; perr?: string; pok?: string };
+  sp: { edit?: string; apply?: string; err?: string; derr?: string; perr?: string; pok?: string; yerr?: string };
 }) {
   const state = await getMyPartnerState();
   const editing = sp.edit === "1" && state.appStatus === "pending";
@@ -509,7 +562,8 @@ async function PartnersTab({
     const details = await getMyPartnerDetails();
     const xDone = !!me?.x_verified_at;
     /* 🆕 المهمة ٣٧٠ (قرارُ أحمد ١٠ نوفمبر «٣ ب فقط للقولد يسقط») — توثيقُ X باقٍ في استكمال الشريك، ويسقط عن شريك Gold وحدَه */
-    const gold = isGold(me);
+    /* 🆕 T921 — ومن دخل بقناة يوتيوب لا يُطلب منه توثيقُ X (أحمد: «إذا دخلت اليوتيوب يسقط شرط تويتر») — صفُّه يُخفى كشريك Gold */
+    const gold = isGold(me) || (await partnerViaYoutube());
     const bankDone = !!(details?.iban && details?.bank_name && details?.account_name);
     const phoneDone = !!details?.phone;
     /* 🗑️ D-1364 (١١ أكتوبر ٢٠٢٦، قرارُ أحمد «1 أ» بعد سؤاله «ما تشوف مبالغة طلب صورة هوية؟») — **الهويّةُ خرجت من الاستكمال**
@@ -560,7 +614,7 @@ async function PartnersTab({
             ) : null}
           </div>
         ) : null}
-        {ended && !eligible ? <PartnerReqCard t={t} xOk={xOk} /> : null}
+        {ended && !eligible ? <PartnerReqCard t={t} xOk={xOk} locale={locale} yerr={sp.yerr} /> : null}
 
         {/* 🆕 **الاستكمالُ في وجه الداخل** (D-858، حكمُه: «لازم أول ما
             يدخل صفحة البارتنر يطلب منه ربط تويتر والبيانات الي
@@ -790,8 +844,26 @@ async function PartnersTab({
 
   /* ———— قيدُ المراجعة (بلا تعديل): تاريخٌ ووعدُ إبلاغٍ وزرّان ———— */
   if (state.appStatus === "pending" && !editing) {
+    /* 🆕 T921 — طلبٌ بقناة يوتيوب: الرمزُ الذي يوضع في وصفها، فوق بطاقة «قيد المراجعة» */
+    const yt = await getMyYoutubeApplication();
+    const pw = partnerWords(locale);
     return (
       <>
+        {yt ? (
+          <div className={`${settingsCard} space-y-2 p-4`}>
+            <p className="text-14 font-bold">{pw.ytCodeTitle}</p>
+            <p className="select-all rounded-control border border-accent bg-surface-2 px-3 py-2.5 text-center text-18 font-bold tracking-widest" dir="ltr">
+              {yt.code}
+            </p>
+            <p className="text-12 text-muted leading-relaxed">{pw.ytCodeBody}</p>
+            <p className="text-12 text-muted">
+              {pw.ytChannel}:{" "}
+              <a href={yt.channel} target="_blank" rel="noopener noreferrer nofollow" className="text-accent" dir="ltr">
+                {shortChannel(yt.channel)}
+              </a>
+            </p>
+          </div>
+        ) : null}
         <div className={`${settingsCard} p-5 text-center`}>
           <Icon name="hourglass" size={26} className="mx-auto text-accent" />
           <h2 className="mt-2 text-15 font-bold">{t.prtUnderReview}</h2>
@@ -828,7 +900,7 @@ async function PartnersTab({
     if (!eligible) {
       return (
         <>
-          <PartnerReqCard t={t} xOk={xOk} />
+          <PartnerReqCard t={t} xOk={xOk} locale={locale} yerr={sp.yerr} />
           <Disclosure label={t.prtTermsLink}>
             <TermsCard t={t} />
           </Disclosure>
@@ -893,7 +965,7 @@ async function PartnersTab({
           </Link>
         ) : null
       }
-      afterHero={eligible ? null : <PartnerReqCard t={t} xOk={xOk} />}
+      afterHero={eligible ? null : <PartnerReqCard t={t} xOk={xOk} locale={locale} yerr={sp.yerr} />}
     />
   );
 }

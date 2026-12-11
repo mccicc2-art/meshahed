@@ -12,6 +12,8 @@ import { isGold } from "@/core/plan";
 import { siteUrl } from "@/lib/site";
 import { getMyPartnerEarnings } from "@/lib/partnerEarnings";
 import type { MyPartnerPayload, PartnerDashboard } from "@/core/contracts/profile";
+import type { PartnerYoutube } from "@/core/partnerWords";
+import { getMyYoutubeApplication, partnerViaYoutube } from "@/lib/partnerYoutube";
 
 /**
  * `GET /api/v1/me/partner` — **حالُ الشريك** (🆕 D-1361 · Phase 11-V · V-C · C7 · الدفعة ١، قرارُ أحمد ١١ أكتوبر: «الشركاء
@@ -25,16 +27,23 @@ import type { MyPartnerPayload, PartnerDashboard } from "@/core/contracts/profil
  * الحارسُ في جسمها (صاحبُ الرصيد أو الإدارة، هجرة 224)، فلا يكفي هنا أن نمرّر صاحبَ الجلسة. 🗑️ D-1364 — **ولا شيءَ عن وثيقة الهويّة**: لم تعد تُطلب (قرارُ أحمد «1 أ»).
  */
 export async function GET() {
-  return handle<MyPartnerPayload>(async () => {
+  /* 🆕 T921 — `youtube`: طلبٌ بقناة يوتيوب قيد المراجعة (الرابطُ والرمز). خانةٌ زائدةٌ تتجاهلها النسخُ الأقدم؛ نوعُها خارج
+     `contracts/profile` لأنّ مجلّدَ العقود محجوزٌ لمهمّةٍ أخرى ساعةَ كُتبت */
+  return handle<MyPartnerPayload & { youtube: PartnerYoutube | null; via_youtube: boolean }>(async () => {
     const auth = await requireUser();
     if (!auth.ok) return auth;
     const lim = limited(`v1:partner:${auth.user.id}`, 30, 60_000);
     if (lim) return lim;
     const [state, me] = await Promise.all([getMyPartnerState(), getProfile().catch(() => null)]);
-    const application = state.appStatus === "pending" || state.appStatus === "rejected" ? await getMyPartnerApplication() : null;
+    const [application, youtube] =
+      state.appStatus === "pending" || state.appStatus === "rejected"
+        ? await Promise.all([getMyPartnerApplication(), state.appStatus === "pending" ? getMyYoutubeApplication() : Promise.resolve(null)])
+        : [null, null];
     let dashboard: PartnerDashboard | null = null;
     /* 🆕 T853 — المنتهيةُ شراكتُه يرى رصيدَه وتحويلاتِه كما كانت («٢أ»: ما كسبه يُصرف) — بلا رابط: الكودُ لم يعد ينسب */
     const ended = state.appStatus === "ended";
+    /* 🆕 T921 — شريكٌ دخل بقناة يوتيوب: لا يُطلب منه توثيقُ X في الاستكمال (كشريك Gold) */
+    const viaYoutube = (state.appStatus === "approved" && !!state.code) || ended ? await partnerViaYoutube() : false;
     if ((state.appStatus === "approved" && state.code) || ended) {
       const [details, available, payouts, earnings] = await Promise.all([
         getMyPartnerDetails(),
@@ -70,6 +79,8 @@ export async function GET() {
       requirements: { x: !!me?.x_verified_at, plus: true, gold: isGold(me) },
       application,
       dashboard,
+      youtube,
+      via_youtube: viaYoutube,
     });
   });
 }

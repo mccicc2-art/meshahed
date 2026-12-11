@@ -16,6 +16,7 @@ import type { SignalKind, SignalRow } from "@/core/signals";
 import { LINK_SOURCE_NAME, linkEpisodeLabel, linkSourceName, linkWhat, type LinkSource } from "@/core/linkSignals";
 import type { PlatformAdded } from "@/core/contracts/deviceLinks";
 import { isPersonaId } from "@/core/personas";
+import { thanksDay, thanksText, type ThanksGift, type ThanksKind } from "@/core/reportThanks";
 import {
   EPISODE_PUSH_FROM_HOUR,
   PUSH_GROUP_OF,
@@ -459,9 +460,28 @@ export async function notifyPlusGift(input: { to: string; until: string }): Prom
   return giftPush({ to: input.to, until: input.until, dedupe: "plusgift", text: (t, day) => ({ title: t.plusGiftPushTitle, body: t.plusGiftPushBody(day) }) });
 }
 
-/** 🆕 T903 — شكرُ صاحب البلاغ الذي حُلّ مع أيّام Plus (`lib/feedbackThanks.ts`) — إشعارٌ واحدٌ لا اثنان: لا تُرسل معه «هدية من Loopz» */
-export async function notifyReportThanks(input: { to: string; feedbackId: string; until: string }): Promise<number> {
-  return giftPush({ to: input.to, until: input.until, dedupe: `fbthanks:${input.feedbackId}`, text: (t, day) => ({ title: t.reportThanksPushTitle, body: t.reportThanksPushBody(day) }) });
+/**
+ * 🆕 T921 — **«نفّذناه» لكلِّ ملاحظة** (أحمد ١١ ديسمبر «٥أ .. ٦ب»): مشكلةٌ أو اقتراح، بهديّةٍ أو بدونها، وللمشترك تمديد. النصوصُ في
+ * `thanksText` (الصيغةُ القديمةُ حرفُها هناك). مفتاحُ التكرار باسم الملاحظة فلا يصل الشكرُ مرّتين مهما تكرّر النداء.
+ * يعيد عددَ الأجهزة — صفرٌ يقول للإدارة إنّ الإشعارَ لم يصل أحداً (الهديّةُ مُنحت على كلِّ حال).
+ */
+export async function notifyFeedbackThanks(input: { to: string; feedbackId: string; kind: ThanksKind; gift: ThanksGift; until: string | null }): Promise<number> {
+  try {
+    if (!hasServiceKey()) return 0;
+    const db = await createServiceClient();
+    const n = (await devicesOf(db, input.to)).length;
+    if (!n) return 0;
+    const gift = input.until ? input.gift : "none";
+    await deliver({
+      to: input.to,
+      group: null,
+      dedupe: `fbthanks:${input.feedbackId}:${input.to}`,
+      build: (_t, lang) => ({ ...thanksText(lang, input.kind, gift, input.until ? thanksDay(input.until, lang) : ""), url: gift === "none" ? "/" : "/plus" }),
+    });
+    return n;
+  } catch {
+    return 0;
+  }
 }
 
 /** القلبُ المشترك: يعدّ الأجهزةَ ويكتب آخرَ يومٍ بلغة كلِّ جهاز */

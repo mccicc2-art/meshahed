@@ -1,40 +1,28 @@
 import "server-only";
 
 import { getAmAdmin } from "@/lib/data";
-import { getAdminFeedback, adminFeedbackDone } from "@/lib/feedback";
 import { createClient } from "@/lib/supabase/server";
-import { notifyReportThanks } from "@/lib/push";
-import { THANKS_DAYS, thanksLastDay } from "@/core/reportThanks";
+import { notifyFeedbackThanks } from "@/lib/push";
+import type { ThanksGift } from "@/core/reportThanks";
 
 /**
- * 🆕 T903 — **«شكراً، حللنا المشكلة» + ٧ أيام Plus** لمن أرسل مشكلةً صحيحة (١٠ ديسمبر: «اذا جات شكوى وكانت صحيحه وحليناها نرسل
- * تنبيه للشخص بشكر … واهداءه ٧ ايام بلس»). خطوةٌ أولى بيد المدير؛ النظامُ الأعمقُ للشكاوى يأتي لاحقاً.
+ * 🆕 T921 — **«نفّذناه — أرسل الشكر»** (أحمد ١١ ديسمبر: «اقفل طلب مع ضغط ان سوينا طلبه وارسل له تنبيه شكر و اضيف ٧ ايام بلس
+ * هدية او لا»، ثمّ «٥أ .. ٦ب»). يخلف `thankReporter` (T903) الذي كان للمشكلة وحدَها وبهديّةٍ إجباريّةٍ ويرفض المشترك.
  *
- * 🔑 **صاحبُ الملاحظة يُقرأ من الصفّ لا من النموذج**، والمغلقةُ تُرفض: ملاحظةٌ أُغلقت لا تُهدى ثانية. والمنحُ بـ`admin_grant_plus`
- *    (حارسُه `am_admin()` وسجلُّه) — فلا إشعارَ يخرج إن رفضت القاعدة.
- * ⚖️ **المشتركُ أصلاً لا يُهدى من هنا**: سبعةٌ من اليوم تُبلع في اشتراكه فيصله شكرٌ بهديّةٍ لا يراها — يُمنح بيومٍ يُختار من صفحته.
+ * 🔑 **الإغلاقُ والهديّةُ خطوةٌ واحدةٌ في القاعدة** (`admin_feedback_thank`، الهجرة ٣٢٤): الصفُّ يُقفل، والمغلقةُ تُرفض، فضغطتان
+ *    معاً لا تمنحان مرّتين — كان الإغلاقُ والمنحُ نداءين من هنا يتراجع أوّلُهما إن فشل الثاني.
+ * ⚖️ **المشتركُ في Plus تُمدَّد مدّتُه سبعةَ أيام** («٦ب»)، والشريكُ (Gold) لا هديّةَ له — القاعدةُ ترفض، وواجهةُ الإدارة تعطّل المربّع.
+ * الإشعارُ بعد الالتزام وحده: لا شكرَ يصل عن ملاحظةٍ لم تُغلق.
  */
-export async function thankReporter(feedbackId: string): Promise<{ devices: number; lastDay: string }> {
+export async function thankFeedback(feedbackId: string, gift: boolean): Promise<{ devices: number; gift: ThanksGift }> {
   if (!(await getAmAdmin())) throw new Error("not_admin");
-  const row = (await getAdminFeedback("bug")).find((r) => r.id === feedbackId);
-  if (!row || row.doneAt || row.kind !== "bug" || !row.author) throw new Error("feedback_closed");
-
   const supabase = await createClient();
-  const { data: found, error: readError } = await supabase.rpc("admin_users_search", { p_q: row.author, lim: 1 });
-  if (readError) throw new Error(readError.message);
-  const member = ((found ?? []) as { id: string; plan: string | null }[]).find((u) => u.id === row.author);
-  if (!member) throw new Error("no_such_user");
-  if ((member.plan ?? "free") !== "free") throw new Error("already_plus");
-  const { lastDay, until } = thanksLastDay(Date.now());
-
-  /* الإغلاقُ أوّلاً: الضغطةُ التاليةُ تجدها مغلقة. ⚠️ ضغطتان في اللحظة نفسِها قد تكتبان منحتين بالنهاية نفسِها (لا أيامَ زائدة، والإشعارُ
-     واحدٌ بمفتاحه) — المنعُ التامّ دالّةٌ في القاعدة، مع نظام الشكاوى القادم */
-  await adminFeedbackDone(feedbackId, true);
-  const { error } = await supabase.rpc("admin_grant_plus", { p_user: row.author, p_until: until, p_reason: `شكر على بلاغ حُلّ (${THANKS_DAYS} أيام)` });
-  if (error) {
-    await adminFeedbackDone(feedbackId, false).catch(() => {});
-    throw new Error(error.message);
-  }
-  const devices = await notifyReportThanks({ to: row.author, feedbackId, until });
-  return { devices, lastDay };
+  const { data, error } = await supabase.rpc("admin_feedback_thank", { p_id: feedbackId, p_gift: gift });
+  if (error) throw new Error(error.message);
+  const r = (data ?? {}) as { author?: string; kind?: string; until?: string | null; extended?: boolean };
+  if (!r.author) throw new Error("no_author");
+  const kind = r.kind === "idea" ? "idea" : "bug";
+  const given: ThanksGift = r.until ? (r.extended ? "extend" : "new") : "none";
+  const devices = await notifyFeedbackThanks({ to: r.author, feedbackId, kind, gift: given, until: r.until ?? null });
+  return { devices, gift: given };
 }

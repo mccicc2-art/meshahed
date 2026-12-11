@@ -57,6 +57,12 @@ export type AdminFeedbackRow = {
   author: string | null;
   username: string | null;
   nickname: string | null;
+  /** 🆕 T921 (الهجرة ٣٢٤) — خطّةُ صاحبها وآخرُ يومٍ في Plus عنده (للهديّة: جديدة أم تمديد أم لا تنطبق) */
+  plan: string | null;
+  plusUntil: string | null;
+  /** متى أُرسل الشكر، وإلى متى امتدّت الهديّة — فارغان قبل الهجرة ولما أُغلق بلا شكر */
+  thankedAt: string | null;
+  giftUntil: string | null;
 };
 
 /** صفحةُ الإدارة — `am_admin()` في جسم الدالّة يقرّر، فغيرُ المدير يأخذ صفراً */
@@ -78,6 +84,10 @@ export async function getAdminFeedback(state: "open" | "bug" | "idea" | "done"):
       author: (r.author as string) ?? null,
       username: (r.username as string) ?? null,
       nickname: (r.nickname as string) ?? null,
+      plan: (r.plan as string) ?? null,
+      plusUntil: (r.plus_until as string) ?? null,
+      thankedAt: (r.thanked_at as string) ?? null,
+      giftUntil: (r.gift_until as string) ?? null,
     }));
   } catch {
     return [];

@@ -8,6 +8,7 @@ import { AccountBadges } from "@/components/AccountIdentity";
 import { Avatar } from "@/components/Avatar";
 import { buttonClass } from "@/components/ui/Button";
 import { pillClass } from "@/components/admin/style";
+import { partnerWords } from "@/core/partnerWords";
 
 /**
  * 🆕 **لوحةُ طلبات الشركاء** (D-770) — نمطُ `/admin/links` حرفاً (D-608):
@@ -36,6 +37,8 @@ async function decide(formData: FormData) {
 
 /** 🆕 T871 — الطلبُ الجديدُ حسابُ X الموثّق نفسُه؛ وغيرُه (طلبٌ قديم) «القناة» */
 const isXLink = (url: string) => /^https:\/\/(www\.)?(x|twitter)\.com\//i.test(url);
+/** 🆕 T921 — طلبٌ بقناة يوتيوب (الهجرة ٣٢٤) */
+const isYoutube = (a: { source: string | null; channelUrl: string }) => a.source === "youtube" || /youtube\.com\//i.test(a.channelUrl);
 
 const STATUS_AR: Record<string, string> = {
   pending: "معلّق",
@@ -51,6 +54,7 @@ export async function PartnerApplications() {
   /* **والصفحةُ عربيّةٌ ثابتة** (`dir="rtl"` ونصوصُها مكتوبةٌ لا مترجمة)،
      **فملصقاتُ الشارة تُقرأ من العربيّة** لا من لغة الزائر. */
   const badgeLabels = getDict("ar");
+  const w = partnerWords("ar");
 
   return (
     <section id="applications" className="space-y-6 scroll-mt-32">
@@ -95,7 +99,7 @@ export async function PartnerApplications() {
                 تُرسم حين تحمل شيئاً فقط (طلباتٌ سابقةٌ أو نسخُ تطبيقٍ أقدم) — لا صفوفَ «—» فارغة */}
             <dl className="text-14 space-y-1.5">
               <div className="flex gap-2">
-                <dt className="shrink-0 text-muted">{isXLink(a.channelUrl) ? "حساب X" : "القناة"}:</dt>
+                <dt className="shrink-0 text-muted">{isXLink(a.channelUrl) ? "حساب X" : isYoutube(a) ? "قناة يوتيوب" : "القناة"}:</dt>
                 <dd className="min-w-0 truncate" dir="ltr">
                   <a
                     href={a.channelUrl}
@@ -107,10 +111,20 @@ export async function PartnerApplications() {
                   </a>
                 </dd>
               </div>
+              {/* 🆕 T921 (أحمد «٢ب») — رمزُ التحقّق: يُطابَق بالعين مع وصف القناة قبل الموافقة */}
+              {isYoutube(a) && a.verifyCode ? (
+                <div className="space-y-1 rounded-control border border-accent/60 bg-surface-2 p-2.5">
+                  <div className="flex items-center gap-2">
+                    <dt className="shrink-0 text-muted">{w.adminYtCode}:</dt>
+                    <dd className="select-all font-bold tracking-widest" dir="ltr">{a.verifyCode}</dd>
+                  </div>
+                  {a.status === "pending" ? <p className="text-12 text-muted">{w.adminYtCheck}</p> : null}
+                </div>
+              ) : null}
               {(
                 [
                   ["المحتوى", a.contentType],
-                  ["المنصات", a.platforms],
+                  ["المنصات", isYoutube(a) && a.platforms === "youtube" ? "" : a.platforms],
                   ["المتابعون", a.followersRange],
                   ["الدولة واللغة", [a.country, a.contentLanguage].filter(Boolean).join(" · ")],
                   ["السبب", a.reason],

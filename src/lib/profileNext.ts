@@ -24,18 +24,12 @@ export async function profileNextEpisodes(ownerId: string, showIds: readonly num
   try {
     const sb = await createClient();
     const timeout = <T,>(p: Promise<T>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), NEXT_WAIT_MS))]);
-    const [rows, tvs] = await Promise.all([
-      readKeys(sb, ownerId, ids),
+    const [packed, tvs] = await Promise.all([
+      readPacked(sb, ownerId, ids),
       Promise.all(ids.map((id) => timeout(getTv(id)).catch(() => null))),
     ]);
-    if (!rows) return out;
-    const mode = skipModeOf({ skip_mode: rows[0]?.skip_mode ?? null });
-    const keys = new Map<number, Set<string>>();
-    for (const r of rows) {
-      let set = keys.get(r.show_tmdb_id);
-      if (!set) keys.set(r.show_tmdb_id, (set = new Set()));
-      set.add(episodeKey(r.season_number, r.episode_number));
-    }
+    if (!packed) return out;
+    const { mode, keys } = packed;
     ids.forEach((id, n) => {
       const tv = tvs[n];
       if (!tv) return;
@@ -49,6 +43,36 @@ export async function profileNextEpisodes(ownerId: string, showIds: readonly num
 }
 
 type KeyRow = { show_tmdb_id: number; season_number: number; episode_number: number; skip_mode: string | null };
+type Packed = { mode: ReturnType<typeof skipModeOf>; keys: Map<number, Set<string>> };
+
+/**
+ * 🆕 T921 (أحمد ١١ ديسمبر «١ب» — أبطأُ فتحات الملفّ) — **الحلقاتُ في رحلةٍ واحدة** (`profile_episode_keys_packed`، الهجرة ٣٢٥):
+ * صفٌّ لكلِّ مسلسلٍ بمفاتيح حلقاته بدل صفٍّ لكلِّ حلقة — كانت صفحاتُ الألف تُطلب واحدةً بعد أخرى، فملفٌّ بأربعة آلاف حلقةٍ جاريةٍ
+ * خمسُ رحلاتٍ قبل أن يُحسب قرصٌ واحد. الحارسُ والفلترُ في الدالّة كما كانا. غيابُها (قبل الهجرة) ⇒ الطريقةُ القديمة كما هي.
+ */
+async function readPacked(sb: Awaited<ReturnType<typeof createClient>>, ownerId: string, ids: number[]): Promise<Packed | null> {
+  const { data, error } = await sb.rpc("profile_episode_keys_packed", { target: ownerId, p_shows: ids });
+  if (!error && data && typeof data === "object") {
+    const d = data as { skip_mode?: string | null; keys?: Record<string, unknown> };
+    const keys = new Map<number, Set<string>>();
+    for (const [show, eps] of Object.entries(d.keys ?? {})) {
+      if (Array.isArray(eps)) keys.set(Number(show), new Set(eps.filter((k): k is string => typeof k === "string")));
+    }
+    return { mode: skipModeOf({ skip_mode: d.skip_mode ?? null }), keys };
+  }
+  const code = (error as { code?: string } | null)?.code;
+  if (error && code !== "PGRST202" && code !== "42883") return null;
+  /* الدالّةُ الأختُ لم تُشغَّل بعد: صفٌّ لكلِّ حلقة، بالصفحات كما كان */
+  const rows = await readKeys(sb, ownerId, ids);
+  if (!rows) return null;
+  const keys = new Map<number, Set<string>>();
+  for (const r of rows) {
+    let set = keys.get(r.show_tmdb_id);
+    if (!set) keys.set(r.show_tmdb_id, (set = new Set()));
+    set.add(episodeKey(r.season_number, r.episode_number));
+  }
+  return { mode: skipModeOf({ skip_mode: rows[0]?.skip_mode ?? null }), keys };
+}
 
 /** PostgREST يردّ ألفَ صفٍّ على الأكثر للطلب — صفحاتٌ حتى لا تضيع حلقات (نهجُ `pageAll` في `lib/data`). خطأٌ ⇒ `null` */
 async function readKeys(sb: Awaited<ReturnType<typeof createClient>>, ownerId: string, ids: number[]): Promise<KeyRow[] | null> {

@@ -16,6 +16,8 @@ import { InviteLinkCard } from "@/components/settings/InviteLinkCard";
  * - **«إنهاء الشراكة»** خلف سطرٍ مطويٍّ يقول ثمنَه، والحارسُ في جسم `admin_end_partner` (`am_admin` + سجلُّ الإدارة).
  * - 🆕 T863 (أحمد ٨ ديسمبر «نعم»): **سطرُ النتيجة** — النقراتُ فالمنضمّون فالمشتركون فالعمولة، بترتيب القمع نفسِه فيُرى أين
  *   يتسرّب كلُّ شريك. الأعمدةُ الثلاثة من الهجرة ٣١٧؛ قبل تشغيلها تغيب فيبقى السطرُ على المنضمّين وحدهم ولا يكذب بأصفار.
+ * - 🆕 T921 (أحمد ١١ ديسمبر «٤أ»): حين يزيد المنضمّون على النقرات عند شريكٍ واحدٍ على الأقلّ يُكتب سطرٌ يقول السبب — من كتب الكودَ
+ *   بيده انضمّ دون نقرة — فلا يُقرأ الرقمان خطأً في العدّ.
  */
 type Row = {
   user_id: string;
@@ -64,6 +66,10 @@ export async function PartnerList() {
       </div>
 
       {rows.length === 0 ? <p className="text-14 text-muted">لا شركاء بعد.</p> : null}
+      {/* 🆕 T921 (أحمد «٤أ») — سطرٌ واحدٌ يفسّر ما يبدو خطأً: المنضمّون قد يزيدون على النقرات */}
+      {rows.some((r) => typeof r.clicks === "number" && r.joined > r.clicks) ? (
+        <p className="px-1 text-12 text-muted leading-relaxed">{w.adminFunnelNote}</p>
+      ) : null}
 
       {rows.map((r) => (
         <div key={r.user_id} className="rounded-card border border-border bg-surface p-4 space-y-2">

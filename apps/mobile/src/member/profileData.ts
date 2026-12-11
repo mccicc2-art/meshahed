@@ -45,7 +45,8 @@ export async function fetchProfile(username: string, src: "open" | "warm" | "acc
 }
 
 /** مراحلُ `Server-Timing` في مسار الملفّ ← مفاتيحُ العلامة (أسماءٌ ومددٌ فقط) */
-const STAGE_KEY: Record<string, string> = { total: "srv", auth: "sau", wave: "swv", names: "snm" };
+/* 🆕 T921 — `nxt` و`tr` جزءا `names` يجريان معاً («وين واصل» والترجمة): أيُّهما يحبس الملفّ */
+const STAGE_KEY: Record<string, string> = { total: "srv", auth: "sau", wave: "swv", names: "snm", nxt: "snx", tr: "str" };
 function stagesOf(serverTiming: string | null): Record<string, number> {
   const out: Record<string, number> = {};
   for (const part of (serverTiming ?? "").split(",")) {

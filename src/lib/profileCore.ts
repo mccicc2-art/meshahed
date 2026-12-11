@@ -54,6 +54,8 @@ export async function loadProfile(
   opts: {
     recordView?: boolean;
     lap?: (stage: string) => void;
+    /** 🆕 T921 — مدّةُ جزءٍ يجري بالتوازي داخل مرحلة (لا نهايةُ مرحلة): `nxt` «وين واصل» · `tr` الترجمة */
+    span?: (stage: string, ms: number) => void;
     /* 🆕 PF-02 — يُنادى مرّةً حين يُعرف القارئُ وصاحبُ الملفّ، **قبل** موجة القراءات: المسارُ يطلق فيه قراءاتِ علاقة القارئ
        فتجري مع الموجة لا بعدها. الصفحةُ لا تمرّره */
     onWho?: (who: { meId: string | null; profileId: string; isMe: boolean }) => void;
@@ -240,12 +242,18 @@ export async function loadProfile(
       .filter((f) => progressOf(f) < 100)
       .map((f) => f.tmdb_id);
   };
-  const nextEpP = canView
+  /* 🆕 T921 («١ب») — مرحلةُ `names` تنتظر اثنين معاً، فلا يُعرف أيُّهما أبطأ: مدّةُ كلٍّ منهما من بداية الانتظار تُكتب جزءاً */
+  const tNames = performance.now();
+  const nextEpP = (canView
     ? profileNextEpisodes(
         profile.id,
         nextIds(),
       )
-    : Promise.resolve(new Map<number, { s: number; e: number }>());
+    : Promise.resolve(new Map<number, { s: number; e: number }>())
+  ).finally(() => opts.span?.("nxt", performance.now() - tNames));
+  void Promise.all([ratingsL, followsL, favoritesL, personaL])
+    .finally(() => opts.span?.("tr", performance.now() - tNames))
+    .catch(() => {});
 
   /* ملفّ غيرك قد يكون كُتب بلغةٍ غير لغتك — العناوين تُترجَم عند العرض
      (D-048) فلا تُقرأ صفحةٌ نصفها عربي ونصفها إنجليزي */

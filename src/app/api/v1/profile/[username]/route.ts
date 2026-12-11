@@ -91,6 +91,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
       let ownP: Promise<Awaited<ReturnType<typeof getProfile>> | null> = Promise.resolve(null);
       const c = await loadProfile(h, locale, {
         lap,
+        /* 🆕 T921 — جزءا مرحلة `names` (‎`nxt`‎ «وين واصل» · ‎`tr`‎ الترجمة) يُكتبان بأسمائهما بجانب المراحل */
+        span: (stage, ms) => laps.push(`${stage};dur=${Math.round(ms)}`),
         recordView: part !== "rest",
         onWho: ({ meId, profileId, isMe }) => {
           const other = !!meId && !isMe;
