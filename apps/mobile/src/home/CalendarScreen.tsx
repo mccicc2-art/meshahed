@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Linking, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { BackHandler, PanResponder, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,9 +7,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { api, write } from "../api";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
-import { Sheet } from "../library/Sheet";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
-import { LinkCard } from "../settings/LinkCard";
 import { Icon } from "../icons";
 import { radius } from "../theme";
 import { SUGGEST_STRIP, suggestCatOf, suggestColors } from "./suggestColors";
@@ -19,7 +17,7 @@ import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { usePullRefresh } from "../pullRefresh";
 import { OneTimeHint } from "../library/OneTimeHint";
-import type { CalendarFeedPayload, CalendarPayload } from "@/core/contracts/calendar";
+import type { CalendarPayload } from "@/core/contracts/calendar";
 import { useHomeDoor } from "../homeDoor";
 import { Segmented } from "../library/ToolsSheet";
 import { Toggle } from "../settings/ui";
@@ -180,64 +178,14 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   const openWeb = useCallback((path: string) => void shell.open(path, from === "web" ? undefined : { returnTo: from }), [from]);
 
   /*
-   * 🆕 T621 (س٧٢ «أ») — **«أضف تقويمك إلى تقويم جهازك»**: اشتراكٌ برابطٍ خاصّ (`/api/v1/me/calendar/feed`) لا تصديرٌ لمرّة،
-   * فما يُضاف إلى المكتبة يصل وحدَه. آيفون: `webcal://` يفتح «اشترك» في التقويم مباشرةً.
-   * ⚠️ أندرويد: تقويمُ Google **لا يقبل الاشتراك من الجوّال أصلاً** (مساعدةُ Google: «من متصفّح حاسوب»؛ مراجعةُ أندرويد) — فلا نخرج
-   * إلى صفحةٍ لا تشترك. ورقةٌ فيها الرابطُ (`LinkCard`: نسخٌ ومشاركة)، و«افتح في تطبيق تقويم» لما يقبل `webcal` (ICSx⁵ · Outlook)،
-   * وخطوةُ الحاسوب مكتوبة. والآيفونُ إن رُفض عنده المخطّطُ يجد الورقةَ نفسَها.
-   * «أعد تعيين الرابط» يبدّل الرمزَ فيموت القديمُ في كلِّ تقويمٍ اشترك به؛ وخطؤه يُقال داخل ورقته (الورقةُ نافذةٌ فوق الشاشة).
+   * 🆕 T928 (أحمد ١١ ديسمبر بلقطة: «إضافة للتقويم احذفها وحطّ بدالها تفضيلات المحتوى اختصارٌ يفتحها» — «س٥٥ ب») — بطاقةُ
+   * «أضف تقويمك إلى تقويم جهازك» (T621) و«أعد تعيين الرابط» خرجتا من الواجهة كلّها؛ الرابطُ الخاصّ (`/api/v1/me/calendar/feed`)
+   * باقٍ على الخادم، فمن اشترك به قبلُ يبقى تقويمُه يتحدّث. ومكانُهما اختصارُ «تفضيلات المحتوى»: ما يظهر في المواعيد يتبع ذوقك.
    */
   const toast = useRef<ToastHostRef>(null);
-  const sheetToast = useRef<ToastHostRef>(null);
-  const [feedBusy, setFeedBusy] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
-  const [feed, setFeed] = useState<CalendarFeedPayload | null>(null);
-  const getFeed = async (rotate: boolean) => (await api<CalendarFeedPayload>("/api/v1/me/calendar/feed", rotate ? { method: "POST", body: { rotate: true } } : undefined)).data;
-  const subscribe = async () => {
-    if (feedBusy) return;
+  const openPrefs = () => {
     haptic.pick();
-    setFeedBusy(true);
-    let f: CalendarFeedPayload;
-    try {
-      f = await getFeed(false);
-    } catch {
-      toast.current?.say(t.apiUpstream);
-      setFeedBusy(false);
-      return;
-    }
-    setFeedBusy(false);
-    if (Platform.OS === "ios") {
-      try {
-        await Linking.openURL(f.webcal);
-        return;
-      } catch {
-        /* المخطّطُ مرفوض ⇐ الورقةُ نفسُها بالرابط */
-      }
-    }
-    setFeed(f);
-  };
-  const openInApp = async () => {
-    if (!feed) return;
-    haptic.pick();
-    try {
-      await Linking.openURL(feed.webcal);
-    } catch {
-      sheetToast.current?.say(t.calFeedNoApp, undefined, 5000, "info");
-    }
-  };
-  const reset = async () => {
-    if (feedBusy) return;
-    haptic.pick();
-    setFeedBusy(true);
-    try {
-      await getFeed(true);
-      setResetOpen(false);
-      toast.current?.say(t.calFeedResetDone, undefined, 5000, "success");
-    } catch {
-      sheetToast.current?.say(t.apiUpstream);
-    } finally {
-      setFeedBusy(false);
-    }
+    router.push({ pathname: "/settings/[section]", params: { section: "content" } });
   };
 
   const go = (m: string | null) => {
@@ -469,7 +417,9 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
                   title={e.title}
                   poster={e.poster_path}
                   dashed={!!e.expected}
-                  meta={e.ep ?? (e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? (d.words?.newEp ?? t.calEpisode) : t.calRelease)}
+                  /* T928 (أحمد ١١ ديسمبر بلقطة: «كلمة يصدر مكانها غلط احذفها، التاريخ فوق يكفي») — الفيلمُ بلا سطرٍ ثانٍ؛ السطرُ يبقى فارغاً
+                     بمكانه فلا تتحرّك البطاقاتُ جنبه */
+                  meta={e.ep ?? (e.expected ? (d.expected_label ?? t.calEpisode) : e.media === "tv" ? (d.words?.newEp ?? t.calEpisode) : "")}
                   metaLatin={!!e.ep}
                   watched={!!e.watched}
                   on={e.where ? { text: `${d.words?.on ?? (locale === "en" ? "On" : "على")} ${e.where}`, color: "#FFFFFF" } : null}
@@ -521,27 +471,19 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
     </>
   ) : null;
   const feedBlock = d ? (
-    <>
-      {/* 🆕 T621 (س٧٢ «أ») — البطاقةُ تحت الشبكة كما في اللوحة المعتمدة: الكلامُ في البداية والرمزُ في الطرف */}
-      {d.feed ? (<>
-      <Pressable
-        onPress={() => void subscribe()}
-        disabled={feedBusy}
-        accessibilityRole="button"
-        accessibilityLabel={t.calFeedTitle}
-        style={({ pressed }) => ({ marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, paddingHorizontal: 14, paddingVertical: 12, opacity: pressed || feedBusy ? 0.6 : 1 })}
-      >
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text size={14} weight="700" numberOfLines={1}>{t.calFeedTitle}</Text>
-          <Text size={12} muted numberOfLines={2}>{t.calFeedSub}</Text>
-        </View>
-        <Icon name="calendar" size={22} color={tokens.accent} />
-      </Pressable>
-      <Pressable onPress={() => setResetOpen(true)} accessibilityRole="button" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} style={{ alignSelf: "flex-end", marginTop: 4, paddingVertical: 4 }}>
-        <Text size={12} muted style={{ textDecorationLine: "underline" }}>{t.calFeedReset}</Text>
-      </Pressable>
-      </>) : null}
-    </>
+    /* T928 — مكانَ بطاقة الاشتراك: اختصارُ «تفضيلات المحتوى» بشكلها نفسِه (الكلامُ في البداية والرمزُ في الطرف) */
+    <Pressable
+      onPress={openPrefs}
+      accessibilityRole="button"
+      accessibilityLabel={t.setContent}
+      style={({ pressed }) => ({ marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, paddingHorizontal: 14, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text size={14} weight="700" numberOfLines={1}>{t.setContent}</Text>
+        <Text size={12} muted numberOfLines={2}>{t.cpShortcutSub}</Text>
+      </View>
+      <Icon name="sliders" size={22} color={tokens.accent} />
+    </Pressable>
   ) : null;
   const below = (
     <>
@@ -642,23 +584,6 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
           )}
         </ScrollView>
       )}
-      {feed ? (
-        <Sheet title={t.calFeedTitle} onClose={() => setFeed(null)} toast={sheetToast}>
-          <View style={{ gap: 14 }}>
-            <Text size={14} muted style={{ lineHeight: 21 }}>{t.calFeedPhoneLead}</Text>
-            <LinkCard url={feed.url} toast={sheetToast} />
-            <Button variant="ghost" label={t.calFeedOpenApp} onPress={() => void openInApp()} />
-          </View>
-        </Sheet>
-      ) : null}
-      {resetOpen ? (
-        <Sheet title={t.calFeedReset} onClose={() => setResetOpen(false)} toast={sheetToast}>
-          <View style={{ gap: 16 }}>
-            <Text size={14} muted style={{ lineHeight: 20 }}>{t.calFeedResetSub}</Text>
-            <Button variant="danger" label={t.calFeedReset} onPress={() => void reset()} busy={feedBusy} disabled={feedBusy} />
-          </View>
-        </Sheet>
-      ) : null}
       <ToastHost hostRef={toast} bottom={insets.bottom} />
     </View>
   );

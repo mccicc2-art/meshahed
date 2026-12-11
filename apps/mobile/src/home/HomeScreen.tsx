@@ -49,8 +49,6 @@ import { WeekStrip } from "./WeekStrip";
 import { RateQueueCard } from "./RateQueueCard";
 import { StoppedAsk } from "./StoppedAsk";
 import { RATE_QUEUE_KEY } from "../member/rateQueue";
-import { HistoryShareSheet } from "../member/HistoryShareSheet";
-import { Icon } from "../icons";
 import { opening } from "../opening/opening";
 import { ContinueCard, MediaRow, mixedRowSubtitle } from "./Cards";
 import { SectionHeader, Rail, Column, Gap, PAGE_PAD } from "./Section";
@@ -528,8 +526,6 @@ export function HomeScreen() {
   const [queueRow, setQueueRow] = useState<QueueOrderBody["row"] | null>(null);
   /* 🆕 D-1353 — «الكلّ» والعنوانُ في كلِّ قسمٍ يفتحان ورقةَ القسم نفسِه (`HomeAllSheet`)؛ و`who`: أسماءُ أصدقاء عملٍ من الصفّ */
   const [allSheet, setAllSheet] = useState<AllSection | null>(null);
-  /* 🆕 (أحمد ٢٧ نوفمبر «اكمل المتبقي») — ملخّصُ الأسبوع يُشارَك من مكانه: ورقةُ «سجلّ المشاهدة» نفسُها التي في «النشاط» */
-  const [historyShare, setHistoryShare] = useState(false);
   const [who, setWho] = useState<HomeFriendCard | null>(null);
   /* D-1094 — «تمّ» يرتّب الصفَّ **فوراً** ثمّ يكتب (تسجيلُ أحمد على 1.11.9: رتّب «للمشاهدة» وضغط «تمّ»
      فبقي الصفُّ كما كان — الترتيبُ حُفظ فعلاً في `home_prefs` لكنّ الصفَّ ينتظر إعادةَ جلب الرئيسيّة كاملةً).
@@ -927,11 +923,8 @@ export function HomeScreen() {
           <SectionHeader
             title={t.recapTitle}
             icon="book"
-            action={
-              <Pressable onPress={() => setHistoryShare(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.historyShareTitle} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
-                <Icon name="share" size={20} color={tokens.fg} />
-              </Pressable>
-            }
+            /* 🆕 T928 (أحمد ١١ ديسمبر بلقطة: «احذف الشير من هنا») — زرُّ المشاركة خرج من رأس «آخر ما شاهدت»؛ مشاركةُ سجلّ المشاهدة
+               باقيةٌ في «النشاط» (`HistoryShareSheet`) */
             seeAll={t.seeAll}
             onSeeAll={() => openWeb("/activity")}
           />
@@ -1165,7 +1158,6 @@ export function HomeScreen() {
           onDone={(keys) => saveQueue(queueRow, keys)}
         />
       ) : null}
-      {historyShare ? <HistoryShareSheet onClose={() => setHistoryShare(false)} /> : null}
       {allSheet && d ? (
         <HomeAllSheet
           key={allSheet}

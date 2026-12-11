@@ -249,6 +249,9 @@ export interface Profile {
   /** **مرتَّبةٌ**: الأولى أعلى أولويّة (ISO 639-1) */
   preferred_languages?: string[] | null;
   excluded_languages?: string[] | null;
+  /** 🆕 T928 (الهجرة ٣٢٨) — بلدُ الإنتاج: المفضَّلُ والمخفَّض (ISO 3166-1) */
+  preferred_countries?: string[] | null;
+  excluded_countries?: string[] | null;
   /** 🆕 **روابطُ التواصل** (D-546، الهجرة ١٢٧) — معرّفاتٌ لا روابط */
   socials?: unknown;
   /** 🆕 **متى ثبت معرّفُ X بتسجيل دخول** (D-839، الهجرة ١٦٩) — **غيابُه
@@ -470,7 +473,7 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
     let { data, error } = await supabase
       .from("profiles")
       .select(
-        "id, nickname, username, avatar_url, cover_url, cover_pos, avatar_pos, theme, theme_accent, favorite_genres, unwanted_genres, preferred_languages, excluded_languages, socials, x_verified_at, hide_name, home_prefs, bio, is_private, hide_follow_lists, profile_prefs, font_ui, font_content, ui_state, plan, plus_until, gold_until, founder, verified_at, timezone, title_mode, skip_mode",
+        "id, nickname, username, avatar_url, cover_url, cover_pos, avatar_pos, theme, theme_accent, favorite_genres, unwanted_genres, preferred_languages, excluded_languages, preferred_countries, excluded_countries, socials, x_verified_at, hide_name, home_prefs, bio, is_private, hide_follow_lists, profile_prefs, font_ui, font_content, ui_state, plan, plus_until, gold_until, founder, verified_at, timezone, title_mode, skip_mode",
       )
       .eq("id", uid)
       .maybeSingle();
@@ -510,6 +513,8 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
           unwanted_genres: null,
           preferred_languages: null,
           excluded_languages: null,
+          preferred_countries: null,
+          excluded_countries: null,
           socials: null,
           /* 🆕 **وتوثيقُ X يسقط إلى «غيرِ موثَّق»** (D-839) — **وهو
              السلوكُ القديمُ بالضبط** (D-063/D-179). */
@@ -543,6 +548,8 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
             unwanted_genres: null,
             preferred_languages: null,
             excluded_languages: null,
+            preferred_countries: null,
+            excluded_countries: null,
             socials: null,
             /* 🆕 **وتوثيقُ X كذلك** (D-839) */
             x_verified_at: null,
@@ -8044,6 +8051,8 @@ export const getContentPrefs = cache(async (): Promise<ContentPrefs> => {
       unwantedGenres: profile.unwanted_genres ?? [],
       languages: profile.preferred_languages ?? [],
       excludedLanguages: profile.excluded_languages ?? [],
+      countries: profile.preferred_countries ?? [],
+      excludedCountries: profile.excluded_countries ?? [],
     });
   }
 

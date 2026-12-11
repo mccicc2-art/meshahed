@@ -1,4 +1,4 @@
-import { ALL_LANGS, BROWSE_GENRES, expandGenreIds } from "@/core/browse";
+import { ALL_LANGS, BROWSE_COUNTRIES, BROWSE_GENRES, expandGenreIds } from "@/core/browse";
 
 /**
  * **تفضيلاتُ المحتوى — ما يُعزَّز وما يُخفَّض وما يُستبعد** (D-545،
@@ -27,6 +27,13 @@ export interface ContentPrefs {
   languages: string[];
   /** لغاتٌ مستبعدة — **تُحذف من التوصيات والاستكشاف وحدهما** */
   excludedLanguages: string[];
+  /**
+   * 🆕 T928 (أحمد ١١ ديسمبر «س٥٦ أ») — بلدُ الإنتاج في «اعرض أكثر من» (يُعزَّز) و«اعرض أقل من» (يُخفَّض ولا يُمنع، كالنوع).
+   * رموزُ ISO 3166-1 من سجلّ اكتشف نفسِه (`BROWSE_COUNTRIES`) — لا سجلٌّ ثانٍ. ويُقارَن بـ`origin_country` في نتيجة TMDB،
+   * وهو حاضرٌ للمسلسلات وغائبٌ عن قوائم الأفلام: الفيلمُ بلا بلدٍ لا يُعزَّز ولا يُخفَّض به (لا يُخترع له بلد — D-063).
+   */
+  countries: string[];
+  excludedCountries: string[];
 }
 
 export const EMPTY_CONTENT_PREFS: ContentPrefs = {
@@ -34,6 +41,8 @@ export const EMPTY_CONTENT_PREFS: ContentPrefs = {
   unwantedGenres: [],
   languages: [],
   excludedLanguages: [],
+  countries: [],
+  excludedCountries: [],
 };
 
 /**
@@ -46,7 +55,9 @@ export function hasAnyPrefs(p: ContentPrefs): boolean {
     p.genres.length > 0 ||
     p.unwantedGenres.length > 0 ||
     p.languages.length > 0 ||
-    p.excludedLanguages.length > 0
+    p.excludedLanguages.length > 0 ||
+    p.countries.length > 0 ||
+    p.excludedCountries.length > 0
   );
 }
 
@@ -58,6 +69,20 @@ const KNOWN_GENRE_IDS = new Set<number>(
   BROWSE_GENRES.flatMap((g) => [...g.movie, ...g.tv]),
 );
 const KNOWN_LANGS = new Set(ALL_LANGS.map((l) => l.code));
+const KNOWN_COUNTRIES = new Set(BROWSE_COUNTRIES.map((c) => c.code));
+const MAX_COUNTRIES = 12;
+
+function countryCodes(raw: unknown, cap: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const v of raw) {
+    const c = String(v ?? "").toUpperCase().trim();
+    if (!KNOWN_COUNTRIES.has(c)) continue;
+    if (!out.includes(c)) out.push(c);
+    if (out.length >= cap) break;
+  }
+  return out;
+}
 
 function ints(raw: unknown, known: Set<number>, cap: number): number[] {
   if (!Array.isArray(raw)) return [];
@@ -97,6 +122,8 @@ export function sanitizeContentPrefs(raw: {
   unwantedGenres?: unknown;
   languages?: unknown;
   excludedLanguages?: unknown;
+  countries?: unknown;
+  excludedCountries?: unknown;
 }): ContentPrefs {
   const genres = ints(raw.genres, KNOWN_GENRE_IDS, MAX_GENRES);
   const languages = codes(raw.languages, MAX_LANGS);
@@ -106,7 +133,9 @@ export function sanitizeContentPrefs(raw: {
   const excludedLanguages = codes(raw.excludedLanguages, MAX_LANGS).filter(
     (c) => !languages.includes(c),
   );
-  return { genres, unwantedGenres, languages, excludedLanguages };
+  const countries = countryCodes(raw.countries, MAX_COUNTRIES);
+  const excludedCountries = countryCodes(raw.excludedCountries, MAX_COUNTRIES).filter((c) => !countries.includes(c));
+  return { genres, unwantedGenres, languages, excludedLanguages, countries, excludedCountries };
 }
 
 /* ================================================================
@@ -117,6 +146,8 @@ export function sanitizeContentPrefs(raw: {
 export interface Rankable {
   original_language?: string | null;
   genre_ids?: number[];
+  /** 🆕 T928 — بلدُ الإنتاج (المسلسلاتُ في قوائم TMDB) */
+  origin_country?: readonly string[] | null;
 }
 
 /**
@@ -152,6 +183,9 @@ const GENRE_BOOST_CAP = 0.28;
  */
 const UNWANTED_FACTOR = 0.2;
 
+/** 🆕 T928 — مكافأةُ البلد المفضّل: بقدر مكافأة اللغة الثانية — البلدُ أوسعُ من اللغة فلا يعلوها */
+const COUNTRY_BOOST = 0.24;
+
 /**
  * **(٢)(٣)(٤) معاملُ التفضيلات** — يُضرب في الدرجة الحاليّة **ولا
  * يستبدلها** (شرطُ المواصفة: «لا تستبدل خوارزمية التوصيات الحالية؛
@@ -186,6 +220,13 @@ export function prefFactor(r: Rankable, p: ContentPrefs): number {
     if (hits) f *= 1 + Math.min(hits * GENRE_BOOST, GENRE_BOOST_CAP);
   }
 
+  /* T928 — البلد: المخفَّضُ كالنوع غير المرغوب (يُنزل ولا يُمحى)، والمفضَّلُ يُعزَّز مرّةً ولو طابق بلدين */
+  const origin = (r.origin_country ?? []).map((c) => c.toUpperCase());
+  if (origin.length) {
+    if (p.excludedCountries.length && origin.some((c) => p.excludedCountries.includes(c))) f *= UNWANTED_FACTOR;
+    if (p.countries.length && origin.some((c) => p.countries.includes(c))) f *= 1 + COUNTRY_BOOST;
+  }
+
   return f;
 }
 
@@ -206,6 +247,8 @@ export function serializeContentPrefs(p: ContentPrefs): string {
     u: p.unwantedGenres,
     l: p.languages,
     x: p.excludedLanguages,
+    c: p.countries,
+    xc: p.excludedCountries,
   });
 }
 
@@ -218,6 +261,8 @@ export function parseContentPrefs(raw: string | undefined): ContentPrefs {
       unwantedGenres: o.u,
       languages: o.l,
       excludedLanguages: o.x,
+      countries: o.c,
+      excludedCountries: o.xc,
     });
   } catch {
     return EMPTY_CONTENT_PREFS;
@@ -245,5 +290,7 @@ export function mergeContentPrefs(account: ContentPrefs, guest: ContentPrefs): C
     unwantedGenres: uniq(account.unwantedGenres, guest.unwantedGenres),
     languages: uniqS(account.languages, guest.languages),
     excludedLanguages: uniqS(account.excludedLanguages, guest.excludedLanguages),
+    countries: uniqS(account.countries, guest.countries),
+    excludedCountries: uniqS(account.excludedCountries, guest.excludedCountries),
   });
 }

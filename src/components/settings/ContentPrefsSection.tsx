@@ -6,17 +6,20 @@ import { setContentPrefs } from "@/lib/actions";
 import { getDict, type Locale } from "@/core/i18n";
 import {
   ALL_LANGS,
+  BROWSE_COUNTRIES,
   BROWSE_GENRES,
+  browseCountryName,
   browseGenreName,
   langName,
   type BrowseGenre,
 } from "@/core/browse";
+import { regionFlag } from "@/core/region";
+import { Icon } from "../Icon";
 import { sanitizeContentPrefs, type ContentPrefs } from "@/core/contentPrefs";
 import { tap } from "@/lib/haptics";
 import { toast } from "@/lib/toast";
 import { SettingsPickerPanel } from "./SettingsPickerPanel";
 import { SettingsExpandRow } from "./SettingsExpandRow";
-import { SettingsGroup } from "./SettingsGroup";
 import { SettingsBlock } from "./SettingsBlock";
 import { chipTriClass } from "../ui/controls";
 import { webWords } from "../webWords";
@@ -78,9 +81,7 @@ export function ContentPrefsSection({
   const [prefs, setPrefs] = useState<ContentPrefs>(initial);
   const [, start] = useTransition();
   /** أيُّ لوحٍ مفتوح — **واحدٌ لا أربعة**، والفتحُ يطوي أخاه */
-  const [open, setOpen] = useState<
-    "genres" | "unwantedGenres" | "languages" | "excludedLanguages" | null
-  >(null);
+  const [open, setOpen] = useState<PanelKey | null>(null);
 
   /* ===== الكتابةُ المؤجَّلة — انظر رأسَ الملفّ =====
      `latest` ما تراه العين، و`saved` ما أكّده الخادم — **والفشلُ يعيد
@@ -131,9 +132,7 @@ export function ContentPrefsSection({
     };
   }, []);
 
-  function togglePanel(
-    key: "genres" | "unwantedGenres" | "languages" | "excludedLanguages",
-  ) {
+  function togglePanel(key: PanelKey) {
     /* الطيُّ أو الانتقالُ للوحٍ آخر يدفع المعلَّق — فلا كتابةَ تتأخّر
        أكثرَ من عمرِ اللوح الذي وُلدت فيه */
     flush();
@@ -166,6 +165,18 @@ export function ContentPrefsSection({
       [other]: prefs[other].filter((x) => !codes.includes(x)),
     } as ContentPrefs);
   }
+
+  /** 🆕 T928 — والبلدُ كاللغة: الاختيارُ يطرد المقابل */
+  function applyCountries(list: "countries" | "excludedCountries", codes: string[]) {
+    const other = list === "countries" ? "excludedCountries" : "countries";
+    commit({ ...prefs, [list]: codes, [other]: prefs[other].filter((x) => !codes.includes(x)) } as ContentPrefs);
+  }
+  const countryName = (code: string) => {
+    const c = BROWSE_COUNTRIES.find((x) => x.code === code);
+    return c ? browseCountryName(c, loc) : code;
+  };
+  const countryOptions = (exclude: string[]) =>
+    BROWSE_COUNTRIES.filter((c) => !exclude.includes(c.code)).map((c) => ({ key: c.code, label: `${regionFlag(c.code)}  ${browseCountryName(c, loc)}` }));
 
   /** كلُّ الأنواع — **والمقابلُ مطروحٌ فلا يُعرض خيارٌ يصنع تعارضاً** */
   const genreOptions = (exclude: number[]) =>
@@ -200,9 +211,9 @@ export function ContentPrefsSection({
   /* 🆕 R261 — **رقاقةٌ تدور: عادي ← أكثر ← أقلّ ← عادي** (تفضيلاتُ المحتوى على الحاسوب، «ب»). **القائمتان في الحساب كما هما**
      (`genres`/`unwantedGenres` و`languages`/`excludedLanguages`) والدورانُ ينقل العنصرَ بينهما — فما يُحفظ هنا يقرؤه الجوّالُ
      بقائمتيه بلا ترجمة، و`commit` نفسُه بتأجيله وتراجعه. ⚠️ ترتيبُ اللغات المفضّلة هنا ترتيبُ اختيارها؛ تغييرُه بالسحب في الجوّال */
-  function cycle<K extends "genres" | "languages", V extends ContentPrefs[K][number]>(
+  function cycle<K extends "genres" | "languages" | "countries", V extends ContentPrefs[K][number]>(
     more: K,
-    less: K extends "genres" ? "unwantedGenres" : "excludedLanguages",
+    less: K extends "genres" ? "unwantedGenres" : K extends "languages" ? "excludedLanguages" : "excludedCountries",
     v: V,
   ) {
     const inMore = (prefs[more] as V[]).includes(v);
@@ -271,80 +282,85 @@ export function ContentPrefsSection({
             })}
           </div>
         </SettingsBlock>
+        {/* 🆕 T928 — البلدُ بالرقاقة ذاتِ الحالات الثلاث نفسِها */}
+        <SettingsBlock icon="globe" title={t.cpCountryRow}>
+          {legend}
+          <div className="flex flex-wrap gap-2">
+            {BROWSE_COUNTRIES.map((c) => {
+              const st = prefs.countries.includes(c.code) ? "more" : prefs.excludedCountries.includes(c.code) ? "less" : null;
+              const name = browseCountryName(c, loc);
+              return (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => cycle("countries", "excludedCountries", c.code)}
+                  aria-label={st ? `${name} — ${stateWord(st)}` : name}
+                  className={chipTriClass(st)}
+                >
+                  {regionFlag(c.code)} {name}
+                </button>
+              );
+            })}
+          </div>
+        </SettingsBlock>
         {!signedIn && <p className="px-1 text-12 text-muted leading-relaxed">{t.cpGuestNote}</p>}
       </>
     );
   }
 
+  /* 🆕 T928 (أحمد ١١ ديسمبر «س٥٤ أ»): «اعرض أكثر من» أوّلاً برأسٍ أخضر و«اعرض أقل من» تحته برأسٍ محايد — وفي كلٍّ منهما
+     الأنواعُ والبلدُ واللغة. الصفوفُ نفسُها (`SettingsExpandRow` ولوحُ الاختيار)؛ تغيّر الترتيبُ لا العائلة */
+  const row = (key: PanelKey, icon: "sparkle-star" | "globe" | "compass", title: string, value: string, panel: React.ReactNode) => (
+    <SettingsExpandRow icon={icon} title={title} value={value} open={open === key} onToggle={() => togglePanel(key)}>
+      {panel}
+    </SettingsExpandRow>
+  );
   return (
     <>
-      <SettingsGroup label={t.cpTaste}>
-        <SettingsExpandRow
-          icon="plus"
-          title={t.cpShowMore}
-          value={short(prefs.genres.map(nameOf))}
-          open={open === "genres"}
-          onToggle={() => togglePanel("genres")}
-        >
-          <SettingsPickerPanel
-            options={genreOptions(prefs.unwantedGenres)}
-            value={prefs.genres.map(String)}
-            onChange={(next) => applyNums("genres", next.map(Number))}
-            labels={{ ...panelLabels, search: t.cpSearchGenres }}
-          />
-        </SettingsExpandRow>
-        <SettingsExpandRow
-          icon="eye-off"
-          title={t.cpShowLess}
-          value={short(prefs.unwantedGenres.map(nameOf))}
-          open={open === "unwantedGenres"}
-          onToggle={() => togglePanel("unwantedGenres")}
-        >
-          <SettingsPickerPanel
-            options={genreOptions(prefs.genres)}
-            value={prefs.unwantedGenres.map(String)}
-            onChange={(next) => applyNums("unwantedGenres", next.map(Number))}
-            labels={{ ...panelLabels, search: t.cpSearchGenres }}
-          />
-        </SettingsExpandRow>
-      </SettingsGroup>
+      <PrefCard tone="more" title={t.cpShowMore} hint={t.cpMoreHint}>
+        {row("genres", "sparkle-star", t.cpGenresRow, short(prefs.genres.map(nameOf)),
+          <SettingsPickerPanel options={genreOptions(prefs.unwantedGenres)} value={prefs.genres.map(String)} onChange={(next) => applyNums("genres", next.map(Number))} labels={{ ...panelLabels, search: t.cpSearchGenres }} />)}
+        {row("countries", "globe", t.cpCountryRow, short(prefs.countries.map(countryName)),
+          <SettingsPickerPanel options={countryOptions(prefs.excludedCountries)} value={prefs.countries} onChange={(next) => applyCountries("countries", next)} labels={{ ...panelLabels, search: t.cpPickCountry }} />)}
+        {row("languages", "compass", t.cpLangRow, short(prefs.languages.map((code) => langName(code, loc))),
+          <SettingsPickerPanel options={langOptions(prefs.excludedLanguages)} value={prefs.languages} ordered onChange={(next) => applyLangs("languages", next)} labels={{ ...panelLabels, search: t.cpSearchLangs }} />)}
+      </PrefCard>
 
-      <SettingsGroup label={t.cpLangsTitle}>
-        <SettingsExpandRow
-          icon="compass"
-          title={t.cpPreferred}
-          value={short(prefs.languages.map((code) => langName(code, loc)))}
-          open={open === "languages"}
-          onToggle={() => togglePanel("languages")}
-        >
-          <SettingsPickerPanel
-            options={langOptions(prefs.excludedLanguages)}
-            value={prefs.languages}
-            ordered
-            onChange={(next) => applyLangs("languages", next)}
-            labels={{ ...panelLabels, search: t.cpSearchLangs }}
-          />
-        </SettingsExpandRow>
-        <SettingsExpandRow
-          icon="eye-off"
-          title={t.cpExcluded}
-          value={short(prefs.excludedLanguages.map((code) => langName(code, loc)))}
-          open={open === "excludedLanguages"}
-          onToggle={() => togglePanel("excludedLanguages")}
-        >
-          <SettingsPickerPanel
-            options={langOptions(prefs.languages)}
-            value={prefs.excludedLanguages}
-            onChange={(next) => applyLangs("excludedLanguages", next)}
-            labels={{ ...panelLabels, search: t.cpSearchLangs }}
-          />
-        </SettingsExpandRow>
-      </SettingsGroup>
+      <PrefCard tone="less" title={t.cpShowLess} hint={t.cpLessHint}>
+        {row("unwantedGenres", "sparkle-star", t.cpGenresRow, short(prefs.unwantedGenres.map(nameOf)),
+          <SettingsPickerPanel options={genreOptions(prefs.genres)} value={prefs.unwantedGenres.map(String)} onChange={(next) => applyNums("unwantedGenres", next.map(Number))} labels={{ ...panelLabels, search: t.cpSearchGenres }} />)}
+        {row("excludedCountries", "globe", t.cpCountryRow, short(prefs.excludedCountries.map(countryName)),
+          <SettingsPickerPanel options={countryOptions(prefs.countries)} value={prefs.excludedCountries} onChange={(next) => applyCountries("excludedCountries", next)} labels={{ ...panelLabels, search: t.cpPickCountry }} />)}
+        {row("excludedLanguages", "compass", t.cpLangRow, short(prefs.excludedLanguages.map((code) => langName(code, loc))),
+          <div>
+            <p className="px-4 pt-2 text-12 text-muted">{t.cpLangHiddenHint}</p>
+            <SettingsPickerPanel options={langOptions(prefs.languages)} value={prefs.excludedLanguages} onChange={(next) => applyLangs("excludedLanguages", next)} labels={{ ...panelLabels, search: t.cpSearchLangs }} />
+          </div>)}
+      </PrefCard>
 
       {!signedIn && (
         <p className="px-1 text-12 text-muted leading-relaxed">{t.cpGuestNote}</p>
       )}
     </>
+  );
+}
+
+type PanelKey = "genres" | "unwantedGenres" | "languages" | "excludedLanguages" | "countries" | "excludedCountries";
+
+/** 🆕 T928 — قسمُ «أكثر» أو «أقل»: بطاقةُ المجموعة نفسُها برأسٍ داخلها — الأخضرُ لونُ النجاح الواحد للأكثر، والمحايدُ للأقلّ */
+function PrefCard({ tone, title, hint, children }: { tone: "more" | "less"; title: string; hint: string; children: React.ReactNode }) {
+  const more = tone === "more";
+  return (
+    <section className={`rounded-xl bg-surface overflow-hidden border ${more ? "border-[color:var(--success)]/35" : "border-[color:var(--divider)]"}`}>
+      <div className={`flex items-center gap-2 px-4 py-3 ${more ? "bg-[color:var(--success)]/10" : "bg-surface-2"}`}>
+        <Icon name={more ? "plus" : "minus"} size={16} className={more ? "text-[color:var(--success)]" : "text-muted"} />
+        <div className="min-w-0">
+          <h2 className={`text-15 font-extrabold ${more ? "text-[color:var(--success)]" : "text-foreground"}`}>{title}</h2>
+          <p className="text-12 text-muted">{hint}</p>
+        </div>
+      </div>
+      <div className="divide-y divide-[color:var(--divider)] border-t border-[color:var(--divider)]">{children}</div>
+    </section>
   );
 }
 
@@ -376,6 +392,8 @@ export function ContentPrefsReset({
               unwantedGenres: [],
               languages: [],
               excludedLanguages: [],
+              countries: [],
+              excludedCountries: [],
             });
             toast(t.cpResetDone, { tone: "success" });
             onDone?.();

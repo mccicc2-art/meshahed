@@ -18,6 +18,9 @@ export const POST = bodyRoute<ContentPrefsBody, ContentPrefs>(
       unwantedGenres: b.unwantedGenres ?? cur.unwantedGenres,
       languages: b.languages ?? cur.languages,
       excludedLanguages: b.excludedLanguages ?? cur.excludedLanguages,
+      /* T928 — والبلدُ كأخواته: ما غاب يُقرأ من المحفوظ (تطبيقٌ قديمٌ لا يرسله فلا يمحوه) */
+      countries: b.countries ?? cur.countries,
+      excludedCountries: b.excludedCountries ?? cur.excludedCountries,
     });
     await setContentPrefs(next);
     return next;

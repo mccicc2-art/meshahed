@@ -992,6 +992,9 @@ export async function setContentPrefs(raw: {
   unwantedGenres?: unknown;
   languages?: unknown;
   excludedLanguages?: unknown;
+  /** 🆕 T928 — بلدُ الإنتاج (الهجرة ٣٢٨) */
+  countries?: unknown;
+  excludedCountries?: unknown;
 }) {
   const clean = sanitizeContentPrefs(raw ?? {});
   const supabase = await createClient();
@@ -1015,6 +1018,8 @@ export async function setContentPrefs(raw: {
       unwanted_genres: clean.unwantedGenres,
       preferred_languages: clean.languages,
       excluded_languages: clean.excludedLanguages,
+      preferred_countries: clean.countries,
+      excluded_countries: clean.excludedCountries,
     })
     .eq("id", auth.user.id);
   if (error) throw new Error(error.message);
@@ -1055,7 +1060,7 @@ export async function absorbGuestContentPrefs(): Promise<void> {
 
     const { data: row } = await supabase
       .from("profiles")
-      .select("favorite_genres, unwanted_genres, preferred_languages, excluded_languages")
+      .select("favorite_genres, unwanted_genres, preferred_languages, excluded_languages, preferred_countries, excluded_countries")
       .eq("id", auth.user.id)
       .maybeSingle();
 
@@ -1064,6 +1069,8 @@ export async function absorbGuestContentPrefs(): Promise<void> {
       unwantedGenres: row?.unwanted_genres ?? [],
       languages: row?.preferred_languages ?? [],
       excludedLanguages: row?.excluded_languages ?? [],
+      countries: row?.preferred_countries ?? [],
+      excludedCountries: row?.excluded_countries ?? [],
     });
     const merged = mergeContentPrefs(account, guest);
 
@@ -1074,6 +1081,8 @@ export async function absorbGuestContentPrefs(): Promise<void> {
         unwanted_genres: merged.unwantedGenres,
         preferred_languages: merged.languages,
         excluded_languages: merged.excludedLanguages,
+        preferred_countries: merged.countries,
+        excluded_countries: merged.excludedCountries,
       })
       .eq("id", auth.user.id);
 

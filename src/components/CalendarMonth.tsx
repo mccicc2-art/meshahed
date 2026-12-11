@@ -194,7 +194,8 @@ export function CalendarMonth({
                           <span className="flex items-center gap-1 text-12 text-muted mt-0.5">
                             {e.watched ? <Icon name="check" size={13} className="text-success shrink-0" /> : null}
                             <span dir={e.ep ? "ltr" : "auto"}>
-                              {e.ep ?? (e.expected ? CAL_EXPECTED[locale === "en" ? "en" : "ar"] : e.media === "tv" ? t.calEpisode : t.calRelease)}
+                              {/* T928 — بلا «يصدر» للفيلم: التاريخُ فوق يكفي (أحمد ١١ ديسمبر) */}
+                              {e.ep ?? (e.expected ? CAL_EXPECTED[locale === "en" ? "en" : "ar"] : e.media === "tv" ? t.calEpisode : "")}
                             </span>
                             {e.watched ? <span className="sr-only">{locale === "en" ? "Watched" : "شاهدتها"}</span> : null}
                           </span>

@@ -8,7 +8,7 @@ import { haptic } from "../haptics";
 import type { ToastHostRef } from "../HoldHost";
 import { SettingsScreen, Group, OptionRow, OptionList, RowsSkeleton, Pane, SelectField, Tags, SplitCols } from "./ui";
 import { useSettings, saveSetting, patchSettings } from "./api";
-import { ALL_LANGS, BROWSE_GENRES, browseGenreName, langName, type BrowseGenre } from "@/core/browse";
+import { ALL_LANGS, BROWSE_COUNTRIES, BROWSE_GENRES, browseCountryName, browseGenreName, langName, type BrowseGenre } from "@/core/browse";
 import { WATCH_REGIONS, regionName, regionFlag } from "@/core/region";
 import { DEFAULT_TITLE_MODE, TITLE_MODES, TITLE_SAMPLES, resolveMediaTitle, sampleNames, type TitleMode } from "@/core/titleMode";
 import type { ContentPrefs } from "@/core/contentPrefs";
@@ -24,6 +24,11 @@ import type { ContentPrefsBody, RegionBody, TitleModeBody } from "../contracts";
  * شبكةَ رقائق**: الأنواعُ (١٥) واللغاتُ (٣٠) والبلدان (١٥) حقولٌ منسدلة (`SelectField`) والمختارُ مربّعاتٌ تحتها بـ× (`Tags`)،
  * والمفضّلةُ من اللغات قائمةٌ مرقّمةٌ بسهمين لأنّ ترتيبَها معنى. **وأسماءُ الأعمال أربعةُ خياراتٍ ظاهرة** مع معاينتها دائماً
  * (القاعدة: ما زاد على أربعة ينسدل). وما في القائمة الأخرى باهتٌ مقفلٌ وكلمتُه في آخر السطر («في «أقلّ»») — لا نوعَ في القائمتين.
+ *
+ * 🆕 T928 (أحمد ١١ ديسمبر: «صفحة التفضيلات رتّبها بشكلٍ أجمل — بالبداية اعرض أكثر من باللون الأخضر، وتحت اعرض أقل من، وحطّ فيهم
+ * الأنواع والبلد واللغة» — «س٥٤ أ»): قسمان لا أربعُ مجموعات — «اعرض أكثر من» برأسٍ أخضر (لونُ النجاح الواحد) و«اعرض أقل من» برأسٍ
+ * محايد (الأحمرُ لونُ الخطأ — مراجعةُ التصميم)، وفي كلٍّ منهما الأنواعُ والبلدُ (جديد، الهجرة ٣٢٨) واللغة. الحقولُ نفسُها (`SelectField`
+ * والمربّعاتُ تحته) — تغيّر الترتيبُ لا العائلة. واللغةُ في «أقل» تُخفى تماماً لا تُخفَّض («س٥٧ ب») فسطرُها يقول ذلك.
  *
  * الكتابةُ لحظةَ الضغطة لا مؤجَّلة: الويبُ يؤجّلها ٩٠٠م لأنّ كلَّ ضغطةٍ هناك `router.refresh()` كامل؛ هنا الردُّ يرقّع
  * الحمولةَ وحدَها فلا داعيَ للانتظار — **والتعارضُ يحسمه الخادمُ** (`sanitizeContentPrefs`: المفضَّلُ يغلب) ويعود ما حُفظ فعلاً.
@@ -61,6 +66,11 @@ export function ContentScreen() {
     const other = list === "languages" ? "excludedLanguages" : "languages";
     void savePrefs({ [list]: codes, [other]: s!.content.prefs[other].filter((x) => !codes.includes(x)) } as Partial<ContentPrefs>);
   }
+  /* T928 — والبلدُ كاللغة: ما دخل قائمةً خرج من الأخرى (والخادمُ يحسم أيضاً) */
+  function setCountries(list: "countries" | "excludedCountries", codes: string[]) {
+    const other = list === "countries" ? "excludedCountries" : "countries";
+    void savePrefs({ [list]: codes, [other]: (s!.content.prefs[other] ?? []).filter((x) => !codes.includes(x)) } as Partial<ContentPrefs>);
+  }
   async function pickTitleMode(mode: TitleMode) {
     if (!s || mode === s.content.title_mode) return;
     const out = await saveSetting<{ mode: string }>("/api/v1/me/settings/title-mode", { mode } satisfies TitleModeBody, (x) => ({ ...x, content: { ...x.content, title_mode: mode } }));
@@ -73,7 +83,7 @@ export function ContentScreen() {
   }
   async function resetAll() {
     haptic.pick();
-    const empty: ContentPrefs = { genres: [], unwantedGenres: [], languages: [], excludedLanguages: [] };
+    const empty: ContentPrefs = { genres: [], unwantedGenres: [], languages: [], excludedLanguages: [], countries: [], excludedCountries: [] };
     const out = await saveSetting<ContentPrefs>("/api/v1/me/settings/content-prefs", empty satisfies ContentPrefsBody, (x) => ({ ...x, content: { ...x.content, prefs: empty } }));
     if (!out) return fail();
     haptic.success();
@@ -85,6 +95,12 @@ export function ContentScreen() {
     BROWSE_GENRES.map((g) => ({ key: String(idOf(g)), label: browseGenreName(g, loc), disabled: other.includes(idOf(g)), trail: other.includes(idOf(g)) ? otherWord : undefined }));
   const langOptions = (other: string[], otherWord: string) =>
     ALL_LANGS.map((l) => ({ key: l.code, label: langName(l.code, loc), disabled: other.includes(l.code), trail: other.includes(l.code) ? otherWord : undefined }));
+  const countryLabel = (code: string) => {
+    const c = BROWSE_COUNTRIES.find((x) => x.code === code);
+    return `${regionFlag(code)}  ${c ? browseCountryName(c, loc) : code}`;
+  };
+  const countryOptions = (other: string[], otherWord: string) =>
+    BROWSE_COUNTRIES.map((c) => ({ key: c.code, label: countryLabel(c.code), disabled: other.includes(c.code), trail: other.includes(c.code) ? otherWord : undefined }));
 
   if (!s) {
     return (
@@ -101,27 +117,36 @@ export function ContentScreen() {
       <SplitCols
         start={
       <>
-      <Group label={t.cpTaste}>
-        <Pane title={t.cpShowMore}>
+      {/* T928 — «اعرض أكثر من» أوّلاً بالأخضر، و«اعرض أقل من» تحته؛ في كلٍّ منهما الأنواعُ والبلدُ واللغة */}
+      <PrefSection tone="more" title={t.cpShowMore} hint={t.cpMoreHint}>
+        <Pane title={t.cpGenresRow}>
           <SelectField label={t.cpShowMore} placeholder={t.cpPickGenre} multi max={20} options={genreOptions(p.unwantedGenres, t.cpInShowLess)} value={p.genres.map(String)} onChange={(next) => setNums("genres", next.map(Number))} />
           <Tags items={p.genres.map((id) => ({ key: String(id), label: nameOf(id) }))} onRemove={(k) => setNums("genres", p.genres.filter((x) => x !== Number(k)))} removeLabel={t.cpRemoveAria} />
         </Pane>
-        <Pane title={t.cpShowLess}>
-          <SelectField label={t.cpShowLess} placeholder={t.cpPickGenre} multi max={20} options={genreOptions(p.genres, t.cpInShowMore)} value={p.unwantedGenres.map(String)} onChange={(next) => setNums("unwantedGenres", next.map(Number))} />
-          <Tags items={p.unwantedGenres.map((id) => ({ key: String(id), label: nameOf(id) }))} onRemove={(k) => setNums("unwantedGenres", p.unwantedGenres.filter((x) => x !== Number(k)))} removeLabel={t.cpRemoveAria} />
+        <Pane title={t.cpCountryRow}>
+          <SelectField label={t.cpCountryRow} placeholder={t.cpPickCountry} multi max={12} options={countryOptions(p.excludedCountries ?? [], t.cpInShowLess)} value={p.countries ?? []} onChange={(next) => setCountries("countries", next)} />
+          <Tags items={(p.countries ?? []).map((c) => ({ key: c, label: countryLabel(c) }))} onRemove={(k) => setCountries("countries", (p.countries ?? []).filter((x) => x !== k))} removeLabel={t.cpRemoveAria} />
         </Pane>
-      </Group>
-
-      <Group label={t.cpLangsTitle}>
-        <Pane title={t.cpPreferred}>
+        <Pane title={t.cpLangRow}>
           <SelectField label={t.cpPreferred} placeholder={t.cpAddLang} multi max={12} options={langOptions(p.excludedLanguages, t.cpInExcluded)} value={p.languages} onChange={(next) => setLangs("languages", next)} />
           <Ordered items={p.languages} label={(c) => langName(c, loc)} onChange={(next) => setLangs("languages", next)} />
         </Pane>
-        <Pane title={t.cpExcluded}>
+      </PrefSection>
+
+      <PrefSection tone="less" title={t.cpShowLess} hint={t.cpLessHint}>
+        <Pane title={t.cpGenresRow}>
+          <SelectField label={t.cpShowLess} placeholder={t.cpPickGenre} multi max={20} options={genreOptions(p.genres, t.cpInShowMore)} value={p.unwantedGenres.map(String)} onChange={(next) => setNums("unwantedGenres", next.map(Number))} />
+          <Tags items={p.unwantedGenres.map((id) => ({ key: String(id), label: nameOf(id) }))} onRemove={(k) => setNums("unwantedGenres", p.unwantedGenres.filter((x) => x !== Number(k)))} removeLabel={t.cpRemoveAria} />
+        </Pane>
+        <Pane title={t.cpCountryRow}>
+          <SelectField label={t.cpCountryRow} placeholder={t.cpPickCountry} multi max={12} options={countryOptions(p.countries ?? [], t.cpInShowMore)} value={p.excludedCountries ?? []} onChange={(next) => setCountries("excludedCountries", next)} />
+          <Tags items={(p.excludedCountries ?? []).map((c) => ({ key: c, label: countryLabel(c) }))} onRemove={(k) => setCountries("excludedCountries", (p.excludedCountries ?? []).filter((x) => x !== k))} removeLabel={t.cpRemoveAria} />
+        </Pane>
+        <Pane title={t.cpLangRow} hint={t.cpLangHiddenHint}>
           <SelectField label={t.cpExcluded} placeholder={t.cpAddLang} multi max={12} options={langOptions(p.languages, t.cpInPreferred)} value={p.excludedLanguages} onChange={(next) => setLangs("excludedLanguages", next)} />
           <Tags items={p.excludedLanguages.map((c) => ({ key: c, label: langName(c, loc) }))} onRemove={(k) => setLangs("excludedLanguages", p.excludedLanguages.filter((x) => x !== k))} removeLabel={t.cpRemoveAria} />
         </Pane>
-      </Group>
+      </PrefSection>
 
       </>
         }
@@ -206,6 +231,30 @@ function Ordered({ items, label, onChange }: { items: string[]; label: (k: strin
             <Icon name="close" size={14} color={tokens.muted} />
           </Pressable>
         </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * 🆕 T928 — قسمُ «أكثر» أو «أقل»: بطاقةُ المجموعة نفسُها (`Group`) برأسٍ داخلها — الأخضرُ لونُ النجاح الواحد للأكثر، والمحايدُ للأقلّ.
+ * لا عائلةَ ثالثة: الحدُّ والسطحُ ونصفُ القطر من `Group`، والفرقُ لونُ الرأس وحدَه.
+ */
+function PrefSection({ tone, title, hint, children }: { tone: "more" | "less"; title: string; hint: string; children: React.ReactNode }) {
+  const { tokens } = useApp();
+  const more = tone === "more";
+  const rows = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={{ borderRadius: radius.card, backgroundColor: tokens.surface, overflow: "hidden", borderWidth: 1, borderColor: more ? tokens.success + "59" : tokens.divider }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: more ? tokens.success + "1F" : tokens.surface2 }}>
+        <Icon name={more ? "plus" : "minus"} size={16} color={more ? tokens.success : tokens.muted} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text size={15} weight="800" color={more ? tokens.success : tokens.fg}>{title}</Text>
+          <Text size={12} muted>{hint}</Text>
+        </View>
+      </View>
+      {rows.map((r, i) => (
+        <View key={i} style={{ borderTopWidth: 1, borderTopColor: tokens.divider }}>{r}</View>
       ))}
     </View>
   );
