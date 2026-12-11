@@ -4,6 +4,7 @@ import { MentionList, useMentions } from "../messages/mentions";
 import { applyFormat, REVIEW_MAX_RAW, REVIEW_MAX_VISIBLE, clampReview, visibleLength } from "@/core/reviewMarkup";
 import { platformFromSource, type FavCharacter, type Feeling, type Platform, type RatingExtras } from "@/core/ratingExtras";
 import { CastRow, FeelingRow, WatchRow, WhenPanel, WherePanel, useRateExtras, type RateExtrasTarget } from "./RateExtras";
+import { SeasonWhen, commitSeasonDates, useSeasonWhen, type WhenTarget } from "./SeasonWhen";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
 import { ReviewImageCarousel, ReviewImagePanel, ReviewImageThumbs } from "../reviewImages/ReviewImages";
@@ -367,7 +368,13 @@ export function ReviewSheet({
   images,
   extras,
   onUndo,
+  seasonWhen,
 }: {
+  /**
+   * 🆕 T925 (أحمد ١١ ديسمبر: «هذي الثنتين أبغاها في صفحة وحدة وفيه خيار تحديد تاريخ لكل موسم» — «س٥١ د»): تاريخُ ما عُلّم للتوّ
+   * تحت النجوم في الورقة نفسِها، و«احفظ» واحدٌ يحفظ الاثنين. يصل بعد ردّ الخادم (الحلقاتُ المضافة) فيظهر القسمُ حين يصل.
+   */
+  seasonWhen?: { showTmdbId: number; target: WhenTarget | null; onDone: (updated: number | null) => void };
   /** 🆕 T914 — الشعورُ والشخصيّةُ (والوقتُ والمنصّةُ للحلقة والفيلم): الحلقةُ والفيلمُ وحدهما يمرّرانه — المسلسلُ والقائمةُ بدونه */
   extras?: RateExtrasTarget;
   /** 🆕 T914 — «تراجع» عن «شاهدتها» حين صعدت الورقةُ بعد التأشير من الرئيسيّة (حلّت محلَّ الشريط الصغير) */
@@ -450,6 +457,23 @@ export function ReviewSheet({
     }
   }, [rx.data, rx.isFetchedAfterMount]);
   const touch = (k: keyof RatingExtras) => dirty.current.add(k);
+  const sw = useSeasonWhen(seasonWhen?.target);
+  const [dating, setDating] = useState(false);
+  /* التواريخُ تُرسل وحدَها ولا تنتظر التقييم: «احفظ» بلا نجومٍ يحفظها ويُغلق (من أراد التاريخَ ولم يُرد التقييم) */
+  const saveDates = (then?: () => void) => {
+    if (!seasonWhen || !sw.dirty) return then?.();
+    setDating(true);
+    commitSeasonDates(seasonWhen.showTmdbId, sw)
+      .then((n) => {
+        sw.reset();
+        seasonWhen.onDone(n);
+      })
+      .catch(() => seasonWhen.onDone(null))
+      .finally(() => {
+        setDating(false);
+        then?.();
+      });
+  };
   const [xPanel, setXPanel] = useState<"when" | "where" | null>(null);
   const extrasOut = (): RatingExtras | undefined => {
     if (!extras || (!dirty.current.size && !suggested.current)) return undefined;
@@ -546,7 +570,7 @@ export function ReviewSheet({
      المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
   /* ما كُتب لا يضيع بلمسةٍ خاطئة: الإغلاقُ (× · الرجوع · السحب · خارج الورقة) يسأل حين تغيّر النصّ */
   const close = () => {
-    if (body.trim() === (initial.review ?? "").trim() && !imgsChanged && !(extras && dirty.current.size && rating)) return onClose();
+    if (body.trim() === (initial.review ?? "").trim() && !imgsChanged && !(extras && dirty.current.size && rating) && !sw.dirty) return onClose();
     Alert.alert(t.rateDiscardAsk, undefined, [
       { text: t.cancelLabel, style: "cancel" },
       { text: t.setDiscard, style: "destructive", onPress: onClose },
@@ -645,40 +669,48 @@ export function ReviewSheet({
           </View>
         )}
         {/* 🆕 T914 — الشعورُ ثمّ الشخصيّةُ ثمّ «شاهدتها · على» فوق صندوق المراجعة؛ ولوحتا الوقت والمنصّة مكانَها كلِّها */}
-        {extras && !writing && xPanel ? (
-          <View style={{ marginTop: 22 }}>
-            {xPanel === "when" ? (
-              <WhenPanel
-                value={watchedAt}
-                onDone={(iso) => {
-                  touch("watched_at");
-                  setWatchedAt(iso ?? new Date().toISOString());
-                  setXPanel(null);
-                }}
-              />
-            ) : (
-              <WherePanel
-                value={platform}
-                movie={extras.kind === "movie"}
-                onPick={(p) => {
-                  touch("platform");
-                  setPlatform(p);
-                  setXPanel(null);
-                }}
-              />
-            )}
-          </View>
-        ) : null}
-        {extras && !writing && !xPanel ? (
+        {/* 🆕 T914 — الشعورُ ثمّ الشخصيّةُ ثمّ «شاهدتها · على» فوق صندوق المراجعة.
+            🆕 T925 (أحمد ١١ ديسمبر بتسجيل: «إذا باختار الوقت والمنصّة الأشياء الباقية تختفي — ما أبغاها تختفي، كلّ شي يكون موجود» — «س٥٣ أ»):
+            لوحتا الوقت والمنصّة تُفتحان تحت سطرهما والورقةُ كلُّها باقية — كانتا تحلّان محلَّ الشعور والشخصيّة والمراجعة حتى «تم».
+            الاختيارُ يُطبَّق في لمسته، ولمسُ الزرّ نفسِه ثانيةً يطوي لوحتَه، والورقةُ تتمرّر إن طالت */}
+        {extras && !writing ? (
           <View style={{ marginTop: 22, gap: 20 }}>
             <FeelingRow value={feeling} onChange={(f) => { touch("feeling"); setFeeling(f); }} />
             <CastRow cast={rx.data?.cast ?? []} loading={rx.isLoading} value={fav} onChange={(v) => { touch("fav"); setFav(v); }} />
-            {extras.watch ? <WatchRow at={watchedAt} platform={platform} onWhen={() => setXPanel("when")} onWhere={() => setXPanel("where")} /> : null}
+            {extras.watch ? (
+              <View style={{ gap: 14 }}>
+                <WatchRow at={watchedAt} platform={platform} open={xPanel} onWhen={() => setXPanel((p) => (p === "when" ? null : "when"))} onWhere={() => setXPanel((p) => (p === "where" ? null : "where"))} />
+                {xPanel === "when" ? (
+                  <WhenPanel
+                    inline
+                    value={watchedAt}
+                    onDone={(iso) => {
+                      touch("watched_at");
+                      setWatchedAt(iso ?? new Date().toISOString());
+                    }}
+                  />
+                ) : xPanel === "where" ? (
+                  <WherePanel
+                    inline
+                    value={platform}
+                    movie={extras.kind === "movie"}
+                    onPick={(p) => {
+                      touch("platform");
+                      setPlatform(p);
+                    }}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {seasonWhen && !writing && sw.seasons.length ? (
+          <View style={{ marginTop: 22 }}>
+            <SeasonWhen state={sw} disabled={dating} />
           </View>
         ) : null}
         {/* ٣ — الرأيُ: سطرٌ مطويٌّ يتّسع حقلاً، و«فيه حرق» معه وحدَه */}
-        {xPanel && !writing ? null : (
-        <View style={{ marginTop: writing ? 4 : extras ? 16 : 24, gap: 12 }}>
+        <View style={{ marginTop: writing ? 4 : extras || (seasonWhen && sw.seasons.length) ? 16 : 24, gap: 12 }}>
           {open ? (
             <>
               <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
@@ -758,7 +790,18 @@ export function ReviewSheet({
           {/* ٤ — الحفظ: زرٌّ واحد؛ وفي سؤال ما بعد «شاهدته» «لاحقاً» بجانبه */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             {prompt ? <Button label={t.tourLater} variant="ghost" onPress={close} /> : null}
-            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: clampReview(body) || null, has_spoiler: spoiler && (!!body.trim() || imgs.length > 0), extras: extrasOut(), ...(images && (imgs.length || initial.images?.length) ? { images: imgs } : {}) })} />
+            <Button
+              label={rating || !sw.dirty ? t.rateSave : t.seasonWhenSave}
+              busy={busy || dating}
+              disabled={!rating && !sw.dirty}
+              style={{ flex: 1 }}
+              onPress={() => {
+                /* T925 — التواريخُ مع التقييم في لمسةٍ واحدة؛ وبلا تقييمٍ تُحفظ وحدَها وتُغلق الورقة */
+                if (!rating) return saveDates(onClose);
+                saveDates();
+                onSave({ rating, review: clampReview(body) || null, has_spoiler: spoiler && (!!body.trim() || imgs.length > 0), extras: extrasOut(), ...(images && (imgs.length || initial.images?.length) ? { images: imgs } : {}) });
+              }}
+            />
           </View>
           {had && onRemove && !prompt && !writing ? (
             <Pressable onPress={onRemove} hitSlop={8} disabled={busy} style={{ alignSelf: "center", paddingVertical: 2 }}>
@@ -766,7 +809,6 @@ export function ReviewSheet({
             </Pressable>
           ) : null}
         </View>
-        )}
         {/* ٥ — سطرُ المجتمع: بابُ تبويب المراجعات */}
         {showCommunity && community ? (
           <Pressable

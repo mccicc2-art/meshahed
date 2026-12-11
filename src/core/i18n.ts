@@ -3716,6 +3716,16 @@ const ar = {
   seasonWhenNow: "الآن",
   seasonWhenNowHint: "نستخدم تاريخ اليوم لكلّ الحلقات",
   seasonWhenDone: "ضُبطت تواريخ المشاهدة",
+  /* 🆕 T925 (أحمد ١١ ديسمبر «س٥١ د»): ورقةُ التقييم وتاريخُ كلِّ موسمٍ في ورقةٍ واحدة — اختيارٌ للكلّ وسطرٌ لكلّ موسم */
+  seasonWhenAsk: "متى شاهدته؟",
+  seasonWhenToday: "اليوم",
+  seasonWhenAiredShort: "وقت عرضه",
+  seasonWhenOther: "تاريخ آخر",
+  seasonWhenRowsHint: "لمسةٌ على موسمٍ تغيّر تاريخه وحده",
+  seasonWhenAll: (n: string) => `كلّ المواسم (${n})`,
+  seasonWhenMixed: "مختلفة",
+  seasonWhenSave: "احفظ",
+  seasonWhenSaveFailed: "تعذّر حفظ التواريخ — حاول مرة أخرى",
   /* 🆕 **اليومُ المستحيل** (D-801) — **الرقمُ يُقال كما هو ثمّ يُفسَّر**:
      من رأى «٨٣٤ ساعةً في يوم» يستحقّ سببَها لا إخفاءها. */
   impossibleTitle: "يوم فيه أكثر من ٢٤ ساعة",
@@ -7539,6 +7549,15 @@ const en: Dict = {
   seasonWhenNow: "Just now",
   seasonWhenNowHint: "Use today's date for every episode",
   seasonWhenDone: "Watch dates set",
+  seasonWhenAsk: "When did you watch it?",
+  seasonWhenToday: "Today",
+  seasonWhenAiredShort: "As aired",
+  seasonWhenOther: "Other date",
+  seasonWhenRowsHint: "Tap a season to change only its date",
+  seasonWhenAll: (n: string) => `All seasons (${n})`,
+  seasonWhenMixed: "Mixed",
+  seasonWhenSave: "Save",
+  seasonWhenSaveFailed: "Couldn't save the dates — try again",
   impossibleTitle: "A day with more than 24 hours in it",
   impossibleBody:
     "You marked a lot of episodes on a single day, so their whole runtime landed on that day. We can move them to their original air dates and your report becomes true.",

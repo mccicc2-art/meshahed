@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { showNextEpisodeCard } from "@/core/nextEpisodeCard";
-import type { WhenTarget } from "./WhenSheet";
+import type { WhenTarget } from "./SeasonWhen";
 import { mark } from "../perfMarks";
 import { Pressable, View, type ViewInstance } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

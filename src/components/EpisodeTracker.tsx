@@ -137,7 +137,8 @@ export function EpisodeTracker({
   const t = getDict(locale);
   /* 🆕 **مواسمُ تنتظر سؤالَ التاريخ** (D-798) — `null` = لا سؤال.
      **والشرطُ هنا لا في الورقة**: يُملأ من مسار «الموسم كامل» وحدَه. */
-  const [askWhen, setAskWhen] = useState<number[] | null>(null);
+  /* 🆕 T925 — والحلقاتُ بأعيانها: التاريخُ المختارُ لا يمسّ ما شوهد قبلها في الموسم نفسِه */
+  const [askWhen, setAskWhen] = useState<{ seasons: number[]; episodes: { s: number; e: number }[] } | null>(null);
 
   /* **رايةٌ لا حالة**: لا شيءَ يُرسم منها، **فتغييرُها لا يستحقّ رسمةً**
      — ولهذا `useRef` لا `useState` (عُرفُ `busy` في `TrailerFeed`). */
@@ -638,7 +639,10 @@ export function EpisodeTracker({
           const touched = [
             ...new Set([s.season_number, ...prior.map((o) => o.season)]),
           ].sort((a, b) => a - b);
-          setAskWhen(touched);
+          setAskWhen({
+            seasons: touched,
+            episodes: [...prior.map((o) => ({ s: o.season, e: o.episode })), ...aired.map((e) => ({ s: s.season_number, e: e.episode_number }))],
+          });
         }
       } catch (e) {
         setWatched(before);
@@ -1327,10 +1331,11 @@ export function EpisodeTracker({
       />
       )}
 
-      {askWhen && askWhen.length > 0 && (
+      {askWhen && askWhen.seasons.length > 0 && (
         <SeasonDateSheet
           showTmdbId={showTmdbId}
-          seasons={askWhen}
+          seasons={askWhen.seasons}
+          episodes={askWhen.episodes}
           locale={locale}
           onClose={() => setAskWhen(null)}
         />

@@ -136,7 +136,7 @@ export function whenLabel(iso: string | null, t: ReturnType<typeof useApp>["t"],
 }
 
 /** الصفُّ بنصفين فوق صندوق المراجعة */
-export function WatchRow({ at, platform, onWhen, onWhere }: { at: string | null; platform: Platform | null; onWhen: () => void; onWhere: () => void }) {
+export function WatchRow({ at, platform, open, onWhen, onWhere }: { at: string | null; platform: Platform | null; /** 🆕 T925 — اللوحةُ المفتوحةُ تحته: زرُّها يُضاء */ open?: "when" | "where" | null; onWhen: () => void; onWhere: () => void }) {
   const { t, tokens, locale } = useApp();
   const half = (on: boolean, icon: "calendar" | "tv", label: string, onPress: () => void, a11y: string) => (
     <Pressable
@@ -146,6 +146,7 @@ export function WatchRow({ at, platform, onWhen, onWhere }: { at: string | null;
       }}
       accessibilityRole="button"
       accessibilityLabel={a11y}
+      accessibilityState={{ expanded: open === (icon === "calendar" ? "when" : "where") }}
       style={({ pressed }) => ({ flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? tokens.accent : tokens.border, backgroundColor: tokens.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 10, opacity: pressed ? 0.7 : 1 })}
     >
       <Icon name={icon} size={15} color={on ? tokens.accent : tokens.muted} />
@@ -156,7 +157,7 @@ export function WatchRow({ at, platform, onWhen, onWhere }: { at: string | null;
   return (
     <View style={{ flexDirection: "row", gap: 8 }}>
       {half(true, "calendar", t.watchedWhenChip(when), onWhen, t.watchedWhenChip(when))}
-      {half(!!platform, "tv", platform ? t.watchedOnChip(t.platformLabel(platform)) : t.watchedOnAsk, onWhere, platform ? t.watchedOnChip(t.platformLabel(platform)) : t.whereTitle)}
+      {half(!!platform || open === "where", "tv", platform ? t.watchedOnChip(t.platformLabel(platform)) : t.watchedOnAsk, onWhere, platform ? t.watchedOnChip(t.platformLabel(platform)) : t.whereTitle)}
     </View>
   );
 }
@@ -172,11 +173,27 @@ const slotOf = (d: Date): Slot => {
  * لوحةُ «متى شاهدتها؟» (أحمد «٢٢ ب»): «الآن · أمس · تاريخ آخر»، ثمّ شريطُ أيامٍ يُسحب للخلف وفوقه الشهرُ والسنة بسهمين، ولمسُ
  * الشهر يفتح شبكتَه وصفَّ السنوات. الوقتُ تقريبيٌّ بأربعة (صباحاً · ظهراً · مساءً · ليلاً) — لا ساعةَ أصليّة (بناءٌ مدفوع). المستقبلُ مقفل.
  */
-export function WhenPanel({ value, onDone }: { value: string | null; onDone: (iso: string | null) => void }) {
+export function WhenPanel({
+  value,
+  onDone,
+  inline,
+  pickOnly,
+}: {
+  value: string | null;
+  onDone: (iso: string | null) => void;
+  /**
+   * 🆕 T925 (أحمد ١١ ديسمبر «س٥٣ أ»: «إذا باختار الوقت والمنصّة الأشياء الباقية تختفي — ما أبغاها تختفي»): اللوحةُ تحت سطرها والورقةُ
+   * كلُّها باقية — فلا عنوانَ ولا «تم»: كلُّ لمسةٍ تُطبَّق فوراً (`onDone` مع كلّ تغيير)، ولمسُ الزرّ ثانيةً يطويها.
+   */
+  inline?: boolean;
+  /** 🆕 T925 — التقويمُ وحدَه (تاريخُ موسمٍ بعينه): «اليوم» و«وقت عرضه» في الخانة فوقه، فلا «الآن · أمس» ثانيةً هنا */
+  pickOnly?: boolean;
+}) {
   const { t, tokens, locale } = useApp();
   const now = new Date();
   const init = value ? new Date(value) : now;
   const [mode, setMode] = useState<"now" | "yesterday" | "other">(() => {
+    if (pickOnly) return "other";
     const l = whenLabel(value, t, locale);
     return !value || l === t.whenToday ? "now" : l === t.whenYesterday ? "yesterday" : "other";
   });
@@ -198,18 +215,24 @@ export function WhenPanel({ value, onDone }: { value: string | null; onDone: (is
       return { y: d.getFullYear(), m: d.getMonth() };
     });
   };
-  const done = () => {
-    if (mode === "now") return onDone(null);
-    const base = mode === "yesterday" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1) : picked;
+  const emit = (m: typeof mode, p: Date | null, sl: Slot | null) => {
+    if (m === "now") return onDone(null);
+    const base = m === "yesterday" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1) : p;
     if (!base) return;
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), slot ? SLOT_HOUR[slot] : 20, 0, 0);
+    /* ثلاثون ثانية لا صفر (مراجعةُ الوكيل): الثامنةُ مساءً في منطقة +٨ هي ١٢:٠٠:٠٠ بغرينتش بالضبط — ختمُ «وقت العرض» المحجوز (`isNoonStamp`) */
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), sl ? SLOT_HOUR[sl] : 20, 0, 30);
     onDone(new Date(Math.min(d.getTime(), Date.now())).toISOString());
+  };
+  const done = () => emit(mode, picked, slot);
+  /* في السطر: كلُّ تغييرٍ يُطبَّق في لمسته — وشهرٌ بلا يومٍ مختارٍ لا يكتب شيئاً حتى يُختار اليوم */
+  const live = (m: typeof mode, p: Date | null, sl: Slot | null) => {
+    if (inline) emit(m, p, sl);
   };
   const WEEK = locale === "en" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
   const years = Array.from({ length: 8 }, (_, i) => now.getFullYear() - i);
   return (
     <View style={{ gap: 14 }}>
-      <Text size={16} weight="800" style={{ textAlign: "center" }}>{grid ? t.whenPickMonth : t.whenTitle}</Text>
+      {inline && !grid ? null : <Text size={16} weight="800" style={{ textAlign: "center" }}>{grid ? t.whenPickMonth : t.whenTitle}</Text>}
       {grid ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -239,7 +262,14 @@ export function WhenPanel({ value, onDone }: { value: string | null; onDone: (is
         </>
       ) : (
         <>
-          <Segmented items={[{ id: "now", label: t.whenNow }, { id: "yesterday", label: t.whenYesterday }, { id: "other", label: t.whenOther }]} value={mode} onChange={(v) => setMode(v as typeof mode)} />
+          {pickOnly ? null : <Segmented
+            items={[{ id: "now", label: t.whenNow }, { id: "yesterday", label: t.whenYesterday }, { id: "other", label: t.whenOther }]}
+            value={mode}
+            onChange={(v) => {
+              setMode(v as typeof mode);
+              live(v as typeof mode, picked, slot);
+            }}
+          />}
           {mode === "other" ? (
             <>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -263,6 +293,7 @@ export function WhenPanel({ value, onDone }: { value: string | null; onDone: (is
                       onPress={() => {
                         haptic.pick();
                         setPicked(d);
+                        live(mode, d, slot);
                       }}
                       accessibilityState={{ selected: on }}
                       style={{ width: 58, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: on ? tokens.accent : tokens.border, backgroundColor: tokens.surface, alignItems: "center", gap: 2 }}
@@ -279,13 +310,17 @@ export function WhenPanel({ value, onDone }: { value: string | null; onDone: (is
             <View style={{ gap: 8 }}>
               <Text size={12} muted>{t.whenTimeOptional}</Text>
               <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                {(["morning", "noon", "evening", "night"] as const).map((s) => <Chip key={s} size="md" label={t.whenSlot(s)} active={slot === s} onPress={() => setSlot((c) => (c === s ? null : s))} />)}
+                {(["morning", "noon", "evening", "night"] as const).map((s) => <Chip key={s} size="md" label={t.whenSlot(s)} active={slot === s} onPress={() => {
+                      const next = slot === s ? null : s;
+                      setSlot(next);
+                      live(mode, picked, next);
+                    }} />)}
               </View>
             </View>
           ) : null}
         </>
       )}
-      {grid ? null : (
+      {grid || inline ? null : (
         <Pressable onPress={done} disabled={mode === "other" && !picked} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 48, borderRadius: radius.pill, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center", opacity: mode === "other" && !picked ? 0.4 : pressed ? 0.8 : 1 })}>
           <Text size={15} weight="800" color={tokens.onAccent}>{t.whenDone}</Text>
         </Pressable>
@@ -298,7 +333,7 @@ export function WhenPanel({ value, onDone }: { value: string | null; onDone: (is
  * «على أي منصة؟» — **صفٌّ واحدٌ يُسحب** (أحمد: «لا تصير سطرين، سطر واحد يمرر فيها»)، للأفلام «السينما» أوّلاً («٣٢ أ»)، والمقترَحُ من
  * المزامنة يأتي مختاراً. «أخرى» يفتح حقلاً يُكتب فيه اسمُ المنصّة («وإذا ضغط أخرى يكتب أي المنصة»).
  */
-export function WherePanel({ value, movie, onPick }: { value: Platform | null; movie: boolean; onPick: (p: Platform | null) => void }) {
+export function WherePanel({ value, movie, onPick, inline }: { value: Platform | null; movie: boolean; onPick: (p: Platform | null) => void; /** 🆕 T925 «س٥٣ أ» — تحت سطرها بلا عنوان */ inline?: boolean }) {
   const { t, tokens } = useApp();
   const list: string[] = movie ? ["cinema", ...PLATFORMS.filter((p) => p !== "cinema")] : PLATFORMS.filter((p) => p !== "cinema");
   const custom = value && !list.includes(value) ? value : null;
@@ -306,7 +341,7 @@ export function WherePanel({ value, movie, onPick }: { value: Platform | null; m
   const [name, setName] = useState(custom ?? "");
   return (
     <View style={{ gap: 14 }}>
-      <Text size={16} weight="800" style={{ textAlign: "center" }}>{t.whereTitle}</Text>
+      {inline ? null : <Text size={16} weight="800" style={{ textAlign: "center" }}>{t.whereTitle}</Text>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ gap: 8 }}>
         {list.map((p) => (
           <Chip
@@ -316,6 +351,8 @@ export function WherePanel({ value, movie, onPick }: { value: Platform | null; m
             active={value === p && !typing}
             onPress={() => {
               haptic.pick();
+              /* T925 — في السطر لا تُطوى اللوحةُ بعد اللمس: منصّةٌ من القائمة بعد «أخرى» تُغلق حقلَ الكتابة وتُضاء رقاقتُها */
+              setTyping(false);
               onPick(value === p ? null : p);
             }}
           />

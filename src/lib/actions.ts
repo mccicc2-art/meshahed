@@ -2095,12 +2095,21 @@ export async function backdateSeasonWatches(input: {
    * يكتب الموسمَ كلَّه بختمٍ واحدٍ أصلاً).
    */
   episodes?: { s: number; e: number }[];
+  /** 🆕 T925 — تاريخٌ يختاره العضوُ لموسمٍ بعينه (يومٌ ووقتٌ تقريبيّ) بدل تاريخ العرض — «س٥١ د» */
+  at?: { s: number; at: string }[];
 }): Promise<{ updated: number }> {
   const showTmdbId = intId(input.showTmdbId);
   const only = Array.isArray(input.episodes)
     ? new Set(input.episodes.slice(0, 5000).map((x) => `${intIn(x?.s, 0, 1000)}-${intIn(x?.e, 0, 20_000)}`))
     : null;
-  const seasons = [...new Set((input.seasons ?? []).slice(0, 60).map((n) => intIn(n, 0, 1000)))];
+  /* T925 — التاريخُ المختارُ يُعقَّم هنا: صالحٌ، لا مستقبلَ (يُقصّ إلى الآن)، ولا ما قبل ١٩٠٠ — وموسمُه يدخل القائمةَ ولو لم يُرسَل فيها */
+  const picked = new Map<number, string>();
+  for (const x of (Array.isArray(input.at) ? input.at : []).slice(0, 60)) {
+    const ms = Date.parse(String(x?.at ?? ""));
+    if (!Number.isFinite(ms) || ms < Date.UTC(1900, 0, 1)) continue;
+    picked.set(intIn(x?.s, 0, 1000), new Date(Math.min(ms, Date.now())).toISOString());
+  }
+  const seasons = [...new Set([...(input.seasons ?? []).slice(0, 60).map((n) => intIn(n, 0, 1000)), ...picked.keys()])].slice(0, 60);
   if (!seasons.length || (only && only.size === 0)) return { updated: 0 };
 
   const { supabase, user } = await requireUser("ep", 30, 60_000);
@@ -2127,7 +2136,8 @@ export async function backdateSeasonWatches(input: {
   const { getSeason } = await import("@/lib/tmdb");
   const airOf = new Map<string, string>();
   await Promise.all(
-    seasons.map(async (s) => {
+    /* موسمٌ بتاريخٍ مختار لا يحتاج نداءَ TMDB */
+    seasons.filter((s) => !picked.has(s)).map(async (s) => {
       try {
         const detail = await getSeason(showTmdbId, s);
         for (const e of detail.episodes ?? []) {
@@ -2148,17 +2158,33 @@ export async function backdateSeasonWatches(input: {
     runtime: number | null;
     watched_at: string;
   }[] = [];
+  /* T925 — حلقاتُ الموسم بالتاريخ المختار لا تُختم بدقيقةٍ واحدة: تلك علامةُ «الدفعة» (`core/watchBulk`) التي ينقلها الترميمُ إلى
+     تاريخ العرض فيمحو اختيارَ العضو. فكلُّ حلقةٍ قبل التالية بدقيقة، وآخرُها على الوقت المختار — اليومُ نفسُه والترتيبُ ترتيبُ الحلقات.
+     والعدّادُ للتاريخ لا للموسم (مراجعةُ الوكيل): «تاريخ آخر» للكلّ يعطي المواسمَ الوقتَ نفسَه، وعدّادٌ لكلّ موسمٍ كان يضع الحلقةَ
+     الأخيرةَ من ستّة مواسم في دقيقةٍ واحدة — دفعةٌ من جديد */
+  const left = new Map<string, number>();
+  for (const r of rows) {
+    const b = picked.get(r.season_number);
+    if (b && (!only || only.has(`${r.season_number}-${r.episode_number}`))) left.set(b, (left.get(b) ?? 0) + 1);
+  }
   for (const r of rows) {
     if (only && !only.has(`${r.season_number}-${r.episode_number}`)) continue;
-    const air = airOf.get(`${r.season_number}-${r.episode_number}`);
-    if (!air || air > todayIso || air < "1900-01-01") continue;
+    const base = picked.get(r.season_number);
+    let mine: string | null = null;
+    if (base) {
+      const n = (left.get(base) ?? 1) - 1;
+      left.set(base, n);
+      mine = new Date(Date.parse(base) - n * 60_000).toISOString();
+    }
+    const air = mine ? null : airOf.get(`${r.season_number}-${r.episode_number}`);
+    if (!mine && (!air || air > todayIso || air < "1900-01-01")) continue;
     payload.push({
       user_id: user.id,
       show_tmdb_id: showTmdbId,
       season_number: r.season_number,
       episode_number: r.episode_number,
       runtime: r.runtime,
-      watched_at: `${air}T12:00:00Z`,
+      watched_at: mine ?? `${air}T12:00:00Z`,
     });
   }
   if (!payload.length) return { updated: 0 };

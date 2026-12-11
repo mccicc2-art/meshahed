@@ -1,17 +1,11 @@
 import React, { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
-import { write } from "../api";
+import { View } from "react-native";
 import { useApp } from "../state";
-import { Text } from "../ui";
+import { Button } from "../ui";
 import { Sheet } from "../library/Sheet";
-import { OptionList, OptionRow } from "../settings/ui";
-import type { SeasonDatesBody, SeasonDatesResult } from "@/core/contracts/track";
+import { SeasonWhen, commitSeasonDates, useSeasonWhen, type WhenTarget } from "./SeasonWhen";
 
-/** ما عُلّم للتوّ: الحلقاتُ بأعيانها (ومواسمُها تُشتقّ منها) */
-export type WhenTarget = { episodes: { s: number; e: number }[] };
-
-/** حدُّ الفعل في الخادم (`backdateSeasonWatches`): ستّون موسماً في الطلب — ما زاد يُرسل دفعاتٍ متتالية لا يُقصّ صامتاً */
-const SEASONS_PER_CALL = 60;
+export type { WhenTarget } from "./SeasonWhen";
 
 /**
  * ============ 🆕 T649 — «متى شاهدتها؟» في التطبيق (أحمد ٢٩ نوفمبر — «١ أ») ============
@@ -25,6 +19,10 @@ const SEASONS_PER_CALL = 60;
  *   فالطلبُ يحمل الحلقاتِ بأعيانها (`track/season-dates` ← `backdateSeasonWatches`).
  * ⚖️ الورقةُ الواحدة (`Sheet`) وصفوفُ الخيار نفسُها (`OptionList`/`OptionRow`) — لا شكلَ ثالث. والحصيلةُ تُقال بالعدد في إشعار الشاشة
  * بعد الإغلاق. وتُغلق ولو كان الطلبُ جارياً: يكمل وحدَه ويقول حصيلتَه.
+ *
+ * 🆕 T925 (أحمد ١١ ديسمبر «س٥١ د»): السؤالُ نفسُه في ورقة التقييم حين تصعد (`ReviewSheet` → `seasonWhen`)، وهذه الورقةُ له وحدَه
+ * حين لا تقييمَ يُسأل — «الموسم كامل» لموسمٍ ليس الأخير، أو لمن قيّم. القسمُ واحد (`SeasonWhen`): اليوم · وقت عرضه · تاريخ آخر
+ * للكلّ، وسطرٌ لكلّ موسم، و«احفظ» يرسل ما اختير. الإغلاقُ بلا حفظٍ يُبقي تاريخَ اليوم كما كان.
  */
 export function WhenSheet({
   showTmdbId,
@@ -35,26 +33,19 @@ export function WhenSheet({
   showTmdbId: number;
   target: WhenTarget;
   onClose: () => void;
-  /** الحصيلة: كم حلقةً أخذت تاريخَ عرضها (صفرٌ = لا شيءَ تغيّر)، أو `null` إن فشل الطلب */
+  /** الحصيلة: كم حلقةً تغيّر تاريخُها (صفرٌ = لا شيءَ تغيّر)، أو `null` إن فشل الطلب */
   onDone: (updated: number | null) => void;
 }) {
-  const { t, tokens } = useApp();
+  const { t } = useApp();
+  const sw = useSeasonWhen(target);
   const [busy, setBusy] = useState(false);
-  const seasons = [...new Set(target.episodes.map((x) => x.s))].sort((a, b) => a - b);
-  const title = seasons.length > 1 ? t.seasonWhenTitleMany : t.seasonWhenTitle;
-
-  const aired = async () => {
+  const title = sw.seasons.length > 1 ? t.seasonWhenTitleMany : t.seasonWhenTitle;
+  const save = async () => {
     if (busy) return;
+    if (!sw.dirty) return onClose();
     setBusy(true);
     try {
-      let updated = 0;
-      for (let i = 0; i < seasons.length; i += SEASONS_PER_CALL) {
-        const part = seasons.slice(i, i + SEASONS_PER_CALL);
-        const keep = new Set(part);
-        const body: SeasonDatesBody = { showTmdbId, seasons: part, episodes: target.episodes.filter((x) => keep.has(x.s)) };
-        updated += (await write<SeasonDatesResult>("/api/v1/track/season-dates", body)).updated;
-      }
-      onDone(updated);
+      onDone(await commitSeasonDates(showTmdbId, sw));
     } catch {
       onDone(null);
     } finally {
@@ -62,17 +53,11 @@ export function WhenSheet({
       onClose();
     }
   };
-
   return (
-    <Sheet title={title} onClose={onClose}>
-      <View style={{ paddingBottom: 8, gap: 12 }}>
-        <Text size={12} muted style={{ lineHeight: 19 }}>{t.seasonWhenHint}</Text>
-        <OptionList>
-          <OptionRow selected={false} title={t.seasonWhenAired} subtitle={t.seasonWhenAiredHint} onSelect={() => void aired()} disabled={busy} />
-          <OptionRow selected title={t.seasonWhenNow} subtitle={t.seasonWhenNowHint} onSelect={onClose} onReselect={onClose} disabled={busy} />
-        </OptionList>
-        {/* الكتابةُ تقرأ مواسمَ TMDB أوّلاً (ثانيةٌ أو اثنتان): ما يدلّ أنّ اللمسةَ وصلت */}
-        <View style={{ height: 20, alignItems: "center", justifyContent: "center" }}>{busy ? <ActivityIndicator size="small" color={tokens.muted} /> : null}</View>
+    <Sheet title={title} onClose={onClose} scroll>
+      <View style={{ paddingBottom: 8, gap: 18 }}>
+        <SeasonWhen state={sw} disabled={busy} heading={false} />
+        <Button label={t.seasonWhenSave} busy={busy} onPress={() => void save()} />
       </View>
     </Sheet>
   );

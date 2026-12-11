@@ -14,6 +14,8 @@ export const POST = bodyRoute<SeasonDatesBody, SeasonDatesResult>(
       showTmdbId: b.showTmdbId,
       seasons: Array.isArray(b.seasons) ? b.seasons : [],
       episodes: Array.isArray(b.episodes) ? b.episodes : undefined,
+      /* T925 — تاريخٌ مختارٌ لكلّ موسم */
+      at: Array.isArray(b.at) ? b.at : undefined,
     }),
   (b) => ["home", "me:library", "me:stats", "me:reports", titleTag("tv", b.showTmdbId)],
 );

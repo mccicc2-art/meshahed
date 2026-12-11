@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Sheet,
@@ -9,6 +9,8 @@ import {
   useSheetDragToDismiss,
 } from "./ui/Sheet";
 import { Icon } from "./Icon";
+import { Button } from "./ui/Button";
+import { chipClass, segmentedItem, segmentedTrackFull } from "./ui/controls";
 import { getDict, type Locale } from "@/core/i18n";
 import { backdateSeasonWatches } from "@/lib/actions";
 import { coalescedRefresh } from "@/core/refresh";
@@ -56,36 +58,79 @@ import { tap } from "@/lib/haptics";
  * الإعدادات (D-557)، **وهذان خياران بأيقونةٍ وشرحٍ داخل بطاقةٍ محدودة**
  * — **وهو شكلُ بلاطة `SettingsPickerSheet` نفسُه** (بطاقةٌ + قرصُ صحٍّ
  * ممتلئ)، **لا عائلةٌ ثالثة.**
+  *
+ * ================= 🆕 T925 — تاريخٌ لكلّ موسم (أحمد ١١ ديسمبر «س٥١ د» · «س٥٢ أ») =================
+ *
+ * «فيه خيار تحديد تاريخ لكل موسم» — والموقعُ كالتطبيق («س٥٢ أ»). البطاقتان صارتا خانةً واحدة للكلّ: **اليوم · وقت عرضه · تاريخ آخر**،
+ * وسطرٌ لكلّ موسم برقاقةٍ تفتح الخانةَ نفسَها له وحدَه، و«احفظ» يرسل ما اختير بطلبٍ واحد. ⚖️ قاعدةُ الصحّ الصادق باقية: **اليومُ مختارٌ عند
+ * الفتح** لأنّه الحالُ الحقيقيّة، ولا يُرسل شيئاً — ومن أغلق بلا حفظٍ بقي على تاريخ اليوم. والتقويمُ حقلُ تاريخ المتصفّح (لا مستقبل).
+ * عائلتا التحكّم وحدهما (`segmentedItem` و`chipClass`) — فسقطت بطاقةُ الخيار (`ChoiceCard`) معها.
  */
+type Choice = { kind: "now" } | { kind: "aired" } | { kind: "at"; day: string };
+type Kind = "now" | "aired" | "other";
+const kindOf = (c: Choice): Kind => (c.kind === "at" ? "other" : c.kind);
+
+/** يومُ الجهاز (YYYY-MM-DD) — حدُّ حقل التاريخ: لا مستقبل */
+function todayLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function SeasonDateSheet({
   showTmdbId,
   seasons,
+  episodes,
   locale,
   onClose,
 }: {
   showTmdbId: number;
   /** أرقامُ المواسم التي عُلّمت للتوّ — والعددُ يقرّر صيغةَ السؤال */
   seasons: number[];
+  /** 🆕 T925 — الحلقاتُ التي عُلّمت للتوّ: التاريخُ لها وحدَها */
+  episodes?: { s: number; e: number }[];
   locale: Locale;
   onClose: () => void;
 }) {
   const t = getDict(locale);
   const router = useRouter();
   const [pending, start] = useTransition();
+  const list = useMemo(() => [...new Set(seasons)].sort((a, b) => a - b), [seasons]);
   /** **الحالةُ الحقيقيّةُ عند الفتح**: الصفوفُ بتاريخ اليوم */
-  const [mode, setMode] = useState<"now" | "aired">("now");
+  const [choices, setChoices] = useState<Record<number, Choice>>({});
+  const [open, setOpen] = useState<number | null>(null);
+  const [otherFor, setOtherFor] = useState<number | "all" | null>(null);
   const { handleProps, panelProps } = useSheetDragToDismiss(onClose);
+  const of = (s: number): Choice => choices[s] ?? { kind: "now" };
+  const many = list.length > 1;
+  const common = list.every((s) => kindOf(of(s)) === kindOf(of(list[0]!))) ? of(list[0]!) : null;
+  const dirty = list.some((s) => of(s).kind !== "now");
+  const max = todayLocal();
+  const dayLabel = (day: string) =>
+    new Date(`${day}T12:00:00`).toLocaleDateString(locale === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { day: "numeric", month: "short", year: day.slice(0, 4) === max.slice(0, 4) ? undefined : "numeric" });
+  const label = (c: Choice) => (c.kind === "now" ? t.seasonWhenToday : c.kind === "aired" ? t.seasonWhenAiredShort : dayLabel(c.day));
 
-  function chooseAired() {
-    if (pending || mode === "aired") return;
+  function apply(who: number | "all", c: Choice) {
+    setChoices((m) => (who === "all" ? Object.fromEntries(list.map((s) => [s, c])) : { ...m, [who]: c }));
+  }
+
+  function save() {
+    if (pending) return;
+    if (!dirty) return onClose();
     tap(8);
     start(async () => {
       try {
-        const { updated } = await backdateSeasonWatches({ showTmdbId, seasons });
-        /* **والحصيلةُ تُقال بالعدد** — **«تمّ» بلا رقمٍ لا يُطمئن من علّم
-           مئتَي حلقة**، ومن لم يتغيّر عنده شيءٌ يستحقّ أن يعرف. */
-        if (updated > 0) setMode("aired");
-        toast(updated > 0 ? t.seasonWhenDone : t.artReset, { tone: "success" });
+        const { updated } = await backdateSeasonWatches({
+          showTmdbId,
+          seasons: list.filter((s) => of(s).kind === "aired"),
+          episodes: episodes?.length ? episodes : undefined,
+          /* اليومُ المختارُ مساءً بتوقيت الجهاز (عرفُ لوحة التطبيق) — والخادمُ يقصّ المستقبل */
+          at: list.flatMap((s) => {
+            const c = of(s);
+            return c.kind === "at" ? [{ s, at: new Date(`${c.day}T20:00:30`).toISOString() }] : [];
+          }),
+        });
+        /* **والحصيلةُ تُقال بالعدد** — **«تمّ» بلا رقمٍ لا يُطمئن من علّم مئتَي حلقة**، ومن لم يتغيّر عنده شيءٌ يستحقّ أن يعرف. */
+        toast(updated > 0 ? t.seasonWhenDone : t.impossibleStuck, { tone: updated > 0 ? "success" : "info" });
         coalescedRefresh(router);
       } catch (e) {
         flashError((e as Error).message);
@@ -93,6 +138,58 @@ export function SeasonDateSheet({
         onClose();
       }
     });
+  }
+
+  /** خانةُ الاختيار وحقلُ يومها — للكلّ ولكلّ موسم */
+  function picker(who: number | "all") {
+    const cur = who === "all" ? common : of(who);
+    const k: Kind | "" = otherFor === who ? "other" : cur ? kindOf(cur) : "";
+    const items: { id: Kind; label: string }[] = [
+      { id: "now", label: t.seasonWhenToday },
+      { id: "aired", label: t.seasonWhenAiredShort },
+      { id: "other", label: t.seasonWhenOther },
+    ];
+    return (
+      <div className="flex flex-col gap-3">
+        <div className={segmentedTrackFull}>
+          {items.map((it) => (
+            <button
+              key={it.id}
+              type="button"
+              aria-pressed={k === it.id}
+              disabled={pending}
+              onClick={() => {
+                tap(6);
+                if (it.id === "other") return setOtherFor(who);
+                setOtherFor(null);
+                apply(who, { kind: it.id });
+              }}
+              className={segmentedItem(k === it.id, "flex-1 basis-0 min-w-0 truncate !px-2")}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+        {k === "other" ? (
+          <input
+            type="date"
+            max={max}
+            min="1900-01-01"
+            disabled={pending}
+            aria-label={t.seasonWhenOther}
+            defaultValue={cur?.kind === "at" ? cur.day : ""}
+            onChange={(e) => {
+              const day = e.currentTarget.value;
+              /* سنةٌ تُكتب رقماً رقماً («0002-…») ليست تاريخاً بعد */
+              if (!day || day > max || day < "1900-01-01") return;
+              setOtherFor(null);
+              apply(who, { kind: "at", day });
+            }}
+            className="h-11 w-full rounded-control border border-border bg-surface px-3 text-15 text-foreground"
+          />
+        ) : null}
+      </div>
+    );
   }
 
   return (
@@ -109,7 +206,7 @@ export function SeasonDateSheet({
 
       <SheetHeader
         id="season-when-title"
-        title={seasons.length > 1 ? t.seasonWhenTitleMany : t.seasonWhenTitle}
+        title={many ? t.seasonWhenTitleMany : t.seasonWhenTitle}
         closeLabel={t.closeLabel}
         onClose={onClose}
         divider={false}
@@ -117,97 +214,47 @@ export function SeasonDateSheet({
         <p className="text-12 text-muted leading-relaxed mt-1">{t.seasonWhenHint}</p>
       </SheetHeader>
 
-      <div
-        role="radiogroup"
-        aria-label={seasons.length > 1 ? t.seasonWhenTitleMany : t.seasonWhenTitle}
-        className="px-4 pt-1 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] flex flex-col gap-3"
-      >
-        <ChoiceCard
-          icon="calendar"
-          title={t.seasonWhenAired}
-          hint={t.seasonWhenAiredHint}
-          selected={mode === "aired"}
-          busy={pending}
-          disabled={pending}
-          onSelect={chooseAired}
-        />
-        <ChoiceCard
-          icon="clock"
-          title={t.seasonWhenNow}
-          hint={t.seasonWhenNowHint}
-          selected={mode === "now"}
-          disabled={pending}
-          onSelect={() => {
-            tap(6);
-            onClose();
-          }}
-        />
+      <div className="px-4 pt-1 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] flex flex-col gap-4 overflow-y-auto">
+        {picker("all")}
+        {many ? (
+          <div className="flex flex-col">
+            {list.map((s, i) => {
+              const c = of(s);
+              const on = open === s;
+              return (
+                <div key={s} className={`flex flex-col gap-3 py-2.5 ${i ? "border-t border-border" : ""}`}>
+                  <div className="flex items-center gap-3 min-h-10">
+                    <span className="flex-1 min-w-0 text-14 font-bold truncate">{t.seasonLabel(s)}</span>
+                    <button
+                      type="button"
+                      aria-expanded={on}
+                      disabled={pending}
+                      onClick={() => {
+                        tap(6);
+                        setOtherFor(null);
+                        setOpen(on ? null : s);
+                      }}
+                      className={chipClass(on || c.kind !== "now", "sm", "inline-flex items-center gap-1")}
+                    >
+                      {label(c)}
+                      <Icon name="chevron-down" size={12} />
+                    </button>
+                  </div>
+                  {on ? picker(s) : null}
+                </div>
+              );
+            })}
+            <p className="text-12 text-muted mt-1">{t.seasonWhenRowsHint}</p>
+          </div>
+        ) : null}
+        <Button full disabled={pending} onClick={save}>
+          {pending ? (
+            <span className="w-4 h-4 rounded-full border-2 border-[color:var(--on-accent)] border-t-transparent animate-spin" />
+          ) : (
+            t.seasonWhenSave
+          )}
+        </Button>
       </div>
     </Sheet>
-  );
-}
-
-/**
- * بطاقةُ خيار — **أيقونةٌ · اسمٌ وشرحٌ · قرصُ صحٍّ في الطرف.**
- *
- * ⚠️ **وخانةُ الصحِّ محجوزةٌ في الحالتين**: **قرصٌ يظهر ويختفي يزحف
- * بالنصِّ عند كلِّ اختيار** (عرفُ `SettingsOptionRow` نفسُه).
- */
-function ChoiceCard({
-  icon,
-  title,
-  hint,
-  selected,
-  busy = false,
-  disabled = false,
-  onSelect,
-}: {
-  icon: "calendar" | "clock";
-  title: string;
-  hint: string;
-  selected: boolean;
-  busy?: boolean;
-  disabled?: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      disabled={disabled}
-      onClick={onSelect}
-      className={`w-full flex items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-start transition active:opacity-80 disabled:opacity-50 disabled:pointer-events-none ${
-        selected ? "border-accent bg-accent/10" : "border-border bg-surface"
-      }`}
-    >
-      <Icon
-        name={icon}
-        size={26}
-        className={selected ? "text-accent shrink-0" : "text-muted shrink-0"}
-      />
-      <span className="min-w-0 flex-1">
-        <span className="block text-15 font-bold leading-tight" dir="auto">
-          {title}
-        </span>
-        <span className="block text-12 text-muted leading-tight mt-0.5" dir="auto">
-          {hint}
-        </span>
-      </span>
-      <span aria-hidden className="shrink-0 grid place-items-center w-6 h-6">
-        {busy ? (
-          <span className="w-4 h-4 rounded-full border-2 border-accent border-t-transparent animate-spin" />
-        ) : selected ? (
-          <span className="grid place-items-center w-6 h-6 rounded-full bg-accent">
-            <Icon
-              name="check"
-              size={14}
-              strokeWidth={2.6}
-              className="text-[color:var(--on-accent)]"
-            />
-          </span>
-        ) : null}
-      </span>
-    </button>
   );
 }

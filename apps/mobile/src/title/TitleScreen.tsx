@@ -144,6 +144,26 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     setWhenHold(true);
     setTimeout(() => setWhenHold(false), Platform.OS === "ios" ? 700 : 260);
   }, []);
+  const whenDone = useCallback(
+    (n: number | null) =>
+      setToast(
+        n == null
+          ? { text: t.seasonWhenSaveFailed, tone: "error" }
+          : n > 0
+            ? { text: `${t.seasonWhenDone} · ${num(n, locale)}`, tone: "success" }
+            : { text: t.impossibleStuck, tone: "info" },
+      ),
+    [t, locale],
+  );
+  /**
+   * 🆕 T925 — السؤالُ يصل بردّ الخادم (الحلقاتُ المضافة) والانبثاقُ صعد قبله تفاؤلاً: إن أُغلق الانبثاقُ قبل الردّ فقد أُجيب السؤال
+   * («اليوم» ما لم يُختر غيرُه) — فلا تصعد بعده ورقةٌ ثانية تسأله (مراجعةُ الوكيل). المهلةُ تحصر ذلك في ردِّ الفعل نفسِه.
+   */
+  const promptClosedAt = useRef(0);
+  const offerWhen = useCallback((target: WhenTarget) => {
+    if (Date.now() - promptClosedAt.current < 20_000) return;
+    setAskWhen(target);
+  }, []);
   const [whenReady, setWhenReady] = useState(false);
   const reviewClosedAt = useRef(0);
   const reviewWas = useRef(reviewOpen);
@@ -442,7 +462,11 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
        فوراً، والحقيقةُ تصل مع `settle` — التي لم تعد تكذب بعد `no-store`. */
     /* التفاؤلُ يقول ما يفعله الخادم فقط: `markShowWatched` لا يتابع (المسلسلُ المنتهي في المكتبة
        بمشاهدته لا بمتابعته) — فلا `following: true` هنا (كانت تُدّعى ثمّ تُنقض) */
-    onMutate: () => patchMe((me) => (d?.kind === "tv" && "watched_count" in me ? { watched_count: d.aired_total } : {}) as Partial<TitlePayload["me"]>),
+    onMutate: () => {
+      /* T925 — فعلٌ جديد: انبثاقٌ أُغلق قبله لا يُسقط سؤالَه */
+      promptClosedAt.current = 0;
+      return patchMe((me) => (d?.kind === "tv" && "watched_count" in me ? { watched_count: d.aired_total } : {}) as Partial<TitlePayload["me"]>);
+    },
     onSuccess: (r) => {
       /* D-1034 — من لم يقيّم يرى الانبثاقَ (وفيه «أُشّر كمُشاهَد»)؛ الإشعارُ لمن قيّم فلا انبثاقَ له */
       /* T649 — ما أضافه «شاهدته» بعينه (الناقصُ وحدَه)؛ ولا سؤالَ إن لم يُضف شيء. ومع السؤال لا إشعار: يُرسم تحت نافذة الورقة
@@ -450,7 +474,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
       const added = Array.isArray(r?.added) ? r.added : [];
       if (d?.me.rating != null && !added.length) setToast({ text: t.watchedMarked, tone: "success" });
       settle();
-      if (added.length) setAskWhen({ episodes: added });
+      if (added.length) offerWhen({ episodes: added });
     },
     onError: (e) => {
       /* التفاؤلُ رفع العدّادَ فصعد الانبثاق؛ فشلُ الكتابة يُنزله مع العدّاد — لا نسأل عن مشاهدةٍ لم تقع */
@@ -960,7 +984,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             {tab === "community" ? (
               <CommunityTab key={`${kind}:${id}`} data={community.data} myRating={d.me.rating} onEditReview={editReview} onQuickRate={guest ? undefined : quickRate} locked={unreleased} onOpenPerson={(u) => openProfile(router, u, from)} onOpenTalk={(p) => { const who = profileHandleOf(p); if (who) return openProfile(router, who, from); return openThreadPath(router, p, from) || openWeb("", p); }} onOpenReview={(user) => openThreadPath(router, `/review/${kind}/${id}/${user}`, from)} onLikeReview={likeReview} />
             ) : tab === "episodes" && d.kind === "tv" ? (
-              <SeasonAccordion show={d} watched={watchedSet} onError={fail} onSettled={settle} onWholeMarked={setAskWhen} pending={guest} from={from} />
+              <SeasonAccordion show={d} watched={watchedSet} onError={fail} onSettled={settle} onWholeMarked={offerWhen} pending={guest} from={from} />
             ) : (
               <>
                 {/* 🆕 D-1501 — النبذةُ تبدأ من جهة لغتها (`autoDir`): عربيّةٌ يمينٌ في أيِّ واجهة — TMDB يعيدها أحياناً بلغةٍ غير لغة التطبيق */}
@@ -1128,15 +1152,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           showTmdbId={d.id}
           target={askWhen}
           onClose={closeWhen}
-          onDone={(n) =>
-            setToast(
-              n == null
-                ? { text: t.apiInternal, tone: "error" }
-                : n > 0
-                  ? { text: `${t.seasonWhenDone} · ${num(n, locale)}`, tone: "success" }
-                  : { text: t.impossibleStuck, tone: "info" },
-            )
-          }
+          onDone={whenDone}
         />
       ) : null}
       {reviewOpen && d && !(askWhen && whenReady) && !whenHold ? (
@@ -1151,9 +1167,28 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           /* 🆕 T914 (أحمد «١٥ ب»: «للحلقات والأفلام») — الفيلمُ وحدَه هنا؛ المسلسلُ كاملاً بلا شعورٍ ولا شخصيّة */
           extras={kind === "movie" ? { kind: "movie", id, watch: true } : undefined}
           busy={rate.isPending}
-          onClose={() => setReviewOpen(false)}
+          /* 🆕 T925 («س٥١ د») — تاريخُ ما عُلّم للتوّ في الورقة نفسِها: يظهر حين يصل ردُّ «شاهدته» (الحلقاتُ المضافة)، والورقةُ
+             الثانية لا تصعد بعدها — إغلاقُ هذه (حفظاً أو تركاً) يُسقط السؤال، فالتاريخُ اليومُ ما لم يُختر غيرُه */
+          seasonWhen={reviewOpen === "prompt" && d.kind === "tv" ? { showTmdbId: d.id, target: askWhen, onDone: whenDone } : undefined}
+          onClose={() => {
+            if (reviewOpen === "prompt") {
+              promptClosedAt.current = Date.now();
+              setAskWhen(null);
+            }
+            setReviewOpen(false);
+          }}
           /* الإغلاقُ بيد الحفظ الذي طلبه الانبثاق — لا بأيِّ حفظٍ ينتهي وهو مفتوح (مراجعةُ آيفون ٣) */
-          onSave={(v) => rate.mutate(v, { onSuccess: () => setReviewOpen(false) })}
+          onSave={(v) =>
+            rate.mutate(v, {
+              onSuccess: () => {
+                if (reviewOpen === "prompt") {
+                  promptClosedAt.current = Date.now();
+                  setAskWhen(null);
+                }
+                setReviewOpen(false);
+              },
+            })
+          }
           onRemove={() => rate.mutate({ rating: null }, { onSuccess: () => setReviewOpen(false) })}
           /* 🆕 T690 — سطرُ مجتمع لوبز بابُ تبويب المراجعات (مكانَ «عرض جميع التقييمات» — أحمد: «موجود في المراجعات») */
           community={x && x.pulse.votes > 0 ? { avg: x.pulse.avg, votes: x.pulse.votes, onOpen: () => { setReviewOpen(false); setTab("community"); /* التبويبُ يتبدّل تحت الطيّة فتبدو اللمسةُ ميتة — ننزل إليه (مراجعتا آيفون وأندرويد) */ scrollRef.current?.scrollTo({ y: Math.max(0, bodyY.current - 8), animated: true }); } } : undefined}
