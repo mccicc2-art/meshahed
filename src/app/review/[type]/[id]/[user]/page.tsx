@@ -13,6 +13,7 @@ import {
   getMyArtFor,
   getCommunityRating,
   getTitleReviews,
+  getEpisodeReviewOf,
   getTitleReplies,
   getPostViewCounts,
 } from "@/lib/data";
@@ -76,43 +77,57 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { type, id, user } = await params;
   const { card, s, e } = await searchParams;
-  /* 🆕 T811 — مراجعةُ الحلقة لا تُفهرَس كأختها، ولا تأخذ وصفَ مراجعة العمل لصاحبها */
-  if (epOf(s, e)) return { robots: { index: false, follow: false } };
   if (type !== "tv" && type !== "movie") return {};
   const tmdbId = Number(id);
   if (!Number.isFinite(tmdbId)) return {};
   const { locale, t } = await getT();
-  const reviews = await getTitleReviews(tmdbId, type).catch(() => []);
-  const r = reviews.find((x) => x.id === user);
-  if (!r) return {};
+  /* 🆕 T917 — مراجعةُ الحلقة صار لرابطها صورتُه (كانت تعود إلى صورة الموقع العامّة): الحارسُ `episode_review_of` نفسُه */
+  const ep = epOf(s, e);
+  if (ep && (type !== "tv" || !/^[0-9a-f-]{36}$/i.test(user))) return { robots: { index: false, follow: false } };
+  const r = ep
+    ? await getEpisodeReviewOf(tmdbId, ep.season, ep.episode, user)
+    : (await getTitleReviews(tmdbId, type).catch(() => [])).find((x) => x.id === user);
+  if (!r) return ep ? { robots: { index: false, follow: false } } : {};
   const who = displayNameOf(r, t.anonymousUser);
   const work = await workTitle(tmdbId, type, locale);
+  const label = ep ? `${work} · ${locale === "en" ? `S${ep.season} E${ep.episode}` : `الموسم ${ep.season} الحلقة ${ep.episode}`}` : work;
   /* 🆕 T530 — صورةُ المشاركة من `card/route.tsx`: المراجعةُ كاملةً، أو التقييمُ وحده لرابطٍ يحمل `?card=rating` (أحمد «١أ»).
-     ورأيٌ بلا درجة (شخصيّةُ AI) لا صورةَ له — تُورَّث صورةُ الجذر */
+     ورأيٌ بلا درجة (شخصيّةُ AI) لا صورةَ له — تُورَّث صورةُ الجذر.
+     🆕 T917 («س٣٩ ج») — الصورةُ معاينةُ Letterboxd: الصورةُ كبيرةٌ وعليها الاسمُ والدرجة */
   const v = Date.parse(r.updated_at) || 0;
-  const image = r.rating != null ? `/review/${type}/${tmdbId}/${user}/card?${card === "rating" ? "card=rating&" : ""}v=${v}` : null;
+  const qs = new URLSearchParams();
+  if (ep) {
+    qs.set("s", String(ep.season));
+    qs.set("e", String(ep.episode));
+  }
+  if (card === "rating") qs.set("card", "rating");
+  qs.set("v", String(v));
+  const image = r.rating != null ? `/review/${type}/${tmdbId}/${user}/card?${qs.toString()}` : null;
   return {
     ...(image
       ? {
-          /* الجذرُ يُستبدل لا يُدمج: الاسمُ والنوعُ واللغةُ تُعاد هنا وإلّا سقطت (مراجعةُ الوكيل ٢، البند ٧) */
+          /* الجذرُ يُستبدل لا يُدمج: الاسمُ والنوعُ واللغةُ تُعاد هنا وإلّا سقطت (مراجعةُ الوكيل ٢، البند ٧).
+             🆕 T917 (أحمد «بدون الروابط تحت») — **لا وصفَ في المعاينة**: صندوقُ واتساب تحت الصورة يصير العنوانَ وحده. `openGraph`
+             و`twitter` يُستبدلان لا يُدمجان فلا وصفَ فيهما من الجذر؛ و`description: null` الصريحُ أدناه يمنع وصفَ الموقع في الوسم العامّ،
+             و`/s/…` يقرأ `null` «بلا وصف» (T874) */
           openGraph: {
             type: "website",
             siteName: t.brand,
             locale: locale === "ar" ? "ar_SA" : "en_US",
-            images: [{ url: image, width: 1200, height: 630, alt: t.reviewPageMeta(who, work) }],
+            title: t.reviewPageMeta(who, label),
+            images: [{ url: image, width: 1200, height: 630, alt: t.reviewPageMeta(who, label) }],
           },
-          twitter: { card: "summary_large_image", images: [image] },
+          twitter: { card: "summary_large_image", images: [image], title: t.reviewPageMeta(who, label) },
         }
       : {}),
-    title: t.reviewPageMeta(who, work),
+    title: t.reviewPageMeta(who, label),
     /* 🆕 T874 — شريطُ آبل الذكيّ يفتح المراجعةَ نفسَها في التطبيق */
-    itunes: smartBanner(`/review/${type}/${tmdbId}/${user}`),
+    itunes: smartBanner(`/review/${type}/${tmdbId}/${user}${ep ? `?s=${ep.season}&e=${ep.episode}` : ""}`),
     /* D-09 (أحمد ٣٠ نوفمبر «نخفيها الآن») — المراجعةُ مفتوحةٌ للزائر من رابطٍ وصله، لا لمحرّك البحث: صفحةٌ باسم كاتبها لا تُفهرَس
        (D-R328-b «محرّكات البحث خارج صفحات الناس») حتى يُحسم فتحُ صفحات الأعمال (D-01) */
     robots: { index: false, follow: false },
-    /* 🆕 D-315 — **الوصفُ لا يكشف ما حجبه كاتبُه**: بطاقةُ مشاركةٍ تعرض
-       الحرقَ في المعاينة تكسر الحاجبَ قبل أن يُفتح */
-    description: r.has_spoiler ? undefined : (r.review ?? "").slice(0, 160) || undefined,
+    /* 🆕 D-315 — الوصفُ لا يكشف ما حجبه كاتبُه؛ و🆕 T917 — لا وصفَ أصلاً («بدون الروابط تحت»): الصورةُ هي المعاينة */
+    description: null,
   };
 }
 

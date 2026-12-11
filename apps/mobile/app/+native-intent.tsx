@@ -52,7 +52,13 @@ const PARTNERS_LINK = /^(?:https?:\/\/(?:www\.)?loopztv\.com)?\/partners\/?(?:[?
 export function appLinkTarget(path: string): string | null {
   if (PARTNERS_LINK.test(path)) return "/settings/invites?tab=partners";
   const r = REVIEW_LINK.exec(path);
-  return r ? `/review/${r[1].toLowerCase()}/${r[2]}/${r[3].toLowerCase()}` : null;
+  if (!r) return null;
+  /* 🆕 T917 — رأيُ الحلقة (`?s=&e=`) يفتح خيطَ الحلقة؛ وما سواهما من الاستعلام يسقط كما كان */
+  const q = new URLSearchParams(path.split("#")[0].split("?")[1] ?? "");
+  const s = q.get("s") ?? "";
+  const e = q.get("e") ?? "";
+  const ep = r[1].toLowerCase() === "tv" && /^\d{1,4}$/.test(s) && /^[1-9]\d{0,3}$/.test(e) ? `?s=${s}&e=${e}` : "";
+  return `/review/${r[1].toLowerCase()}/${r[2]}/${r[3].toLowerCase()}${ep}`;
 }
 
 /* 🆕 T647 · T650 — **روابطُ الموقع الأخرى** (`/s/…` القصيرة، `/u/…` و`/u/…/stats`، `/lists/<id>`) تصل هنا حين يعلنها `/.well-known/`

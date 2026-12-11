@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { NextRequest } from "next/server";
-import { parseShortKey, type ShortKey } from "@/core/shareLink";
+import { episodeOf, parseShortKey, type ShortKey } from "@/core/shareLink";
 import { listByPrefix } from "@/lib/shortResolve";
 import { getProfileByUsername } from "@/lib/data";
 import { getT } from "@/lib/locale";
@@ -51,6 +51,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ key:
   const rating = k.kind === "review" && (q.get("r") === "1" || q.get("card") === "rating");
   const one = new URLSearchParams();
   if (rating) one.set("r", "1");
+  /* 🆕 T917 — رأيُ الحلقة يحمل حلقتَه (`?s=2&e=6`): بطاقتُها صورةُ الحلقة لا العمل */
+  const ep = k.kind === "review" && k.type === "tv" ? episodeOf(q) : null;
+  if (ep) {
+    one.set("s", String(ep.season));
+    one.set("e", String(ep.episode));
+  }
   if (q.get("l") === "en") one.set("l", "en");
   const wantPath = `/s/${segs.map((s) => safeSeg(s)).join("/")}`;
   const wantSearch = one.toString() ? `?${one.toString()}` : "";
@@ -61,7 +67,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ key:
     });
   }
 
-  const target = await resolve(k);
+  const target = await resolve(k, ep);
   if (!target) return Response.redirect(new URL("/", SITE_URL), 307);
 
   const shortUrl = `${SITE_URL}${wantPath}${wantSearch}`;
@@ -104,7 +110,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ key:
 type Target = { path: string; meta: (rating: boolean) => Promise<Metadata> };
 
 /** المفتاح ⇐ الصفحةُ الأصليّة ووسومُها. ما لا يُوجد (أو لا يُرى) `null` فيُحوَّل الزائرُ إلى الجذر */
-async function resolve(k: ShortKey): Promise<Target | null> {
+async function resolve(k: ShortKey, ep: { season: number; episode: number } | null = null): Promise<Target | null> {
   switch (k.kind) {
     case "work": {
       const path = `/${k.type === "tv" ? "show" : "movie"}/${k.id}`;
@@ -128,11 +134,12 @@ async function resolve(k: ShortKey): Promise<Target | null> {
     case "review": {
       const p = await getProfileByUsername(k.who).catch(() => null);
       if (!p?.id) return null;
-      const path = `/review/${k.type}/${k.id}/${p.id}`;
+      const epQ = ep ? { s: String(ep.season), e: String(ep.episode) } : {};
+      const path = `/review/${k.type}/${k.id}/${p.id}${ep ? `?s=${ep.season}&e=${ep.episode}` : ""}`;
       const params = Promise.resolve({ type: k.type, id: String(k.id), user: p.id });
       return {
         path,
-        meta: (rating) => reviewMeta({ params, searchParams: Promise.resolve(rating ? { card: "rating" } : {}) }),
+        meta: (rating) => reviewMeta({ params, searchParams: Promise.resolve(rating ? { card: "rating", ...epQ } : epQ) }),
       };
     }
   }
@@ -162,12 +169,18 @@ function underShare(u: string, locale: "ar" | "en"): string {
 }
 
 /**
- * معاملاتُ الصورة المسموحة وحدَها (مراجعةُ الوكيل ٢): ما سواها كان مفتاحَ تخزينٍ جديداً لكلِّ طلب، و`format=story` (١٠٨٠×١٩٢٠)
- * رسمٌ ثقيلٌ لا تطلبه معاينةٌ أصلاً. `l` اللغة، ولصورة المراجعة `card=rating` و`v` (ختمُ تعديلها).
+ * معاملاتُ الصورة المسموحة وحدَها (مراجعةُ الوكيل ٢): ما سواها كان مفتاحَ تخزينٍ جديداً لكلِّ طلب، و`format` (الصورةُ المصدَّرة)
+ * رسمٌ ثقيلٌ لا تطلبه معاينةٌ أصلاً. `l` اللغة، ولصورة المراجعة `card=rating` و`v` (ختمُ تعديلها) و🆕 T917 `s`/`e` (رأيُ الحلقة).
  */
 function imageQuery(q: URLSearchParams, locale: "ar" | "en", review: boolean): string {
   const out = new URLSearchParams();
   if (review && q.get("card") === "rating") out.set("card", "rating");
+  /* 🆕 T917 — صورةُ رأي الحلقة */
+  const ep = review ? episodeOf(q) : null;
+  if (ep) {
+    out.set("s", String(ep.season));
+    out.set("e", String(ep.episode));
+  }
   const l = q.get("l");
   out.set("l", l === "en" || l === "ar" ? l : locale);
   if (review && /^\d{1,15}$/.test(q.get("v") ?? "")) out.set("v", q.get("v") as string);

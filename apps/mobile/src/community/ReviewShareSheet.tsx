@@ -1,93 +1,136 @@
 import React, { useState } from "react";
-import { View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import { downloadTo } from "../api";
 import { useApp } from "../state";
-import { Button } from "../ui";
+import { Text } from "../ui";
+import { Icon, type IconName } from "../icons";
 import { Sheet } from "../library/Sheet";
+import { haptic } from "../haptics";
 
 /**
  * ====== 🆕 T530 — «المراجعة كاملة» أم «التقييم فقط»؟ (أحمد ٢٣ نوفمبر «١أ») ======
  *
- * من يشارك رابطَ مراجعةٍ فيها نصٌّ يختار ما تعرضه صورتُها في X: النصّ والتقييم، أو التقييم وحده (`?card=rating` — الصفحةُ
- * تختار صورتَها منه). الرابطُ نفسُه يفتح المراجعةَ كاملةً في الحالتين. رأيٌ بلا نصّ لا يُسأل عنه: صورتُه التقييمُ أصلاً.
- * ورقةٌ في الوسط كتأكيد الحذف في `FeedMenu` — زرّان بوصفة الزرّ الواحدة.
+ * من يشارك رأياً فيه نصٌّ يختار ما تعرضه صورتُه: النصّ والتقييم، أو التقييم وحده (`?card=rating`). الرابطُ نفسُه يفتح المراجعةَ
+ * كاملةً في الحالتين. رأيٌ بلا نصٍّ أو بحرقٍ لا يُسأل عنه: صورتُه التقييمُ أصلاً.
  *
- * 🆕 ن٧ (أحمد ٢٧ نوفمبر «اكمل المتبقي ونفذها») — **«صورة للقصص»**: الرأيُ نفسُه صورةً ١٠٨٠×١٩٢٠ لقصّة إنستغرام وسناب وحالة واتساب
- * (`…/card?format=story`)، تُشارَك صورةً لا رابطاً. تظهر لكلِّ رأيٍ له درجة — ولو بلا نصّ: صورتُه التقييمُ وحده.
+ * 🆕 T917 (أحمد ١١ ديسمبر «س٤٠ أ» · «احذف القصص») — **خطوتان في ورقةٍ واحدة**: أوّلاً «مشاركة رابط» أم «تصدير صورة»، ثمّ — حيث يُغيّر
+ * شيئاً — «المراجعة كاملة» أم «التقييم فقط». **والصورةُ صورةُ الرأي الموحّدة** للحلقة والفيلم والمسلسل (`/review/…/card?format=post`،
+ * أو بابُ صاحب الرأي لحلقته — يعمل لملفّه الخاصّ أيضاً). **لا «صورة للقصص»** بعد اليوم.
  */
 export const ratingOnlyPath = (path: string): string => `${path}${path.includes("?") ? "&" : "?"}card=rating`;
 
-/** صورةُ القصّة من رابط المراجعة: `/review/…` ⇒ `/review/…/card?format=story` (ويبقى `card=rating` إن اختير) */
-export async function shareReviewStory(sharePath: string, dialogTitle: string): Promise<void> {
-  const [path, query] = sharePath.split("?");
+/** صاحبُ الرأي يصدّر حلقتَه من بابه (`/api/v1/me/episode-review-card/image`) — الملفُّ الخاصُّ لا يُرسم من الباب العامّ */
+export type OwnEpisode = { id: number; season: number; episode: number };
+
+/** 🆕 T917 — مسارُ رأي الحلقة: صفحتُه على الويب ورابطُه القصير يحملان الحلقة (`?s=&e=`) */
+export const episodeReviewPath = (showId: number, userId: string, season: number, episode: number): string =>
+  `/review/tv/${showId}/${userId}?s=${season}&e=${episode}`;
+
+/** صورةُ الرأي ⇐ ورقةُ مشاركة النظام. `sharePath` مسارُ المراجعة الأصليّ (`/review/tv/1/<uuid>`، ومعه `?s=&e=` للحلقة) */
+export async function shareReviewImage(sharePath: string, ratingOnly: boolean, dialogTitle: string, own?: OwnEpisode | null): Promise<void> {
   /* صورُ المرّات السابقة تُمسح — الكاشُ لا يتضخّم بصورةٍ لكلِّ مشاركة (كسجلّ المشاهدة) */
   for (const f of Paths.cache.list()) {
     if (f instanceof File && f.name.startsWith("loopz-review-")) f.delete();
   }
   const file = new File(Paths.cache, `loopz-review-${Date.now()}.png`);
-  await downloadTo(`${path}/card?format=story${query ? `&${query}` : ""}`, file);
+  const rating = ratingOnly ? "&card=rating" : "";
+  let url: string;
+  if (own) {
+    url = `/api/v1/me/episode-review-card/image?id=${own.id}&s=${own.season}&e=${own.episode}${rating}`;
+  } else {
+    const [path, query = ""] = sharePath.split("?");
+    const q = new URLSearchParams(query);
+    const s = q.get("s");
+    const e = q.get("e");
+    url = `${path}/card?format=post${s != null && e != null ? `&s=${s}&e=${e}` : ""}${rating}`;
+  }
+  await downloadTo(url, file);
   /* استيرادٌ عند الحاجة كأخواتها: الوحدةُ الأصليّةُ تُحمَّل حين تُشارَك صورةٌ فقط */
   const Sharing = await import("expo-sharing");
   if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
   await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle });
 }
 
-/**
- * 🆕 T887 (أحمد ٩ ديسمبر: «المشاركة هنا ابغاها نفس المشاركة إذا فتحت المراجعة») — **وصفةٌ واحدةٌ لصورة «رأيي في الحلقة»**:
- * صفحةُ الحلقة (`EpisodeScreen`) وقائمةُ ⋯ وذيلُ بطاقة الفيد كلُّها تمرّ من هنا — كان الفيدُ يشارك رابطاً وصفحةُ الحلقة صورةً.
- * الخادمُ يرسم رأيي أنا وحدي (`409` إن لم أقيّمها) فيُستدعى لرأي صاحب الحساب فقط.
- */
-export async function shareEpisodeReviewCard(id: number, season: number, episode: number, dialogTitle: string): Promise<void> {
-  /* صورُ المرّات السابقة تُمسح — الكاشُ لا يتضخّم بصورةٍ لكلِّ مشاركة */
-  for (const f of Paths.cache.list()) {
-    if (f instanceof File && f.name.startsWith("loopz-episode-review-")) f.delete();
-  }
-  const file = new File(Paths.cache, `loopz-episode-review-${id}-${season}-${episode}-${Date.now()}.png`);
-  await downloadTo(`/api/v1/me/episode-review-card/image?id=${id}&s=${season}&e=${episode}`, file);
-  const Sharing = await import("expo-sharing");
-  if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-  await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle });
+/** صفٌّ واحدٌ في الورقة: رمزٌ بلون التمييز ثمّ الكلمة — ودائرةُ الانتظار مكانَ نهايته حين تُرسم الصورة */
+function Row({ icon, label, onPress, busy }: { icon: IconName; label: string; onPress: () => void; busy?: boolean }) {
+  const { tokens } = useApp();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+        paddingVertical: 15,
+        paddingHorizontal: 14,
+        borderRadius: 14,
+        backgroundColor: pressed ? tokens.surface2 : tokens.surface,
+      })}
+    >
+      <Icon name={icon} size={20} color={tokens.accent} />
+      <View style={{ flex: 1 }}>
+        <Text size={15} weight="700">
+          {label}
+        </Text>
+      </View>
+      {busy ? <ActivityIndicator size="small" color={tokens.accent} /> : null}
+    </Pressable>
+  );
 }
 
 export function ReviewShareSheet({
-  onPick,
+  onLink,
+  onImage,
   onClose,
   choose = true,
-  onStory,
 }: {
-  onPick: (ratingOnly: boolean) => void;
+  /** «مشاركة رابط» — `ratingOnly` يختار صورةَ المعاينة */
+  onLink: (ratingOnly: boolean) => void;
+  /** «تصدير صورة» — يُنتظر حتى تُغلق ورقةُ النظام */
+  onImage: (ratingOnly: boolean) => Promise<void>;
   onClose: () => void;
-  /** رأيٌ فيه نصٌّ بلا حرق ⇒ «كاملة» أم «التقييم فقط»؛ وإلّا زرُّ الرابط وحده */
+  /** رأيٌ فيه نصٌّ بلا حرق ⇒ الخطوةُ الثانية «كاملة» أم «التقييم فقط»؛ وإلّا يُنفَّذ الاختيارُ مباشرة */
   choose?: boolean;
-  /** يُمرَّر حيث تُشارَك المراجعة (لا النسخ): «صورة للقصص» */
-  onStory?: () => Promise<void>;
 }) {
   const { t, locale } = useApp();
-  const [busy, setBusy] = useState(false);
+  const en = locale === "en";
+  const [what, setWhat] = useState<"link" | "image" | null>(null);
+  /* الصورةُ تُرسم على الخادم ثانيةً إلى ثلاث: الصفُّ يدور فيها، ولمسةٌ ثانيةٌ لا تطلب صورةً ثانية */
+  const [busy, setBusy] = useState<"full" | "rating" | null>(null);
+  const run = (kind: "link" | "image", ratingOnly: boolean) => {
+    if (busy) return;
+    haptic.pick();
+    if (kind === "link") {
+      onLink(ratingOnly);
+      return;
+    }
+    setBusy(ratingOnly ? "rating" : "full");
+    void onImage(ratingOnly).finally(() => setBusy(null));
+  };
+  const pickKind = (kind: "link" | "image") => {
+    if (busy) return;
+    if (choose) {
+      haptic.pick();
+      setWhat(kind);
+    } else run(kind, false);
+  };
   return (
-    <Sheet title={t.shareReviewTitle} onClose={onClose} placement="center">
-      <View style={{ gap: 10 }}>
-        {choose ? (
+    <Sheet title={t.shareReviewTitle} onClose={onClose} onBack={what ? () => setWhat(null) : undefined} placement="center">
+      <View style={{ gap: 8 }}>
+        {what == null ? (
           <>
-            <Button label={t.shareReviewFull} onPress={() => onPick(false)} />
-            <Button label={t.shareReviewRating} variant="ghost" onPress={() => onPick(true)} />
+            <Row icon="link" label={en ? "Share link" : "مشاركة رابط"} onPress={() => pickKind("link")} />
+            <Row icon="image" label={en ? "Export image" : "تصدير صورة"} onPress={() => pickKind("image")} busy={!!busy} />
           </>
         ) : (
-          <Button label={t.shareLinkLabel} onPress={() => onPick(false)} />
+          <>
+            <Row icon="comment" label={t.shareReviewFull} onPress={() => run(what, false)} busy={busy === "full"} />
+            <Row icon="star" label={t.shareReviewRating} onPress={() => run(what, true)} busy={busy === "rating"} />
+          </>
         )}
-        {onStory ? (
-          <Button
-            label={locale === "en" ? "Image for stories" : "صورة للقصص"}
-            variant="ghost"
-            busy={busy}
-            onPress={() => {
-              if (busy) return;
-              setBusy(true);
-              void onStory().finally(() => setBusy(false));
-            }}
-          />
-        ) : null}
       </View>
     </Sheet>
   );

@@ -35,7 +35,7 @@ type Action =
   /* 🆕 T884 (أحمد ٩ ديسمبر: «في التطبيق يفتح صفحات التطبيق فقط») — الرابطُ القصيرُ للقائمة وللمراجعة بالاسم: الخادمُ يحوّله إلى معرّفٍ كامل
      (`links/resolve`) فتُفتح الشاشةُ الأصليّة؛ لم يوجد ⇐ الرئيسيّةُ مع رسالة. و«home» جذرُ الموقع، و«unknown» صفحةٌ لا شاشةَ لها — لا ويبَ أبداً */
   | { do: "short-list"; prefix: string }
-  | { do: "short-review"; who: string; kind: "tv" | "movie"; id: number }
+  | { do: "short-review"; who: string; kind: "tv" | "movie"; id: number; season?: number; episode?: number }
   | { do: "home" }
   | { do: "unknown" }
   /* A-24 «أ» (المدقّق ٢٦ أكتوبر، قرارُ أحمد ٤ نوفمبر) — لا `title`: العنوانُ من بيانات التطبيق لا من الرابط */
@@ -70,7 +70,8 @@ export function widgetActionOf(url: string | null): Action | null {
       case "short-list":
         return { do: "short-list", prefix: site.prefix };
       case "review":
-        return { do: "short-review", who: site.who, kind: site.type, id: site.id };
+        /* 🆕 T917 — رابطُ رأي الحلقة يفتح خيطَ الحلقة لا رأيَ العمل */
+        return { do: "short-review", who: site.who, kind: site.type, id: site.id, season: site.season, episode: site.episode };
       case "home":
         return { do: "home" };
       case "none":
@@ -219,7 +220,10 @@ export function WidgetGate() {
           const key = action.do === "short-list" ? `l${action.prefix}` : `${action.who}/${action.kind === "tv" ? "t" : "m"}${action.id}`;
           void resolveShort(key).then((r) => {
             if (r?.kind === "list") router.push({ pathname: "/list/[id]", params: { id: r.id, from: "home" } });
-            else if (r?.kind === "review") router.push({ pathname: "/review/[kind]/[id]/[user]", params: { kind: r.type, id: String(r.id), user: r.user, from: "home" } });
+            else if (r?.kind === "review") {
+              const ep = action.do === "short-review" && action.season != null && action.episode != null ? { s: String(action.season), e: String(action.episode) } : {};
+              router.push({ pathname: "/review/[kind]/[id]/[user]", params: { kind: r.type, id: String(r.id), user: r.user, from: "home", ...ep } });
+            }
             else {
               router.navigate("/home");
               widgetBus.emit({ type: "link-missing" });

@@ -14,7 +14,10 @@ import { useApp } from "../state";
 import { Button, Text, Toast, TopBar, toastReducer } from "../ui";
 import { Icon } from "../icons";
 import { isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
-import { shareEpisodeReviewCard } from "../community/ReviewShareSheet";
+import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage } from "../community/ReviewShareSheet";
+import { shortPath } from "@/core/shareLink";
+import { shareLink } from "../shareSheet";
+import { CONFIG } from "../config";
 import { haptic } from "../haptics";
 import { radius } from "../theme";
 import { ReviewSheet } from "./TitleCommunity";
@@ -39,7 +42,7 @@ import type { EpisodePagePayload, EpisodeRateBody, ToggleEpisodeBody, TrackResul
 export const episodeKeyQ = (id: number, s: number, e: number) => ["episode", id, s, e] as const;
 
 export function EpisodeScreen({ id, season, episode, from, write: openWrite = false }: { id: number; season: number; episode: number; from: NativeRoot | "web"; write?: boolean }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, me: account } = useApp();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -70,20 +73,15 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
   const sharing = useRef(false);
   /* الرسمُ على الخادم ثانيةٌ إلى ثلاث — الزرُّ يدور فيها كأخواته (`shareMatch`)، لا لمسةٌ تبدو ضائعة */
   const [busy, setBusy] = useState(false);
-  const shareCard = useCallback(async () => {
+  /* 🆕 T917 (أحمد ١١ ديسمبر «س٤٠ أ») — زرُّ المشاركة وإشعارُ «تم الحفظ» يفتحان ورقةَ الخطوتين: «مشاركة رابط» أم «تصدير صورة»،
+     ثمّ «كاملة» أم «التقييم فقط». الصورةُ صورةُ الرأي الموحّدة من بابي (تعمل لملفّي الخاصّ)، والرابطُ رابطُ الحلقة القصير */
+  const [pickShare, setPickShare] = useState(false);
+  const shareCard = useCallback(() => {
     if (sharing.current) return;
-    sharing.current = true;
-    setBusy(true);
     setOffer(false);
     haptic.pick();
-    try {
-      await shareEpisodeReviewCard(id, season, episode, t.shareLinkLabel);
-    } catch {
-      setToast({ text: t.shareFailed, tone: "error" });
-    }
-    sharing.current = false;
-    setBusy(false);
-  }, [id, season, episode, t]);
+    setPickShare(true);
+  }, []);
   /* إشعارُ الخطأ يزول وحده كإشعارات الشاشات الأخرى */
   useEffect(() => {
     if (!toast) return;
@@ -454,6 +452,31 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
         />
       ) : null}
 
+      {pickShare && account?.id && d ? (
+        <ReviewShareSheet
+          onClose={() => setPickShare(false)}
+          choose={!!d.my_review?.trim() && !d.my_spoiler}
+          onImage={async (ratingOnly) => {
+            sharing.current = true;
+            setBusy(true);
+            try {
+              await shareReviewImage(episodeReviewPath(id, account.id, season, episode), ratingOnly, d.show.name, { id, season, episode });
+              setPickShare(false);
+            } catch {
+              setToast({ text: t.shareFailed, tone: "error" });
+            }
+            sharing.current = false;
+            setBusy(false);
+          }}
+          onLink={(ratingOnly) => {
+            const path = episodeReviewPath(id, account.id, season, episode);
+            const out = shortPath(ratingOnly ? ratingOnlyPath(path) : path, { author: account.username, lang: locale });
+            void shareLink(d.show.name, `${CONFIG.apiBase}${out}`)
+              .catch(() => setToast({ text: t.shareLinkFailed, tone: "error" }))
+              .finally(() => setPickShare(false));
+          }}
+        />
+      ) : null}
       {offer ? (
         <Toast text={t.savedToast} tone="success" bottom={insets.bottom + 16} action={{ label: t.shareLinkLabel, onPress: () => void shareCard() }} />
       ) : toast ? (

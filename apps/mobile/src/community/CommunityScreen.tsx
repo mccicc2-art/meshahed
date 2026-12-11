@@ -33,7 +33,8 @@ import { num } from "@/core/i18n";
 import { errorText, isEpReview, likeOf, useCommunityActs, useViewCounter, type CommunityActs, type FeedItem } from "./communityActs";
 import { CommunityTools, toolsOnFor } from "./CommunityTools";
 import { FeedMenu } from "./FeedMenu";
-import { shareEpisodeReviewCard } from "./ReviewShareSheet";
+import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage } from "./ReviewShareSheet";
+import { shortPath } from "@/core/shareLink";
 import { DropMenu, measureAnchor, type Anchor, type DropRow } from "../library/HoldMenu";
 import { communityLayout, rememberFeedChoice, rememberLayout, subscribeLayout, withFeedChoice } from "./feedChoice";
 import { Segmented } from "../library/ToolsSheet";
@@ -101,7 +102,7 @@ const REVIEWS_PREVIEW = 3;
 const SLICE_SETTLE_MS = 700;
 
 export function CommunityScreen() {
-  const { t, tokens } = useApp();
+  const { t, tokens, locale } = useApp();
   const router = useRouter();
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -138,17 +139,13 @@ export function CommunityScreen() {
       .then(() => undefined)
       .catch(() => say(t.shareLinkFailed, "error"));
   }, [say, t]);
-  /* 🆕 T887 — ذيلُ مراجعة حلقتي: صورتُها لا رابطُ العمل (القائمةُ ⋯ تفعل الشيءَ نفسَه في `FeedMenu`) */
-  const sharing = useRef(false);
+  /* 🆕 T887 — ذيلُ مراجعة حلقتي يشارك الحلقةَ لا العمل (القائمةُ ⋯ تفعل الشيءَ نفسَه في `FeedMenu`).
+     🆕 T917 (أحمد ١١ ديسمبر «س٤٠ أ») — يفتح ورقةَ الخطوتين نفسَها: «مشاركة رابط» أم «تصدير صورة» ثمّ «كاملة» أم «التقييم فقط» */
+  const [epShare, setEpShare] = useState<CommunityPostRow | null>(null);
   const shareEpCard = useCallback((row: CommunityPostRow) => {
-    if (row.kind !== "comment" || row.item.epSeason == null || row.item.epEpisode == null || sharing.current) return;
-    sharing.current = true;
-    shareEpisodeReviewCard(row.item.tmdb_id, row.item.epSeason, row.item.epEpisode, t.shareLinkLabel)
-      .catch(() => say(t.shareFailed, "error"))
-      .finally(() => {
-        sharing.current = false;
-      });
-  }, [say, t]);
+    if (row.kind !== "comment" || row.item.epSeason == null || row.item.epEpisode == null) return;
+    setEpShare(row);
+  }, []);
   /* 🆕 D-1448 — ورقةُ ⋯ في زاوية البطاقة */
   /* 🆕 D-1626 — ومعه مكانُ النقاط: القائمةُ تنسدل منها */
   const [menuRow, setMenuRow] = useState<{ row: CommunityPostRow; anchor: Anchor } | null>(null);
@@ -486,6 +483,26 @@ export function CommunityScreen() {
         /* 🆕 D-1448 — «بوست جديد» (لقطةُ أحمد الرابعة): القلمُ فوق شريط التبويب، بالزرّ العائم الواحد (`FloatButton`) */
         <FloatButton icon="edit" label={t.newPostTitle} showLabel={false} onPress={() => router.push("/new-post")} style={{ bottom: navH + 16 }} hidden={chrome.hidden} drop={navH + 16 + 48 + 8} />
       ) : null}
+      {epShare && epShare.kind === "comment" && epShare.item.epSeason != null && epShare.item.epEpisode != null ? (() => {
+        const a = epShare.item;
+        const path = episodeReviewPath(a.tmdb_id, a.person.id, a.epSeason as number, a.epEpisode as number);
+        const own = acts.meId && a.person.id === acts.meId ? { id: a.tmdb_id, season: a.epSeason as number, episode: a.epEpisode as number } : null;
+        return (
+          <ReviewShareSheet
+            onClose={() => setEpShare(null)}
+            choose={!!a.review?.trim() && !a.hasSpoiler}
+            onImage={(ratingOnly) =>
+              shareReviewImage(path, ratingOnly, a.title ?? "", own)
+                .then(() => setEpShare(null))
+                .catch(() => say(t.shareFailed, "error"))
+            }
+            onLink={(ratingOnly) => {
+              const out = shortPath(ratingOnly ? ratingOnlyPath(path) : path, { author: a.person.username ?? null, lang: locale });
+              void share(out, a.title ?? "").finally(() => setEpShare(null));
+            }}
+          />
+        );
+      })() : null}
       {menuRow && menuRow.row.kind !== "talk" ? (
         <FeedMenu
           row={menuRow.row}

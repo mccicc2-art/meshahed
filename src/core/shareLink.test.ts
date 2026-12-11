@@ -15,6 +15,11 @@ test("short paths for every shared page, the rest unchanged", () => {
   assert.equal(shortPath(`/review/tv/4607/${USER}`, { author: "ahmed" }), "/s/ahmed/t4607");
   assert.equal(shortPath(`/review/movie/550/${USER}`), `/s/${USER}/m550`);
   assert.equal(shortPath(`/review/tv/4607/${USER}?card=rating`, { author: "ahmed", lang: "en" }), "/s/ahmed/t4607?r=1&l=en");
+  /* 🆕 T917 — رأيُ الحلقة يحمل حلقتَه، ونصفُها أو فيلمٌ بها لا يحمل شيئاً */
+  assert.equal(shortPath(`/review/tv/4607/${USER}?s=2&e=6`, { author: "ahmed" }), "/s/ahmed/t4607?s=2&e=6");
+  assert.equal(shortPath(`/review/tv/4607/${USER}?s=0&e=1&card=rating`, { author: "ahmed" }), "/s/ahmed/t4607?r=1&s=0&e=1");
+  assert.equal(shortPath(`/review/tv/4607/${USER}?s=2`, { author: "ahmed" }), "/s/ahmed/t4607");
+  assert.equal(shortPath(`/review/movie/550/${USER}?s=2&e=6`, { author: "ahmed" }), "/s/ahmed/m550");
   assert.equal(shortPath("/show/4607", { lang: "ar" }), "/s/t4607");
   for (const kept of ["/talk/tv/4607", "/post/abc", "/join/ABC", "/lists/new", "/u/%", "/", "/show/abc"]) {
     assert.equal(shortPath(kept), kept, kept);
@@ -85,6 +90,7 @@ test("a shared short list link opens the native list after the server resolves i
 test("a short review link keeps who, type and id for the server to resolve", () => {
   assert.deepEqual(siteLinkOf("https://loopztv.com/s/ahmed/t4607"), { kind: "review", who: "ahmed", type: "tv", id: 4607 });
   assert.deepEqual(siteLinkOf(`https://loopztv.com/s/${USER}/m550?r=1`), { kind: "review", who: USER, type: "movie", id: 550 });
+  assert.deepEqual(siteLinkOf("https://loopztv.com/s/ahmed/t4607?s=2&e=6"), { kind: "review", who: "ahmed", type: "tv", id: 4607, season: 2, episode: 6 });
 });
 
 test("work, profile and stats links stay native", () => {

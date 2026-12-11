@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
 import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
-import { ReviewShareSheet, ratingOnlyPath, shareReviewStory } from "../community/ReviewShareSheet";
+import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage } from "../community/ReviewShareSheet";
 import { useApp } from "../state";
 import { shell, type NativeRoot } from "../shell";
 import { BackChevron, Button, Text, TopBar, TOP_BAR_H, type ToastTone } from "../ui";
@@ -291,25 +291,32 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
   /* 🆕 T530 — مراجعةٌ فيها نصٌّ: «المراجعة كاملة» أم «التقييم فقط» قبل المشاركة (`ReviewShareSheet`) */
   const [sharePick, setSharePick] = useState(false);
   const sharingRef = useRef(false);
+  /* 🆕 T917 — مسارُ الرأي: رأيُ الحلقة رابطُه رابطُ الحلقة (`?s=&e=`) — كان `share_path` يشارك المسلسلَ كلَّه */
+  const reviewPath = d
+    ? d.head.kind === "review" && d.head.episode
+      ? episodeReviewPath(d.work.tmdb_id, d.head.author.id, d.head.episode.season, d.head.episode.episode)
+      : d.share_path
+    : null;
   const shareNow = useCallback(
     (ratingOnly: boolean) => {
-      if (!d) return Promise.resolve();
-      /* 🆕 T647 — الرابطُ القصير (`/s/ahmed/t4607`): `share_path` يبقى الأصليَّ لأنّ صورةَ القصّة تُجلب منه (`…/card`) */
+      if (!d || !reviewPath) return Promise.resolve();
+      /* 🆕 T647 — الرابطُ القصير (`/s/ahmed/t4607`): المسارُ الأصليُّ يبقى لصورة الرأي (`…/card`) */
       const author = d.head.kind === "review" ? d.head.author.username : null;
-      const path = shortPath(ratingOnly ? ratingOnlyPath(d.share_path) : d.share_path, { author, lang: locale });
+      const path = shortPath(ratingOnly ? ratingOnlyPath(reviewPath) : reviewPath, { author, lang: locale });
       const url = `${CONFIG.apiBase}${path}`;
       return shareLink(d.work.title, url)
         .then(() => undefined)
         .catch(() => say(t.shareLinkFailed, "error"));
     },
-    [d, say, t, locale],
+    [d, reviewPath, say, t, locale],
   );
   const share = useCallback(() => {
     if (!d) return;
-    /* حيث يُغيّر الاختيارُ شيئاً: نصٌّ بلا حرق، ودرجةٌ (شخصيّةُ AI بلا درجةٍ لا صورةَ لها) — 🆕 ن٧ وكلُّ رأيٍ له درجةٌ يُسأل أيضاً:
-       الرابطُ أم «صورة للقصص» */
-    /* 🆕 T807 — مراجعةُ الحلقة تُشارَك رابطاً وحدَه: صورةُ القصص ترسم مراجعةَ العمل من رابطها، لا الحلقة */
-    if (d.head.kind === "review" && d.head.rating != null && !d.head.episode) setSharePick(true);
+    /* 🆕 T917 (أحمد ١١ ديسمبر «س٤٠ أ») — كلُّ رأيٍ له درجةٌ (عملاً أو حلقةً) يفتح ورقةَ الخطوتين: «مشاركة رابط» أم «تصدير صورة».
+       وشخصيّةُ AI بلا درجةٍ وما ليس رأياً يُشارَك رابطُه مباشرة */
+    /* رأيُ حلقةٍ لغيري بلا نصٍّ لا صورةَ عامّةً له (`episode_review_of` يطلب نصّاً) ⇐ رابطُه وحده */
+    const imageless = d.head.kind === "review" && !!d.head.episode && !d.head.mine && !d.head.review?.trim();
+    if (d.head.kind === "review" && d.head.rating != null && !imageless) setSharePick(true);
     else shareNow(false);
   }, [d, shareNow]);
 
@@ -1258,16 +1265,21 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
         <ReviewShareSheet
           onClose={() => setSharePick(false)}
           choose={d?.head.kind === "review" && !!d.head.review?.trim() && !d.head.has_spoiler}
-          onStory={
-            d
-              ? () =>
-                  shareReviewStory(d.share_path, d.work.title)
-                    .then(() => setSharePick(false))
-                    .catch(() => say(t.shareFailed, "error"))
-              : undefined
+          /* صاحبُ رأي الحلقة يصدّرها من بابه (يعمل لملفّه الخاصّ)؛ وما سواه من صورة الرأي العامّة */
+          onImage={(ratingOnly) =>
+            d && reviewPath
+              ? shareReviewImage(
+                  reviewPath,
+                  ratingOnly,
+                  d.work.title,
+                  d.head.kind === "review" && d.head.episode && d.head.mine ? { id: d.work.tmdb_id, season: d.head.episode.season, episode: d.head.episode.episode } : null,
+                )
+                  .then(() => setSharePick(false))
+                  .catch(() => say(t.shareFailed, "error"))
+              : Promise.resolve()
           }
           /* 🆕 T626 — تُعرض ورقةُ النظام فوق الورقة ثمّ تُغلق هي: إغلاقُها أوّلاً كان يُسقط المشاركةَ في آيفون (نافذتان في لحظة) */
-          onPick={(ratingOnly) => {
+          onLink={(ratingOnly) => {
             /* ضغطتان سريعتان لا تطلبان ورقتين: الثانيةُ يرفضها آيفون فلا يُغلق شيء */
             if (sharingRef.current) return;
             sharingRef.current = true;

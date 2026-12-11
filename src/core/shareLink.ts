@@ -14,6 +14,7 @@
  * - `/s/l2f1c9a7b3e` قائمة: أوّلُ ١٠ أحرفٍ من معرّفها، والخادمُ يجدها بمداها في الفهرس (بلا هجرة)
  * - `/s/ahmed/t4607` مراجعة: صاحبُها ثمّ العمل — ومن لا يُعرف اسمُه يُكتب معرّفُه مكانَ الاسم فتبقى المعاينةُ تعمل
  * - `?r=1` صورةُ التقييم وحدَه (كان `?card=rating`) · `?l=en` معاينةٌ بالإنجليزيّة حين يشارك من واجهتُه إنجليزيّة
+ * - 🆕 T917 `?s=2&e=6` مع المراجعة ⇐ رأيُ الحلقة لا العمل (`/s/ahmed/t4607?s=2&e=6`) — كان رابطُ الحلقة يسقط إلى رابط العمل
  *
  * ⚠️ **الأسماءُ لا تلتبس بالمفاتيح**: اسمُ المستخدم ٣ أحرفٍ فأكثر من a–z و0–9 و`_`، فـ`u` و`og` و`rc` لا يكونان اسماً (محجوزةٌ
  * لهذا المسار). واسمٌ يشبه مفتاحاً (`t4607`، `m12`، `l` + ١٠ ست-عشريّة) يُكتب `/s/u/<الاسم>` فلا يُقرأ عملاً أو قائمة.
@@ -44,6 +45,7 @@ export function shortPath(path: string, o: { author?: string | null; lang?: stri
   const p = rawPath.replace(/\/+$/, "") || "/";
   const q = new URLSearchParams(rawQuery);
   let s: string | null = null;
+  let review = false;
   let m: RegExpExecArray | null;
   if ((m = /^\/(show|movie)\/(\d{1,9})$/.exec(p))) {
     s = `/s/${m[1] === "show" ? "t" : "m"}${m[2]}`;
@@ -59,10 +61,17 @@ export function shortPath(path: string, o: { author?: string | null; lang?: stri
     const who = NAME.test(author) ? author : m[3].toLowerCase();
     if (!isWho(who)) return path;
     s = `/s/${who}/${m[1].toLowerCase() === "tv" ? "t" : "m"}${m[2]}`;
+    review = m[1].toLowerCase() === "tv";
   }
   if (!s) return path;
   const tail = new URLSearchParams();
   if (q.get("card") === "rating") tail.set("r", "1");
+  /* 🆕 T917 — رأيُ الحلقة: الرقمان معاً وإلّا فرأيُ العمل */
+  const ep = review ? episodeOf(q) : null;
+  if (ep) {
+    tail.set("s", String(ep.season));
+    tail.set("e", String(ep.episode));
+  }
   if (o.lang === "en") tail.set("l", "en");
   const t = tail.toString();
   return t ? `${s}?${t}` : s;
@@ -120,8 +129,9 @@ export type SiteLink =
   | { kind: "list"; id: string }
   /* T884 — رابطُ قائمةٍ قصير: الأحرفُ العشرةُ الأولى من معرّفها، يحوّلها الخادمُ (`links/resolve`) */
   | { kind: "short-list"; prefix: string }
-  /* T884 — مراجعةٌ باسم صاحبها (أو معرّفه) والعمل: يحوّلها الخادمُ إلى معرّف صاحبها فتفتح شاشةُ المراجعة الأصليّة */
-  | { kind: "review"; who: string; type: "tv" | "movie"; id: number }
+  /* T884 — مراجعةٌ باسم صاحبها (أو معرّفه) والعمل: يحوّلها الخادمُ إلى معرّف صاحبها فتفتح شاشةُ المراجعة الأصليّة.
+     🆕 T917 — `season`/`episode` ⇐ رأيُ الحلقة */
+  | { kind: "review"; who: string; type: "tv" | "movie"; id: number; season?: number; episode?: number }
   /* T884 — جذرُ الموقع: الرئيسيّةُ بلا رسالة */
   | { kind: "home" }
   /* T884 — صفحةٌ لا شاشةَ لها في التطبيق: الرئيسيّةُ مع «تعذّر فتح الرابط» — لا ويبَ */
@@ -136,7 +146,7 @@ export function siteLinkOf(url: string | null | undefined): SiteLink | null {
   const m = SITE.exec((url ?? "").trim());
   if (!m) return null;
   const full = m[1] || "/";
-  const [rawPath] = full.split("?");
+  const [rawPath, rawQuery = ""] = full.split("?");
   const p = rawPath.replace(/\/+$/, "") || "/";
   const none: SiteLink = { kind: "none" };
   let w: RegExpExecArray | null;
@@ -157,10 +167,20 @@ export function siteLinkOf(url: string | null | undefined): SiteLink | null {
     if (k?.kind === "profile") return { kind: "profile", name: k.name };
     if (k?.kind === "stats") return { kind: "stats", who: k.who };
     if (k?.kind === "list") return { kind: "short-list", prefix: k.prefix };
-    if (k?.kind === "review") return { kind: "review", who: k.who, type: k.type, id: k.id };
+    if (k?.kind === "review") {
+      const ep = k.type === "tv" ? episodeOf(new URLSearchParams(rawQuery)) : null;
+      return ep ? { kind: "review", who: k.who, type: k.type, id: k.id, ...ep } : { kind: "review", who: k.who, type: k.type, id: k.id };
+    }
     return none;
   }
   return none;
+}
+
+/** 🆕 T917 — `?s=&e=` ⇐ الحلقة: الموسمُ صفرٌ فأكثر والحلقةُ واحدٌ فأكثر، والاثنان معاً أو لا شيء */
+export function episodeOf(q: URLSearchParams): { season: number; episode: number } | null {
+  const s = q.get("s") ?? "";
+  const e = q.get("e") ?? "";
+  return /^\d{1,4}$/.test(s) && /^[1-9]\d{0,3}$/.test(e) ? { season: Number(s), episode: Number(e) } : null;
 }
 
 function workKey(letter: string, digits: string): Extract<ShortKey, { kind: "work" }> | null {

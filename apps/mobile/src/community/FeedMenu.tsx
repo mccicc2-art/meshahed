@@ -10,7 +10,7 @@ import { write } from "../api";
 import { displayNameOf, profileHref } from "@/core/people";
 import type { CommunityPostRow, TrackResult, UnrateBody } from "../contracts";
 import type { CardDoors } from "./CommunityCards";
-import { ReviewShareSheet, ratingOnlyPath, shareEpisodeReviewCard, shareReviewStory } from "./ReviewShareSheet";
+import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage } from "./ReviewShareSheet";
 
 /**
  * ====== 🆕 D-1448 — ورقةُ ⋯ في بطاقة «المجتمع» ======
@@ -79,7 +79,11 @@ export function FeedMenu({
       link = `/list/${a.listId}`;
       items.push({ icon: "list", label: t.postMenuOpenTitle(a.title ?? ""), run: () => doors.onList(a.listId as string) });
     } else {
-      link = `/review/${a.media_type}/${a.tmdb_id}/${a.person.id}`;
+      /* 🆕 T917 — رأيُ الحلقة رابطُه رابطُ الحلقة (`?s=&e=`) لا رأيُ العمل */
+      link =
+        a.kind === "ep_rate" && a.media_type === "tv" && a.epSeason != null && a.epEpisode != null
+          ? episodeReviewPath(a.tmdb_id, a.person.id, a.epSeason, a.epEpisode)
+          : `/review/${a.media_type}/${a.tmdb_id}/${a.person.id}`;
       author = a.person.username ?? null;
       items.push({ icon: a.media_type === "tv" ? "tv" : "film", label: t.postMenuOpenTitle(a.title ?? ""), run: () => doors.onTitle(a.media_type, a.tmdb_id) });
       mine = !!meId && a.person.id === meId;
@@ -90,28 +94,29 @@ export function FeedMenu({
   }
   /* 🆕 T647 — ما يخرج من التطبيق قصيرٌ (`core/shareLink`) فتمرّ بطاقتُه من جدار البوتات؛ و`link` الأصليُّ باقٍ لصورة القصّة (`…/card`) */
   const out = (path: string) => shortPath(path, { author, lang: locale });
-  /* رأيٌ مكتوبٌ (لا قائمةٌ ولا حلقة) ⇒ يُسأل؛ وما سواه يُشارَك رابطُه مباشرة */
-  /* والسؤالُ حيث يُغيّر شيئاً: ما فيه حرقٌ صورتُه التقييمُ وحده أصلاً (مراجعةُ الوكيل ٢، البند ٨) */
-  const asks =
-    row.kind === "comment" && !row.item.listId && row.item.kind !== "ep_rate" && !!row.item.review?.trim() && row.item.rating != null && !row.item.hasSpoiler;
-  /* 🆕 ن٧ — وكلُّ رأيٍ له درجةٌ يُشارَك صورةً للقصص أيضاً (ولو بلا نصّ): المشاركةُ تفتح الورقةَ ليُختار الرابطُ أو الصورة */
-  const storyable = row.kind === "comment" && !row.item.listId && row.item.kind !== "ep_rate" && row.item.rating != null;
-  /* 🆕 T792 — لا «نسخ الرابط» (أحمد ٦ ديسمبر «٢ب»: «مشاركة الرابط تكفي، فيها نسخ») — ورقةُ النظام فيها «نسخ» أصلاً */
-  /* 🆕 T887 (أحمد ٩ ديسمبر: «المشاركة هنا ابغاها نفس المشاركة إذا فتحت المراجعة») — **مراجعةُ حلقةٍ لي ⇒ صورتُها** كما في صفحة الحلقة
-     (`shareEpisodeReviewCard`)، لا رابطُ العمل. الخادمُ يرسم رأيي وحدي، فرأيُ غيري يبقى رابطاً */
-  const epCard =
-    row.kind === "comment" && row.item.kind === "ep_rate" && mine && row.item.rating != null && row.item.epSeason != null && row.item.epEpisode != null
-      ? { id: row.item.tmdb_id, s: row.item.epSeason, e: row.item.epEpisode }
+  /* 🆕 T917 (أحمد ١١ ديسمبر «س٤٠ أ») — **كلُّ رأيٍ له درجةٌ** (حلقةً أو عملاً، لي أو لغيري) يفتح الورقةَ بخطوتيها: «مشاركة رابط» أم
+     «تصدير صورة»، ثمّ «كاملة» أم «التقييم فقط» حيث يُغيّر ذلك شيئاً (نصٌّ بلا حرق). وما سواه (قائمةٌ، خبر) يُشارَك رابطُه مباشرة.
+     كان رأيُ حلقتي صورةً مباشرةً بلا سؤال (T887)، ورأيُ حلقة غيري رابطَ العمل — صار الاثنان كأخيهما */
+  /* مراجعةُ الوكيل (T917، البند ١) — رأيُ حلقةٍ لغيري بلا نصٍّ (صورٌ فقط) لا يرسمه البابُ العامّ (`episode_review_of` يطلب نصّاً):
+     يُشارَك رابطُه مباشرةً بلا «تصدير صورة» لا ينجح */
+  const sheet =
+    row.kind === "comment" &&
+    !row.item.listId &&
+    row.item.rating != null &&
+    !(row.item.kind === "ep_rate" && !mine && !row.item.review?.trim());
+  const asks = sheet && !!row.item.review?.trim() && !row.item.hasSpoiler;
+  /* صاحبُ الرأي يصدّر حلقتَه من بابه (يعمل لملفّه الخاصّ)؛ ورأيُ غيري من صورته العامّة */
+  const own =
+    row.kind === "comment" && row.item.kind === "ep_rate" && mine && row.item.epSeason != null && row.item.epEpisode != null
+      ? { id: row.item.tmdb_id, season: row.item.epSeason, episode: row.item.epEpisode }
       : null;
+  /* 🆕 T792 — لا «نسخ الرابط» (أحمد ٦ ديسمبر «٢ب»: «مشاركة الرابط تكفي، فيها نسخ») — ورقةُ النظام فيها «نسخ» أصلاً */
   items.push({
     icon: "share",
     label: t.shareLinkLabel,
-    keep: asks || storyable,
-    present: !(asks || storyable),
-    run: () => {
-      if (epCard) return shareEpisodeReviewCard(epCard.id, epCard.s, epCard.e, t.shareLinkLabel).catch(onError);
-      return asks || storyable ? setPick(true) : onShare(out(link), shareTitle);
-    },
+    keep: sheet,
+    present: !sheet,
+    run: () => (sheet ? setPick(true) : onShare(out(link), shareTitle)),
   });
 
   const remove = async () => {
@@ -140,15 +145,12 @@ export function FeedMenu({
       <ReviewShareSheet
         onClose={onClose}
         choose={asks}
-        onStory={
-          storyable
-            ? () =>
-                shareReviewStory(link, shareTitle)
-                  .then(onClose)
-                  .catch(onError)
-            : undefined
+        onImage={(ratingOnly) =>
+          shareReviewImage(link, ratingOnly, shareTitle, own)
+            .then(onClose)
+            .catch(onError)
         }
-        onPick={(ratingOnly) => {
+        onLink={(ratingOnly) => {
           const path = ratingOnly ? ratingOnlyPath(link) : link;
           void Promise.resolve(onShare(out(path), shareTitle)).finally(onClose);
         }}
