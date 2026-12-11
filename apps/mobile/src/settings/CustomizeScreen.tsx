@@ -79,6 +79,12 @@ import { COMMUNITY_KEY } from "../community/CommunityScreen";
  * عند «حفظ» مع الباقي، فالشاشةُ بقاعدةٍ واحدة. التبويباتُ مجّانيّة (T540)، والصفوفُ لبلس (حارسُ الخادم `needsPlus`).
  */
 const KEY = ["me:customize"] as const;
+/** 🆕 T-EDIT — خيارُ الاستعلام الواحد، يشاركه تسخينُ «تعديل الملف»؛ ونصفُ دقيقةٍ كأخيه (`profileEditQuery`) */
+export const customizeQuery = {
+  queryKey: KEY,
+  queryFn: async () => (await api<CustomizePayload>("/api/v1/me/customize")).data,
+  staleTime: 30_000,
+};
 type Tab = "home" | "profile" | PageTab;
 type PageTab = "library" | "discover" | "community";
 /* 🆕 T765 — **«الملف الشخصي» أوّلاً** (أحمد ٥ ديسمبر «٣أ»): أوّلُ ما يُخصَّص صفحتُك كما يراها غيرُك، وبها تفتح الشاشة */
@@ -159,7 +165,7 @@ export function CustomizeScreen({ seg }: { seg?: EditSeg } = {}) {
   const toast = useRef<ToastHostRef>(null);
   const two = useSplitCols();
   const { height: winH } = useWindowDimensions();
-  const q = useQuery({ queryKey: KEY, queryFn: async () => (await api<CustomizePayload>("/api/v1/me/customize")).data, staleTime: 0 });
+  const q = useQuery(customizeQuery);
   const d = q.data;
 
   /* 🆕 D-1488 — بطاقةُ «خصّص ملفك» تفتح الشاشةَ على تبويب الملفّ (`?tab=profile`) */
@@ -167,13 +173,17 @@ export function CustomizeScreen({ seg }: { seg?: EditSeg } = {}) {
   const [tab, setTab] = useState<Tab>(() => (seg ? "profile" : (TABS as string[]).includes(params.tab ?? "") ? (params.tab as Tab) : "profile"));
   const tabRef = useRef(tab);
   tabRef.current = tab;
-  const [base, setBase] = useState<Draft | null>(null);
-  const [home, setHome] = useState<HomePrefs | null>(null);
-  const [profile, setProfile] = useState<ProfilePrefs | null>(null);
+  /* T-EDIT — المسودّةُ من الكاش في الرسمة الأولى ما دام الكاشُ طازجاً (أقلّ من نصف دقيقة) — وإلّا تنتظر الجلبَ الجديد: مسودّةٌ من كاشٍ
+     قديمٍ كانت ستعيد عند الحفظ ما غيّره صاحبُه من ملفّه بعدها («المحفوظات» · ترتيبُ الأقسام) — مراجعةُ الوكيل */
+  const fresh = !!d && !q.isStale;
+  const [base, setBase] = useState<Draft | null>(() => (fresh && d ? { home: d.home, profile: d.profile, pages: d.pages ?? null } : null));
+  const [home, setHome] = useState<HomePrefs | null>(() => (fresh ? (d?.home ?? null) : null));
+  const [profile, setProfile] = useState<ProfilePrefs | null>(() => (fresh ? (d?.profile ?? null) : null));
   /* 🆕 T724 — مسودّةُ الصفحات الثلاث؛ `null` من خادمٍ أقدم بلا الحقل، فتغيب تبويباتُها */
-  const [pages, setPages] = useState<PagesPrefs | null>(null);
+  const [pages, setPages] = useState<PagesPrefs | null>(() => (fresh && d ? (d.pages ?? null) : null));
   useEffect(() => {
-    if (d && !base) {
+    /* كاشٌ قديمٌ يُجدَّد الآن ⇐ تُنتظر النسخةُ الجديدة؛ وإن فشل الجلبُ فالموجودُ خيرٌ من شاشةٍ فارغة */
+    if (d && !base && (!q.isStale || !q.isFetching)) {
       setBase({ home: d.home, profile: d.profile, pages: d.pages ?? null });
       setHome(d.home);
       setProfile(d.profile);
@@ -181,7 +191,7 @@ export function CustomizeScreen({ seg }: { seg?: EditSeg } = {}) {
       /* خادمٌ أقدمُ بلا الصفحات و`?tab=library`: يعود إلى «الرئيسيّة» لا إلى لوحٍ فارغ (مراجعةُ الوكيل) */
       if (!d.pages) setTab((x) => (isPageTab(x) ? "profile" : x));
     }
-  }, [d, base]);
+  }, [d, base, q.isStale, q.isFetching]);
 
   /* 🆕 T796 — **المعاينةُ تفتح مطويّةً دائماً** (أحمد ٦ ديسمبر بتسجيل: «المعاينة دائماً تكون طي وأنا أقدر أوسّعها بالضغط»): لا تذكّرٌ
      بين الفتحات ولا حسبةُ طول الشاشة. والمطويّةُ تُري الغلافَ والخانات ويُمرَّر داخلها إلى الصفوف (`CustomizePreview`) */

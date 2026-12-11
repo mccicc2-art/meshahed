@@ -4,8 +4,9 @@ import { queryClient, write } from "../api";
 import type { ProfilePayload } from "@/core/contracts/profile";
 import type { UiStateBody } from "../contracts";
 import { useLocalSearchParams } from "expo-router";
-import { ProfileScreen } from "./ProfileScreen";
-import { CustomizeScreen, type EditSeg } from "./CustomizeScreen";
+import { ProfileScreen, profileEditQuery } from "./ProfileScreen";
+import { CustomizeScreen, customizeQuery, type EditSeg } from "./CustomizeScreen";
+import { settingsQuery } from "./api";
 import { AppearanceScreen } from "./AppearanceScreen";
 
 /**
@@ -18,6 +19,15 @@ export function ProfileEditScreen() {
   const params = useLocalSearchParams<{ seg?: string }>();
   const [value, setValue] = useState<EditSeg["value"]>(params.seg === "custom" ? "custom" : params.seg === "appearance" ? "appearance" : "data");
   const seg: EditSeg = { value, onPick: setValue };
+  /* 🆕 T-EDIT (أحمد ١١ ديسمبر: «البيانات والتخصيص والمظهر يوجد تأخر وثقل في التنقل بينهم») — **الوجوهُ الثلاثةُ تُسخَّن لحظةَ الفتح**:
+     كان كلُّ وجهٍ يجلب بياناته حين يُفتح أوّلَ مرّة فيظهر هيكلُه فارغاً حتى تصل. ثلاثةُ طلباتٍ متوازيةٍ مرّةً واحدة (`prefetchQuery`
+     يشارك الطلبَ الجاري ولا يكرّره، ولا يجلب ما في الكاش منذ أقلّ من نصف دقيقة)، ثمّ التبديلُ يُرسم من الكاش */
+  useEffect(() => {
+    void queryClient.prefetchQuery(profileEditQuery);
+    void queryClient.prefetchQuery(customizeQuery);
+    /* الإعداداتُ في الكاش غالباً منذ الإقلاع: لا تُجلب إلّا إن مضت دقيقة */
+    void queryClient.prefetchQuery({ ...settingsQuery, staleTime: 60_000 });
+  }, []);
   /* فتحُ «التخصيص» يطفئ النقطةَ الذهبيّة على القلم والبطاقةَ معاً — مرّةً لكلِّ حساب (`ui_state.hints`)؛ الفشلُ صامت: تعود النقطةُ وحدَها */
   useEffect(() => {
     if (value !== "custom") return;

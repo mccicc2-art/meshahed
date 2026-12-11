@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { api, write } from "../api";
+import { api, queryClient, write } from "../api";
 import { useApp } from "../state";
 import { Button, Text, TopBar, TextInput } from "../ui";
 import { radius } from "../theme";
@@ -52,6 +52,27 @@ type Page = { people: Person[]; next: FollowsPayload["next"] };
 export const FOLLOW_REQUESTS_KEY = ["me:follow-requests"] as const;
 /** مفتاحُ الصفحات — غيرُ `["me:follows", …]` الذي تقرؤه المحادثةُ الجديدة ودعوةُ القائمة قائمةً كاملة: شكلان لا يتشاركان كاشاً */
 const pagesKey = (dir: Dir, userId?: string) => ["me:follows-pages", dir, userId ?? "me"] as const;
+/** 🆕 T-FOLLOWS — خيارُ القائمة الواحد، تشاركه الشاشةُ وتسخينُها من الملفّ (`prefetchFollows`) */
+function followsPagesQuery(k: Dir, userId?: string) {
+  return {
+    queryKey: pagesKey(k, userId),
+    initialPageParam: null as FollowsPayload["next"],
+    queryFn: async ({ pageParam }: { pageParam: FollowsPayload["next"] }) => {
+      const cur = pageParam ? `&before=${encodeURIComponent(pageParam.before)}&before_id=${pageParam.before_id}` : "";
+      const r = (await api<FollowsPayload>(`/api/v1/me/follows?paged=1&dir=${k}${userId ? `&user=${userId}` : ""}${cur}`)).data;
+      return { people: r.people, next: r.next ?? null } satisfies Page;
+    },
+    getNextPageParam: (last: Page) => last.next ?? undefined,
+    staleTime: 60_000,
+  };
+}
+/**
+ * 🆕 T-FOLLOWS (تسجيلُ أحمد ١١ ديسمبر: ضغطُ رقم المتابعين يفتح صفحةً تقول «جارٍ التحميل») — **الصفحةُ الأولى تُطلب لحظةَ الضغط** لا بعد
+ * أن تنزلق الصفحة وتُركَّب: زمنُ الانتقال (~٣٠٠ms) يذهب في الطلب نفسِه. صفحةٌ واحدةٌ لاتّجاهٍ واحد، ولا شيءَ إن كانت في الكاش منذ دقيقة
+ */
+export function prefetchFollows(dir: Exclude<Dir, "requests">, userId?: string) {
+  void queryClient.prefetchInfiniteQuery(followsPagesQuery(dir, userId));
+}
 /** الشخصُ نفسُه في كلِّ قائمةٍ محمَّلة (يتابعونني · أتابعهم · قائمتا ملفِّ غيري): صديقٌ في القائمتين لا يظهر بزرّين مختلفين (مراجعةُ الآيفون) */
 function patchFollowPages(qc: ReturnType<typeof useQueryClient>, id: string, patch: Partial<Person>) {
   qc.setQueriesData<InfiniteData<Page>>({ queryKey: ["me:follows-pages"] }, (x) =>
@@ -251,18 +272,7 @@ function FollowsPane({
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const key = useMemo(() => pagesKey(k, userId), [k, userId]);
 
-  const listQ = useInfiniteQuery({
-    queryKey: key,
-    initialPageParam: null as FollowsPayload["next"],
-    queryFn: async ({ pageParam }) => {
-      const cur = pageParam ? `&before=${encodeURIComponent(pageParam.before)}&before_id=${pageParam.before_id}` : "";
-      const r = (await api<FollowsPayload>(`/api/v1/me/follows?paged=1&dir=${k}${userId ? `&user=${userId}` : ""}${cur}`)).data;
-      return { people: r.people, next: r.next ?? null } satisfies Page;
-    },
-    getNextPageParam: (last) => last.next ?? undefined,
-    enabled: k !== "requests",
-    staleTime: 60_000,
-  });
+  const listQ = useInfiniteQuery({ ...followsPagesQuery(k as Dir, userId), queryKey: key, enabled: k !== "requests" });
   const loaded = useMemo(() => (k === "requests" ? requests : listQ.data?.pages.flatMap((p) => p.people)), [k, requests, listQ.data]);
   const n = needle.trim().toLowerCase();
   /* البحثُ في القائمة كلِّها لا في المحمَّل وحده (مراجعةُ الآيفون): ما دام فيه بحثٌ تُجلب الصفحاتُ الباقية واحدةً بعد أخرى */

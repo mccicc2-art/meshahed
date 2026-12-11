@@ -6,7 +6,7 @@ import { railGrow, useRtlRailPin } from "../rtlRailPin";
 import { PersonaAltButton } from "../title/TitleCommunity";
 import { TabSlide, tabSwipeBlocksPress, useTabAim } from "../TabSlide";
 import { useTabTrack } from "../TabUnderline";
-import { FOLLOW_REQUESTS_KEY } from "./FollowsScreen";
+import { FOLLOW_REQUESTS_KEY, prefetchFollows } from "./FollowsScreen";
 import { themeById, themeScheme } from "@/core/themes";
 import { nameIsRtl } from "../nameDir";
 import { Image } from "expo-image";
@@ -333,6 +333,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
   /* 🆕 T631 (س٨٢) — صفحةُ المتابعين الكاملة: عددا التبويبين قبل وصول القائمة، و«الطلبات» لحسابي الخاصّ */
   const openFollows = useCallback(() => {
     if (!d) return;
+    /* T-FOLLOWS — القائمةُ تُطلب الآن والصفحةُ تنزلق في الوقت نفسِه */
+    prefetchFollows("followers", d.viewer.is_me ? undefined : d.person.id);
     router.push({
       pathname: "/follows",
       params: {
@@ -557,12 +559,14 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
           owner: p.owner ? { ...p.owner, section_order: { ...p.owner.section_order, [sec]: keys } } : p.owner,
         };
       });
+      /* T-EDIT — مسودّةُ «التخصيص» في الكاش صارت قديمة: تُنسى فتُجلب من جديد حين تُفتح (لا يعيد حفظُها الترتيبَ القديم) */
+      qc.removeQueries({ queryKey: ["me:customize"] });
       void write<{ done: true }>("/api/v1/me/prefs/profile-order", { section: sec, keys } satisfies ProfileSectionOrderBody).catch((e) => {
         setToast(failText(e));
         void q.refetch();
       });
     },
-    [d, patch, failText, q],
+    [d, patch, failText, q, qc],
   );
   /** رايةُ المحفوظات — متفائلةٌ بارتداد (`SavedListsToggle`)؛ غيرُ المشترك يُعاد ويُفتح له «بلس» (نهجُ ترتيب الرئيسيّة) */
   const setSaved = useCallback(
@@ -570,6 +574,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       haptic.pick();
       const flip = (v: boolean) => patch((p) => (p.owner ? { ...p, owner: { ...p.owner, saved_lists: v } } : p));
       flip(on);
+      qc.removeQueries({ queryKey: ["me:customize"] });
       void write<{ ok: boolean; needsPlus?: true }>("/api/v1/me/prefs/profile-saved-lists", { on } satisfies ProfileSavedListsBody)
         .then((r) => {
           if (!r.needsPlus) return;
@@ -581,7 +586,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
           setToast(failText(e));
         });
     },
-    [patch, failText, openWeb],
+    [patch, failText, openWeb, qc],
   );
   const sortItems: QueueItem[] = useMemo(() => {
     if (!d || !sorting) return [];
@@ -976,11 +981,11 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       reviews: wait.includes("reviews") ? <PaneWait failed={restFailed} onRetry={needRest} /> : <ReviewsPane username={username} posterW={posterW} rows={d.reviews} onTitle={openTitle} onLike={d.viewer.signed_in ? likeReview : undefined} onComment={openReview} onRead={openWrittenReview} />,
       lists: <ListsPane d={d} onList={openList} onMember={openMember} savedFlag={o ? { on: o.saved_lists, onToggle: setSaved } : undefined} />,
       /* 🆕 T892 — تبويباتُ الأنواع؛ «الكلّ» في «بقية الأعمال» يفتح ورقةَ الشبكة القائمة */
-      series: <KindPane d={d} kind="series" posterW={posterW} onTitle={openTitle} onAll={setGrid} />,
-      movies: <KindPane d={d} kind="movies" posterW={posterW} onTitle={openTitle} onAll={setGrid} />,
-      anime: <KindPane d={d} kind="anime" posterW={posterW} onTitle={openTitle} onAll={setGrid} />,
+      series: <KindPane d={d} kind="series" posterW={posterW} onTitle={openTitle} onAll={setGrid} favTab={shown.includes("favorites")} />,
+      movies: <KindPane d={d} kind="movies" posterW={posterW} onTitle={openTitle} onAll={setGrid} favTab={shown.includes("favorites")} />,
+      anime: <KindPane d={d} kind="anime" posterW={posterW} onTitle={openTitle} onAll={setGrid} favTab={shown.includes("favorites")} />,
     } satisfies Record<ProfileTabKey, React.ReactNode>;
-  }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity, restFailed, needRest, setGrid]);
+  }, [d, username, posterW, openTitle, openList, openPerson, openMember, likeReview, openReview, openWrittenReview, setSaved, t.profileEmptyActivity, restFailed, needRest, setGrid, shown]);
   /* دوالُّ كلِّ لوحٍ تُصنع مرّةً لعمر الشاشة — `panes`/`syncPane`/`onPaneScroll` ثابتةٌ أصلاً */
   const paneFns = useRef(new Map<ProfileTabKey, { register: (ref: ScrollViewInstance | null) => void; onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void; keep: Animated.AnimatedInterpolation<number> }>()).current;
   const fnsOf = (k: ProfileTabKey) => {
@@ -2151,7 +2156,10 @@ const reviewItem = (r: ProfileReview): MarkedItem => ({ key: `${r.media_type}-${
  * يُرسم؛ والقسمُ الفارغُ يسقط كلُّه (رأسٌ بلا صفٍّ وعدٌ لا يُوفى). «بقية الأعمال» شبكةٌ بسقفٍ، والكلُّ في ورقة الشبكة القائمة.
  */
 const REST_CAP = 30;
-function KindPane({ d, kind, posterW, onTitle, onAll }: { d: ProfilePayload; kind: ProfileKind; posterW: number; onTitle: (k: "tv" | "movie", id: number) => void; onAll: (g: Grid) => void }) {
+/* 🆕 T-FAV (أحمد ١١ ديسمبر: «في حال شخص أضاف تبويب المفضلة صف المفضلة في تبويب المسلسلات والأنمي والأفلام يختفي بحيث ما يكون فيه
+   تكرار») — `favTab`: تبويبُ «المفضّلة» ظاهرٌ في صفحته، فقسمُ المفضّلة في تبويبات الأنواع لا يُرسم. اختيارُه في التخصيص يبقى كما هو
+   فيعود القسمُ وحدَه إن أُخفي التبويب */
+function KindPane({ d, kind, posterW, onTitle, onAll, favTab = false }: { d: ProfilePayload; kind: ProfileKind; posterW: number; onTitle: (k: "tv" | "movie", id: number) => void; onAll: (g: Grid) => void; favTab?: boolean }) {
   const { t, locale } = useApp();
   const { width } = useWindowDimensions();
   const o = d.overview;
@@ -2166,7 +2174,7 @@ function KindPane({ d, kind, posterW, onTitle, onAll }: { d: ProfilePayload; kin
     const share = (g: (typeof genres)[number]) => t.profileGenreShare(`${num(g.pct, locale)}${locale === "ar" ? "٪" : "%"}`, num(g.count, locale), num(g.total, locale), kind);
     const out: { key: string; icon: string; label: string; side?: string; node: React.ReactNode }[] = [];
     for (const s of order) {
-      if (s === "favorites" && favs.length) out.push({ key: s, icon: "heart", label: t.profileTabFavorites, node: <MarkedRail items={favs.map(asMarked)} posterW={posterW} onTitle={onTitle} /> });
+      if (s === "favorites" && favs.length && !favTab) out.push({ key: s, icon: "heart", label: t.profileTabFavorites, node: <MarkedRail items={favs.map(asMarked)} posterW={posterW} onTitle={onTitle} /> });
       if (s === "recent") {
         const rows = d.recent?.[kind] ?? [];
         if (rows.length) out.push({ key: s, icon: "clock", label: t.profileRecentWatched, node: <MarkedRail items={rows.map((r) => activityItem(r, t, true, prog.get(`${r.media_type}-${r.tmdb_id}`) ?? 0))} posterW={posterW} onTitle={onTitle} /> });
@@ -2178,7 +2186,7 @@ function KindPane({ d, kind, posterW, onTitle, onAll }: { d: ProfilePayload; kin
       if (s === "rest" && items.length) out.push({ key: s, icon: "grid", label: t.profileRestOf, node: null });
     }
     return out;
-  }, [d, kind, items, favs, order, locale, t, posterW, onTitle]);
+  }, [d, kind, items, favs, order, locale, t, posterW, onTitle, favTab]);
   if (!blocks.length) return <Empty text={t.profileEmptyKind} />;
   /* الشبكةُ بأعمدة ورقة «الكلّ» نفسِها — الملصقُ في اللوح وفي الورقة بعرضٍ واحد */
   const cols = Math.max(3, Math.floor((width - PAGE_PAD * 2 + GAP) / (posterW + GAP)));

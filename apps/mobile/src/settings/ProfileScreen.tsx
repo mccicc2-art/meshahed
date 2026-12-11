@@ -41,6 +41,14 @@ const BIO_MAX = 120;
 const COVER_H0 = 128;
 const AVATAR = 88;
 const KEY = ["me:profile-edit"] as const;
+/** 🆕 T-EDIT — خيارُ الاستعلام الواحد، يشاركه تسخينُ «تعديل الملف» (`ProfileEditScreen`) فلا يُكتب مرّتين */
+export const profileEditQuery = {
+  queryKey: KEY,
+  queryFn: async () => (await api<ProfileEditPayload>("/api/v1/me/profile")).data,
+  /* T-EDIT (أحمد: «البيانات والتخصيص والمظهر يوجد تأخر وثقل في التنقل بينهم») — نصفُ دقيقة لا صفر: التنقّلُ بين الوجوه الثلاثة لا يعيد
+     الجلبَ في كلِّ مرّة (كان كلُّ تبديلٍ طلباً)، وفتحُ الشاشة من جديدٍ بعدها يجلب كما كان */
+  staleTime: 30_000,
+};
 
 type Snap = { nickname: string; username: string; bio: string; avatarUrl: string | null; coverUrl: string | null; coverPos: number; avatarPos: number };
 const snapOf = (d: ProfileEditPayload): Snap => ({
@@ -59,18 +67,21 @@ export function ProfileScreen({ seg }: { seg?: EditSeg } = {}) {
   const openWeb = useOpenWeb();
   const toast = useRef<ToastHostRef>(null);
   const { pickCropped, cropUi } = useImageCrop();
-  const q = useQuery({ queryKey: KEY, queryFn: async () => (await api<ProfileEditPayload>("/api/v1/me/profile")).data, staleTime: 0 });
+  const q = useQuery(profileEditQuery);
   const d = q.data;
 
-  const [base, setBase] = useState<Snap | null>(null);
-  const [v, setV] = useState<Snap | null>(null);
+  /* T-EDIT — اللقطةُ من الكاش في الرسمة الأولى نفسِها (كانت تنتظر أثراً بعد الرسم فيظهر الهيكلُ لحظةً في كلِّ تبديل) */
+  const fresh = !!d && !q.isStale;
+  const [base, setBase] = useState<Snap | null>(() => (fresh && d ? snapOf(d) : null));
+  const [v, setV] = useState<Snap | null>(() => (fresh && d ? snapOf(d) : null));
   /* اللقطةُ تُؤخذ مرّةً عند الوصول — جلبٌ ثانٍ لا يدوس ما يكتبه الآن */
   useEffect(() => {
-    if (d && !base) {
+    /* T-EDIT — كاشٌ قديمٌ يُجدَّد ⇐ تُنتظر النسخةُ الجديدة (لا تُبنى المسودّةُ على ما تغيّر بعده)؛ والفشلُ يبني على الموجود */
+    if (d && !base && (!q.isStale || !q.isFetching)) {
       setBase(snapOf(d));
       setV(snapOf(d));
     }
-  }, [d, base]);
+  }, [d, base, q.isStale, q.isFetching]);
 
   const [uploading, setUploading] = useState<"avatar" | "cover" | null>(null);
   const [saving, setSaving] = useState(false);

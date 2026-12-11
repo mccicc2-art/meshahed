@@ -19,13 +19,17 @@ import { openProfile, profileHandleOf } from "../member/open";
  */
 export const SETTINGS_KEY = ["me:settings"] as const;
 
+/** 🆕 T-EDIT — خيارُ الاستعلام الواحد، يشاركه تسخينُ «تعديل الملف». `staleTime` صفرٌ كما كان: الإعداداتُ تقرؤها شاشاتٌ كثيرة،
+ *  والتسخينُ يملأ الكاشَ مرّةً فيُرسم «المظهر» منه ثمّ يتجدّد خلفه */
+export const settingsQuery = {
+  queryKey: SETTINGS_KEY,
+  queryFn: async () => (await api<SettingsPayload>("/api/v1/me/settings")).data,
+  staleTime: 0,
+  gcTime: 10 * 60_000,
+};
+
 export function useSettings() {
-  return useQuery({
-    queryKey: SETTINGS_KEY,
-    queryFn: async () => (await api<SettingsPayload>("/api/v1/me/settings")).data,
-    staleTime: 0,
-    gcTime: 10 * 60_000,
-  });
+  return useQuery(settingsQuery);
 }
 
 export function patchSettings(fn: (s: SettingsPayload) => SettingsPayload) {
