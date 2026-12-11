@@ -1,3 +1,5 @@
+import { platformFromSource, type FavCharacter, type Feeling, type Platform, type RatingExtras } from "@/core/ratingExtras";
+import { CastRow, FeelingRow, WatchRow, WhenPanel, WherePanel, useRateExtras, type RateExtrasTarget } from "./RateExtras";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
 import { ReviewImageCarousel, ReviewImagePanel, ReviewImageThumbs } from "../reviewImages/ReviewImages";
@@ -359,7 +361,13 @@ export function ReviewSheet({
   onRemove,
   community,
   images,
+  extras,
+  onUndo,
 }: {
+  /** 🆕 T914 — الشعورُ والشخصيّةُ (والوقتُ والمنصّةُ للحلقة والفيلم): الحلقةُ والفيلمُ وحدهما يمرّرانه — المسلسلُ والقائمةُ بدونه */
+  extras?: RateExtrasTarget;
+  /** 🆕 T914 — «تراجع» عن «شاهدتها» حين صعدت الورقةُ بعد التأشير من الرئيسيّة (حلّت محلَّ الشريط الصغير) */
+  onUndo?: () => void;
   initial: { rating: number | null; review: string | null; has_spoiler: boolean; /** 🆕 T784 */ images?: ReviewImage[] };
   /** 🆕 T784 — صورُ الرأي (تصميمُ «أ»): تُعرض حين يُمرَّر العملُ — رأيُ العمل وحدَه؛ الحلقةُ والقائمةُ بلا صور */
   images?: { kind: "tv" | "movie"; id: number; seasons: number[]; /** 🆕 T788 — مراجعةُ حلقة: صورُها وحدها */ episode?: { s: number; e: number } };
@@ -375,7 +383,7 @@ export function ReviewSheet({
   community?: { avg: number; votes: number; onOpen: () => void };
   busy: boolean;
   onClose: () => void;
-  onSave: (v: { rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[] }) => void;
+  onSave: (v: { rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[]; /** 🆕 T914 — ما تغيّر وحدَه */ extras?: RatingExtras }) => void;
 }) {
   const { t, tokens, locale, themeId } = useApp();
   const light = themeScheme(themeById(themeId)) === "light";
@@ -386,6 +394,41 @@ export function ReviewSheet({
   const [imgs, setImgs] = useState<ReviewImage[]>(initial.images ?? []);
   /* 🆕 T788 — لوحةُ الصور مكانَ لوحة المفاتيح (أحمد «٣ أ»): `null` = لا لوحة، وإلّا تبويبُها */
   const [panel, setPanel] = useState<"art" | "gif" | null>(null);
+  /* 🆕 T914 — ما حول التقييم: يُقرأ حين تُفتح الورقة، وما يلمسه صاحبُه وحدَه يُرسل (`dirty`) — فلا يمحو الحفظُ اختياراً لم يصل بعد */
+  const rx = useRateExtras(extras);
+  const [feeling, setFeeling] = useState<Feeling | null>(null);
+  const [fav, setFav] = useState<FavCharacter | null>(null);
+  const [watchedAt, setWatchedAt] = useState<string | null>(null);
+  const [platform, setPlatform] = useState<Platform | null>(null);
+  const dirty = useRef<Set<keyof RatingExtras>>(new Set());
+  const seeded = useRef(false);
+  /* المقترَحُ من المزامنة (لا اختيارُ صاحبه): يُكتب مع الحفظ، ولا يجعل الإغلاقَ يسأل «تتجاهل؟» (مراجعةُ الوكيل) */
+  const suggested = useRef<Platform | null>(null);
+  useEffect(() => {
+    /* يُزرع من جلبٍ بعد فتح الورقة لا من كاشٍ قديم — فلا يظهر الشعورُ فارغاً بعد حفظٍ قريب */
+    const m = rx.isFetchedAfterMount ? rx.data?.mine : undefined;
+    if (!m || seeded.current) return;
+    seeded.current = true;
+    if (!dirty.current.has("feeling")) setFeeling(m.feeling);
+    if (!dirty.current.has("fav")) setFav(m.fav);
+    if (!dirty.current.has("watched_at")) setWatchedAt(m.watched_at);
+    if (!dirty.current.has("platform")) {
+      const sug = m.platform ?? platformFromSource(m.source);
+      setPlatform(sug);
+      if (!m.platform && sug) suggested.current = sug;
+    }
+  }, [rx.data, rx.isFetchedAfterMount]);
+  const touch = (k: keyof RatingExtras) => dirty.current.add(k);
+  const [xPanel, setXPanel] = useState<"when" | "where" | null>(null);
+  const extrasOut = (): RatingExtras | undefined => {
+    if (!extras || (!dirty.current.size && !suggested.current)) return undefined;
+    const o: RatingExtras = {};
+    if (dirty.current.has("feeling")) o.feeling = feeling;
+    if (dirty.current.has("fav")) o.fav = fav;
+    if (extras.watch && dirty.current.has("watched_at") && watchedAt) o.watched_at = watchedAt;
+    if (extras.watch && (dirty.current.has("platform") || (suggested.current && platform === suggested.current))) o.platform = platform;
+    return Object.keys(o).length ? o : undefined;
+  };
   const openPanel = (tab: "art" | "gif") => {
     Keyboard.dismiss();
     input.current?.blur();
@@ -471,7 +514,7 @@ export function ReviewSheet({
      المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
   /* ما كُتب لا يضيع بلمسةٍ خاطئة: الإغلاقُ (× · الرجوع · السحب · خارج الورقة) يسأل حين تغيّر النصّ */
   const close = () => {
-    if (body.trim() === (initial.review ?? "").trim() && !imgsChanged) return onClose();
+    if (body.trim() === (initial.review ?? "").trim() && !imgsChanged && !(extras && dirty.current.size && rating)) return onClose();
     Alert.alert(t.rateDiscardAsk, undefined, [
       { text: t.cancelLabel, style: "cancel" },
       { text: t.setDiscard, style: "destructive", onPress: onClose },
@@ -486,7 +529,7 @@ export function ReviewSheet({
       title={ask}
       onClose={close}
       /* أحمد ٦ ديسمبر «٢ أ»: الرجوعُ ولوحةُ الصور مفتوحةٌ يغلقها وحدَها ويُبقي ما كُتب — كلوحة المفاتيح التي تحلّ محلّها */
-      onBack={() => (panel ? setPanel(null) : close())}
+      onBack={() => (xPanel ? setXPanel(null) : panel ? setPanel(null) : close())}
       scroll
       backdrop={
         glow ? (
@@ -527,6 +570,11 @@ export function ReviewSheet({
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Icon name="check-line" size={13} color={tokens.success} />
                   <Text size={12} color={tokens.success}>{t.watchedMarked}</Text>
+                  {onUndo ? (
+                    <Pressable onPress={onUndo} hitSlop={12} accessibilityRole="button" style={{ marginStart: 8 }}>
+                      <Text size={12} weight="800" color={tokens.accent}>{t.undoWatched}</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : sub ? (
                 <Text size={13} muted numberOfLines={2}>{sub}</Text>
@@ -564,8 +612,41 @@ export function ReviewSheet({
             <StarRow spread hero size={28} value={rating || null} onChange={(n) => setRating(n ?? 0)} />
           </View>
         )}
+        {/* 🆕 T914 — الشعورُ ثمّ الشخصيّةُ ثمّ «شاهدتها · على» فوق صندوق المراجعة؛ ولوحتا الوقت والمنصّة مكانَها كلِّها */}
+        {extras && !writing && xPanel ? (
+          <View style={{ marginTop: 22 }}>
+            {xPanel === "when" ? (
+              <WhenPanel
+                value={watchedAt}
+                onDone={(iso) => {
+                  touch("watched_at");
+                  setWatchedAt(iso ?? new Date().toISOString());
+                  setXPanel(null);
+                }}
+              />
+            ) : (
+              <WherePanel
+                value={platform}
+                movie={extras.kind === "movie"}
+                onPick={(p) => {
+                  touch("platform");
+                  setPlatform(p);
+                  setXPanel(null);
+                }}
+              />
+            )}
+          </View>
+        ) : null}
+        {extras && !writing && !xPanel ? (
+          <View style={{ marginTop: 22, gap: 20 }}>
+            <FeelingRow value={feeling} onChange={(f) => { touch("feeling"); setFeeling(f); }} />
+            <CastRow cast={rx.data?.cast ?? []} loading={rx.isLoading} value={fav} onChange={(v) => { touch("fav"); setFav(v); }} />
+            {extras.watch ? <WatchRow at={watchedAt} platform={platform} onWhen={() => setXPanel("when")} onWhere={() => setXPanel("where")} /> : null}
+          </View>
+        ) : null}
         {/* ٣ — الرأيُ: سطرٌ مطويٌّ يتّسع حقلاً، و«فيه حرق» معه وحدَه */}
-        <View style={{ marginTop: writing ? 4 : 24, gap: 12 }}>
+        {xPanel && !writing ? null : (
+        <View style={{ marginTop: writing ? 4 : extras ? 16 : 24, gap: 12 }}>
           {open ? (
             <>
               <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
@@ -596,6 +677,8 @@ export function ReviewSheet({
               />
               {/* 🆕 T784 — تصميمُ «أ»: المصغّراتُ فوق صفِّ «فيه حرق · صورة · GIF» — شكلُ كاتب الردود في النقاش (`Composer`) حرفاً */}
               {images ? <ReviewImageThumbs items={imgs} onRemove={(im) => setImgs((cur) => cur.filter((x) => reviewImageKey(x) !== reviewImageKey(im)))} /> : null}
+              {/* 🆕 T914 (أحمد «٣١»): مع ما حول التقييم يظهر «فيها حرق» والصورةُ وGIF وقتَ الكتابة وحدَه — الصفُّ للوقت والمنصّة */}
+              {extras && !writing && !imgs.length ? null : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Chip label={t.rateSpoiler} active={spoiler} onPress={() => setSpoiler((v) => !v)} leading={<Icon name={spoiler ? "eye-off" : "eye"} size={14} color={spoiler ? tokens.onAccent : tokens.muted} />} />
                 {images ? (
@@ -615,6 +698,7 @@ export function ReviewSheet({
                   </>
                 ) : null}
               </View>
+              )}
             </>
           ) : (
             <Pressable
@@ -629,7 +713,7 @@ export function ReviewSheet({
           {/* ٤ — الحفظ: زرٌّ واحد؛ وفي سؤال ما بعد «شاهدته» «لاحقاً» بجانبه */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             {prompt ? <Button label={t.tourLater} variant="ghost" onPress={close} /> : null}
-            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: body.trim() || null, has_spoiler: spoiler && (!!body.trim() || imgs.length > 0), ...(images && (imgs.length || initial.images?.length) ? { images: imgs } : {}) })} />
+            <Button label={t.rateSave} busy={busy} disabled={!rating} style={{ flex: 1 }} onPress={() => onSave({ rating, review: body.trim() || null, has_spoiler: spoiler && (!!body.trim() || imgs.length > 0), extras: extrasOut(), ...(images && (imgs.length || initial.images?.length) ? { images: imgs } : {}) })} />
           </View>
           {had && onRemove && !prompt && !writing ? (
             <Pressable onPress={onRemove} hitSlop={8} disabled={busy} style={{ alignSelf: "center", paddingVertical: 2 }}>
@@ -637,6 +721,7 @@ export function ReviewSheet({
             </Pressable>
           ) : null}
         </View>
+        )}
         {/* ٥ — سطرُ المجتمع: بابُ تبويب المراجعات */}
         {showCommunity && community ? (
           <Pressable

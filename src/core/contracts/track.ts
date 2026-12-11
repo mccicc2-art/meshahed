@@ -1,3 +1,4 @@
+import type { RatingExtras } from "@/core/ratingExtras";
 import type { ReviewImage } from "@/core/reviewImages";
 /**
  * ====== عقودُ التتبّع — `POST /api/v1/track/*` ======
@@ -132,8 +133,10 @@ export type RateBody = {
   hasSpoiler?: boolean;
   /** 🆕 T784 — صورُ الرأي (حتى أربع: صورُ TMDB أو GIF). **غائبٌ لا يُكتب** — النجمةُ السريعةُ لا تمحو صوراً اختارها */
   images?: ReviewImage[];
+  /** 🆕 T914 — الشعورُ والشخصيّةُ ووقتُ المشاهدة والمنصّة؛ الغائبُ لا يُكتب */
+  extras?: RatingExtras;
 };
 export type UnrateBody = { tmdbId: number; mediaType: TitleKind };
 
 /** `POST /api/v1/track/episode-rate` — تقييمُ حلقة (D-1011)؛ `rating: null` يسحب التقييم */
-export type EpisodeRateBody = { showTmdbId: number; season: number; episode: number; rating: number | null; review?: string | null; runtime?: number | null; /** 🆕 D-1503 */ spoiler?: boolean | null; /** 🆕 T788 — صورُ مراجعة الحلقة (صورُ تلك الحلقة أو GIF)؛ الغيابُ لا يكتب */ images?: ReviewImage[] };
+export type EpisodeRateBody = { showTmdbId: number; season: number; episode: number; rating: number | null; review?: string | null; runtime?: number | null; /** 🆕 D-1503 */ spoiler?: boolean | null; /** 🆕 T788 — صورُ مراجعة الحلقة (صورُ تلك الحلقة أو GIF)؛ الغيابُ لا يكتب */ images?: ReviewImage[]; /** 🆕 T914 */ extras?: RatingExtras };

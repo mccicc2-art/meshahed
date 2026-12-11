@@ -1,3 +1,4 @@
+import type { RatingExtras } from "@/core/ratingExtras";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
 import type { ReviewImage } from "@/core/reviewImages";
 import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
@@ -459,7 +460,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   });
   /* التقييمُ السريع (رقاقةٌ) يحفظ النصَّ القائم؛ ورقةُ الرأي تحفظ الثلاثة معاً */
   const rate = useMutation({
-    mutationFn: (v: { rating: number | null; review?: string | null; has_spoiler?: boolean; images?: ReviewImage[] }) =>
+    mutationFn: (v: { rating: number | null; review?: string | null; has_spoiler?: boolean; images?: ReviewImage[]; extras?: RatingExtras }) =>
       v.rating === null
         ? write<TrackResult>("/api/v1/track/unrate", { tmdbId: id, mediaType: kind } satisfies UnrateBody)
         : write<TrackResult>("/api/v1/track/rate", {
@@ -472,11 +473,14 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             posterPath: d?.poster_path ?? null,
             /* 🆕 T784 — غائبةٌ إلّا من لوحة الرأي: النجمةُ السريعةُ لا تمحو صوراً اختارها (الخادمُ لا يكتب الغائب) */
             ...(v.images ? { images: v.images } : {}),
+            /* 🆕 T914 — الشعورُ والشخصيّةُ (ووقتُ مشاهدة الفيلم ومنصّتُها) — ما تغيّر وحدَه */
+            ...(v.extras ? { extras: v.extras } : {}),
           } satisfies RateBody),
     onMutate: (v) => patchMe(() => ({ rating: v.rating })),
     onSuccess: () => {
       settle();
       void qc.invalidateQueries({ queryKey: communityKey(kind, id) });
+      void qc.invalidateQueries({ queryKey: ["rate-extras", kind, id] });
       /* 🆕 D-1628 — والنبضُ معه: متوسّطُ الترويسة وعددُها (ومنه عدُّ الخاصّ في «من قيّم») يشملان تقييمي الآن */
       void qc.invalidateQueries({ queryKey: extrasKey(kind, id) });
     },
@@ -853,6 +857,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                 : null
               }
               onPress={(k) => {
+                /* 🆕 T914 (أحمد ١١ ديسمبر: «لما اضغط على أي واحد منهم يجي إحساس التقييم» — النقرة) — بابُ الاهتزاز الواحد */
+                haptic.pick();
                 /* D-1251 — المكتملُ: الخانةُ مطفأةٌ وضغطتُها لا تحذف من المكتبة (كانت تفعل) — تقول لماذا وتقف.
                    من أراد إخراجَه يلغي «شاهدته» أوّلاً. */
                 if (k === "watch") {
@@ -1142,6 +1148,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           images={reviewOpen === "prompt" ? undefined : { kind, id, seasons: d.kind === "tv" ? d.seasons.filter((s) => s.season_number > 0 && s.aired > 0).map((s) => s.season_number) : [] }}
           head={{ name: d.name, posterPath: d.poster_path, sub: [d.anime ? t.animeBadge : d.kind === "tv" ? t.typeSeries : t.typeMovie, year].filter(Boolean).join(" · ") }}
           prompt={reviewOpen === "prompt"}
+          /* 🆕 T914 (أحمد «١٥ ب»: «للحلقات والأفلام») — الفيلمُ وحدَه هنا؛ المسلسلُ كاملاً بلا شعورٍ ولا شخصيّة */
+          extras={kind === "movie" ? { kind: "movie", id, watch: true } : undefined}
           busy={rate.isPending}
           onClose={() => setReviewOpen(false)}
           /* الإغلاقُ بيد الحفظ الذي طلبه الانبثاق — لا بأيِّ حفظٍ ينتهي وهو مفتوح (مراجعةُ آيفون ٣) */

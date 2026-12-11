@@ -1,6 +1,6 @@
 import { isLightTheme } from "@/core/themes";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, BackHandler, I18nManager, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
+import { AppState, BackHandler, Keyboard, I18nManager, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { usePathname, useRouter, type Href } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -199,6 +199,10 @@ function SideDrawer({
   const close = useCallback((then?: () => void) => drawerStore.close(then), []);
   const customizeAnchor = useTourAnchor("drawer-customize");
 
+  /* 🆕 T914 (تسجيلُ أحمد ١١ ديسمبر: «الكيبورد ما ينزل إذا طلعت من البحث») — فتحُ القائمة يُنزل لوحةَ المفاتيح: كانت تبقى فوقها من حقل البحث */
+  useEffect(() => {
+    if (open) Keyboard.dismiss();
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {

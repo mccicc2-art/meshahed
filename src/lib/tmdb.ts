@@ -3508,3 +3508,45 @@ export async function dropExplicitAnime<T>(rows: T[], pick: (row: T) => SearchRe
   await Promise.all(Array.from({ length: Math.min(EXPLICIT_CONCURRENCY, rows.length) }, worker));
   return rows.filter((_, i) => !explicit[i]);
 }
+
+/**
+ * 🆕 T914 — **مَن يُختار شخصيّةً مفضّلة** (أحمد «١٥ ب»، وصفُّ الدوائر): للحلقة ضيوفُها وطاقمُها أوّلاً، ثمّ أبطالُ المسلسل من
+ * مواسمه كلِّها مرتّبين بعدد حلقاتهم (`aggregate_credits` — `credits` وحدَه طاقمُ الموسم الأخير). للفيلم طاقمُه بترتيبه.
+ * حتى ٢٤، ومن غير صورةٍ آخراً. `[]` عند أيّ خطأ — الورقةُ تخفي الصفَّ ولا تتعطّل.
+ */
+export async function castPicks(
+  media: "tv" | "movie",
+  id: number,
+  ep?: { s: number; e: number },
+): Promise<{ id: number; name: string; character: string | null; profile_path: string | null }[]> {
+  if (!Number.isInteger(id) || id <= 0) return [];
+  type P = { id?: number; name?: string; character?: string; profile_path?: string | null; order?: number; total_episode_count?: number; roles?: { character?: string; episode_count?: number }[] };
+  const out = new Map<number, { id: number; name: string; character: string | null; profile_path: string | null }>();
+  const add = (p: P, character?: string | null) => {
+    if (!p.id || !p.name || out.has(p.id)) return;
+    const ch = (character ?? p.character ?? "").trim();
+    out.set(p.id, { id: p.id, name: p.name, character: ch || null, profile_path: p.profile_path ?? null });
+  };
+  try {
+    if (media === "movie") {
+      const d = await tmdb<{ cast?: P[] }>(`/movie/${id}/credits`);
+      (d.cast ?? []).slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).forEach((p) => add(p));
+    } else {
+      const [epc, agg] = await Promise.all([
+        ep ? tmdb<{ cast?: P[]; guest_stars?: P[] }>(`/tv/${id}/season/${ep.s}/episode/${ep.e}/credits`).catch(() => null) : Promise.resolve(null),
+        tmdb<{ cast?: P[] }>(`/tv/${id}/aggregate_credits`).catch(() => null),
+      ]);
+      /* طاقمُ الحلقة نفسِها أوّلاً بترتيبه، ثمّ ضيوفُها، ثمّ الباقون بعدد حلقاتهم */
+      (epc?.cast ?? []).slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).forEach((p) => add(p));
+      (epc?.guest_stars ?? []).slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).forEach((p) => add(p));
+      (agg?.cast ?? [])
+        .slice()
+        .sort((a, b) => (b.total_episode_count ?? 0) - (a.total_episode_count ?? 0))
+        .forEach((p) => add(p, [...(p.roles ?? [])].sort((a, b) => (b.episode_count ?? 0) - (a.episode_count ?? 0))[0]?.character ?? null));
+    }
+  } catch {
+    return [];
+  }
+  const all = [...out.values()];
+  return [...all.filter((p) => p.profile_path), ...all.filter((p) => !p.profile_path)].slice(0, 24);
+}

@@ -52,7 +52,7 @@ export function WeekStrip({
   days: HomeWeekDay[];
   entries: HomeWeekEntry[];
   expectedLabel?: string;
-  onDay: (showId: number) => void;
+  onDay: (showId: number, kind?: "movie") => void;
   onCalendar: () => void;
   /** 🆕 T606 — مقترحاتُ الأسبوع؛ و🆕 T625 للأيّام الفارغة ولو كان فيه حلقات (الخادمُ يُسقط أيّامَ حلقاتك) */
   suggest?: HomeWeekSuggest[];
@@ -181,7 +181,7 @@ export function WeekStrip({
                   return (
                     <Pressable
                       key={`${e.show_id}-${k}`}
-                      onPress={() => onDay(e.show_id)}
+                      onPress={() => onDay(e.show_id, e.kind)}
                       accessibilityRole="link"
                       accessibilityLabel={`${d.weekday} ${d.day_num} · ${e.title}`}
                       style={({ pressed }) => [tile, { opacity: pressed ? 0.8 : e.expected ? 0.5 : 1 }]}
@@ -238,7 +238,7 @@ export function WeekStrip({
               return (
                 <Pressable
                   key={`${e.show_id}-${e.date}`}
-                  onPress={() => { setSheetDay(null); onDay(e.show_id); }}
+                  onPress={() => { setSheetDay(null); onDay(e.show_id, e.kind); }}
                   accessibilityRole="link"
                   accessibilityLabel={e.title}
                   style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, borderWidth: 1, borderColor: tokens.border, borderStyle: e.expected ? "dashed" : "solid", backgroundColor: tokens.surface, padding: 8, opacity: pressed ? 0.5 : e.expected ? 0.6 : 1 })}

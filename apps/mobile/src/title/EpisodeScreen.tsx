@@ -17,10 +17,11 @@ import { isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
 import { shareEpisodeReviewCard } from "../community/ReviewShareSheet";
 import { haptic } from "../haptics";
 import { radius } from "../theme";
-import { StarRow } from "./StarRow";
 import { ReviewSheet } from "./TitleCommunity";
 import { ReviewImageCarousel } from "../reviewImages/ReviewImages";
 import type { ReviewImage } from "@/core/reviewImages";
+import { FEELINGS, FEELING_EMOJI, type RatingExtras } from "@/core/ratingExtras";
+import { whenLabel } from "./RateExtras";
 import { Avatar } from "../community/CommunityCards";
 import { openProfile } from "../member/open";
 import type { NativeRoot } from "../shell";
@@ -135,15 +136,35 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
     onSettled: settle,
   });
   const rate = useMutation({
-    mutationFn: (v: { rating: number | null; review: string | null; spoiler: boolean; images?: ReviewImage[] }) =>
-      write<TrackResult>("/api/v1/track/episode-rate", { showTmdbId: id, season, episode, rating: v.rating, review: v.review, runtime: d?.runtime ?? null, spoiler: v.spoiler, ...(v.images ? { images: v.images } : {}) } satisfies EpisodeRateBody),
+    mutationFn: (v: { rating: number | null; review: string | null; spoiler: boolean; images?: ReviewImage[]; extras?: RatingExtras }) =>
+      write<TrackResult>("/api/v1/track/episode-rate", { showTmdbId: id, season, episode, rating: v.rating, review: v.review, runtime: d?.runtime ?? null, spoiler: v.spoiler, ...(v.images ? { images: v.images } : {}), ...(v.extras ? { extras: v.extras } : {}) } satisfies EpisodeRateBody),
     onMutate: (v) => {
+      const x = v.extras;
       qc.setQueryData<EpisodePagePayload>(episodeKeyQ(id, season, episode), (p) =>
-        p ? { ...p, my_rating: v.rating, my_review: v.review, my_spoiler: v.spoiler, ...(v.images ? { my_images: v.images } : {}), watched: v.rating != null ? true : p.watched } : p,
+        p
+          ? {
+              ...p,
+              my_rating: v.rating,
+              my_review: v.review,
+              my_spoiler: v.spoiler,
+              ...(v.images ? { my_images: v.images } : {}),
+              /* 🆕 T914 — ما تغيّر حول التقييم يظهر فوراً في الصفحة */
+              ...(x?.feeling !== undefined ? { my_feeling: x.feeling } : {}),
+              ...(x?.fav !== undefined ? { my_fav: x.fav } : {}),
+              ...(x?.watched_at ? { my_watched_at: x.watched_at } : {}),
+              ...(x?.platform !== undefined ? { my_platform: x.platform } : {}),
+              watched: v.rating != null ? true : p.watched,
+            }
+          : p,
       );
+
       if (v.rating != null) patchTitle(true);
     },
-    onSettled: settle,
+    onSettled: () => {
+      settle();
+      /* بعد أن يصل الحفظ لا قبله — وإلّا أعاد الجلبُ القيمَ القديمة */
+      void qc.invalidateQueries({ queryKey: ["rate-extras", "tv", id, season, episode] });
+    },
   });
 
   const go = (to: { season: number; episode: number }) =>
@@ -222,6 +243,8 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                   >
                     <Icon name="check-line" size={16} color={tokens.success} />
                     <Text size={15} weight="700" color={tokens.success}>{t.watchedItBtn}</Text>
+                    {/* 🆕 T914 — وقتُ مشاهدتي داخل الزرّ («شاهدتها · اليوم»)، ويُعدَّل من ورقة التقييم */}
+                    {d.my_watched_at ? <Text size={13} muted numberOfLines={1}>{`· ${whenLabel(d.my_watched_at, t, locale)}`}</Text> : null}
                   </Pressable>
                 ) : (
                   <Button label={t.watchedItBtn} onPress={() => toggle.mutate(true)} busy={toggle.isPending} />
@@ -237,13 +260,26 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
               </View>
             ) : null}
 
-            {/* تقييمك */}
+            {/* 🆕 T914 (أحمد «٢٥»: «المفروض المراجعه يكون شريط فقط بدون صندوق» — كانت مراجعتي تظهر مرّتين): **تقييمي ومراجعتي شريطٌ واحدٌ
+                بلا صندوق** — النجمُ والشعورُ والشخصيّةُ في سطرٍ و«تعديل» والمشاركةُ في آخره، ونصّي وصوري تحته. لا تظهر مراجعتي مرّةً ثانيةً
+                في القائمة. ومن لم يقيّم يرى «قيّم الحلقة» شريطاً بالشكل نفسِه */}
             {me ? (
-              /* 🆕 T788 (أحمد «أ»: «شريط التقييم و المراجعه يصغر كبير منه») — سطرُ «تقييمك · اكتب مراجعة» ثمّ النجومُ أصغر، بلا سطر التلميح */
-              <View style={{ marginTop: 12, borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12, gap: 6 }}>
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Text size={14} weight="800" style={{ flex: 1 }}>{t.epYourRating}</Text>
-                  {/* الزرُّ بعد أن يحفظ الخادمُ التقييم — `my_rating` المتفائلُ يسبقه، ولمسةٌ أثناء الحفظ ترسم القديمَ أو لا شيء */}
+              <View style={{ marginTop: 14, paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: tokens.border, gap: 6 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 }}>
+                  {d.my_rating != null ? (
+                    <>
+                      <Text size={13} muted>{t.epYourRating}</Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                        <Icon name="star-filled" size={14} color={tokens.accent} />
+                        <Text size={15} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(d.my_rating, locale)}</Text>
+                      </View>
+                      {d.my_feeling ? <Text size={13} numberOfLines={1}>{`${FEELING_EMOJI[d.my_feeling]} ${t.feelingLabel(d.my_feeling)}`}</Text> : null}
+                      {d.my_fav?.character ? <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1 }}>{`· ${d.my_fav.character}`}</Text> : null}
+                    </>
+                  ) : (
+                    <Text size={14} weight="700" muted>{t.epRateThis}</Text>
+                  )}
+                  <View style={{ flex: 1 }} />
                   {d.my_rating != null && !rate.isPending ? (
                     <Pressable
                       onPress={() => void shareCard()}
@@ -252,61 +288,97 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                       accessibilityRole="button"
                       accessibilityLabel={t.shareLinkLabel}
                       accessibilityState={{ busy }}
-                      style={{ minHeight: 40, minWidth: 40, marginHorizontal: 6, alignItems: "center", justifyContent: "center" }}
+                      style={{ minHeight: 40, minWidth: 40, alignItems: "center", justifyContent: "center" }}
                     >
                       {busy ? <ActivityIndicator size="small" color={tokens.accent} /> : <Icon name="share" size={18} color={tokens.accent} />}
                     </Pressable>
                   ) : null}
                   <Pressable onPress={() => setSheet(true)} hitSlop={10} accessibilityRole="button" style={{ minHeight: 40, justifyContent: "center" }}>
-                    <Text size={13.5} weight="800" color={tokens.accent}>{d.my_review || d.my_images?.length ? t.epEditReview : t.epWriteReview}</Text>
+                    <Text size={13.5} weight="800" color={tokens.accent}>{d.my_rating != null ? t.epEditReview : t.epWriteReview}</Text>
                   </Pressable>
                 </View>
-                <StarRow value={d.my_rating} onChange={(n) => (n == null ? null : rate.mutate({ rating: n, review: d.my_review, spoiler: d.my_spoiler }))} spread size={22} />
-                {d.my_review ? <Text size={14} style={{ lineHeight: 22, marginTop: 4 }} numberOfLines={4}>{d.my_review}</Text> : null}
-                {/* صوري تظهر في بطاقتي كما يراها الناس — وإلّا بدت مراجعةُ الصور وحدها كأنّها لم تُحفظ (مراجعةُ T788) */}
+                {d.my_review ? <Text size={14} style={{ lineHeight: 22 }} numberOfLines={4}>{d.my_review}</Text> : null}
                 {d.my_images?.length ? <ReviewImageCarousel images={d.my_images} /> : null}
               </View>
             ) : null}
 
-            {/* المراجعات */}
-            <Text size={14} weight="800" muted style={{ marginTop: 20 }}>{d.reviews.length ? `${t.epReviewsTitle} · ${d.reviews.length}` : t.epReviewsTitle}</Text>
-            {d.reviews.length ? (
-              <View style={{ gap: 8 }}>
-                {d.reviews.map((r) => (
-                  <View key={r.user_id} style={{ borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, padding: 12, gap: 8 }}>
-                    <Pressable
-                      disabled={!r.username}
-                      onPress={() => r.username && openProfile(router, r.username, from)}
-                      style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-                    >
-                      <Avatar uri={r.avatar_url} size={30} />
-                      <Text size={14} weight="700" numberOfLines={1} style={{ flex: 1 }}>{r.name}</Text>
-                      {typeof r.rating === "number" ? (
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                          <Icon name="star-filled" size={13} color={tokens.accent} />
-                          <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(r.rating)}</Text>
-                        </View>
-                      ) : null}
-                    </Pressable>
-                    {r.has_spoiler && !d.watched && !r.mine ? (
-                      <View style={{ borderRadius: radius.md, backgroundColor: tokens.surface2, padding: 10 }}>
-                        <Text size={13} muted>{t.epSpoilerHidden}</Text>
+            {/* 🆕 T914 (أحمد «٢٧ أ») — تصويتُ المجتمع: وجوهٌ صغيرةٌ بنسبها وأفضلُ شخصيّةٍ سطراً — يحجبه الخادمُ تحت ٢٠ صوتاً */}
+            {(() => {
+              const r = d.reactions;
+              if (!r) return null;
+              const total = FEELINGS.reduce((a, f) => a + (r.feelings[f] ?? 0), 0);
+              const top = total ? FEELINGS.reduce((b, f) => ((r.feelings[f] ?? 0) > (r.feelings[b] ?? 0) ? f : b), FEELINGS[0]) : null;
+              const votes = r.characters.reduce((a, c) => a + c.n, 0);
+              const best = r.characters[0];
+              return (
+                <View style={{ marginTop: 18, gap: 10 }}>
+                  {total ? (
+                    <>
+                      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+                        <Text size={14} weight="800" muted>{t.epFeelTitle}</Text>
+                        <Text size={12} muted>{t.epFeelVotes(total)}</Text>
                       </View>
-                    ) : (
-                      <>
-                        <Text size={14} style={{ lineHeight: 22 }}>{r.review}</Text>
-                        {r.images?.length ? <ReviewImageCarousel images={r.images} /> : null}
-                      </>
-                    )}
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <Pressable onPress={me ? () => setSheet(true) : undefined} style={{ borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, padding: 14 }}>
-                <Text size={14} muted style={{ textAlign: "center" }}>{t.epNoReviews}</Text>
-              </Pressable>
-            )}
+                      <View style={{ flexDirection: "row" }} accessible accessibilityLabel={FEELINGS.map((f) => `${t.feelingLabel(f)} ${Math.round(((r.feelings[f] ?? 0) * 100) / total)}%`).join("، ")}>
+                        {FEELINGS.map((f) => {
+                          const pct = Math.round(((r.feelings[f] ?? 0) * 100) / total);
+                          const on = f === top;
+                          return (
+                            <View key={f} style={{ flex: 1, alignItems: "center", gap: 2 }}>
+                              <Text size={22} maxFontSizeMultiplier={1} style={{ opacity: on ? 1 : 0.55 }}>{FEELING_EMOJI[f]}</Text>
+                              <Text size={12.5} weight="800" color={on ? tokens.accent : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{`${pct}%`}</Text>
+                              <Text size={11} muted>{t.feelingLabel(f)}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </>
+                  ) : null}
+                  {best?.character && votes ? <Text size={13} muted numberOfLines={1}>{t.epBestCharacter(best.character, Math.round((best.n * 100) / votes))}</Text> : null}
+                </View>
+              );
+            })()}
 
+            {/* المراجعات — 🆕 T914: «المراجعاتُ الأخرى» أسطرٌ بفواصل لا صناديق، ومراجعتي فوقُ وحدَها */}
+            {(() => {
+              const others = d.reviews.filter((r) => !r.mine);
+              return (
+                <>
+                  <Text size={14} weight="800" muted style={{ marginTop: 20 }}>{others.length ? `${me ? t.epOtherReviews : t.epReviewsTitle} · ${others.length}` : me ? t.epOtherReviews : t.epReviewsTitle}</Text>
+                  {others.length ? (
+                    <View>
+                      {others.map((r, i) => (
+                        <View key={r.user_id} style={{ paddingVertical: 12, gap: 8, borderBottomWidth: i < others.length - 1 ? 1 : 0, borderColor: tokens.border }}>
+                          <Pressable disabled={!r.username} onPress={() => r.username && openProfile(router, r.username, from)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <Avatar uri={r.avatar_url} size={30} />
+                            <Text size={14} weight="700" numberOfLines={1} style={{ flex: 1 }}>{r.name}</Text>
+                            {typeof r.rating === "number" ? (
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                                <Icon name="star-filled" size={13} color={tokens.accent} />
+                                <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(r.rating)}</Text>
+                              </View>
+                            ) : null}
+                          </Pressable>
+                          {r.has_spoiler && !d.watched ? (
+                            <View style={{ borderRadius: radius.md, backgroundColor: tokens.surface2, padding: 10 }}>
+                              <Text size={13} muted>{t.epSpoilerHidden}</Text>
+                            </View>
+                          ) : (
+                            <>
+                              <Text size={14} style={{ lineHeight: 22 }}>{r.review}</Text>
+                              {r.images?.length ? <ReviewImageCarousel images={r.images} /> : null}
+                            </>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <Pressable onPress={me ? () => setSheet(true) : undefined} style={{ paddingVertical: 14 }}>
+                      <Text size={14} muted style={{ textAlign: "center" }}>{t.epNoReviews}</Text>
+                    </Pressable>
+                  )}
+                </>
+              );
+            })()}
             {/* نقاش الحلقة: بابٌ إلى غرفتها في نقاش العمل */}
             <Pressable
               onPress={openTalk}
@@ -360,11 +432,12 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
           initial={{ rating: d.my_rating, review: d.my_review, has_spoiler: d.my_spoiler, images: d.my_images ?? [] }}
           /* 🆕 T788 (أحمد: «إذا بحط صوره في مراجعه حلقة فقط يظهر لي صور من تلك الحلقة») — منتقي الصور يرى صورَ هذه الحلقة وحدها */
           images={{ kind: "tv", id, seasons: [], episode: { s: season, e: episode } }}
+          extras={{ kind: "tv", id, ep: { s: season, e: episode }, watch: true }}
           busy={rate.isPending}
           onClose={() => setSheet(false)}
           onSave={(v) => {
             rate.mutate(
-              { rating: v.rating, review: v.review, spoiler: v.has_spoiler, images: v.images },
+              { rating: v.rating, review: v.review, spoiler: v.has_spoiler, images: v.images, extras: v.extras },
               /* العرضُ بعد أن يحفظ الخادم: البطاقةُ تقرأ التقييمَ من القاعدة لا من الشاشة */
               { onSuccess: () => v.rating != null && setOffer(true) },
             );

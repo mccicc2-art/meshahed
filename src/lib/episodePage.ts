@@ -9,6 +9,8 @@ import { airedPerSeason, firstEpisodeOf } from "@/core/progress";
 import { episodeKey } from "@/core/keys";
 import { displayNameOf } from "@/core/people";
 import type { EpisodePagePayload } from "@/core/contracts/title";
+import { readRatingExtras } from "@/lib/ratingExtras";
+import { isFeeling, cleanPlatform, REACTIONS_MIN, type Reactions } from "@/core/ratingExtras";
 
 /**
  * ====== 🆕 T782 — صفحةُ الحلقة (أحمد ٥ ديسمبر: «ماتقدر تشوف آراء الناس عن الحلقة» — «١ب»، ثمّ «نفذ») ======
@@ -19,7 +21,7 @@ import type { EpisodePagePayload } from "@/core/contracts/title";
  */
 export async function episodePage(tvId: number, season: number, episode: number, anonymousLabel: string): Promise<EpisodePagePayload | null> {
   const me = await getUser();
-  const [tv, view, watched, mine, reviews, talk, imdb, stats, imageRows, myImages] = await Promise.all([
+  const [tv, view, watched, mine, reviews, talk, imdb, stats, imageRows, myImages, extras, reactionsRaw] = await Promise.all([
     /* عملٌ لا وجودَ له في TMDB ⇐ «غير موجود» (404) لا خطأُ خادم (مراجعةُ T782) */
     getTv(tvId).catch((e: unknown) => {
       if (isTmdbNotFound(e)) return null;
@@ -40,7 +42,15 @@ export async function episodePage(tvId: number, season: number, episode: number,
     rpcOr<{ avg: number | null; votes: number }[]>("episode_rating_stats", { p_show: tvId, p_season: season, p_episode: episode }, []),
     rpcOr<(ReviewRow & { images: unknown })[]>("episode_image_reviews", { p_show: tvId, p_season: season, p_episode: episode }, []),
     me ? myEpisodeImages(me.id, tvId, season, episode) : Promise.resolve([] as ReviewImage[]),
+    /* 🆕 T914 — شعوري وشخصيّتي ووقتُ مشاهدتي، وتصويتُ المجتمع — في الدفعة نفسِها (هجرة ٣٢٣ — قبلها فارغان) */
+    me
+      ? createClient()
+          .then((sb) => readRatingExtras(sb, me.id, { kind: "episode", show: tvId, season, episode }))
+          .catch(() => null)
+      : Promise.resolve(null),
+    rpcOr<Reactions | null>("episode_reactions", { p_show: tvId, p_season: season, p_episode: episode }, null),
   ]);
+  const reactions = shownReactions(reactionsRaw);
   const imagesOf = new Map(imageRows.map((r) => [r.id, cleanReviewImages(r.images)]));
   const st = stats[0];
   if (!tv || !view) return null;
@@ -70,6 +80,11 @@ export async function episodePage(tvId: number, season: number, episode: number,
     my_review: mineRow?.review ?? null,
     my_spoiler: !!mineRow?.has_spoiler,
     my_images: myImages,
+    my_watched_at: extras?.watched_at ?? null,
+    my_platform: cleanPlatform(extras?.platform),
+    my_feeling: isFeeling(extras?.feeling) ? extras.feeling : null,
+    my_fav: extras?.fav_person_id ? { person_id: extras.fav_person_id, character: extras.fav_character } : null,
+    reactions,
     community: st && st.votes > 0 && st.avg != null ? { avg: Number(st.avg), votes: st.votes } : null,
     reviews: named.map((r) => ({
       /* الحقولُ تُنتقى واحداً واحداً: صفُّ الصور يحمل `images` خامّاً فلا يخرج إلّا منظّفاً من `imagesOf` */
@@ -88,6 +103,23 @@ export async function episodePage(tvId: number, season: number, episode: number,
     ...neighbours(season, episode, aired, first),
     signed_in: !!me,
   };
+}
+
+/** 🆕 T914 — التوزيعُ يُعرض من ٢٠ صوتاً (`REACTIONS_MIN`): أقلُّ من ذلك يكشف اختيارَ شخصٍ بعينه — يُحجب هنا لا في التطبيق */
+function shownReactions(r: Reactions | null): Reactions | null {
+  if (!r || typeof r !== "object") return null;
+  const feelings: Reactions["feelings"] = {};
+  let total = 0;
+  for (const [k, v] of Object.entries(r.feelings ?? {})) {
+    if (isFeeling(k) && typeof v === "number" && v > 0) {
+      feelings[k] = v;
+      total += v;
+    }
+  }
+  const characters = (Array.isArray(r.characters) ? r.characters : []).filter((c) => Number.isInteger(c?.person_id) && typeof c?.n === "number").slice(0, 5);
+  const votes = characters.reduce((a, c) => a + c.n, 0);
+  if (total < REACTIONS_MIN && votes < REACTIONS_MIN) return null;
+  return { feelings: total >= REACTIONS_MIN ? feelings : {}, characters: votes >= REACTIONS_MIN ? characters : [] };
 }
 
 type ReviewRow = {

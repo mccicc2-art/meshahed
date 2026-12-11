@@ -1,4 +1,5 @@
 import "server-only";
+import type { RecapItem } from "@/core/contracts/home";
 /**
  * ====== نواةُ الرئيسية — حسابٌ واحدٌ لقارئَين ======
  *
@@ -1411,7 +1412,7 @@ export async function buildHomeBody({
 
   // ===== ملخّص أسبوعك — قسمٌ اختياري يطيع نظام التخصيص كأي قسم =====
   // لا يُقرأ السجلّ إلا لمن فعّله، ولا يُرسم إن كان الأسبوع صفراً
-  let recap: { line: string; posters: (string | null)[] } | null = null;
+  let recap: { line: string; posters: (string | null)[]; items?: RecapItem[] } | null = null;
   if (prefs.order.includes("recap") && recapHist) {
     const hist = recapHist;
     const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
@@ -1426,20 +1427,28 @@ export async function buildHomeBody({
       const hrs = Math.round(mins / 60);
       const seen = new Set<string>();
       const posters: (string | null)[] = [];
+      /* 🆕 T914 (أحمد «٣٥ ب»: «آخر ما شاهدت» كنشاط Letterboxd) — آخرُ أربعة أعمالٍ بترتيب المشاهدة: المسلسلُ بوسترٌ واحدٌ وعددُ حلقاته
+         في الأسبوع، وتقييمي ومراجعتي من صفوفي المجلوبة أصلاً (`myRatings`) — بلا استعلامٍ جديد */
+      const items: RecapItem[] = [];
+      const epsOf = new Map<string, number>();
+      for (const h of rows) if (h.kind === "episode") epsOf.set(`tv-${h.tmdbId}`, (epsOf.get(`tv-${h.tmdbId}`) ?? 0) + 1);
       for (const h of rows) {
         const key = `${h.kind === "movie" ? "movie" : "tv"}-${h.tmdbId}`;
         if (seen.has(key)) continue;
         seen.add(key);
         const f = follows.find((x) => `${x.media_type}-${x.tmdb_id}` === key);
-        posters.push(f?.poster_path ?? null);
-        if (posters.length === 3) break;
+        const r = myRatings.find((x) => `${x.media_type}-${x.tmdb_id}` === key);
+        const poster = f?.poster_path ?? r?.poster_path ?? null;
+        if (posters.length < 3) posters.push(poster);
+        if (items.length < 4) items.push({ kind: h.kind === "movie" ? "movie" : "tv", id: h.tmdbId, poster_path: poster, episodes: epsOf.get(key) ?? 0, rating: r?.rating ?? null, review: !!r?.review?.trim() });
+        if (items.length === 4 && posters.length === 3) break;
       }
       const parts: string[] = [];
       if (eps > 0) parts.push(t.diaryEpsGrouped(eps));
       if (mv > 0) parts.push(t.moviesGrouped(mv));
       if (hrs > 0)
         parts.push(hrs < 24 ? t.hours(hrs) : t.days(Math.floor(hrs / 24)));
-      recap = { line: parts.join(" · "), posters };
+      recap = { line: parts.join(" · "), posters, items };
     }
   }
 
@@ -1467,9 +1476,12 @@ export async function buildHomeBody({
   const weekEnd = weekDays[weekDays.length - 1].date;
   /* 🆕 D-1614 — مداخلُ الشريط من `calendarEntries` حرفاً (منطقُ التقويم نفسُه، D-145) مع خطط الموسم: المعلنُ كما هو
      والمتوقَّعُ باهتاً — كان من `upcoming` (القادمةُ وحدَها) فيقف السبتُ الأوّلُ ويسكت الثاني */
-  const weekEntries: WeekEntry[] = calendarEntries(tvFollows, { today: weekDays[0].date, until: weekEnd, plans: await weekPlans }).map((e) => ({
+  /* 🆕 T914 (تسجيلُ أحمد ١١ ديسمبر: «فيلم Dune بأعمالي مو ظاهر في مواعيدك في الرئيسية، ظاهر إذا فتحت التقويم») — **الأفلامُ معها**:
+     كان الشريطُ يقرأ المسلسلات وحدَها والتقويمُ يقرأ المكتبةَ كلَّها، فيغيب فيلمٌ يُعرض هذا الأسبوع عن الرئيسيّة وحدها */
+  const weekEntries: WeekEntry[] = calendarEntries(active, { today: weekDays[0].date, until: weekEnd, plans: await weekPlans }).map((e) => ({
     date: e.date,
     showTmdbId: e.tmdbId,
+    ...(e.media === "movie" ? { media: "movie" as const } : {}),
     title: e.title,
     label: "",
     posterPath: e.posterPath,

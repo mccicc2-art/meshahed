@@ -1,3 +1,4 @@
+import { MarkLines, MarkStar } from "../member/TitleMarkBadge";
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, BackHandler, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
@@ -840,7 +841,7 @@ export function HomeScreen() {
           days={s.week.days}
           entries={s.week.entries}
           expectedLabel={s.week.expected_label}
-          onDay={(id) => openTitle("tv", id)}
+          onDay={(id, kind) => openTitle(kind ?? "tv", id)}
           onCalendar={() => openWeb("/calendar")}
           suggest={s.week.suggest}
           suggestPrefs={s.week.suggest_prefs}
@@ -902,6 +903,39 @@ export function HomeScreen() {
             seeAll={t.seeAll}
             onSeeAll={() => openWeb("/activity")}
           />
+          {s.recap.items?.length ? (
+            /* 🆕 T914 (أحمد «٣٥ ب» و«٣٧ أ»: «آخر ما شاهدت» كنشاط Letterboxd) — السطرُ خافتاً تحت العنوان، ثمّ آخرُ أربعة أعمال:
+               عددُ حلقات المسلسل داخل الملصق، وتقييمي وخطوطُ مراجعتي تحته (أحمد: «كلمة ٤ حلقات داخل البوستر والرموز تحت») */
+            <View style={{ marginHorizontal: PAGE_PAD, gap: 10 }}>
+              <Text size={13} muted numberOfLines={1}>{s.recap.line}</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {s.recap.items.map((it) => {
+                  const u = posterFor(it.poster_path, 120);
+                  return (
+                    <Pressable key={`${it.kind}-${it.id}`} onPress={() => openTitle(it.kind, it.id)} accessibilityRole="link" style={({ pressed }) => ({ flex: 1, maxWidth: "25%", opacity: pressed ? 0.8 : 1 })}>
+                      <View style={{ aspectRatio: 2 / 3, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2, borderWidth: 1, borderColor: tokens.border }}>
+                        {u ? <Image source={{ uri: u }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : null}
+                        {it.kind === "tv" && it.episodes > 0 ? (
+                          <View style={{ position: "absolute", top: 6, start: 6, paddingHorizontal: 7, height: 22, borderRadius: 11, justifyContent: "center", backgroundColor: "rgba(0,0,0,0.68)" }}>
+                            <Text size={11} weight="800" color="#fff" maxFontSizeMultiplier={1.2}>{t.recapEpisodes(it.episodes)}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 20, marginTop: 6 }}>
+                        {it.rating != null ? (
+                          <>
+                            <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(it.rating)}</Text>
+                            <MarkStar color={tokens.accent} />
+                          </>
+                        ) : null}
+                        {it.review ? <MarkLines color={tokens.accent} /> : null}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : (
           <Pressable onPress={() => openWeb("/activity")} accessibilityRole="link" style={({ pressed }) => [{ marginHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 16, opacity: pressed ? 0.85 : 1 }]}>
             <Text size={15} weight="700" style={{ flexShrink: 1, lineHeight: 20 }}>{s.recap.line}</Text>
             <View style={{ flexDirection: "row" }}>
@@ -915,6 +949,7 @@ export function HomeScreen() {
               })}
             </View>
           </Pressable>
+          )}
         </View>
       ) : null,
       ratings:

@@ -302,7 +302,7 @@ export async function GET(req: NextRequest) {
         ...(continueMovies.length ? { continue_movies: continueMovies, continue_movies_total: Math.min(WATCHING_MOVIES_MAX, stoppedMovieRows(await moviePositionsP, watchedMovieIds).length) } : {}),
         week: {
           days: body.weekDays.map((d) => ({ date: d.date, weekday: d.weekday, day_num: d.dayNum })),
-          entries: body.weekEntries.map((e) => ({ date: e.date, show_id: e.showTmdbId, title: e.title, poster_path: e.posterPath ?? null, ...(e.expected ? { expected: true } : {}) })),
+          entries: body.weekEntries.map((e) => ({ date: e.date, show_id: e.showTmdbId, ...(e.media === "movie" ? { kind: "movie" as const } : {}), title: e.title, poster_path: e.posterPath ?? null, ...(e.expected ? { expected: true } : {}) })),
           /* 🆕 D-1614 — «حلقة متوقّعة» لورقة اليوم بلغة القارئ (القاموسُ محجوز — `CAL_EXPECTED`) */
           expected_label: CAL_EXPECTED[locale === "en" ? "en" : "ar"],
           ...(week ? { suggest: week.items, suggest_prefs: week.prefs } : {}),

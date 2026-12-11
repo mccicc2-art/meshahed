@@ -1,3 +1,4 @@
+import type { FavCharacter, Feeling, Platform, Reactions } from "@/core/ratingExtras";
 import type { SeasonPart } from "@/core/seasonParts";
 import type { WatchPositionView } from "../watchPosition";
 import type { ReviewImage } from "@/core/reviewImages";
@@ -165,6 +166,13 @@ export type EpisodePagePayload = {
   my_spoiler: boolean;
   /** 🆕 T788 — صوري في مراجعتي للحلقة (صورُ تلك الحلقة أو GIF) — تغيب من خادمٍ أقدم */
   my_images?: ReviewImage[];
+  /** 🆕 T914 — وقتُ مشاهدتي ومنصّتُها وشعوري وشخصيّتي (هجرة ٣٢٣) — تغيب من خادمٍ أقدم */
+  my_watched_at?: string | null;
+  my_platform?: Platform | null;
+  my_feeling?: Feeling | null;
+  my_fav?: FavCharacter | null;
+  /** 🆕 T914 — تصويتُ المجتمع (يُحجب تحت ٢٠ صوتاً) */
+  reactions?: Reactions | null;
   /** 🆕 T788 — تقييمُ لوبز للحلقة: متوسّطُ تقييمات الناس وعددُها (أحمد: «لازم فيه تقييم المجتمع يظهر للحلقة») — `null` قبل أوّل تقييم */
   community?: { avg: number; votes: number } | null;
   reviews: {

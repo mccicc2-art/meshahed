@@ -140,7 +140,7 @@ export type HomeStoppedMovie = {
 export type HomeWeekDay = { date: string; weekday: string; day_num: string };
 /** 🆕 D-1587 — `poster_path` لورقة اليوم (يومٌ بأكثر من عمل): اختياريٌّ فخادمٌ أقدم لا يكسر التطبيق — الصفُّ يُرسم برمز العمل */
 /** 🆕 D-1614 — `expected`: موعدٌ متوقَّعٌ من الإيقاع الأسبوعيّ لا معلَن — يُرسم باهتاً. غائبٌ من خادمٍ أقدم */
-export type HomeWeekEntry = { date: string; show_id: number; title: string; poster_path?: string | null; expected?: boolean };
+export type HomeWeekEntry = { date: string; show_id: number; /** 🆕 T914 — فيلم؛ الغيابُ مسلسل */ kind?: "movie"; title: string; poster_path?: string | null; expected?: boolean };
 /** 🆕 T606 — مقترحٌ في «أسبوعك» حين يفرغ: فيلمٌ في السينما (`cinema`)، أو فيلمٌ يُعرض (`release`)، أو مسلسلٌ يبدأ (`starts`) */
 export type HomeWeekSuggest = {
   date: string;
@@ -299,7 +299,8 @@ export type HomePayload = {
     upcoming: HomeMixedCard[];
     shows: { items: HomeShowCard[]; total: number };
     movies: { items: HomeMovieCard[]; total: number };
-    recap: { line: string; posters: (string | null)[] } | null;
+    /** 🆕 T914 — `items`: آخرُ أربعة أعمالٍ («آخر ما شاهدت») — تغيب من خادمٍ أقدم */
+    recap: { line: string; posters: (string | null)[]; items?: RecapItem[] } | null;
     ratings: HomeRatedCard[];
     lists: {
       cards: LibraryListCard[];
@@ -371,3 +372,6 @@ export type DiscoverRail = {
 };
 
 export type DiscoverPayload = { rails: DiscoverRail[] };
+
+/** 🆕 T914 — عملٌ في «آخر ما شاهدت»: المسلسلُ بعدد حلقاته في الأسبوع، وتقييمي ومراجعتي عليه */
+export type RecapItem = { kind: "tv" | "movie"; id: number; poster_path: string | null; episodes: number; rating: number | null; review: boolean };

@@ -1,4 +1,6 @@
 "use server";
+import { cleanRatingExtras } from "@/core/ratingExtras";
+import { saveRatingExtras } from "@/lib/ratingExtras";
 import { cleanReviewImages } from "@/core/reviewImages";
 
 /* المدقّق ٦ نوفمبر — النوعُ وحده: الختمُ بالمصدر انتقل إلى `watchMark.ts` (R181)، والاستيرادُ الباقي كان تحذيرَ eslint */
@@ -1736,8 +1738,11 @@ export async function rateEpisode(input: {
   spoiler?: boolean | null;
   /** 🆕 T788 — صورُ مراجعة الحلقة: تُفحص (`cleanReviewImages`)، وغيابُها لا يكتب شيئاً */
   images?: unknown;
+  /** 🆕 T914 — الشعورُ والشخصيّةُ ووقتُ المشاهدة والمنصّة */
+  extras?: unknown;
 }) {
   const images = input.images === undefined ? undefined : cleanReviewImages(input.images);
+  const extras = cleanRatingExtras(input.extras);
   const showTmdbId = intId(input.showTmdbId);
   const season = intIn(input.season, 0, 1000);
   const episode = intIn(input.episode, 1, 20_000);
@@ -1796,6 +1801,12 @@ export async function rateEpisode(input: {
       if (imgError) fail(imgError);
     }
     await markWatchedUpTo(supabase, user.id, showTmdbId, season, episode).catch(() => undefined);
+    /* 🆕 T914 — بعد «حتى هنا»: صفُّ مشاهدتها موجودٌ فيُكتب وقتُه ومنصّتُه */
+    try {
+      await saveRatingExtras(supabase, user.id, { kind: "episode", show: showTmdbId, season, episode }, extras);
+    } catch (e) {
+      fail(e as { message?: string });
+    }
     /* 🆕 T713 — وتقييمُ الحلقة لافتتُه خلفيّةُ مسلسلها: تُخبّأ بعد الردّ كأخيه `saveRating` */
     after(() => warmFeedBackdrop("tv", showTmdbId));
   }
@@ -2583,8 +2594,11 @@ export async function saveRating(input: {
   hasSpoiler?: boolean;
   /** 🆕 T784 — صورُ الرأي: تُفحص هنا (`cleanReviewImages`)، **وغيابُها لا يكتب شيئاً** (D-152) */
   images?: unknown;
+  /** 🆕 T914 — الشعورُ والشخصيّةُ ووقتُ المشاهدة والمنصّة (`core/ratingExtras`) — الغائبُ لا يُكتب */
+  extras?: unknown;
 }) {
   const images = input.images === undefined ? undefined : cleanReviewImages(input.images);
+  const extras = cleanRatingExtras(input.extras);
   input = {
     ...input,
     tmdbId: intId(input.tmdbId),
@@ -2651,6 +2665,12 @@ export async function saveRating(input: {
   }
 
   if (!before) await watchedFromRating(supabase, user.id, input);
+  /* 🆕 T914 — بعد صفِّ المشاهدة (التقييمُ الأوّلُ يكتبه للتوّ) فيجد وقتُ المشاهدة صفَّه */
+  try {
+    await saveRatingExtras(supabase, user.id, { kind: "title", tmdbId: input.tmdbId, mediaType: input.mediaType === "tv" ? "tv" : "movie" }, extras);
+  } catch (e) {
+    fail(e as { message?: string });
+  }
   /* 🆕 T713 — خلفيّةُ العمل للافتة الرأي في المجتمع تُخبّأ الآن بعد الردّ، فيظهر أوّلُ ظهورٍ له بغلافه */
   after(() => warmFeedBackdrop(input.mediaType, input.tmdbId));
 

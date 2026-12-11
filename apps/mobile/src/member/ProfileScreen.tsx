@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
-import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, PixelRatio, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { PhotoViewer } from "../messages/PhotoViewer";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
@@ -55,7 +55,7 @@ import { KIND_SECTIONS, PROFILE_NUDGE_HINT, PROFILE_SECTIONS, profileSectionMeta
 import { profileUrl } from "@/core/media";
 import { browseGenreName, groupByGenre } from "@/core/browse";
 import { activityCaption, marksOf, topGenres, type TitleMark } from "@/core/profileKinds";
-import Svg, { Path, Polygon } from "react-native-svg";
+import { TitleMarkBadge } from "./TitleMarkBadge";
 import type {
   ProfileActivity,
   ProfileList,
@@ -2016,66 +2016,6 @@ function NudgeCard({ onGo, onLater }: { onGo: () => void; onLater: () => void })
       </View>
     </View>
   );
-}
-
-/**
- * 🆕 T892 — **شارةُ الملصق** (تصميمُ أحمد «٢»: خلفيّةٌ سوداءُ وكلُّ ما فيها بلون العلامة والنجمةُ ممتلئة) — بدل `RatingPill`.
- * تقييمٌ ومراجعة: الرقمُ والنجمةُ والخطوط؛ تقييمٌ وحدَه: الرقمُ والنجمة؛ مراجعةٌ وحدَها: الخطوط. لا هذا ولا ذاك: لا شارة.
- * **الرسمُ بـSvg لا بأيقونات الصور**: أحمد اشترط أن «أعلاها مساوٍ لبعض وأسفلها مساوٍ لبعض» — والنجمةُ والخطوطُ ارتفاعُهما ١٠ بالضبط
- * كارتفاع أرقام خطّ ١٤، وأيقونةُ PNG تحمل هامشاً داخليّاً يكسر المحاذاة.
- */
-/** 🆕 T899 (أحمد ٩ ديسمبر: «صغّر التقييم والنجمة والخطوط درجة») — ٩ بعد ١٠، ومقاسُ الرقم ١٣ بعد ١٤ */
-const MARK_H = 9;
-const MARK_DIGIT = 13;
-/** 🆕 T898 — نزولُ رقم الشارة على الآيفون، من مقاس خطّه (انظر `TitleMarkBadge`) */
-const MARK_DIGIT_DROP = 0.18;
-function MarkStar({ color }: { color: string }) {
-  return (
-    <Svg width={MARK_H} height={MARK_H} viewBox="3 3 18 17.5">
-      <Polygon points="12 3 14.8 9 21 9.7 16.4 14 17.7 20.5 12 17.3 6.3 20.5 7.6 14 3 9.7 9.2 9" fill={color} stroke={color} strokeWidth={1.2} strokeLinejoin="round" />
-    </Svg>
-  );
-}
-function MarkLines({ color }: { color: string }) {
-  /* الخطوطُ «حقّ الرفيو» — الثلاثةُ تبدأ وتنتهي داخل المربّع نفسِه فلا يزيد ارتفاعُها على النجمة */
-  return (
-    <Svg width={10} height={MARK_H} viewBox="0 0 22 20">
-      <Path d="M2 2.5h18M2 10h18M2 17.5h12" stroke={color} strokeWidth={4} strokeLinecap="round" fill="none" />
-    </Svg>
-  );
-}
-/**
- * 🆕 T899 (لقطةُ أحمد ٩ ديسمبر: «نزّل التقييم خلّه على نفس الخطّ معها بالمسطرة») — **الشارةُ على خطّ قرص الحلقة «S2 E1»**: القرصُ
- * داخل الملصق (أعلى ٨ وارتفاع ٢٤ من داخل حدّه ١)، والشارةُ فوق غلافه الخارجيّ — فبُعدُها ٩ = ٨ + الحدّ، وارتفاعُها ٢٤ مثله،
- * فأعلاهما وأسفلهما على خطٍّ واحد. والزجاجُ أخفُّ درجةً (٠٫٦٨ بعد ٠٫٨٢ — «ودرجة بسيطة شفافية»)
- */
-function TitleMarkBadge({ mark }: { mark: TitleMark | undefined }) {
-  const { tokens, locale } = useApp();
-  if (!mark || (mark.rating == null && !mark.review)) return null;
-  return (
-    <View
-      pointerEvents="none"
-      style={{ position: "absolute", top: 9, start: 9, height: 24, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.68)", borderWidth: 1, borderColor: withAlpha(tokens.accent, 0.45) }}
-    >
-      {mark.rating != null ? (
-        <>
-          {/* 🆕 T898 (لقطةُ أحمد ٩ ديسمبر: «هذي لازم تكون على صفّ واحد») — **الرقمُ ينزل إلى خطّ النجمة على الآيفون**: صعودُ Poppins
-              أطولُ من هبوطه، والسطرُ مقصوصٌ إلى ١٦، فيقع الرقمُ فوق وسط الشارة — قيس في اللقطة نحو ٢٫٥ نقطة (٠٫١٨ من مقاس الخطّ).
-              الإزاحةُ نسبةٌ من المقاس كي تبقى صحيحةً مع خطّ النظام الأكبر، والشارةُ بحجمها. أندرويد يحسب سطرَه بغير هذا ولم يُقَس — لا يُمسّ */}
-          <Text size={MARK_DIGIT} weight="800" color={tokens.accent} style={{ lineHeight: 15, includeFontPadding: false, fontVariant: ["tabular-nums"], ...(Platform.OS === "ios" ? { transform: [{ translateY: MARK_DIGIT * MARK_DIGIT_DROP * Math.min(PixelRatio.getFontScale(), SYSTEM_FONT_CAP) }] } : null) }}>{num(mark.rating, locale)}</Text>
-          <MarkStar color={tokens.accent} />
-        </>
-      ) : null}
-      {mark.review ? <MarkLines color={tokens.accent} /> : null}
-    </View>
-  );
-}
-/** لونٌ بشفافيّة — رموزُ الثيم سداسيّة (`#rrggbb`)، وما سواها يمرّ كما هو */
-function withAlpha(hex: string, a: number) {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
 /** شاراتُ صاحب الملفّ بمفتاح العمل — تقرؤها الصفوفُ كلُّها من سياقٍ واحد فلا تُمرَّر خاصّيّةً في كلِّ لوح */

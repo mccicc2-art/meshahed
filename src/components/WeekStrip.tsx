@@ -8,6 +8,8 @@ export interface WeekEntry {
   /** YYYY-MM-DD */
   date: string;
   showTmdbId: number;
+  /** 🆕 T914 — فيلمٌ في «مواعيدك» (تسجيلُ أحمد ١١ ديسمبر: Dune في التقويم لا في الرئيسيّة) — الغيابُ مسلسل */
+  media?: "tv" | "movie";
   title: string;
   label: string;
   /** 🆕 D-1587 — ملصقُ العمل لورقة اليوم في التطبيق (يومٌ فيه أكثرُ من عمل) — الويبُ لا يقرؤه */
@@ -134,7 +136,7 @@ export function WeekStrip({
             return (
               <Link
                 key={d.date}
-                href={`/show/${first.showTmdbId}`}
+                href={first.media === "movie" ? `/movie/${first.showTmdbId}` : `/show/${first.showTmdbId}`}
                 prefetch={false}
                 aria-label={`${d.weekday} ${d.dayNum} · ${list.map((e) => e.title).join("، ")}`}
                 className={`relative block h-full min-w-[120px] shrink basis-[200px] overflow-hidden rounded-xl border bg-surface-2 transition hover:brightness-110 ${
@@ -206,7 +208,7 @@ export function WeekStrip({
                       return (
                         <Link
                           key={`${e.showTmdbId}-${e.label}`}
-                          href={`/show/${e.showTmdbId}`}
+                          href={e.media === "movie" ? `/movie/${e.showTmdbId}` : `/show/${e.showTmdbId}`}
                           prefetch={false}
                           title={`${e.title} — ${e.label}`}
                           aria-label={`${e.title} — ${e.label}`}
@@ -309,7 +311,7 @@ export function WeekStrip({
           return has ? (
             <Link
               key={d.date}
-              href={`/show/${first.showTmdbId}`}
+              href={first.media === "movie" ? `/movie/${first.showTmdbId}` : `/show/${first.showTmdbId}`}
               prefetch={false}
               title={list.map((e) => `${e.title} — ${e.label}`).join("\n")}
               className={`${cell} border ${guess ? "border-dashed border-accent-2/30 opacity-75" : "border-accent-2/35 bg-accent-2/[0.06]"} hover:border-accent-2 transition`}

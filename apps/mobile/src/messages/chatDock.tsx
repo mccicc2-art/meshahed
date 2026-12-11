@@ -207,7 +207,8 @@ export function ChatDock({
   const inLH = tabUI ? 26 : 22;
   const BTN = tabUI ? 48 : 40;
   /* اللوحةُ لا تُرسم ولوحةُ المفاتيح ظاهرة — تنتظر نزولَها فتأخذ مكانَها */
-  const open = attach && kb === 0;
+  /* 🆕 T914 (أحمد «٢٩ ب»: الإضافاتُ شريطُ رموزٍ تحت الحقل كصفحة المنشور لا داخل «+») — لا لوحةَ دوائر: اللوحةُ لبحث GIF ولوبز وحدهما */
+  const open = attach && kb === 0 && mode !== "menu";
   /* البحثُ ولوحةُ المفاتيح ظاهرة: النتائجُ صفٌّ فوق الخانة كالواتس */
   const strip = searching && kb > 0;
   return (
@@ -247,16 +248,15 @@ export function ChatDock({
       {/* يلزم الزرّان قاعَ الحقل وهو ينمو (`items-end`) */}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
         {/* 🆕 D-1387 — زرٌّ واحدٌ «+» (أحمد: «مكان الزر واحد») يفتح ورقةً بخيارين: صورة · GIF */}
-        {onAttach ? (
+        {onAttach && searching ? (
         <Pressable
           onPress={() => {
             haptic.pick();
-            /* في البحث: ✕ يرجع إلى الدوائر (لا يُغلق اللوحة) */
-            if (searching) {
-              setMode("menu");
-              setQ("");
-              Keyboard.dismiss();
-            } else onAttach();
+            /* 🆕 T914 — ✕ يخرج من البحث كلِّه (لا دوائرَ يُرجع إليها) */
+            setMode("menu");
+            setQ("");
+            Keyboard.dismiss();
+            onAttachClose?.();
           }}
           disabled={sending}
           hitSlop={6}
@@ -294,6 +294,28 @@ export function ChatDock({
         </Pressable>
         )}
       </View>
+      {onAttach && !searching ? (
+        /* 🆕 T914 — شريطُ الإضافات الثابت: عملٌ من لوبز (رمزُ الفيلم الذهبيّ كصفحة المنشور) · صورة · GIF — يرتفع مع لوحة المفاتيح */
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: -6, marginBottom: -6 }}>
+          {onLoopz ? (
+            <Pressable onPress={() => { haptic.pick(); setMode("loopz"); if (!attach) onAttach(); }} disabled={sending} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.msgPickLoopz} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="film" size={21} color={tokens.accent} />
+            </Pressable>
+          ) : null}
+          {onImage ? (
+            <Pressable onPress={() => { haptic.pick(); onAttachClose?.(); onImage(); }} disabled={sending} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.msgPickImage} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="image" size={21} color={tokens.fg} />
+            </Pressable>
+          ) : null}
+          {onGif ? (
+            <Pressable onPress={() => { haptic.pick(); setMode("gif"); if (!attach) onAttach(); }} disabled={sending} hitSlop={4} accessibilityRole="button" accessibilityLabel={t.msgPickGif} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ borderWidth: 1.6, borderColor: tokens.fg, borderRadius: 5, paddingHorizontal: 3, paddingVertical: 1 }}>
+                <Text size={10} weight="800" maxFontSizeMultiplier={1}>GIF</Text>
+              </View>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {open ? <View style={{ height: panelHeight(), marginHorizontal: -16, paddingBottom: bottomInset }}>{panel}</View> : null}
     </View>
   );
