@@ -19,7 +19,8 @@ import { ImportAutoReview } from "./ImportAutoReview";
 import { ImportHistorySheet } from "./ImportHistorySheet";
 import { ImportFixSheet } from "./ImportFixSheet";
 import type { FixItem } from "@/core/importFix";
-import { importRecords, type ImportResult } from "./importPipeline";
+import { importRecords, type ImportResult, type ImportStopWhy } from "./importPipeline";
+import { useNavigation, usePreventRemove } from "expo-router";
 import { DONE_HOLD_MS, makeLine } from "../links/progressLine";
 import { importFromTrakt, traktRemembered } from "./trakt";
 import { TraktPendingSheet, type TraktPending } from "./TraktPendingSheet";
@@ -57,14 +58,29 @@ const MONO: Record<SourceId, string> = { imdb: "IM", mal: "MA", letterboxd: "Lb"
 /* 🆕 T881 — `sdDone`: ورقةُ حصيلة Serializd (التصميم «ب») */
 type Open = SourceId | "upload" | "history" | "fix" | "sdDone" | null;
 
+/** 🆕 T922 — أعمدةُ ملفّ Trakt الجانبيّ: معرّفُ Trakt مع «قُيّم في» أو «أُخفي في» — لا تاريخَ مشاهدة */
+function traktSideFile(headers: string[]): boolean {
+  const h = new Set(headers.map((x) => x.trim().toLowerCase()));
+  const trakt = [...h].some((x) => /^(show|movie|episode|season)\.ids\.trakt$/.test(x));
+  return trakt && (h.has("rated_at") || h.has("hidden_at")) && !h.has("watched_at") && !h.has("last_watched_at");
+}
+
 export function ImportScreen() {
   const { t, tokens, locale } = useApp();
   const toast = useRef<ToastHostRef>(null);
   const two = useSplitCols();
   const dict = t as unknown as Record<string, unknown>;
   const stop = useRef(false);
+  /** 🆕 T922 — سببُ الإيقاف لسطر «أُلغي»: زرُّ «إيقاف» أم الخروجُ من الشاشة */
+  const stopWhy = useRef<ImportStopWhy>("user");
   /* من غادر الشاشةَ والاستيرادُ يعمل يوقفه: حلقةٌ تكتب في الخلفيّة بلا شريطٍ يُرى ولا زرِّ إيقاف أسوأُ من توقّفٍ يُعاد (وكلُّ كتابةٍ `upsert`) */
-  useEffect(() => () => void (stop.current = true), []);
+  useEffect(
+    () => () => {
+      stopWhy.current = "left";
+      stop.current = true;
+    },
+    [],
+  );
 
   const [open, setOpen] = useState<Open>(null);
   /** 🆕 T537 — أخطاءُ استيرادٍ سابقٍ وجدتها إعادةُ الرفع (تُعرض بشروطها من الخادم) */
@@ -81,6 +97,21 @@ export function ImportScreen() {
   const [result, setResult] = useState<Result | null>(null);
   const [runs, setRuns] = useState<ImportRun[]>([]);
   const busy = phase === "reading" || phase === "matching" || phase === "writing";
+  /* 🆕 T922 (أحمد ١١ ديسمبر «نفذ») — **الخروجُ أثناء الاستيراد يُسأل عنه**: كان الرجوعُ يوقفه بصمت فيُختم «أُلغي» ويظنّ العضوُ أنّه
+     اكتمل — استيرادُ Bingers الكبير يأخذ دقائق. الآن «الاستيراد لم يكتمل»: «ابقَ حتى يكتمل» أو «أوقفه واخرج» (والمكتوبُ باقٍ) */
+  /* 🔴 مراجعةُ الوكيل (البند ١): `usePreventRemove` لا مستمعُ `beforeRemove` الخامّ — هو وحده يمنع سحبَ الرجوع الأصليَّ في آيفون
+     (native-stack)، والمستمعُ الخامُّ كان يترك الشاشةَ تخرج أصليّاً والحالُ في JS باقية */
+  const navigation = useNavigation() as unknown as { dispatch: (action: unknown) => void };
+  const [leaving, setLeaving] = useState<unknown>(null);
+  const [leaveAsk, setLeaveAsk] = useState<null | (() => void)>(null);
+  usePreventRemove(busy && leaving == null, ({ data }) => {
+    haptic.pick();
+    setLeaveAsk(() => () => setLeaving(data.action));
+  });
+  /* «أوقفه واخرج»: يُرفع المنعُ أوّلاً ثمّ يُنفَّذ الخروجُ المؤجَّل في الدورة التالية */
+  useEffect(() => {
+    if (leaving != null) navigation.dispatch(leaving);
+  }, [leaving, navigation]);
   /* توقّف (خطأٌ · إلغاء · خروجٌ من الشاشة) ⇒ الخطُّ يقف حيث هو */
   useEffect(() => {
     if (!busy) line.stop();
@@ -134,6 +165,7 @@ export function ImportScreen() {
 
   async function run(files: { name: string; uri: string }[], hint: SourceId | null) {
     stop.current = false;
+    stopWhy.current = "user";
     setOpen("upload");
     setError(null);
     setResult(null);
@@ -155,6 +187,16 @@ export function ImportScreen() {
         }
       }
       const got = await readAuto(bufs);
+      /* 🆕 T922 — **ملفٌّ من تصدير Trakt لا يحمل المشاهدات** (التقييماتُ أو المخفيّات): كان يمرّ بالمراجعة ثمّ لا يُكتب منه شيء —
+         ورفعه عضوان بدل ملفّ المشاهدات. يُقال له أين السجلُّ الكامل: زرُّ Trakt بالدخول */
+      if (got.kind === "tables" && got.tables.length && got.tables.every((tb) => traktSideFile(tb.headers))) {
+        setPhase("idle");
+        return void setError(
+          locale === "en"
+            ? "This is a Trakt export file without your watch history (ratings or hidden items). Use the Trakt row above to import everything by signing in."
+            : "هذا ملف من تصدير Trakt لا يحمل سجلّ مشاهداتك (التقييمات أو المخفيّات). استورد سجلّك كاملًا من زر Trakt في الأعلى بتسجيل الدخول.",
+        );
+      }
       if (got.kind === "tables") {
         setPhase("idle");
         return void swap(() => setReview({ tables: got.tables, skipped: got.skipped, bufs }));
@@ -205,6 +247,7 @@ export function ImportScreen() {
   /** المطابقةُ ثمّ التجميعُ ثمّ الكتابة — لكلِّ مصدر، و«من تطبيق آخر» بعد مراجعته. الأخطاءُ لمناديها */
   async function importParsed(records: RawRecord[], source: ImportRunSource, headers?: string[]) {
     stop.current = false;
+    stopWhy.current = "user";
     if (!records.length) {
       setPhase("idle");
       setError(t.importNothing);
@@ -215,6 +258,7 @@ export function ImportScreen() {
       records,
       {
         stopped: () => stop.current,
+        why: () => stopWhy.current,
         phase: (p) => {
           line.stage(p);
           setPhase(p);
@@ -517,7 +561,16 @@ export function ImportScreen() {
             {sdRun ? null : <Text size={12} muted style={{ lineHeight: 19, marginBottom: 12 }}>{t.importUploadHint}</Text>}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {sdRun ? null : <Button label={t.importUploadPick} disabled={busy} onPress={() => void pick(null)} style={{ opacity: busy ? 0.5 : 1 }} />}
-              {busy ? <Button label={t.importCancel} variant="ghost" onPress={() => void (stop.current = true)} /> : null}
+              {busy ? (
+                <Button
+                  label={t.importCancel}
+                  variant="ghost"
+                  onPress={() => {
+                    stopWhy.current = "user";
+                    stop.current = true;
+                  }}
+                />
+              ) : null}
             </View>
 
             {busy ? (
@@ -584,6 +637,29 @@ export function ImportScreen() {
             if (done.failed > 0) toast.current?.say(t.importFixFailed);
           }}
         />
+      ) : null}
+      {leaveAsk ? (
+        <Sheet title={locale === "en" ? "Import not finished" : "الاستيراد لم يكتمل"} onClose={() => setLeaveAsk(null)} placement="center">
+          <Text size={13} muted style={{ lineHeight: 20, marginBottom: 16 }}>
+            {locale === "en"
+              ? "If you leave now the import stops. What was already added stays in your library."
+              : "إذا خرجت الآن يتوقف الاستيراد. ما أُضيف حتى الآن يبقى في مكتبتك."}
+          </Text>
+          <View style={{ gap: 10 }}>
+            <Button label={locale === "en" ? "Stay until it finishes" : "ابقَ حتى يكتمل"} onPress={() => setLeaveAsk(null)} />
+            <Button
+              label={locale === "en" ? "Stop and leave" : "أوقفه واخرج"}
+              variant="ghost"
+              onPress={() => {
+                const go = leaveAsk;
+                setLeaveAsk(null);
+                stopWhy.current = "left";
+                stop.current = true;
+                go();
+              }}
+            />
+          </View>
+        </Sheet>
       ) : null}
       {review ? (
         <ImportAutoReview

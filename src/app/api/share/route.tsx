@@ -710,7 +710,8 @@ async function historyImage(locale: Locale, period: HistoryPeriod, hide: Set<str
 }
 
 /** 🆕 T782 — أقلُّ ما تُرسم له البطاقة: ثلاثُ حلقاتٍ مقيّمة (الزرُّ في التطبيق لا يظهر قبلها، وهذا حارسُ من ينادي المسارَ مباشرةً) */
-const EPISODE_CARD_MIN = 3;
+/* 🆕 T923 (أحمد ١١ ديسمبر: «يقدر يشارك تقييمه حتى لو قيّم حلقة») — حلقةٌ واحدةٌ تكفي لبطاقة «رأيي حلقة حلقة» (كانت ثلاثاً) */
+const EPISODE_CARD_MIN = 1;
 
 /**
  * 🆕 T792 — **«تقييم IMDb حلقة حلقة»**: بطاقةُ `episodesImage` نفسُها، وأرقامُ الخانات تقييمُ IMDb لكلِّ حلقة (`seasonImdbRatings` —

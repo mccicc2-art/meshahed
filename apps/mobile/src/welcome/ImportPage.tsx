@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { num } from "@/core/i18n";
 import { autoRecords, readAuto, runHeaders, type AutoOptions, type AutoTable, type KnownSource } from "@/core/importAuto";
@@ -73,8 +73,9 @@ export function useWelcomeImport() {
   /** 🆕 T882 — صفحةُ دخول Serializd (نفسُ صفحة الإعدادات `SerializdSheet`) */
   const [sdOpen, setSdOpen] = useState(false);
   const stop = useRef(false);
-  /* خرج من الترحيب والاستيرادُ يعمل ⇐ يتوقّف (كشاشة الاستيراد): ما كُتب باقٍ، والإعادةُ `upsert` */
-  useEffect(() => () => void (stop.current = true), []);
+  /* 🆕 T922 (أحمد ١١ ديسمبر «نفذ») — **إنهاءُ الترحيب لا يوقف الاستيراد**: كان يتوقّف حين يخرج العضوُ من الترحيب فيُختم «أُلغي» وقد
+     بقي نصفُه — وإنهاءُ الترحيب ليس طلبَ إيقاف، والعضوُ لا يرى الشريطَ بعده ليعرف. الحلقةُ تكمل حتى آخرها (`upsert` كلُّها)، والختامُ
+     يُبطل المكتبةَ والرئيسيّة فيراها كاملةً. الإيقافُ بيده يبقى حيث يظهر الشريط */
 
   const set = (id: ImportRowId, s: RowState) => setRows((p) => ({ ...p, [id]: s }));
   const failMsg = (e: unknown, parsed: boolean) => (e instanceof ApiError ? messageOf(e, dict, t.apiInternal) : parsed ? t.apiInternal : t.importNothing);

@@ -1174,11 +1174,19 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           rows={menuEps ? [
             /* الخياران تحت عنوانهما (يُعلَن للقارئ الآليّ حين تتبدّل الصفوف)، والمشاركةُ قبل الإغلاق كبقيّة الصفوف (T626) */
             { key: "eps-h", label: t.shareEpisodesAction, heading: true, onPress: () => undefined },
-            ...(d.kind === "tv" && (d.me.episodes_rated ?? 0) >= 3
+            /* 🆕 T923 (أحمد ١١ ديسمبر: «يقدر يشارك تقييمه حتى لو قيّم حلقة») — «تقييمي» من حلقةٍ واحدةٍ مقيّمة لا ثلاث (كان T782) */
+            ...(d.kind === "tv" && (d.me.episodes_rated ?? 0) >= 1
               ? [{ key: "eps-mine", icon: "star" as const, label: t.shareEpisodesMine, onPress: () => void shareEpisodes("mine").then((ran) => { if (ran) { setMenuOpen(null); setMenuEps(false); } }) }]
               : []),
             { key: "eps-imdb", icon: "grid" as const, label: t.shareEpisodesImdb, onPress: () => void shareEpisodes("imdb").then((ran) => { if (ran) { setMenuOpen(null); setMenuEps(false); } }) },
           ] : [
+            /* 🆕 T923 (أحمد ١١ ديسمبر بلقطةٍ مرقّمة) — الترتيبُ: غلافُ العمل · شارك تقييم الحلقات · أرسِله لـ… · مشاركة الرابط، ثمّ البطاقةُ الحمراء */
+            { key: "art", icon: "palette", label: t.artTitle, onPress: () => { setMenuOpen(null); setArt(true); } },
+            /* 🆕 T782 — بطاقةُ «رأيي حلقة حلقة» من ثلاث حلقاتٍ مقيّمة: قبلها تخرج البطاقةُ شبهَ فارغة.
+               🆕 T792 — والصفُّ لكلِّ مسلسل: يفتح «تقييمي · تقييم IMDb»، ومن لم يقيّم ثلاثاً يشارك بطاقةَ IMDb مباشرةً (خيارٌ واحدٌ لا يُسأل عنه) */
+            ...(d.kind === "tv"
+              ? [{ key: "episodes", icon: "grid" as const, label: t.shareEpisodesAction, onPress: () => ((d.me.episodes_rated ?? 0) >= 1 ? setMenuEps(true) : void shareEpisodes("imdb").then((ran) => ran && setMenuOpen(null))) }]
+              : []),
             /* 🆕 11-M · M5 — «أرسِله لـ…» ورقةٌ أصليّة (`SendTitleSheet`) لا بابُ `/people?send=` */
             { key: "send", icon: "send", label: t.shareSendTitle, tone: "accent", onPress: () => { setMenuOpen(null); setSendOpen(true); } },
             /* 🆕 T792 — حُذف «نسخ الرابط» (أحمد ٦ ديسمبر «٢ب»): «مشاركة الرابط» تحته، وورقةُ النظام فيها «نسخ» */
@@ -1186,12 +1194,6 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                ثمّ طلبُ ورقة النظام في اللحظة نفسِها يُرفض في آيفون (لا تُعرض ورقةٌ والنافذةُ تختفي) والرفضُ كان يُبلع. الورقةُ تُعرض فوق اللوح
                ثمّ يُغلق حين تُغلق. والاسمُ «مشاركة الرابط» («١أ»): الفعلُ رابطٌ لا صورةُ بطاقة */
             { key: "share", icon: "share", label: t.shareLinkAction, onPress: () => void share().finally(() => setMenuOpen(null)) },
-            /* 🆕 T782 — بطاقةُ «رأيي حلقة حلقة» من ثلاث حلقاتٍ مقيّمة: قبلها تخرج البطاقةُ شبهَ فارغة.
-               🆕 T792 — والصفُّ لكلِّ مسلسل: يفتح «تقييمي · تقييم IMDb»، ومن لم يقيّم ثلاثاً يشارك بطاقةَ IMDb مباشرةً (خيارٌ واحدٌ لا يُسأل عنه) */
-            ...(d.kind === "tv"
-              ? [{ key: "episodes", icon: "grid" as const, label: t.shareEpisodesAction, onPress: () => ((d.me.episodes_rated ?? 0) >= 3 ? setMenuEps(true) : void shareEpisodes("imdb").then((ran) => ran && setMenuOpen(null))) }]
-              : []),
-            { key: "art", icon: "palette", label: t.artTitle, onPress: () => { setMenuOpen(null); setArt(true); } },
             ...(d.kind === "tv"
               ? [d.me.dropped
                   ? { key: "drop", icon: "play" as const, label: t.resumeWatching, tone: "accent" as const, divider: true, onPress: () => { setMenuOpen(null); drop.mutate(!d.me.dropped); } }

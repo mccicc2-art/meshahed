@@ -397,6 +397,19 @@ function linkFailRecently(alert: LinkAlert): boolean {
   return false;
 }
 
+/**
+ * 🆕 T922 — **سطرُ «لماذا توقّف الاستيراد»** بلا تنبيه: العضوُ أوقفه أو خرج من الشاشة — ليس عطلاً فلا يُزعج المديرين، لكنّه يُكتب كي
+ * يُفرَّق في السجلّ بين «أوقفه» و«تعطّل عندنا» (كان «أُلغي» وحده). العطلُ نفسُه يمرّ من `notifyLinkFailure` بتنبيهه. لا يُنتظر.
+ */
+export function logImportStop(source: string, why: string) {
+  if (!/^[a-z]{2,16}$/.test(source) || !/^[a-z0-9_]{1,40}$/.test(why)) return;
+  quiet(async () => {
+    if (!hasServiceKey()) return;
+    const db = await createServiceClient();
+    await db.rpc("log_runtime_error", { p_route: "import:stop", p_digest: `import:stop:${source}:${why}`, p_kind: "ImportStop", p_message: `source=${source} why=${why}` });
+  });
+}
+
 export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** 🆕 T837 — وصفُ السبب المنقّى للسجلّ، 🆕 T901 ولنصِّ رفض Trakt (لا يدخل مفتاحَ التنبيه) */ note?: string } = {}) {
   if (linkFailRecently(alert)) return;
   quiet(async () => {

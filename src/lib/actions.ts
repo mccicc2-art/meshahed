@@ -6808,19 +6808,60 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
 
   /* 🆕 **وفيلمٌ وصل بلا ملصق** (Simkl · Bingers · أفلامُ MyAnimeList) تُجلب تفاصيلُه كأخيه المسلسل أعلاه: التطبيقُ لا يشغّل
      مزامنةَ ملصقات الويب، فعملٌ بلا ملصقٍ يبقى فارغاً فيه (درسُ Trakt، R277). عشرةٌ في المرّة، وفشلُ واحدٍ لا يوقف الدفعة */
+  /* 🔴 T922 (أحمد ١١ ديسمبر «س٤٥ أ» ثمّ «نفذ») — **الملصقاتُ لا تؤخّر الكتابة**: ستّون فيلماً بلا ملصقٍ كانت ستَّ رحلاتٍ متعاقبةٍ إلى
+     TMDB قبل أن يُكتب فيلمٌ واحد، فيطول الطلبُ حتى يُقطع ويتوقّف استيرادُ Bingers كلُّه عند خطوة الأفلام («أُلغي» بلا سببٍ مسجّل —
+     سبعٌ من ثماني محاولاتٍ توقّفت هناك). الآن: جلبٌ بمهلةٍ قصيرة (ما وصل خلالها يُكتب بملصقه)، وما بقي يُكتب بلا ملصقٍ فوراً
+     ثمّ يُملأ ملصقُه **بعد الردّ** (`after`) — العضوُ لا ينتظره، والكتابةُ لا تسقط إن تأخّر TMDB */
   const bare = movies.filter((mv) => !mv.posterPath);
-  for (let i = 0; i < bare.length; i += 10) {
-    await Promise.all(
-      bare.slice(i, i + 10).map(async (mv) => {
-        try {
-          const m = await (await import("@/lib/tmdb")).getMovie(intId(mv.tmdbId));
-          mv.posterPath = m.poster_path ?? null;
-          if (!mv.title) mv.title = m.title ?? "";
-        } catch {
-          /* يبقى بلا ملصق — تملؤه زيارتُه الأولى على الويب */
-        }
-      }),
-    );
+  const late: { tmdbId: number }[] = [];
+  if (bare.length) {
+    const { getMovie } = await import("@/lib/tmdb");
+    const deadline = Date.now() + POSTER_BUDGET_MS;
+    for (let i = 0; i < bare.length; i += 20) {
+      if (Date.now() > deadline) {
+        late.push(...bare.slice(i).map((mv) => ({ tmdbId: intId(mv.tmdbId) })));
+        break;
+      }
+      await Promise.all(
+        bare.slice(i, i + 20).map(async (mv) => {
+          try {
+            /* المهلةُ ما بقي من الميزانية لا أربعُ ثوانٍ لكلِّ دفعة (مراجعةُ الوكيل، البند ٢) */
+            const left = Math.max(0, deadline - Date.now());
+            const m = await Promise.race([getMovie(intId(mv.tmdbId)), new Promise<null>((r) => setTimeout(() => r(null), left))]);
+            if (!m) return void late.push({ tmdbId: intId(mv.tmdbId) });
+            mv.posterPath = m.poster_path ?? null;
+            if (!mv.title) mv.title = m.title ?? "";
+          } catch {
+            late.push({ tmdbId: intId(mv.tmdbId) });
+          }
+        }),
+      );
+    }
+  }
+  if (late.length) {
+    const { after } = await import("next/server");
+    after(async () => {
+      const { getMovie } = await import("@/lib/tmdb");
+      for (let i = 0; i < late.length; i += 10) {
+        await Promise.all(
+          late.slice(i, i + 10).map(async ({ tmdbId }) => {
+            try {
+              const m = await getMovie(tmdbId);
+              if (!m.poster_path) return;
+              /* ما كان له ملصقٌ لا يُمسّ — الملءُ للفارغ وحدَه، في المتابعة وصفِّ التقييم كليهما (مراجعةُ الوكيل، البند ٣) */
+              const fill = { poster_path: safeImagePath(m.poster_path), ...(m.title ? { title: String(m.title).slice(0, 300) } : {}) };
+              await Promise.all(
+                (["follows", "ratings"] as const).map((table) =>
+                  supabase.from(table).update(fill).eq("user_id", user.id).eq("media_type", "movie").eq("tmdb_id", tmdbId).is("poster_path", null),
+                ),
+              );
+            } catch {
+              /* يبقى بلا ملصق — تملؤه زيارتُه الأولى */
+            }
+          }),
+        );
+      }
+    });
   }
   for (const sh of shows) {
     const tv = tvOf.get(intId(sh.tmdbId));
@@ -7158,6 +7199,9 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
     reviewsSkipped: reviewsSkipped + reviewsDropped,
   };
 }
+
+/** 🆕 T922 — مهلةُ جلب ملصقات الأفلام داخل طلب الكتابة؛ ما يتأخّر عنها يُملأ بعد الردّ */
+const POSTER_BUDGET_MS = 4000;
 
 /** سقفُ أعمال المفضّلة في الطلب الواحد — `IMPORT_CHUNK.favorites` في `importBuild` */
 const IMPORT_CHUNK_FAV = 60;

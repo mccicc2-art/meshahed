@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 /**
  * 🆕 T782 — `GET /api/v1/me/episode-card/image?id=` — صورةُ «رأيي في … حلقة حلقة» للتطبيق. **الراسمُ راسمُ الويب نفسُه**
- * (`/api/share?kind=episodes`) — بابُه للتطبيق لا نسخةٌ منه، كـ`/me/history-card/image`. أقلُّ من ثلاث حلقاتٍ مقيّمة ⇒ `409`.
+ * (`/api/share?kind=episodes`) — بابُه للتطبيق لا نسخةٌ منه، كـ`/me/history-card/image`. بلا حلقةٍ مقيّمة ⇒ `409` (🆕 T923 — كانت ثلاثاً).
  * 🆕 T792 — `?src=imdb`: بطاقةُ تقييم IMDb لكلِّ حلقة — `409` إن لم يُرسم رقمٌ واحد، و`503` إن غاب موسمٌ عن OMDb (حصّة · مهلة).
  */
 export async function GET(req: NextRequest) {
