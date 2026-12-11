@@ -68,11 +68,64 @@ const ATTEMPT_MS = 14_000;
  * وتنزل بأسوأ بحثٍ إلى ~٩ث. **والأخيرُ يبقى ١٤ث**: لا بديلَ بعده، وقطعُه مبكّراً يعني «لم أجد» بدل نتيجةٍ متأخّرة.
  */
 const FALLBACK_AFTER_MS = 6_000;
+/**
+ * 🆕 M-32 (المراقب ١٠ ديسمبر، وافق خالد «نحسّن التعامل مع النفاد») — **النفادُ والضغطُ لا يُنهيان البحث من أوّل ردّ**.
+ * سجلُّ الإنتاج (١٠–١١ ديسمبر): كلُّ بحثٍ بقي بلا جواب كان الأخيرُ فيه (`flash-lite`) ردّ 503 «ضغطٌ عالٍ، حاول لاحقاً» خلال ثانيةٍ
+ * من فشل الأوّل — فانتهت السلسلةُ والمهلةُ لم تُستهلك. فـ:
+ *  - **الأخيرُ يُعاد مرّةً** بعد وقفةٍ قصيرة إن ردّ 429 أو 5xx **سريعاً** (لا بعد مهلةٍ كاملة: من لم يُجب في ١٤ث لا يُنتظر مثلَها
+ *    مرّةً ثانية، والوقفةُ تكسر عنقودَ الضغط اللحظيّ).
+ *  - **نموذجٌ ردّ 429 (حصّتُه نفدت — وهي لكلِّ نموذجٍ على حدة) يُتخطّى دقيقةً** في هذه النسخة من الخادم: كلُّ بحثٍ بعده كان يطرق
+ *    البابَ نفسَه ويُرفض قبل أن يصل إلى البديل. **والأخيرُ لا يُتخطّى أبداً** — سلسلةٌ فارغةٌ تعني «لم أجد» بلا محاولة.
+ */
+const COOL_AFTER_429_MS = 60_000;
+const RETRY_PAUSE_MS = 1_500;
+/** ردٌّ بعد هذا لا يُعاد: البحثُ انتظر أصلاً، وإعادتُه تمدّه فوق أسوأ زمنٍ كان (٦ + ١٤ث) */
+const RETRY_IF_FAILED_WITHIN_MS = 4_000;
+const coolUntil = new Map<string, number>();
 
 type Attempt =
   | { ok: true; text: string }
-  /** `next`: جرّب النموذجَ التالي · `noThinking`: أعِد بلا حقل التفكير · `stop`: المفتاحُ نفسُه مرفوض */
-  | { ok: false; then: "next" | "noThinking" | "stop" };
+  /** `next`: جرّب النموذجَ التالي · `noThinking`: أعِد بلا حقل التفكير · `stop`: المفتاحُ نفسُه مرفوض ·
+   *  `status`: رمزُ HTTP إن وصل ردّ (لا مهلةَ ولا شبكة) */
+  | { ok: false; then: "next" | "noThinking" | "stop"; status?: number };
+
+/** M-32 — السلسلةُ بلا ما نفدت حصّتُه للتوّ، والأخيرُ باقٍ دائماً */
+function fullChain(): string[] {
+  const custom = process.env.GEMINI_MODEL?.trim();
+  return [...new Set([...(custom ? [custom] : []), ...MODEL_CHAIN])];
+}
+function liveChain(): string[] {
+  const models = fullChain();
+  const now = Date.now();
+  return models.filter((m, i) => i === models.length - 1 || (coolUntil.get(m) ?? 0) <= now);
+}
+
+/**
+ * نموذجٌ واحدٌ من السلسلة بقواعده كلِّها: بلا تفكيرٍ إن رُفض الحقل (400)، وتخطٍّ دقيقةً بعد 429، وإعادةٌ واحدةٌ للأخير (M-32).
+ * `onTry` يُنادى لكلِّ نداءٍ إلى Google (عدّادُ `try` في علامة البحث).
+ */
+async function askStep(model: string, last: boolean, key: string, prompt: string, ms: number, temperature: number, onTry?: () => void): Promise<Attempt> {
+  let thinking = true;
+  let retried = false;
+  for (;;) {
+    const t0 = Date.now();
+    const got = await askModel(model, key, prompt, thinking, ms, temperature);
+    onTry?.();
+    if (got.ok) return got;
+    if (got.then === "noThinking" && thinking) {
+      thinking = false;
+      continue;
+    }
+    const busy = got.status === 429 || (got.status ?? 0) >= 500;
+    if (got.status === 429 && !last) coolUntil.set(model, Date.now() + COOL_AFTER_429_MS);
+    if (last && busy && !retried && Date.now() - t0 < RETRY_IF_FAILED_WITHIN_MS) {
+      retried = true;
+      await new Promise((r) => setTimeout(r, RETRY_PAUSE_MS));
+      continue;
+    }
+    return got;
+  }
+}
 
 async function askModel(model: string, key: string, prompt: string, thinking: boolean, timeoutMs: number, temperature = 0.25): Promise<Attempt> {
   try {
@@ -103,7 +156,7 @@ async function askModel(model: string, key: string, prompt: string, thinking: bo
       console.error("[ai]", model, res.status, thinking ? "thinking" : "plain", body);
       if (res.status === 400 && thinking) return { ok: false, then: "noThinking" };
       if (res.status === 401 || res.status === 403) return { ok: false, then: "stop" };
-      return { ok: false, then: "next" };
+      return { ok: false, then: "next", status: res.status };
     }
     const data = (await res.json()) as {
       candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
@@ -140,8 +193,9 @@ export async function aiSuggestTitles(
 ): Promise<AiCandidate[] | null> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
-  const custom = process.env.GEMINI_MODEL?.trim();
-  const models = [...new Set([...(custom ? [custom] : []), ...MODEL_CHAIN])];
+  /* M-32 — `mdl` يبقى ترتيبَ النموذج في السلسلة الكاملة: تخطّي الأوّل لا يجعل البديلَ «الأوّل» في القياس */
+  const all = fullChain();
+  const models = liveChain();
 
   const ar = taste.locale !== "en";
   const lines: string[] = [
@@ -188,17 +242,15 @@ export async function aiSuggestTitles(
 
   const prompt = lines.join("\n");
   for (const [i, model] of models.entries()) {
-    const ms = i < models.length - 1 ? FALLBACK_AFTER_MS : ATTEMPT_MS;
-    let got = await askModel(model, key, prompt, true, ms);
-    if (info) info.tries += 1;
-    if (!got.ok && got.then === "noThinking") {
-      got = await askModel(model, key, prompt, false, ms);
+    const last = i === models.length - 1;
+    const ms = last ? ATTEMPT_MS : FALLBACK_AFTER_MS;
+    const got = await askStep(model, last, key, prompt, ms, 0.25, () => {
       if (info) info.tries += 1;
-    }
+    });
     if (got.ok) {
       const parsed = parseCandidates(got.text);
       if (parsed.length) {
-        if (info) info.model = i + 1;
+        if (info) info.model = all.indexOf(model) + 1;
         return parsed;
       }
       /* جوابٌ وصل ولم يُقرأ (JSON مقصوص أو قائمةٌ فارغة) — يُكتب ويُجرَّب التالي */
@@ -245,12 +297,11 @@ function parseCandidates(text: string): AiCandidate[] {
 export async function aiWriteJson(prompt: string, temperature = 0.8): Promise<unknown | null | undefined> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
-  const custom = process.env.GEMINI_MODEL?.trim();
-  const models = [...new Set([...(custom ? [custom] : []), ...MODEL_CHAIN])];
+  const models = liveChain();
   for (const [i, model] of models.entries()) {
-    const ms = i < models.length - 1 ? FALLBACK_AFTER_MS + 4_000 : ATTEMPT_MS;
-    let got = await askModel(model, key, prompt, true, ms, temperature);
-    if (!got.ok && got.then === "noThinking") got = await askModel(model, key, prompt, false, ms, temperature);
+    const last = i === models.length - 1;
+    const ms = last ? ATTEMPT_MS : FALLBACK_AFTER_MS + 4_000;
+    const got = await askStep(model, last, key, prompt, ms, temperature);
     if (got.ok) {
       const cleaned = got.text.replace(/^\s*```(?:json)?/i, "").replace(/```\s*$/, "").trim();
       try {
