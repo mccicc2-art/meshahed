@@ -180,7 +180,9 @@ const EXTRA_KEYS = new Set(["count", "screen", "tab", /* 🆕 المهمّة ٧�
   "bg",
   /* 🩺 T813 — `trailer.cover`: `sw` من يتحكّم بالصفحة (none · app · web) · `w` العرضُ المطلوب · `pri` البطاقةُ الأولى · `on` متّصل ·
      `rt` خرج طلبٌ فعلاً (سجلُّ توقيت) · `net` جوابُ جلبٍ ثانٍ من الصفحة (رقمُ HTTP، ٠ = رُمي خطأ) */
-  "sw", "w", "pri", "on", "rt", "net"]);
+  "sw", "w", "pri", "on", "rt", "net",
+  /* 🆕 M-33 — `skew` على `session.renew`/`session.mint`: ساعةُ الخادم ناقصاً ساعةَ الجوّال بالدقائق، حين يتجاوز الفرقُ دقيقتين */
+  "skew"]);
 const MAX_MARKS = 40;
 const WORD = /^[\w.-]{1,16}$/;
 const ROW_CHARS = 380;

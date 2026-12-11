@@ -54,6 +54,23 @@ const AHEAD_MS = 5 * 60_000;
 /** تجديدٌ مسبقٌ فشل بالشبكة والرمزُ ما زال صالحاً ⇒ يُعاد بعد هذا (لا حلقةَ ضيّقة) */
 const AHEAD_RETRY_MS = 60_000;
 /**
+ * 🆕 M-33 (المراقب ١٠ ديسمبر، وافق خالد «نصلحه الآن») — **عمرُ الرمز من الرمز نفسِه لا من ساعة الجوّال**.
+ * سجلُّ الإنتاج ٩ ديسمبر ٢١:٠٦–٢١:٠٨ UTC: آيفونٌ واحدٌ بعد أوّل دخولٍ جدّد ١٠٨ مرّاتٍ في دقيقتين وثلث (علاماتُه `src=ahead`، كلُّ
+ * تجديدٍ ٢٠٠–٧٠٠ms ثمّ التالي بعد ثانية — حدُّ `scheduleAhead` الأدنى) حتى ردّ الخادمُ 429 فسقطت الجلسةُ وسط الترحيب.
+ * الرمزُ يعيش ستَّ ساعات (`token.life` ≈ ٢١٬٦٠٠ث في الليلة نفسِها)، فلا يُجدوَل تجديدٌ بعد ثانيةٍ إلّا إن رأت ساعةُ الجوّال
+ * رمزاً جديداً على بُعد أقلَّ من خمس دقائق من انتهائه — أي ساعةٌ متقدّمةٌ نحو ستِّ ساعات. **سببُ تقدّمها لا يُقاس من العلامات**
+ * (لا ساعةَ جوّالٍ فيها)، فيُصلَح ما يثبت من الكود ويُقاس الباقي:
+ *  - `exp` يُحفظ **بتوقيت الجوّال**: فرقُ `iat` (وقتُ الخادم لحظةَ الإصدار) عن لحظة الاستلام يُطرح منه. فرقٌ دون دقيقتين (زمنُ
+ *    الرحلة وانحرافٌ عاديّ) لا يُمسّ — الأجهزةُ السليمة كما كانت حرفاً.
+ *  - **حدٌّ أدنى بين التجديدات الناجحة** (دقيقة): أيُّ سببٍ آخر يجعل الرمزَ الجديد «شائخاً» لا يصير حلقة.
+ *  - علامةُ `skew` (دقائق، بإشارتها) على التجديد والسكّ حين يتجاوز الفرقُ دقيقتين — فيُرى الجهازُ التالي بالرقم لا بالترجيح.
+ */
+const SKEW_TRUST_MS = 2 * 60_000;
+const RENEW_GAP_MS = 60_000;
+let lastAdoptAt = 0;
+/** فرقُ ساعة الخادم عن الجوّال (دقائق) في آخر رمزٍ اعتُمد، إن تجاوز `SKEW_TRUST_MS` — للعلامة وحدَها */
+let skewMin: number | null = null;
+/**
  * 🆕 المهمّة ٦٧٤ (فحصُ السلاسة، ١ ديسمبر) — **نافذةُ الانقطاع: فشلٌ مزدوجٌ لا يُنتظر مرّتين**. القياسُ (٢٢ نوفمبر–١ ديسمبر): التجديدُ
  * الذي يفشل بمحاولتيه (`why=net2`) يأخذ ٩٫٥ث، ويأتي **عناقيد** — ثلاثٌ إلى عشرٌ متتاليةٌ في الدقيقة نفسِها (آيفون ٣٠ نوفمبر
  * ٢٢:٠٦–٢٢:٠٧، أندرويد ٣٠ نوفمبر ٠٣:٠١–٠٣:٠٣)، وكلُّ شاشةٍ تُفتح فيها تنتظر ٩٫٥ث أخرى ثمّ تعود بلا رمزٍ كسابقتها. الآن بعد فشلٍ
@@ -123,6 +140,8 @@ type EventExtra = {
   e2?: string;
   /** 🆕 المهمّة ٦٧٤ — كم نداءً لـ`ensure` رُدّ فوراً في نافذة الانقطاع منذ آخر تجديد (طلبُ رمزٍ واحدٌ قد يعدّ اثنين: R53 يسأل مرّتين) */
   hold?: number;
+  /** 🆕 M-33 — ساعةُ الخادم ناقصاً ساعةَ الجوّال بالدقائق (سالبٌ = الجوّالُ متقدّم)، حين يتجاوز الفرقُ دقيقتين */
+  skew?: number;
 };
 
 let access: string | null = null;
@@ -152,6 +171,7 @@ function report(name: EventName, t0: number, extra: EventExtra) {
     extra = { ...extra, hold: held };
     held = 0;
   }
+  if ((name === "session.renew" || name === "session.mint") && extra.result === "ok" && skewMin !== null) extra = { ...extra, skew: skewMin };
   for (const l of eventListeners) l(name, Date.now() - t0, extra);
 }
 function changed() {
@@ -274,17 +294,34 @@ function b64urlToLatin1(s: string): string | null {
   }
   return out;
 }
-export function subOf(jwt: string): string | null {
+function claimsOf(jwt: string): { sub?: unknown; iat?: unknown } | null {
   try {
     const parts = jwt.split(".");
     if (parts.length !== 3) return null;
     const json = b64urlToLatin1(parts[1]);
     if (!json) return null;
-    const sub = (JSON.parse(json) as { sub?: unknown }).sub;
-    return typeof sub === "string" && sub ? sub : null;
+    const c = JSON.parse(json) as { sub?: unknown; iat?: unknown } | null;
+    return c && typeof c === "object" ? c : null;
   } catch {
     return null;
   }
+}
+export function subOf(jwt: string): string | null {
+  const sub = claimsOf(jwt)?.sub;
+  return typeof sub === "string" && sub ? sub : null;
+}
+/**
+ * M-33 — موعدُ الانتهاء بتوقيت الجوّال: `e` من الخادم ناقصاً فرقَ ساعته عن الجوّال (من `iat` لحظةَ الاستلام). بلا `iat` مقروء
+ * أو بفرقٍ دون `SKEW_TRUST_MS` ⇒ `e` كما هو.
+ */
+function localExp(a: string, e: number, at: number): number {
+  const iat = claimsOf(a)?.iat;
+  skewMin = null;
+  if (typeof iat !== "number" || !Number.isFinite(iat)) return e;
+  const off = iat * 1000 - at;
+  if (Math.abs(off) < SKEW_TRUST_MS) return e;
+  skewMin = Math.round(off / 60_000);
+  return Math.round(e - off / 1000);
 }
 
 async function post(url: string, headers: Record<string, string>, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<{ status: number; json: unknown }> {
@@ -312,10 +349,12 @@ function adoptTokens(a: string, e: number, rt: string, uid: string) {
   noteUp();
   restoreTried = true;
   access = a;
-  exp = e;
+  lastAdoptAt = Date.now();
+  /* M-33 — يُحفظ بتوقيت الجوّال أيضاً: الإعادةُ من الحفظ تقارن بساعة الجوّال نفسِها */
+  exp = localExp(a, e, lastAdoptAt);
   writeStored({ rt, uid });
-  writeAccess(a, e);
-  scheduleAhead(exp * 1000 - AHEAD_MS - Date.now());
+  writeAccess(a, exp);
+  scheduleAhead(Math.max(RENEW_GAP_MS, exp * 1000 - AHEAD_MS - Date.now()));
   changed();
 }
 
@@ -469,7 +508,8 @@ export const own = {
     if (!own.enabled()) return null;
     if (!access) restoreAccess();
     if (!access) return null;
-    if (exp * 1000 - Date.now() < SKEW_MS) return null;
+    /* M-33 — رمزٌ اعتُمد قبل أقلَّ من دقيقةٍ صالحٌ مهما قالت الساعة: الخادمُ أصدره للتوّ */
+    if (exp * 1000 - Date.now() < SKEW_MS && Date.now() - lastAdoptAt >= RENEW_GAP_MS) return null;
     return access;
   },
   /** الرمزُ الآن، أو بعد تجديدٍ واحدٍ مشترك إن كان عندنا رمزُ تجديد — وإلّا `null` (فيعمل الجسر) */
@@ -503,6 +543,8 @@ export const own = {
     /* A-69 — حتى يُجاب تجديدُ الإقلاع جواباً قاطعاً (نجح، أو رُفض فمُسحت الجلسة) يجدّد كلُّ تسخينٍ ولو أُعيد رمزٌ صالحٌ من الحفظ:
        هو ما يكشف جلسةً أُبطلت أثناء الغياب. فشلُ شبكةٍ لا يُعدّ جواباً — المحاولةُ بعد دقيقةٍ تجدّد فعلاً لا تعود فارغة */
     if (bootRenewDone && access && exp * 1000 - Date.now() > AHEAD_MS) return;
+    /* M-33 — تجديدٌ نجح قبل أقلَّ من دقيقة ⇒ لا تجديدَ مسبقٌ آخر (لا حلقةَ أيّاً كان السبب) */
+    if (bootRenewDone && access && Date.now() - lastAdoptAt < RENEW_GAP_MS) return;
     const p = renew(s, "ahead");
     renewing = p.finally(() => {
       renewing = null;
