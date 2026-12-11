@@ -19,6 +19,7 @@ import { localizeRows } from "@/lib/localize";
 import { getSuggestions, animePool, tabPool } from "@/lib/suggest";
 import { getLibState } from "@/lib/libState";
 import { BROWSE_GENRES, BROWSE_TAGS, browseGenreName, browseTagName, eraRange, genreIdsOf, lengthSpecFor, orJoin, seasonRange, type BrowseQuery } from "@/core/browse";
+import { companyIdsOf } from "@/core/studios";
 import { uniqueMyRows, type MyRow } from "@/core/myRows";
 import type { Locale } from "@/core/i18n";
 import type { RailWin } from "@/core/browse";
@@ -110,7 +111,9 @@ async function browseBase(b: BrowseQuery, region: string, anime: boolean): Promi
     to: seasonR?.to ?? eraR.to,
     minRate: b.rate,
     keywords: anime ? [ANIME_KEYWORD, ...tagIds] : tagIds.length ? [tagIds.join("|")] : undefined,
-    companies: studioIds.length ? studioIds : undefined,
+    /* 🆕 T934 — استوديوهاتُ المسلسلات والأفلام والأعمالُ الأصليّة بمعرّفاتها المقيسة (`core/studios.ts`) */
+    companies: anime ? (studioIds.length ? studioIds : undefined) : b.companies.length ? companyIdsOf(b.companies) : undefined,
+    networks: !anime && b.networks.length ? companyIdsOf(b.networks) : undefined,
     ...(anime ? {} : { status: orJoin(b.statuses.map((x) => x.code)) }),
     /* D-1551 — مواسمُ المسلسلات أو حلقاتُ الأنمي، تصفيةٌ بعد `/discover` (`tmdb.ts`) */
     length: lengthSpecFor(b, anime),

@@ -76,7 +76,7 @@ export type {
   CatalogPickerPayload,
   ListAddItemsBody,
 } from "@/core/contracts/library";
-export type { CuratedCard, CuratedRailKey, CuratedRailPayload, CuratedTab, PersonalCard, PersonalRailsPayload, DiscoverListsPayload, TrailerCard, TrailersRailPayload } from "@/core/contracts/discover";
+export type { CuratedCard, CuratedRailKey, CuratedRailPayload, CuratedTab, PersonalCard, PersonalRailsPayload, DiscoverListsPayload, StudioRailCard, TrailerCard, TrailersRailPayload } from "@/core/contracts/discover";
 export type {
   ToggleEpisodeBody,
   WatchUpToBody,

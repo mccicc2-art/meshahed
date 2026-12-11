@@ -22,7 +22,7 @@ import { haptic } from "../haptics";
 import { nativeListId } from "../list/route";
 import { profileHref } from "@/core/people";
 import { SearchStart } from "./SearchStart";
-import { ArtistRow, ArtistTile, Divided, MemberRow, MemberTile, RowsSkeleton, TileGrid, TilesSkeleton, TitleRow, WorkRow, type MemberFollow } from "./SearchRows";
+import { ArtistRow, ArtistTile, Divided, MemberRow, MemberTile, RowsSkeleton, TileGrid, TilesSkeleton, TitleRow, WorkRow, ListRow, type MemberFollow } from "./SearchRows";
 import { Segmented } from "../library/ToolsSheet";
 import { HeaderEdges } from "../HeaderEnd";
 import { MIN_QUERY, NO_FILTER, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending, type TitleFilter } from "./useSearch";
@@ -69,7 +69,8 @@ const HEADER_H = 64;
    العرضَ بلا تمريرٍ أفقيّ. بحثُ الغرف باقٍ في الخادم (`type=talk`) لتطبيقٍ أقدم */
 /* ↪️ T751 (الاستوديو، الجولة ٢٩ — أحمد ٣ ديسمبر: «القوائم احذفها من البحث سواء للايباد او الجوال .. ما يحتاج تكون موجوده فالبحث») —
    أربعةٌ: «قوائم» حُذفت تبويباً وقسماً في «الكل»، والخادمُ يبقى يعيدها لتطبيقٍ أقدم (والقوائمُ في «اكتشف» ومكتبتي) */
-const SCOPES: SearchScope[] = ["all", "titles", "artists", "members"];
+/* 🆕 T934 — «قوائم» بعد «أعضاء» (أحمد ١٢ ديسمبر): الخادمُ يبحث فيها منذ زمن (`searchPublicLists`) والويبُ يعرضها — التطبيقُ وحدَه كان بلا بابها */
+const SCOPES: SearchScope[] = ["all", "titles", "artists", "members", "lists"];
 const DESC_MIN = 8;
 const DESC_MAX = 600;
 const STORY_TRIALS_KEY = ["search:story-trials"] as const;
@@ -688,8 +689,8 @@ function ScopePane({
   const data = search.data;
   /* 🆕 T929 — «لا نتائج» لا تُقال عن مكتوبٍ سابق (فيديو أحمد ١١ ديسمبر: «johnny dee» بلا نتائج بقيت مرسومةً تحت «johnny de» حتى وصل
      ردُّه). النتيجةُ السابقةُ تبقى مرسومةً حين لها صفوف (`keepPreviousData` — لا ارتجاف)، وإن كانت فارغةً فالهيكلُ حتى يصل الجديد */
-  const nothing = !!data && !search.isPlaceholderData && !data.titles.length && !data.artists.length && !data.members.length;
-  const staleEmpty = !!data && search.isPlaceholderData && !data.titles.length && !data.artists.length && !data.members.length;
+  const nothing = !!data && !search.isPlaceholderData && !data.titles.length && !data.artists.length && !data.members.length && !data.lists?.length;
+  const staleEmpty = !!data && search.isPlaceholderData && !data.titles.length && !data.artists.length && !data.members.length && !data.lists?.length;
   const seeAll = (s: Exclude<SearchScope, "all">) => (k === "all" && data?.more[s] ? () => onScope(s) : null);
   /* D-1497 — سحبةٌ بين الألواح بدأت على صفٍّ لا تفتحه */
   const go = (f: () => void) => () => {
@@ -702,8 +703,10 @@ function ScopePane({
   const female = !!data?.artists[0]?.female;
   const allSections = data
     ? (works ? (["artists", ...sectionOrder(data, term).filter((x) => x !== "artists")] as SearchSection[]) : sectionOrder(data, term))
-        .filter((sec) => sec !== "talk" && sec !== "lists")
-        .map((sec: SearchSection) => ({ sec, has: sec === "titles" ? data.titles.length > 0 : sec === "artists" ? data.artists.length > 0 : sec === "members" ? data.members.length > 0 : true, el: (
+        .filter((sec): sec is SearchSection => sec !== "talk" && sec !== "lists")
+        /* ⚖️ T934 — **القوائمُ آخرُ «الكل» دائماً** (أحمد: «فالكل تكون اخر شيء») — ولو طابق اسمُ قائمةٍ المكتوبَ حرفاً */
+        .concat(["lists" as SearchSection])
+        .map((sec: SearchSection) => ({ sec, has: sec === "titles" ? data.titles.length > 0 : sec === "artists" ? data.artists.length > 0 : sec === "members" ? data.members.length > 0 : sec === "lists" ? (data.lists?.length ?? 0) > 0 : true, el: (
           sec === "titles" ? (
             <Section key={sec} title={works ? t.searchNamedWorks(female) : t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll} cols={titleCols}>
               {data.titles.map((r) => (
@@ -729,6 +732,12 @@ function ScopePane({
                   <MemberRow key={m.id} m={m} onPress={href ? go(() => leaveTo(href)) : null} />
                 );
               })}
+            </Section>
+          ) : sec === "lists" ? (
+            <Section key={sec} title={t.searchTabLists} show={(data.lists?.length ?? 0) > 0} seeAll={seeAll("lists")} seeAllLabel={t.searchSeeAll}>
+              {(data.lists ?? []).map((l) => (
+                <ListRow key={l.id} l={l} onPress={go(() => leaveTo(`/lists/${l.id}`))} />
+              ))}
             </Section>
           ) : null
         ) }))

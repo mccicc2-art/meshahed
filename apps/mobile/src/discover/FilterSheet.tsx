@@ -25,6 +25,7 @@ import {
   splitCountries,
 } from "@/core/browse";
 import { AWARDS, awardName } from "@/core/awards";
+import { ANIME_STUDIO_LOGOS, BROWSE_COMPANIES, BROWSE_NETWORKS, companyName, type BrowseCompany } from "@/core/studios";
 import { regionName } from "@/core/region";
 import { Segmented } from "../library/ToolsSheet";
 import { Bubble, BubbleRow, BUBBLE, LANG_GLYPH, STATUS_ICON, initials } from "./FilterBubbles";
@@ -111,6 +112,8 @@ export function FilterSheet({
     std: t.browseStudioGroup,
     /* D-1551 — المقياسُ يتبع التبويب: حلقاتُ الأنمي ومواسمُ المسلسلات */
     len: tab === "anime" ? t.browseEpisodesGroup : t.browseSeasonsGroup,
+    cmp: t.browseCompanyGroup,
+    net: t.browseNetworkGroup,
   };
   const anyLabel: Record<AxisKey, string> = {
     g: t.browseAllGenres,
@@ -125,6 +128,8 @@ export function FilterSheet({
     se: t.browseAnySeason,
     std: t.browseAnyStudio,
     len: tab === "anime" ? t.browseAnyEpisodes : t.browseAnySeasons,
+    cmp: t.browseAnyCompany,
+    net: t.browseAnyNetwork,
   };
   /* خياراتُ كلِّ محور — من `core/browse` حرفاً، بالقيمة التي يقرؤها الرابط */
   const options = useMemo((): Record<AxisKey, { value: string | number; label: string }[]> => ({
@@ -139,6 +144,8 @@ export function FilterSheet({
     st: BROWSE_STATUSES.map((x) => ({ value: x.slug, label: browseStatusName(x, lang) })),
     se: BROWSE_SEASONS.map((x) => ({ value: x.slug, label: browseSeasonName(x, lang) })),
     std: BROWSE_STUDIOS.map((x) => ({ value: x.slug, label: browseStudioName(x, lang) })),
+    cmp: BROWSE_COMPANIES.map((x) => ({ value: x.slug, label: companyName(x, lang) })),
+    net: BROWSE_NETWORKS.map((x) => ({ value: x.slug, label: t.browseNetworkName(companyName(x, lang)) })),
     len: BROWSE_LENGTHS.filter((x) => x.kind === (tab === "anime" ? "episodes" : "seasons")).map((x) => ({ value: x.slug, label: browseLengthName(x, lang) })),
   }), [type, lang, provs, t, tab]);
 
@@ -148,7 +155,8 @@ export function FilterSheet({
   /* 🆕 T722 — **ترتيبُ أحمد** (٢ ديسمبر، بعد ثلاث مراجعات: «البلد أهمّ من التقييم وسنة الإصدار»، «الحالة قبل الأخير، والتقييم قبل عدد
      المواسم»): ما يسأل عنه الباحثُ أوّلاً — أين أشاهد، ثمّ ماذا، ثمّ من أين — والأقلُّ استعمالاً آخراً. محاورُ التبويب وحدَها تُرسم
      (الحالةُ والطولُ للمسلسلات، والجائزةُ لغير الأنمي، وموسمُ الأنمي واستوديوهه له) */
-  const ORDER: AxisKey[] = ["p", "g", "co", "tag", "era", "lang", "rate", "len", "se", "st", "award", "std"];
+  /* 🆕 T934 — «الأعمالُ الأصليّة» ثمّ «الاستوديوهات» بعد المنصّات مباشرةً (اللوحةُ المعتمدة ١٢ ديسمبر): من أين تشاهد، ثمّ من صنع */
+  const ORDER: AxisKey[] = ["p", "net", "cmp", "g", "co", "tag", "era", "lang", "rate", "len", "se", "st", "award", "std"];
   const rows = ORDER.filter((k) => axes.includes(k));
   const img = (path: string | undefined | null) => (path ? posterFor(path, BUBBLE) : null);
   /* 🆕 T723 — المتعدّدُ يضيف ويرفع (أكثرُ من دائرةٍ في السطر)، والواحدُ يختار ويُلغي كما كان */
@@ -203,7 +211,25 @@ export function FilterSheet({
     } else if (key === "award") {
       bubbles = options.award.map((o) => <Bubble multi={multiAxis(key)} key={String(o.value)} on={isOn(o.value)} label={o.label} icon="trophy" onPress={() => pick("award", o.value)} />);
     } else if (key === "std") {
-      bubbles = BROWSE_STUDIOS.map((x) => <Bubble multi={multiAxis(key)} key={x.slug} on={isOn(x.slug)} label={browseStudioName(x, lang)} glyph={initials(x.name)} onPress={() => pick("std", x.slug)} />);
+      /* 🆕 T934 — شعارٌ حيث يملكه TMDB، وإلّا حرفان كما كان */
+      bubbles = BROWSE_STUDIOS.map((x) => {
+        const lg = ANIME_STUDIO_LOGOS[x.slug];
+        return <Bubble multi={multiAxis(key)} key={x.slug} on={isOn(x.slug)} label={browseStudioName(x, lang)} logo={lg ? { uri: `https://image.tmdb.org/t/p/w154${lg}`, mono: true } : null} glyph={initials(x.name)} onPress={() => pick("std", x.slug)} />;
+      });
+    } else if (key === "cmp" || key === "net") {
+      const list: BrowseCompany[] = key === "net" ? BROWSE_NETWORKS : BROWSE_COMPANIES;
+      bubbles = list.map((x) => (
+        <Bubble
+          multi={multiAxis(key)}
+          key={x.slug}
+          on={isOn(x.slug)}
+          /* «إنتاج Netflix» تحت شعار «الأصليّة» — أحمد: «حط كلمة انتاج فالشعار تحت» */
+          label={key === "net" ? t.browseNetworkName(companyName(x, lang)) : companyName(x, lang)}
+          logo={x.logo ? { uri: `https://image.tmdb.org/t/p/w154${x.logo}`, mono: x.mono, cover: x.cover } : null}
+          glyph={initials(x.en)}
+          onPress={() => pick(key, x.slug)}
+        />
+      ));
     } else {
       /* التصنيفُ والموضوعُ والحقبة: ملصقُ عملٍ منها */
       const src = key === "g" ? art.data?.g : key === "tag" ? art.data?.tag : art.data?.era;

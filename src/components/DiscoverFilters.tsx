@@ -1,5 +1,6 @@
 "use client";
 
+import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName } from "@/core/studios";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { getDict, num, type Locale } from "@/core/i18n";
@@ -91,6 +92,8 @@ export function DiscoverFilters({
   season,
   studio,
   length = null,
+  company = null,
+  network = null,
   edit = null,
   listsFilters,
   tabPrefs,
@@ -136,6 +139,10 @@ export function DiscoverFilters({
   studio?: string | null;
   /** 🆕 D-1551 — طولُ العمل: مواسمُ المسلسلات أو حلقاتُ الأنمي */
   length?: string | null;
+  /** 🆕 T934 — الاستوديوهات (slugs بفاصلة) */
+  company?: string | null;
+  /** 🆕 T934 — الأعمالُ الأصليّة (slugs بفاصلة) — المسلسلات وحدَها */
+  network?: string | null;
   /** 🆕 D-875: قائمةٌ ذكيّةٌ يُعدَّل شرطُها — **يُحمل في كلِّ رابطٍ يُبنى هنا** وإلّا ضاع وضعُ التعديل عند أوّل لمسة */
   edit?: string | null;
 }) {
@@ -158,6 +165,8 @@ export function DiscoverFilters({
     se?: string | null;
     std?: string | null;
     len?: string | null;
+    cmp?: string | null;
+    net?: string | null;
     /** 🆕 **«مسحتُ اختياري»** (D-817) — «امسح الكل» وحدَها تمرّرها */
     nf?: true;
   }) {
@@ -183,6 +192,8 @@ export function DiscoverFilters({
       se: next.se === undefined ? season : next.se,
       std: next.std === undefined ? studio : next.std,
       len: next.len === undefined ? length : next.len,
+      cmp: next.cmp === undefined ? company : next.cmp,
+      net: next.net === undefined ? network : next.net,
       /* 🆕 **ولا تُورَّث من الحالة** (D-817): **علامةُ فعلٍ لا حالةُ
          صفحة** — **ولو ورثتها كلُّ لمسةِ فلترٍ بعدها لبقيت في الرابط
          وأبطلت الافتراضيَّ إلى الأبد.** */
@@ -253,6 +264,9 @@ export function DiscoverFilters({
             std: next === "anime" ? studio : null,
             /* D-1551 — المقياسُ يتبع التبويب (مواسمُ المسلسلات، حلقاتُ الأنمي): لا يعبر بينهما */
             len: null,
+            /* 🆕 T934 — الاستوديو يعبر بين الأفلام والمسلسلات لا إلى الأنمي، و«الأصليّة» للمسلسلات وحدَها */
+            cmp: next === "anime" ? null : company,
+            net: next === "shows" ? network : null,
           };
     /* **و`edit` يعبر التبويبَ أيضاً** (D-875): **نوعُ الشرط يتبع التبويب**
        (`sectionToRuleType`)، **فمن نقل قائمتَه من الأفلام إلى المسلسلات قصد.** */
@@ -360,6 +374,16 @@ export function DiscoverFilters({
       clear: () => go({ std: null }),
     });
   }
+  /* 🆕 T934 — رقاقةٌ لكلِّ استوديو ولكلِّ «أصليّة» مختارة، و«×» تُسقط واحدةً وتُبقي أخواتها */
+  const listOf = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
+  for (const slug of listOf(network)) {
+    const x = BROWSE_NETWORKS.find((n) => n.slug === slug);
+    if (x) chips.push({ key: `net:${slug}`, label: t.browseNetworkName(companyName(x, loc)), clear: () => go({ net: listOf(network).filter((s) => s !== slug).join(",") || null }) });
+  }
+  for (const slug of listOf(company)) {
+    const x = BROWSE_COMPANIES.find((n) => n.slug === slug);
+    if (x) chips.push({ key: `cmp:${slug}`, label: companyName(x, loc), clear: () => go({ cmp: listOf(company).filter((s) => s !== slug).join(",") || null }) });
+  }
   const lengthObj = BROWSE_LENGTHS.find((x) => x.slug === length);
   if (lengthObj) {
     chips.push({
@@ -389,6 +413,8 @@ export function DiscoverFilters({
     season: season ?? null,
     studio: studio ?? null,
     length: length ?? null,
+    company,
+    network,
   };
 
   /* أيّ محاورَ تفتحها الورقة (D-180): كلُّها في الأعمال، وأربعةٌ في
@@ -485,6 +511,8 @@ export function DiscoverFilters({
                   se: null,
                   std: null,
                   len: null,
+                  cmp: null,
+                  net: null,
                 })
               }
             />
@@ -518,6 +546,8 @@ export function DiscoverFilters({
               se: next.season,
               std: next.studio,
               len: next.length,
+              cmp: next.company ?? null,
+              net: next.network ?? null,
             });
           }}
         />

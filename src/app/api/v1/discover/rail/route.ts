@@ -74,6 +74,8 @@ export async function GET(req: NextRequest) {
         se: sp.get("se") ?? undefined,
         std: sp.get("std") ?? undefined,
         len: sp.get("len") ?? undefined,
+        cmp: sp.get("cmp") ?? undefined,
+        net: sp.get("net") ?? undefined,
       });
       /* الجائزةُ سؤالٌ مغلق (طلبُ أحمد ٩ أغسطس): صفٌّ واحد بالفائزين في `popular` والبقيّةُ تصمت */
       if (browse.award) {

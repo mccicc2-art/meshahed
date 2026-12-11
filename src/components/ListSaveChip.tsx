@@ -105,13 +105,14 @@ export function ListAddChip({ listId, saved = false, locale }: { listId: string;
 /**
  * 🆕 T624 — ↗ آخرُ علامات البطاقة الأربع: ورقةُ النظام إن وُجدت وإلّا نسخُ الرابط. داخلَ رابط البطاقة فيوقف الانتقالَ قبل أن يعمل.
  */
-export function ListShareMark({ listId, title, locale }: { listId: string; title: string; locale: Locale }) {
+/** 🆕 T934 — `path` بدل `listId` لبطاقةٍ ليست قائمةً (الاستوديو · الأعمال الأصليّة): تُشارك صفحتَها نفسَها */
+export function ListShareMark({ listId, path, title, locale }: { listId?: string; path?: string; title: string; locale: Locale }) {
   const t = getDict(locale);
   const run = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     tap(6);
-    const url = siteUrl(shortPath(`/lists/${listId}`, { lang: locale }));
+    const url = siteUrl(shortPath(path ?? `/lists/${listId}`, { lang: locale }));
     try {
       if (navigator.share) {
         await navigator.share({ title, url });

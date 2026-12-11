@@ -1,4 +1,12 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
+import { EMPTY_LISTS_FILTER, listsFilterActive, listsFilterFromUrl, type ListsFilterQuery } from "@/core/contracts/discover";
+import { filterLists } from "@/lib/listsFilter";
+import type { ListsFilterOptions } from "@/components/ListsFilters";
+import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName } from "@/core/studios";
+import type { LibraryListCard } from "@/core/contracts/library";
+import type { PublicListCard } from "@/lib/data";
+import { studioRails } from "@/lib/studioRails";
+import type { StudioRailCard } from "@/core/contracts/discover";
 import Link from "next/link";
 import {
   getUser,
@@ -18,7 +26,8 @@ import { getLibState } from "@/lib/libState";
 import { CinemaSection } from "@/components/CinemaSection";
 import { cookies } from "next/headers";
 import { permanentMyRows, isMyRowsTab, uniqueMyRows, type MyRow } from "@/core/myRows";
-import { BROWSE_GENRES, BROWSE_TAGS, browseGenreName, browseTagName, lengthSpecFor } from "@/core/browse";
+import { BROWSE_GENRES, BROWSE_TAGS, browseGenreName, browseTagName, genreFitsType, lengthSpecFor } from "@/core/browse";
+import { companyIdsOf } from "@/core/studios";
 import { LOOPZ_PERSON } from "@/core/loopz";
 import { Avatar } from "@/components/Avatar";
 import { SavedFiltersRow } from "@/components/SavedFiltersRow";
@@ -38,7 +47,7 @@ import { TrailerRail } from "@/components/TrailerRail";
 import { TrailerStageDiscover } from "@/components/TrailerStage";
 import { getTrailerFeed, type TrailerScope } from "@/lib/trailers";
 import { TRAILER_SOUND_COOKIE, parseTrailerSound } from "@/lib/trailerPrefs";
-import { FRANCHISES, franchiseName, universeName, type Universe } from "@/core/universes";
+import { AWARD_SETS, DIRECTORS, FRANCHISES, franchiseName, universeName, type Universe } from "@/core/universes";
 import { awardBySlug, awardBody } from "@/core/awards";
 import { awardWins } from "@/core/awardsWins";
 import { Icon } from "@/components/Icon";
@@ -156,12 +165,22 @@ export default async function NewsPage({
     std?: string;
     /** 🆕 D-875: قائمةٌ ذكيّةٌ يُعدَّل شرطُها */
     edit?: string;
+    /** 🆕 T934 — محاورُ «تصفية القوائم» (`LF_URL_KEYS`) */
+    lt?: string;
+    lc?: string;
+    lg?: string;
+    lsr?: string;
+    lh?: string;
+    lp?: string;
+    ln?: string;
+    lo?: string;
   }>;
 }) {
   /* ✅ وبوّابةُ D-515 ورحلتُها سقطتا معاً (D-627) — الصفحةُ للضيف
      والمسجَّلِ سواء، والفرقُ في الصفوف الشخصيّة الذاتيّةِ الحراسة */
   const { locale, t } = await getT();
   const sp = await searchParams;
+  const lf = listsFilterFromUrl((k) => (sp as Record<string, string | undefined>)[k]);
   /* 🆕 **معرّفُ القائمة الذكيّة المعدَّلة** (D-875) — **شكلُه يُفحص هنا
      وملكيّتُه في المضيف** (`SavedFiltersHost`): **رابطٌ بمعرّفٍ غريبٍ لا
      يفتح وضعَ تعديل.** */
@@ -295,6 +314,8 @@ export default async function NewsPage({
         season={browse.season?.slug ?? null}
         studio={browse.studio?.slug ?? null}
         length={browse.length?.slug ?? null}
+        company={browse.companies.map((x) => x.slug).join(",") || null}
+        network={browse.networks.map((x) => x.slug).join(",") || null}
         listsFilters={
           tab === "lists"
             ? listsFiltersProps(
@@ -305,6 +326,7 @@ export default async function NewsPage({
                   : "all",
                 locale === "en" ? "en" : "ar",
                 t,
+                lf,
               )
             : undefined
         }
@@ -393,6 +415,7 @@ export default async function NewsPage({
           <ListsDiscovery
             locale={locale}
             t={t}
+            lf={lf}
             fr={FRANCHISES.some((f) => f.slug === sp.fr) ? sp.fr! : null}
             lsrc={
               ["curated", "community"].includes(sp.lsrc ?? "")
@@ -443,10 +466,23 @@ function listsFiltersProps(
   lsrc: "all" | "curated" | "community",
   loc: "ar" | "en",
   t: T,
+  lf: ListsFilterQuery = EMPTY_LISTS_FILTER,
 ) {
+  /* 🆕 T934 — خياراتُ ورقة «تصفية القوائم» بلغة القارئ — تُبنى هنا فلا تدخل تعريفاتُ القوائم حزمةَ المتصفّح */
+  const worldSlugs = ["marvel", "dcworld", "wizardingworld", "starwarsworld", "disneyworld", "anime", "minionsworld", "actionworlds", "adventure"];
+  const lfOptions: ListsFilterOptions = {
+    worlds: FRANCHISES.filter((f) => worldSlugs.includes(f.slug)).map((f) => ({ slug: f.slug, label: franchiseName(f, loc) })),
+    directors: DIRECTORS.map((u) => ({ slug: u.slug, label: universeName(u, loc) })),
+    awards: AWARD_SETS.map((u) => ({ slug: u.slug.replace(/^award-/, ""), label: universeName(u, loc) })),
+    networks: BROWSE_NETWORKS.map((x) => ({ slug: x.slug, label: t.browseNetworkName(companyName(x, loc)) })),
+    studios: BROWSE_COMPANIES.map((x) => ({ slug: x.slug, label: companyName(x, loc) })),
+    genres: BROWSE_GENRES.filter((g) => genreFitsType(g, "tv")).map((g) => ({ slug: g.slug, label: browseGenreName(g, loc) })),
+  };
   return {
     fr,
     lsrc,
+    lf,
+    lfOptions,
     franchises: FRANCHISES.map((f) => ({ slug: f.slug, label: franchiseName(f, loc) })),
     labels: {
       button: t.browseFilters,
@@ -467,14 +503,18 @@ async function ListsDiscovery({
   t,
   fr,
   lsrc,
+  lf = EMPTY_LISTS_FILTER,
 }: {
   locale: Locale;
   t: T;
+  /** 🆕 T934 — تصفيةٌ فاعلة تحلّ نتائجُها محلَّ الصفوف */
+  lf?: ListsFilterQuery;
   /** فلتر العالم من الرابط (?fr=slug) — دفعة أحمد الثالثة */
   fr: string | null;
   /** فلتر المصدر (?lsrc=) */
   lsrc: "all" | "curated" | "community";
 }) {
+  if (listsFilterActive(lf)) return <ListsFilterResults locale={locale} t={t} lf={lf} />;
   /* **صفُّ «من أتابعهم» حُذف (D-195، مواصفةُ أحمد بنصّها: «From People You
      Follow is not included. Community content remains in the separate
      Community section»).**
@@ -589,12 +629,35 @@ async function ListsDiscovery({
 
   const loc = locale === "en" ? ("en" as const) : ("ar" as const);
   const rows = fr ? FRANCHISES.filter((f) => f.slug === fr) : FRANCHISES;
+  /* 🆕 T934 — صفّا «الأعمال الأصليّة» و«الاستوديوهات» تحت «TOP» (أحمد ١٢ ديسمبر «٢ تحت توب ٢٥٠»): لا يظهران مع عالمٍ مختار */
+  const studio = !fr && lsrc !== "community" ? await studioRails(loc).catch(() => null) : null;
+  const studioRail = (key: string, title: string, cards: StudioRailCard[]) =>
+    cards.length === 0 ? null : (
+      <PosterRail key={key} title={title} icon="sparkle-star">
+        {cards.map((c) => (
+          <RailItem key={c.slug} size="list">
+            <Link href={c.href} className="block">
+              <div className="rounded-2xl border border-border bg-surface overflow-hidden w-full">
+                {/* الهيكلُ نفسُه (`ListCardShell`) — وبلا ♥ ولا 💬 ولا ★: البطاقةُ قسمٌ مصفّىً لا قائمةٌ تُحفظ أو تُقيَّم */}
+                <ListCardShell
+                  name={c.name}
+                  ownerName={null}
+                  countText={c.count_label}
+                  posters={c.posters.map((p) => posterUrl(p, "w185")).filter(Boolean) as string[]}
+                  share={<ListShareMark path={c.href} title={c.name} locale={locale} />}
+                />
+              </div>
+            </Link>
+          </RailItem>
+        ))}
+      </PosterRail>
+    );
 
   return (
     <div className="space-y-6">
       {/* الزرّ صعد إلى سطر التبويبات (داخل DiscoverFilters) — هنا
           رقائق المختار وحدها، كصفّ رقائق تبويب الأعمال (طلب أحمد) */}
-      <ListsFilters variant="chips" {...listsFiltersProps(fr, lsrc, loc, t)} />
+      <ListsFilters variant="chips" {...listsFiltersProps(fr, lsrc, loc, t, lf)} />
       {/* 🆕 T450 — **بابا الإنشاء تحت الرقائق** («＋ قائمة جديدة | ✦ قائمة ذكيّة») إلى `/lists/new` من الكتالوج كلِّه
           — قوائمُ ذكيّةٌ في «اكتشف» كما في Trakt (أحمد: «نبي قوائم ذكية ف اكتشف»). **للمسجَّل وحدَه**: الإنشاءُ بحساب. */}
       {me && <NewListBar locale={locale} from="discover" />}
@@ -648,7 +711,15 @@ async function ListsDiscovery({
              كاملاً. */
           const sets = f.sets.filter((u) => curated.has(u.slug));
           if (sets.length === 0) return null;
+          const after =
+            f.slug === "top250" && studio ? (
+              <Fragment key="studio-rails">
+                {studioRail("originals", t.browseNetworkGroup, studio.originals)}
+                {studioRail("studios", t.browseCompanyGroup, studio.studios)}
+              </Fragment>
+            ) : null;
           return (
+          <Fragment key={f.slug}>
           <PosterRail
             key={f.slug}
             title={franchiseName(f, loc)}
@@ -687,6 +758,8 @@ async function ListsDiscovery({
                 </RailItem>
             ))}
           </PosterRail>
+          {after}
+          </Fragment>
           );
         })}
     </div>
@@ -1054,6 +1127,8 @@ function filterQs(b: BrowseQuery): string {
     se: b.season?.slug ?? null,
     std: b.studio?.slug ?? null,
     len: b.length?.slug ?? null,
+    cmp: b.companies.map((x) => x.slug).join(",") || null,
+    net: b.networks.map((x) => x.slug).join(",") || null,
   });
   const i = href.indexOf("?");
   return i === -1 ? "" : href.slice(i + 1);
@@ -1192,6 +1267,9 @@ async function CuratedRails({
     /* الحالةُ محورُ المسلسلات (D-196) — و`discoverParams` يُسقطها في
        الأفلام من نفسه، فلا شرطَ هنا ولا تعريفان للقاعدة */
     status: status?.code ?? null,
+    /* 🆕 T934 — الاستوديوهات والأعمالُ الأصليّة بمعرّفاتها المقيسة؛ والشبكةُ يحرسها `discoverParams` للمسلسلات وحدَها */
+    companies: browse.companies.length ? companyIdsOf(browse.companies) : undefined,
+    networks: browse.networks.length ? companyIdsOf(browse.networks) : undefined,
     /* D-1551 — طولُ العمل (مواسم/حلقات) يُصفّى بعد `/discover` */
     length: lengthSpecFor(browse, false),
   };
@@ -2249,5 +2327,65 @@ async function GenresHint({ label }: { label: string }) {
     >
       {label}
     </Link>
+  );
+}
+
+/** 🆕 T934 — بطاقةُ العقد (`LibraryListCard`) إلى شكل بطاقة الصفحة (`PublicListCard`) — الحقولُ نفسُها بأسمائها هناك */
+function libraryCardToPublic(c: LibraryListCard): PublicListCard {
+  return {
+    id: c.id,
+    name: c.name,
+    kind: c.kind,
+    owner: c.owner,
+    owner_avatar: c.owner_avatar,
+    item_count: c.item_count,
+    posters: c.posters,
+    saves: c.saves,
+    likes: c.likes ?? 0,
+    reviews: c.reviews,
+    rating: c.rating,
+    can_save: c.can_save,
+    can_review: !!c.can_review,
+    saved_by_me: c.saved_by_me,
+    liked_by_me: c.liked_by_me,
+    my_review: c.my_review ? { rating: c.my_review.rating, body: c.my_review.body, hasSpoiler: c.my_review.has_spoiler } : null,
+    event: c.event,
+  };
+}
+
+/**
+ * 🆕 T934 — نتائجُ ورقة «تصفية القوائم» في الويب: شبكةُ بطاقات `PublicListsRail` نفسِها (`grid`)، وفوقها سطرُ العدد و«مسح التصفية»
+ * — كالتطبيق. الوصفةُ `filterLists` نفسُها التي يقرؤها بابُ التطبيق.
+ */
+async function ListsFilterResults({ locale, t, lf }: { locale: Locale; t: T; lf: ListsFilterQuery }) {
+  const r = await filterLists(locale, lf).catch(() => ({ lists: [] as LibraryListCard[], studios: [] as StudioRailCard[] }));
+  const total = r.lists.length + r.studios.length;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-13 font-bold text-muted">{total ? t.lfResults(num(total, locale)) : t.lfEmpty}</span>
+        <Link href="/news?tab=lists" className="text-13 font-bold text-accent">
+          {t.lfClear}
+        </Link>
+      </div>
+      {r.lists.length > 0 && <PublicListsRail lists={r.lists.map(libraryCardToPublic)} locale={locale} noPlay grid />}
+      {r.studios.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {r.studios.map((c) => (
+            <Link key={`${c.kind}-${c.slug}`} href={c.href} className="block">
+              <div className="rounded-2xl border border-border bg-surface overflow-hidden w-full">
+                <ListCardShell
+                  name={c.name}
+                  ownerName={null}
+                  countText={c.count_label}
+                  posters={c.posters.map((p) => posterUrl(p, "w185")).filter(Boolean) as string[]}
+                  share={<ListShareMark path={c.href} title={c.name} locale={locale} />}
+                />
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

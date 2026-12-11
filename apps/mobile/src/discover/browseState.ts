@@ -18,6 +18,7 @@ import {
   browseStudioName,
   browseTagName,
 } from "@/core/browse";
+import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName } from "@/core/studios";
 import { AWARDS, awardName } from "@/core/awards";
 import type { CuratedTab } from "../contracts";
 
@@ -45,9 +46,13 @@ export type BrowseState = {
   std: string | null;
   /** 🆕 D-1551 — طولُ العمل (`len`): مواسمُ المسلسلات أو حلقاتُ الأنمي */
   len: string | null;
+  /** 🆕 T934 — الاستوديوهات (`cmp`، slugs بفاصلة): المسلسلاتُ والأفلام */
+  cmp: string | null;
+  /** 🆕 T934 — «الأعمالُ الأصليّة» (`net`، slugs بفاصلة): المسلسلاتُ وحدَها — `/discover/movie` لا يعرف الشبكات */
+  net: string | null;
 };
 
-export const EMPTY_BROWSE: BrowseState = { g: null, lang: null, co: null, p: null, era: null, rate: null, tag: null, award: null, st: null, se: null, std: null, len: null };
+export const EMPTY_BROWSE: BrowseState = { g: null, lang: null, co: null, p: null, era: null, rate: null, tag: null, award: null, st: null, se: null, std: null, len: null, cmp: null, net: null };
 
 export function browseActive(b: BrowseState): boolean {
   return Object.values(b).some((v) => v !== null);
@@ -79,6 +84,8 @@ export function browseFromQuery(q: string): BrowseState {
     se: p.get("se"),
     std: p.get("std"),
     len: p.get("len"),
+    cmp: p.get("cmp"),
+    net: p.get("net"),
   };
 }
 
@@ -90,7 +97,7 @@ export type AxisKey = keyof BrowseState;
  */
 /* 🔴 T724 — **البلدُ واللغةُ خرجا** (قِيس على الإنتاج بعد R394): TMDB لا يقبل «|» فيهما، فـ«كوري · ياباني» أعاد عملاً واحداً
    بدل ستّين — اختيارٌ واحدٌ صادقٌ خيرٌ من «أو» تُفرغ الصفّ */
-export const MULTI_AXES: readonly AxisKey[] = ["p", "g", "tag", "st", "std"];
+export const MULTI_AXES: readonly AxisKey[] = ["p", "g", "tag", "st", "std", "cmp", "net"];
 
 /** قيمُ محورٍ كلُّها نصوصاً — الواحدةُ قائمةٌ من عنصر */
 export function axisValues(v: string | number | null): string[] {
@@ -161,6 +168,16 @@ export function axisValueLabel(
       const x = BROWSE_STUDIOS.find((e) => e.slug === v);
       return x ? browseStudioName(x, locale) : v;
     }
+    case "cmp": {
+      const x = BROWSE_COMPANIES.find((e) => e.slug === v);
+      return x ? companyName(x, locale) : v;
+    }
+    case "net": {
+      /* «إنتاج Netflix» — الكلمةُ تحت الشعار في الورقة، فالرقاقةُ تقولها كذلك */
+      const x = BROWSE_NETWORKS.find((e) => e.slug === v);
+      if (!x) return v;
+      return locale === "en" ? `${companyName(x, locale)} Originals` : `إنتاج ${companyName(x, locale)}`;
+    }
     case "len": {
       const x = BROWSE_LENGTHS.find((e) => e.slug === v);
       return x ? browseLengthName(x, locale) : v;
@@ -172,6 +189,6 @@ export function axisValueLabel(
 export function axesForTab(tab: CuratedTab): AxisKey[] {
   /* 🆕 D-1551 — «الطول» في الخانة الفارغة: حلقاتُ الأنمي ومواسمُ المسلسلات (الأفلامُ ثمانيةٌ فلا خانةَ فارغة) */
   if (tab === "anime") return ["g", "tag", "lang", "co", "p", "era", "rate", "se", "std", "len"];
-  if (tab === "shows") return ["g", "tag", "lang", "co", "p", "era", "rate", "award", "st", "len"];
-  return ["g", "tag", "lang", "co", "p", "era", "rate", "award"];
+  if (tab === "shows") return ["g", "tag", "lang", "co", "p", "era", "rate", "award", "st", "len", "net", "cmp"];
+  return ["g", "tag", "lang", "co", "p", "era", "rate", "award", "cmp"];
 }

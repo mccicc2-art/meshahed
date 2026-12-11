@@ -109,6 +109,20 @@ export function TitleRow({
   );
 }
 
+/** 🆕 T934 — صفُّ قائمةٍ في البحث (تبويبُ «قوائم» وقسمُها آخرَ «الكل»): الصفُّ نفسُه (`Row` · `Thumb`) بملصق أوّل أعمالها وعددها */
+export function ListRow({ l, onPress }: { l: { id: string; name: string; count: number; poster: string | null }; onPress: () => void }) {
+  const { t } = useApp();
+  return (
+    <Row onPress={onPress}>
+      <Thumb src={l.poster} shape="poster" icon="list" />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text size={15} weight="600" numberOfLines={1}>{l.name}</Text>
+        <Text size={13} muted numberOfLines={1}>{t.listCount(l.count)}</Text>
+      </View>
+    </Row>
+  );
+}
+
 export function ArtistRow({ a, onPress }: { a: SearchArtist; onPress: () => void }) {
   return (
     <Row onPress={onPress}>

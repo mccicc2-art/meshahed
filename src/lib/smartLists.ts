@@ -1,6 +1,7 @@
 import "server-only";
 
 import { eraRange, genreIdsOf, lengthSpecFor, orJoin, parseBrowse, seasonRange, type BrowseQuery } from "@/core/browse";
+import { companyIdsOf } from "@/core/studios";
 /* 🔑 **ومفرداتُ الشرط هي `FILTER_KEYS` بعينها** (D-816/D-818) — **ولا
    قائمةَ سماحٍ ثانيةً تُكتب من الذاكرة** (درسُ D-816 الذي كاد يُسقط
    كلَّ فلترٍ يُحفظ). */
@@ -168,7 +169,9 @@ export async function browseToFilter(
         ? [tagIds.join("|")]
         : undefined,
     status: orJoin(browse.statuses.map((x) => x.code)),
-    companies: studioIds.length ? studioIds : undefined,
+    /* 🆕 T934 — استوديوهاتُ المسلسلات والأفلام بمعرّفاتها المقيسة؛ والأنمي باستوديوهاته المحلولة بالاسم */
+    companies: anime ? (studioIds.length ? studioIds : undefined) : browse.companies.length ? companyIdsOf(browse.companies) : undefined,
+    networks: media === "tv" && browse.networks.length ? companyIdsOf(browse.networks) : undefined,
     length: lengthSpecFor(browse, anime),
   };
 

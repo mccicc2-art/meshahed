@@ -29,9 +29,16 @@ export function Bubble({
   image,
   glyph,
   icon,
+  logo,
+  mark,
   multi = false,
   size = BUBBLE,
 }: {
+  /** 🆕 T934 — شعارُ استوديو أو منصّة: يُحتوى داخل الدائرة بهامشٍ لا يُقصّ كالملصق. `mono` شعارٌ أحاديُّ اللون
+      يُرسم بلون النصّ (أبيضُ في الداكن، أسودُ في `daylight`) — شعارٌ أسودُ على دائرةٍ داكنة يختفي. `cover` أيقونةُ تطبيقٍ تملأ الدائرة */
+  logo?: { uri: string; mono: boolean; cover?: boolean } | null;
+  /** 🆕 T934 — صورةٌ من الحزمة (`require`) تملأ الدائرة: ختمُ لوبز لنوع «منسّقة» */
+  mark?: number;
   /** 🆕 T740 — قطرٌ آخرُ للدائرة نفسِها: صفحةُ «ما الذي يعجبك؟» في الترحيب أربعٌ في الصفّ فتكبر، وورقةُ التصفية بقطرها */
   size?: number;
   /** 🆕 T723 — سطرٌ يُختار منه أكثرُ من خيار: مربّعُ اختيارٍ لقارئ الشاشة لا زرُّ اختيارٍ واحد */
@@ -60,7 +67,18 @@ export function Bubble({
     >
       <View style={{ width: outer, height: outer, borderRadius: outer / 2, borderWidth: on ? RING : 1, borderColor: on ? tokens.accent : tokens.border, alignItems: "center", justifyContent: "center" }}>
         <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
-          {image ? (
+          {mark ? (
+            <Image source={mark} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+          ) : logo ? (
+            <Image
+              source={{ uri: logo.uri }}
+              style={logo.cover ? { width: "100%", height: "100%" } : { width: size * 0.7, height: size * 0.7 }}
+              contentFit={logo.cover ? "cover" : "contain"}
+              tintColor={logo.mono && !logo.cover ? tokens.fg : undefined}
+              cachePolicy="memory-disk"
+              transition={120}
+            />
+          ) : image ? (
             <Image source={{ uri: image }} style={{ width: "100%", height: "100%" }} contentFit="cover" contentPosition="top" cachePolicy="memory-disk" transition={120} />
           ) : glyph ? (
             <Text size={glyph.length > 2 ? 15 : 21} weight="800" maxFontSizeMultiplier={1} numberOfLines={1}>{glyph}</Text>
@@ -119,4 +137,43 @@ export const STATUS_ICON: Record<string, IconName> = { airing: "play", ended: "c
 export function initials(name: string): string {
   const w = name.replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
   return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] ?? "").slice(0, 2)).toUpperCase();
+}
+
+/**
+ * 🆕 T934 — **بلاطةُ خيارٍ نصّيّ** في ورقة «تصفية القوائم» (أحمد ١٢ ديسمبر: «تحتوي على واللي تحتها شكلها سيء حسن تصميمها» ← «ج»):
+ * أيقونةُ التطبيق نفسُها فوق كلمةٍ قصيرة، أربعٌ في الصفّ بعرضٍ متساوٍ. المختارُ إطارٌ أصفرُ واسمٌ أبيضُ ثقيل — **لغةُ الدائرة نفسُها**
+ * (حلقةٌ صفراء) في شكلٍ يناسب خياراً بلا صورة؛ والكبسولةُ الصفراء لا تُستعمل للتصفية (قاعدةُ ٢٦ نوفمبر).
+ */
+export function FilterTile({ on, label, icon, onPress }: { on: boolean; label: string; icon?: IconName; onPress: () => void }) {
+  const { tokens } = useApp();
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.pick();
+        onPress();
+      }}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        flex: 1,
+        minHeight: icon ? 66 : 48,
+        borderRadius: 14,
+        borderWidth: on ? 2 : 1,
+        borderColor: on ? tokens.accent : tokens.border,
+        backgroundColor: tokens.surface2,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        paddingHorizontal: 4,
+        paddingVertical: 8,
+        opacity: pressed ? 0.75 : 1,
+      })}
+    >
+      {icon ? <Icon name={icon} size={20} color={on ? tokens.accent : tokens.muted} /> : null}
+      <Text size={12} weight={on ? "800" : "600"} color={on ? tokens.fg : tokens.muted} numberOfLines={2} maxFontSizeMultiplier={1.2} style={{ textAlign: "center" }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
 }

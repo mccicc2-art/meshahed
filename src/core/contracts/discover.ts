@@ -83,6 +83,25 @@ export type DiscoverListsPayload = {
   community: LibraryListCard[];
   /** العوالمُ المنسَّقة — كلُّ عالمٍ صفٌّ من بطاقات لوبز، و«الكل» يفتح `/news?tab=lists&fr=` */
   franchises: { slug: string; name: string; see_all: string; sets: LibraryListCard[] }[];
+  /** 🆕 T934 — صفّا «الأعمال الأصليّة» و«الاستوديوهات» تحت «TOP» — اختياريٌّ: الإصداراتُ القديمةُ من التطبيق لا تقرؤه */
+  studio_rails?: { originals: StudioRailCard[]; studios: StudioRailCard[] };
+};
+
+/** 🆕 T934 — بطاقةُ استوديو أو «أعمالٍ أصليّة»: قسمُ «الأكثر شهرة» مصفّىً (`href`)، لا قائمةً في القاعدة — فالمشاركةُ وحدَها */
+export type StudioRailCard = {
+  slug: string;
+  kind: "net" | "cmp";
+  /** «إنتاج Netflix» للأصليّة، واسمُ الاستوديو كما هو */
+  name: string;
+  logo: string | null;
+  mono: boolean;
+  cover: boolean;
+  media: "tv" | "movie";
+  posters: string[];
+  count: number;
+  count_label: string;
+  /** مسارُ الويب: `/discover/most-popular?m=…&net|cmp=…` — والتطبيقُ يحوّله إلى شاشة القسم */
+  href: string;
 };
 
 /* ====== صفُّ التريلرات — D-958 (١٤ سبتمبر ٢٠٢٦) ====== */
@@ -163,3 +182,64 @@ export type DiscoverViewPayload = {
 /** `POST /api/v1/me/prefs/my-rows` */
 /** `tab` (D-1304): التبويبُ الذي تُكتب صفوفُه؛ غيابُه = الثلاثةُ معاً (غلافٌ أقدم) */
 export type MyRowsBody = { rows: { genre: string; tag: string | null }[]; tab?: "shows" | "movies" | "anime" };
+
+/* ====== 🆕 T934 — ورقةُ «تصفية القوائم» ====== */
+export type ListsFilterType = "curated" | "community" | "top" | "worlds" | "awards" | "directors" | "originals" | "studios";
+/** محاورُ الورقة — وهي أسماءُ معاملات الرابط نفسُها (`/api/v1/discover/lists/filter?type=…`) */
+export type ListsFilterQuery = {
+  type: ListsFilterType | null;
+  /** سياقُ النوع: العالمُ أو المخرجُ أو الجائزةُ أو المنصّةُ أو الاستوديو */
+  ctx: string | null;
+  /** slug التصنيف (`BROWSE_GENRES`) */
+  g: string | null;
+  src: "following" | "saved" | null;
+  has: "tv" | "movie" | "anime" | null;
+  prog: "started" | "not" | "finished" | null;
+  size: "s" | "m" | "l" | null;
+  sort: "saved" | "active" | "newest" | "rated" | null;
+};
+export type ListsFilterPayload = { lists: LibraryListCard[]; studios: StudioRailCard[] };
+
+const LF_TYPES: readonly ListsFilterType[] = ["curated", "community", "top", "worlds", "awards", "directors", "originals", "studios"];
+const pick = <T extends string>(v: string | null | undefined, xs: readonly T[]): T | null => (v && (xs as readonly string[]).includes(v) ? (v as T) : null);
+
+/** قراءةُ المحاور من معاملاتٍ — المجهولُ يسقط إلى «الكل» */
+export function parseListsFilter(get: (k: string) => string | null | undefined): ListsFilterQuery {
+  const type = pick(get("type"), LF_TYPES);
+  const ctx = get("ctx");
+  return {
+    type,
+    ctx: type && ctx && /^[a-z0-9-]{1,40}$/.test(ctx) ? ctx : null,
+    g: get("g") && /^[a-z0-9-]{1,30}$/.test(get("g")!) ? get("g")! : null,
+    src: pick(get("src"), ["following", "saved"] as const),
+    has: pick(get("has"), ["tv", "movie", "anime"] as const),
+    prog: pick(get("prog"), ["started", "not", "finished"] as const),
+    size: pick(get("size"), ["s", "m", "l"] as const),
+    sort: pick(get("sort"), ["saved", "active", "newest", "rated"] as const),
+  };
+}
+
+export function listsFilterActive(q: ListsFilterQuery): boolean {
+  return Object.values(q).some((v) => v !== null);
+}
+
+/** المعاملاتُ من المحاور — بلا الفارغ */
+export function listsFilterQs(q: ListsFilterQuery): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+  return p.toString();
+}
+
+export const EMPTY_LISTS_FILTER: ListsFilterQuery = { type: null, ctx: null, g: null, src: null, has: null, prog: null, size: null, sort: null };
+
+/** 🆕 T934 — أسماءُ المحاور في رابط صفحة الويب (`/news?tab=lists&lt=…`): مسبوقةٌ بـ`l` كي لا تلتبس بمحاور الأعمال (`g` تصنيفُ الأعمال) */
+export const LF_URL_KEYS: Record<keyof ListsFilterQuery, string> = { type: "lt", ctx: "lc", g: "lg", src: "lsr", has: "lh", prog: "lp", size: "ln", sort: "lo" };
+export function listsFilterFromUrl(get: (k: string) => string | null | undefined): ListsFilterQuery {
+  const rev = Object.fromEntries(Object.entries(LF_URL_KEYS).map(([k, v]) => [k, v])) as Record<string, string>;
+  return parseListsFilter((k) => get(rev[k]));
+}
+export function listsFilterUrlQs(q: ListsFilterQuery): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v) p.set(LF_URL_KEYS[k as keyof ListsFilterQuery], v);
+  return p.toString();
+}

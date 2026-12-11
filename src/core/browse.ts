@@ -1,4 +1,5 @@
 import { AWARDS } from "./awards.ts";
+import { BROWSE_COMPANIES, BROWSE_NETWORKS, type BrowseCompany } from "./studios.ts";
 
 // تصنيف التصفّح — آمن للاستخدام في الخادم والمتصفح معاً (لا next/headers).
 //
@@ -432,6 +433,15 @@ export const BROWSE_STUDIOS: BrowseStudio[] = [
   { slug: "sunrise", name: "Sunrise", ar: "صن رايز", en: "Sunrise" },
   { slug: "trigger", name: "Trigger", ar: "تريغر", en: "Trigger" },
   { slug: "a1", name: "A-1 Pictures", ar: "إيه-١ بيكتشرز", en: "A-1 Pictures" },
+  /* 🆕 T934 — سبعةٌ نبّهت إليها المراجعة (أحمد ١٢ ديسمبر «١أ»): TMS صاحبُ «كونان»، وI.G وCloverWorks وShaft وSARU،
+     وCoMix Wave (شينكاي)، وDavid Production (جوجو) — بالترتيب بعد الاثني عشر */
+  { slug: "tms", name: "TMS Entertainment", ar: "TMS", en: "TMS" },
+  { slug: "prodig", name: "Production I.G", ar: "Production I.G", en: "Production I.G" },
+  { slug: "cloverworks", name: "CloverWorks", ar: "CloverWorks", en: "CloverWorks" },
+  { slug: "shaft", name: "Shaft", ar: "Shaft", en: "Shaft" },
+  { slug: "saru", name: "Science SARU", ar: "Science SARU", en: "Science SARU" },
+  { slug: "comixwave", name: "CoMix Wave Films", ar: "CoMix Wave", en: "CoMix Wave" },
+  { slug: "davidpro", name: "David Production", ar: "David Production", en: "David Production" },
 ];
 
 export function browseStudioName(x: BrowseStudio, locale: "ar" | "en") {
@@ -675,6 +685,10 @@ export interface BrowseQuery {
   tags: BrowseTag[];
   statuses: BrowseStatus[];
   studios: BrowseStudio[];
+  /** 🆕 T934 — استوديوهاتُ المسلسلات والأفلام (`with_companies`، معرّفاتٌ مقيسة — `core/studios.ts`) */
+  companies: BrowseCompany[];
+  /** 🆕 T934 — الأعمالُ الأصليّة: شبكةُ العرض الأوّل (`with_networks`) — للمسلسلات وحدَها */
+  networks: BrowseCompany[];
   /** هل المستخدم يتصفّح فعلاً؟ لو لا، تبقى صفحة اكتشف على صفوفها المنسّقة */
   active: boolean;
 }
@@ -702,6 +716,8 @@ export function parseBrowse(params: {
   se?: string;
   std?: string;
   len?: string;
+  cmp?: string;
+  net?: string;
 }): BrowseQuery {
   const type: BrowseType =
     params.type === "movie" || params.type === "tv" ? params.type : "all";
@@ -751,6 +767,11 @@ export function parseBrowse(params: {
   const studios = many(params.std, (v) => BROWSE_STUDIOS.find((x) => x.slug === v));
   const studio = studios[0] ?? null;
   const length = BROWSE_LENGTHS.find((x) => x.slug === params.len) ?? null;
+  /* 🆕 T934 — متعدّدان كالمنصّات؛ و«الأصليّة» تُقرأ في كلّ تبويب (الرابطُ المحفوظ لا يضيع) و`discoverParams` يحرس الأفلام */
+  const companies = many(params.cmp, (v) => BROWSE_COMPANIES.find((x) => x.slug === v));
+  /* ⚠️ والشبكةُ لا تُقرأ للأفلام: `/discover/movie` يتجاهل `with_networks` صامتاً فيعيد كلَّ الأفلام بعنوان «إنتاج Netflix» —
+     فتسقط هنا عند القراءة، والسطرُ لا يُرسم في تبويب الأفلام أصلاً */
+  const networks = type === "movie" ? [] : many(params.net, (v) => BROWSE_NETWORKS.find((x) => x.slug === v));
 
   return {
     type,
@@ -773,6 +794,8 @@ export function parseBrowse(params: {
     tags,
     statuses,
     studios,
+    companies,
+    networks,
     // الجهة (type) لا تجعل التصفّح «نشطاً»: صارت تبويبَ رأسٍ (أفلام/
     // مسلسلات — طلب أحمد) لا فلتراً، وتبديلها يعيد ضبط الرفوف —
     // كالنافذة تماماً. الفلاتر الحقيقية وحدها تقلب الصفحة لوضع النتائج
@@ -788,7 +811,9 @@ export function parseBrowse(params: {
       status !== null ||
       season !== null ||
       studio !== null ||
-      length !== null,
+      length !== null ||
+      companies.length > 0 ||
+      networks.length > 0,
   };
 }
 
@@ -817,6 +842,9 @@ export function needsDiscover(q: BrowseQuery) {
     q.status !== null ||
     q.season !== null ||
     q.studio !== null ||
+    /* T934 — الشركاتُ والشبكاتُ معاملا `/discover` وحده */
+    q.companies.length > 0 ||
+    q.networks.length > 0 ||
     /* D-1551 — الطولُ تصفيةٌ على نتائج `/discover` (تفاصيلُ كلِّ عمل)، والقوائمُ الجاهزة لا تمرّ بها */
     q.length !== null
   );
@@ -851,6 +879,10 @@ export function browseHref(q: {
   std?: string | null;
   /** 🆕 D-1551 — طولُ العمل */
   len?: string | null;
+  /** 🆕 T934 — الاستوديوهات (slugs بفاصلة) */
+  cmp?: string | null;
+  /** 🆕 T934 — الأعمالُ الأصليّة (slugs بفاصلة) */
+  net?: string | null;
   /**
    * 🆕 **«لا فلتر» صريحةً** (D-817) — **تفرّق بين «لم أختر» و«مسحتُ
    * اختياري».** **ورابطٌ عارٍ يعني الأوّل**، **فيطبّق الخادمُ الفلترَ
@@ -889,6 +921,8 @@ export function browseHref(q: {
   if (q.se) p.set("se", q.se);
   if (q.std) p.set("std", q.std);
   if (q.len) p.set("len", q.len);
+  if (q.cmp) p.set("cmp", q.cmp);
+  if (q.net) p.set("net", q.net);
   if (q.award) p.set("award", q.award);
   if (q.nf) p.set("nf", "1");
   if (q.edit) p.set("edit", q.edit);
@@ -912,6 +946,8 @@ export function browseKey(q: BrowseQuery, page = 1) {
     q.season?.slug ?? "any",
     q.studio?.slug ?? "any",
     q.length?.slug ?? "any",
+    q.companies.map((x) => x.slug).join(",") || "any",
+    q.networks.map((x) => x.slug).join(",") || "any",
     page,
   ].join(":");
 }
@@ -923,7 +959,8 @@ export function browseKey(q: BrowseQuery, page = 1) {
  */
 export function localAxesOnly(b: BrowseQuery): boolean {
   /* D-1551 — والطولُ ليس محلّيّاً: يحتاج تفاصيلَ كلِّ عملٍ من TMDB */
-  return !b.tag && !b.award && !b.status && !b.season && !b.studio && !b.length;
+  /* T934 — والاستوديو والشبكةُ كذلك: الصفُّ الشخصيّ لا يحمل شركةَ العمل ولا شبكتَه */
+  return !b.tag && !b.award && !b.status && !b.season && !b.studio && !b.length && !b.companies.length && !b.networks.length;
 }
 
 

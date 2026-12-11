@@ -212,6 +212,10 @@ export default async function SectionPage({
     st: browse.status?.slug ?? null,
     se: browse.season?.slug ?? null,
     std: browse.studio?.slug ?? null,
+    /* 🆕 T934 — والاستوديو و«الأصليّة» والطولُ يعودون مع الرجوع كبقيّة المحاور */
+    len: browse.length?.slug ?? null,
+    cmp: browse.companies.map((x) => x.slug).join(",") || null,
+    net: browse.networks.map((x) => x.slug).join(",") || null,
   });
 
   /* **الترجمةُ بنفس محرّك D-048 وبنفس الشكل الذي يستعمله `topChartRail`**

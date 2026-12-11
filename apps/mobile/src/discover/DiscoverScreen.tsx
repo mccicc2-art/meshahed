@@ -1,4 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EMPTY_LISTS_FILTER, listsFilterActive, type ListsFilterQuery } from "@/core/contracts/discover";
+import { ListsFilterSheet } from "./ListsFilterSheet";
 import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { ReadingRow } from "../ReadingRow";
 import { afterInteractions } from "../afterInteractions";
@@ -386,6 +388,11 @@ export function DiscoverScreen() {
    */
   const [browse, setBrowse] = useState<BrowseState>(EMPTY_BROWSE);
   const [sheet, setSheet] = useState(false);
+  /* 🆕 T934 — تصفيةُ «القوائم»: حالتُها وورقتُها مستقلّتان عن فلتر الأعمال (محاورُ أخرى تماماً) */
+  const [listsFilter, setListsFilter] = useState<ListsFilterQuery>(EMPTY_LISTS_FILTER);
+  const [listsSheet, setListsSheet] = useState(false);
+  /* ثابتةٌ (مراجعةُ الوكيل): دالّةٌ جديدةٌ في كلِّ رسمةٍ كانت تكسر `memo` الألواح كلِّها (D-1219) */
+  const clearListsFilter = useCallback(() => setListsFilter(EMPTY_LISTS_FILTER), []);
   /* D-994 ⇒ ⚖️ D-1046 (F5): «الكلّ ←» كانت ورقةً سفليّةً بزرّ «المزيد»؛ صارت **شاشةً كاملة** تُدفع فوق «اكتشف»
      بتمريرٍ لا نهائيّ (`SectionScreen`). `see_all` يحمل `/discover/<s>?m=…` فيُحوَّل إلى استعلام القسم كما كان */
   const openAll = useCallback(
@@ -456,7 +463,16 @@ export function DiscoverScreen() {
   useEffect(() => {
     if (!tabsOrder.includes(tab)) setTab(tabsOrder[0]);
   }, [tabsOrder, tab]);
-  const goTab = useCallback((next: Tab) => setTab(next), []);
+  const goTab = useCallback((next: Tab) => {
+    setTab(next);
+    /* 🆕 T934 (مراجعةُ الوكيل) — «الأصليّةُ» للمسلسلات وحدَها والاستوديو لغير الأنمي: يسقطان عند تبويبٍ لا يقبلهما — كما يفعل الويب
+       (`DiscoverFilters.goTab`). وإلّا بقيت رقاقةُ «إنتاج Netflix» فوق صفوفٍ لم تُصفَّ (الخادمُ يُسقطها للأفلام) */
+    setBrowse((b) => {
+      const net = next === "shows" ? b.net : null;
+      const cmp = next === "anime" ? null : b.cmp;
+      return net === b.net && cmp === b.cmp ? b : { ...b, net, cmp };
+    });
+  }, []);
   /* 11-M · M1-fix — الخطُّ يُضيء وجهةَ السحب لحظةَ رفع الإصبع (`TabSlide.onAim`)، والقلبُ بعد الطيران */
   /* D-1541 — وجهةٌ أحدثُ لا يمسحها سحبٌ أقدمُ استقرّ بعدها (`useTabAim`) */
   const [aim, setAim] = useTabAim<Tab>(tab);
@@ -541,18 +557,21 @@ export function DiscoverScreen() {
             </Pressable>
           );
         })}
-        {/* 🆕 T724 — زرُّ الأدوات يغيب في «القوائم»: ورقتُها كانت «عرض» وحدَه، وقد صار في «تخصيص» */}
-        {tab === "lists" ? null : (
+        {/* 🆕 T724 — زرُّ الأدوات غاب في «القوائم» (ورقتُها كانت «عرض» وحدَه)؛ ⚖️ T934 — **وعاد بورقة «تصفية القوائم»** (أحمد ١٢ ديسمبر) */}
+        {(() => {
+          const on = tab === "lists" ? listsFilterActive(listsFilter) : browseActive(browse);
+          return (
         <Pressable
           ref={filterAnchor}
-          onPress={() => setSheet(true)}
+          onPress={() => (tab === "lists" ? setListsSheet(true) : setSheet(true))}
           hitSlop={controlSize.filterSlop}
           accessibilityLabel={t.browseFilters}
-          style={{ alignSelf: "center", marginBottom: 4, width: controlSize.filterBtn, height: controlSize.filterBtn, borderRadius: controlSize.filterBtn / 2, borderWidth: 1, borderColor: browseActive(browse) ? tokens.accent : tokens.border, backgroundColor: browseActive(browse) ? tokens.accent : "transparent", alignItems: "center", justifyContent: "center", marginStart: 8 }}
+          style={{ alignSelf: "center", marginBottom: 4, width: controlSize.filterBtn, height: controlSize.filterBtn, borderRadius: controlSize.filterBtn / 2, borderWidth: 1, borderColor: on ? tokens.accent : tokens.border, backgroundColor: on ? tokens.accent : "transparent", alignItems: "center", justifyContent: "center", marginStart: 8 }}
         >
-          <Icon name="sliders" size={controlSize.filterIcon} color={browseActive(browse) ? tokens.onAccent : tokens.fg} />
+          <Icon name="sliders" size={controlSize.filterIcon} color={on ? tokens.onAccent : tokens.fg} />
         </Pressable>
-        )}
+          );
+        })()}
         {tabTrack.underline(tokens.accent)}
       </View>
       {/* تحت شريط التبويبات وفوق أوّل صفّ (موضعُ تلميح المكتبة) — داخل الرأس، فارتفاعُه يُقاس والألواحُ تُحشى به */}
@@ -583,6 +602,8 @@ export function DiscoverScreen() {
             tab={k}
             active={active}
             browse={browse}
+            listsFilter={listsFilter}
+            onClearListsFilter={clearListsFilter}
             bq={bq}
             onBrowse={setBrowse}
             hiddenRails={hiddenRails}
@@ -641,6 +662,16 @@ export function DiscoverScreen() {
           onClose={() => setSheet(false)}
         />
       ) : null}
+      {listsSheet && tab === "lists" ? (
+        <ListsFilterSheet
+          value={listsFilter}
+          onApply={(next) => {
+            setListsFilter(next);
+            setListsSheet(false);
+          }}
+          onClose={() => setListsSheet(false)}
+        />
+      ) : null}
       <HoldHost hostRef={holdHost} variant="discover" toItem={heldItemOf} toWatchOf={toWatchOf} onAction={act} onHeld={onHeld} />
       {leaving ? (
         <View pointerEvents="auto" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
@@ -671,6 +702,8 @@ const DiscoverPane = memo(function DiscoverPane({
   tab,
   active,
   browse,
+  listsFilter,
+  onClearListsFilter,
   bq,
   onBrowse,
   hiddenRails,
@@ -695,6 +728,9 @@ const DiscoverPane = memo(function DiscoverPane({
   active: boolean;
   /** D-992 — الفلترُ النشط واستعلامُه الجاهز، وتبديلُه (الرقاقات) */
   browse: BrowseState;
+  /** 🆕 T934 — تصفيةُ تبويب «القوائم» */
+  listsFilter: ListsFilterQuery;
+  onClearListsFilter: () => void;
   bq: string;
   onBrowse: (next: BrowseState) => void;
   /** D-997 — رموزُ الصفوف المخفيّة (`tab:key`) */
@@ -886,7 +922,7 @@ const DiscoverPane = memo(function DiscoverPane({
   }, [router]);
   /* D-1044 (F5) — السحبُ يعيد جلبَ صفوف **هذا التبويب وحدَه** (المفاتيحُ تبدأ بالتبويب)؛ «قوائم» لها مفتاحُها */
   const refreshControl = usePullRefresh(
-    lists ? [["discover:lists"]] : [["discover:rail", tab], ["discover:personal", tab], ["discover:trailers", tab]],
+    lists ? [["discover:lists"], ["discover:lists-filter"]] : [["discover:rail", tab], ["discover:personal", tab], ["discover:trailers", tab]],
     topPad,
   );
   return (
@@ -909,7 +945,7 @@ const DiscoverPane = memo(function DiscoverPane({
       /* 🆕 D-1334 — إطاراتُ تمرير العمود تُعدّ (`scroll.jank`، قياسٌ لا يغيّر سلوكاً) */
       {...scrollJank("discover", "v", tab)}
     >
-      {lists ? <ListsRails onOpenWeb={onLeave} /> : null}
+      {lists ? <ListsRails onOpenWeb={onLeave} filter={listsFilter} onClearFilter={onClearListsFilter} /> : null}
       {/* رقاقاتُ الفلاتر المحفوظة — D-992: تطبّق `q` هنا (كانت تفتح `/news?<q>` باباً) */}
       {!lists && ps && ps.filters.length > 0 && !filtering ? (
         <ReadingRow showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAGE_PAD, gap: 8 }}>

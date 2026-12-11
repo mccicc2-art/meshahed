@@ -175,6 +175,8 @@ export type ListCardData = {
   count?: number;
   /** 🆕 T474 — قائمةُ الحدث المثبَّتة: ملصقُه (مسارُ TMDB) في آخر خانةٍ وعليه شارةُ العدّ — بطاقةُ الويب نفسُها */
   event?: { poster: string | null; badge: string };
+  /** 🆕 T934 — بطاقةُ استوديو أو «أعمالٍ أصليّة»: قسمٌ مصفّىً لا قائمة، فلا ♥ ولا 💬 ولا ★ — ↗ وحدَها في آخر الصفّ (أحمد على اللوحة) */
+  shareOnly?: boolean;
 };
 
 export function ListCard({
@@ -553,6 +555,13 @@ export function ListCard({
             {/* 🆕 T630 — **خاناتٌ ثابتة** (أحمد ٢٩ نوفمبر: «خلي لها مكان ثابت ووسّعهم شوي عن بعض، لأنها الآن تتمدّد وتتقلّص حسب الأعداد»):
                 ♥ 💬 ★ ثلاثُ خاناتٍ ثابتةٍ تقتسم عمودَ الكلام (★ أوسعُ بربع)، والعلامةُ أوّلَ خانتها؛ و↗ آخرَها بعرضها. **بلا فواصل**: الخانةُ الثابتةُ تفصل
                 بنفسها، والفواصلُ الثلاثة كانت تأكل ٣٩ من عمود ١٣٦ فلا يبقى لرقمٍ مثل «8.5» مكان (مراجعةُ أندرويد) */}
+            {card.shareOnly ? (
+              <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0, justifyContent: "flex-end" }}>
+                <Pressable onPress={share} hitSlop={SHARE_SLOP} accessibilityRole="button" accessibilityLabel={t.listShare} style={{ flexShrink: 0 }}>
+                  <Icon name="share" size={15} color={c.muted} />
+                </Pressable>
+              </View>
+            ) : (
             <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 }}>
               {/* ♥ — 🆕 249 إعجابٌ لقائمة غيري، رقمٌ ساكنٌ لقائمتي (ومفرَّغٌ بلا معجبين: الممتلئُ بلا رقمٍ يُقرأ «أعجبتني») */}
               <Pressable
@@ -587,6 +596,7 @@ export function ListCard({
                 <Icon name="share" size={15} color={c.muted} />
               </Pressable>
             </View>
+            )}
           </View>
         ) : null}
       </View>

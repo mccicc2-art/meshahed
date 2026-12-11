@@ -529,7 +529,7 @@ export function SearchScreen({
                   </div>
                 </DeskSection>
               ) : null}
-              {data.members.length || data.lists.length ? (
+              {data.members.length ? (
                 <div className="grid grid-cols-2 gap-6 items-start">
                   {data.members.length ? (
                     <DeskSection title={t.searchTabMembers} seeAll={scope === "all" && data.more.members ? () => setScope("members") : null} t={t}>
@@ -542,15 +542,6 @@ export function SearchScreen({
                       </div>
                     </DeskSection>
                   ) : <span />}
-                  {data.lists.length ? (
-                    <DeskSection title={t.searchTabLists} seeAll={scope === "all" && data.more.lists ? () => setScope("lists") : null} t={t}>
-                      <div className="rounded-2xl border border-border bg-surface px-4 py-1.5 divide-y divide-[color:var(--divider)]">
-                        {data.lists.map((l) => (
-                          <ListRow key={l.id} l={l} t={t} />
-                        ))}
-                      </div>
-                    </DeskSection>
-                  ) : null}
                 </div>
               ) : null}
               {data.talk?.length ? (
@@ -558,6 +549,16 @@ export function SearchScreen({
                   <div className="rounded-2xl border border-border bg-surface px-4 py-1.5 divide-y divide-[color:var(--divider)]">
                     {data.talk.map((r) => (
                       <TalkRow key={`${r.mediaType}-${r.id}`} r={r} t={t} />
+                    ))}
+                  </div>
+                </DeskSection>
+              ) : null}
+              {/* ⚖️ T934 — **القوائمُ آخرُ «الكل»** (أحمد ١٢ ديسمبر: «فالكل تكون اخر شيء») — كانت بجوار الأعضاء */}
+              {data.lists.length ? (
+                <DeskSection title={t.searchTabLists} seeAll={scope === "all" && data.more.lists ? () => setScope("lists") : null} t={t}>
+                  <div className="rounded-2xl border border-border bg-surface px-4 py-1.5 divide-y divide-[color:var(--divider)]">
+                    {data.lists.map((l) => (
+                      <ListRow key={l.id} l={l} t={t} />
                     ))}
                   </div>
                 </DeskSection>
@@ -610,17 +611,6 @@ export function SearchScreen({
               </Section>
 
               <Section
-                title={t.searchTabLists}
-                show={data.lists.length > 0}
-                seeAll={scope === "all" && data.more.lists ? () => setScope("lists") : null}
-                t={t}
-              >
-                {data.lists.map((l) => (
-                  <ListRow key={l.id} l={l} t={t} />
-                ))}
-              </Section>
-
-              <Section
                 title={t.searchTabTalk}
                 show={!!data.talk?.length}
                 seeAll={scope === "all" && data.more.talk ? () => setScope("talk") : null}
@@ -628,6 +618,18 @@ export function SearchScreen({
               >
                 {(data.talk ?? []).map((r) => (
                   <TalkRow key={`${r.mediaType}-${r.id}`} r={r} t={t} />
+                ))}
+              </Section>
+
+              {/* ⚖️ T934 — القوائمُ آخرُ «الكل» */}
+              <Section
+                title={t.searchTabLists}
+                show={data.lists.length > 0}
+                seeAll={scope === "all" && data.more.lists ? () => setScope("lists") : null}
+                t={t}
+              >
+                {data.lists.map((l) => (
+                  <ListRow key={l.id} l={l} t={t} />
                 ))}
               </Section>
             </div>

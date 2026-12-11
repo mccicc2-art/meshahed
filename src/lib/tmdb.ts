@@ -2634,6 +2634,10 @@ export interface DiscoverFilter {
    */
   companies?: string[];
   /**
+   * 🆕 T934 — معرّفاتُ الشبكات — `with_networks` بـ«أو»: «الأعمالُ الأصليّة» (شبكةُ العرض الأوّل). للمسلسلات وحدَها.
+   */
+  networks?: string[];
+  /**
    * 🆕 D-1551 — **طولُ العمل** (`BrowseLength.spec`: `s:1-1` مواسم، `e:13-26` حلقات). TMDB لا يقبله معاملاً، فهو
    * لا يُرسل إليه: `discoverParams` يضعه في `LEN_PARAM` و`tmdb()` يصفّي النتائجَ بتفاصيل كلِّ عمل. للمسلسلات وحدَها.
    */
@@ -2794,6 +2798,32 @@ function dateKeys(mediaType: MediaType) {
     : { gte: "first_air_date.gte", lte: "first_air_date.lte" };
 }
 
+/**
+ * 🆕 T934 — ملصقاتُ بطاقة استوديو أو «أعمال أصليّة» في «اكتشف › القوائم» وعددُ أعمالها: الأشهرُ أوّلاً بعتبة أصواتٍ صغيرة
+ * (عملٌ بلا أصواتٍ ملصقُه غالباً فارغٌ أو مؤقّت). العددُ `total_results` بالعتبة نفسِها — ما يراه القارئ إن فتح البطاقة.
+ */
+/**
+ * 🆕 T934 — أنواعُ عملٍ واحد (معرّفاتُ TMDB) لورقة «تصفية القوائم»: تُقرأ من عيّنة كلِّ قائمة. نداءُ رفٍّ مخبّأ — العملُ نفسُه
+ * في عشرات القوائم يُطلب مرّةً. والفشلُ قائمةٌ فارغة: العملُ لا يُحسب لنوعٍ ولا ضدّه.
+ */
+export async function titleGenreIds(mediaType: "movie" | "tv", id: number): Promise<number[]> {
+  const d = await railTmdb<{ genres?: { id: number }[] }>(`/${mediaType}/${id}`).catch(() => null);
+  return (d?.genres ?? []).map((g) => g.id);
+}
+
+export async function studioCardTitles(
+  mediaType: "movie" | "tv",
+  f: { companies?: string[]; networks?: string[] },
+): Promise<{ posters: string[]; total: number }> {
+  const d = await railTmdb<{ results?: SearchResult[]; total_results?: number }>(`/discover/${mediaType}`, {
+    ...discoverParams(mediaType, f),
+    sort_by: "popularity.desc",
+    "vote_count.gte": "20",
+  });
+  const posters = (d.results ?? []).map((r) => r.poster_path).filter((x): x is string => !!x).slice(0, 4);
+  return { posters, total: d.total_results ?? 0 };
+}
+
 function discoverParams(mediaType: MediaType, f: DiscoverFilter) {
   const p: Record<string, string> = { include_adult: "false" };
   if (f.genreIds?.length) p.with_genres = f.genreIds.join("|");
@@ -2816,6 +2846,8 @@ function discoverParams(mediaType: MediaType, f: DiscoverFilter) {
   if (f.status && mediaType === "tv") p.with_status = f.status;
   /* الشركاتُ بـ«أو»: من اختار «MAPPA» لا يقصد «MAPPA **و** يوفوتيبل» */
   if (f.companies?.length) p.with_companies = f.companies.join("|");
+  /* 🆕 T934 — الشبكةُ للمسلسلات وحدَها (`/discover/movie` لا يعرفها) — و`parseBrowse` يُسقطها من تبويب الأفلام قبل هنا */
+  if (f.networks?.length && mediaType === "tv") p.with_networks = f.networks.join("|");
   /* D-1551 — الطولُ للمسلسلات وحدَها، ومفتاحُه خاصٌّ يُنزع قبل TMDB (`tmdb()`) */
   if (f.length && mediaType === "tv") p[LEN_PARAM] = f.length;
   /* D-1285 — التوك شو والأخبار تُستبعد عند المصدر كي يبقى الرفُّ ممتلئاً (الحارسُ `railGuard`

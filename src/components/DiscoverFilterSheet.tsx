@@ -1,5 +1,6 @@
 "use client";
 
+import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName } from "@/core/studios";
 import { Fragment, useState } from "react";
 import { getDict, num, type Locale } from "@/core/i18n";
 import {
@@ -58,6 +59,10 @@ export interface FilterDraft {
   studio: string | null;
   /** 🆕 D-1551 — slug طولِ العمل: مواسمُ المسلسلات أو حلقاتُ الأنمي */
   length: string | null;
+  /** 🆕 T934 — slug الاستوديو (المسلسلات والأفلام) — اختيارٌ واحدٌ في الويب كبقيّة محاوره، والرابطُ يقبل أكثر */
+  company?: string | null;
+  /** 🆕 T934 — slug «الأعمال الأصليّة» (المسلسلات وحدَها) */
+  network?: string | null;
 }
 
 /**
@@ -165,6 +170,8 @@ export function DiscoverFilterSheet({
     season: null,
     studio: null,
     length: null,
+    company: null,
+    network: null,
   };
   const dirty =
     draft.genre !== null ||
@@ -178,7 +185,9 @@ export function DiscoverFilterSheet({
     draft.status !== null ||
     draft.season !== null ||
     draft.studio !== null ||
-    draft.length !== null;
+    draft.length !== null ||
+    !!draft.company ||
+    !!draft.network;
 
   /* 🆕 D-1550 — المحاورُ بترتيب الشبكة القديمة وشروطِها حرفاً، وصفاً لا رسماً — `AxisGrid` يرسمها */
   const axisList: AxisSpec[] = [
@@ -192,6 +201,13 @@ export function DiscoverFilterSheet({
       : []),
     ...(providers.length > 0
       ? [{ id: "provider", label: t.browseProviderGroup(regionName(region, lang)), anyLabel: t.browseAnyProvider, value: draft.provider ? String(draft.provider) : null, options: providers.map((pr) => ({ value: String(pr.id), label: pr.name })), onPick: (v: string | null) => set({ provider: v ? Number(v) : null }) }]
+      : []),
+    /* 🆕 T934 — «الأعمالُ الأصليّة» للمسلسلات وحدَها (`with_networks` لا يعرفه `/discover/movie`)، والاستوديوهات للجهتين — بعد المنصّات */
+    ...(type === "tv" && !isAnime
+      ? [{ id: "network", label: t.browseNetworkGroup, anyLabel: t.browseAnyNetwork, value: draft.network ?? null, options: BROWSE_NETWORKS.map((x) => ({ value: x.slug, label: t.browseNetworkName(companyName(x, lang)) })), onPick: (v: string | null) => set({ network: v }) }]
+      : []),
+    ...(!isAnime
+      ? [{ id: "company", label: t.browseCompanyGroup, anyLabel: t.browseAnyCompany, value: draft.company ?? null, options: BROWSE_COMPANIES.map((x) => ({ value: x.slug, label: companyName(x, lang) })), onPick: (v: string | null) => set({ company: v }) }]
       : []),
     { id: "era", label: t.browseEraGroup, anyLabel: t.browseAnyEra, value: draft.era, options: BROWSE_ERAS.map((e) => ({ value: e.slug, label: browseEraName(e, lang) })), onPick: (v) => set({ era: v }) },
     {

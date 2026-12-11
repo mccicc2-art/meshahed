@@ -9,6 +9,7 @@ import { Button } from "./ui/Button";
 import { segmentedItem, segmentedTrack, chipClass } from "./ui/controls";
 /* تبويب القوائم له بابُه هنا لا في ورقة اكتشف — رمزٌ واحد لكل تبويب (D-179) */
 import { getDict, num, type Locale } from "@/core/i18n";
+import { EMPTY_LISTS_FILTER, listsFilterUrlQs, type ListsFilterQuery, type ListsFilterType } from "@/core/contracts/discover";
 
 /**
  * فلاتر تبويب القوائم (طلب أحمد: «زر فلتر مثل الموجود في الأفلام»).
@@ -32,9 +33,22 @@ import { getDict, num, type Locale } from "@/core/i18n";
    **ونفسُ السبب يجعل `labels.friends` اختياريّةً.** */
 export type ListsSource = "all" | "curated" | "friends" | "community";
 
+/** 🆕 T934 — خياراتُ ورقة «تصفية القوائم» تُبنى على الخادم (أسماءٌ بلغة القارئ) فلا تدخل تعريفاتُ القوائم حزمةَ المتصفّح */
+export type ListsFilterOptions = {
+  worlds: { slug: string; label: string }[];
+  directors: { slug: string; label: string }[];
+  awards: { slug: string; label: string }[];
+  networks: { slug: string; label: string }[];
+  studios: { slug: string; label: string }[];
+  genres: { slug: string; label: string }[];
+};
+
 export type ListsFiltersProps = {
   fr: string | null;
   lsrc: ListsSource;
+  /** 🆕 T934 — محاورُ الورقة الجديدة من الرابط، وخياراتُها */
+  lf?: ListsFilterQuery;
+  lfOptions?: ListsFilterOptions;
   franchises: { slug: string; label: string }[];
   labels: ListsFiltersLabels;
 };
@@ -58,6 +72,8 @@ export function ListsFilters({
   lsrc,
   franchises,
   labels,
+  lf = EMPTY_LISTS_FILTER,
+  lfOptions,
   variant = "full",
   locale,
 }: ListsFiltersProps & {
@@ -75,8 +91,15 @@ export function ListsFilters({
   const [open, setOpen] = useState(false);
   const [draftFr, setDraftFr] = useState(fr ?? "");
   const [draftSrc, setDraftSrc] = useState<ListsSource>(lsrc);
+  const [draft, setDraft] = useState<ListsFilterQuery>(lf);
 
-  const count = (fr ? 1 : 0) + (lsrc !== "all" ? 1 : 0);
+  const lfCount = Object.values(lf).filter(Boolean).length;
+  const count = (fr ? 1 : 0) + (lsrc !== "all" ? 1 : 0) + lfCount;
+  /* 🆕 T934 — الورقةُ الجديدة تكتب محاورَها وتُسقط `fr`/`lsrc` القديمين: «النوع» و«سياقُه» يحلّان محلَّ «العالم» و«المصدر» */
+  function pushLf(next: ListsFilterQuery) {
+    const qs = listsFilterUrlQs(next);
+    router.replace(`/news?tab=lists${qs ? `&${qs}` : ""}`, { scroll: false });
+  }
 
   function push(nextFr: string, nextSrc: ListsSource) {
     const p = new URLSearchParams({ tab: "lists" });
@@ -106,6 +129,7 @@ export function ListsFilters({
       onClick={() => {
         setDraftFr(fr ?? "");
         setDraftSrc(lsrc);
+        setDraft(lf);
         setOpen(true);
       }}
       label={labels.button}
@@ -191,6 +215,19 @@ export function ListsFilters({
         {/* حشوٌ جانبيّ كان ناقصاً: لوح الورقة بلا `px` (الترويسة وحدها
             تحمله)، فكانت المنسدلتان تلتصقان بإطار الورقة — ظهر بوضوح حين
             نزل قسمُ التبويبات تحتهما بحشوه الصحيح */}
+        {lfOptions && locale ? (
+          <LfSheetBody
+            draft={draft}
+            setDraft={setDraft}
+            options={lfOptions}
+            locale={locale}
+            onApply={() => {
+              pushLf(draft);
+              setOpen(false);
+            }}
+          />
+        ) : (
+        <>
         <div className="grid grid-cols-2 gap-3 px-5 py-2">
           <SelectField
             label={labels.world}
@@ -237,6 +274,8 @@ export function ListsFilters({
             {labels.apply}
           </Button>
         </div>
+        </>
+        )}
       </Sheet>
   ) : null;
 
@@ -293,5 +332,95 @@ function SelectField({
         />
       </span>
     </label>
+  );
+}
+
+/**
+ * 🆕 T934 — جسمُ ورقة «تصفية القوائم» في الويب: المحاورُ نفسُها بترتيب التطبيق (اللوحة b12/b13 «أ»)، **بعائلة الرقائق** التي تستعملها
+ * ورقةُ اكتشف في الويب (`chipClass` — القاعدة ٣): لا دوائرَ في الويب أصلاً، والسطرُ يقرأ كسطور ورقة الأعمال.
+ */
+function LfSheetBody({
+  draft,
+  setDraft,
+  options,
+  locale,
+  onApply,
+}: {
+  draft: ListsFilterQuery;
+  setDraft: (q: ListsFilterQuery) => void;
+  options: ListsFilterOptions;
+  locale: Locale;
+  onApply: () => void;
+}) {
+  const t = getDict(locale);
+  const set = (patch: Partial<ListsFilterQuery>) => setDraft({ ...draft, ...patch });
+  const types: { id: ListsFilterType; label: string }[] = [
+    { id: "curated", label: t.lfCurated },
+    { id: "community", label: t.lfCommunity },
+    { id: "top", label: t.lfTop },
+    { id: "worlds", label: t.lfWorlds },
+    { id: "awards", label: t.lfAwards },
+    { id: "directors", label: t.lfDirectors },
+    { id: "originals", label: t.browseNetworkGroup },
+    { id: "studios", label: t.browseCompanyGroup },
+  ];
+  const ctx =
+    draft.type === "worlds" ? { title: t.listsFilterWorld, items: options.worlds }
+    : draft.type === "directors" ? { title: t.lfDirector, items: options.directors }
+    : draft.type === "awards" ? { title: t.lfAward, items: options.awards }
+    : draft.type === "originals" ? { title: t.lfPlatform, items: options.networks }
+    : draft.type === "studios" ? { title: t.lfStudio, items: options.studios }
+    : null;
+  const listAxes = draft.type !== "originals" && draft.type !== "studios";
+  const row = <K extends keyof ListsFilterQuery>(title: string, k: K, items: { v: ListsFilterQuery[K]; label: string }[], any = true) => (
+    <div className="space-y-2">
+      <div className="text-14 font-bold">{title}</div>
+      <div className="flex flex-wrap gap-2">
+        {any && (
+          <button type="button" aria-pressed={!draft[k]} className={chipClass(!draft[k], "sm")} onClick={() => set({ [k]: null } as Partial<ListsFilterQuery>)}>
+            {t.browseAll}
+          </button>
+        )}
+        {items.map((o) => (
+          <button
+            key={String(o.v)}
+            type="button"
+            aria-pressed={draft[k] === o.v}
+            className={chipClass(draft[k] === o.v, "sm")}
+            onClick={() => set({ [k]: draft[k] === o.v ? null : o.v, ...(k === "type" ? { ctx: null } : {}) } as Partial<ListsFilterQuery>)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <div className="space-y-5 px-5 py-2 max-h-[60vh] overflow-y-auto">
+        {row(t.lfType, "type", types.map((x) => ({ v: x.id, label: x.label })))}
+        {ctx && row(ctx.title, "ctx", ctx.items.map((x) => ({ v: x.slug, label: x.label })))}
+        {listAxes && (
+          <>
+            {row(t.browseGenreGroup, "g", options.genres.map((x) => ({ v: x.slug, label: x.label })))}
+            {row(t.lfSource, "src", [{ v: "following", label: t.lfFollowing }, { v: "saved", label: t.lfSaved }])}
+            {row(t.lfHas, "has", [{ v: "tv", label: t.lfShows }, { v: "movie", label: t.lfMovies }, { v: "anime", label: t.lfAnime }])}
+            {row(t.lfProg, "prog", [{ v: "started", label: t.lfStarted }, { v: "not", label: t.lfNotStarted }, { v: "finished", label: t.lfFinished }])}
+            {row(t.lfSize, "size", [{ v: "s", label: t.lfSizeS }, { v: "m", label: t.lfSizeM }, { v: "l", label: t.lfSizeL }])}
+            {row(t.lfSort, "sort", [{ v: "saved", label: t.lfMostSaved }, { v: "active", label: t.lfMostActive }, { v: "newest", label: t.lfNewest }, { v: "rated", label: t.lfTopRated }], false)}
+          </>
+        )}
+      </div>
+      <div className="px-5 pt-2 pb-1 flex items-center gap-3">
+        {Object.values(draft).some(Boolean) && (
+          <Button variant="ghost" onClick={() => setDraft(EMPTY_LISTS_FILTER)}>
+            {t.browseClearAll}
+          </Button>
+        )}
+        <Button variant="primary" className="flex-1" onClick={onApply}>
+          {t.browseApply}
+        </Button>
+      </div>
+    </>
   );
 }
