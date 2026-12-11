@@ -156,8 +156,14 @@ async function build(sb: Sb, today: string, deadline: number): Promise<BuildResu
       const genre_ids = (base.genres ?? []).map((g) => g.id);
       /* حارسُ قسم «في السينما» نفسُه: الأنمي يغادر إلى تبويبه، والتوك شو والأخبار ليست هنا */
       if (railGuard([{ genre_ids, original_language: base.original_language }], { anime: "drop", unmute: true }).length === 0) continue;
+      /* 🆕 T933 (أحمد ١١ ديسمبر بلقطتين: «ليه كل شخص عنده تاريخ مختلف؟» ثمّ «س٥٩: العرض الأبكر من TMDB») — يومُ الفيلم في التقويم
+         يومُه في TMDB (أوّلُ عرضٍ في العالم) لا يومُ صالات السعوديّة: كان العضوُ الذي يرى الفيلمَ من مكتبته أو «لذوقك» يراه في يومٍ،
+         ومن يراه في «أفلام السينما» في يومٍ آخر (Avengers ١٥ و١٦). وإن لم يكن لـTMDB يومٌ صالحٌ داخل مدى البناء بقي يومُ الصالات —
+         فيلمٌ عُرض في الخارج قبل شهورٍ ونزل صالاتنا الآن لا يسقط من التقويم */
+      const tmdbDay = (d?.en as { release_date?: string } | null)?.release_date ?? (d?.ar as { release_date?: string } | null)?.release_date ?? "";
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(tmdbDay) && tmdbDay >= w.from && tmdbDay <= w.to ? tmdbDay : r.release_date;
       drafts.push({
-        date: r.release_date,
+        date: day,
         kind: "movie",
         tmdb_id: r.tmdb_id,
         tag: "cinema",
