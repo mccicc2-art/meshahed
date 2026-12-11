@@ -1,6 +1,6 @@
 import { ReviewText } from "./ReviewText";
 import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -96,6 +96,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
     return () => clearTimeout(h);
   }, [offer]);
   const heroH = Math.round(Math.min(width, 720) * 9 / 16);
+  const pullY = useRef(new Animated.Value(0)).current;
 
   const back = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -188,14 +189,20 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
           )}
         </View>
       ) : (
-        <ScrollView
+        <Animated.ScrollView
           contentContainerStyle={{ paddingBottom: insets.bottom + 96 }}
-          scrollEventThrottle={32}
-          onScroll={(e) => setSolid(e.nativeEvent.contentOffset.y > heroH - 80)}
+          scrollEventThrottle={16}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: pullY } } }], {
+            useNativeDriver: true,
+            listener: (e: { nativeEvent: { contentOffset: { y: number } } }) => setSolid(e.nativeEvent.contentOffset.y > heroH - 80),
+          })}
         >
           {/* الصورة: صورةُ الحلقة (أو خلفيّةُ العمل باهتةً إن لم تكن لها صورة — D-1255) يذوب أسفلُها في الصفحة */}
           <View style={{ width: "100%", height: heroH, backgroundColor: tokens.surface2 }}>
-            {still ? <Image source={{ uri: still }} style={{ width: "100%", height: "100%", opacity: d.still_path ? 1 : 0.5 }} contentFit="cover" transition={150} /> : null}
+            {/* 🆕 T938 — السحبُ لأسفل يمدّ الصورةَ من حافّتها السفلى (كغلاف الملفّ) فلا يظهر فوقها فراغ */}
+            <Animated.View style={{ width: "100%", height: "100%", backgroundColor: tokens.surface2, transformOrigin: "bottom", transform: [{ scale: pullY.interpolate({ inputRange: [-heroH, 0], outputRange: [2, 1], extrapolate: "clamp" }) }] }}>
+              {still ? <Image source={{ uri: still }} style={{ width: "100%", height: "100%", opacity: d.still_path ? 1 : 0.5 }} contentFit="cover" transition={150} /> : null}
+            </Animated.View>
             <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: heroH * 0.55, experimental_backgroundImage: `linear-gradient(to bottom, transparent, ${tokens.bg})` }} />
           </View>
           <View style={{ paddingHorizontal: 16, marginTop: -28, gap: 6 }}>
@@ -394,7 +401,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
               </View>
             </Pressable>
           </View>
-        </ScrollView>
+        </Animated.ScrollView>
       )}
 
       {/* الرأس: رجوعٌ فوق الصورة، يصير بلون الصفحة واسمِ الحلقة إذا صعدت */}

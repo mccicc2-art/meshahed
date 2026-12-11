@@ -1,5 +1,6 @@
-import React from "react";
-import { Pressable, View } from "react-native";
+import React, { useMemo, useRef, useState } from "react";
+import { PanResponder, Pressable, View, type ViewInstance } from "react-native";
+import { haptic } from "../haptics";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon } from "../icons";
@@ -31,10 +32,70 @@ export function StarRow({
   hero?: boolean;
 }) {
   const { t, tokens, locale } = useApp();
-  const v = value ?? 0;
+  /* أثناء السحب تُرسم النجومُ من قيمة الإصبع، و`onChange` مرّةً واحدةً عند الرفع (مراجعةُ T938): بعضُ من يستعمل الصفَّ يحفظ في أوّل
+     نداء (ورقةُ الاحتفال · طابورُ التقييم)، فنداءٌ لكلِّ نجمةٍ يمرّ بها الإصبعُ كان سيحفظ أوّلَها */
+  const [drag, setDrag] = useState<number | null>(null);
+  const v = drag ?? value ?? 0;
+  /* 🆕 T938 (أحمد ١٢ ديسمبر: «النجوم … أقدر أمرّر إصبعي وأمسحها يمين يسار وتتحرك معي») — في `spread` الإصبعُ يُسحب على الصفّ
+     والتقييمُ يتبعه نجمةً نجمة. مراكزُ النجوم من تخطيطها (فيصدق في العربيّة والإنجليزيّة بلا حسابِ اتجاه)، وموضعُ الصفّ يُقاس لحظةَ
+     بدء السحب. السحبُ يُلتقط حين يكون أفقيّاً وحده — فتمريرُ الورقة رأسيّاً واللمسةُ على نجمةٍ كما كانا */
+  const row = useRef<ViewInstance>(null);
+  const centers = useRef<number[]>([]);
+  const left = useRef(0);
+  const last = useRef(v);
+  last.current = v;
+  const given = useRef(value ?? 0);
+  given.current = value ?? 0;
+  const change = useRef(onChange);
+  change.current = onChange;
+  const measured = useRef(false);
+  const pick = (pageX: number) => {
+    if (!measured.current) return;
+    const x = pageX - left.current;
+    const cs = centers.current;
+    if (cs.length !== 10) return;
+    let best = 0;
+    for (let i = 1; i < 10; i++) if (Math.abs(cs[i] - x) < Math.abs(cs[best] - x)) best = i;
+    const n = best + 1;
+    if (n !== last.current) {
+      last.current = n;
+      haptic.pick();
+      setDrag(n);
+    }
+  };
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          const px = e.nativeEvent.pageX;
+          /* القياسُ غيرُ متزامن: لا نجمةَ تُختار قبل أن يصل موضعُ الصفّ */
+          measured.current = false;
+          row.current?.measureInWindow((x: number) => {
+            left.current = x;
+            measured.current = true;
+            pick(px);
+          });
+        },
+        onPanResponderMove: (e) => pick(e.nativeEvent.pageX),
+        onPanResponderRelease: () => {
+          const n = last.current;
+          setDrag(null);
+          if (n > 0 && n !== given.current) change.current(n);
+        },
+        onPanResponderTerminate: () => setDrag(null),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <View style={spread ? { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" } : { flexDirection: "row", alignItems: "center", gap: 2 }}>
+      <View
+        ref={row}
+        {...(spread ? pan.panHandlers : {})}
+        style={spread ? { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" } : { flexDirection: "row", alignItems: "center", gap: 2 }}
+      >
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
           <Pressable
             key={n}
@@ -45,6 +106,7 @@ export function StarRow({
             accessibilityState={{ selected: v === n }}
             accessibilityLabel={hero ? `${n}/10 ${t.rateWords(n)}` : `${n}/10`}
             onPress={() => onChange(clearable && v === n ? null : n)}
+            onLayout={spread ? (e) => (centers.current[n - 1] = e.nativeEvent.layout.x + e.nativeEvent.layout.width / 2) : undefined}
             style={({ pressed }) => (spread ? { flex: 1, alignItems: "center", paddingVertical: 6, opacity: pressed ? 0.7 : 1 } : { padding: 2, paddingVertical: 2, opacity: pressed ? 0.7 : 1 })}
           >
             {hero ? (

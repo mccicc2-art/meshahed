@@ -28,7 +28,7 @@ import { num } from "@/core/i18n";
 import { posterFor } from "../poster";
 import type { TitleCommunityPayload } from "../contracts";
 import { SYSTEM_FONT_CAP } from "../fontScale";
-import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient as SvgLinear, Rect, Stop } from "react-native-svg";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { PERSONA_READ_IN, personaLang, personaOf } from "@/core/personas";
 import { avatarSource } from "../avatarSource";
@@ -645,17 +645,7 @@ export function ReviewSheet({
         {writing ? null : (
           /* الرقمُ وكلمتُه عنصرٌ مقروءٌ واحد يُعلَن حين يتبدّل (أندرويد) — كان مخفيّاً فلا يُعرف التقييمُ إلّا بالمرور على عشر نجوم */
           <View style={{ alignItems: "center", marginTop: 4 }} accessible accessibilityLabel={rating ? `${num(rating, locale)}/${num(10, locale)} ${word}` : ask} accessibilityLiveRegion="polite">
-            {rating ? (
-              <Svg style={{ position: "absolute", top: -18 }} width={220} height={150} pointerEvents="none">
-                <Defs>
-                  <RadialGradient id="rateHalo" cx="50%" cy="50%" r="50%">
-                    <Stop offset="0" stopColor={tokens.accent} stopOpacity={0.05 + rating * 0.022} />
-                    <Stop offset="1" stopColor={tokens.accent} stopOpacity={0} />
-                  </RadialGradient>
-                </Defs>
-                <Rect x="0" y="0" width="220" height="150" fill="url(#rateHalo)" />
-              </Svg>
-            ) : null}
+            {/* 🆕 T938 (أحمد ١٢ ديسمبر: «اللون الذهبي خلف الرقم اخفيه») — حُذفت هالةُ الرقم الذهبيّة */}
             {/* 🔴 T716 (أحمد بلقطة ٢ ديسمبر: «الرقم مش مضبوط، رأسه مو كامل») — سطرُ ٨٦ أقصرُ من رأس أرقام Poppins بمقاس ٨٠ (نحو ١١٠)،
                 فقصّ آيفون أعلى الرقم. السطرُ ١٠٤ والزيادةُ كلُّها فوق الرقم، فيُستردّ بهامش −١٨ فوقه: الرقمُ كاملٌ في موضعه والصندوقُ ٨٦ كما كان فلا يتحرّك ما حوله */}
             <Text size={80} weight="700" color={rating ? tokens.fg : tokens.muted} maxFontSizeMultiplier={1} style={{ lineHeight: 104, marginTop: -18, fontVariant: ["tabular-nums"], letterSpacing: -2 }}>{rating ? num(rating, locale) : "–"}</Text>

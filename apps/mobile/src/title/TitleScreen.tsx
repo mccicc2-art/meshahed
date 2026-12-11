@@ -1,7 +1,7 @@
 import type { RatingExtras } from "@/core/ratingExtras";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
 import type { ReviewImage } from "@/core/reviewImages";
-import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
+import { AccessibilityInfo, Animated, AppState, BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-router";
@@ -753,6 +753,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const solidAt = light ? heroH - veilH / 2 - barH : heroH - barH - 8;
   const [solid, setSolid] = useState(false);
   const solidRef = useRef(false);
+  const pullY = useRef(new Animated.Value(0)).current;
   const barInk = solid ? tokens.fg : "#fff";
   const onScroll = useCallback(
     (e: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number } } }) => {
@@ -793,8 +794,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         /* 🆕 D-1133 — **شريطُ التبويبات يلتصق** (الابنُ الرابع: البطل · الاسم والأرقام · الأفعال · **التبويبات** · المحتوى).
            🆕 T682 — الشريطُ العلويُّ صار فوق الصفحة لا فوقها خارجها، فالابنُ اللاصقُ يحمل فوقه حاشيةً شفّافةً بارتفاع الشريط وهامشاً
            سالباً بقدرها (`box-none` فلا تحجب اللمس عمّا تحتها): يلتصق حين تبلغ الحاشيةُ أعلى الشاشة، فتقف التبويباتُ تحت الشريط تماماً */
-        <ScrollView
-          ref={scrollRef}
+        <Animated.ScrollView
+          ref={scrollRef as never}
           /* T728 — المحتوى لا يقصر عن العمود الجانبيّ (موضوعٌ مطلقاً فلا يمدّ التمريرَ بنفسه) */
           contentContainerStyle={{ paddingBottom: insets.bottom + 32, minHeight: sideW && sideH ? sideTop + sideH + insets.bottom + 32 : undefined }}
           showsVerticalScrollIndicator={false}
@@ -802,15 +803,19 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
           /* لا `scrollEventThrottle`: مع `stickyHeaderIndices` يفرض RN قيمةَ ١ (حدثٌ لكلّ إطار) — والحسابُ رخيص، والحالتان لا ترسمان
              إلّا حين تتغيّران */
-          onScroll={onScroll}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: pullY } } }], { useNativeDriver: true, listener: onScroll as never })}
         >
           {/* البطل — الخلفيّةُ من أعلى الشاشة إلى تحت الملصق، والملصقُ وسطاً */}
           {/* 🆕 D-1506 — الخلفيّةُ داكنةٌ في كلِّ ثيم؛ و🆕 T682 — حجابُها الأسفلُ بلون الصفحة فتذوب فيها (النصُّ صار تحتها على لون الصفحة) */}
           {/* بلا `overflow: hidden`: كان يقصّ ظلَّ الملصق بخطٍّ مستقيم ١٢ نقطةً تحته (مراجعةُ آيفون) — ولا شيءَ في البطل يحتاج القصّ */}
           <View style={{ height: heroH, backgroundColor: "#0b0b0b" }}>
-            {heroBd ? <Image source={{ uri: backdropUrl(heroBd, "w780") ?? undefined }} style={[StyleSheet.absoluteFill, { opacity: 0.7 }]} contentFit="cover" cachePolicy="memory-disk" transition={seed?.backdrop_path === heroBd ? 0 : 200} /> : null}
-            {/* ظلٌّ أعلى الصورة تحت الشريط وساعة الجوال (`ListScreen`) */}
-            <Image source={VEIL} style={{ position: "absolute", left: 0, right: 0, top: 0, height: insets.top + 96, opacity: 0.55, transform: [{ rotate: "180deg" }] }} contentFit="fill" />
+            {/* 🆕 T938 (أحمد ١٢ ديسمبر: «العمل إذا نزلته تحت … يكون نفس البروفايل ما يظهر اللون الأسود فوق») — سحبُ الصفحة لأسفل على آيفون
+                يمدّ الخلفيّةَ من حافّتها السفلى بقدر السحب (طريقةُ غلاف الملفّ) فلا يظهر فوقها فراغٌ أسود؛ أندرويد بلا ارتدادٍ فلا يتغيّر */}
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#0b0b0b", transformOrigin: "bottom", transform: [{ scale: pullY.interpolate({ inputRange: [-heroH, 0], outputRange: [2, 1], extrapolate: "clamp" }) }] }]}>
+              {heroBd ? <Image source={{ uri: backdropUrl(heroBd, "w780") ?? undefined }} style={[StyleSheet.absoluteFill, { opacity: 0.7 }]} contentFit="cover" cachePolicy="memory-disk" transition={seed?.backdrop_path === heroBd ? 0 : 200} /> : null}
+              {/* ظلٌّ أعلى الصورة تحت الشريط وساعة الجوال (`ListScreen`) — داخل الممدود فيبقى تحت الساعة وقتَ السحب */}
+              <Image source={VEIL} style={{ position: "absolute", left: 0, right: 0, top: 0, height: insets.top + 96, opacity: 0.55, transform: [{ rotate: "180deg" }] }} contentFit="fill" />
+            </Animated.View>
             {/* آخرُ سطرٍ في صورة الحجاب ٩٠٪ لا ١٠٠٪ — فتحتها شريطٌ صلبٌ بلون الصفحة يُتمّه، وإلّا بقي خطٌّ رماديٌّ فوق الاسم في الثيم الفاتح */}
             <Image source={VEIL} tintColor={tokens.bg} style={{ position: "absolute", left: 0, right: 0, bottom: 10, height: veilH }} contentFit="fill" />
             <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 10, backgroundColor: tokens.bg }} />
@@ -1118,7 +1123,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               ) : null}
             </View>
           ) : null}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
 
       {/* 🆕 T682 — **الشريطُ الواحد فوق الخلفيّة** (التصميم ب · شريطُ `ListScreen`): رجوعٌ في البداية؛ وفي الطرف «وين أشاهده» ثمّ ⋯ في

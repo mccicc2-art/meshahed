@@ -16,7 +16,7 @@ import { useApp } from "../state";
 import { shell, type NativeRoot } from "../shell";
 import { BackChevron, Button, Text, TopBar, TOP_BAR_H, type ToastTone } from "../ui";
 import { Icon } from "../icons";
-import { radius } from "../theme";
+import { radius, statusBarStyleOf } from "../theme";
 import { useLayout } from "../layout";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
@@ -128,7 +128,7 @@ const threadView = new Map<string, { y: number; toggled: string[]; expanded: str
 const VIEW_TTL_MS = 10 * 60_000;
 
 export function ThreadScreen({ route, from, compose = false, focus = null, episode = null }: { route: ThreadRoute; from: NativeRoot | "web"; compose?: boolean; focus?: string | null; /** 🆕 T782 — غرفةُ حلقةٍ بعينها من صفحة الحلقة */ episode?: EpisodeRef | null }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, themeId: themeIdForHero } = useApp();
   const router = useRouter();
   const nav = useNavigationContainerRef();
   const qc = useQueryClient();
@@ -925,27 +925,44 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
   /* 🆕 T766 — الغلافُ الجديد للغرفة على الجوّال (والآيباد بعمودٍ واحد): لا شريطَ علويّ؛ وحين يخرج الغلافُ من الشاشة يظهر شريطٌ
      رفيعٌ ثابتٌ بالرجوع واسم الغرفة والمشاركة، فلا يضيع الرجوعُ في نقاشٍ طويل (مراجعةُ الواجهة) */
   const coverMode = !!d && d.head.kind === "talk" && !split && !(focus && nested) && !inPane;
+  /* 🆕 T938 (أحمد ١٢ ديسمبر بلقطة المراجعة: «أماكن كثيرة فيها لون أسود ابغاه ينحذف ويكون نفس الحلقة») — المراجعةُ والخبرُ: صورةُ العمل
+     تمتدّ تحت شريط الحالة والشريطُ شفّافٌ فوقها بأيقوناتٍ بيضاء، ويصير بلون الصفحة حين تصعد الصورةُ تحته (طريقةُ صفحة الحلقة) */
+  /* الثيمُ الفاتح: الصورةُ باهتةٌ على صفحةٍ فاتحة — فالأيقوناتُ بلون الحبر لا بيضاء */
+  const heroLight = statusBarStyleOf(themeIdForHero) === "dark";
+  /* المراجعةُ تُعرف من مسارها قبل الجلب فلا يقفز الشريطُ حين تصل؛ الخبرُ (`post`) لا يُعرف إلّا بعده */
+  const heroMode = (route.t === "review" || (!!d && d.head.kind !== "talk")) && !split && !(focus && nested) && !inPane && !sideHead;
   const coverH = useRef(0);
   const [slimBar, setSlimBar] = useState(false);
   const slimRef = useRef(false);
   /* يُحسب من موضع التمرير وارتفاع الغلاف معاً — عند التمرير، وعند تغيّر ارتفاع الغلاف (شريحةٌ ظهرت بعد الجلب، أو موضعٌ استُعيد) */
   const syncSlim = useCallback(() => {
-    const on = coverMode && coverH.current > 0 && scrollY.current > coverH.current - (insets.top + TOP_BAR_H + 1);
+    const on = (coverMode || heroMode) && coverH.current > 0 && scrollY.current > coverH.current - (insets.top + TOP_BAR_H + 1);
     if (on !== slimRef.current) {
       slimRef.current = on;
       setSlimBar(on);
     }
-  }, [coverMode, insets.top]);
+  }, [coverMode, heroMode, insets.top]);
   /* الآيباد يدور بين اللوحين والعمود الواحد: لا يبقى شريطٌ رفيعٌ من وضعٍ سابق فوق الغلاف */
   useEffect(() => {
-    if (!coverMode && slimRef.current) {
+    if (!coverMode && !heroMode && slimRef.current) {
       slimRef.current = false;
       setSlimBar(false);
     }
-  }, [coverMode]);
+  }, [coverMode, heroMode]);
   const header = d && !(focus && nested) ? (
     <Head
       part={split ? "main" : undefined}
+      hero={
+        heroMode
+          ? {
+              top: insets.top + TOP_BAR_H,
+              onHeight: (hh) => {
+                coverH.current = hh;
+                syncSlim();
+              },
+            }
+          : undefined
+      }
       cover={
         coverMode
           ? {
@@ -1016,7 +1033,7 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
       {sideHead ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, zIndex: 5, elevation: 5, backgroundColor: tokens.bg }} /> : null}
       {/* 🆕 T773 — **ولا شريطَ علويَّ في اللوحين أيضاً** (أحمد ٥ ديسمبر «يسار كافي مثل اول»): الرجوعُ والمشاركةُ على صورة العمل في
           العمود الجانبيّ، والكلامُ يبدأ من أعلى الشاشة — كان الشريطُ الأسودُ يأخذ سطراً فوق الرسائل ويكرّر الاسمَ الذي في العمود */}
-      {coverMode || sideHead ? null : (
+      {coverMode || sideHead || heroMode ? null : (
       <View style={{ paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: tokens.border, backgroundColor: tokens.bg }}>
         {/* 🆕 D-1624 — الشريطُ الواحد (أحمد ٢ نوفمبر — «١أ»): الرجوعُ في مكانه في كلِّ صفحة بالسهم الواحد، والاسمُ في الوسط */}
         <TopBar
@@ -1037,6 +1054,12 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
         />
       </View>
       )}
+      {/* 🆕 T938 — شريطُ المراجعة والخبر فوق الصورة: شفّافٌ بأيقوناتٍ بيضاء، ويصير بلون الصفحة وعنوانِ العمل حين تصعد الصورة */}
+      {heroMode ? (
+        <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, elevation: 6, paddingTop: insets.top, backgroundColor: slimBar ? tokens.bg : "transparent", borderBottomWidth: slimBar ? 1 : 0, borderBottomColor: tokens.border }}>
+          <TopBar title={slimBar && d ? d.work.title : ""} onBack={back} onBackLong={home} backLabel={t.backAria} color={slimBar || heroLight ? undefined : "#fff"} />
+        </View>
+      ) : null}
       {/* 🆕 T766 — الشريطُ الرفيع فوق الكلام حين يغيب الغلاف: الرجوعُ واسمُ الغرفة والمشاركة (`zIndex` فوق القائمة) */}
       {coverMode && slimBar && d ? (
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, elevation: 6, paddingTop: insets.top, backgroundColor: tokens.bg, borderBottomWidth: 1, borderBottomColor: tokens.border }}>
@@ -1308,8 +1331,11 @@ function Head({
   talk,
   part,
   cover,
+  hero,
 }: {
   d: ThreadPayload;
+  /** 🆕 T938 — المراجعةُ والخبر: الصورةُ تبدأ من أعلى الشاشة تحت الشريط الشفّاف، و`top` قدرُ الشريط وشريط الحالة فوق المحتوى */
+  hero?: { top: number; onHeight: (h: number) => void };
   /** 🆕 T750 — غرفةُ النقاش على الآيباد أفقيّاً بلوحين: `side` الغلافُ والمراجعاتُ و«عام | الحلقات» (العمودُ الجانبيّ)، و`main`
    *  سطرُ العدد وأدواتُه فوق الكلام. بلا قيمةٍ الرأسُ كلُّه كما هو (الجوالُ وما ليس غرفة) */
   part?: "side" | "main";
@@ -1480,7 +1506,7 @@ function Head({
           </View>
         </Pressable>
       ) : (
-      <Pressable onPress={onTitle} accessibilityRole="link" style={{ marginHorizontal: -padX, flexDirection: "row", gap: 14, padding: padX, overflow: "hidden" }}>
+      <Pressable onPress={onTitle} accessibilityRole="link" onLayout={hero ? (e) => hero.onHeight(e.nativeEvent.layout.height) : undefined} style={{ marginHorizontal: -padX, flexDirection: "row", gap: 14, padding: padX, paddingTop: padX + (hero?.top ?? 0), overflow: "hidden" }}>
         {bg ? <Image source={{ uri: bg }} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, opacity: 0.35 }} contentFit="cover" cachePolicy="memory-disk" /> : null}
         <View style={{ width: 78, aspectRatio: 2 / 3, borderRadius: radius.poster, overflow: "hidden", backgroundColor: tokens.surface2 }}>
           {poster ? <Image source={{ uri: poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}

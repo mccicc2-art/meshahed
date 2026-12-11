@@ -20,7 +20,8 @@ export function ReviewToolbar({ onPress }: { onPress: (kind: Kind) => void }) {
   const en = locale === "en";
   const items: { kind: Kind; label: string; node: React.ReactNode }[] = [
     { kind: "bold", label: en ? "Bold" : "عريض", node: <Text size={17} weight="700" fixed>B</Text> },
-    { kind: "italic", label: en ? "Italic" : "مائل", node: <Text size={17} weight="700" fixed style={{ fontStyle: "italic" }}>I</Text> },
+    { kind: "italic", label: en ? "Italic" : "مائل", /* 🆕 T938 (أحمد ١٢ ديسمبر: «علامة الميول … عدلها») — خطُّ التطبيق بلا وجهٍ مائل فكان `italic` يرسمها قائمة؛ الإمالةُ تحويلٌ */
+      node: <Text size={17} weight="700" fixed style={{ fontStyle: "italic", transform: [{ skewX: "-14deg" }] }}>I</Text> },
     { kind: "spoiler", label: en ? "Spoiler" : "حرق جزئي", node: <Icon name="eye-off" size={18} color={tokens.fg} /> },
     { kind: "quote", label: en ? "Quote" : "اقتباس", node: <Text size={20} weight="700" fixed>❝</Text> },
     { kind: "item", label: en ? "List" : "قائمة", node: <Icon name="list" size={18} color={tokens.fg} /> },
