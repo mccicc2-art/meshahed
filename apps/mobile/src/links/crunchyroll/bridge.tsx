@@ -1,7 +1,7 @@
 import React, { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
-import { DESKTOP_UA } from "../netflix/bridge";
+import { DEVICE_UA } from "../deviceUa";
 
 /**
  * ====== 🆕 جسرُ كرانشي رول — متصفّحُ التطبيق على موقع كرانشي رول نفسِه (المهمّة ٨٥٦، الفحص ٨ ديسمبر) ======
@@ -12,7 +12,11 @@ import { DESKTOP_UA } from "../netflix/bridge";
  * يطلب المسارَ فيعود إليه الردُّ نصّاً (`api`). الرمزُ يعيش خمسَ دقائق: يُجدَّد قبل انتهائه، وعند أوّل ٤٠١.
  *
  * حالُ الصفحة: `signed-out` (لا رمز — صفحةُ الدخول أو جلسةٌ انتهت) · `gate` (صفحةُ اختيار الملفّ) · `ready` (رمزٌ وملفٌّ مختار).
- * ⚖️ **وكيلُ المستخدم سطحُ مكتبٍ عن قصد** كبقيّة المنصّات: الفحصُ قيس على Chrome المكتب. ⚠️ لم يُقَس بعدُ داخل متصفّح الجوّال.
+ * 🆕 T919 — **هويّةُ الجهاز نفسِه لا سطحُ المكتب** (`../deviceUa.ts`): كرانشي رول خلف Cloudflare، وعلامةُ خالد ٨ ديسمبر قالت إنّ
+ * الدخولَ والرمزَ نجحا ثمّ رُدّت قراءةُ السجلّ بـ٤٠٣ (`why=s403`) — والخطواتُ نفسُها في Chrome المكتب أجابت بالسجلّ (فحصُ ١١ ديسمبر).
+ * تعريفُ «كروم ويندوز» من متصفّحٍ هو أندرويد تناقضٌ يراه Cloudflare — درسُ Serializd (T879). ومعه كوكيُ الطرف الثالث لإطار فحصه.
+ * ⚖️ **قياسُ السبب**: كلُّ ردٍّ غير ٢٠٠ يقول مصدرَه — `c` إطارُ Cloudflare (`cf-mitigated`) · `j` خطأُ كرانشي رول نفسِه (JSON فيه
+ * `code`) · `h` صفحةٌ أخرى — و«خرجت» تقول لماذا: رفضُ الرمز مرّتين (`ref`) أو انتقالُ الصفحة إلى نطاقٍ آخر (`h.<المضيف>`).
  */
 export const CR_ORIGIN = "https://www.crunchyroll.com";
 /** صفحةٌ خفيفةٌ داخل الحساب — الموقعُ يحوّل من لم يدخل إلى صفحة الدخول */
@@ -21,12 +25,15 @@ export const CR_HOME = `${CR_ORIGIN}/ar/history`;
 export const CR_LOGIN = `${CR_ORIGIN}/ar/login`;
 
 export type CrReady = { profileId: string; name: string };
-export type CrPageState = "signed-out" | "gate" | "ready";
+/** 🆕 T919 — `cf`: صفحةُ فحص Cloudflare على النطاق نفسِه («Just a moment») — للقياس وحدَه، لا تغيّر مسار المزامنة */
+export type CrPageState = "signed-out" | "gate" | "ready" | "cf";
 
 const BOOT = `(function () {
   if (window.__lz) return true;
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
-  var tok = null, exp = 0, profile = null, busy = null, pinfo = null, refused = 0, nextTry = 0;
+  var tok = null, exp = 0, profile = null, busy = null, pinfo = null, refused = 0, nextTry = 0, tokWhy = "";
+  /* 🆕 T919 — مصدرُ ردٍّ لم ينجح، كلمةً للقياس: c إطارُ Cloudflare · j خطأُ الموقع نفسِه · h غيرُ ذلك */
+  var src = function (r) { try { if (r.headers.get("cf-mitigated")) return "c"; return /json/i.test(r.headers.get("content-type") || "") ? "j" : "h"; } catch (e) { return "h"; } };
   var dev = function () { try { var d = localStorage.getItem("lzCrDev"); if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()); localStorage.setItem("lzCrDev", d); } return d; } catch (e) { return "lz-" + Date.now(); } };
   var token = function (force) {
     if (!force && tok && Date.now() < exp - 30000) return Promise.resolve(tok);
@@ -39,19 +46,21 @@ const BOOT = `(function () {
     busy = fetch("/auth/v1/token", { method: "POST", credentials: "include", headers: { "Authorization": "Basic " + btoa(cx.accountAuthClientId + ":"), "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=etp_rt_cookie&device_id=" + encodeURIComponent(dev()) + "&device_type=" + encodeURIComponent("Loopz in-app browser") })
       /* رفضٌ صريح (٤٠٠ · ٤٠١) غيرُ عطلٍ عابر (شبكة · ٥xx · ٤٢٩ · تحدّي Cloudflare): الأوّلُ وحدَه يعني «لا جلسة»، ومرّتين متتاليتين —
          فلا يُعلَّم الربطُ «انتهت الجلسة» وتقف المزامنةُ التلقائيّة لعطلٍ مرّ (مراجعةٌ مستقلّة) */
-      .then(function (r) { if (r.status === 400 || r.status === 401) { refused++; return null; } if (!r.ok) return "flaky"; return r.json(); })
+      .then(function (r) { if (r.status === 400 || r.status === 401) { refused++; tokWhy = "t" + r.status + src(r); return null; } if (!r.ok) { tokWhy = "t" + r.status + src(r); return "flaky"; } return r.json(); })
       .then(function (j) { busy = null; if (j === "flaky") return "flaky"; if (!j || !j.access_token) { tok = null; return null; } refused = 0; tok = "Bearer " + j.access_token; exp = Date.now() + (Number(j.expires_in) || 300) * 1000; window.__lzAcc = j.account_id; profile = j.profile_id || null; return tok; })
-      .catch(function () { busy = null; return "flaky"; });
+      .catch(function () { busy = null; tokWhy = "tnet"; return "flaky"; });
     return busy;
   };
   var last = "";
-  var say = function (st) { var key = st.s + "|" + (st.profileId || "") + "|" + location.pathname; if (key === last) return; last = key; if (st.s === "ready") post({ t: "ready", profileId: st.profileId, name: st.name, path: location.pathname }); else post({ t: "state", state: st.s, path: location.pathname }); };
+  var say = function (st) { var key = st.s + "|" + (st.profileId || "") + "|" + location.pathname; if (key === last) return; last = key; if (st.s === "ready") post({ t: "ready", profileId: st.profileId, name: st.name, path: location.pathname }); else post({ t: "state", state: st.s, path: location.pathname, why: st.why || "" }); };
   var tick = function () {
-    if (location.host !== "www.crunchyroll.com") { say({ s: "signed-out" }); return; }
+    /* 🆕 T919 — فحصُ Cloudflare يُرسم على النطاق نفسِه: يُقال للقياس، ولا يُطلب رمزٌ أثناءه (المراجعة) */
+    if (window._cf_chl_opt || /just a moment|لحظة واحدة|checking your browser/i.test(document.title || "")) { say({ s: "cf" }); return; }
+    if (location.host !== "www.crunchyroll.com") { say({ s: "signed-out", why: "h." + location.host.replace(/^www\\./, "").slice(0, 14) }); return; }
     if (/\\/profiles(\\/|$)/i.test(location.pathname)) { say({ s: "gate" }); return; }
     token(false).then(function (t) {
       if (t === "flaky") return;
-      if (!t) { if (window.__APP_CONFIG__ && refused >= 2) say({ s: "signed-out" }); return; }
+      if (!t) { if (window.__APP_CONFIG__ && refused >= 2) say({ s: "signed-out", why: "ref." + tokWhy }); return; }
       /* الملفُّ يُسأل عنه مرّةً لكلِّ رمز — لا كلَّ نبضة */
       if (pinfo && pinfo.tok === t) { say(pinfo.st); return; }
       fetch("/accounts/v1/me/multiprofile", { headers: { "Authorization": t } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
@@ -73,15 +82,15 @@ const BOOT = `(function () {
         /* 🆕 T869 — بلا رمزٍ يُطلب رمزٌ الآن: مهلةُ العشر ثوانٍ لنبضات صفحة الدخول، لا لطلبٍ صريح — وإلّا وقعت إعاداتُ القراءة
            الثلاث (كلَّ ثانيتين) كلُّها فيها وفشلت بلا سؤال (خالد ٨ ديسمبر: «كرنشي رول لسى ما يسوي مزامنة») */
         var t = await token(!tok);
-        if (t === "flaky") { post({ t: "api", id: id, status: 0, body: "" }); return; }
-        if (!t) { post({ t: "api", id: id, status: refused >= 2 ? 401 : 0, body: "" }); return; }
+        if (t === "flaky") { post({ t: "api", id: id, status: 0, body: "", why: tokWhy || "tflaky" }); return; }
+        if (!t) { post({ t: "api", id: id, status: refused >= 2 ? 401 : 0, body: "", why: tokWhy || "notok" }); return; }
         var u = path.replace("{account}", window.__lzAcc || "");
         /* الرمزُ لا يخرج من الموقع: مسارٌ في الموقع نفسِه وحدَه (مراجعةٌ مستقلّة — «//مضيف» عنوانٌ في موقعٍ آخر) */
         if (new URL(u, location.origin).origin !== location.origin) { post({ t: "api", id: id, status: 0, body: "" }); return; }
         var r = await fetch(u, { headers: { "Authorization": t } });
-        if (r.status === 401) { t = await token(true); if (t === "flaky" || !t) { post({ t: "api", id: id, status: t === "flaky" || refused < 2 ? 0 : 401, body: "" }); return; } r = await fetch(u, { headers: { "Authorization": t } }); }
-        post({ t: "api", id: id, status: r.status, body: await r.text() });
-      } catch (e) { post({ t: "api", id: id, status: 0, body: "" }); }
+        if (r.status === 401) { t = await token(true); if (t === "flaky" || !t) { post({ t: "api", id: id, status: t === "flaky" || refused < 2 ? 0 : 401, body: "", why: tokWhy || "notok" }); return; } r = await fetch(u, { headers: { "Authorization": t } }); }
+        post({ t: "api", id: id, status: r.status, body: await r.text(), why: r.ok ? "" : "s" + r.status + src(r) });
+      } catch (e) { post({ t: "api", id: id, status: 0, body: "", why: "snet" }); }
     }
   };
   /* أزرارُ الدخول بجوجل وأبل وفيسبوك تُخفى (درسُ OSN+، المهمّة ٥٥٨): جوجل ترفض الدخول من متصفّحٍ داخل تطبيق — فلا يُعرض بابٌ مسدود */
@@ -121,7 +130,8 @@ type Props = {
   url: string;
   mode: "visible" | "hidden";
   onReady?: (r: CrReady, path: string) => void;
-  onPageState?: (s: CrPageState, path: string) => void;
+  /** 🆕 T919 — `why`: لماذا «خرجت» (`ref.<ردّ الرمز>` · `h.<المضيف>`) — للقياس وحدَه */
+  onPageState?: (s: CrPageState, path: string, why: string) => void;
   onNav?: (url: string) => void;
   onSocialBlocked?: () => void;
   signOut?: boolean;
@@ -160,7 +170,7 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
-      let m: { t?: string; id?: number; status?: number; body?: string; state?: CrPageState; path?: string; profileId?: string; name?: string };
+      let m: { t?: string; id?: number; status?: number; body?: string; state?: CrPageState; path?: string; profileId?: string; name?: string; why?: string };
       try {
         m = JSON.parse(e.nativeEvent.data);
       } catch {
@@ -171,7 +181,8 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
         if (!done) return;
         pending.current.delete(m.id);
         if (m.status === 401) return done("auth");
-        if (m.status !== 200 || !m.body) lastWhy.current = `s${m.status ?? 0}`;
+        /* 🆕 T919 — سببُ الصفحة نفسِها إن قالته (مصدرُ الردّ · ردُّ الرمز)، وإلّا الرقمُ وحدَه */
+        if (m.status !== 200 || !m.body) lastWhy.current = (m.why || `s${m.status ?? 0}`).slice(0, 16);
         try {
           done(m.status === 200 && m.body ? JSON.parse(m.body) : null);
         } catch {
@@ -181,7 +192,7 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
       } else if (m.t === "ready" && typeof m.profileId === "string") {
         onReady?.({ profileId: m.profileId, name: m.name ?? "" }, m.path ?? "");
       } else if (m.t === "state" && m.state) {
-        onPageState?.(m.state, m.path ?? "");
+        onPageState?.(m.state, m.path ?? "", (m.why ?? "").replace(/[^\w.-]+/g, ".").slice(0, 16));
       }
     },
     [onReady, onPageState],
@@ -198,7 +209,8 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
       <WebView
         ref={web}
         source={{ uri: url }}
-        userAgent={DESKTOP_UA}
+        /* 🆕 T919 — هويّةُ الجهاز (أندرويد: متصفّحُه كما هو · آيفون: سفاري الجوّال) — لا «كروم ويندوز» من هاتف */
+        userAgent={DEVICE_UA}
         injectedJavaScript={signOut ? SIGN_OUT : BOOT}
         onMessage={onMessage}
         onLoadStart={onLoadStart}
@@ -213,7 +225,8 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
             return false;
           }
           /* إطارٌ داخل الصفحة (آيفون يسأل عنه أيضاً) — فحصُ «لستُ روبوتاً» أيّاً كان مزوّدُه لم يُقَس، فلا يُمنع ما دام https */
-          if (r.isTopFrame === false) return /^https:\/\//i.test(r.url) || r.url === "about:blank";
+          /* 🆕 T919 — ومعه `about:` و`blob:` و`data:`: إطارُ Cloudflare يكتب فيها (درسُ آيفون في Serializd، T883) */
+          if (r.isTopFrame === false) return /^(https:|about:|data:|blob:)/i.test(r.url);
           return (
             /^https:\/\/([a-z0-9-]+\.)*crunchyroll\.com(\/|$)/i.test(r.url) ||
             /^https:\/\/challenges\.cloudflare\.com\//i.test(r.url) ||
@@ -223,7 +236,8 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
         }}
         javaScriptEnabled
         domStorageEnabled
-        thirdPartyCookiesEnabled={false}
+        /* 🆕 T919 — إطارُ فحص Cloudflare من نطاقه هو (`challenges.cloudflare.com`): بلا كوكي الطرف الثالث لا يحفظ أنّه مرّ (درسُ T879) */
+        thirdPartyCookiesEnabled
         setSupportMultipleWindows={false}
         style={{ flex: 1, backgroundColor: "#000" }}
       />

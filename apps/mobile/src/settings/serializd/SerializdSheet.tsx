@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useApp } from "../../state";
@@ -8,6 +8,7 @@ import { Icon } from "../../icons";
 import { num } from "@/core/i18n";
 import { mark } from "../../perfMarks";
 import type { SerializdDump } from "@/core/serializd";
+import { DEVICE_UA } from "../../links/deviceUa";
 
 /**
  * ====== 🆕 T876 — استيرادُ Serializd: صفحةُ دخولهم في متصفّح التطبيق، ثمّ قراءةُ المكتبة في الصفحة نفسِها ======
@@ -27,14 +28,8 @@ import type { SerializdDump } from "@/core/serializd";
  */
 const SD_LOGIN = "https://www.serializd.com/login";
 /* 🆕 T883 — متصفّحُ التطبيق في آيفون يعرّف نفسه بلا «Safari» فيشكّ فيه Cloudflare ويعيد الفحصَ بلا نهاية
-   (علامتا آيفون ٩ ديسمبر: `stg=cf` ‏٢١ و٢٧ ثانية ثم إغلاق). فيُعرَّف تعريفَ سفاري الجوّال بإصدار iOS الذي في الجهاز نفسِه —
-   مطابقٌ للجهاز لا مزيَّف (درسُ T879: تعريفُ الكمبيوتر على جوّالٍ هو ما أدار الفحصَ في أندرويد). أندرويد لا يُمسّ */
-const IOS_SAFARI_UA = (() => {
-  if (Platform.OS !== "ios") return undefined;
-  const v = String(Platform.Version || "18.0").split(".");
-  const os = [v[0] || "18", v[1] || "0", v[2]].filter(Boolean).join("_");
-  return `Mozilla/5.0 (iPhone; CPU iPhone OS ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${v[0] || "18"}.${v[1] || "0"} Mobile/15E148 Safari/604.1`;
-})();
+   (علامتا آيفون ٩ ديسمبر: `stg=cf` ‏٢١ و٢٧ ثانية ثم إغلاق). ⚖️ T919 — التعريفُ نفسُه صار في `links/deviceUa.ts` لكرانشي رول أيضاً */
+const IOS_SAFARI_UA = DEVICE_UA;
 
 /** القراءةُ كلُّها في الصفحة — الرمزُ لا يخرج منها. الحدودُ تحرس من مكتبةٍ لا تنتهي أو واجهةٍ تغيّرت */
 const BOOT = `(function () {

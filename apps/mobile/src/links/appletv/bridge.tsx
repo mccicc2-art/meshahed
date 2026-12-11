@@ -106,7 +106,14 @@ export function atvHookScript(): string {
       }
     } catch (e) {}
   };
-  var hasUser = function () { for (var k in cap.h) if (/user-token/.test(k) && cap.h[k]) return true; return false; };
+  /* 🆕 T919 — الحسابُ ظاهرٌ في الصفحة نفسِها: قائمةُ الحساب فيها «Sign Out» (مخفيّةً حتى تُفتح) — قيس في Chrome ١١ ديسمبر. لا يحتاج
+     ترويسةً ملتقطة (الالتقاطُ يفشل إن سبقته سكربتاتُ الصفحة — علامات ٣٠ نوفمبر \`h0u0b1\` بعد الدخول) */
+  var domUser = function () {
+    var els = document.querySelectorAll("button, a, [role=button], [role=menuitem]");
+    for (var i = 0; i < els.length; i++) { var t = (els[i].textContent || "").trim(); if (t.length <= 24 && /^(sign out|تسجيل الخروج)$/i.test(t)) return true; }
+    return false;
+  };
+  var hasUser = function () { for (var k in cap.h) if (/user-token/.test(k) && cap.h[k]) return true; return domUser(); };
   /* ===== التقليم: ما يغادر الصفحة ===== */
   var CK = ["id", "type", "title", "showId", "showTitle", "seasonNumber", "episodeNumber", "releaseDate", "duration"];
   var PK = /watched|played|position|progress|elapsed|percent|resume|bookmark|completed|upnext|lastUpdated|lastModified|timestamp/i;
@@ -225,6 +232,91 @@ export function atvHookScript(): string {
       } catch (e) {}
       post({ t: "api", id: id, status: 200, body: JSON.stringify(page) });
     },
+    /* 🆕 T919 — **القراءةُ من بيانات الخادم المضمّنة** (\`core/appletv.ts\`): تُطلب صفحةٌ من الموقع نفسِه بكوكي العضو، ويُقرأ منها JSON
+       \`serialized-server-data\` ويُقلَّم هنا — أسماءٌ وأرقامٌ وحالُ مشاهدة، لا رمزَ ولا كوكي. \`what\`: \`cw\` رفُّ «متابعة المشاهدة» ·
+       \`show\` صفحةُ مسلسلٍ بمعرّفه */
+    ssr: async function (id, what, arg) {
+      /* الأصلُ ثابتٌ ومتجرُ العضو من مسار الصفحة — وإلّا فمن تحويل الموقع نفسِه (\`/\` ⇐ \`/sa\`)، لا متجرَ مفترَض (المراجعة) */
+      var ORIGIN = "https://tv.apple.com";
+      var store = (/^\\/([a-z]{2})(\\/|$)/i.exec(location.pathname) || [])[1] || "";
+      if (!store) { try { var rs = await of.call(window, ORIGIN + "/", { credentials: "include", cache: "no-store" }); store = (/^\\/([a-z]{2})(\\/|$)/i.exec(new URL(rs.url).pathname) || [])[1] || ""; } catch (e) {} }
+      if (!store) { post({ t: "api", id: id, status: 0, why: "nostore" }); return; }
+      var num = function (v) { return typeof v === "number" && isFinite(v) ? v : null; };
+      var yr = function (t) { return typeof t === "number" && t > 0 ? new Date(t).getUTCFullYear() : null; };
+      var leftOf = function (s) { var m = /(?:(\\d+)\\s*hrs?\\b\\s*)?(?:(\\d+)\\s*mins?\\b\\s*)?left\\b/i.exec(s || ""); return m && (m[1] || m[2]) ? ((+m[1] || 0) * 60 + (+m[2] || 0)) * 60 : null; };
+      var playable = function (it) { try { return it.playAction.contentDescriptor.items[0].playable || null; } catch (e) { return null; } };
+      var load = async function (path) {
+        var r = await of.call(window, ORIGIN + path, { credentials: "include", cache: "no-store" });
+        if (!r.ok) return { st: r.status };
+        var h = await r.text();
+        var m = /<script[^>]*id="serialized-server-data"[^>]*>([\\s\\S]*?)<\\/script>/.exec(h);
+        if (!m) return { st: 0, why: "nodata" };
+        try { return { j: JSON.parse(m[1]) }; } catch (e) { return { st: 0, why: "json" }; }
+      };
+      var find = function (root, test) {
+        var hit = null;
+        var walk = function (v, d) {
+          if (hit || !v || typeof v !== "object" || d > 16) return;
+          if (test(v)) { hit = v; return; }
+          for (var k in v) walk(v[k], d + 1);
+        };
+        walk(root, 0);
+        return hit;
+      };
+      try {
+        if (what === "cw") {
+          /* صفحةُ الرفّ كاملاً (بمعاملاتها — بلاها ٤٠٤، قيس ١١ ديسمبر) ثمّ الرئيسيّة. \`l=en-GB\`: الأسماءُ بالإنجليزيّة كما يعرفها TMDB
+             (بالعربيّة تعود الحلقةُ «الصندوق» و«الوقت المتبقي: ٥٠ د» — قيس)، ولا يغيّر لغةَ الموقع عند العضو (لا كوكي) */
+          var paths = ["/" + store + "/collection/continue-watching-on-apple-tv/uts.col.ChannelUpNext.tvs.sbd.4000?ctx_cvs=uts.tcvs.tv-plus-personalized-canvas-adaptive&ctx_brand=tvs.sbd.4000&ctx_shelf=uts.shlf.gen.UpNextMarker_tvs.sbd.4000&l=en-GB", "/" + store + "?l=en-GB"];
+          var why = "";
+          for (var i = 0; i < paths.length; i++) {
+            var got = await load(paths[i]);
+            if (!got.j) { why = got.why || "s" + got.st; continue; }
+            var shelf = find(got.j, function (v) { return typeof v.id === "string" && /ChannelUpNext/.test(v.id) && Array.isArray(v.items); });
+            if (!shelf) continue;
+            /* 🔑 **كاملٌ** = صفحةُ الرفّ نفسُه بلا صفحةٍ تالية: وحدَه تُقارَن به اللقطة (ما غاب عنه غاب حقّاً). الرئيسيّةُ أوّلُ صفحةٍ وحدَها */
+            var paged = !!(shelf.nextToken || shelf.paginationIntent || shelf.items.some(function (x) { return x && x.paginationIntent && !x.playAction; }));
+            var cw = [];
+            for (var n = 0; n < shelf.items.length && cw.length < 200; n++) {
+              var it = shelf.items[n] || {}, p = playable(it) || {}, cm = p.canonicalMetadata || {}, dest = (it.segue && it.segue.destination) || {};
+              cw.push({ id: String(it.id || p.contentId || ""), k: String(it.type || p.contentType || ""), t: typeof it.title === "string" ? it.title : (p.title || null),
+                sh: cm.showTitle || null, sid: typeof dest.showId === "string" ? dest.showId : null, s: num(cm.seasonNumber), e: num(cm.episodeNumber),
+                et: cm.episodeTitle || null, d: num(p.duration) || num(cm.duration), y: yr(cm.releaseDate || p.releaseDate), p: num(it.progress), left: leftOf(it.ariaLabel) });
+            }
+            post({ t: "api", id: id, status: 200, body: JSON.stringify({ cw: cw, src: i === 0 ? "col" : "home", full: i === 0 && !paged }) });
+            return;
+          }
+          /* لا رفَّ: حسابٌ بلا «متابعة مشاهدة» (فارغ) أو لا حساب — والحسابُ من الصفحة نفسِها (قائمةُ الحساب)، لا من نصٍّ في HTML */
+          if (hasUser()) post({ t: "api", id: id, status: 200, body: JSON.stringify({ cw: [], src: "empty", full: false }) });
+          else post({ t: "api", id: id, status: why ? 0 : 401, why: why || "nouser" });
+          return;
+        }
+        if (what === "show" && typeof arg === "string" && /^umc\\.[\\w.-]+$/.test(arg)) {
+          var sg = await load("/" + store + "/show/x/" + encodeURIComponent(arg) + "?l=en-GB");
+          if (!sg.j) { post({ t: "api", id: id, status: sg.st || 0, why: sg.why || "s" + sg.st }); return; }
+          var ss = find(sg.j, function (v) { return Array.isArray(v.seasons) && v.seasons.length && v.seasons[0] && typeof v.seasons[0] === "object" && "episodeCount" in v.seasons[0]; });
+          var seasons = ((ss && ss.seasons) || []).map(function (x) { return { n: num(x.seasonNumber), c: num(x.episodeCount) }; }).filter(function (x) { return x.n != null && x.c != null; }).slice(0, 60);
+          var eps = [], title = null, seenEp = {};
+          var walk = function (v, d) {
+            if (!v || typeof v !== "object" || d > 16 || eps.length >= 400) return;
+            if (v.type === "Episode" && "isWatched" in v) {
+              var p = playable(v) || {}, cm = p.canonicalMetadata || {};
+              var key = String(v.id || p.contentId || "");
+              if (key && !seenEp[key]) {
+                seenEp[key] = 1;
+                title = title || cm.showTitle || null;
+                eps.push({ id: key, s: num(cm.seasonNumber), e: num(cm.episodeNumber), t: cm.episodeTitle || null, d: num(p.duration) || num(cm.duration), w: v.isWatched === true, p: num(v.progress), y: yr(cm.releaseDate || p.releaseDate) });
+              }
+            }
+            for (var k in v) walk(v[k], d + 1);
+          };
+          walk(sg.j, 0);
+          post({ t: "api", id: id, status: 200, body: JSON.stringify({ sid: arg, title: title, seasons: seasons, eps: eps }) });
+          return;
+        }
+        post({ t: "api", id: id, status: 0, why: "arg" });
+      } catch (e) { post({ t: "api", id: id, status: 0, why: "ssrerr" }); }
+    },
     api: async function (id, path, maxPages) {
       /* 🆕 T656 — معاملاتُ الواجهة (\`utsk\` · \`utscf\` · \`caller\` · \`v\` · \`pfm\`) لا تُعرف إلّا من طلبٍ تطلبه الصفحةُ نفسُها، والرئيسيّةُ
          تُرسم في خادم Apple فلا تطلب شيئاً (قيس في Chrome ٣٠ نوفمبر: صفرُ طلبات، وفتحُ صفحة مسلسلٍ يطلب الواجهة بها) — فكانت كلُّ قراءةٍ
@@ -301,6 +393,11 @@ const BOOT = `${HOOK}\n${atvBootScript()}`;
 const SIGN_OUT = `(function(){ try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} document.cookie.split(";").forEach(function(c){ var n = c.split("=")[0].trim(); if (!n) return; ["", "; domain=.apple.com", "; domain=tv.apple.com", "; domain=.tv.apple.com"].forEach(function(d){ document.cookie = n + "=; Max-Age=0; path=/" + d; }); }); try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "state", state: "signed-out", path: location.pathname })); } catch (e) {} true; })();`;
 
 export type AtvWebRef = {
+  /**
+   * 🆕 T919 — بياناتُ الخادم المضمّنة في صفحةٍ من الموقع، مقلَّمةً في الصفحة: `cw` رفُّ «متابعة المشاهدة» (`{ cw, src }`) ·
+   * `show` صفحةُ مسلسلٍ بمعرّفه (`{ sid, title, seasons, eps }`). `null`: لم تُجب (السببُ في `why`) · `"auth"`: لا حساب
+   */
+  ssr: (what: "cw" | "show", arg?: string, ms?: number) => Promise<unknown | null | "auth">;
   /** طلبٌ إلى واجهة Apple TV بترويسات الصفحة، مقلَّماً — أو `null` (لم تُجب)، أو `"auth"` (لا حساب) */
   api: (path: string, opts?: { pages?: number; ms?: number }) => Promise<AtvApiData | null | "auth">;
   /** يضغط زرَّ الدخول في صفحة Apple TV نفسِها — إن بقيت الصفحةُ على `path` ولا نافذةَ مفتوحة */
@@ -385,6 +482,39 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
           });
           web.current?.injectJavaScript(`window.__lzAtv && window.__lzAtv.page(${id}, ${nav ? 1 : 0}); true;`);
         }),
+      ssr: async (what, arg, ms = 30_000) => {
+        const once = () =>
+          new Promise<unknown | null | "auth">((resolve) => {
+            const id = ++seq.current;
+            lastWhy.current = "";
+            const timer = setTimeout(() => {
+              pending.current.delete(id);
+              lastWhy.current = "time";
+              resolve(null);
+            }, ms);
+            pending.current.set(id, (v) => {
+              clearTimeout(timer);
+              resolve(v as unknown);
+            });
+            web.current?.injectJavaScript(`window.__lzAtv && window.__lzAtv.ssr(${id}, ${JSON.stringify(what)}, ${JSON.stringify(arg ?? null)}); true;`);
+          });
+        const v = await once();
+        if (v !== null || lastWhy.current !== "nav") return v;
+        /* انتقلت الصفحةُ أثناء الطلب (Apple تعيد تحميلها بعد الدخول): يُنتظر استقرارُها ثمّ يُعاد مرّةً واحدة — كـ`api` (المراجعة) */
+        await new Promise<void>((done) => {
+          const t = setTimeout(() => {
+            settle.current.delete(f);
+            done();
+          }, 12_000);
+          const f = () => {
+            clearTimeout(t);
+            settle.current.delete(f);
+            done();
+          };
+          settle.current.add(f);
+        });
+        return once();
+      },
       why: () => lastWhy.current,
       signin: (path) =>
         web.current?.injectJavaScript(`(function(){ var r = window.__lzAtv ? window.__lzAtv.signin(${JSON.stringify(path)}) : -1; try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: "pressed", ok: r })); } catch (e) {} })(); true;`),
@@ -466,7 +596,9 @@ export const AtvWeb = forwardRef<AtvWebRef, Props>(function AtvWeb({ url, mode, 
         }}
         javaScriptEnabled
         domStorageEnabled
-        thirdPartyCookiesEnabled={false}
+        /* 🆕 T919 — نافذةُ دخول Apple إطارٌ من نطاقها هي (`idmsa.apple.com`) داخل صفحة tv.apple.com: بلا كوكي الطرف الثالث لا تُحفظ
+           جلسةُ الدخول في أندرويد، فتعود الصفحةُ بلا حساب (علامات ٣٠ نوفمبر: «خرجت» بعد كلِّ دخول) */
+        thirdPartyCookiesEnabled
         setSupportMultipleWindows={false}
         style={{ flex: 1, backgroundColor: "#000" }}
       />

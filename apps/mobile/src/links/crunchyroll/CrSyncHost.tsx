@@ -97,6 +97,8 @@ export function CrSyncHost() {
   const startedAt = useRef(0);
   /* 🆕 T869 — حارسُ المهمّة الجارية: نبضةٌ عند كلِّ ردٍّ من صفحة المنصّة أو من خادم Loopz (طورٌ أو تقدّم) */
   const watch = useRef<SyncWatch | null>(null);
+  /* 🆕 T919 — لماذا قالت الصفحةُ «خرجت» (رفضُ الرمز أو نطاقٌ آخر) — علامةُ ٨ ديسمبر قالت «خرجت» بعد ٣٫٦ ثانيةٍ بلا سبب */
+  const outWhy = useRef("");
   const uid = me?.id ?? null;
 
   const check = useCallback(async () => {
@@ -140,6 +142,7 @@ export function CrSyncHost() {
           ...(outcome.ok ? {} : { stg: line.at() }),
           /* 🆕 T869 — لماذا لم تُقرأ: ردُّ كرانشي رول برقمه، أو انتقالُ الصفحة، أو المهلة (`CrWebRef.why`) */
           ...(!outcome.ok && outcome.reason === "unreadable" ? { why: web.current?.why() || "-" } : {}),
+          ...(!outcome.ok && outcome.reason === "signed-out" ? { why: outWhy.current || web.current?.why() || "-" } : {}),
           ...(outcome.ok ? { ep: outcome.episodes, mv: outcome.movies } : {}),
           ...(s ? { items: s.items, rec: s.rec, part: s.part, skip: s.skip, unm: s.unm } : {}),
           /* 🆕 T869 — أطولُ صمتٍ بين ردّين (`worst`، ms) وسببُ القطع إن قُطعت (`why`: idle · total) — آخراً: سببُ القطع يغلب سببَ الصفحة */
@@ -168,6 +171,7 @@ export function CrSyncHost() {
   useEffect(() => {
     if (!job || job.kind === "signout") return;
     startedAt.current = Date.now();
+    outWhy.current = "";
     let alive = true;
     /* 🆕 المهمّة ٧٣٨ (البند ٢) — «من أين أكمل؟» يُعاد كلَّ ثانيتين حتى عشرين ثانية، ثمّ تنتهي المهمّةُ بسببها — لا انتظارَ ثلاث دقائق بلا صفحة */
     void linksForJob(() => alive).then((d) => {
@@ -227,7 +231,7 @@ export function CrSyncHost() {
   }, [uid, after, finish]);
 
   const onPageState = useCallback(
-    (s: string) => {
+    (s: string, _path: string, why: string) => {
       /* لحظةُ المئة: المهمّةُ اكتملت — ما تقوله الصفحةُ بعدها لا يعلّم الجهازَ «انتهت الجلسة» ولا يبدأ قراءةً ثانية */
       if (!state.job || ending) return;
       if (state.job.kind === "signout") {
@@ -235,6 +239,7 @@ export function CrSyncHost() {
         return;
       }
       if (s === "signed-out") {
+        outWhy.current = why;
         if (uid) writeCrLocal(uid, { expired: true });
         finish({ ok: false, reason: "signed-out" });
       } else if (s === "gate") {

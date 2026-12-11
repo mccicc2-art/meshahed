@@ -180,9 +180,23 @@ export interface AtvCwMovie {
   id: string;
   title: string;
   year: number | null;
+  /** 🆕 T919 — ما شوهد منه آخرَ مرّةٍ رُئي في الرفّ: غاب وهو قريبٌ من نهايته ⇐ شوهد، وإلّا يُسأل (خالد «ز١») */
+  share?: number | null;
 }
 export function atvCwMovies(upNext: AtvContent[]): AtvCwMovie[] {
-  return upNext.filter((c) => c.type === "movie" && !c.watched).map((c) => ({ id: c.id, title: c.title, year: c.year }));
+  return upNext.filter((c) => c.type === "movie" && !c.watched).map((c) => ({ id: c.id, title: c.title, year: c.year, share: c.share }));
+}
+/** 🆕 T919 — فيلمٌ غاب عن الرفّ: من ٨٠٪ فأكثر يُعدّ مشاهَداً (قاعدةُ المنصّات)، ودونها يُسأل «شاهدته؟» — قد يكون العضوُ حذفه بيده */
+export const ATV_GONE_WATCHED_SHARE = 0.8;
+/** 🆕 T919 — مسلسلٌ كما رُئي في الرفّ آخرَ مرّة: إن غاب وهو عند خاتمته وقريبٌ من نهايتها فقد أنهاها */
+export interface AtvCwShow {
+  sid: string;
+  show: string | null;
+  s: number | null;
+  e: number | null;
+  share: number | null;
+  /** عددُ حلقات كلِّ موسم: `[موسم، عدد]` */
+  seasons: [number, number][];
 }
 /** ما كان في «تابع المشاهدة» وغاب عنها الآن — يُفحص */
 export function atvMoviesGone(prev: AtvCwMovie[], upNext: AtvContent[]): AtvCwMovie[] {
@@ -300,19 +314,26 @@ export function buildAtvRecords(read: AtvRead, opts: { after?: number | null; kn
     if (recheck.has(c.id)) return true;
     if (after == null) return true;
     /* ما له وقتٌ يُحكم بوقته (حلقةٌ مؤرّخةٌ بعد آخر مزامنة جديدةٌ ولو في مسلسلٍ مؤجَّل)، وما بلا وقتٍ في مسلسلٍ مؤجَّلٍ لقطةٌ وحدَها */
-    if (c.at != null) return c.at > after && !(known?.has(c.id) ?? false);
+    const a = atvAlias(c);
+    const knew = (known?.has(c.id) ?? false) || (a != null && (known?.has(a) ?? false));
+    if (c.at != null) return c.at > after && !knew;
     if (c.showId && quiet.has(c.showId)) return false;
-    return known != null && !known.has(c.id);
+    return known != null && !knew;
   };
 
   const all: AtvContent[] = [...read.history, ...read.upNext, ...[...read.shows.values()].flat()];
-  /* «شوهد» في أيِّ مصدرٍ يكفي — الحلقةُ نفسُها في حلقات المسلسل وفي السجلّ */
-  const watchedIds = new Set(all.filter((c) => c.watched).map((c) => c.id));
+  /* «شوهد» في أيِّ مصدرٍ يكفي — الحلقةُ نفسُها في حلقات المسلسل وفي السجلّ. 🆕 T919 — وبمعرّفها البديل (المسلسل:الموسم:الحلقة):
+     الحلقةُ نفسُها بمعرّف الرفّ ومعرّف صفحة المسلسل والمعرّفِ المستنتَج واحدةٌ، فلا تُسجَّل مرّتين في مزامنتين (المراجعة) */
+  const watchedIds = new Set(all.filter((c) => c.watched).flatMap((c) => [c.id, ...(atvAlias(c) ? [atvAlias(c) as string] : [])]));
   for (const c of all) {
     if (c.type === "show" || seen.has(c.id)) continue;
     seen.add(c.id);
-    const isW = watchedIds.has(c.id);
-    if (isW) watched.add(c.id);
+    const alias = atvAlias(c);
+    const isW = watchedIds.has(c.id) || (alias != null && watchedIds.has(alias));
+    if (isW) {
+      watched.add(c.id);
+      if (alias) watched.add(alias);
+    }
     const isFresh = fresh(c);
     const atMs = c.at ?? now;
     const at = new Date(atMs).toISOString();
@@ -348,6 +369,11 @@ export function buildAtvRecords(read: AtvRead, opts: { after?: number | null; kn
   return { records, partial, skipped, newest, recorded, watched: [...watched] };
 }
 
+/** 🆕 T919 — معرّفُ الحلقة البديل `<مسلسل>:<موسم>:<حلقة>` (شكلُ المستنتَجة نفسُه) — للّقطة وحدها */
+export function atvAlias(c: AtvContent): string | null {
+  return c.type === "episode" && c.showId && c.season != null && c.episode != null ? `${c.showId}:${c.season}:${c.episode}` : null;
+}
+
 /** بدأه ولم يكمله — دقيقةٌ فأكثر بالنسبة والمدّة (وما بلا مدّةٍ يكفيه أن يُذكر بنسبةٍ فوق الصفر) */
 function started(c: AtvContent): boolean {
   if (c.watched || c.share == null || c.share <= 0) return false;
@@ -361,4 +387,175 @@ function started(c: AtvContent): boolean {
 export function atvShape(list: AtvContent[]): string {
   const n = (f: (c: AtvContent) => boolean) => Math.min(99, list.filter(f).length);
   return `m${n((c) => c.type === "movie")}e${n((c) => c.type === "episode")}w${n((c) => c.watched)}p${n((c) => c.share != null)}d${n((c) => c.at != null)}`;
+}
+
+/* ====== 🆕 T919 — القراءةُ من بيانات الخادم المضمّنة في صفحات الموقع (فحصُ ١١ ديسمبر في متصفّح أحمد، حسابُ خالد) ======
+ *
+ * 🔑 **لماذا تغيّرت القراءة**: الواجهةُ (`/api/uts/v3/…`) لا تجيب بالحساب إلّا بترويساتٍ تضيفها الصفحة، والتقاطُها يحتاج سكربتاً يسبق
+ * سكربتاتها — والصفحةُ تحتفظ بدالّة الطلب من لحظة تحميلها، فالتقاطٌ متأخّرٌ لا يرى طلباً واحداً (قيس في Chrome: طلبت الصفحةُ رفَّ «متابعة
+ * المشاهدة» ولم يرَه الالتقاط). وأندرويد لا يضمن ترتيبَ الحقن ⇐ صفرُ ترويساتٍ في علامات ٣٠ نوفمبر (`h0`).
+ * ✅ **ما قيس بدلاً منه**: خادمُ Apple يرسم الصفحةَ بحساب العضو (الكوكي وحدَه) ويضمّن بياناتِها JSON في `<script id="serialized-server-data">`:
+ * - رفُّ «متابعة المشاهدة» (`uts.col.ChannelUpNext…`) في صفحته وفي الرئيسيّة: لكلِّ عملٍ نوعُه واسمُه ومسلسلُه وموسمُه وحلقتُه ومدّتُه
+ *   و`progress` (ما شوهد منه) و«باقٍ ٥٠ دقيقة» في وصفه. والحلقةُ التي لم تبدأ هي **التاليةُ** لما أُنهي.
+ * - صفحةُ المسلسل: `seasons` (عددُ حلقات كلِّ موسم) وأوّلُ صفحةٍ من حلقاته بـ`isWatched` و`progress` (الباقي يُطلب لاحقاً بالواجهة).
+ * - وفيلمٌ أُضيف بزرّ «إضافة» يدخل الرفَّ قبل تشغيله (قيس: أُضيف The Gorge فظهر «باقٍ ساعتان و٨ دقائق» ثمّ حُذف).
+ * والسكربتُ في الصفحة يقرأ ويقلّم قبل أن يغادرها: أسماءٌ وأرقامٌ وحالُ مشاهدة — لا رمزَ ولا كوكي (`links/appletv/bridge.tsx`).
+ */
+
+/** عملٌ في رفّ «متابعة المشاهدة» مقلَّماً في الصفحة */
+export interface AtvCwRaw {
+  id: string;
+  /** `Episode` · `Movie` */
+  k: string;
+  /** اسمُ العمل في الرفّ (للحلقة: اسمُ مسلسلها) */
+  t?: string | null;
+  sh?: string | null;
+  sid?: string | null;
+  s?: number | null;
+  e?: number | null;
+  /** اسمُ الحلقة */
+  et?: string | null;
+  d?: number | null;
+  y?: number | null;
+  /** `progress` كما ورد (٠..١ أو ٠..١٠٠) */
+  p?: number | null;
+  /** «باقٍ…» من وصف العمل، بالثواني */
+  left?: number | null;
+}
+
+/** صفحةُ مسلسلٍ مقلَّمة: عددُ حلقات كلِّ موسم، وحلقاتُها التي رسمها الخادم */
+export interface AtvShowRaw {
+  sid: string;
+  title?: string | null;
+  seasons: { n: number; c: number }[];
+  eps: { id: string; s: number | null; e: number | null; t?: string | null; d?: number | null; w: boolean; p?: number | null; y?: number | null }[];
+}
+
+/** ما شوهد ٠..١ — من `progress` (نسبةً أو مئويّة)، وإلّا من «باقٍ…» والمدّة. لا شيء ⇐ `null` */
+export function atvShare(p: number | null | undefined, durationSec: number | null | undefined, leftSec: number | null | undefined): number | null {
+  /* «باقٍ…» مع المدّة أوّلاً: هو ما قيس (`progress` لم يُرَ إلّا صفراً، فمقياسُه ٠..١ أو ٠..١٠٠ لم يُعرف — المراجعة).
+     و«باقٍ ٥٠ دقيقة» من حلقةٍ مدّتُها ٤٩:٣٦ ليس بدءاً — الدقيقةُ تقريبُ العرض: ما دون دقيقتين من التقدّم صفر */
+  if (durationSec && durationSec > 0 && typeof leftSec === "number" && leftSec >= 0) {
+    const done = durationSec - leftSec;
+    return done >= 120 ? Math.min(1, done / durationSec) : 0;
+  }
+  if (typeof p === "number" && Number.isFinite(p) && p > 0) return Math.min(1, p > 1 ? p / 100 : p);
+  return typeof p === "number" && p === 0 ? 0 : null;
+}
+
+/** مدّةٌ بالثواني — مقرَّبةً (مدّةٌ بكسرٍ كانت تُرفض فيسقط معها «بدأته» — المراجعة) */
+const secs = (v: unknown): number | null => {
+  const n = num(v);
+  return n != null && n > 0 && n <= 24 * 3600 ? Math.round(n) : null;
+};
+
+/** «2 hr 8 min left» · «50 min left» ⇐ ثوانٍ. لغةٌ أخرى أو شكلٌ آخر ⇐ `null` (والنسبةُ من `progress` وحدَه) */
+export function atvLeftSec(label: string | null | undefined): number | null {
+  if (!label) return null;
+  /* «hr» و«hrs» و«min» و«mins» — «2 hrs 8 min» كان يُقرأ ثماني دقائق فيُعدّ الفيلمُ مشاهَداً (المراجعة) */
+  const m = /(?:(\d+)\s*hrs?\b\s*)?(?:(\d+)\s*mins?\b\s*)?left\b/i.exec(label);
+  if (!m || (!m[1] && !m[2])) return null;
+  return (Number(m[1] || 0) * 60 + Number(m[2] || 0)) * 60;
+}
+
+/** رفُّ «متابعة المشاهدة» المقلَّم ⇐ أعمالٌ بشكل القراءة القديم (`AtvContent`) — ما ليس حلقةً ولا فيلماً يسقط */
+export function parseAtvCw(raw: unknown): AtvContent[] {
+  const o = obj(raw);
+  const list = Array.isArray(o?.cw) ? o.cw : [];
+  const out: AtvContent[] = [];
+  const seen = new Set<string>();
+  for (const x of list) {
+    const d = obj(x);
+    const id = str(d?.id);
+    const k = String(d?.k ?? "").toLowerCase();
+    if (!d || !id || seen.has(id) || (k !== "episode" && k !== "movie")) continue;
+    seen.add(id);
+    const durationSec = secs(d.d);
+    const share = atvShare(num(d.p), durationSec, int(d.left, 24 * 3600));
+    if (k === "movie") {
+      const title = str(d.t);
+      if (!title) continue;
+      out.push({ id, type: "movie", title, showId: null, showTitle: null, season: null, episode: null, year: int(d.y, 3000), durationSec, watched: share != null && share >= ATV_WATCHED_SHARE, share, at: null });
+      continue;
+    }
+    const show = str(d.sh) ?? str(d.t);
+    out.push({
+      id,
+      type: "episode",
+      title: str(d.et) ?? show ?? "",
+      showId: str(d.sid),
+      showTitle: show,
+      season: int(d.s, 1000),
+      episode: int(d.e, 20_000),
+      year: int(d.y, 3000),
+      durationSec,
+      watched: share != null && share >= ATV_WATCHED_SHARE,
+      share,
+      at: null,
+    });
+  }
+  return out;
+}
+
+/** صفحةُ المسلسل المقلَّمة ⇐ حلقاتُها (بـ«شوهد» من الخادم) وعددُ حلقات كلِّ موسم */
+export function parseAtvShow(raw: unknown): { sid: string; title: string | null; seasons: Map<number, number>; eps: AtvContent[] } | null {
+  const o = obj(raw);
+  const sid = str(o?.sid);
+  if (!o || !sid) return null;
+  const title = str(o.title);
+  const seasons = new Map<number, number>();
+  for (const x of Array.isArray(o.seasons) ? o.seasons : []) {
+    const d = obj(x);
+    const n = int(d?.n, 1000);
+    const c = int(d?.c, 20_000);
+    if (n != null && n > 0 && c != null && c > 0) seasons.set(n, c);
+  }
+  const eps: AtvContent[] = [];
+  for (const x of Array.isArray(o.eps) ? o.eps : []) {
+    const d = obj(x);
+    const id = str(d?.id);
+    if (!d || !id) continue;
+    const durationSec = secs(d.d);
+    const share = atvShare(num(d.p), durationSec, null);
+    eps.push({
+      id,
+      type: "episode",
+      title: str(d.t) ?? "",
+      showId: sid,
+      showTitle: title,
+      season: int(d.s, 1000),
+      episode: int(d.e, 20_000),
+      year: int(d.y, 3000),
+      durationSec,
+      /* «شوهد» علامةُ الخادم وحدَها — `progress` بمقياسٍ لم يُقَس لا يصنع «شوهد» (المراجعة) */
+      watched: d.w === true,
+      share,
+      at: null,
+    });
+  }
+  return { sid, title, seasons, eps };
+}
+
+/**
+ * الحلقةُ التي قبل التالية: في رفّ «متابعة المشاهدة» الحلقةُ التاليةُ لما أُنهي — فما قبلها مشاهَد. ‎S2E1 ⇐ آخرُ حلقات الموسم الأوّل
+ * بعددها من صفحة المسلسل؛ لا عدد ⇐ `null` (لا يُخمَّن). ‎S1E1 ⇐ `null`. الحلقاتُ الخاصّة (الموسم صفر) لا تدخل.
+ */
+export function atvPrevEpisode(s: number | null, e: number | null, seasons: Map<number, number>): { s: number; e: number } | null {
+  if (s == null || e == null || s < 1 || e < 1) return null;
+  if (e > 1) return { s, e: e - 1 };
+  if (s <= 1) return null;
+  const c = seasons.get(s - 1);
+  return c ? { s: s - 1, e: c } : null;
+}
+
+/** آخرُ حلقةٍ في المسلسل كما يعرف عددَها — لمسلسلٍ غاب عن الرفّ وهو عند خاتمته */
+export function atvIsFinale(s: number | null, e: number | null, seasons: Map<number, number>): boolean {
+  if (s == null || e == null || !seasons.size) return false;
+  const last = Math.max(...seasons.keys());
+  return s === last && e === seasons.get(last);
+}
+
+/** حلقةٌ «مشاهَدة» بلا معرّفٍ من Apple (التي قبل التالية · الخاتمة): معرّفٌ ثابتٌ من المسلسل والموسم والحلقة — فتعرفها اللقطةُ فلا تُعاد */
+export function atvSyntheticEp(showId: string, showTitle: string | null, s: number, e: number): AtvContent {
+  return { id: `${showId}:${s}:${e}`, type: "episode", title: "", showId, showTitle, season: s, episode: e, year: null, durationSec: null, watched: true, share: 1, at: null };
 }
