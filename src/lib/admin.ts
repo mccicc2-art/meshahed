@@ -244,7 +244,9 @@ export async function getDeployState(): Promise<DeployState> {
 
 /** الحدودُ التي نقيس عليها. الخطّةُ المجانيّةُ في Supabase توقف لا تفوتر. */
 export const LIMITS = {
-  supabaseDbBytes: 500 * 1024 * 1024,
+  /* M-34 (المراقب ١٠ ديسمبر) — المشروعُ على خطّة Pro منذ ٥ ديسمبر، وحدُّ قاعدتها ٨ GB لا ٥٠٠ MB؛ القيمةُ القديمة كانت
+     ستُطلق إنذارَ الامتلاء عند ٣٠٠ MB على قاعدةٍ في ٢٢٥ MB. حدّا المخزن والأعضاء لم يُغيَّرا: يُراجَعان من صفحة الخطّة أوّلاً */
+  supabaseDbBytes: 8 * 1024 * 1024 * 1024,
   supabaseStorageBytes: 1024 * 1024 * 1024,
   supabaseMau: 50_000,
   expectedOpenPolicies: 5, // supabase/README.md: user_follows · communities · imdb_ratings · imdb_chart · title_meta
