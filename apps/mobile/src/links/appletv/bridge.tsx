@@ -181,6 +181,65 @@ export function atvHookScript(): string {
   };
   /* للقياس: فُتحت صفحةُ مسلسلٍ فالتُقطت (\`.pr\`) · لم تُلتقط (\`.np\`) · لا رابطَ مسلسل (\`.nl\`) */
   var primeWord = function () { return primed === 2 ? ".pr" : primed === 1 ? ".np" : primed === 3 ? ".nl" : ""; };
+  /* 🆕 T944 — **نافذةُ الدخول داخل الظلّ**: عناصرُ Apple (MusicKit) تُرسم في \`shadowRoot\` لا يراه \`querySelector\` — فكانت النافذةُ تُفتح
+     تحت الغطاء ولوبز لا يراها، فيبقى الغطاءُ ١٥ ثانية (علامةُ خالد ١١ ديسمبر: الضغطةُ الرابعة رُدّت «no» — حارسُ «نافذةٌ مفتوحة»).
+     بحثٌ يعبر الظلال، بسقفٍ للعناصر فلا يثقل نبضةً */
+  /* الصفحةُ كلُّها بلا سقف (كما كان)، والظلالُ وحدَها بسقف — فلا تفوت نافذةٌ أُلحقت آخرَ الصفحة (المراجعة). مشيٌ واحدٌ للمحدِّدين */
+  var deepAll = function (sels) {
+    var out = sels.map(function () { return []; }), budget = 6000, all;
+    try { all = document.querySelectorAll("*"); } catch (e) { return out; }
+    var take = function (el) { for (var s = 0; s < sels.length; s++) { try { if (el.matches(sels[s])) out[s].push(el); } catch (e) {} } };
+    var roots = [];
+    for (var i = 0; i < all.length; i++) { take(all[i]); if (all[i].shadowRoot) roots.push(all[i].shadowRoot); }
+    while (roots.length && budget > 0) {
+      var r = roots.pop(), inner;
+      try { inner = r.querySelectorAll("*"); } catch (e) { continue; }
+      for (var j = 0; j < inner.length && budget > 0; j++, budget--) { take(inner[j]); if (inner[j].shadowRoot) roots.push(inner[j].shadowRoot); }
+    }
+    return out;
+  };
+  var deepActive = function () {
+    var a = document.activeElement, n = 0;
+    while (a && a.shadowRoot && a.shadowRoot.activeElement && n++ < 8) a = a.shadowRoot.activeElement;
+    return a;
+  };
+  /* أقربُ سلفٍ يطابق، عبر حدود الظلّ (\`closest\` يقف عندها) */
+  var upTo = function (el, sel) {
+    var n = 0;
+    while (el && n++ < 20) {
+      try { var c = el.closest(sel); if (c) return c; } catch (e) { return null; }
+      var root = el.getRootNode && el.getRootNode();
+      el = root && root.host ? root.host : null;
+    }
+    return null;
+  };
+  /* ظاهرٌ حقّاً: حجمٌ وظهورٌ وعتامةٌ وفي الشاشة، وليس تحت \`aria-hidden\` ولو من خارج ظلّه (مراجعةُ T927 · T944) */
+  var shown = function (el) {
+    try {
+      var rc = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      if (rc.width <= 100 || rc.height <= 100 || cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) < 0.1) return false;
+      if (rc.bottom <= 0 || rc.right <= 0 || rc.top >= innerHeight || rc.left >= innerWidth) return false;
+      return !upTo(el, "[aria-hidden=true]");
+    } catch (e) { return false; }
+  };
+  var SIGN_IFRAME = /(idmsa|appleid|authorize\\.music)\\.apple\\.com/i;
+  /* كلماتُ نافذة الدخول — حوارٌ بلا حقلٍ ولا إطار (اختيارُ الحساب) يُعدّ بها وحدَها، لا إعلانٌ ولا موافقةُ كوكيز (المراجعة) */
+  var SIGN_WORDS = /apple (id|account)|sign in|password|تسجيل الدخول|كلمة (السر|المرور)|حساب apple/i;
+  var textOf = function (d) { try { return ((d.innerText || d.textContent || "") + " " + (d.shadowRoot ? d.shadowRoot.textContent || "" : "")).slice(0, 3000); } catch (e) { return ""; } };
+  /* نافذةُ دخولٍ مفتوحة: ١ في الصفحة · ٢ داخل ظلّ · ٠ لا شيء. \`dlg\` يُعيد الحوارَ نفسَه لحارس الضغط */
+  var dialogOpen = function (want) {
+    if (/^(idmsa|appleid|authorize\\.music)\\.apple\\.com$/i.test(location.host)) return 1;
+    var found = deepAll(["iframe", "[aria-modal=true],[role=dialog],dialog[open]"]), fr = found[0], dl = found[1];
+    for (var j = 0; j < fr.length; j++) if (SIGN_IFRAME.test(fr[j].src || "") && shown(fr[j])) return fr[j].getRootNode() === document ? 1 : 2;
+    for (var k = 0; k < dl.length; k++) {
+      var d = dl[k];
+      if (!shown(d)) continue;
+      var inner = false;
+      try { inner = !!d.querySelector("iframe, input") || !!(d.shadowRoot && d.shadowRoot.querySelector("iframe, input")); } catch (e) {}
+      if (inner || SIGN_WORDS.test(textOf(d))) { if (want) want.d = d; return d.getRootNode() === document ? 1 : 2; }
+    }
+    return 0;
+  };
   window.__lzAtv = {
     /* 🆕 زرُّ الدخول في الصفحة نفسِها — يضغطه لوبز ليفتح نافذةَ الدخول مباشرةً (أحمد ٣٠ نوفمبر: «المفترض يفتح مباشرة صفحة تسجيل الدخول») */
     signin: function (path) {
@@ -189,9 +248,11 @@ export function atvHookScript(): string {
          فلا يُضغط شيءٌ فوق ما يكتبه العضو */
       if (path && location.pathname !== path) return 0;
       if (HOST_RE.test(location.host) === false || /identity|login|password|signin|auth/i.test(location.pathname)) return 0;
-      if (document.querySelector("[aria-modal=true],[role=dialog]")) return 0;
-      var ae = document.activeElement;
-      if (ae && /^(INPUT|TEXTAREA|IFRAME|SELECT)$/.test(ae.tagName)) return 0;
+      /* 🆕 T944 — نافذةٌ مفتوحة أو حقلٌ عليه المؤشّر (ولو داخل ظلّ): لا ضغط — و\`2\` يقول للتطبيق «الدخولُ أمامه» فيُرفع الغطاء */
+      if (dialogOpen()) return 2;
+      /* حقلٌ عليه المؤشّر: إطارُ دخول Apple أو داخل حوار ⇐ النافذةُ أمامه (٢). غيرُ ذلك (البحث · إعلانٌ مشغَّل) ⇐ لا ضغطَ فوقه ولا رفعَ للغطاء (٠) */
+      var ae = deepActive();
+      if (ae && /^(INPUT|TEXTAREA|IFRAME|SELECT)$/.test(ae.tagName)) return (ae.tagName === "IFRAME" && SIGN_IFRAME.test(ae.src || "")) || upTo(ae, "[aria-modal=true],[role=dialog],dialog") ? 2 : 0;
       var els = document.querySelectorAll("button, a, [role=button]");
       for (var i = 0; i < els.length; i++) {
         var t = (els[i].textContent || "").trim();
@@ -209,24 +270,11 @@ export function atvHookScript(): string {
         var t = (els[i].textContent || "").trim();
         if (t.length <= 20 && /^(sign in|تسجيل الدخول)$/i.test(t) && els[i].offsetParent !== null) b = 1;
       }
-      /* 🆕 T927 — نافذةُ الدخول مفتوحة: حوارٌ في الصفحة أو إطارُ دخول Apple (\`idmsa\`) — بها يُرفع غطاءُ النافذة ويتوقّف الضغط */
-      var g = 0;
-      try {
-        /* ظاهرٌ حقّاً: حجمٌ وظهورٌ وليس تحت \`aria-hidden\` — قوقعةُ حوارٍ مرسومةٌ مخفيّةً أو إطارُ دخولٍ صامتٌ لا تُعدّ (المراجعة) */
-        var shown = function (el) {
-          try {
-            var rc = el.getBoundingClientRect(), cs = getComputedStyle(el);
-            return rc.width > 100 && rc.height > 100 && cs.visibility !== "hidden" && cs.display !== "none" && !el.closest("[aria-hidden=true]");
-          } catch (e) { return false; }
-        };
-        /* صفحةُ الدخول نفسُها في الأعلى (نافذةٌ جديدةٌ تُفتح مكانَ الصفحة حين تُمنع النوافذ) */
-        if (/^(idmsa|appleid|authorize\\.music)\\.apple\\.com$/i.test(location.host)) g = 1;
-        var fr = document.querySelectorAll("iframe");
-        for (var j = 0; j < fr.length && !g; j++) if (/(idmsa|appleid)\\.apple\\.com/i.test(fr[j].src || "") && shown(fr[j])) g = 1;
-        var dl = document.querySelectorAll("[aria-modal=true],[role=dialog],dialog[open]");
-        for (var k = 0; k < dl.length && !g; k++) if (shown(dl[k]) && dl[k].querySelector("iframe, input")) g = 1;
-      } catch (e) {}
-      return { h: Object.keys(cap.h).length, q: Object.keys(cap.q).length, u: hasUser() ? 1 : 0, b: b, g: g, src: cap.src + primeWord(), sf: cap.q.sf || "" };
+      /* 🆕 T927 · T944 — نافذةُ الدخول مفتوحة (في الصفحة أو داخل ظلّ): بها يُرفع غطاءُ النافذة ويتوقّف الضغط. \`.gd\` في المصدر: وُجدت داخل ظلّ */
+      /* بحسابٍ قائمٍ لا بحث: لا دخولَ يُنتظر، ولا يثقل النبضُ كلَّ نصف ثانيةٍ طوال المزامنة (المراجعة). \`g\`: ٠ · ١ في الصفحة · ٢ داخل ظلّ */
+      var u = hasUser() ? 1 : 0, gw = 0;
+      if (!u) { try { gw = dialogOpen(); } catch (e) {} }
+      return { h: Object.keys(cap.h).length, q: Object.keys(cap.q).length, u: u, b: b, g: gw, src: cap.src + primeWord(), sf: cap.q.sf || "" };
     },
     /* 🆕 T659 — ما حفظته الصفحةُ من ردود واجهتها. \`nav\`: تُفتح الرئيسيّةُ داخل الصفحة أوّلاً (رابطُها، وإلّا «رجوع») فتطلب رفوفَها بحساب العضو */
     page: async function (id, nav) {

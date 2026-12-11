@@ -92,7 +92,8 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
       setVeil(true);
     }
     if (veilTimer.current) clearTimeout(veilTimer.current);
-    veilTimer.current = setTimeout(() => lift("time"), 15_000);
+    /* 🆕 T944 — ثماني ثوانٍ لا خمسَ عشرة: أطولُ منها تبدو تعليقاً (خالد ١٢ ديسمبر: «يقول إني قاعد أربط ويعلق») */
+    veilTimer.current = setTimeout(() => lift("time"), 8_000);
   }, [lift]);
   const latest = useRef<{ seen: AtvSeen | null; path: string }>({ seen: null, path: "" });
   const press = useRef<{ n: number; timer: ReturnType<typeof setTimeout> | null; dlg: boolean }>({ n: 0, timer: null, dlg: false });
@@ -100,12 +101,14 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
     const g = press.current;
     g.timer = null;
     const s = latest.current.seen;
-    if (done.current || g.n >= 6 || !s || s.g === 1 || s.u === 1 || s.b !== 1) return;
+    if (done.current || g.n >= 6 || !s || (s.g ?? 0) > 0 || s.u === 1 || s.b !== 1) return;
+    /* 🆕 T944 — ثواني الغطاء الثماني تُعدّ من أوّل ضغطة لا من فتح الشاشة: قبلها تحميلُ الصفحة وأربعُ ثوانٍ لـ«خرجت» (المراجعة) */
+    if (g.n === 0) cover_();
     g.n += 1;
     note("signin", { count: g.n });
     web.current?.signin(latest.current.path);
     g.timer = setTimeout(tryPress, 2_500);
-  }, [note]);
+  }, [note, cover_]);
   useEffect(() => {
     cover_();
     const g = press.current;
@@ -115,17 +118,23 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
     };
   }, [cover_]);
 
+  /* نافذةُ الدخول أمام العضو (رآها النبضُ أو ردّت الصفحةُ الضغطة): لا ضغطَ فوقها، والغطاءُ يُرفع */
+  const onDialog = useCallback(() => {
+    const g = press.current;
+    g.dlg = true;
+    if (g.timer) clearTimeout(g.timer);
+    g.timer = null;
+    lift("dlg");
+  }, [lift]);
+
   const onPageState = useCallback(
     (s: AtvPageState, path: string, seen: AtvSeen | null) => {
       if (done.current) return;
       note(s, { why: seenWord(seen), go: word(path) });
       latest.current = { seen, path };
       const g = press.current;
-      if (seen?.g === 1) {
-        g.dlg = true;
-        if (g.timer) clearTimeout(g.timer);
-        g.timer = null;
-        lift("dlg");
+      if ((seen?.g ?? 0) > 0) {
+        onDialog();
         return;
       }
       /* الضغطُ على «خرجت» وحدَها — وهي بعد أربع ثوانٍ متّصلةٍ بلا حساب (`atvBootScript`): بعد دخولٍ ناجحٍ تعيد Apple تحميلَ الصفحة
@@ -139,7 +148,7 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
       }
       if (!g.timer && g.n < 6) g.timer = setTimeout(tryPress, 600);
     },
-    [note, lift, cover_, tryPress],
+    [note, onDialog, cover_, tryPress],
   );
 
   const onReady = useCallback(
@@ -184,7 +193,11 @@ function AtvLogin({ d, onClose, onFound }: PlatformLoginProps) {
           onReady={onReady}
           onPageState={onPageState}
           onSocialBlocked={() => note("social")}
-          onPressed={(ok) => note("pressed", { why: ok === 1 ? "yes" : ok === 0 ? "no" : "noscript" })}
+          onPressed={(ok) => {
+            note("pressed", { why: ok === 1 ? "yes" : ok === 2 ? "dlg" : ok === 0 ? "no" : "noscript" });
+            /* 🆕 T944 — الصفحةُ ردّت الضغطة لأنّ نافذةَ الدخول أمام العضو: يُرفع الغطاءُ ويتوقّف الضغط */
+            if (ok === 2) onDialog();
+          }}
           onForeign={(host) => note("foreign", { src: word(host) })}
         />
         {cover ? <LinkingCover d={d} platform="appletv" reading /> : veil ? <LinkingCover d={d} platform="appletv" reading={false} /> : null}

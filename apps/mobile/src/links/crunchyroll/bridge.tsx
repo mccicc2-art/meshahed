@@ -28,6 +28,38 @@ export type CrReady = { profileId: string; name: string };
 /** 🆕 T919 — `cf`: صفحةُ فحص Cloudflare على النطاق نفسِه («Just a moment») — للقياس وحدَه، لا تغيّر مسار المزامنة */
 export type CrPageState = "signed-out" | "gate" | "ready" | "cf";
 
+/* 🆕 T944 — **مفتاحُ الموقع نفسِه**: سجلُّ خالد يظهر في Chrome جوّاله وحسابُه Premium، وطلبُنا بمفتاحنا يُرفض `403 forbidden`
+   على جوّاله — وفي Chrome الكمبيوتر ينجح الطلبُ نفسُه باسم الجهاز نفسِه (فحصُ ١٢ ديسمبر). فالفرقُ مفتاحُ الجوّال لا الحساب:
+   يُلتقط المفتاحُ الذي تُرسله الصفحةُ في طلباتها هي (قبل أن تُحمَّل، فلا يفوت أوّلُها)، ويُقرأ به السجلُّ إن رُفض مفتاحُنا */
+const CAP = `(function () {
+  if (window.__lzCap) return; window.__lzCap = 1;
+  /* مفاتيحُنا كلُّها لا الأخيرُ وحدَه: طلبٌ جارٍ بمفتاحٍ قبل التجديد لا يُحسب «مفتاحَ الموقع» (المراجعة) */
+  var keep = function (v) { try { if (typeof v === "string" && /^Bearer\\s+\\S{20,}/.test(v) && !(window.__lzOwn && window.__lzOwn[v])) window.__lzSiteTok = { v: v, at: Date.now() }; } catch (e) {} };
+  var mine = function (u) { try { return new URL(u, location.href).origin === location.origin; } catch (e) { return false; } };
+  var auth = function (h) {
+    try {
+      if (!h) return null;
+      if (typeof h.get === "function") return h.get("Authorization");
+      if (Array.isArray(h)) { for (var i = 0; i < h.length; i++) if (String(h[i][0]).toLowerCase() === "authorization") return h[i][1]; return null; }
+      for (var k in h) if (k.toLowerCase() === "authorization") return h[k];
+    } catch (e) {}
+    return null;
+  };
+  try {
+    var of = window.fetch;
+    window.fetch = function (input, init) {
+      try {
+        var u = typeof input === "string" ? input : (input && input.url) || "";
+        if (mine(u)) keep(auth(init && init.headers) || (input && typeof input !== "string" ? auth(input.headers) : null));
+      } catch (e) {}
+      return of.apply(this, arguments);
+    };
+    var oo = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.setRequestHeader;
+    XMLHttpRequest.prototype.open = function (m, u) { try { this.__lzMine = mine(u); } catch (e) {} return oo.apply(this, arguments); };
+    XMLHttpRequest.prototype.setRequestHeader = function (k, v) { try { if (this.__lzMine && String(k).toLowerCase() === "authorization") keep(v); } catch (e) {} return os.apply(this, arguments); };
+  } catch (e) {}
+})(); true;`;
+
 const BOOT = `(function () {
   if (window.__lz) return true;
   var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
@@ -47,7 +79,7 @@ const BOOT = `(function () {
       /* رفضٌ صريح (٤٠٠ · ٤٠١) غيرُ عطلٍ عابر (شبكة · ٥xx · ٤٢٩ · تحدّي Cloudflare): الأوّلُ وحدَه يعني «لا جلسة»، ومرّتين متتاليتين —
          فلا يُعلَّم الربطُ «انتهت الجلسة» وتقف المزامنةُ التلقائيّة لعطلٍ مرّ (مراجعةٌ مستقلّة) */
       .then(function (r) { if (r.status === 400 || r.status === 401) { refused++; tokWhy = "t" + r.status + src(r); return null; } if (!r.ok) { tokWhy = "t" + r.status + src(r); return "flaky"; } return r.json(); })
-      .then(function (j) { busy = null; if (j === "flaky") return "flaky"; if (!j || !j.access_token) { tok = null; return null; } refused = 0; tok = "Bearer " + j.access_token; exp = Date.now() + (Number(j.expires_in) || 300) * 1000; window.__lzAcc = j.account_id; profile = j.profile_id || null; return tok; })
+      .then(function (j) { busy = null; if (j === "flaky") return "flaky"; if (!j || !j.access_token) { tok = null; return null; } refused = 0; tok = "Bearer " + j.access_token; (window.__lzOwn = window.__lzOwn || {})[tok] = 1; exp = Date.now() + (Number(j.expires_in) || 300) * 1000; window.__lzAcc = j.account_id; profile = j.profile_id || null; return tok; })
       .catch(function () { busy = null; tokWhy = "tnet"; return "flaky"; });
     return busy;
   };
@@ -121,6 +153,24 @@ const BOOT = `(function () {
           var r2 = await fetch(path.replace("{account}", list[1]), { headers: { "Authorization": t } });
           if (r2.ok) r = r2;
         }
+        /* 🆕 T944 — ما زال مرفوضاً: مفتاحُ الموقع نفسِه، ما دام صالحاً (انتهاؤه من المفتاح نفسِه، وإلّا ٢٧٠ ثانية — يعيش نحو خمس دقائق)،
+           ولملفِّ العضو نفسِه إن ذكر المفتاحُ ملفّاً — فلا يُستورد سجلُّ ملفٍّ آخر (المراجعة). \`.s\` رُفض · \`.x\` انتهى (٤٠١) · \`.n\` لا مفتاح */
+        var viaSite = "", sk = window.__lzSiteTok, claim = null;
+        try { if (sk) claim = JSON.parse(atob(sk.v.replace(/^Bearer\\s+/, "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { claim = null; }
+        var skLive = !!sk && (claim && claim.exp ? claim.exp * 1000 - 15000 > Date.now() : Date.now() - sk.at < 270000);
+        var skProf = !claim || !claim.profile_id || !profile || claim.profile_id === profile;
+        if (path.indexOf("{account}") >= 0 && !r.ok && r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429 && src(r) !== "c" && sk && sk.v !== t) {
+          if (!skLive) viaSite = ".x";
+          else if (!skProf) viaSite = ".p";
+          else {
+            viaSite = ".s";
+            for (var si = 0; si < list.length; si++) {
+              var r3 = await fetch(path.replace("{account}", list[si]), { headers: { "Authorization": sk.v } });
+              if (r3.ok) { r = r3; viaSite = ""; break; }
+              if (r3.status === 401) { viaSite = ".x"; break; }
+            }
+          }
+        }
         var txt = await r.text(), why = "";
         /* 🆕 T927 — ٤٠٣ والرمزُ بلا ملفّ: السببُ معروف — «اختر ملفك» (المزامنةُ المخفيّة تنتهي بسبب \`profile\` ويُفتح الدخولُ لاختياره) */
         if (r.status === 403 && !profile) { say({ s: "gate", why: "noprof" }); post({ t: "api", id: id, status: 403, body: "", why: "s403.noprof" }); return; }
@@ -129,7 +179,9 @@ const BOOT = `(function () {
           var code = "";
           if (src(r) === "j") { try { var jj = JSON.parse(txt); code = String(jj.code || jj.error || "").split(".").pop().replace(/[^\\w-]/g, "").slice(0, 9); } catch (e) {} }
           /* \`.2\` في آخره: جُرّب الرقمان (الملفّ ثمّ الحساب) ورُفضا كلاهما */
-          why = "s" + r.status + src(r) + (code ? "." + code.slice(0, second ? 6 : 9) : "") + (second ? ".2" : "");
+          /* \`.s\` في آخره: جُرّب مفتاحُ الموقع أيضاً ورُفض · \`.n\`: لم يُلتقط للموقع مفتاح. الرمزُ يُقصّ ليبقى الكلُّ ستّةَ عشر */
+          var tail = (second ? ".2" : "") + (viaSite || (window.__lzSiteTok ? "" : ".n")), head = "s" + r.status + src(r);
+          why = head + (code ? "." + code.slice(0, Math.max(0, 15 - head.length - tail.length)) : "") + tail;
         }
         post({ t: "api", id: id, status: r.status, body: txt, why: why });
       } catch (e) { post({ t: "api", id: id, status: 0, body: "", why: "snet" }); }
@@ -254,7 +306,9 @@ export const CrWeb = forwardRef<CrWebRef, Props>(function CrWeb({ url, mode, onR
         /* 🆕 T919 — هويّةُ الجهاز (أندرويد: متصفّحُه كما هو · آيفون: سفاري الجوّال) — لا «كروم ويندوز» من هاتف */
         userAgent={DEVICE_UA}
         /* 🆕 T927 — الظاهرةُ تُعلَّم قبل السكربت: وحدَها تنتقل إلى «مَن يشاهد؟» */
-        injectedJavaScript={signOut ? SIGN_OUT : `window.__lzCrVisible = ${mode === "visible" ? "true" : "false"};\n${BOOT}`}
+        injectedJavaScriptBeforeContentLoaded={signOut ? undefined : CAP}
+        /* 🆕 T944 — الالتقاطُ مرّةً ثانيةً مع السكربت: قد يجري سكربتُ ما قبل التحميل في أندرويد بعد سكربتات الصفحة (`__lzCap` يمنع التكرار) */
+        injectedJavaScript={signOut ? SIGN_OUT : `window.__lzCrVisible = ${mode === "visible" ? "true" : "false"};\n${CAP}\n${BOOT}`}
         onMessage={onMessage}
         onLoadStart={onLoadStart}
         onNavigationStateChange={(n: WebViewNavigation) => onNav?.(n.url)}
