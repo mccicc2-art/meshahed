@@ -22,7 +22,8 @@ import { haptic } from "../haptics";
 import { nativeListId } from "../list/route";
 import { profileHref } from "@/core/people";
 import { SearchStart } from "./SearchStart";
-import { ArtistRow, ArtistTile, Divided, MemberRow, MemberTile, RowsSkeleton, TileGrid, TilesSkeleton, TitleRow, type MemberFollow } from "./SearchRows";
+import { ArtistRow, ArtistTile, Divided, MemberRow, MemberTile, RowsSkeleton, TileGrid, TilesSkeleton, TitleRow, WorkRow, type MemberFollow } from "./SearchRows";
+import { Segmented } from "../library/ToolsSheet";
 import { HeaderEdges } from "../HeaderEnd";
 import { MIN_QUERY, NO_FILTER, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending, type TitleFilter } from "./useSearch";
 import { Chip } from "../library/Chip";
@@ -30,7 +31,7 @@ import { Sheet } from "../library/Sheet";
 import { Bubble, LANG_GLYPH } from "../discover/FilterBubbles";
 import { BROWSE_LANGS, browseLangName } from "@/core/browse";
 import { afterPaint, coldStartVoid, mark, span, tabLanded } from "../perfMarks";
-import type { SearchScope, SearchStoryBody, SearchStoryItem, SearchStoryPayload, SearchStoryTrialsPayload } from "../contracts";
+import type { SearchArtistWorks, SearchScope, SearchStoryBody, SearchStoryItem, SearchStoryPayload, SearchStoryTrialsPayload } from "../contracts";
 import { STORY_DAILY_FREE, storyResetHours } from "@/core/storyQuota";
 import { openProfile, profileHandleOf } from "../member/open";
 import { useTourAnchor } from "../tour/anchors";
@@ -685,7 +686,10 @@ function ScopePane({
   const search = useSearch(term, k, active, titlesPane ? filter : NO_FILTER);
   const scoped = useScopedTrending(k, short && active);
   const data = search.data;
-  const nothing = !!data && !data.titles.length && !data.artists.length && !data.members.length;
+  /* 🆕 T929 — «لا نتائج» لا تُقال عن مكتوبٍ سابق (فيديو أحمد ١١ ديسمبر: «johnny dee» بلا نتائج بقيت مرسومةً تحت «johnny de» حتى وصل
+     ردُّه). النتيجةُ السابقةُ تبقى مرسومةً حين لها صفوف (`keepPreviousData` — لا ارتجاف)، وإن كانت فارغةً فالهيكلُ حتى يصل الجديد */
+  const nothing = !!data && !search.isPlaceholderData && !data.titles.length && !data.artists.length && !data.members.length;
+  const staleEmpty = !!data && search.isPlaceholderData && !data.titles.length && !data.artists.length && !data.members.length;
   const seeAll = (s: Exclude<SearchScope, "all">) => (k === "all" && data?.more[s] ? () => onScope(s) : null);
   /* D-1497 — سحبةٌ بين الألواح بدأت على صفٍّ لا تفتحه */
   const go = (f: () => void) => () => {
@@ -693,22 +697,28 @@ function ScopePane({
   };
   /* T753 — أقسامُ «الكل» بترتيبها (`sectionOrder`) قطعاً مسمّاة: يرسمها العمودُ الواحد، والعمودان على الآيباد (الأعمالُ وحدها في البداية) */
   const allCols = tier !== "phone" && k === "all";
+  /* 🆕 T929 — المكتوبُ اسمُ فنان (`artistWorks`) ⇒ الفنانون أوّلاً وأعمالُه تحته، والأعمالُ التي في اسمها اسمُه بعدها («أعمال باسمه») */
+  const works = k === "all" ? data?.artistWorks : undefined;
+  const female = !!data?.artists[0]?.female;
   const allSections = data
-    ? sectionOrder(data, term)
+    ? (works ? (["artists", ...sectionOrder(data, term).filter((x) => x !== "artists")] as SearchSection[]) : sectionOrder(data, term))
         .filter((sec) => sec !== "talk" && sec !== "lists")
         .map((sec: SearchSection) => ({ sec, has: sec === "titles" ? data.titles.length > 0 : sec === "artists" ? data.artists.length > 0 : sec === "members" ? data.members.length > 0 : true, el: (
           sec === "titles" ? (
-            <Section key={sec} title={t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll} cols={titleCols}>
+            <Section key={sec} title={works ? t.searchNamedWorks(female) : t.searchModeTitles} show={data.titles.length > 0} seeAll={seeAll("titles")} seeAllLabel={t.searchSeeAll} cols={titleCols}>
               {data.titles.map((r) => (
                 <TitleRow key={`${r.mediaType}-${r.id}`} r={r} onPress={go(() => openTitle(r.mediaType, r.id))} />
               ))}
             </Section>
           ) : sec === "artists" ? (
-            <Section key={sec} title={t.searchTabArtists} show={data.artists.length > 0} seeAll={seeAll("artists")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
-              {data.artists.map((a) =>
-                gridCols ? <ArtistTile key={a.id} a={a} onPress={go(() => openPerson(a.id))} /> : <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />,
-              )}
-            </Section>
+            <View key={sec} style={{ gap: 16 }}>
+              <Section title={t.searchTabArtists} show={data.artists.length > 0} seeAll={seeAll("artists")} seeAllLabel={t.searchSeeAll} grid={works ? 0 : gridCols}>
+                {data.artists.map((a) =>
+                  gridCols && !works ? <ArtistTile key={a.id} a={a} onPress={go(() => openPerson(a.id))} /> : <ArtistRow key={a.id} a={a} onPress={go(() => openPerson(a.id))} />,
+                )}
+              </Section>
+              {works ? <ArtistWorks key={`w-${works.artistId}`} data={works} female={female} cols={titleCols} onOpen={(w) => go(() => openTitle(w.mediaType, w.id))()} /> : null}
+            </View>
           ) : sec === "members" ? (
             <Section key={sec} title={t.searchTabMembers} show={data.members.length > 0} seeAll={seeAll("members")} seeAllLabel={t.searchSeeAll} grid={gridCols}>
               {data.members.map((m) => {
@@ -794,7 +804,7 @@ function ScopePane({
       )
     ) : search.isError ? (
       <Text size={16} muted style={{ textAlign: "center", paddingVertical: 64 }}>{search.error instanceof ApiError && search.error.error.code === "rate_limited" ? t.apiRateLimited : t.apiUpstream}</Text>
-    ) : !data ? (
+    ) : !data || staleEmpty ? (
       gridCols ? <TilesSkeleton cols={gridCols} shape={k === "artists" ? "circle" : "card"} /> : <RowsSkeleton />
     ) : nothing ? (
       <View style={{ alignItems: "center", paddingVertical: 64, gap: 10 }}>
@@ -811,7 +821,8 @@ function ScopePane({
       <View style={{ gap: 12, opacity: search.isPlaceholderData ? 0.6 : 1 }}>
         {/* 🆕 T636 — «نقاشات» حُذفت تبويباً وقسماً (أحمد ٢٩ نوفمبر: «تبويب النقاش احذفها» · «١أ» يُحذف مع التبويب) */}
         {/* ↪️ T751 — و«قوائم» حُذفت كذلك (أحمد: «القوائم احذفها من البحث») */}
-        {allCols && allSections.some((x) => x.has && x.sec === "titles") && allSections.some((x) => x.has && x.sec !== "titles") ? (
+        {/* 🆕 T929 — أعمالُ الفنان قراءةٌ واحدةٌ من أعلى إلى أسفل (الفنان ⇠ أعمالُه ⇠ «أعمال باسمه») — فلا عمودين حين تظهر */}
+        {allCols && !works && allSections.some((x) => x.has && x.sec === "titles") && allSections.some((x) => x.has && x.sec !== "titles") ? (
           /* 🆕 T753 (الصورةُ المعتمدة v2-search، أفقياً وعموديّاً) — «الكل» بعمودين على الآيباد: الأعمالُ في البداية، والفنانون والأعضاءُ في النهاية
              (بترتيب `sectionOrder` بينهما) — كان عموداً واحداً بعرض ١٢٩٤. وإن غاب أحدُ الطرفين (بحثٌ عن عملٍ بلا أشخاص أو العكس)
              فعمودٌ واحد — لا نصفٌ فارغ (مراجعةُ الوكيل) */
@@ -880,6 +891,54 @@ function scopeLabel(s: SearchScope, t: ReturnType<typeof useApp>["t"]): string {
  * قسمٌ من أقسام «الكل» — عنوانٌ و«عرض الكل» ثمّ صفوفُه. **وقسمٌ بلا صفٍّ لا يُرسم** (D-222)، **و«عرض الكل»
  * لا يُرسم إلّا وخلفه مزيد** — وعدٌ يفتح القائمةَ نفسَها كذبةٌ صغيرة.
  */
+/** 🆕 T929 — أوّلُ ما يُرى من أعمال الفنان، و«عرض كل الأعمال (N)» يفتح البقيّةَ في مكانها (أحمد: «أشهر ١٢») */
+const WORKS_PEEK = 12;
+
+/**
+ * 🆕 T929 — **أعمالُ الفنان تحت صفّه** (تصميم «ب» المعتمد، أحمد ١١ ديسمبر): العنوانُ «أعماله/أعمالها»، ثمّ صفُّ الفلتر «الكل · أفلام ·
+ * مسلسلات» بأعداده — **عائلةُ `Segmented` الواحدة** (الخطُّ الأصفر تحت المختار، قرارُ ٢٦ نوفمبر: لا كبسولاتٍ صفراء في التطبيق) —
+ * ثمّ الصفوفُ مرتَّبةً بالأدوار الكبيرة أوّلاً (من الخادم). البرامجُ في «الكل» وحدَها وآخراً. الفلترُ يعيد العرضَ إلى أوّل اثني عشر.
+ */
+function ArtistWorks({ data, female, cols, onOpen }: { data: SearchArtistWorks; female: boolean; cols: 1 | 2; onOpen: (w: SearchArtistWorks["works"][number]) => void }) {
+  const { t } = useApp();
+  const [tab, setTab] = useState<"all" | "movie" | "tv">("all");
+  const [open, setOpen] = useState(false);
+  const rows = tab === "all" ? data.works : data.works.filter((w) => w.group === tab);
+  const shown = open ? rows : rows.slice(0, WORKS_PEEK);
+  const items = [
+    { id: "all", label: t.browseAll, count: String(data.counts.all) },
+    ...(data.counts.movie ? [{ id: "movie", label: t.shortMovies, count: String(data.counts.movie) }] : []),
+    ...(data.counts.tv ? [{ id: "tv", label: t.shortShows, count: String(data.counts.tv) }] : []),
+  ];
+  return (
+    <View>
+      <Text size={16} weight="700" style={{ marginBottom: 4 }}>{t.searchArtistWorks(female)}</Text>
+      {items.length > 2 ? (
+        <View style={{ marginBottom: 4 }}>
+          <Segmented
+            items={items}
+            value={tab}
+            onChange={(v) => {
+              if (tabSwipeBlocksPress()) return;
+              setTab(v as "all" | "movie" | "tv");
+              setOpen(false);
+            }}
+          />
+        </View>
+      ) : null}
+      <Divided cols={cols}>
+        {shown.map((w) => (
+          <WorkRow key={`${w.mediaType}-${w.id}`} w={w} onPress={() => onOpen(w)} />
+        ))}
+      </Divided>
+      {!open && rows.length > WORKS_PEEK ? (
+        /* مصنعُ الأزرار الواحد (`Button`)، محدَّدٌ لا ممتلئ: فعلٌ ثانويٌّ تحت قائمة */
+        <Button style={{ marginTop: 8 }} label={t.searchAllWorks(rows.length)} variant="ghost" onPress={() => { if (!tabSwipeBlocksPress()) setOpen(true); }} />
+      ) : null}
+    </View>
+  );
+}
+
 function Section({ title, show, seeAll, seeAllLabel, children, cols = 1, grid = 0 }: { title: string; show: boolean; seeAll: (() => void) | null; seeAllLabel: string; children: React.ReactNode[]; cols?: 1 | 2; /** 🆕 T751 — عددُ خانات الشبكة (الآيباد)، وصفرٌ = صفوف */ grid?: number }) {
   const { tokens } = useApp();
   if (!show) return null;

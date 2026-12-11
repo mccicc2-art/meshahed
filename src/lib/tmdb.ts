@@ -7,6 +7,7 @@ import { cache } from "@/lib/requestCache";
 import { applyLoopzNames, applyOfficialNames, collectEnglish, collectEnglishPosters, missingEnglish, applyOriginalNames } from "@/core/loopzNames";
 import { cookies } from "next/headers";
 import { normalizeTerm, type MediaType } from "@/core/media";
+import { NO_ROLE, type WorkRole } from "@/core/personWorks";
 import { REGION_COOKIE, DEFAULT_REGION, normalizeRegion, regionChain } from "@/core/region";
 import { gauge, op } from "@/lib/reqTrace";
 import { lengthMatches } from "@/core/browse";
@@ -887,8 +888,23 @@ export interface PersonResult {
   /** «Acting» أو «Directing» … — يُترجَم عندنا لا عند TMDB */
   known_for_department?: string | null;
   popularity?: number;
+  /** 🆕 T929 — ١ أنثى · ٢ ذكر · ٠ غير محدَّد (TMDB) — «أعمالها» أو «أعماله» */
+  gender?: number;
   /** أشهر أعماله — تأتي مع نتيجة البحث بلا طلبٍ إضافي */
   known_for?: SearchResult[];
+}
+
+/**
+ * 🆕 T929 — **الشخصُ بلا نبذة**: فنانٌ وجده البحثُ باسمه العربيّ (`person_aliases`) ولم يجده TMDB — يُرسم صفُّه من هنا. نداءٌ واحد
+ * (`getPerson` قد ينادي ثانيةً للنبذة الإنجليزيّة، والبحثُ لا يحتاجها) مخبّأٌ ساعةً كغيره.
+ */
+export async function getPersonLite(id: number): Promise<PersonResult | null> {
+  try {
+    const d = await tmdb<PersonResult & { also_known_as?: string[] }>(`/person/${id}`);
+    return { id: d.id, name: d.name, profile_path: d.profile_path ?? null, known_for_department: d.known_for_department ?? null, popularity: d.popularity, gender: d.gender };
+  } catch {
+    return null;
+  }
 }
 
 export interface PersonDetails {
@@ -900,6 +916,8 @@ export interface PersonDetails {
   place_of_birth: string | null;
   profile_path: string | null;
   known_for_department: string | null;
+  /** 🆕 T929 — أسماؤه الأخرى بكلِّ اللغات (يُحفظ عربيُّها في `person_aliases` فيُبحث عنه بها) */
+  also_known_as?: string[];
   /**
    * هل النبذة المعروضة إنجليزية رغم أن الواجهة عربية؟
    *
@@ -1074,6 +1092,57 @@ export async function getPersonCredits(id: number): Promise<SearchResult[]> {
       out.push({ ...r, media_type: r.media_type });
     }
     return out.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 🆕 T929 — **أعمالُ الشخص ومعها دورُه في كلٍّ منها** (`core/personWorks.ts`): ما يحتاجه ترتيبُ «الأدوار الكبيرة أوّلاً» وسطرُ
+ * الدور. النداءُ نداءُ `getPersonCredits` نفسُه (`combined_credits`، مخبّأٌ ساعة) — والفرقُ أنّ سطرَي التمثيل والإخراج للعمل
+ * الواحد يُدمجان في دورٍ واحد بدل أن يُرمى الثاني. والترتيبُ يتركه لقارئه.
+ */
+export type PersonCredit = SearchResult & { media_type: MediaType; role: WorkRole };
+
+export async function getPersonWorks(id: number): Promise<PersonCredit[]> {
+  type Row = SearchResult & { media_type?: string; character?: string | null; episode_count?: number; order?: number; job?: string | null; department?: string | null };
+  try {
+    const data = await tmdb<{ cast?: Row[]; crew?: Row[] }>(`/person/${id}/combined_credits`);
+    const byKey = new Map<string, PersonCredit>();
+    const at = (r: Row): PersonCredit | null => {
+      if (!r.poster_path) return null;
+      if (r.media_type !== "tv" && r.media_type !== "movie") return null;
+      const key = `${r.media_type}-${r.id}`;
+      let w = byKey.get(key);
+      if (!w) {
+        w = { ...r, media_type: r.media_type, role: { ...NO_ROLE } };
+        byKey.set(key, w);
+      }
+      return w;
+    };
+    for (const r of data.cast ?? []) {
+      const w = at(r);
+      if (!w) continue;
+      const role = w.role;
+      role.acted = true;
+      /* ممثّلٌ بدورين في العمل نفسِه (TMDB يكرّر السطر): الأكثرُ حلقاتٍ والأعلى في الطاقم */
+      if (!role.character || (r.episode_count ?? 0) > (role.episodes ?? 0)) role.character = r.character?.trim() || role.character;
+      if (typeof r.episode_count === "number") role.episodes = Math.max(role.episodes ?? 0, r.episode_count);
+      if (typeof r.order === "number") role.order = role.order === null ? r.order : Math.min(role.order, r.order);
+    }
+    for (const r of data.crew ?? []) {
+      const w = at(r);
+      if (!w) continue;
+      const role = w.role;
+      const job = r.job ?? "";
+      if (job === "Director") {
+        role.directed = true;
+        if (typeof r.episode_count === "number") role.directedEpisodes = Math.max(role.directedEpisodes ?? 0, r.episode_count);
+      } else if (job === "Creator") role.created = true;
+      else if (r.department === "Writing") role.wrote = true;
+      else if (r.department === "Production") role.produced = true;
+    }
+    return [...byKey.values()];
   } catch {
     return [];
   }

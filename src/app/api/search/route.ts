@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/data";
 import { allow, retryAfter } from "@/core/ratelimit";
-import { asScope, emptySearch, runSearch } from "@/lib/searchCore";
+import { asScope, emptySearch, asExtras, runSearch } from "@/lib/searchCore";
 
 /**
  * **بحثٌ واحدٌ لأربعة أنواع** (D-534) — نداءٌ واحدٌ لصفحة البحث.
@@ -31,7 +31,8 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const q = url.searchParams.get("q") ?? "";
-  const payload = await runSearch(q, asScope(url.searchParams.get("type")));
+  /* 🆕 T929 — `works=1` من صفحة البحث: أعمالُ الفنان تحت صفّه */
+  const payload = await runSearch(q, asScope(url.searchParams.get("type")), {}, asExtras(url.searchParams.get("works")));
 
   /* دقيقةٌ في متصفّح السائل وحدَه (سابقةُ `suggest`) — و`private` لأن النتائج
      بلغة صاحب الكوكي وفيها قوائمُ لا يراها غيرُه. */

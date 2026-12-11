@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
-import { getPerson, getPersonCredits, isTvProgram } from "@/lib/tmdb";
+import { getPerson, getPersonWorks, isTvProgram } from "@/lib/tmdb";
+import { roleLine, roleTier, sortWorks } from "@/core/personWorks";
+import { rememberAkaLater } from "@/lib/personAliases";
 import { isFollowingArtist, getUserId } from "@/lib/data";
 import { displayPersonName } from "@/lib/wikidata";
 import { getT } from "@/lib/locale";
@@ -34,23 +36,35 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       const { locale, t } = await getT();
       const [person, credits, following] = await Promise.all([
         getPerson(personId),
-        getPersonCredits(personId),
+        getPersonWorks(personId),
         uid ? isFollowingArtist(personId) : false,
       ]);
       if (!person) return fail("not_found");
       const name = await displayPersonName(personId, person.name, locale);
 
-      const all: PersonWork[] = credits.map((w) => ({
-        kind: w.media_type === "tv" ? "tv" : "movie",
-        id: w.id,
-        title: titleOf(w),
-        poster_path: w.poster_path ?? null,
-        year: yearOf(w),
-        group: w.media_type === "tv" ? (isTvProgram(w) ? "show" : "tv") : "movie",
-      }));
-      /* 🆕 T602 (q29 «أ») — **البرامجُ آخرَ «الكل»**: ظهورُ المخرج ضيفاً في Late Show كان يسبق Oppenheimer لأنّ البرامج اليوميّة
-         أعلى شهرةً في TMDB من أيّ فيلم. الترتيبُ بالشهرة يبقى داخل كلّ فريق (فرزٌ مستقرّ)، والنقلُ هنا في الخادم فيصل النسخَ القديمة */
-      const works = [...all.filter((w) => w.group !== "show"), ...all.filter((w) => w.group === "show")];
+      /* 🆕 T929 — أسماؤه العربيّةُ في TMDB تُحفظ للبحث (بلا انتظار — الصفحةُ لا تنتظر كتابةً لا تعنيها) */
+      rememberAkaLater(personId, person.also_known_as);
+
+      /* 🆕 T929 («١أ») — **الأدوارُ الكبيرةُ أوّلاً ثمّ الشهرة** (`core/personWorks.ts`)، وسطرُ الدور تحت كلِّ عمل. والبرامجُ آخرَ «الكل»
+         كما كانت (T602). الترتيبُ هنا في الخادم فيصل النسخَ القديمة، والحقولُ معه لتعيد الشاشةُ الترتيبَ بزرّها دون نداء */
+      const works: PersonWork[] = sortWorks(
+        credits.map((w) => {
+          const kind = w.media_type === "tv" ? "tv" : "movie";
+          return {
+            kind,
+            id: w.id,
+            title: titleOf(w),
+            poster_path: w.poster_path ?? null,
+            year: yearOf(w),
+            group: kind === "tv" ? (isTvProgram(w) ? "show" : "tv") : "movie",
+            role: roleLine(kind, w.role, t),
+            tier: roleTier(kind, w.role),
+            pop: Math.round((w.popularity ?? 0) * 10) / 10,
+            date: w.release_date || w.first_air_date || null,
+          } satisfies PersonWork;
+        }),
+        "roles",
+      );
 
       const dep = person.known_for_department;
       const department =

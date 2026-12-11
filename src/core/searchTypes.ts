@@ -48,6 +48,36 @@ export interface SearchArtist {
   /** مهنتُه بلغة القارئ — «ممثل»/«مخرج» */
   role: string;
   photo: string | null;
+  /** 🆕 T929 — اسمُه كما في TMDB حين يُكتب `name` بالعربيّة («جوني ديب · Johnny Depp»)؛ يغيب حين يتطابقان أو من خادمٍ أقدم */
+  nameSecondary?: string | null;
+  /** 🆕 T929 — أنثى (TMDB `gender = 1`): «أعمالها» لا «أعماله» */
+  female?: boolean;
+}
+
+/**
+ * 🆕 T929 — **عملٌ من أعمال الفنان تحت صفّه في البحث** (تصميم «ب»، أحمد ١١ ديسمبر): الملصقُ والاسمُ والسنةُ والنوع، وسطرُ دوره
+ * بلون التمييز («بدور جاك سبارو» · «إخراج»)، وتقييمُه في أقصى الطرف.
+ */
+export interface SearchWork {
+  id: number;
+  mediaType: "tv" | "movie";
+  title: string;
+  titleSecondary?: string | null;
+  year: string | null;
+  poster: string | null;
+  /** أفلام · مسلسلات · برامج — الفلترُ يقرؤه، والبرامجُ لا تظهر إلّا في «الكل» وآخراً */
+  group: "movie" | "tv" | "show";
+  anime?: boolean;
+  role: string | null;
+  /** تقييمُ TMDB بمنزلةٍ واحدة — `null` تحت عشرين صوتاً (رقمٌ من صوتين ليس تقييماً) */
+  rating: number | null;
+}
+
+/** 🆕 T929 — أعمالُ الفنان الذي كُتب اسمُه (الأوّلُ في «الفنانون»): مرتَّبةً بالأدوار الكبيرة، وأعدادُ الفلتر */
+export interface SearchArtistWorks {
+  artistId: number;
+  works: SearchWork[];
+  counts: { all: number; movie: number; tv: number };
 }
 
 export interface SearchList {
@@ -78,6 +108,8 @@ export interface SearchPayload {
   talk?: SearchTalk[];
   /** 🆕 T746 — المكتوبُ لم يطابق اسماً فبحثنا بأقربه: «هل تقصد Revenant؟» — يغيب حين طابق */
   didYouMean?: string;
+  /** 🆕 T929 — المكتوبُ اسمُ فنان ⇒ أعمالُه تحت صفّه، وقسمُ الأعمال يصير «أعمال باسمه». يغيب في غير «الكل» أو حين لا فنانَ مطابق */
+  artistWorks?: SearchArtistWorks;
   /** هل خلف كلِّ قسمٍ مزيد؟ — بها وحدها يُرسم «عرض الكل» */
   more: Record<Exclude<SearchScope, "all">, boolean>;
 }

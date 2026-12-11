@@ -45,6 +45,7 @@ export const RailCard = memo(function RailCard({
   lib: libProp,
   onPress,
   note,
+  noteTone,
   onHold,
   held: heldProp = false,
   rankTone,
@@ -59,6 +60,8 @@ export const RailCard = memo(function RailCard({
   onPress: (card: CuratedCard) => void;
   /** سطرُ السبب تحت الاسم («من «X»») — «مقترحٌ لك» وحدَه (`PickedForYou`) */
   note?: string | null;
+  /** 🆕 T929 — سطرُ الدور في صفحة الفنان بلون التمييز («بدور جاك سبارو» — الصورةُ المعتمدة)؛ غيابُه خافتٌ كما كان */
+  noteTone?: "accent";
   /** D-978 — الضغطُ المطوَّل يفتح قائمةَ `HoldMenu` مرساةً على الملصق (D-229: أيّ بوستر) */
   onHold?: (card: CuratedCard, anchor: CardAnchor) => void;
   /** البطاقةُ المضغوطةُ الآن — إطارٌ ذهبيٌّ كإطار `PosterHold` الويب */
@@ -142,7 +145,7 @@ export const RailCard = memo(function RailCard({
         {card.title}
       </Text>
       {note ? (
-        <Text size={11} muted numberOfLines={1} style={{ marginTop: 2 }}>
+        <Text size={11} muted={noteTone !== "accent"} color={noteTone === "accent" ? tokens.accent : undefined} numberOfLines={1} style={{ marginTop: 2 }}>
           {note}
         </Text>
       ) : null}

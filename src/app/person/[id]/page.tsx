@@ -7,7 +7,10 @@ import { getUser, isFollowingArtist } from "@/lib/data";
 import { getLibState } from "@/lib/libState";
 import type { Locale } from "@/core/i18n";
 import { FollowArtistButton } from "@/components/FollowArtistButton";
-import { getPerson, getPersonCredits, isTvProgram, profileUrl, titleOf, yearOf } from "@/lib/tmdb";
+import { getPerson, getPersonWorks, isTvProgram, profileUrl, titleOf, yearOf } from "@/lib/tmdb";
+import { asWorkSort, roleLine, roleTier, sortWorks, type WorkSort } from "@/core/personWorks";
+import { rememberAkaLater } from "@/lib/personAliases";
+import { WorksSort } from "@/components/person/WorksSort";
 import { displayPersonName } from "@/lib/wikidata";
 import { segmentedItem, segmentedTrackFull } from "@/components/ui/controls";
 import { getT } from "@/lib/locale";
@@ -52,14 +55,16 @@ export default async function PersonPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ w?: string }>;
+  searchParams: Promise<{ w?: string; s?: string }>;
 }) {
   /* 🆕 **صفحةُ العمل مفتوحةٌ للزائر** (D-627): البوّابةُ سقطت —
      الكتالوجُ عامٌّ، وكلُّ القراءات الشخصيّة أدناه ذاتيّةُ الحراسة
      تعود فارغةً للزائر، وأزرارُ الكتابة يردّها `requireUser`. */
   const { locale, t } = await getT();
   const { id } = await params;
-  const { w } = await searchParams;
+  const { w, s } = await searchParams;
+  /* 🆕 T929 — الترتيبُ في الرابط كالتبويب: الأدوارُ الكبيرةُ أوّلاً افتراضاً */
+  const worksSort = asWorkSort(s);
   /* تبويب الأعمال في الرابط (D-031 deep-linkable): الكل الافتراضي */
   const worksTab = w === "tv" || w === "movie" || w === "show" ? w : "all";
   const personId = Number(id);
@@ -86,6 +91,8 @@ export default async function PersonPage({
      والنداء لا يقع إلا إن كانت الواجهة عربية والاسمُ ليس عربياً أصلاً،
      وفشلُه صامتٌ يُبقي اسم TMDB. */
   const name = await displayPersonName(personId, person.name, locale);
+  /* 🆕 T929 — أسماؤه العربيّةُ في TMDB تُحفظ للبحث بعد الردّ */
+  rememberAkaLater(personId, person.also_known_as);
 
   const photo = profileUrl(person.profile_path, "h632");
   const facts = [
@@ -199,7 +206,7 @@ export default async function PersonPage({
             </div>
           }
         >
-          <PersonWorks personId={personId} t={t} worksTab={worksTab} locale={locale} />
+          <PersonWorks personId={personId} t={t} worksTab={worksTab} worksSort={worksSort} locale={locale} />
         </Suspense>
       </section>
     </div>
@@ -211,18 +218,28 @@ async function PersonWorks({
   personId,
   t,
   worksTab,
+  worksSort,
   locale,
 }: {
   personId: number;
   t: Awaited<ReturnType<typeof getT>>["t"];
   worksTab: "all" | "movie" | "tv" | "show";
+  worksSort: WorkSort;
   locale: Locale;
 }) {
   /* 🆕 R272 — حالةُ مكتبتك لزرّ «+» (للعضو وحده؛ الزائرُ بلا زرّ) — النداءُ المخبّأ نفسُه الذي تقرؤه صفحةُ القائمة */
-  const [all, lib] = await Promise.all([
-    getPersonCredits(personId),
+  const [credits, lib] = await Promise.all([
+    getPersonWorks(personId),
     getUser().then((u) => (u ? getLibState() : null)).catch(() => null),
   ]);
+  /* 🆕 T929 («١أ») — **الأدوارُ الكبيرةُ أوّلاً** ثمّ الشهرة (أو ما اختير) — نواةُ صفحة التطبيق نفسُها (`core/personWorks.ts`)، والبرامجُ آخراً */
+  const all = sortWorks(
+    credits.map((w) => {
+      const kind = w.media_type === "tv" ? "tv" : "movie";
+      return { ...w, kind, group: kind === "tv" ? (isTvProgram(w) ? "show" : "tv") : "movie", tier: roleTier(kind, w.role), pop: w.popularity ?? 0, date: w.release_date || w.first_air_date || null, line: roleLine(kind, w.role, t) };
+    }),
+    worksSort,
+  );
   if (all.length === 0) {
     return <p className="text-sm text-muted text-center py-10">{t.personNoWorks}</p>;
   }
@@ -254,7 +271,7 @@ async function PersonWorks({
             key={id}
             role="tab"
             aria-selected={worksTab === id}
-            href={id === "all" ? `/person/${personId}` : `/person/${personId}?w=${id}`}
+            href={tabHref(personId, id, worksSort)}
             scroll={false}
             className={segmentedItem(
               worksTab === id,
@@ -267,13 +284,16 @@ async function PersonWorks({
           </Link>
         ))}
       </div>
-      <p className="text-xs text-muted mb-3">{t.personWorksCount(works.length)}</p>
+      {/* 🆕 T929 — العددُ وزرُّ الترتيب في سطرٍ واحد (الصورةُ المعتمدة) */}
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <p className="text-xs text-muted">{t.personWorksCount(works.length)}</p>
+        <WorksSort value={worksSort} labels={{ title: t.worksSortTitle, roles: t.worksSortRoles, popular: t.worksSortPopular, recent: t.worksSortRecent }} />
+      </div>
       {/* 🆕 R272 — **على الحاسوب: زرُّ «+» وحالتُك واسمُ الدور تحت كلِّ عمل** (صورةُ «أ» المعتمدة). الزرُّ هو `QuickAdd` نفسُه
           داخل `PosterCard`، يُخفى تحت ١٢٨٠ بصنفٍ على الغلاف فلا يتغيّر الجوال؛ والدورُ سطرٌ للحاسوب وحده. */}
       <div className="[&_button.absolute]:hidden desk:[&_button.absolute]:grid">
       <PosterGrid>
         {works.map((w) => {
-          const role = ((w as { character?: string | null; job?: string | null }).character ?? (w as { job?: string | null }).job ?? "").trim();
           return (
             <div key={`${w.media_type}-${w.id}`} className="min-w-0">
               <PosterCard
@@ -284,7 +304,8 @@ async function PersonWorks({
                 badge={w.media_type === "tv" ? (isTvProgram(w) ? t.typeProgram : t.typeSeries) : t.typeMovie}
                 quickAdd={lib && (w.media_type === "tv" || w.media_type === "movie") ? { tmdbId: w.id, mediaType: w.media_type, added: lib.of(w.id, w.media_type).added, locale } : undefined}
               />
-              {role ? <p className="hidden desk:block -mt-1 truncate text-12 text-muted" dir="auto">{role}</p> : null}
+              {/* 🆕 T929 — سطرُ الدور بلون التمييز في كلِّ المقاسات («بدور جاك سبارو · حلقة واحدة» · «إخراج») — كان اسمَ الشخصيّة خافتاً للحاسوب وحده */}
+              {w.line ? <p className="-mt-1 truncate text-12 text-accent" dir="auto">{w.line}</p> : null}
             </div>
           );
         })}
@@ -292,6 +313,15 @@ async function PersonWorks({
       </div>
     </>
   );
+}
+
+/** 🆕 T929 — رابطُ التبويب يحمل الترتيبَ المختار معه (لا يرجع إلى «الأدوار الكبيرة» بتبديل التبويب) */
+function tabHref(personId: number, tab: "all" | "movie" | "tv" | "show", sort: WorkSort): string {
+  const q = new URLSearchParams();
+  if (tab !== "all") q.set("w", tab);
+  if (sort !== "roles") q.set("s", sort);
+  const qs = q.toString();
+  return qs ? `/person/${personId}?${qs}` : `/person/${personId}`;
 }
 
 /** مهنة الشخص الأساسية — TMDB يكتبها بالإنجليزية دائماً */

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getUserId } from "@/lib/data";
 import { handle, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
-import { asFilter, asScope, runSearch } from "@/lib/searchCore";
+import { asExtras, asFilter, asScope, runSearch } from "@/lib/searchCore";
 import type { SearchPayload } from "@/core/contracts/search";
 import { warmTitles } from "@/lib/titleWarm";
 
@@ -30,7 +30,8 @@ export async function GET(req: NextRequest) {
     const url = new URL(req.url);
     /* 🆕 T746 — فلترُ الأعمال (`kind` · `lang`) من التطبيق؛ غيابُه البحثُ كما كان */
     const q = url.searchParams.get("q") ?? "";
-    const payload = await runSearch(q, asScope(url.searchParams.get("type")), asFilter(url.searchParams.get("kind"), url.searchParams.get("lang")));
+    /* 🆕 T929 — `works=1`: أعمالُ الفنان تحت صفّه (التطبيقُ الجديد) */
+    const payload = await runSearch(q, asScope(url.searchParams.get("type")), asFilter(url.searchParams.get("kind"), url.searchParams.get("lang")), asExtras(url.searchParams.get("works")));
     /* 🆕 T864 — **أوّلُ النتائج تُسخَّن تفاصيلُها بعد الردّ** (`lib/titleWarm.ts`): من يبحث يضغط غالباً إحدى الأوائل، وفتحُها
        الأوّل كان ينتظر TMDB نصفَ ثانية. اثنتان فقط، ومن الحرف الثالث — البحثُ يجري مع كلِّ ضغطة، والحرفان نتائجُ عابرة */
     if (q.trim().length >= 3) warmTitles(payload.titles.map((t) => ({ kind: t.mediaType, id: t.id })), SEARCH_WARM);

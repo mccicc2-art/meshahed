@@ -17,6 +17,13 @@ export type PersonWork = {
   year: string;
   /** أفلام · مسلسلات · برامج (توك شو/واقع/أخبار بأنواع TMDB) */
   group: "movie" | "tv" | "show";
+  /** 🆕 T929 — سطرُ دوره بلغة القارئ («بدور جاك سبارو» · «إخراج»)؛ يغيب عن خادمٍ أقدم */
+  role?: string | null;
+  /** 🆕 T929 — حجمُ الدور ٠–٢ (`core/personWorks.ts`) وشهرةُ العمل وتاريخُه: الشاشةُ تعيد الترتيبَ بها دون نداء.
+   *  `works` تصل مرتَّبةً بالأدوار الكبيرة أوّلاً — فالنسخُ القديمةُ تأخذ الترتيبَ الجديد بلا تحديث */
+  tier?: number;
+  pop?: number;
+  date?: string | null;
 };
 
 export type PersonPayload = {

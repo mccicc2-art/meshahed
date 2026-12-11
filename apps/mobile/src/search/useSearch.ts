@@ -39,7 +39,8 @@ export const NO_FILTER: TitleFilter = { kind: null, langs: [] };
 export function useSearch(term: string, scope: SearchScope, on = true, filter: TitleFilter = NO_FILTER) {
   const q = term.trim();
   const enabled = on && q.length >= MIN_QUERY;
-  const extra = `${filter.kind ? `&kind=${filter.kind}` : ""}${filter.langs.length ? `&lang=${filter.langs.join(",")}` : ""}`;
+  /* 🆕 T929 — `works=1`: «الكل» يعرض أعمالَ الفنان الذي كُتب اسمُه تحت صفّه؛ الخادمُ لا يرسلها لمن لا يطلبها (النسخُ القديمة) */
+  const extra = `${filter.kind ? `&kind=${filter.kind}` : ""}${filter.langs.length ? `&lang=${filter.langs.join(",")}` : ""}${scope === "all" ? "&works=1" : ""}`;
   return useQuery({
     queryKey: [`search:${scope}:${q}${extra}`] as const,
     queryFn: async () => (await api<SearchPayload>(`/api/v1/search?q=${encodeURIComponent(q)}&type=${scope}${extra}`)).data,

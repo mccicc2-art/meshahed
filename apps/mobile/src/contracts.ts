@@ -127,7 +127,7 @@ export type {
   WatchingMoviesPayload,
 } from "@/core/contracts/home";
 /* Phase 11-G — البحثُ الأصليّ: الحمولةُ حمولةُ الويب نفسُها (`searchTypes.ts`) عبر عقد `v1` */
-export type { SearchScope, SearchTitle, SearchArtist, SearchList, SearchTalk, SearchPayload, SearchStoryBody, SearchStoryItem, SearchStoryPayload, SearchStoryTrialsPayload, SearchTrendingItem, SearchTrendingPayload } from "@/core/contracts/search";
+export type { SearchScope, SearchTitle, SearchArtist, SearchWork, SearchArtistWorks, SearchList, SearchTalk, SearchPayload, SearchStoryBody, SearchStoryItem, SearchStoryPayload, SearchStoryTrialsPayload, SearchTrendingItem, SearchTrendingPayload } from "@/core/contracts/search";
 /* Phase 11-I — الإعداداتُ أصليّاً */
 export type {
   SettingsPayload,

@@ -16,6 +16,8 @@ import { formatDate } from "@/core/when";
 import type { FollowArtistBody, LibraryPayload, ListFromPersonBody, ListFromPersonResult, PersonPayload, PersonWork, UnfollowArtistBody } from "../contracts";
 import { useHomeDoor } from "../homeDoor";
 import { tp, useLayout } from "../layout";
+import { SortCycle } from "../library/SortCycle";
+import { sortWorks, type WorkSort } from "@/core/personWorks";
 
 /**
  * ====== صفحةُ الشخص أصليّةً — Phase 11-E · E1 (D-983، ١٥ سبتمبر ٢٠٢٦) ======
@@ -56,6 +58,8 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
   /* 🆕 T732 — النافذةُ تقرّر الشكل (`useLayout`): الشاشةُ المقسومةُ الأضيقُ من ٧٠٠ بشكل الجوال */
   const { width, tablet } = useLayout();
   const [tab, setTab] = useState<WorksTab>("all");
+  /* 🆕 T929 — ترتيبُ الأعمال: الأدوارُ الكبيرةُ أوّلاً (الافتراضيّ، والخادمُ يرسلها به) · الأشهر · الأحدث — بلا نداء */
+  const [sort, setSort] = useState<WorkSort>("roles");
   const [more, setMore] = useState(false);
   /* 🆕 T732 — على الآيباد: هل تزيد النبذةُ على أسطرها؟ (نسخةٌ مخفيّةٌ بلا حدٍّ تُقاس) */
   const [bioClamped, setBioClamped] = useState(false);
@@ -141,7 +145,11 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
   /* K3 — البحثُ تبويبٌ ثابت: انتقالٌ إليه (يعود إلى المجموعة إن كانت تحت هذه الصفحة) لا استبدالٌ يبني نسخةً ثانية */
   const openSearch = useCallback(() => router.navigate("/search"), [router]);
 
-  const works = useMemo(() => (d ? (tab === "all" ? d.works : d.works.filter((w) => w.group === tab)) : []), [d, tab]);
+  const works = useMemo(() => {
+    const rows = d ? (tab === "all" ? d.works : d.works.filter((w) => w.group === tab)) : [];
+    /* «الأدوار الكبيرة» ترتيبُ الخادم نفسُه — لا يُعاد؛ وخادمٌ أقدمُ بلا `tier` يبقى بترتيبه */
+    return sort === "roles" ? rows : sortWorks(rows, sort);
+  }, [d, tab, sort]);
   const counts = useMemo(() => {
     const c = { all: 0, movie: 0, tv: 0, show: 0 };
     for (const w of d?.works ?? []) {
@@ -310,7 +318,21 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
                     );
                   })}
                 </View>
-                <Text size={12} muted style={{ marginBottom: 12 }}>{t.personWorksCount(works.length)}</Text>
+                {/* 🆕 T929 — العددُ في البداية وزرُّ الترتيب في النهاية (الصورةُ المعتمدة) — **زرُّ الترتيب الدوّار الواحد** (`SortCycle`، D-1493:
+                    «الأحدث ⌄» يدور بين خياراته) لا رقاقةٌ وورقة: ترتيبٌ من هذا النوع له مكوّنٌ واحد (القاعدة ٣) */}
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+                  <Text size={12} muted>{t.personWorksCount(works.length)}</Text>
+                  <SortCycle
+                    options={[
+                      { key: "roles", label: t.worksSortRoles },
+                      { key: "popular", label: t.worksSortPopular },
+                      { key: "recent", label: t.worksSortRecent },
+                    ]}
+                    value={sort}
+                    onChange={setSort}
+                    label={t.worksSortTitle}
+                  />
+                </View>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP }}>
                   {works.map((w) => (
                     <RailCard
@@ -320,6 +342,8 @@ export function PersonScreen({ id, from }: { id: number; from: NativeRoot }) {
                       lib={marks.get(`${w.kind}-${w.id}`) ?? null}
                       onPress={() => openTitle(w)}
                       width={cardW}
+                      note={w.role ?? null}
+                      noteTone="accent"
                     />
                   ))}
                 </View>

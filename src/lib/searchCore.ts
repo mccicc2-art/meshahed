@@ -1,7 +1,11 @@
 import "server-only";
 import { searchPeople as searchMembers, searchPublicLists, getPeopleFeatured, getTopSavedListCards, getPublicListsFeed, getTalkRooms, type TalkRoom } from "@/lib/data";
 import { localizeTalkRooms } from "@/lib/localize";
-import { searchTitlesBoth, searchPeople, yearOf, getTv, getMovie, trendingToday, trendingPeopleToday, type SearchResult } from "@/lib/tmdb";
+import { searchTitlesBoth, searchPeople, yearOf, getTv, getMovie, trendingToday, trendingPeopleToday, getPersonLite, getPersonWorks, isTvProgram, type PersonResult, type SearchResult } from "@/lib/tmdb";
+import { ALIAS_SAME, arabicLabels, searchPersonAliases, type AliasHit } from "@/lib/personAliases";
+import { hasArabic, namesQuery } from "@/core/personNorm";
+import { normalizeName } from "@/core/searchOrder";
+import { roleLine, roleTier, sortWorks } from "@/core/personWorks";
 import { looksAnime } from "@/lib/topChart";
 import { normalizeTerm, resolveTmdbTitle } from "@/core/media";
 import { allowedTypos, nameDistance, shortenQuery } from "@/core/fuzzy";
@@ -11,7 +15,7 @@ import { roleName } from "@/core/i18n";
 import { curatedName } from "@/core/universes";
 import { getTranslits, searchTranslits } from "@/lib/titleAliases";
 import { needsTranslit } from "@/core/titleMode";
-import type { SearchPayload, SearchScope, SearchTalk, SearchTrendingItem, SearchTrendingPayload } from "@/core/searchTypes";
+import type { SearchArtist, SearchArtistWorks, SearchPayload, SearchScope, SearchTalk, SearchTrendingItem, SearchTrendingPayload, SearchWork } from "@/core/searchTypes";
 
 /**
  * ====== نواةُ البحث — منطقٌ واحدٌ لبابين (Phase 11-G · G0) ======
@@ -124,7 +128,14 @@ export function emptySearch(): SearchPayload {
  * «الكل» يجلب رؤوسَ الأقسام، ورقاقةٌ بعينها تجلب قسمَها وحدَه بسقفٍ أوسع.
  * لا يرمي: أيُّ فشلٍ خارجيٍّ يعود ردّاً فارغاً (كما كان المسارُ يفعل).
  */
-export async function runSearch(rawQ: string, scope: SearchScope, filter: SearchFilter = {}): Promise<SearchPayload> {
+/** 🆕 T929 — ما يطلبه القارئ زيادةً على البحث: `works` أعمالُ الفنان تحت صفّه — يطلبها التطبيقُ الجديدُ والويب، والنسخُ القديمةُ لا تعرضها فلا تُرسل إليها */
+export type SearchExtras = { works?: boolean };
+
+export function asExtras(works: string | null | undefined): SearchExtras {
+  return { works: works === "1" };
+}
+
+export async function runSearch(rawQ: string, scope: SearchScope, filter: SearchFilter = {}, extras: SearchExtras = {}): Promise<SearchPayload> {
   const q = rawQ.trim();
   if (q.length < MIN_QUERY) return emptySearch();
 
@@ -139,10 +150,12 @@ export async function runSearch(rawQ: string, scope: SearchScope, filter: Search
     const wantTalk = want("talk");
     const filtered = !!filter.kind || !!filter.langs?.length;
     const pages = filtered ? 2 : 1;
-    const [found, artists, members, lists, rooms] = await Promise.all([
+    const [found, tmdbArtists, aliasHits, members, lists, rooms] = await Promise.all([
       /* T746 — المسلسلاتُ والأفلامُ كلٌّ في بحثه (`searchTitlesBoth`) لا عشرون مشتركة */
       want("titles") || wantTalk ? searchTitlesBoth(q, pages).catch(() => [] as SearchResult[]) : ([] as SearchResult[]),
-      want("artists") ? searchPeople(q, want("artists")).catch(() => []) : [],
+      want("artists") ? searchPeople(q, want("artists")).catch(() => [] as PersonResult[]) : ([] as PersonResult[]),
+      /* 🆕 T929 — أسماءُ الأشخاص البديلة (الهجرة ٣٢٩): العربيّةُ («جوني ديب») والإنجليزيّةُ المخطوءة («johnny deep») — من الحرف الثالث */
+      want("artists") && q.length >= 3 ? searchPersonAliases(q, 6).catch(() => [] as AliasHit[]) : ([] as AliasHit[]),
       want("members") ? searchMembers(q).catch(() => []) : [],
       want("lists") ? searchPublicLists(q, want("lists")).catch(() => []) : [],
       wantTalk ? getTalkRooms(200).catch(() => [] as TalkRoom[]) : ([] as TalkRoom[]),
@@ -176,6 +189,33 @@ export async function runSearch(rawQ: string, scope: SearchScope, filter: Search
         )
       : new Map<string, string>();
 
+    /* 🆕 T929 — الفنانون: ما وجده TMDB وما وجده جدولُ الأسماء، والاسمُ العربيُّ للمعروضين، وأعمالُ الأوّل إن كان المكتوبُ اسمَه */
+    const artists = await mergeArtists(q, tmdbArtists, aliasHits);
+    const artistRows = artists.slice(0, want("artists"));
+    /* أعمالُ الأوّل إن كان المكتوبُ اسمَه — تُجلب مع الأسماء العربيّة لا بعدها (نداءان متوازيان لا متتاليان).
+       ⚖️ **والعملُ بالاسم نفسِه يتقدّم**: كلمةٌ واحدةٌ هي اسمُ عملٍ وفنانٍ معاً («Coco» · «Prince» · «Rain») تبقى بحثاً عن العمل
+       وترتيبُ الأقسام كما كان (المراجعةُ المستقلّة) — إلّا أن يكون المكتوبُ اسمين أو اسمَه العربيّ في الجدول */
+    const focus = extras.works && scope === "all" && !filtered ? artistRows[0] : undefined;
+    const twoWords = q.includes(" ");
+    const titleIsQuery = shown.some((r) => normalizeName(r.title ?? r.name) === normalizeName(q) || normalizeName(r.original_title ?? r.original_name) === normalizeName(q));
+    const wantWorks = !!focus && (focus.strong || namesQuery(focus.p.name, q)) && (twoWords || hasArabic(q) || !titleIsQuery);
+    const [labels, artistWorks] = await Promise.all([
+      locale === "en" ? new Map<number, string>() : arabicLabels(artistRows.map((a) => a.p.id)).catch(() => new Map<number, string>()),
+      wantWorks && focus ? worksOf(focus.p.id, mode, t).catch(() => null) : null,
+    ]);
+    const shownArtists: SearchArtist[] = artistRows.map(({ p }) => {
+      const ar = labels.get(p.id);
+      const useAr = !!ar && !ARABIC_NAME.test(p.name);
+      return {
+        id: p.id,
+        name: useAr ? ar! : p.name,
+        ...(useAr ? { nameSecondary: p.name } : {}),
+        role: roleName(p.known_for_department, t),
+        photo: profileUrl(p.profile_path ?? null, "w185"),
+        ...(p.gender === 1 ? { female: true } : {}),
+      };
+    });
+
     return {
       titles: shown.map((r) => {
         const mediaType = r.media_type === "tv" ? "tv" : "movie";
@@ -194,12 +234,8 @@ export async function runSearch(rawQ: string, scope: SearchScope, filter: Search
         };
       }),
       ...(rescue ? { didYouMean: rescue.meant } : {}),
-      artists: artists.slice(0, want("artists")).map((p) => ({
-        id: p.id,
-        name: p.name,
-        role: roleName(p.known_for_department, t),
-        photo: profileUrl(p.profile_path ?? null, "w185"),
-      })),
+      artists: shownArtists,
+      ...(artistWorks ? { artistWorks } : {}),
       /* من أخفى اسمه يمرّ كما هو — `PersonName` وحدَها تقرّر (D-011/D-193) */
       members: members.slice(0, want("members")),
       lists: lists.slice(0, want("lists")).map((l) => ({
@@ -230,6 +266,84 @@ export async function runSearch(rawQ: string, scope: SearchScope, filter: Search
   } catch {
     return emptySearch();
   }
+}
+
+const ARABIC_NAME = /[\u0600-\u06FF]/;
+
+/**
+ * 🆕 T929 — **فنانو البحث من مصدرين**: TMDB يبحث بالاسم المسجَّل عنده (لاتينيٌّ غالباً)، وجدولُ `person_aliases` بالعربيّ وبالخطأ اليسير.
+ *  - المكتوبُ عربيّ ⇒ ما وجده الجدولُ أوّلاً (TMDB لا يفهمه إلّا لفنانٍ عربيٍّ اسمُه عنده بالعربيّة، فيأتي بعده بلا تكرار).
+ *  - المكتوبُ لاتينيّ ⇒ ما وجده TMDB أوّلاً كما كان؛ إلّا أن يكون TMDB لم يجد الاسمَ نفسَه والجدولُ وجده بخطأٍ يسير ⇒ الجدولُ أوّلاً.
+ * `strong` = الجدولُ يقول إنّ المكتوبَ اسمُه (مطابقٌ، أو بخطأٍ يسير في الاسم كلِّه، أو بدايتُه من كلمتين) — شرطُ أن تُفتح أعمالُه.
+ * الصفوفُ التي لم يجدها TMDB تُجلب من `getPersonLite` (ثلاثةٌ على الأكثر، مخبّأة)، وما لا صورةَ له يسقط كما يسقط من بحث TMDB.
+ */
+type ArtistHit = { p: PersonResult; strong: boolean };
+
+async function mergeArtists(q: string, fromTmdb: PersonResult[], fromAliases: AliasHit[]): Promise<ArtistHit[]> {
+  const twoWords = q.trim().includes(" ") && q.trim().length >= 5;
+  const strongAlias = (h: AliasHit) => h.score >= 3 || (h.score >= ALIAS_SAME && h.score < 1.5) || (h.score >= 2 && twoWords);
+  const strongOf = new Map(fromAliases.map((h) => [h.tmdb_id, strongAlias(h)]));
+  const tmdbIds = new Set(fromTmdb.map((p) => p.id));
+  const missing = fromAliases.filter((h) => !tmdbIds.has(h.tmdb_id)).slice(0, 3);
+  const fetched = (await Promise.all(missing.map((h) => getPersonLite(h.tmdb_id).catch(() => null)))).filter((p): p is PersonResult => !!p?.profile_path);
+  const byId = new Map<number, PersonResult>([...fromTmdb, ...fetched].map((p) => [p.id, p]));
+  const aliasRows = fromAliases.map((h) => byId.get(h.tmdb_id)).filter((p): p is PersonResult => !!p);
+  const tmdbExact = fromTmdb.some((p) => namesQuery(p.name, q));
+  const aliasFirst = hasArabic(q) || (!tmdbExact && fromAliases.some((h) => strongOf.get(h.tmdb_id)));
+  const ordered = aliasFirst ? [...aliasRows, ...fromTmdb] : [...fromTmdb, ...aliasRows];
+  const seen = new Set<number>();
+  const out: ArtistHit[] = [];
+  for (const p of ordered) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    out.push({ p, strong: !!strongOf.get(p.id) });
+  }
+  return out;
+}
+
+/** 🆕 T929 — سقفُ الأعمال في الردّ: «عرض كل الأعمال» يفتحها في مكانها بلا نداءٍ ثانٍ، وأغزرُ الممثّلين دون هذا بكثير بعد إسقاط ما لا ملصق له */
+const ARTIST_WORKS_MAX = 160;
+/** تقييمٌ من أقلَّ من عشرين صوتاً لا يُعرض — رقمٌ من صوتين ليس رأياً */
+const RATING_MIN_VOTES = 20;
+
+/**
+ * 🆕 T929 — **أعمالُ الفنان تحت صفّه** (تصميم «ب»): نداءُ صفحته نفسُه (`getPersonWorks`، مخبّأٌ ساعة)، مرتَّبةً بالأدوار الكبيرة
+ * أوّلاً ثمّ الشهرة (`core/personWorks.ts` — صفحتُه بالترتيب نفسِه)، والبرامجُ آخراً. الاسمُ يمرّ بوضع العرض والكتابة الصوتيّة كأيّ نتيجة.
+ */
+async function worksOf(personId: number, mode: Awaited<ReturnType<typeof getTitleMode>>, t: Awaited<ReturnType<typeof getT>>["t"]): Promise<SearchArtistWorks | null> {
+  const credits = await getPersonWorks(personId);
+  if (!credits.length) return null;
+  const rows = sortWorks(
+    credits.map((w) => {
+      const kind: "tv" | "movie" = w.media_type === "tv" ? "tv" : "movie";
+      return { w, kind, group: (kind === "tv" ? (isTvProgram(w) ? "show" : "tv") : "movie") as SearchWork["group"], tier: roleTier(kind, w.role), pop: w.popularity ?? 0, date: w.release_date || w.first_air_date || null };
+    }),
+    "roles",
+  ).slice(0, ARTIST_WORKS_MAX);
+  /* `getTranslits` يقرأ ١٢٠ معرّفاً على الأكثر — فالأعلى ترتيباً (ما يُرى أوّلاً) لا الأصغرُ معرّفاً */
+  const translits = needsTranslit(mode)
+    ? await getTranslits(rows.slice(0, 120).map((r) => ({ tmdb_id: r.w.id, media_type: r.kind }))).catch(() => new Map<string, string>())
+    : new Map<string, string>();
+  const works: SearchWork[] = rows.map(({ w, kind, group }) => {
+    const name = resolveTmdbTitle(w, mode, translits.get(`${kind}-${w.id}`) ?? null);
+    const votes = w.vote_count ?? 0;
+    return {
+      id: w.id,
+      mediaType: kind,
+      title: name.primary,
+      titleSecondary: name.secondary,
+      year: yearOf(w) || null,
+      poster: posterUrl(w.poster_path ?? null, "w185"),
+      group,
+      anime: looksAnime(w),
+      role: roleLine(kind, w.role, t),
+      rating: votes >= RATING_MIN_VOTES && w.vote_average > 0 ? Math.round(w.vote_average * 10) / 10 : null,
+    };
+  });
+  const counts = { all: works.length, movie: 0, tv: 0 };
+  for (const x of works) if (x.group === "movie") counts.movie++;
+  else if (x.group === "tv") counts.tv++;
+  return { artistId: personId, works, counts };
 }
 
 /** أعمالُ الكتابة الصوتيّة مثبَّتةً بـTMDB — بشكل نتيجة البحث نفسِه (D-145). */

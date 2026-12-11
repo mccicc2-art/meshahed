@@ -8,7 +8,7 @@ import { aiStorySearch, storyTrialsLeft } from "@/lib/actions";
 import { flashError } from "@/lib/toast";
 import { tap } from "@/lib/haptics";
 import { SEARCH_FOCUS_EVENT } from "@/lib/searchFocus";
-import { chipRow, segmentedItem, segmentedTrack } from "./ui/controls";
+import { chipRow, segmentedItem, segmentedTrack, segmentedTrackFull } from "./ui/controls";
 import { Icon, type IconName } from "./Icon";
 import { OneTimeHint } from "./OneTimeHint";
 import { PersonName } from "./PersonRow";
@@ -18,6 +18,7 @@ import { buttonClass } from "./ui/Button";
 import { STORY_DAILY_FREE } from "@/core/storyQuota";
 import type {
   SearchArtist,
+  SearchArtistWorks,
   SearchList,
   SearchTalk,
   SearchPayload,
@@ -151,7 +152,7 @@ export function SearchScreen({
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/search?q=${encodeURIComponent(term)}&type=${scope}`,
+          `/api/search?q=${encodeURIComponent(term)}&type=${scope}&works=1`,
           { signal: ctrl.signal },
         );
         setData((await res.json()) as SearchPayload);
@@ -241,6 +242,9 @@ export function SearchScreen({
      ينتهي برابط — والثلاثةُ تفتح وضعَ الوصف **حاملةً ما كُتب** (لا يُعاد كتابتُه) ولا تشغّل البحثَ: كلمتان اسمٌ لا
      وصف، وصاحبُهما يزيد عليهما ثمّ يضغط. التلميحُ يغيب بعد خمس ثوانٍ (يغطّي آخرَ الرقاقات) والإطارُ والرابطُ باقيان. */
   const empty = !short && nothing && !(loading && !data);
+  /* 🆕 T929 — أعمالُ الفنان الذي كُتب اسمُه (تصميم «ب») — «الكل» وحدَها */
+  const works = scope === "all" ? data?.artistWorks : undefined;
+  const female = !!data?.artists[0]?.female;
   const [tipFor, setTipFor] = useState<string | null>(null);
   const tip = empty && tipFor !== term;
   useEffect(() => {
@@ -492,12 +496,25 @@ export function SearchScreen({
                 والبوسترُ أسرعُ من القراءة)، والفنانون صورٌ دائريّة في صفّ، والأعضاءُ والقوائمُ جنباً إلى جنب. الصفوفُ
                 نفسُها (`PersonName` · `ListRow`) والبطاقةُ `PosterCard` الواحدة (القاعدة ٣). وتحت ١٢٨٠ الصفوفُ كما هي. */}
             <div className="hidden desk:block space-y-8">
+              {/* 🆕 T929 — المكتوبُ اسمُ فنان ⇒ صفُّه وأعمالُه أوّلاً، ثمّ «أعمال باسمه» */}
+              {works && data.artists[0] ? (
+                <DeskSection title={t.searchTabArtists} seeAll={scope === "all" && data.more.artists ? () => setScope("artists") : null} t={t}>
+                  <div className="max-w-[720px] space-y-5">
+                    <div className="divide-y divide-[color:var(--divider)]">
+                      {data.artists.map((a) => (
+                        <ArtistRow key={a.id} a={a} />
+                      ))}
+                    </div>
+                    <ArtistWorks key={`w-${works.artistId}`} data={works} female={female} t={t} />
+                  </div>
+                </DeskSection>
+              ) : null}
               {data.titles.length ? (
-                <DeskSection title={t.searchModeTitles} seeAll={scope === "all" && data.more.titles ? () => setScope("titles") : null} t={t}>
+                <DeskSection title={works ? t.searchNamedWorks(female) : t.searchModeTitles} seeAll={scope === "all" && data.more.titles ? () => setScope("titles") : null} t={t}>
                   <DeskTitles items={data.titles} lib={libSets} locale={locale} t={t} />
                 </DeskSection>
               ) : null}
-              {data.artists.length ? (
+              {data.artists.length && !works ? (
                 <DeskSection title={t.searchTabArtists} seeAll={scope === "all" && data.more.artists ? () => setScope("artists") : null} t={t}>
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-4">
                     {data.artists.map((a) => (
@@ -547,8 +564,18 @@ export function SearchScreen({
               ) : null}
             </div>
             <div className="space-y-6 desk:hidden">
+              {works ? (
+                <>
+                  <Section title={t.searchTabArtists} show={data.artists.length > 0} seeAll={scope === "all" && data.more.artists ? () => setScope("artists") : null} t={t}>
+                    {data.artists.map((a) => (
+                      <ArtistRow key={a.id} a={a} />
+                    ))}
+                  </Section>
+                  <ArtistWorks key={`w-${works.artistId}`} data={works} female={female} t={t} />
+                </>
+              ) : null}
               <Section
-                title={t.searchModeTitles}
+                title={works ? t.searchNamedWorks(female) : t.searchModeTitles}
                 show={data.titles.length > 0}
                 seeAll={scope === "all" && data.more.titles ? () => setScope("titles") : null}
                 t={t}
@@ -560,7 +587,7 @@ export function SearchScreen({
 
               <Section
                 title={t.searchTabArtists}
-                show={data.artists.length > 0}
+                show={data.artists.length > 0 && !works}
                 seeAll={scope === "all" && data.more.artists ? () => setScope("artists") : null}
                 t={t}
               >
@@ -851,9 +878,83 @@ function ArtistRow({ a }: { a: SearchArtist }) {
       <Thumb src={a.photo} shape="circle" icon="people" />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold truncate">{a.name}</span>
-        <span className="block text-12 text-muted truncate">{a.role}</span>
+        {/* 🆕 T929 — «ممثل · Johnny Depp» حين يُكتب الاسمُ بالعربيّة */}
+        <span className="block text-12 text-muted truncate">{[a.role, a.nameSecondary].filter(Boolean).join(" · ")}</span>
       </span>
     </Row>
+  );
+}
+
+/** 🆕 T929 — أوّلُ ما يُرى من أعمال الفنان (أحمد: «أشهر ١٢»)، و«عرض كل الأعمال (N)» يفتح البقيّةَ في مكانها */
+const WORKS_PEEK = 12;
+
+/**
+ * 🆕 T929 — **أعمالُ الفنان تحت صفّه** (تصميم «ب» — نظيرُ `apps/mobile/src/search/SearchScreen.tsx` حرفاً): «أعماله/أعمالها»، ثمّ
+ * المقسَّمُ الواحدُ «الكل · أفلام · مسلسلات» بأعداده (`segmentedTrackFull` — خطٌّ أصفرُ تحت المختار، لا كبسولة)، ثمّ الصفوف: الاسم،
+ * «السنة · النوع»، سطرُ الدور بلون التمييز، والتقييمُ في أقصى الطرف. البرامجُ في «الكل» وحدَها وآخراً (الخادمُ يرتّب).
+ */
+function ArtistWorks({ data, female, t }: { data: SearchArtistWorks; female: boolean; t: Dict }) {
+  const [tab, setTab] = useState<"all" | "movie" | "tv">("all");
+  const [open, setOpen] = useState(false);
+  const rows = tab === "all" ? data.works : data.works.filter((w) => w.group === tab);
+  const shown = open ? rows : rows.slice(0, WORKS_PEEK);
+  const tabs = ([
+    ["all", t.browseAll, data.counts.all],
+    ["movie", t.shortMovies, data.counts.movie],
+    ["tv", t.shortShows, data.counts.tv],
+  ] as const).filter(([id, , n]) => id === "all" || n > 0);
+  return (
+    <section>
+      <h2 className="text-15 font-bold mb-1">{t.searchArtistWorks(female)}</h2>
+      {tabs.length > 2 ? (
+        <div className={`${segmentedTrackFull} mb-1`} role="tablist" aria-label={t.searchArtistWorks(female)}>
+          {tabs.map(([id, label, n]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => {
+                tap(6);
+                setTab(id);
+                setOpen(false);
+              }}
+              className={segmentedItem(tab === id, "flex-1 basis-0 min-w-0 flex items-center justify-center gap-1.5 px-2 pt-1.5 pb-3 text-14", false)}
+            >
+              <span className="truncate">{label}</span>
+              <span className="text-12 tabular-nums opacity-75" dir="ltr">{n}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="divide-y divide-[color:var(--divider)]">
+        {shown.map((w) => {
+          const kind = w.anime ? t.animeBadge : w.group === "show" ? t.typeProgram : w.mediaType === "tv" ? t.typeSeries : t.typeMovie;
+          return (
+            <Link key={`${w.mediaType}-${w.id}`} href={`/${w.mediaType === "tv" ? "show" : "movie"}/${w.id}`} prefetch={false} className="flex items-center gap-3 py-2.5 hover:bg-surface-2 transition rounded-lg">
+              <Thumb src={w.poster} shape="poster" icon={w.mediaType === "tv" ? "tv" : "film"} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold truncate" dir="auto">{w.title}</span>
+                {w.titleSecondary ? <span className="block text-[10px] text-muted truncate" dir="auto">{w.titleSecondary}</span> : null}
+                <span className="block text-12 text-muted truncate">{[w.year, kind].filter(Boolean).join(" · ")}</span>
+                {w.role ? <span className="block text-12 text-accent truncate" dir="auto">{w.role}</span> : null}
+              </span>
+              {w.rating !== null ? (
+                <span className="shrink-0 inline-flex items-center gap-1 text-14 font-bold tabular-nums">
+                  <Icon name="star" size={14} className="text-accent" />
+                  {w.rating.toFixed(1)}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </div>
+      {!open && rows.length > WORKS_PEEK ? (
+        <button type="button" onClick={() => setOpen(true)} className={buttonClass({ variant: "surface", size: "sm", full: true, className: "mt-2" })}>
+          {t.searchAllWorks(rows.length)}
+        </button>
+      ) : null}
+    </section>
   );
 }
 

@@ -8,7 +8,7 @@ import { useTabletUI } from "../layout";
 import { displayNameOf } from "@/core/people";
 import { langName } from "@/core/browse";
 import type { PersonLite } from "@/core/people";
-import type { SearchArtist, SearchTitle } from "../contracts";
+import type { SearchArtist, SearchTitle, SearchWork } from "../contracts";
 import { Button } from "../ui";
 import { radius } from "../theme";
 import { Avatar } from "../community/CommunityCards";
@@ -115,9 +115,41 @@ export function ArtistRow({ a, onPress }: { a: SearchArtist; onPress: () => void
       <Thumb src={a.photo} shape="circle" icon="people" />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={15} weight="600" numberOfLines={1}>{a.name}</Text>
-        <Text size={13} muted numberOfLines={1}>{a.role}</Text>
+        {/* 🆕 T929 — الاسمُ العربيُّ فوق ومعه اسمُه في TMDB («ممثل · Johnny Depp»): من بحث بالعربيّة يتأكّد أنّه هو */}
+        <Text size={13} muted numberOfLines={1}>{[a.role, a.nameSecondary].filter(Boolean).join(" · ")}</Text>
       </View>
     </Row>
+  );
+}
+
+/**
+ * 🆕 T929 — **صفُّ عملٍ من أعمال الفنان** (تصميم «ب» المعتمد): ملصقُ الصفّ نفسُه، والاسم، و«السنة · النوع»، ثمّ سطرُ الدور بلون
+ * التمييز («بدور جاك سبارو» · «إخراج»)، والتقييمُ في أقصى الطرف بنجمته — مكانَ السهم، فالصفُّ كلُّه يُضغط.
+ */
+export function WorkRow({ w, onPress }: { w: SearchWork; onPress: () => void }) {
+  const { t, tokens, locale } = useApp();
+  const kind = w.anime ? t.animeBadge : w.group === "show" ? t.typeProgram : w.mediaType === "tv" ? t.typeSeries : t.typeMovie;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[w.title, w.year, kind, w.role, w.rating !== null ? String(w.rating) : null].filter(Boolean).join(locale === "en" ? ", " : "، ")}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: ROW_GAP, paddingVertical: ROW_PAD_V, borderRadius: 8, backgroundColor: pressed ? tokens.surface2 : "transparent" })}
+    >
+      <Thumb src={w.poster} shape="poster" icon={w.mediaType === "tv" ? "tv" : "film"} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text size={15} weight="600" numberOfLines={1}>{w.title}</Text>
+        {w.titleSecondary ? <Text size={11} muted numberOfLines={1}>{w.titleSecondary}</Text> : null}
+        <Text size={13} muted numberOfLines={1}>{[w.year, kind].filter(Boolean).join(" · ")}</Text>
+        {w.role ? <Text size={13} color={tokens.accent} numberOfLines={1}>{w.role}</Text> : null}
+      </View>
+      {w.rating !== null ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="star" size={14} color={tokens.accent} />
+          <Text size={14} weight="700" style={{ fontVariant: ["tabular-nums"] }}>{w.rating.toFixed(1)}</Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
