@@ -17,7 +17,7 @@ import { LinkSharePreview } from "../share/LinkSharePreview";
 /** 🆕 T739 — `inset`: داخل بطاقةٍ بلون السطح (بطاقةُ الدعوة في «المكافآت») — الخانةُ أعمقُ بدرجةٍ وبحدٍّ فلا تذوب في البطاقة */
 /** 🆕 T792 — `copy={false}`: بلا زرّ نسخ (رابطُ الدعوة — أحمد «٣ب»: المشاركةُ فيها نسخ). ويبقى حيث يُلصق الرابطُ في مكانٍ آخر لا يُرسَل (التقويم · الشريك) */
 /** 🆕 T976 — `og`: مسارُ بطاقة الرابط تحت `/api/og` — حين يُعطى تفتح «شارك» المعاينةَ أوّلاً (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة
-    لازم يكون فيه معاينة»). رابطُ الشريك بلا بطاقةٍ له فيبقى على ورقة النظام */
+    لازم يكون فيه معاينة»). رابطُ الشريك يُعايَن ببطاقة صفحة الشركاء (أحمد ١٢ ديسمبر «نفذها») */
 export function LinkCard({ url, toast, inset = false, copy: canCopy = true, og }: { url: string; toast: React.RefObject<ToastHostRef | null>; inset?: boolean; copy?: boolean; og?: string }) {
   const { t, tokens } = useApp();
   const [preview, setPreview] = React.useState(false);

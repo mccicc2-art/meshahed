@@ -2,6 +2,7 @@ import type React from "react";
 import { ImageResponse } from "next/og";
 import rootImage from "@/app/opengraph-image";
 import postImage from "@/app/post/[key]/opengraph-image";
+import partnersImage from "@/app/partners/opengraph-image";
 import type { NextRequest } from "next/server";
 import {
   getCommunityRating,
@@ -139,7 +140,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
     const res = await rootImage();
     return new Response(res.body, { status: res.status, headers: { "content-type": "image/png", "cache-control": "public, max-age=3600, s-maxage=86400" } });
   }
-  if (kind === "post") return postImage({ params: Promise.resolve({ key: id }) });
+  if (kind === "post") {
+    /* `ImageResponse` يخرج بـ`max-age=0` في الإنتاج — فتُخزَّن هنا كأخواتها، والغائبُ لا يُخزَّن (المراجع) */
+    const r = await postImage({ params: Promise.resolve({ key: id }) });
+    return new Response(r.body, { status: r.status, headers: { "content-type": "image/png", "cache-control": r.ok ? "public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400" : "no-store" } });
+  }
+  /* صفحةُ الشركاء لها صورتُها (`partners/opengraph-image`) — رابطُها في لوحة الشريك يُعايَن بها */
+  if (kind === "partners") return partnersImage();
   let el: React.ReactElement | null = null;
   /* 🆕 T823 — صورةُ الدعوة التي رُسمت تحت الحدّ (بلا اسمٍ لأنّ القراءةَ لم تُجرَ) لا تُخزَّن: جالبُ X يأتي من عناوينَ قليلةٍ
      مشتركة، فساعةُ ازدحامٍ كانت ستثبّت البطاقةَ المجهولةَ عند الحافّة ستَّ ساعاتٍ لكلِّ من يشارك الرابط */

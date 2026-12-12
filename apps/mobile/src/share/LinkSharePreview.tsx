@@ -10,15 +10,19 @@ import { SharePreview } from "./SharePreview";
  */
 /**
  * 🆕 T976 (المراجع) — **بطاقةُ المعاينة من مسار الرابط** بالقواعد التي يختار بها `/s` صورةَ المستلم: العملُ بطاقتُه، والخبرُ
- * نشرتُه، والقائمةُ والملفُّ بطاقتاهما، وما سواها (غرفةُ نقاش، رأيٌ بلا صورة) صورةُ لوبز العامّة — المعاينةُ ما يصل لا ما نتمنّاه.
+ * نشرتُه، وغرفةُ العمل بطاقتُه، والقائمةُ والملفُّ بطاقتاهما، وما سواها (النقاشُ العامّ، رأيٌ بلا صورة) صورةُ لوبز العامّة —
+ * المعاينةُ ما يصل لا ما نتمنّاه.
  */
 export function ogOfSharePath(path: string): string {
   const p = path.split(/[?#]/)[0];
-  let m = /^\/(show|movie)\/(\d+)/.exec(p);
-  if (m) return `/api/og/${m[1] === "show" ? "tv" : "movie"}/${m[2]}`;
+  let m = /^\/(show|movie)\/(\d+)/.exec(p) ?? /^\/talk\/(tv|movie)\/(\d+)/.exec(p);
+  if (m) return `/api/og/${m[1] === "show" || m[1] === "tv" ? "tv" : "movie"}/${m[2]}`;
   if ((m = /^\/post\/([^/]+)/.exec(p))) return `/api/og/post/${m[1]}`;
   if ((m = /^\/lists?\/([^/]+)/.exec(p))) return `/api/og/list/${m[1]}`;
   if ((m = /^\/u\/([^/]+)/.exec(p))) return `/api/og/u/${m[1].toLowerCase()}`;
+  if (p === "/partners") return "/api/og/partners/0";
+  /* رابطُ الشريك `/p/<code>` يحوَّل إلى صفحة الدعوة فيصل ببطاقتها */
+  if ((m = /^\/(?:p|join|invite)\/([^/]+)/.exec(p))) return `/api/og/invite/${m[1]}`;
   return "/api/og/root/0";
 }
 

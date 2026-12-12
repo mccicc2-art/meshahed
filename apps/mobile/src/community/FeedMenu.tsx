@@ -25,8 +25,7 @@ import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage }
  * وحدَه: القائمةُ وتقييمُ الحلقة لا هدفَ بلاغٍ لهما في الخادم، ورأيُك لا تُبلغ عنه، والزائرُ لا يُبلغ (`requireUser`).
  * الحدُّ والتكرارُ في الخادم (عشرةٌ في الدقيقة · `ignoreDuplicates`)، فالبلاغُ الثاني على الرأي نفسِه لا يضرّ.
  */
-/** `keep`: الضغطةُ لا تغلق اللوح — تفتح خطوةً ثانيةً فيه (🆕 T530: اختيارُ صورة المشاركة) */
-/** `keep`: الفعلُ يبدّل ما يُرسم مكانَ اللوح (ورقةُ المشاركة أو معاينتُها — T976) فلا يُغلق قبله */
+/** `keep`: الضغطةُ لا تغلق اللوح (🆕 T530) — الفعلُ يبدّل ما يُرسم مكانَ اللوح (ورقةُ المشاركة أو معاينتُها — T976) فلا يُغلق قبله */
 type Item = { icon: IconName; label: string; run: () => void | Promise<void>; danger?: boolean; keep?: boolean };
 
 export function FeedMenu({
@@ -56,7 +55,6 @@ export function FeedMenu({
   const { t, locale } = useApp();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  /* 🆕 T626 — ضغطتان سريعتان على «مشاركة» لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
   /* 🆕 T530 — مشاركةُ رابط مراجعةٍ فيها نصٌّ تسأل أوّلاً: «المراجعة كاملة» أم «التقييم فقط» (والنسخُ حُذف في T792) */
   const [pick, setPick] = useState(false);
   /* 🆕 T976 — ما لا ورقةَ خطوتين له (خبر · قائمة · رأيٌ بلا صورة) يفتح معاينةَ بطاقة رابطه أوّلاً (أحمد ١٢ ديسمبر) */

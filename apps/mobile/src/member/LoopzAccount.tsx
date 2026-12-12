@@ -13,7 +13,6 @@ import { Icon } from "../icons";
 import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { CONFIG } from "../config";
-import { shareLink } from "../shareSheet";
 import { posterFor } from "../poster";
 import { Segmented } from "../library/ToolsSheet";
 import { ListCard } from "../library/ListCard";
@@ -124,19 +123,11 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
 
   const openTitle = useCallback((kind: "tv" | "movie", id: number) => router.push({ pathname: "/title/[kind]/[id]", params: { kind, id: String(id), from: "community" } }), [router]);
   const openThread = useCallback((row: LoopzNewsRow) => void openThreadPath(router, `/post/${encodeURIComponent(row.item.key)}`, "community"), [router]);
-  const shareTitle = useCallback(
-    (kind: "tv" | "movie", id: number, title: string) => {
-      const url = `${CONFIG.apiBase}${shortPath(`/${kind === "tv" ? "show" : "movie"}/${id}`, { lang: locale })}`;
-      return shareLink(title, url);
-    },
-    [locale],
-  );
-
   /* أفعالُ البطاقة ثابتةُ الهويّة فلا يُعاد رسمُ البطاقات (`memo`) حين تتغيّر حالةٌ لا تخصّها — مراجعةُ أندرويد */
   const cardTitle = useCallback((r: LoopzNewsRow) => openTitle(r.item.media_type, r.item.tmdb_id), [openTitle]);
   /* 🆕 T976 — المعاينةُ أوّلاً (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة لازم يكون فيه معاينة»): بطاقةُ العمل كما تصل ثمّ الرابطُ أو الصورة.
      القصّةُ وحدَها تبقى مباشرة: عارضُها ملءُ الشاشة ويحفظ صورتَه بنفسه، وورقةٌ فوقه تكسر توقّفَه واستئنافَه */
-  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string; done?: () => void } | null>(null);
   const cardShare = useCallback(
     (r: LoopzNewsRow) =>
       setLinkShare({
@@ -439,10 +430,26 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
             openTitle(s.media_type, s.tmdb_id);
           }}
           onSave={saveStory}
-          onShare={(s) => shareTitle(s.media_type, s.tmdb_id, s.h)}
+          /* 🆕 T976 (أحمد ١٢ ديسمبر «نفذها») — القصّةُ تعاين بطاقةَ العمل أيضاً: الوعدُ لا يُحلّ حتى تُغلق المعاينة، فيبقى العارضُ
+             متوقّفاً تحتها ويُستأنف بعدها (`resume("share")` في `finally`) — والمعاينةُ تُرسم بعده فتعلوه */
+          onShare={(s) =>
+            new Promise<void>((done) =>
+              setLinkShare({ name: s.h, url: `${CONFIG.apiBase}${shortPath(`/${s.media_type === "tv" ? "show" : "movie"}/${s.tmdb_id}`, { lang: locale })}`, og: `/api/og/${s.media_type}/${s.tmdb_id}`, done }),
+            )
+          }
         />
       ) : null}
-      {linkShare ? <LinkSharePreview {...linkShare} onClose={() => setLinkShare(null)} /> : null}
+      {linkShare ? (
+        <LinkSharePreview
+          name={linkShare.name}
+          url={linkShare.url}
+          og={linkShare.og}
+          onClose={() => {
+            linkShare.done?.();
+            setLinkShare(null);
+          }}
+        />
+      ) : null}
     </View>
   );
 }

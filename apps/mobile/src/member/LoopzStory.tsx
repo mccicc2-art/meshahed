@@ -173,7 +173,9 @@ function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare 
   };
   const share = () => {
     pause("share");
-    void Promise.resolve(onShare(s)).finally(() => resume("share"));
+    void Promise.resolve(onShare(s))
+      .catch(() => {})
+      .finally(() => resume("share"));
   };
 
   return (

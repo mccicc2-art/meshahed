@@ -180,7 +180,6 @@ export function ReportBody({
         </View>
         <DaysBlock active={s.activeDays} total={s.range.days} />
       </View>
-      {/* الرمزُ في الترويسة وحدَه يشارك الآن — فخطؤه يُقال هنا تحت الرقم، لا في بطاقةٍ ذهبت */}
     </>
   );
 

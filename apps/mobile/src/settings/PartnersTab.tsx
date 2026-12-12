@@ -20,6 +20,7 @@ import { partnerExample, partnerMoney, PARTNER_EXAMPLE_PRICE } from "@/core/bill
 import type { MyPartnerPayload, PartnerApplicationFields, PartnerApplyBody } from "@/core/contracts/profile";
 import { partnerWords, PARTNERS_PATH, type PartnerYoutube } from "@/core/partnerWords";
 import { LinkCard } from "./LinkCard";
+import { ogOfSharePath } from "../share/LinkSharePreview";
 import { CONFIG } from "../config";
 import { Sheet } from "../library/Sheet";
 
@@ -206,7 +207,7 @@ export function PartnersTab(props: TabProps) {
             <Text size={12} weight="600" muted>{pw.adminShareTitle}</Text>
             <Text size={12} muted>{pw.adminShareHint}</Text>
           </View>
-          <LinkCard url={`${CONFIG.apiBase}${PARTNERS_PATH}`} toast={props.toast} />
+          <LinkCard url={`${CONFIG.apiBase}${PARTNERS_PATH}`} toast={props.toast} og={ogOfSharePath(PARTNERS_PATH)} />
         </View>
       ) : null}
       <PartnersBody {...props} />

@@ -56,12 +56,14 @@ export async function generateMetadata({
   const { type, id } = await params;
   /* 🆕 R60 — «النقاش العام»: عنوانُه ووصفُه من القاموس، ولا TMDB */
   if (type === "general" && id === "0") {
-    const { t } = await getT();
+    const { t, locale } = await getT();
     return {
       title: t.talkGeneralTitle,
       description: t.talkGeneralSub,
-      openGraph: { title: t.talkGeneralTitle, description: t.talkGeneralSub, type: "article" },
-      twitter: { card: "summary", title: t.talkGeneralTitle, description: t.talkGeneralSub },
+      /* 🆕 T976 — صورةٌ صريحة: كتلةُ `openGraph` هنا تحلّ محلَّ كتلة الأب فلا تُورَّث صورةُ الجذر — كان الرابطُ يصل صندوقاً نصّيّاً
+         بلا صورة، ومعاينةُ التطبيق تعرض صورةَ لوبز (المراجع) */
+      openGraph: { title: t.talkGeneralTitle, description: t.talkGeneralSub, type: "article", images: [{ url: `/s/og/root?l=${locale}`, width: 1200, height: 630 }] },
+      twitter: { card: "summary_large_image", title: t.talkGeneralTitle, description: t.talkGeneralSub, images: [`/s/og/root?l=${locale}`] },
     };
   }
   if (type !== "tv" && type !== "movie") return {};
@@ -94,8 +96,9 @@ export async function generateMetadata({
   return {
     title,
     description,
-    openGraph: { title, description, type: "article" },
-    twitter: { card: "summary", title, description },
+    /* 🆕 T976 — غرفةُ العمل تصل ببطاقة العمل نفسِها (`/s/og/<kind>`) — ومعاينةُ التطبيق تعرضها (`ogOfSharePath`) */
+    openGraph: { title, description, type: "article", images: [{ url: `/s/og/${type}/${tmdbId}?l=${locale}`, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title, description, images: [`/s/og/${type}/${tmdbId}?l=${locale}`] },
   };
 }
 

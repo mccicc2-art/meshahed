@@ -11,7 +11,7 @@ import type { DiscoverListsPayload, LibraryListCard, StudioRailCard } from "../c
 import { listsFilterActive, listsFilterQs, type ListsFilterPayload, type ListsFilterQuery } from "@/core/contracts/discover";
 import { num } from "@/core/i18n";
 import { useRouter } from "expo-router";
-import { shareLink } from "../shareSheet";
+import { LinkSharePreview, ogOfSharePath } from "../share/LinkSharePreview";
 import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
 import { scrollJank } from "../scrollJank";
@@ -274,6 +274,7 @@ function StudioRailList({ cards, cardW }: { cards: StudioRailCard[]; cardW: numb
   const { locale } = useApp();
   const router = useRouter();
   const { props: pin } = useRtlRailPin<StudioRailCard>(scrollJank("discover", "h").onScrollBeginDrag, scrollJank("discover", "h").onMomentumScrollBegin);
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
   const open = (c: StudioRailCard) => {
     const m = /^\/discover\/([^/?]+)\??(.*)$/.exec(c.href);
     if (!m) return;
@@ -282,6 +283,7 @@ function StudioRailList({ cards, cardW }: { cards: StudioRailCard[]; cardW: numb
     router.push({ pathname: "/section", params: { title: c.name, query: q.toString(), path: c.href } });
   };
   return (
+    <>
     <FlatList
       horizontal
       {...scrollJank("discover", "h")}
@@ -305,7 +307,8 @@ function StudioRailList({ cards, cardW }: { cards: StudioRailCard[]; cardW: numb
               shareOnly: true,
             }}
             onPress={() => open(item)}
-            onShare={() => void shareLink(item.name, `${CONFIG.apiBase}${shortPath(item.href, { lang: locale })}`).catch(() => {})}
+            /* 🆕 T976 — المعاينةُ أوّلاً: الرابطُ يصل اليوم بصورة لوبز العامّة (لا بطاقةَ للاستوديو بعد — تصميمُها معروضٌ على أحمد) */
+            onShare={() => setLinkShare({ name: item.name, url: `${CONFIG.apiBase}${shortPath(item.href, { lang: locale })}`, og: ogOfSharePath(item.href) })}
             widthHint={cardW}
           />
         </View>
@@ -315,6 +318,8 @@ function StudioRailList({ cards, cardW }: { cards: StudioRailCard[]; cardW: numb
       initialNumToRender={3}
       windowSize={5}
     />
+    {linkShare ? <LinkSharePreview {...linkShare} onClose={() => setLinkShare(null)} /> : null}
+    </>
   );
 }
 
@@ -331,6 +336,7 @@ function FilteredLists({ filter, onClear, onOpenWeb }: { filter: ListsFilterQuer
   });
   const w = Math.min(width - PAGE_PAD * 2, 720);
   const total = (q.data?.lists.length ?? 0) + (q.data?.studios.length ?? 0);
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
   const openStudio = (c: StudioRailCard) => {
     const m = /^\/discover\/([^/?]+)\??(.*)$/.exec(c.href);
     if (!m) return;
@@ -386,12 +392,13 @@ function FilteredLists({ filter, onClear, onOpenWeb }: { filter: ListsFilterQuer
           <ListCard
             card={{ id: `${c.kind}-${c.slug}`, name: c.name, owner: null, owner_avatar: null, countText: c.count_label, count: c.count, posters: c.posters, cover: null, stats: { saves: 0, likes: 0, reviews: 0, rating: null }, playlist: null, shareOnly: true }}
             onPress={() => openStudio(c)}
-            onShare={() => void shareLink(c.name, `${CONFIG.apiBase}${shortPath(c.href, { lang: locale })}`).catch(() => {})}
+            onShare={() => setLinkShare({ name: c.name, url: `${CONFIG.apiBase}${shortPath(c.href, { lang: locale })}`, og: ogOfSharePath(c.href) })}
             wide
             widthHint={w}
           />
         </View>
       ))}
+      {linkShare ? <LinkSharePreview {...linkShare} onClose={() => setLinkShare(null)} /> : null}
     </View>
   );
 }

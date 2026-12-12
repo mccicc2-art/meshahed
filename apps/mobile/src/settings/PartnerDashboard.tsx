@@ -11,6 +11,7 @@ import type { ToastHostRef } from "../HoldHost";
 import { Group, Row, Field } from "./ui";
 import { messageOf } from "./api";
 import { LinkCard } from "./LinkCard";
+import { ogOfSharePath } from "../share/LinkSharePreview";
 import { formatDate, timeAgo } from "@/core/when";
 import { PARTNER_TIERS, partnerMoney, partnerRateLabel, partnerTier } from "@/core/billing";
 import type { PartnerDashboard as Dash, PartnerDetailsBody, PartnerPayout } from "@/core/contracts/profile";
@@ -237,7 +238,7 @@ export function PartnerDashboard({
       {ended || !d.url ? null : (
         <View style={{ gap: 10 }}>
           <Text size={12} weight="600" muted style={{ paddingHorizontal: 4, marginBottom: -4 }}>{t.prtYourLink}</Text>
-          <LinkCard url={d.url} toast={toast} />
+          <LinkCard url={d.url} toast={toast} og={ogOfSharePath(d.url.replace(/^https?:\/\/[^/]+/, ""))} />
         </View>
       )}
 

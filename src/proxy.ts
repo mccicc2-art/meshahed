@@ -334,7 +334,8 @@ export async function proxy(request: NextRequest) {
   }
   /* 🆕 T647 — بابُ المشاركة القصير (`app/s/[...key]/route.ts`): بلا جلسةٍ ولا ترحيبٍ ولا كوكي — ردٌّ واحدٌ يُخزَّن عند الحافّة
      للجميع، وكوكي جلسةٍ مجدَّدٌ على ردِّه كان سيمنع تخزينَه. واللغةُ من `?l=` وحدَها (لا من كوكي الزائر) فلا يختلف المخزَّن */
-  if (request.nextUrl.pathname.startsWith("/s/")) {
+  /* 🆕 T976 — وصورُ المعاينة (`/api/og/…`) مثلُه: لغتُها من `?l=` لا من جهاز الطالب (صورةُ الخبر تقرأ لغتَها بـ`getT`)، وعامّةٌ بلا جلسة */
+  if (request.nextUrl.pathname.startsWith("/s/") || request.nextUrl.pathname.startsWith("/api/og/")) {
     const headers = new Headers(request.headers);
     headers.set("x-loopz-locale", request.nextUrl.searchParams.get("l") === "en" ? "en" : "ar");
     /* 🔴 **كلُّ قراءةٍ هنا قراءةُ زائرٍ مجهول** (مراجعةُ الوكيل ١): الردُّ يُخزَّن للجميع، وجلسةُ من فتح الرابط كانت تُقرأ معه — صاحبُ
