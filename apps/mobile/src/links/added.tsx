@@ -202,7 +202,10 @@ export function AddedSheet({ rows, sub, showSource, onClose }: { rows: Row[]; su
 export function addedCounts(rows: Row[]): { episodes: number; movies: number } {
   let episodes = 0;
   let movies = 0;
-  for (const r of rows) (r.season != null && r.episode != null ? episodes++ : movies++);
+  for (const r of rows) {
+    if (r.season != null && r.episode != null) episodes++;
+    else movies++;
+  }
   return { episodes, movies };
 }
 
