@@ -202,6 +202,8 @@ const OG_ID: Record<string, RegExp> = {
   list: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   /* شكلُ `referral_codes.code` نفسُه (الهجرة ١٥٤)؛ ورمزُ الشريك يُكتب بالحروف ذاتها */
   invite: /^[A-Z0-9]{6,10}$/,
+  /* 🆕 T976 — بطاقةُ الاستوديو: `net-<slug>` · `cmp-<slug>` (`studios.ts`) */
+  studio: /^(?:net|cmp)-[a-z0-9-]{1,40}$/,
 };
 const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

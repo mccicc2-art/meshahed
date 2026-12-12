@@ -336,3 +336,72 @@ export async function invitePreview(c: { lang: Lang; name: string | null; poster
     ),
   });
 }
+
+/* ================= 🆕 T976 — الاستوديو والأعمال الأصليّة (أحمد ١٢ ديسمبر «أ»: الرفُّ المائل) ================= */
+/**
+ * رابطُ بطاقة الاستوديو في «اكتشف» كان يصل بصورة لوبز العامّة. الآن: ملصقاتُه الأربعة مروحةً في جهة، واسمُه وعددُ أعماله في
+ * الأخرى — الكلامُ يمينٌ في العربيّة (الاسمُ في جهة القراءة الأولى) والمروحةُ يسارٌ، والإنجليزيّةُ مرآتُها.
+ * العددُ بالقاعدة: «عمل واحد · عملان · 3 أعمال · 128 عمل» بلا تنوين (أحمد ٢٨ نوفمبر).
+ */
+export async function studioPreview(c: { lang: Lang; kicker: string; name: string; count: number; posters: (string | null)[] }) {
+  const ar = c.lang === "ar";
+  const TW = 470;
+  const countText = ar
+    ? c.count === 1
+      ? "عمل واحد"
+      : c.count === 2
+        ? "عملان"
+        : c.count <= 10
+          ? `${c.count} أعمال`
+          : `${c.count} عمل`
+    : `${c.count} ${c.count === 1 ? "title" : "titles"}`;
+  const [kicker, name, sub, pill] = await Promise.all([
+    line(c.kicker, { width: TW, size: 30, color: MUTED, regular: true, rtl: ar }),
+    line(c.name, { width: TW, size: 58, lines: 2 }),
+    line(ar ? "من أعمالها في لوبز" : "On Loopz", { width: TW, size: 28, color: MUTED, regular: true, rtl: ar }),
+    line(countText, { width: TW - 60, size: 36, color: INK, rtl: ar }),
+  ]);
+  /* المروحة: الأكبرُ في الوسط يعلو جارَيه — مواضعُ ثابتةٌ مهما نقص العدد (الخانةُ ثابتة) */
+  const slots = [
+    { x: 0, y: 70, w: 205 },
+    { x: 120, y: 36, w: 228 },
+    { x: 262, y: 4, w: 252 },
+    { x: 420, y: 36, w: 228 },
+  ];
+  const fan = c.posters.slice(0, 4);
+  const order = [0, 1, 3, 2]; // الأوسطُ يُرسم أخيراً فيعلو
+  const fanEl = (
+    <div style={{ display: "flex", position: "relative", width: 650, height: 470 }}>
+      {order
+        .filter((i) => i < fan.length)
+        .map((i) => {
+          const s = slots[i];
+          return (
+            /* الإنجليزيّةُ مرآةُ المواضع لا مرآةُ الصورة (satori لا يقلب الملصقَ نفسَه) */
+            <div key={i} style={{ position: "absolute", left: ar ? s.x : 650 - s.x - s.w, top: s.y, display: "flex", boxShadow: "0 18px 40px rgba(0,0,0,0.6)", borderRadius: 16 }}>
+              {poster(fan[i], s.w, Math.round(s.w * 1.5))}
+            </div>
+          );
+        })}
+    </div>
+  );
+  const textEl = (
+    <div style={{ display: "flex", flexDirection: "column", width: TW, alignItems: ar ? "flex-end" : "flex-start", justifyContent: "center", gap: 14 }}>
+      {kicker}
+      {name}
+      {sub}
+      <div style={{ display: "flex", marginTop: 22, padding: "14px 30px", borderRadius: 999, backgroundImage: YELLOW_BG }}>{pill}</div>
+    </div>
+  );
+  return frame({
+    cta: ar ? "اكتشف" : "Discover",
+    icon: "film",
+    lang: c.lang,
+    children: (
+      <div style={{ display: "flex", width: W - SIDE * 2, justifyContent: "space-between", alignItems: "center" }}>
+        {ar ? fanEl : textEl}
+        {ar ? textEl : fanEl}
+      </div>
+    ),
+  });
+}

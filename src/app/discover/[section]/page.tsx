@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName } from "@/core/studios";
 import { notFound } from "next/navigation";
 import { getLibState } from "@/lib/libState";
 import { getT, getWatchRegion } from "@/lib/locale";
@@ -93,6 +95,26 @@ const SECTION_TABS: Record<SectionMedia, { key: SectionKey; icon: IconName }[]> 
   ],
 };
 const MAX_PAGES = 5;
+
+/**
+ * 🆕 T976 (أحمد ١٢ ديسمبر «أ») — رابطُ بطاقة الاستوديو أو «الأعمال الأصليّة» (`?net=` · `?cmp=`) يصل ببطاقته
+ * (`/s/og/studio/<kind>-<slug>`) لا بصورة لوبز العامّة — وهي ما تعرضه معاينةُ المشاركة في التطبيق. باقي الأقسام كما كانت.
+ */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<Metadata> {
+  const sp = await searchParams;
+  const kind = sp.net ? "net" : sp.cmp ? "cmp" : null;
+  const slug = kind ? (sp[kind] ?? "") : "";
+  const x = kind === "net" ? BROWSE_NETWORKS.find((c) => c.slug === slug) : kind === "cmp" ? BROWSE_COMPANIES.find((c) => c.slug === slug) : undefined;
+  if (!kind || !x) return {};
+  const { t, locale } = await getT();
+  const name = kind === "net" ? t.browseNetworkName(companyName(x, locale)) : companyName(x, locale);
+  const image = `/s/og/studio/${kind}-${x.slug}?l=${locale}`;
+  return {
+    title: name,
+    openGraph: { type: "website", siteName: t.brand, title: name, description: t.metaDescription, images: [{ url: image, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title: name, description: t.metaDescription, images: [image] },
+  };
+}
 
 export default async function SectionPage({
   params,

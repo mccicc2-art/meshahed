@@ -21,6 +21,9 @@ export function ogOfSharePath(path: string): string {
   if ((m = /^\/lists?\/([^/]+)/.exec(p))) return `/api/og/list/${m[1]}`;
   if ((m = /^\/u\/([^/]+)/.exec(p))) return `/api/og/u/${m[1].toLowerCase()}`;
   if (p === "/partners") return "/api/og/partners/0";
+  /* 🆕 T976 — بطاقةُ الاستوديو / الأعمال الأصليّة: `/discover/<section>?…&net|cmp=<slug>` (أحمد «أ») */
+  const st = /[?&](net|cmp)=([a-z0-9-]+)/.exec(path);
+  if (p.startsWith("/discover/") && st) return `/api/og/studio/${st[1]}-${st[2]}`;
   /* رابطُ الشريك `/p/<code>` يحوَّل إلى صفحة الدعوة فيصل ببطاقتها */
   if ((m = /^\/(?:p|join|invite)\/([^/]+)/.exec(p))) return `/api/og/invite/${m[1]}`;
   return "/api/og/root/0";

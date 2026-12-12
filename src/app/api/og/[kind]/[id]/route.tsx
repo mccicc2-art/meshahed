@@ -21,7 +21,8 @@ import { dataUrl } from "@/lib/fetchableImage";
 import { SITE_URL } from "@/lib/site";
 import { inviterById, ownerOfCode } from "@/lib/referral";
 import { limited } from "@/lib/v1";
-import { invitePreview, listPreview, PREVIEW, profilePreview, workPreview } from "@/lib/linkPreview";
+import { invitePreview, listPreview, PREVIEW, profilePreview, studioPreview, workPreview } from "@/lib/linkPreview";
+import { studioRails } from "@/lib/studioRails";
 
 export const runtime = "nodejs";
 
@@ -117,6 +118,18 @@ async function list(id: string, l: "ar" | "en") {
   });
 }
 
+/** 🆕 T976 — بطاقةُ الاستوديو أو «الأعمال الأصليّة» في «اكتشف»: `id` = `net-<slug>` أو `cmp-<slug>` (معرّفُ البطاقة في التطبيق) */
+async function studio(id: string, l: "ar" | "en") {
+  const m = /^(net|cmp)-([a-z0-9-]{1,40})$/.exec(id);
+  if (!m) return null;
+  const rails = await studioRails(l);
+  const c = [...rails.originals, ...rails.studios].find((x) => x.kind === m[1] && x.slug === m[2]);
+  if (!c) return null;
+  const posters = await Promise.all(c.posters.slice(0, 4).map((p) => dataUrl(posterUrl(p, "w342"))));
+  const kicker = c.kind === "net" ? (l === "ar" ? "أعمال أصليّة" : "Originals") : l === "ar" ? "استوديو" : "Studio";
+  return studioPreview({ lang: l, kicker, name: c.name, count: c.count, posters });
+}
+
 async function invite(code: string, l: "ar" | "en", ip: string) {
   /* حدُّ المعاينة العامّة نفسُه في صفحة الدعوة — الصورةُ تكشف ما تكشفه الصفحة */
   const capped = limited(`v1:refog:${ip}`, 20, 60_000);
@@ -160,6 +173,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
     if (Number.isInteger(n) && n > 0) el = await work(kind, n, l);
   } else if (kind === "u") el = await profile(decodeURIComponent(id), l);
   else if (kind === "list") el = await list(id, l);
+  else if (kind === "studio") el = await studio(id, l);
   else if (kind === "invite") {
     const r = await invite(id, l, ip);
     el = r.el;
