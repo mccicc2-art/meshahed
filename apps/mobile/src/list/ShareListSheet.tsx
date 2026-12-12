@@ -13,7 +13,7 @@ import { haptic } from "../haptics";
 import { FriendPicker } from "../messages/FriendPicker";
 import { num } from "@/core/i18n";
 import type { CommunitiesPayload, CommunityPostBody, ListUpdateBody, ShareFriendBody, MsgShareResult } from "../contracts";
-import { shareLink } from "../shareSheet";
+import { LinkSharePreview } from "../share/LinkSharePreview";
 
 /**
  * ====== ورقةُ مشاركة القائمة — `ShareListSheet` (الويب) بالبكسل (Phase 11-G · G6) ======
@@ -59,36 +59,32 @@ export function ShareListSheet({
   /* 🆕 T647 — `loopztv.com/s/l2f1c9a7b3e` بدل المعرّف الكامل: أقصر، وبطاقتُه تمرّ من جدار البوتات (`core/shareLink`) */
   const url = `${CONFIG.apiBase}${shortPath(`/lists/${listId}`, { lang: locale })}`;
 
-  const systemShare = async () => {
-    try {
-      /* 🆕 T650 — كان الرابطُ في النصّ وفي خانته فيُرسله آيفون مرّتين */
-      await shareLink(name, url);
-    } catch {
-      /* أُغلقت ورقةُ النظام */
-    }
-  };
-  /* 🆕 T792 — «اجعلها معلنة وشارك الرابط» (أحمد «٣ب»): الإعلانُ ثمّ ورقةُ المشاركة فوق الورقة، والإغلاقُ بعد أن تُغلق (T626) */
+  /* 🆕 T976 — «شارك الرابط» يفتح المعاينة أوّلاً (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة لازم يكون فيه معاينة»): بطاقةُ القائمة
+     (`/api/og/list`) كما تصل، ثمّ الرابطُ أو الصورة. المعاينةُ نافذةٌ فوق الورقة، والورقةُ تبقى تحتها حتى تُغلق (T626) */
+  const [preview, setPreview] = useState<null | "link" | "public">(null);
+  const systemShare = () => setPreview("link");
+  /* 🆕 T792 — «اجعلها معلنة وشارك الرابط» (أحمد «٣ب»): الإعلانُ ثمّ المعاينة فوق الورقة؛ والإبلاغُ والإشعارُ والإغلاقُ حين تُغلق
+     المعاينة — `onChanged` في «قوائمي» يُغلق الورقةَ نفسَها، وإغلاقُها تحت نافذةٍ تُعرض يُسقطها في آيفون (مراجعةُ الوكيل) */
   const makePublicThenShare = async () => {
     if (busy) return;
     setBusy(true);
     try {
       await write<{ done: true }>("/api/v1/lists/update", { listId, name, isPublic: true } satisfies ListUpdateBody);
       haptic.success();
-      /* المشاركةُ أوّلاً والورقةُ مفتوحة: `onChanged` في «قوائمي» يُغلق الورقةَ نفسَها، وإغلاقُها لحظةَ عرض ورقة النظام يُسقطها في آيفون
-         (مراجعةُ الوكيل) — فالإبلاغُ والإشعارُ بعدها، والإشعارُ يُرى لأنّ الورقةَ لم تعد فوقه */
-      try {
-        await shareLink(name, url);
-      } catch {
-        /* أُغلقت ورقةُ النظام — القائمةُ معلنةٌ على أيّ حال */
-      }
-      onChanged();
-      onToast(t.listMadePublic);
-      onClose();
+      setPreview("public");
     } catch (e) {
       onError(e);
     } finally {
       setBusy(false);
     }
+  };
+  const closePreview = () => {
+    const was = preview;
+    setPreview(null);
+    if (was !== "public") return;
+    onChanged();
+    onToast(t.listMadePublic);
+    onClose();
   };
 
   const title = view === "friend" ? t.listShareToFriend : view === "community" ? t.listShareToCommunity : t.listShareSheetTitle;
@@ -110,7 +106,7 @@ export function ShareListSheet({
             <>
               {mine ? <Button label={t.listShareToFriend} onPress={() => setView("friend")} /> : null}
               <Button label={t.listShareToCommunity} variant={mine ? "ghost" : "primary"} onPress={() => setView("community")} />
-              <Button label={t.listShareLinkBtn} variant="ghost" onPress={() => void systemShare()} />
+              <Button label={t.listShareLinkBtn} variant="ghost" onPress={systemShare} />
             </>
           ) : (
             <Button label={t.listMakePublicShare} busy={busy} onPress={() => void makePublicThenShare()} />
@@ -131,6 +127,7 @@ export function ShareListSheet({
       ) : (
         <CommunityPicker listUrl={url} onDone={onClose} onToast={onToast} onError={onError} />
       )}
+      {preview ? <LinkSharePreview name={name} url={url} og={`/api/og/list/${encodeURIComponent(listId)}`} onClose={closePreview} /> : null}
     </Sheet>
   );
 }

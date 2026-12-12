@@ -7,6 +7,7 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import type { ToastHostRef } from "../HoldHost";
 import { shareLink } from "../shareSheet";
+import { LinkSharePreview } from "../share/LinkSharePreview";
 
 /**
  * بطاقةُ الرابط بزرَّي نسخٍ ومشاركة (`InviteLinkCard` في الويب) — 🆕 D-1362: **قطعةٌ واحدةٌ لموضعيها** (رابطُ الدعوة في «الأصدقاء»
@@ -15,8 +16,11 @@ import { shareLink } from "../shareSheet";
  */
 /** 🆕 T739 — `inset`: داخل بطاقةٍ بلون السطح (بطاقةُ الدعوة في «المكافآت») — الخانةُ أعمقُ بدرجةٍ وبحدٍّ فلا تذوب في البطاقة */
 /** 🆕 T792 — `copy={false}`: بلا زرّ نسخ (رابطُ الدعوة — أحمد «٣ب»: المشاركةُ فيها نسخ). ويبقى حيث يُلصق الرابطُ في مكانٍ آخر لا يُرسَل (التقويم · الشريك) */
-export function LinkCard({ url, toast, inset = false, copy: canCopy = true }: { url: string; toast: React.RefObject<ToastHostRef | null>; inset?: boolean; copy?: boolean }) {
+/** 🆕 T976 — `og`: مسارُ بطاقة الرابط تحت `/api/og` — حين يُعطى تفتح «شارك» المعاينةَ أوّلاً (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة
+    لازم يكون فيه معاينة»). رابطُ الشريك بلا بطاقةٍ له فيبقى على ورقة النظام */
+export function LinkCard({ url, toast, inset = false, copy: canCopy = true, og }: { url: string; toast: React.RefObject<ToastHostRef | null>; inset?: boolean; copy?: boolean; og?: string }) {
   const { t, tokens } = useApp();
+  const [preview, setPreview] = React.useState(false);
   const copy = () => {
     haptic.pick();
     Clipboard.setString(url);
@@ -24,6 +28,7 @@ export function LinkCard({ url, toast, inset = false, copy: canCopy = true }: { 
   };
   const share = () => {
     haptic.pick();
+    if (og) return setPreview(true);
     /* إغلاقُ ورقة النظام ليس خطأً — لا يُتبع بنسخٍ لم يُطلب (حجّةُ `InviteLinkCard`) */
     /* 🆕 T650 — الرابطُ مرّةً واحدة (كان في النصّ وفي خانته — «2 Links» على آيفون) */
     void shareLink("", url).catch(() => {});
@@ -41,6 +46,7 @@ export function LinkCard({ url, toast, inset = false, copy: canCopy = true }: { 
         <Icon name="share" size={16} color={tokens.onAccent} />
         <Text size={15} weight="700" color={tokens.onAccent}>{t.invShare}</Text>
       </Pressable>
+      {preview && og ? <LinkSharePreview name="Loopz" url={url} og={og} onClose={() => setPreview(false)} /> : null}
     </>
   );
 }
