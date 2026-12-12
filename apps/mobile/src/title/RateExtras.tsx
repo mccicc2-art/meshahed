@@ -137,29 +137,43 @@ export function whenLabel(iso: string | null, t: ReturnType<typeof useApp>["t"],
   return d.getFullYear() === now.getFullYear() ? `${d.getDate()} ${m}` : `${d.getDate()} ${m} ${d.getFullYear()}`;
 }
 
-/** الصفُّ بنصفين فوق صندوق المراجعة */
-export function WatchRow({ at, platform, open, onWhen, onWhere }: { at: string | null; platform: Platform | null; /** 🆕 T925 — اللوحةُ المفتوحةُ تحته: زرُّها يُضاء */ open?: "when" | "where" | null; onWhen: () => void; onWhere: () => void }) {
-  const { t, tokens, locale } = useApp();
-  const half = (on: boolean, icon: "calendar" | "tv", label: string, onPress: () => void, a11y: string) => (
+/**
+ * 🆕 T988 — **زرُّ السطر وحدَه** (نصفُ «شاهدتها: اليوم | على: المنصّة»): أحمد ١٢ ديسمبر «تحديد التاريخ اعمله مثل الموجود في تقييم الأفلام
+ * والحلقات» — تاريخُ المسلسل في ورقة التقييم وفي «كم شاهدت منه؟» صار هذا الزرَّ نفسَه بعرض السطر، لا شكلاً ثانياً
+ */
+export function WatchPill({ on, icon, label, onPress, expanded }: { on: boolean; icon: "calendar" | "tv"; label: string; onPress: () => void; expanded: boolean }) {
+  const { tokens } = useApp();
+  return (
     <Pressable
       onPress={() => {
         haptic.pick();
         onPress();
       }}
       accessibilityRole="button"
-      accessibilityLabel={a11y}
-      accessibilityState={{ expanded: open === (icon === "calendar" ? "when" : "where") }}
+      accessibilityLabel={label}
+      accessibilityState={{ expanded }}
       style={({ pressed }) => ({ flex: 1, minHeight: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? tokens.accent : tokens.border, backgroundColor: tokens.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 10, opacity: pressed ? 0.7 : 1 })}
     >
       <Icon name={icon} size={15} color={on ? tokens.accent : tokens.muted} />
       <Text size={13} weight="700" numberOfLines={1} style={{ flexShrink: 1 }} maxFontSizeMultiplier={1.2}>{label}</Text>
     </Pressable>
   );
+}
+
+/** الصفُّ بنصفين فوق صندوق المراجعة */
+export function WatchRow({ at, platform, open, onWhen, onWhere }: { at: string | null; platform: Platform | null; /** 🆕 T925 — اللوحةُ المفتوحةُ تحته: زرُّها يُضاء */ open?: "when" | "where" | null; onWhen: () => void; onWhere: () => void }) {
+  const { t, locale } = useApp();
   const when = whenLabel(at, t, locale);
   return (
     <View style={{ flexDirection: "row", gap: 8 }}>
-      {half(true, "calendar", t.watchedWhenChip(when), onWhen, t.watchedWhenChip(when))}
-      {half(!!platform || open === "where", "tv", platform ? t.watchedOnChip(t.platformLabel(platform)) : t.watchedOnAsk, onWhere, platform ? t.watchedOnChip(t.platformLabel(platform)) : t.whereTitle)}
+      <WatchPill on icon="calendar" label={t.watchedWhenChip(when)} onPress={onWhen} expanded={open === "when"} />
+      <WatchPill
+        on={!!platform || open === "where"}
+        icon="tv"
+        label={platform ? t.watchedOnChip(t.platformLabel(platform)) : t.watchedOnAsk}
+        onPress={onWhere}
+        expanded={open === "where"}
+      />
     </View>
   );
 }

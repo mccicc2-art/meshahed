@@ -7,7 +7,7 @@ import { haptic } from "../haptics";
 import { Chip } from "../library/Chip";
 import { Segmented } from "../library/ToolsSheet";
 import { Icon } from "../icons";
-import { WhenPanel, whenLabel } from "./RateExtras";
+import { WatchPill, WhenPanel, whenLabel } from "./RateExtras";
 import type { SeasonDatesBody, SeasonDatesResult } from "@/core/contracts/track";
 
 /** ما عُلّم للتوّ: الحلقاتُ بأعيانها (ومواسمُها تُشتقّ منها) */
@@ -69,77 +69,117 @@ export async function commitSeasonDates(showTmdbId: number, sw: SeasonWhenState)
   return updated;
 }
 
-type Kind = "now" | "aired" | "other";
-const kindOf = (c: SeasonChoice): Kind => (c.kind === "at" ? "other" : c.kind);
+type Kind = "now" | "yesterday" | "aired" | "other";
+/** 🆕 T988 — يومُ أمس (مساءً) بتوقيت الجهاز: «أمس» خانةٌ في الاختيار كما في لوحة الفيلم والحلقة */
+function yesterdayIso(): string {
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1, 20, 0, 0).toISOString();
+}
+function isYesterday(iso: string): boolean {
+  const d = new Date(iso);
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  return d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate();
+}
+const kindOf = (c: SeasonChoice): Kind => (c.kind === "at" ? (isYesterday(c.at) ? "yesterday" : "other") : c.kind);
+
+/** وصفُ الاختيار في الزرّ: اليوم · أمس · وقت عرضه · ٩ ديسمبر */
+export function useChoiceLabel() {
+  const { t, locale } = useApp();
+  return (c: SeasonChoice) => (c.kind === "now" ? t.seasonWhenToday : c.kind === "aired" ? t.seasonWhenAiredShort : whenLabel(c.at, t, locale));
+}
+
+/**
+ * خاناتُ الاختيار وتقويمُها: اليوم · أمس · وقت عرضه · تاريخ آخر — للكلّ ولكلّ موسم ولورقة «كم شاهدت منه؟».
+ * 🆕 T988 — «أمس» أُضيف (لوحةُ الفيلم والحلقة فيها «أمس»)، و«وقت عرضه» يبقى لأنّه للمسلسل وحده.
+ */
+export function ChoicePicker({ cur, onApply }: { cur: SeasonChoice | null; onApply: (c: SeasonChoice) => void }) {
+  const { t } = useApp();
+  /** «تاريخ آخر» لُمس ولم يُختر يومٌ بعد: الخانةُ مختارةٌ والتقويمُ مفتوح، والقيمةُ باقيةٌ على حالها حتى يُلمس يوم */
+  const [other, setOther] = useState(false);
+  const k: Kind | "" = other ? "other" : cur ? kindOf(cur) : "";
+  return (
+    <View style={{ gap: 12 }}>
+      <Segmented
+        dense
+        items={[
+          { id: "now", label: t.seasonWhenToday },
+          { id: "yesterday", label: t.whenYesterday },
+          { id: "aired", label: t.seasonWhenAiredShort },
+          { id: "other", label: t.seasonWhenOther },
+        ]}
+        value={k}
+        onChange={(v) => {
+          haptic.pick();
+          if (v === "other") {
+            setOther(true);
+            return;
+          }
+          setOther(false);
+          onApply(v === "yesterday" ? { kind: "at", at: yesterdayIso() } : { kind: v as "now" | "aired" });
+        }}
+      />
+      {k === "other" ? (
+        <WhenPanel
+          inline
+          pickOnly
+          value={cur?.kind === "at" ? cur.at : null}
+          onDone={(iso) => {
+            if (!iso) return;
+            setOther(false);
+            onApply({ kind: "at", at: iso });
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * 🆕 T988 — **«شاهدته: اليوم» زرٌّ يفتح الخانات تحته** (أحمد ١٢ ديسمبر بلقطة ورقة التقييم: «تحديد التاريخ اعمله مثل الموجود في تقييم
+ * الأفلام والحلقات»، ثمّ «أ» «نفذ»): كانت الخاناتُ الثلاث مفتوحةً دائماً تحت النجوم. الآن زرُّ لوحة الفيلم نفسُه (`WatchPill`) بعرض السطر،
+ * ولمسُه يفتح الخاناتِ والتقويمَ تحته ويطويها ثانيةً. بلا «على: المنصّة» — المنصّةُ تُحفظ للفيلم والحلقة وحدهما في الخادم.
+ */
+export function WhenChoice({ value, mixed, onChange }: { value: SeasonChoice; /** المواسمُ مختلفةُ التاريخ: الزرُّ يقولها ولا خانةَ مختارة */ mixed?: boolean; onChange: (c: SeasonChoice) => void }) {
+  const { t } = useApp();
+  const label = useChoiceLabel();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row" }}>
+        <WatchPill on={open || mixed || value.kind !== "now"} icon="calendar" label={t.seriesWhenChip(mixed ? t.seasonWhenMixed : label(value))} onPress={() => setOpen((o) => !o)} expanded={open} />
+      </View>
+      {open ? (
+        <ChoicePicker
+          cur={mixed ? null : value}
+          onApply={(c) => {
+            onChange(c);
+            /* اختيارٌ تمّ: الخاناتُ تُطوى كما تُطوى لوحةُ الفيلم — إلّا «تاريخ آخر» الذي يبقى مفتوحاً حتى يُلمس يوم (يُطوى عنده) */
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 /** القسمُ نفسُه — في ورقة التقييم وفي الورقة الوحيدة */
-export function SeasonWhen({ state, disabled, heading = true }: { state: SeasonWhenState; disabled?: boolean; /** الورقةُ الوحيدةُ عنوانُها السؤالُ نفسُه — فلا يُكرَّر */ heading?: boolean }) {
-  const { t, tokens, locale } = useApp();
+export function SeasonWhen({ state, disabled }: { state: SeasonWhenState; disabled?: boolean; /** لم يعد له عمل (T988: العنوانُ زرٌّ) — يبقى لمن يمرّره */ heading?: boolean }) {
+  const { t, tokens } = useApp();
   const { seasons, of, setAll, setOne } = state;
-  /** ما يُحرَّر الآن: «الكلّ» أو موسمٌ بعينه — والتقويمُ يُفتح تحته */
-  const [open, setOpen] = useState<number | "all" | null>(null);
-  /** «تاريخ آخر» لُمس ولم يُختر يومٌ بعد: الخانةُ مختارةٌ والتقويمُ مفتوح، والقيمةُ باقيةٌ على حالها حتى يُلمس يوم */
-  const [otherFor, setOtherFor] = useState<number | "all" | null>(null);
+  const label = useChoiceLabel();
+  /** الموسمُ المفتوحُ تقويمُه */
+  const [open, setOpen] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
   if (!seasons.length) return null;
   const many = seasons.length > 1;
-  const common = (() => {
-    const k = kindOf(of(seasons[0]!.s));
-    return seasons.every((x) => kindOf(of(x.s)) === k) ? k : null;
-  })();
-  const label = (c: SeasonChoice) => (c.kind === "now" ? t.seasonWhenToday : c.kind === "aired" ? t.seasonWhenAiredShort : whenLabel(c.at, t, locale));
-  const items = [
-    { id: "now", label: t.seasonWhenToday },
-    { id: "aired", label: t.seasonWhenAiredShort },
-    { id: "other", label: t.seasonWhenOther },
-  ];
-
-  /** خانةُ الاختيار وتقويمُها — للكلّ ولكلّ موسم */
-  const picker = (who: number | "all") => {
-    const cur = who === "all" ? (common ? of(seasons[0]!.s) : null) : of(who);
-    const k: Kind | "" = otherFor === who ? "other" : cur ? kindOf(cur) : "";
-    const apply = (c: SeasonChoice) => (who === "all" ? setAll(c) : setOne(who, c));
-    return (
-      <View style={{ gap: 12 }}>
-        <Segmented
-          dense
-          items={items}
-          value={k}
-          onChange={(v) => {
-            haptic.pick();
-            if (v === "other") {
-              setOtherFor(who);
-              return;
-            }
-            setOtherFor(null);
-            apply({ kind: v as "now" | "aired" });
-          }}
-        />
-        {k === "other" ? (
-          <WhenPanel
-            key={String(who)}
-            inline
-            pickOnly
-            value={cur?.kind === "at" ? cur.at : null}
-            onDone={(iso) => {
-              if (!iso) return;
-              setOtherFor(null);
-              apply({ kind: "at", at: iso });
-            }}
-          />
-        ) : null}
-      </View>
-    );
-  };
+  const first = of(seasons[0]!.s);
+  const mixed = !seasons.every((x) => kindOf(of(x.s)) === kindOf(first) && JSON.stringify(of(x.s)) === JSON.stringify(first));
 
   const showRows = many && (seasons.length <= ROWS_OPEN || expanded);
   return (
     <View style={{ gap: 12, opacity: disabled ? 0.5 : 1 }} pointerEvents={disabled ? "none" : "auto"}>
-      <View style={{ gap: 3 }}>
-        {heading ? <Text size={15} weight="800">{t.seasonWhenAsk}</Text> : null}
-        <Text size={12} muted style={{ lineHeight: 18 }}>{t.seasonWhenHint}</Text>
-      </View>
-      {picker("all")}
+      <WhenChoice value={first} mixed={mixed} onChange={setAll} />
       {many && !showRows ? (
         <Pressable
           onPress={() => {
@@ -150,7 +190,7 @@ export function SeasonWhen({ state, disabled, heading = true }: { state: SeasonW
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, opacity: pressed ? 0.7 : 1 })}
         >
           <Text size={14} weight="700" style={{ flex: 1 }}>{t.seasonWhenAll(String(seasons.length))}</Text>
-          <Chip label={common ? label(of(seasons[0]!.s)) : t.seasonWhenMixed} active={false} onPress={() => setExpanded(true)} trailing={<Icon name="chevron-down" size={12} color={tokens.muted} />} />
+          <Chip label={mixed ? t.seasonWhenMixed : label(first)} active={false} onPress={() => setExpanded(true)} trailing={<Icon name="chevron-down" size={12} color={tokens.muted} />} />
         </Pressable>
       ) : null}
       {showRows ? (
@@ -170,13 +210,12 @@ export function SeasonWhen({ state, disabled, heading = true }: { state: SeasonW
                     active={on || c.kind !== "now"}
                     onPress={() => {
                       haptic.pick();
-                      setOtherFor(null);
                       setOpen(on ? null : x.s);
                     }}
                     trailing={<Icon name="chevron-down" size={12} color={on || c.kind !== "now" ? tokens.accent : tokens.muted} />}
                   />
                 </View>
-                {on ? picker(x.s) : null}
+                {on ? <ChoicePicker key={x.s} cur={c} onApply={(v) => { setOne(x.s, v); setOpen(null); }} /> : null}
               </View>
             );
           })}

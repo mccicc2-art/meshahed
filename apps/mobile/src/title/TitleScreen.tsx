@@ -30,6 +30,7 @@ import { positionMark, positionSourceName } from "@/core/watchPosition";
 import { formatDateShort } from "@/core/when";
 import { SeasonAccordion, firstOpenSeason, seasonQuery } from "./SeasonAccordion";
 import { WhenSheet, type WhenTarget } from "./WhenSheet";
+import { WatchedHowSheet, type HowPlan } from "./WatchedHowSheet";
 import { titleSeed, prefetchFirstSeason, titleQuery, takePress, seedSrc, takeNet } from "./seed";
 import { mark } from "../perfMarks";
 import { TrailerPlayer } from "../trailers/TrailerPlayer";
@@ -57,8 +58,11 @@ import type {
   ToggleMovieBody,
   TrackResult,
   UnfollowBody,
+  UnmarkEpisodesBody,
   UnrateBody,
+  WatchUpToBody,
 } from "../contracts";
+import type { SeasonDatesBody, SeasonDatesResult } from "@/core/contracts/track";
 import { openProfile, profileHandleOf } from "../member/open";
 import { useHomeDoor } from "../homeDoor";
 import { tabletUiAllowed, tp, useLayout, useTabletUI } from "../layout";
@@ -655,6 +659,59 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     if (prev === false && tvDone && d.me.rating == null) setReviewOpen("prompt");
   }, [d, tvDone, guest]);
   const done = d?.kind === "movie" ? d.me.watched : tvDone;
+  /**
+   * 🆕 T988 — **«كم شاهدت منه؟»** (أحمد ١٢ ديسمبر «أ» «نفذ»): «لم أبدأ» و«أشاهده» يفتحان الورقة، و«شاهدته» المكتملُ قلّابٌ كما كان.
+   * الورقةُ تُغلق فوراً والكتابةُ بعدها (الفعلُ يقع أوّلاً، D-1034): تفاؤلٌ في العدّاد، ثمّ الحلقاتُ، ثمّ تاريخُها إن اختير غيرُ «اليوم» —
+   * لما عُلّم الآن وحدَه. والاكتمالُ يصعد انبثاقَ التقييم بمساره نفسِه (انتقالُ «غير منتهٍ ⇒ منتهٍ»)، فلا إشعارَ معه.
+   */
+  const [howOpen, setHowOpen] = useState(false);
+  const saveHow = (plan: HowPlan) => {
+    if (d?.kind !== "tv") return;
+    const show = d;
+    setHowOpen(false);
+    /* نافذةُ الورقة تنسحب: الانبثاقُ الذي يصعد بالاكتمال ينتظر انسحابَها (مهلةُ `closeWhen` نفسُها) */
+    setWhenHold(true);
+    setTimeout(() => setWhenHold(false), Platform.OS === "ios" ? 700 : 260);
+    promptClosedAt.current = 0;
+    let completes = plan.whole;
+    if (plan.whole) patchMe(() => ({ watched_count: show.aired_total }) as Partial<TitlePayload["me"]>);
+    else {
+      const set = new Set(show.me.watched);
+      for (const x of plan.remove) set.delete(episodeKey(x.s, x.e));
+      for (const x of plan.add) set.add(episodeKey(x.season, x.episode));
+      completes = show.aired_total > 0 && set.size >= show.aired_total;
+      patchMe(() => ({ watched: [...set], watched_count: set.size, following: true }) as Partial<TitlePayload["me"]>);
+    }
+    void (async () => {
+      try {
+        let eps: { s: number; e: number }[];
+        if (plan.whole) {
+          const r = await write<Partial<ShowWatchedResult>>("/api/v1/track/show-watched", { showTmdbId: show.id } satisfies ShowRefBody);
+          eps = Array.isArray(r?.added) ? r.added : [];
+        } else {
+          if (plan.remove.length) await write<TrackResult>("/api/v1/track/episodes-unmark", { showTmdbId: show.id, episodes: plan.remove } satisfies UnmarkEpisodesBody);
+          if (plan.add.length)
+            await write<TrackResult>("/api/v1/track/watch-up-to", { showTmdbId: show.id, episodes: plan.add, title: show.name, posterPath: show.poster_path } satisfies WatchUpToBody);
+          eps = plan.add.map((x) => ({ s: x.season, e: x.episode }));
+        }
+        const c = plan.choice;
+        if (c.kind !== "now" && eps.length) {
+          const ss = [...new Set(eps.map((x) => x.s))];
+          await write<SeasonDatesResult>("/api/v1/track/season-dates", {
+            showTmdbId: show.id,
+            seasons: c.kind === "aired" ? ss : [],
+            at: c.kind === "at" ? ss.map((s) => ({ s, at: c.at })) : [],
+            episodes: eps,
+          } satisfies SeasonDatesBody);
+        }
+        if (!(completes && show.me.rating == null)) setToast({ text: t.howMuchSaved, tone: "success" });
+        settle();
+      } catch (e) {
+        setReviewOpen((v) => (v === "prompt" ? false : v));
+        fail(e);
+      }
+    })();
+  };
   /* D-1014 — ورقةُ القوائم وورقةُ البطاقة الحمراء يفتحهما صفُّ الأفعال */
   const [listOpen, setListOpen] = useState(false);
   /* 🆕 D-1626 — مكانُ ⋯ حين فُتحت (القائمةُ تنسدل منه) */
@@ -865,9 +922,11 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                   else movieWatched.mutate(!d.me.watched);
                 }
                 else if (done) showUnwatched.mutate();
-                else showWatched.mutate();
+                else setHowOpen(true);
               }}
               onHoldWatch={d.kind === "tv" ? () => setRedCard(true) : undefined}
+              /* 🆕 T988 — ثلاثُ كلمات للمسلسل: «لم أبدأ · أشاهده · شاهدته» */
+              progress={d.kind === "tv" ? (d.aired_total > 0 ? Math.min(1, d.me.watched_count / d.aired_total) : 0) : undefined}
               lockedLabel={
                 d.kind === "movie" && unreleased && !d.me.watched
                   ? d.release_date ? formatDateShort(d.release_date, t) : t.trailerReleaseSoon
@@ -1116,6 +1175,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         />
       </View>
 
+      {howOpen && d?.kind === "tv" ? <WatchedHowSheet show={d} watched={watchedSet} onClose={() => setHowOpen(false)} onSave={saveHow} /> : null}
       {askWhen && d && whenReady ? (
         <WhenSheet
           showTmdbId={d.id}
