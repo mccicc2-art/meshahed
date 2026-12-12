@@ -74,7 +74,7 @@ import { SYSTEM_FONT_CAP } from "../fontScale";
 import { usePosterSizes } from "../posterSizes";
 import { useHomeDoor } from "../homeDoor";
 import { avatarSource } from "../avatarSource";
-import { shareLink } from "../shareSheet";
+import { LinkSharePreview } from "../share/LinkSharePreview";
 import { PROFILE_COVER_MAX, profileCoverMax, profileCoverRatio, tp, useTabletUI } from "../layout";
 
 /**
@@ -382,8 +382,10 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
        يُرسل مرّتين («2 Links»). الوصفةُ وصفةُ صفحة العمل: آيفون الاسمُ نصّاً والرابطُ في خانته، وأندرويد يتجاهل `url` فيحمله النصّ */
     /* من أخفى اسمَه يُشارَك بمعرّفه لا بـ«مستخدم» (معرّفُه في الرابط نفسِه أصلاً) */
     const name = d.person.hide_name ? `@${d.person.username}` : displayNameOf(d.person, t.anonymousUser);
-    void shareLink(name, url).catch(() => {});
+    /* 🆕 T976 — المعاينةُ أوّلاً (أحمد «اي موقع فيه مشاركة لازم يكون فيه معاينة»): بطاقةُ الملفّ كما تصل، ثمّ الرابطُ أو الصورة */
+    setLinkShare({ name, url, og: `/api/og/u/${encodeURIComponent(d.person.username.toLowerCase())}` });
   }, [d, locale, t]);
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
 
   /* المتابعةُ — `POST /api/v1/community/follow` نفسُه (M2)، تفاؤليّةً في كاش الملفّ؛ الحسابُ الخاصُّ يعيد «طلبتَ» */
   const follow = useMutation({
@@ -1478,6 +1480,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
       ) : null}
       {artUp.cropUi}
       {toast ? <Toast text={toast.text} tone={toast.tone} bottom={insets.bottom + 16} /> : null}
+      {linkShare ? <LinkSharePreview {...linkShare} onClose={() => setLinkShare(null)} /> : null}
     </View>
   );
 }

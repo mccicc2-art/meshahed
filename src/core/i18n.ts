@@ -2053,6 +2053,8 @@ const ar = {
   personAgeAtDeath: (n: number) => `عن ${n} سنة`,
   linkCopied: "تم نسخ الرابط",
   shareLinkLabel: "مشاركة",
+  /** 🆕 T976 — اسمُ صيغة بطاقة الرابط في معاينة المشاركة */
+  shareLinkCard: "بطاقة الرابط",
   /* 🆕 T626 (أحمد «١أ») — ⋯ صفحة العمل في التطبيق: الفعلُ يشارك الرابط، فلا يَعِد بصورةٍ كـ«شارك بطاقتك» في الويب */
   shareLinkAction: "مشاركة الرابط",
   shareLinkFailed: "تعذّرت المشاركة — جرّب مرّةً أخرى",
@@ -6309,6 +6311,7 @@ const en: Dict = {
   personAgeAtDeath: (n: number) => `aged ${n}`,
   linkCopied: "Link copied",
   shareLinkLabel: "Share",
+  shareLinkCard: "Link card",
   shareLinkAction: "Share link",
   shareLinkFailed: "Couldn't share — try again",
   linkOpenFailed: "Couldn't open that link",

@@ -28,7 +28,8 @@ import { statusBarStyleOf } from "../theme";
  * ⚖️ عائلتا التحكّم وحدهما (`Segmented` · `Button`) — لا شكلٌ ثالث (القاعدة ٣).
  */
 /** `ratio` العرضُ على الطول حين يُعرف مسبقاً؛ وبدونه يُقاس من الصورة حين تصل (صورُ التقرير والسجلّ طولُها بطول محتواها) */
-export type ShareFormat = { id: string; label: string; ratio?: number };
+/** `variantless`: صورةٌ لا يغيّرها اختيارُ المحتوى (بطاقةُ الرابط) — لا يُعاد تنزيلُها ولا يظهر شريطُ الاختيار فوقها (المراجع) */
+export type ShareFormat = { id: string; label: string; ratio?: number; variantless?: boolean };
 export const SHARE_FORMATS = (en: boolean): ShareFormat[] => [
   { id: "post45", label: en ? "Post · 4:5" : "منشور · 4:5", ratio: 4 / 5 },
   { id: "story", label: en ? "Story · 9:16" : "قصة · 9:16", ratio: 9 / 16 },
@@ -57,7 +58,7 @@ export function SharePreview({
   onLink?: (variant: string | null) => void | Promise<unknown>;
   dialogTitle: string;
   /** سببٌ يُكتب مكانَ «أعد المحاولة» لحالةٍ يعرفها المستدعي (مثلاً `409`: لا أرقامَ IMDb لحلقات هذا المسلسل) */
-  errorText?: (status: number) => string | null;
+  errorText?: (status: number, format: string, variant: string | null) => string | null;
   onClose: () => void;
 }) {
   const { tokens, locale, t, themeId } = useApp();
@@ -90,7 +91,10 @@ export function SharePreview({
     };
   }, []);
 
-  const key = (f: string, v: string | null) => `${f}|${v ?? ""}`;
+  /* الصيغةُ التي لا يغيّرها المحتوى مفتاحُها بلا محتوى: التبديلُ لا يعيد تنزيلَها */
+  const vless = useRef(new Set<string>());
+  vless.current = new Set(formats.filter((f) => f.variantless).map((f) => f.id));
+  const key = (f: string, v: string | null) => `${f}|${vless.current.has(f) ? "" : (v ?? "")}`;
   const load = useCallback(
     (f: string, v: string | null) => {
       const k = key(f, v);
@@ -112,7 +116,7 @@ export function SharePreview({
           }
         })
         .catch((e: unknown) => {
-          asked.current.delete(k);
+          /* لا يُمحى من `asked`: فشلٌ لا يُعاد طلبُه وحدَه مع كلّ رسمةٍ للمستدعي (حصّةُ OMDb) — زرُّ الإعادة وحدَه يعيده (المراجع) */
           if (!alive.current) return;
           setFiles((m) => ({ ...m, [k]: "err" }));
           setErrs((m) => ({ ...m, [k]: e instanceof ApiError ? e.status : 0 }));
@@ -121,9 +125,16 @@ export function SharePreview({
     [],
   );
   /* الظاهرةُ أوّلاً ثمّ جارتاها — ما بعدها يُطلب حين يقترب */
+  /* التبعيةُ أسماءُ الصيغ لا المصفوفة: المستدعي يبنيها من جديد في كلّ رسمة (المراجع) */
+  const ids = formats.map((f) => f.id).join("|");
   useEffect(() => {
     for (const i of [index, index + 1, index - 1]) if (formats[i]) load(formats[i].id, variant);
-  }, [index, variant, formats, load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, variant, ids, load]);
+  const retry = (f: string, v: string | null) => {
+    asked.current.delete(key(f, v));
+    load(f, v);
+  };
 
   const cur = formats[index];
   const curFile = cur ? files[key(cur.id, variant)] : undefined;
@@ -168,6 +179,9 @@ export function SharePreview({
     setBusy("link");
     try {
       await onLink(variant);
+    } catch {
+      /* المعاينةُ ملءُ الشاشة فتغطّي إشعارَ الشاشة تحتها — الخطأُ يُكتب هنا (المراجع) */
+      setNote(t.shareFailed);
     } finally {
       setBusy(null);
     }
@@ -199,7 +213,13 @@ export function SharePreview({
           <View style={{ width: 44 }} />
         </View>
         {variants && variants.length > 1 ? (
-          <View style={{ paddingHorizontal: 16, height: 52, justifyContent: "center" }}>
+          /* فوق صورةٍ لا يغيّرها المحتوى يُعطَّل الشريطُ في مكانه (لا يختفي فيقفز ما تحته — الخانةُ ثابتة) */
+          <View
+            pointerEvents={formats[index]?.variantless ? "none" : "auto"}
+            accessibilityElementsHidden={!!formats[index]?.variantless}
+            importantForAccessibility={formats[index]?.variantless ? "no-hide-descendants" : "auto"}
+            style={{ paddingHorizontal: 16, height: 52, justifyContent: "center", opacity: formats[index]?.variantless ? 0.35 : 1 }}
+          >
             <Segmented items={variants} value={variant ?? ""} onChange={(id) => { haptic.pick(); setVariant(id); }} />
           </View>
         ) : null}
@@ -227,10 +247,15 @@ export function SharePreview({
                       }}
                     />
                   ) : u === "err" ? (
-                    <Pressable onPress={() => load(f.id, variant)} accessibilityRole="button" accessibilityLabel={t.errorRetry} style={{ alignItems: "center", gap: 8, padding: 16 }}>
-                      <Icon name="repeat" size={22} color={tokens.muted} />
-                      <Text size={13} muted style={{ textAlign: "center" }}>{errorText?.(errs[k] ?? 0) ?? t.errorRetry}</Text>
-                    </Pressable>
+                    errorText?.(errs[k] ?? 0, f.id, variant) ? (
+                      /* سببٌ معروف (لا أرقامَ IMDb) لا تنفع معه الإعادة — جملةٌ بلا زرّ (المراجع) */
+                      <Text size={13} muted style={{ textAlign: "center", padding: 16 }}>{errorText(errs[k] ?? 0, f.id, variant)}</Text>
+                    ) : (
+                      <Pressable onPress={() => retry(f.id, variant)} accessibilityRole="button" accessibilityLabel={t.errorRetry} style={{ alignItems: "center", gap: 8, padding: 16 }}>
+                        <Icon name="repeat" size={22} color={tokens.muted} />
+                        <Text size={13} muted style={{ textAlign: "center" }}>{t.errorRetry}</Text>
+                      </Pressable>
+                    )
                   ) : (
                     <ActivityIndicator color={tokens.muted} />
                   )}

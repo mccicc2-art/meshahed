@@ -18,7 +18,7 @@ import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
 import { Chip } from "./Chip";
 import { focusReviewsNext } from "../list/focusReviews";
-import { shareLink } from "../shareSheet";
+import { LinkSharePreview } from "../share/LinkSharePreview";
 import { useLayout, useTabletUI } from "../layout";
 
 /**
@@ -387,10 +387,10 @@ export function ListCard({
   const share = () => {
     haptic.pick();
     if (onShare) return onShare();
-    const url = `${CONFIG.apiBase}${shortPath(`/lists/${card.id}`, { lang: locale })}`;
-    /* آيفون يضمّ `url` إلى الرسالة فيتكرّر الرابطُ في واتساب، وأندرويد يتجاهل `url` فيحمله النصّ (مراجعةُ أندرويد) — `shareLink` */
-    void shareLink(card.name, url).catch(() => {});
+    /* 🆕 T976 — المعاينةُ أوّلاً: بطاقةُ القائمة (`/api/og/list`) كما تصل، ثمّ الرابطُ أو الصورة (أحمد ١٢ ديسمبر) */
+    setPreview(true);
   };
+  const [preview, setPreview] = useState(false);
   return (
     <Pressable
       onPress={onPress}
@@ -613,6 +613,14 @@ export function ListCard({
             <Icon name="sliders" size={16} color={c.fg} />
           </Pressable>
         </View>
+      ) : null}
+      {preview ? (
+        <LinkSharePreview
+          name={card.name}
+          url={`${CONFIG.apiBase}${shortPath(`/lists/${card.id}`, { lang: locale })}`}
+          og={`/api/og/list/${encodeURIComponent(card.id)}`}
+          onClose={() => setPreview(false)}
+        />
       ) : null}
     </Pressable>
   );

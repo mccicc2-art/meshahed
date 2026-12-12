@@ -500,9 +500,8 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
           onLink={(ratingOnly) => {
             const path = episodeReviewPath(id, account.id, season, episode);
             const out = shortPath(ratingOnly ? ratingOnlyPath(path) : path, { author: account.username, lang: locale });
-            return shareLink(d.show.name, `${CONFIG.apiBase}${out}`)
-              .catch(() => setToast({ text: t.shareLinkFailed, tone: "error" }))
-              .finally(() => setPickShare(false));
+            /* المعاينةُ تبقى مفتوحةً بعد الرابط كصفحة العمل (سلوكٌ واحد — المراجع)، وخطؤه يُكتب فيها */
+            return shareLink(d.show.name, `${CONFIG.apiBase}${out}`);
           }}
         />
       ) : null}

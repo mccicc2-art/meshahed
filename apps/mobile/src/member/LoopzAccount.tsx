@@ -24,6 +24,7 @@ import { listCardOf } from "./profileListCard";
 import { LoopzNewsCard, toneColor } from "./LoopzNewsCard";
 import { LoopzStoryViewer } from "./LoopzStory";
 import { shortPath } from "@/core/shareLink";
+import { LinkSharePreview } from "../share/LinkSharePreview";
 import { isLightTheme } from "@/core/themes";
 import { compactNum, num } from "@/core/i18n";
 import { newsTone, type LoopzAccountPayload, type LoopzNewsRow, type LoopzStory } from "@/core/contracts/loopzAccount";
@@ -133,7 +134,18 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
 
   /* أفعالُ البطاقة ثابتةُ الهويّة فلا يُعاد رسمُ البطاقات (`memo`) حين تتغيّر حالةٌ لا تخصّها — مراجعةُ أندرويد */
   const cardTitle = useCallback((r: LoopzNewsRow) => openTitle(r.item.media_type, r.item.tmdb_id), [openTitle]);
-  const cardShare = useCallback((r: LoopzNewsRow) => void shareTitle(r.item.media_type, r.item.tmdb_id, r.copy?.h ?? r.item.title), [shareTitle]);
+  /* 🆕 T976 — المعاينةُ أوّلاً (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة لازم يكون فيه معاينة»): بطاقةُ العمل كما تصل ثمّ الرابطُ أو الصورة.
+     القصّةُ وحدَها تبقى مباشرة: عارضُها ملءُ الشاشة ويحفظ صورتَه بنفسه، وورقةٌ فوقه تكسر توقّفَه واستئنافَه */
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
+  const cardShare = useCallback(
+    (r: LoopzNewsRow) =>
+      setLinkShare({
+        name: r.copy?.h ?? r.item.title,
+        url: `${CONFIG.apiBase}${shortPath(`/${r.item.media_type === "tv" ? "show" : "movie"}/${r.item.tmdb_id}`, { lang: locale })}`,
+        og: `/api/og/${r.item.media_type}/${r.item.tmdb_id}`,
+      }),
+    [locale],
+  );
   const openCalendar = useCallback(() => router.push("/calendar"), [router]);
   /* 🆕 T718 — «أضِف لقائمتي» على بطاقة الخبر: الحفظُ نفسُه في القصّة (`saveStory`)، والبطاقةُ تتبدّل فوراً إلى ما يناسب الحدث */
   const addNews = useCallback(
@@ -388,7 +400,7 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
         </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable
-          onPress={() => void shareLink("Loopz", `${CONFIG.apiBase}${shortPath("/u/loopz", { lang: locale })}`)}
+          onPress={() => setLinkShare({ name: "Loopz", url: `${CONFIG.apiBase}${shortPath("/u/loopz", { lang: locale })}`, og: "/api/og/u/loopz" })}
           accessibilityRole="button"
           accessibilityLabel={t.shareLinkLabel}
           hitSlop={4}
@@ -430,6 +442,7 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
           onShare={(s) => shareTitle(s.media_type, s.tmdb_id, s.h)}
         />
       ) : null}
+      {linkShare ? <LinkSharePreview {...linkShare} onClose={() => setLinkShare(null)} /> : null}
     </View>
   );
 }

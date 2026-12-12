@@ -621,20 +621,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   /* 🆕 T647 — ما يخرج من التطبيق الرابطُ القصير `/s/t4607` (`core/shareLink`): بطاقتُه تمرّ من جدار البوتات إلى واتساب الآيفون.
      والتنقّلُ داخل التطبيق يبقى على `webPath` — القصيرُ للمشاركة وحدَها */
   const sharePath = shortPath(webPath, { lang: locale });
-  /* ضغطتان سريعتان لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
-  const sharing = useRef(false);
-  const share = useCallback(async () => {
-    if (sharing.current) return;
-    sharing.current = true;
-    const url = `${CONFIG.apiBase}${sharePath}`;
-    try {
-      /* 🆕 T792 — الوصفةُ الواحدة (`shareLink`): الرابطُ وحدَه فيُظهر واتساب البطاقةَ بلا اسمٍ ولا رابطٍ مكتوبَين تحتها */
-      await shareLink(d?.name ?? "", url);
-    } catch {
-      setToast({ text: t.shareLinkFailed, tone: "error" });
-    }
-    sharing.current = false;
-  }, [d?.name, sharePath, t]);
+  /* ضغطتان سريعتان لا تفتحان ورقتين: `SharePreview` تنتظر وعدَ `shareLink` (T976) */
   /* 🆕 T782/T792 — بطاقةُ «رأيي حلقة حلقة» (تقييمي · IMDb) تُرسم في شاشة المعاينة الآن (`SharePreview`، T976) لا من صفٍّ مستقلّ */
   /* «المزيد في الويب» — الصفحةُ نفسُها؛ الرجوعُ منها يعود إلى الشاشة الأصليّة التي سبقتنا (D-949) */
   const openWeb = useCallback(
@@ -672,7 +659,6 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   const [listOpen, setListOpen] = useState(false);
   /* 🆕 D-1626 — مكانُ ⋯ حين فُتحت (القائمةُ تنسدل منه) */
   const [menuOpen, setMenuOpen] = useState<Anchor | null>(null);
-  /** 🆕 T792 — «شارك تقييم الحلقات» يبدّل صفوفَ اللوح نفسِه إلى خيارَيه (لا لوحٌ ثانٍ: نافذةٌ تُفتح لحظةَ إغلاق أخرى تُرفض في آيفون — T626) */
   /* 🆕 T976 — «مشاركة» واحدةٌ تفتح المعاينة (أحمد ١٢ ديسمبر: «اي موقع فيه اكثر من خيار مشاركة مثل مشاركة تقييمي و مشاركة تقييم IMDB تكون زر واحد و يفتح المعاينه») */
   const [shareOpen, setShareOpen] = useState(false);
   const dotsRef = useRef<ViewInstance>(null);
@@ -1182,15 +1168,16 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         <SharePreview
           title={t.shareLinkLabel}
           formats={[
-            { id: "link", label: locale === "en" ? "Link card" : "بطاقة الرابط", ratio: 1200 / 630 },
+            { id: "link", label: t.shareLinkCard, ratio: 1200 / 630, variantless: true },
             ...(d.kind === "tv" ? [{ id: "episodes", label: t.shareEpisodesAction }] : []),
           ]}
           variants={d.kind === "tv" && (d.me.episodes_rated ?? 0) >= 1 ? [{ id: "mine", label: t.shareEpisodesMine }, { id: "imdb", label: t.shareEpisodesImdb }] : undefined}
           /* بطاقةُ الرابط هي ما يراه المستلمُ في واتساب وإكس (`/api/og`)، وبطاقةُ الحلقات بمصدرها (`episode-card`) */
           imagePath={(f, v) => (f === "link" ? `/api/og/${kind}/${id}?l=${locale === "en" ? "en" : "ar"}` : `/api/v1/me/episode-card/image?id=${id}${v === "mine" ? "" : "&src=imdb"}`)}
-          onLink={() => share()}
+          /* الخطأُ يُكتب في المعاينة نفسِها — `share()` تبلعه إلى إشعارٍ تغطّيه المعاينة (المراجع) */
+          onLink={() => shareLink(d.name, `${CONFIG.apiBase}${sharePath}`)}
           dialogTitle={d.name}
-          errorText={(st) => (st === 409 ? t.shareEpisodesNoImdb : null)}
+          errorText={(st, _f, v) => (st === 409 && v !== "mine" ? t.shareEpisodesNoImdb : null)}
           onClose={() => setShareOpen(false)}
         />
       ) : null}
@@ -1204,11 +1191,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           anchor={menuOpen}
           onClose={() => setMenuOpen(null)}
           rows={[
-            /* 🆕 T923 (أحمد ١١ ديسمبر بلقطةٍ مرقّمة) — الترتيبُ: غلافُ العمل · شارك تقييم الحلقات · أرسِله لـ… · مشاركة الرابط، ثمّ البطاقةُ الحمراء */
+            /* 🆕 T923 (أحمد ١١ ديسمبر بلقطةٍ مرقّمة) — الترتيبُ: غلافُ العمل · أرسِله لـ… · مشاركة (T976: صفٌّ واحدٌ يفتح المعاينة)، ثمّ البطاقةُ الحمراء */
             { key: "art", icon: "palette", label: t.artTitle, onPress: () => { setMenuOpen(null); setArt(true); } },
-            /* 🆕 T782 — بطاقةُ «رأيي حلقة حلقة» من ثلاث حلقاتٍ مقيّمة: قبلها تخرج البطاقةُ شبهَ فارغة.
-               🆕 T792 — والصفُّ لكلِّ مسلسل: يفتح «تقييمي · تقييم IMDb»، ومن لم يقيّم ثلاثاً يشارك بطاقةَ IMDb مباشرةً (خيارٌ واحدٌ لا يُسأل عنه) */
-
             /* 🆕 11-M · M5 — «أرسِله لـ…» ورقةٌ أصليّة (`SendTitleSheet`) لا بابُ `/people?send=` */
             { key: "send", icon: "send", label: t.shareSendTitle, tone: "accent", onPress: () => { setMenuOpen(null); setSendOpen(true); } },
             /* 🆕 T792 — حُذف «نسخ الرابط» (أحمد ٦ ديسمبر «٢ب»): «مشاركة الرابط» تحته، وورقةُ النظام فيها «نسخ» */
