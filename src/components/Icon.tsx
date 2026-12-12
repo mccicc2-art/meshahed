@@ -371,9 +371,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
   /* 🆕 T942 (أحمد ١٢ ديسمبر) — **ملصقٌ كبير وصغيران** بدل مستطيلين متماثلين كانا يُقرآن الرقمَ «00» */
   "view-cards": (
     <>
-      <rect x="3" y="4" width="9.5" height="16" rx="1.4" />
-      <rect x="15.5" y="4" width="5.5" height="6.5" rx="1.2" />
-      <rect x="15.5" y="13.5" width="5.5" height="6.5" rx="1.2" />
+      {/* أحمد ١٢ ديسمبر «رجع الايقونه القديمة»: بطاقتان متجاورتان كما كانت قبل T942 */}
+      <rect x="3" y="7" width="7" height="10" rx="2" />
+      <rect x="14" y="7" width="7" height="10" rx="2" />
     </>
   ),
   "view-rows": <path d="M3.5 9h17M3.5 15h17" />,
