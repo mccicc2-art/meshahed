@@ -1,3 +1,4 @@
+import { MarkLines, MarkStar, starFor } from "./TitleMarkBadge";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -522,21 +523,25 @@ function hasMarks(l: DiaryLine): boolean {
 }
 
 /** بجانب التقييم بترتيبٍ ثابت — ما غاب يُطوى ولا يترك فراغاً، والترتيبُ لا يتبدّل فتتعلّمه العين.
- *  🆕 T962: أكبرُ (١٥)، وعلى حافّة الملصق السفلى؛ **اللونُ للتقييم والقلب وحدهما** والمراجعةُ والإعادةُ رماديّتان («جميل ومريح للنظر») */
+ *  🆕 T962: أكبرُ (١٥)، وعلى حافّة الملصق السفلى؛ **اللونُ للتقييم والقلب وحدهما** والإعادةُ رماديّة («جميل ومريح للنظر»)؛
+ *  والمراجعةُ بيضاءُ (لونُ الكتابة) منذ T989 */
 function Marks({ line: l }: { line: DiaryLine }) {
   const { tokens } = useApp();
   if (!hasMarks(l)) return null;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 18 }}>
+    /* 🆕 T989 (أحمد ١٢ ديسمبر بلقطات: «النجمةُ يسار والرقمُ يمين ثمّ الأشياءُ الّتي بعده يمين الرقم» · «علامةُ المراجعة بيضاءُ دائماً» ·
+       «أ»: النجمةُ بارتفاع الرقم) — الصفُّ بجهةٍ ثابتة (`direction: ltr`) فلا تقلبه العربيّة، ويبقى في جهة البداية بعرض محتواه
+       (`alignSelf`). والنجمةُ مرسومةٌ (`MarkStar`) لا أيقونةً: أيقونةُ PNG بهامشها الداخليّ كانت تنزل نحو نقطةٍ ونصف تحت الرقم */
+    <View style={{ flexDirection: "row", direction: "ltr", alignSelf: "flex-start", alignItems: "center", gap: 10, minHeight: 18 }}>
       {l.rating != null ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Icon name="star-filled" size={15} color={STAR} />
-          <Text size={15} weight="800" color={tokens.accent} style={{ lineHeight: 18 }} maxFontSizeMultiplier={1.2}>{String(l.rating)}</Text>
+          <MarkStar color={STAR} size={starFor(15)} />
+          <Text size={15} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }} maxFontSizeMultiplier={1.2}>{String(l.rating)}</Text>
         </View>
       ) : null}
       {l.feeling ? <Text size={15} style={{ lineHeight: 18 }} maxFontSizeMultiplier={1}>{FEELING_EMOJI[l.feeling]}</Text> : null}
       {l.fav ? <Icon name="heart-filled" size={15} color={tokens.error} /> : null}
-      {l.reviewed ? <Icon name="review-lines" size={16} color={tokens.muted} /> : null}
+      {l.reviewed ? <MarkLines color={tokens.fg} size={starFor(15)} /> : null}
       {l.rewatch ? <Icon name="repeat" size={15} color={tokens.muted} /> : null}
     </View>
   );
