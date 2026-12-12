@@ -551,12 +551,16 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
             >
               <Avatar uri={person?.hide_name ? null : person?.avatar_url ?? null} size={34} />
               <View style={{ flexShrink: 1, minWidth: 0 }}>
-                <Text size={14} weight="700" numberOfLines={1}>{person ? name : ""}</Text>
+                {/* 🆕 T991 — **الشارةُ في سطر الاسم** (أحمد ١٢ ديسمبر بلقطتَي norah وsara: «شعار البلس والقولد بالمحادثة» ثمّ «نفذ»): كانت
+                    أختاً للباب في الصفّ (D-773ب) فتتوسّط ارتفاعَ السطرين وتقع على «آخر ظهور» فتقصّه. الآن بجانب الاسم كما في قائمة الرسائل
+                    والملفّ، وسطرُ الحضور تحتهما بعرضه. الشارةُ هنا لا تُلمس (لا `onGold`) فلا يتنازع لمسُها وبابُ الملفّ — ولهذا كان D-773ب */}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+                  <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{person ? name : ""}</Text>
+                  {person && !person.hide_name ? <IdentityBadges flags={identityFlags(person)} nameSize={14} /> : null}
+                </View>
                 {presence ? <Text size={12} muted numberOfLines={1}>{presence}</Text> : null}
               </View>
             </Pressable>
-            {/* الشارةُ أختٌ للباب لا ابنةٌ له (D-773ب) */}
-            {person && !person.hide_name ? <IdentityBadges flags={identityFlags(person)} nameSize={14} /> : null}
           </View>
           <Pressable
             ref={dotsRef}
