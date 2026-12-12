@@ -25,6 +25,7 @@ import { Alert } from "./ui/Alert";
 import { buttonClass } from "./ui/Button";
 import { chipClass } from "./ui/controls";
 import { WelcomeScene } from "./welcome/WelcomeScene";
+import { LogoWait } from "./LogoDraw";
 import type { WelcomeUpTo } from "@/core/contracts/welcome";
 
 /**
@@ -208,6 +209,8 @@ export function Onboarding({
   const [upTo, setUpTo] = useState<Record<number, WelcomeUpTo>>({});
   const [genres, setGenres] = useState<number[]>(initialGenres);
   const [pending, start] = useTransition();
+  /** 🆕 T969 — الختامُ وحدَه يُظهر شاشةَ «نجهّز حسابك» (حفظُ الهويّة وحدَها لحظيٌّ فيبقى في زرّه) */
+  const [finishing, setFinishing] = useState(false);
 
   /* ===== خطوة الأشخاص (D-126) =====
      الاقتراح يُطلب **عند الوصول للخطوة الرابعة لا قبلها**: البذرة هي ما
@@ -296,6 +299,7 @@ export function Onboarding({
   }
 
   function finish() {
+    setFinishing(true);
     setError(null);
     start(async () => {
       /* 🔑 **الهويّةُ أوّلاً، قبل أيِّ كتابةٍ أخرى**: اسمُ المستخدم قد يُؤخذ بين فحصه وحفظه (الفهرسُ
@@ -307,6 +311,7 @@ export function Onboarding({
         favoriteGenres: genres,
       }).catch(() => ({ ok: false as const, reason: "failed" as const }));
       if (!id.ok) {
+        setFinishing(false);
         if (id.reason === "failed") {
           setError(t.obFinishFailed);
           return;
@@ -359,6 +364,7 @@ export function Onboarding({
          من لم يُختم يعيده الحارسُ إلى هنا، وشاشةٌ تمضي به ثمّ تعيده تكذب عليه. */
       const done = await completeOnboarding().catch(() => ({ ok: false as const, reason: "failed" as const }));
       if (!done.ok) {
+        setFinishing(false);
         if (done.reason === "username") {
           setError(t.obFinishFailed);
           setStep(ME);
@@ -401,6 +407,9 @@ export function Onboarding({
 
   return (
     <>
+    {/* 🆕 T969 — الختامُ كشاشة انتظار التطبيق: الشعارُ يُرسم فوق كلِّ شيء حتى تُحمَّل الرئيسيّة — `location.replace` يعود فوراً
+        فيبقى الستارُ بـ`finishing` لا بـ`pending` حتى تصل الصفحة؛ وكلُّ فشلٍ يُسقطه فتعود الخطوةُ ورسالتُها */}
+    {finishing ? <LogoWait label={t.obSaving} title={t.ob2PrepTitle} sub={t.ob2PrepSub} /> : null}
     {/* حقلُ الصورة خارج الوجهين: يفتحه زرُّ كلٍّ منهما، والمخفيُّ منهما لا يُخفيه */}
     <input
       ref={fileRef}

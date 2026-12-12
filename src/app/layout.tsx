@@ -8,6 +8,7 @@ import { PullToRefresh } from "@/components/PullToRefresh";
 import { BottomNav } from "@/components/BottomNav";
 import { OfflineSync } from "@/components/OfflineSync";
 import { ToastHost } from "@/components/ToastHost";
+import { SignOutWait } from "@/components/LogoDraw";
 import { ScreenBeacon } from "@/components/ScreenBeacon";
 import { PerfMarks } from "@/components/PerfMarks";
 import { LoginGateHost } from "@/components/LoginGateHost";
@@ -421,6 +422,8 @@ export default async function RootLayout({
         <ChromeAutoHide />
         <OfflineSync />
         <ToastHost />
+        {/* 🆕 T969 — شعارُ لوبز يُرسم من ضغطة «خروج» حتى تصل الصفحةُ التالية — للمسجَّل وحده */}
+        {signedIn && <SignOutWait label={t.signOut} />}
         {/* Phase 11 A0-prep: علاماتُ أوّل محتوى للغلاف — لا شيءَ في المتصفّح */}
         <PerfMarks />
         {/* 🆕 ٨٥٠ — نبضةُ فتح الصفحة لعدّاد الشاشات (بلا هويّة). داخل التطبيق يُعدّ من علاماته فلا تُركَّب */}
