@@ -147,10 +147,9 @@ export function CommunityScreen() {
   const share = useCallback((path: string, title: string) => {
     const url = `${CONFIG.apiBase}${path}`;
     /* 🆕 T626 — يُعاد الوعدُ: اللوحُ يُغلق بعد أن تُغلق ورقةُ النظام (آيفون). وإغلاقُ الورقة ليس خطأً؛ الرفضُ يُقال بدل أن يُبلع */
-    return shareLink(title, url)
-      .then(() => undefined)
-      .catch(() => say(t.shareLinkFailed, "error"));
-  }, [say, t]);
+    /* 🆕 T976 — كلُّ مشاركة رابطٍ هنا من داخل المعاينة الآن، وهي تكتب الخطأَ فيها (إشعارُ الشاشة تغطّيه المعاينة) — فالرفضُ يُعاد لا يُبلع */
+    return shareLink(title, url).then(() => undefined);
+  }, []);
   /* 🆕 T887 — ذيلُ مراجعة حلقتي يشارك الحلقةَ لا العمل (القائمةُ ⋯ تفعل الشيءَ نفسَه في `FeedMenu`).
      🆕 T917 (أحمد ١١ ديسمبر «س٤٠ أ») — يفتح ورقةَ الخطوتين نفسَها: «مشاركة رابط» أم «تصدير صورة» ثمّ «كاملة» أم «التقييم فقط» */
   const [epShare, setEpShare] = useState<CommunityPostRow | null>(null);
@@ -512,7 +511,7 @@ export function CommunityScreen() {
             }
             onLink={(ratingOnly) => {
               const out = shortPath(ratingOnly ? ratingOnlyPath(path) : path, { author: a.person.username ?? null, lang: locale });
-              return share(out, a.title ?? "").finally(() => setEpShare(null));
+              return share(out, a.title ?? "");
             }}
           />
         );

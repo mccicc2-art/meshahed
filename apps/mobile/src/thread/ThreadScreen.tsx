@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
 import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
+import { LinkSharePreview } from "../share/LinkSharePreview";
 import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage } from "../community/ReviewShareSheet";
 import { useApp } from "../state";
 import { shell, type NativeRoot } from "../shell";
@@ -301,7 +302,7 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
   );
   /* 🆕 T530 — مراجعةٌ فيها نصٌّ: «المراجعة كاملة» أم «التقييم فقط» قبل المشاركة (`ReviewShareSheet`) */
   const [sharePick, setSharePick] = useState(false);
-  const sharingRef = useRef(false);
+  const [linkPrev, setLinkPrev] = useState(false);
   /* 🆕 T917 — مسارُ الرأي: رأيُ الحلقة رابطُه رابطُ الحلقة (`?s=&e=`) — كان `share_path` يشارك المسلسلَ كلَّه */
   const reviewPath = d
     ? d.head.kind === "review" && d.head.episode
@@ -315,11 +316,10 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
       const author = d.head.kind === "review" ? d.head.author.username : null;
       const path = shortPath(ratingOnly ? ratingOnlyPath(reviewPath) : reviewPath, { author, lang: locale });
       const url = `${CONFIG.apiBase}${path}`;
-      return shareLink(d.work.title, url)
-        .then(() => undefined)
-        .catch(() => say(t.shareLinkFailed, "error"));
+      /* 🆕 T976 — من داخل المعاينة: الرفضُ يُعاد فتكتبه المعاينةُ فيها */
+      return shareLink(d.work.title, url).then(() => undefined);
     },
-    [d, reviewPath, say, t, locale],
+    [d, reviewPath, locale],
   );
   const share = useCallback(() => {
     if (!d) return;
@@ -328,8 +328,10 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
     /* رأيُ حلقةٍ لغيري بلا نصٍّ لا صورةَ عامّةً له (`episode_review_of` يطلب نصّاً) ⇐ رابطُه وحده */
     const imageless = d.head.kind === "review" && !!d.head.episode && !d.head.mine && !d.head.review?.trim();
     if (d.head.kind === "review" && d.head.rating != null && !imageless) setSharePick(true);
-    else shareNow(false);
-  }, [d, shareNow]);
+    /* 🆕 T976 — وما سواه يعاين بطاقةَ العمل قبل رابطه (أحمد ١٢ ديسمبر)؛ والنقاشُ العامُّ بلا عملٍ لا بطاقةَ له فيُشارك رابطُه مباشرة */
+    else if (d.work.media_type !== "general" && reviewPath) setLinkPrev(true);
+    else void shareNow(false).catch(() => say(t.shareLinkFailed, "error"));
+  }, [d, shareNow, say, t, reviewPath]);
 
   /* ——— الكاش: كلُّ فعلٍ يعدّل الحمولةَ ويُرجعها عند الفشل ——— */
   const patch = useCallback((fn: (p: ThreadPayload) => ThreadPayload) => qc.setQueryData<ThreadPayload>(key, (p) => (p ? fn(p) : p)), [qc, key]);
@@ -1319,15 +1321,16 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
               : Promise.resolve()
           }
           /* 🆕 T626 — تُعرض ورقةُ النظام فوق الورقة ثمّ تُغلق هي: إغلاقُها أوّلاً كان يُسقط المشاركةَ في آيفون (نافذتان في لحظة) */
-          onLink={(ratingOnly) => {
-            /* ضغطتان سريعتان لا تطلبان ورقتين: الثانيةُ يرفضها آيفون فلا يُغلق شيء */
-            if (sharingRef.current) return;
-            sharingRef.current = true;
-            void shareNow(ratingOnly).finally(() => {
-              sharingRef.current = false;
-              setSharePick(false);
-            });
-          }}
+          /* 🆕 T976 — ضغطتان سريعتان تمنعهما المعاينةُ (تنتظر الوعد)، وتبقى مفتوحةً بعد الرابط كصفحة العمل */
+          onLink={(ratingOnly) => shareNow(ratingOnly)}
+        />
+      ) : null}
+      {linkPrev && d && reviewPath && d.work.media_type !== "general" ? (
+        <LinkSharePreview
+          name={d.work.title}
+          url={`${CONFIG.apiBase}${shortPath(reviewPath, { author: d.head.kind === "review" ? d.head.author.username : null, lang: locale })}`}
+          og={`/api/og/${d.work.media_type}/${d.work.tmdb_id}`}
+          onClose={() => setLinkPrev(false)}
         />
       ) : null}
     </View>
