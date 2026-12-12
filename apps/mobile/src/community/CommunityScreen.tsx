@@ -49,6 +49,7 @@ import type { CommunityFeedPagePayload, CommunityFeedRow, CommunityPostRow, Comm
 import { openProfile, profileHandleOf } from "../member/open";
 import { notePeople } from "../member/profileData";
 import { shareLink } from "../shareSheet";
+import { LinkSharePreview, ogOfSharePath } from "../share/LinkSharePreview";
 import { tp, useLayout } from "../layout";
 import { Image } from "expo-image";
 import { posterFor } from "../poster";
@@ -150,6 +151,10 @@ export function CommunityScreen() {
     /* 🆕 T976 — كلُّ مشاركة رابطٍ هنا من داخل المعاينة الآن، وهي تكتب الخطأَ فيها (إشعارُ الشاشة تغطّيه المعاينة) — فالرفضُ يُعاد لا يُبلع */
     return shareLink(title, url).then(() => undefined);
   }, []);
+  /* 🆕 T976 — ذيلُ البطاقة (غرفةٌ · خبرٌ · رأي) يعاين بطاقةَ رابطه أوّلاً (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة لازم يكون فيه معاينة») —
+     كان يشارك مباشرةً ويبلع الرفض (المراجع) */
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
+  const cardShare = useCallback((path: string, title: string) => setLinkShare({ name: title, url: `${CONFIG.apiBase}${path}`, og: ogOfSharePath(path) }), []);
   /* 🆕 T887 — ذيلُ مراجعة حلقتي يشارك الحلقةَ لا العمل (القائمةُ ⋯ تفعل الشيءَ نفسَه في `FeedMenu`).
      🆕 T917 (أحمد ١١ ديسمبر «س٤٠ أ») — يفتح ورقةَ الخطوتين نفسَها: «مشاركة رابط» أم «تصدير صورة» ثمّ «كاملة» أم «التقييم فقط» */
   const [epShare, setEpShare] = useState<CommunityPostRow | null>(null);
@@ -177,8 +182,8 @@ export function CommunityScreen() {
     [router],
   );
   const cardActs: CardActs = useMemo(
-    () => ({ like: acts.like, signedIn: acts.signedIn, meId: acts.meId, comment, share, shareEpCard, menu: openMenu }),
-    [acts.like, acts.signedIn, acts.meId, comment, share, shareEpCard, openMenu],
+    () => ({ like: acts.like, signedIn: acts.signedIn, meId: acts.meId, comment, share: cardShare, shareEpCard, menu: openMenu }),
+    [acts.like, acts.signedIn, acts.meId, comment, cardShare, shareEpCard, openMenu],
   );
 
   /* التبويباتُ الظاهرةُ بترتيبك، والمفتوحُ أوّلاً من تفضيلك (D-1171) — ما لم يكن للشاشة تبويبٌ تذكره */
@@ -555,6 +560,7 @@ export function CommunityScreen() {
           onLayout={rememberLayout}
         />
       ) : null}
+      {linkShare ? <LinkSharePreview {...linkShare} onClose={() => setLinkShare(null)} /> : null}
       <ToastHost hostRef={toastHost} bottom={navH + 16 + (canPost ? 68 : 0)} />
     </View>
   );

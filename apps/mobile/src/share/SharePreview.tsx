@@ -82,7 +82,7 @@ export function SharePreview({
      الملفَّ المفتوح بلا خطأ. ما بقي من مشاركةٍ سابقةٍ يُمسح هنا، وما يكتمل تنزيلُه بعد الإغلاق يُمسح في مكانه */
   useEffect(() => {
     try {
-      for (const f of Paths.cache.list()) if (f instanceof File && f.name.startsWith("loopz-share-")) f.delete();
+      for (const f of Paths.cache.list()) if (f instanceof File && /^loopz-(share|report|history|match)-/.test(f.name)) f.delete();
     } catch {
       /* الكاشُ لا يُقرأ — لا يمنع المعاينة */
     }
@@ -272,7 +272,8 @@ export function SharePreview({
               <View key={f.id} style={{ width: i === index ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i === index ? tokens.accent : tokens.border }} />
             ))}
           </View>
-          <Text size={13} weight="700" muted>{cur?.label ?? ""}</Text>
+          {/* صيغةٌ واحدة: اسمُها هو العنوانُ فوقها غالباً — السطرُ يبقى في مكانه فارغاً (الخانةُ ثابتة) */}
+          <Text size={13} weight="700" muted>{formats.length > 1 ? (cur?.label ?? "") : " "}</Text>
         </View>
 
         <View style={{ position: "absolute", left: 16, right: 16, bottom: insets.bottom + 20, gap: 10 }}>

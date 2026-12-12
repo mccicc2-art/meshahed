@@ -84,7 +84,7 @@ export function useShareReport(period: ReportPeriod) {
       onClose={() => setOpen(false)}
     />
   ) : null;
-  return { busy: false, error: null as string | null, share, preview };
+  return { share, preview };
 }
 
 /* 🆕 D-1583 — **سحبُ التحديث ذهب مع ثبات الصفحة** («١أ»: تتحدّث تلقائيّاً كلّما فتحت الصفحة أو غيّرت المدّة): كلُّ تركيبٍ يجلب
@@ -134,14 +134,12 @@ export function ReportBody({
   plus,
   onTitle,
   onWeb,
-  shareError,
   onRepaired,
 }: {
   s: ReportStats;
   plus: boolean;
   onTitle: (kind: "tv" | "movie", id: number) => void;
   onWeb: (path: string) => void;
-  shareError: string | null;
   onRepaired: () => void;
 }) {
   const { tokens, locale } = useApp();
@@ -183,7 +181,6 @@ export function ReportBody({
         <DaysBlock active={s.activeDays} total={s.range.days} />
       </View>
       {/* الرمزُ في الترويسة وحدَه يشارك الآن — فخطؤه يُقال هنا تحت الرقم، لا في بطاقةٍ ذهبت */}
-      {shareError ? <Text size={12} color={tokens.error} style={{ marginTop: 6 }}>{shareError}</Text> : null}
     </>
   );
 

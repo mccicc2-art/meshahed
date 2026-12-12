@@ -188,7 +188,7 @@ export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: 
                 />
               ) : null}
               {canShare ? (
-                <Pressable onPress={() => void sharing.share()} disabled={sharing.busy} accessibilityRole="button" accessibilityLabel={t.shareReportTitle} hitSlop={4} style={({ pressed }) => ({ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: sharing.busy ? 0.4 : pressed ? 0.7 : 1 })}>
+                <Pressable onPress={sharing.share} accessibilityRole="button" accessibilityLabel={t.shareReportTitle} hitSlop={4} style={({ pressed }) => ({ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
                   <Icon name="share" size={20} color={tokens.fg} />
                 </Pressable>
               ) : null}
@@ -273,7 +273,7 @@ export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: 
                 <Note>{en ? "Nothing watched in this period." : "لا مشاهدات في هذه المدّة."}</Note>
               ) : id === "summary" ? (
                 /* الملخّصُ يقفل بنفسه كما في التقرير: الوقتُ والأيّامُ مفتوحان، وما تحتهما خلف `PlusLock` */
-                <ReportBody s={s} plus={d.plus} onTitle={openTitle} onWeb={openWeb} shareError={sharing.error} onRepaired={() => void q.refetch()} />
+                <ReportBody s={s} plus={d.plus} onTitle={openTitle} onWeb={openWeb} onRepaired={() => void q.refetch()} />
               ) : d.plus ? (
                 <Body s={s} tab={id} onTitle={openTitle} />
               ) : (

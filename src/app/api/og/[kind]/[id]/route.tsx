@@ -1,5 +1,7 @@
 import type React from "react";
 import { ImageResponse } from "next/og";
+import rootImage from "@/app/opengraph-image";
+import postImage from "@/app/post/[key]/opengraph-image";
 import type { NextRequest } from "next/server";
 import {
   getCommunityRating,
@@ -131,6 +133,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
   /* A-88 (المدقّق ٢٨ نوفمبر) — كلُّ معرّفٍ لم يُخزَّن بعد يكلّف جلباً من TMDB وقراءاتٍ ورسماً، فلكلِّ عنوانٍ حدٌّ في الدقيقة
      كما في المعاينات العامّة الأخرى؛ والمخزَّنُ عند الحافّة لا يصل إلى هنا فلا يمسّه الحدّ */
   if (limited(`v1:og:${ip}`, 60, 60_000)) return new Response("too many requests", { status: 429, headers: { "retry-after": "60" } });
+  /* 🆕 T976 — معاينةُ المشاركة في التطبيق تعرض ما يراه المستلم: رابطٌ بلا بطاقةٍ خاصّة (غرفةُ نقاش، رأيٌ بلا صورة) يصل بصورة لوبز
+     العامّة (`/s/og/root`)، ورابطُ الخبر (`/post/<key>`) بصورة نشرته — فيُطلبان من هنا كأخواتهما */
+  if (kind === "root") {
+    const res = await rootImage();
+    return new Response(res.body, { status: res.status, headers: { "content-type": "image/png", "cache-control": "public, max-age=3600, s-maxage=86400" } });
+  }
+  if (kind === "post") return postImage({ params: Promise.resolve({ key: id }) });
   let el: React.ReactElement | null = null;
   /* 🆕 T823 — صورةُ الدعوة التي رُسمت تحت الحدّ (بلا اسمٍ لأنّ القراءةَ لم تُجرَ) لا تُخزَّن: جالبُ X يأتي من عناوينَ قليلةٍ
      مشتركة، فساعةُ ازدحامٍ كانت ستثبّت البطاقةَ المجهولةَ عند الحافّة ستَّ ساعاتٍ لكلِّ من يشارك الرابط */

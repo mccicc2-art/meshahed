@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
 import { CONFIG } from "../config";
 import { shortPath } from "@/core/shareLink";
-import { LinkSharePreview } from "../share/LinkSharePreview";
+import { LinkSharePreview, ogOfSharePath } from "../share/LinkSharePreview";
 import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage } from "../community/ReviewShareSheet";
 import { useApp } from "../state";
 import { shell, type NativeRoot } from "../shell";
@@ -329,9 +329,9 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
     const imageless = d.head.kind === "review" && !!d.head.episode && !d.head.mine && !d.head.review?.trim();
     if (d.head.kind === "review" && d.head.rating != null && !imageless) setSharePick(true);
     /* 🆕 T976 — وما سواه يعاين بطاقةَ العمل قبل رابطه (أحمد ١٢ ديسمبر)؛ والنقاشُ العامُّ بلا عملٍ لا بطاقةَ له فيُشارك رابطُه مباشرة */
-    else if (d.work.media_type !== "general" && reviewPath) setLinkPrev(true);
-    else void shareNow(false).catch(() => say(t.shareLinkFailed, "error"));
-  }, [d, shareNow, say, t, reviewPath]);
+    /* 🆕 T976 — وما سواه (غرفةٌ، خبر، رأيٌ بلا درجة) يعاين بطاقةَ رابطه كما تصل (`ogOfSharePath`) — صورةُ لوبز العامّة حيث لا بطاقة */
+    else if (reviewPath) setLinkPrev(true);
+  }, [d, reviewPath]);
 
   /* ——— الكاش: كلُّ فعلٍ يعدّل الحمولةَ ويُرجعها عند الفشل ——— */
   const patch = useCallback((fn: (p: ThreadPayload) => ThreadPayload) => qc.setQueryData<ThreadPayload>(key, (p) => (p ? fn(p) : p)), [qc, key]);
@@ -1325,11 +1325,11 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
           onLink={(ratingOnly) => shareNow(ratingOnly)}
         />
       ) : null}
-      {linkPrev && d && reviewPath && d.work.media_type !== "general" ? (
+      {linkPrev && d && reviewPath ? (
         <LinkSharePreview
           name={d.work.title}
           url={`${CONFIG.apiBase}${shortPath(reviewPath, { author: d.head.kind === "review" ? d.head.author.username : null, lang: locale })}`}
-          og={`/api/og/${d.work.media_type}/${d.work.tmdb_id}`}
+          og={ogOfSharePath(reviewPath)}
           onClose={() => setLinkPrev(false)}
         />
       ) : null}

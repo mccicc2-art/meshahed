@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { View } from "react-native";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
@@ -7,7 +7,7 @@ import { Sheet } from "../library/Sheet";
 import { DropMenu, type Anchor, type DropRow } from "../library/HoldMenu";
 import { shortPath } from "@/core/shareLink";
 import { CONFIG } from "../config";
-import { LinkSharePreview } from "../share/LinkSharePreview";
+import { LinkSharePreview, ogOfSharePath } from "../share/LinkSharePreview";
 import { write } from "../api";
 import { displayNameOf, profileHref } from "@/core/people";
 import type { CommunityPostRow, TrackResult, UnrateBody } from "../contracts";
@@ -26,8 +26,8 @@ import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage }
  * الحدُّ والتكرارُ في الخادم (عشرةٌ في الدقيقة · `ignoreDuplicates`)، فالبلاغُ الثاني على الرأي نفسِه لا يضرّ.
  */
 /** `keep`: الضغطةُ لا تغلق اللوح — تفتح خطوةً ثانيةً فيه (🆕 T530: اختيارُ صورة المشاركة) */
-/** 🆕 T626 — `present`: الفعلُ يفتح ورقةَ النظام، فيُنتظر قبل إغلاق اللوح (آيفون لا يعرض ورقةً واللوحُ يختفي في اللحظة نفسها) */
-type Item = { icon: IconName; label: string; run: () => void | Promise<void>; danger?: boolean; keep?: boolean; present?: boolean };
+/** `keep`: الفعلُ يبدّل ما يُرسم مكانَ اللوح (ورقةُ المشاركة أو معاينتُها — T976) فلا يُغلق قبله */
+type Item = { icon: IconName; label: string; run: () => void | Promise<void>; danger?: boolean; keep?: boolean };
 
 export function FeedMenu({
   row,
@@ -57,12 +57,10 @@ export function FeedMenu({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   /* 🆕 T626 — ضغطتان سريعتان على «مشاركة» لا تفتحان ورقتين: اللوحُ يبقى حتى تُغلق ورقةُ النظام */
-  const presenting = useRef(false);
   /* 🆕 T530 — مشاركةُ رابط مراجعةٍ فيها نصٌّ تسأل أوّلاً: «المراجعة كاملة» أم «التقييم فقط» (والنسخُ حُذف في T792) */
   const [pick, setPick] = useState(false);
   /* 🆕 T976 — ما لا ورقةَ خطوتين له (خبر · قائمة · رأيٌ بلا صورة) يفتح معاينةَ بطاقة رابطه أوّلاً (أحمد ١٢ ديسمبر) */
   const [linkPrev, setLinkPrev] = useState(false);
-  let og = `/api/og/${row.item.media_type}/${row.item.tmdb_id}`;
   const it = row.item;
   const titlePath = `/${it.media_type === "tv" ? "show" : "movie"}/${it.tmdb_id}`;
   const items: Item[] = [];
@@ -82,7 +80,6 @@ export function FeedMenu({
     const who = profileHref(a.person);
     if (a.listId) {
       link = `/list/${a.listId}`;
-      og = `/api/og/list/${encodeURIComponent(a.listId)}`;
       items.push({ icon: "list", label: t.postMenuOpenTitle(a.title ?? ""), run: () => doors.onList(a.listId as string) });
     } else {
       /* 🆕 T917 — رأيُ الحلقة رابطُه رابطُ الحلقة (`?s=&e=`) لا رأيُ العمل */
@@ -121,7 +118,6 @@ export function FeedMenu({
     icon: "share",
     label: t.shareLinkLabel,
     keep: true,
-    present: false,
     run: () => (sheet ? setPick(true) : setLinkPrev(true)),
   });
 
@@ -188,12 +184,6 @@ export function FeedMenu({
     icon: x.icon,
     label: x.label,
     onPress: () => {
-      if (x.present) {
-        if (presenting.current) return;
-        presenting.current = true;
-        void Promise.resolve(x.run()).finally(onClose);
-        return;
-      }
       if (!x.keep) onClose();
       void x.run();
     },
@@ -202,6 +192,6 @@ export function FeedMenu({
     /* الرمزُ والكلمةُ نفسُهما في صفحة الرأي (`ThreadScreen`) — بلاغٌ واحدٌ بشكلٍ واحد */
     rows.push({ key: "report", icon: "shield", label: t.reportLabel, divider: true, onPress: () => (onClose(), report()) });
   if (mine) rows.push({ key: "delete", icon: "trash", label: t.deleteRating, tone: "danger", tint: true, divider: true, onPress: () => setConfirm(true) });
-  if (linkPrev) return <LinkSharePreview name={shareTitle} url={`${CONFIG.apiBase}${out(link)}`} og={og} onClose={onClose} />;
+  if (linkPrev) return <LinkSharePreview name={shareTitle} url={`${CONFIG.apiBase}${out(link)}`} og={ogOfSharePath(link)} onClose={onClose} />;
   return <DropMenu anchor={anchor} rows={rows} onClose={onClose} />;
 }

@@ -8,6 +8,20 @@ import { SharePreview } from "./SharePreview";
  * لازم يكون فيه معاينة». الصورةُ هي **بطاقةُ الرابط نفسُها** (`/api/og/…` ١٢٠٠×٦٣٠) — ما يراه المستلمُ في واتساب وإكس — فيرى
  * المشارِكُ ما سيصل قبل أن يرسله، ويقدر أن يرسل الصورةَ نفسَها أو يحفظها. الشاشةُ `SharePreview` نفسُها لا شكلٌ ثانٍ.
  */
+/**
+ * 🆕 T976 (المراجع) — **بطاقةُ المعاينة من مسار الرابط** بالقواعد التي يختار بها `/s` صورةَ المستلم: العملُ بطاقتُه، والخبرُ
+ * نشرتُه، والقائمةُ والملفُّ بطاقتاهما، وما سواها (غرفةُ نقاش، رأيٌ بلا صورة) صورةُ لوبز العامّة — المعاينةُ ما يصل لا ما نتمنّاه.
+ */
+export function ogOfSharePath(path: string): string {
+  const p = path.split(/[?#]/)[0];
+  let m = /^\/(show|movie)\/(\d+)/.exec(p);
+  if (m) return `/api/og/${m[1] === "show" ? "tv" : "movie"}/${m[2]}`;
+  if ((m = /^\/post\/([^/]+)/.exec(p))) return `/api/og/post/${m[1]}`;
+  if ((m = /^\/lists?\/([^/]+)/.exec(p))) return `/api/og/list/${m[1]}`;
+  if ((m = /^\/u\/([^/]+)/.exec(p))) return `/api/og/u/${m[1].toLowerCase()}`;
+  return "/api/og/root/0";
+}
+
 export function LinkSharePreview({ name, url, og, onClose }: { name: string; /** الرابطُ القصيرُ كاملاً */ url: string; /** مسارُ البطاقة تحت `/api/og` */ og: string; onClose: () => void }) {
   const { t, locale } = useApp();
   const en = locale === "en";
