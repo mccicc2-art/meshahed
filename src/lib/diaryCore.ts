@@ -60,6 +60,9 @@ export async function getDiaryPage(locale: Locale, rawCursor: string | null): Pr
     page<Ep>("watched_episodes", "show_tmdb_id, season_number, episode_number, watched_at, runtime"),
     page<Mv>("watched_movies", "movie_tmdb_id, watched_at, runtime"),
   ]);
+  /* A-112 (المدقّق ١٢ ديسمبر) — قراءةٌ فشلت ليست «سجلّاً فارغاً»: إعادةُ `{items: [], next: null}` تُظهر صفحةً فارغةً
+     وتُنهي التمرير كأنّ السجلّ انتهى. الرميُ يصل إلى `handle` فيردّ خطأً، ويُظهر التطبيقُ زرَّ «أعد المحاولة» القائم */
+  if (eps.error || mvs.error) throw new Error("diary: watch history read failed");
   const epRows = eps.data ?? [];
   const mvRows = mvs.data ?? [];
 
@@ -81,6 +84,8 @@ export async function getDiaryPage(locale: Locale, rawCursor: string | null): Pr
       pageAll<Ep>((a, b) => supabase.from("watched_episodes").select("show_tmdb_id, season_number, episode_number, watched_at, runtime").eq("user_id", uid).eq("watched_at", lastAt).order("show_tmdb_id").range(a, b)),
       pageAll<Mv>((a, b) => supabase.from("watched_movies").select("movie_tmdb_id, watched_at, runtime").eq("user_id", uid).eq("watched_at", lastAt).order("movie_tmdb_id").range(a, b)),
     ]);
+    /* A-112 — وإكمالُ اللحظة الأخيرة إن فشل لا يُقطع في الوسط: المؤشّرُ التالي يبدأ بعدها فتضيع صفوفُها الباقية */
+    if (ae.error || am.error) throw new Error("diary: watch history read failed");
     rows = [
       ...before,
       ...ae.rows.map((r) => ({ at: r.watched_at, kind: "tv" as const, id: r.show_tmdb_id, s: r.season_number, e: r.episode_number, runtime: r.runtime })),
