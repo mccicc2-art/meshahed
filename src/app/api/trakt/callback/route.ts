@@ -45,14 +45,14 @@ export async function GET(request: Request) {
   /* 🆕 T836 — فشلُ الصرف أو الاستيراد ينبّه المديرين ويُكتب (`notifyLinkFailure`) */
   const got = await traktTokenResult(code, new URL("/api/trakt/callback", request.url).toString(), verifier);
   if (!("token" in got)) {
-    notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true, note: got.why });
+    notifyLinkFailure({ what: "trakt", code: got.error, hands: true }, { log: true, note: got.why, user: user.id });
     /* 🆕 T837 — رفضُ Trakt للرمز: رسالةٌ بما قد يكون سببَه (`ImportPanel`) */
     return back(got.error === "invalid_grant" ? "trakt=grant" : "trakt=failed");
   }
 
   const done = await runTraktImport(got.token, user.id, "web");
   if (!done.ok) {
-    notifyLinkFailure({ what: "trakt", code: "import", hands: true }, { log: true });
+    notifyLinkFailure({ what: "trakt", code: "import", hands: true }, { log: true, user: user.id });
     return back("trakt=failed");
   }
   /* 🆕 T516 — `np`: عددُ تعليقاته بلا تقييم وحدَه — النصوصُ لا تمرّ في رابط؛ الويبُ يقول العددَ وطريقَ نقلها */

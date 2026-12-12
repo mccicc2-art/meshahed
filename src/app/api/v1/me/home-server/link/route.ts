@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     if (!out.ok) {
       if (out.reason === "limit") return fail("conflict", { message_key: "apiLinkSlotsFull" });
       /* 🆕 T839 — إصدارُ الرابط فشل عندنا (لا خانة): ينبّه المديرين ويُكتب — كربط المنصّات (T836) */
-      notifyLinkFailure({ what: server ?? "home", code: "link", hands: true }, { log: true });
+      notifyLinkFailure({ what: server ?? "home", code: "link", hands: true }, { log: true, user: auth.user.id });
       return fail("upstream");
     }
     const token = out.token;

@@ -97,7 +97,7 @@ export async function platformPOST(platform: PlatformKind, req: Request) {
         if (out.reason === "plus") return fail("forbidden");
         if (out.reason === "limit") return fail("conflict", { message_key: "apiLinkSlotsFull" });
         /* 🆕 T836 — ربطٌ فشل عندنا (لا خانةٌ ولا اشتراك): ينبّه المديرين ويُكتب */
-        notifyLinkFailure({ what: platform, code: "link", hands: true }, { log: true });
+        notifyLinkFailure({ what: platform, code: "link", hands: true }, { log: true, user: uid });
         return fail("upstream");
       }
       return ok<PlatformLinkResult>({ linked: true }, [...tags]);

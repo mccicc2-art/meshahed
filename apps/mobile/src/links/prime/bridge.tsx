@@ -22,6 +22,9 @@ export const PRIME_SIGNIN = `${PRIME_ORIGIN}/auth-redirect?signin=1&returnUrl=%2
 
 export type PrimeReady = { profileId: string; name: string };
 export type PrimePageState = "signed-out" | "gate" | "ready";
+/** 🆕 ٩٨٠ — صنفُ صفحة أمازون أثناء الدخول */
+export type PrimeAmazonPage = "amazon.signin" | "amazon.mfa" | "amazon.verify" | "amazon.auth" | "amazon.off" | "amazon.other" | "other";
+const AMAZON_PAGES = new Set<string>(["amazon.signin", "amazon.mfa", "amazon.verify", "amazon.auth", "amazon.off", "amazon.other", "other"]);
 /** ما رآه السكربت: أرقامٌ لا رموز (بياناتُ الملفّ في الصفحة · ملفٌّ مختار · صفحةُ الاختيار) */
 export type PrimeSeen = { pf: number; id: number; pick: number };
 /** صفحةٌ مقلَّمة — السجلُّ (أيّامُه) أو صفحةُ عمل (عناوينُها وحالُ تشغيلها) */
@@ -46,9 +49,22 @@ export function primeBootScript(): string {
     var b = document.body ? document.body.innerText || "" : "";
     return /من يشاهد|who.?s watching/i.test(b.slice(0, 3000));
   };
+  /* 🆕 المهمّة ٩٨٠ — **أيُّ صفحةٍ من أمازون**: القياسُ كان يقول «في amazon.sa» وحدَه، فلم يُعرف أين علق عضوُ ١١ ديسمبر ستَّ مرّات.
+     صنفٌ لا مسار (المسارُ قد يحمل معرّفات): الدخول · رمزُ التحقّق · التحقّقُ من أنّه شخص · خطوةُ دخولٍ أخرى · خارجَ صفحات الدخول */
+  var amz = function () {
+    var p = (location.pathname || "/").toLowerCase();
+    if (/^\\/(ap|ax)\\/(signin|claim)/.test(p)) return "amazon.signin";
+    if (/^\\/ap\\/mfa/.test(p)) return "amazon.mfa";
+    if (/^\\/ap\\/(cvf|challenge)|captcha/.test(p)) return "amazon.verify";
+    if (/^\\/(ap|ax)\\//.test(p)) return "amazon.auth";
+    /* «هبط» في المتجر بعد الدخول (الرئيسيّة وأخواتها) — وحده يُعاد منه إلى برايم. صفحاتُ المساعدة والإعدادات وتصحيحُ الدفع أو الهويّة
+       (\`/gp/help\` · \`/a/\` · \`/cpe/\` · \`/hz/\`) يقرؤها العضوُ أو يعمل فيها، فلا تُنتزع منه (المراجعةُ المستقلّة) */
+    if (p === "/" || /^\\/ref=|^\\/gp\\/(yourstore|video|homepage)|^\\/-\\/[a-z]{2}\\/?$/.test(p)) return "amazon.off";
+    return "amazon.other";
+  };
   var state = function () {
     var q = location.pathname || "/";
-    if (!/(^|\\.)primevideo\\.com$/i.test(location.host)) return { s: "signed-out", path: location.host, d: null };
+    if (!/(^|\\.)primevideo\\.com$/i.test(location.host)) return { s: "signed-out", path: location.host, d: null, pg: /(^|\\.)amazon\\./i.test(location.host) ? amz() : "other" };
     var p = profileOf(jsons(document));
     var d = { pf: p ? 1 : 0, id: p && p.currentProfileID ? 1 : 0, pick: picking() ? 1 : 0 };
     if (d.pick) return { s: "gate", path: q, d: d };
@@ -58,11 +74,11 @@ export function primeBootScript(): string {
   var last = "";
   var tick = function () {
     var st = state();
-    var key = st.s + "|" + (st.profileId || "") + "|" + st.path + "|" + JSON.stringify(st.d);
+    var key = st.s + "|" + (st.profileId || "") + "|" + st.path + "|" + JSON.stringify(st.d) + "|" + (st.pg || "");
     if (key === last) return;
     last = key;
     if (st.s === "ready") post({ t: "ready", profileId: st.profileId, name: "", path: st.path, d: st.d });
-    else post({ t: "state", state: st.s, path: st.path, d: st.d });
+    else post({ t: "state", state: st.s, path: st.path, d: st.d, pg: st.pg || null });
   };
   /* ===== التقليم: ما يغادر الصفحة ===== */
   var slimHistory = function (groups) {
@@ -196,8 +212,11 @@ type Props = {
   url: string;
   mode: "visible" | "hidden";
   onReady?: (r: PrimeReady, path: string) => void;
-  onPageState?: (s: PrimePageState, path: string, seen: PrimeSeen | null) => void;
+  /** 🆕 ٩٨٠ — `page`: صنفُ صفحة أمازون (`amazon.signin` · `amazon.mfa` · `amazon.verify` · `amazon.auth` · `amazon.off`) أو `other`؛ `null` على برايم */
+  onPageState?: (s: PrimePageState, path: string, seen: PrimeSeen | null, page: PrimeAmazonPage | null) => void;
   onSocialBlocked?: () => void;
+  /** 🆕 ٩٨٠ — بدأ تحميلُ صفحة: نموذجٌ أُرسل أو رابطٌ ضُغط — يُلغى به ما كان ينتظر استقرارَ الصفحة السابقة */
+  onNavigate?: () => void;
   /** انتقالٌ إلى موقعٍ غير برايم وأمازون (مسموح) — اسمُه للقياس */
   onForeign?: (host: string) => void;
   signOut?: boolean;
@@ -207,7 +226,7 @@ type Props = {
 const PRIME_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(primevideo\.com|amazon\.[a-z.]+|media-amazon\.com|ssl-images-amazon\.com|amazonvideo\.com)(\/|$)/i;
 const SOCIAL = /^https:\/\/(accounts\.google\.com|appleid\.apple\.com|([a-z0-9-]+\.)?facebook\.com)(\/|$)/i;
 
-export const PrimeWeb = forwardRef<PrimeWebRef, Props>(function PrimeWeb({ url, mode, onReady, onPageState, onSocialBlocked, onForeign, signOut }, ref) {
+export const PrimeWeb = forwardRef<PrimeWebRef, Props>(function PrimeWeb({ url, mode, onReady, onPageState, onSocialBlocked, onNavigate, onForeign, signOut }, ref) {
   const web = useRef<WebView<object>>(null);
   const seq = useRef(0);
   const pending = useRef(new Map<number, (v: PrimePageData | null | "auth") => void>());
@@ -257,7 +276,7 @@ export const PrimeWeb = forwardRef<PrimeWebRef, Props>(function PrimeWeb({ url, 
 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
-      let m: { t?: string; id?: number; status?: number; body?: string; state?: PrimePageState; path?: string; profileId?: string; name?: string; d?: PrimeSeen | null };
+      let m: { t?: string; id?: number; status?: number; body?: string; state?: PrimePageState; path?: string; profileId?: string; name?: string; d?: PrimeSeen | null; pg?: string | null };
       /* A-89 + A-92 (المدقّق ٣٠ نوفمبر) — المتصفّحُ يسمح بصفحاتٍ ليست من Prime: ما يصل منها لا يُجيب طلباً ولا يغيّر حالةَ الربط */
       if (!fromHost(e, PRIME_HOSTS)) return;
       try {
@@ -285,17 +304,18 @@ export const PrimeWeb = forwardRef<PrimeWebRef, Props>(function PrimeWeb({ url, 
         onReady?.({ profileId: m.profileId, name: m.name ?? "" }, m.path ?? "");
       } else if (m.t === "state" && m.state) {
         for (const f of [...settle.current]) f();
-        onPageState?.(m.state, m.path ?? "", m.d ?? null);
+        onPageState?.(m.state, m.path ?? "", m.d ?? null, typeof m.pg === "string" && AMAZON_PAGES.has(m.pg) ? (m.pg as PrimeAmazonPage) : null);
       }
     },
     [onReady, onPageState],
   );
 
   const onLoadStart = useCallback(() => {
+    onNavigate?.();
     if (pending.current.size) lastWhy.current = "nav";
     for (const done of pending.current.values()) done(null);
     pending.current.clear();
-  }, []);
+  }, [onNavigate]);
 
   return (
     <View style={mode === "hidden" ? styles.hidden : styles.full} pointerEvents={mode === "hidden" ? "none" : "auto"}>

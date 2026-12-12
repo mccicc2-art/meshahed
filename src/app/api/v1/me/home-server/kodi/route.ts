@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     const c = await issueKodiPairCode(auth.user.id);
     if (!c) {
       /* 🆕 T839 — رمزُ الربط لم يُصدَر عندنا: ينبّه المديرين ويُكتب */
-      notifyLinkFailure({ what: "kodi", code: "link", hands: true }, { log: true });
+      notifyLinkFailure({ what: "kodi", code: "link", hands: true }, { log: true, user: auth.user.id });
       return fail("upstream");
     }
     return ok<KodiResult>({ linked: false, code: c.code, expires_at: c.expires_at }, ["me:home-server", "me:links"]);

@@ -61,7 +61,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
       return resume ? NextResponse.json({ ok: true, resume }) : OK();
     } catch {
       /* 🆕 T839 — «أين وقف؟» تعثّر عندنا: Kodi يشغّل بلا سؤال (لا ضرر)، والمديرون يعلمون — مرّةً في اليوم */
-      notifyLinkFailure({ what: ev.server, code: "resume", hands: false }, { log: true });
+      notifyLinkFailure({ what: ev.server, code: "resume", hands: false }, { log: true, user: owner.userId });
       return OK();
     }
   }
@@ -75,17 +75,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
            ويبقى كذلك — مكتبةٌ عاديّةٌ لا عطل، فلا تنبيه (المراجعةُ المستقلّة) */
         if (hit.kind === "tv" && !(hit.season != null && hit.season >= 0 && hit.season <= 1000 && hit.episode != null && hit.episode >= 1 && hit.episode <= 20000)) return;
         /* 🆕 T839 — `null` من التسجيل: القاعدةُ لم تُجب (كان يسقط صامتاً) ⇒ ينبّه المديرين ويُكتب، مرّةً في اليوم لكلِّ نوع */
-        if ((await recordHomeSignal(owner, ev, hit)) == null) notifyLinkFailure({ what: ev.server, code: "record", hands: false }, { log: true });
+        if ((await recordHomeSignal(owner, ev, hit)) == null) notifyLinkFailure({ what: ev.server, code: "record", hands: false }, { log: true, user: owner.userId });
         return;
       }
       /* 🆕 T839 — **لماذا لم يُحفظ الموضع؟** سطرٌ في السجلّ بسببه (`positionLogLine` — بلا هويّة): لم يُطابَق بمعرّف، أو جوابُ
          القاعدة نفسُه (`saved` · `kept` · `short` · `done` · `old` · `watched`)، أو `error` حين لم تُجب — وهذه وحدَها تنبّه */
       const why = !hit ? "nomatch" : ((await recordHomePosition(owner, ev, hit)) ?? "error");
       console.info(positionLogLine(ev.server, { [why]: 1 }));
-      if (why === "error") notifyLinkFailure({ what: ev.server, code: "position", hands: false }, { log: true });
+      if (why === "error") notifyLinkFailure({ what: ev.server, code: "position", hands: false }, { log: true, user: owner.userId });
     } catch {
       /* لا سؤالَ هذه المرّة — الحلقةُ التالية تصل؛ والعثرةُ تُقال للمديرين */
-      notifyLinkFailure({ what: ev.server, code: ev.finished ? "record" : "position", hands: false }, { log: true });
+      notifyLinkFailure({ what: ev.server, code: ev.finished ? "record" : "position", hands: false }, { log: true, user: owner.userId });
     }
   });
   return OK();

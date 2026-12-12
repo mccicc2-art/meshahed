@@ -25,7 +25,7 @@ const none: AdminStatusInput = { counts: null, pulse: null, decisions: null, liv
 test("أربعة تبويبات، وكلُّ قسمٍ في تبويبٍ واحد بمفتاحٍ ومسارٍ لا يتكرّران", () => {
   assert.deepEqual(ADMIN_TABS.map((t) => t.key), ["follow", "decide", "people", "tools"]);
   const all = ADMIN_TABS.flatMap((t) => t.sections);
-  assert.equal(all.length, 15);
+  assert.equal(all.length, 16);
   assert.equal(new Set(all.map((s) => s.key)).size, all.length);
   const paths = all.flatMap((s) => [s.href, ...(s.also ?? [])]);
   assert.equal(new Set(paths).size, paths.length);
@@ -100,6 +100,11 @@ test("سطرُ القسم يكتب ما ينتظر شارةً، وما لا ين
   assert.equal(sectionStatus("subscriptions", full)?.text, "مدفوعة الآن: 1");
   assert.deepEqual(sectionStatus("feedback", { ...full, counts: { ...full.counts!, feedback: 2 } }), { waiting: 2, inInbox: true, text: "لم تُغلق" });
   assert.deepEqual(sectionStatus("feedback", full), { text: "لا ملاحظة مفتوحة" });
+  /* 🆕 ٩٨٠ — فشلُ الربط: المفتوحُ انتظارٌ على «المتابعة» لا بطاقةٌ في الصندوق؛ وقبل الهجرة لا سطر */
+  assert.deepEqual(sectionStatus("linkfail", { ...full, linkFails: { today: 3, waiting: 2 } }), { waiting: 2, text: "اليوم: 3 · بانتظار الحل" });
+  assert.deepEqual(sectionStatus("linkfail", { ...full, linkFails: { today: 0, waiting: 0 } }), { text: "لا فشل اليوم" });
+  assert.equal(sectionStatus("linkfail", full), null);
+  assert.equal(tabWaiting(ADMIN_TABS[0], { ...full, linkFails: { today: 3, waiting: 2 } }), 2);
   /* قسمُ أدواتٍ لا رقمَ رخيصاً له: الاسمُ وحدَه */
   assert.equal(sectionStatus("links", full), null);
 });

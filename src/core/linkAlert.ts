@@ -34,6 +34,9 @@ const NAMES: Record<string, string> = {
   file: "ملف",
 };
 
+/** 🆕 المهمّة ٩٨٠ — اسمُ الجهة لصفحة «فشل الربط» وإشعار العضو (المفتاحُ نفسُه إن لم يُعرف) */
+export const linkTargetName = (what: string): string => NAMES[what] ?? what;
+
 /** أجهزةٌ ترسل إلينا من تلقاء نفسها (Webhook · إضافة) — «الخلفيّةُ» عندها رسالةٌ لم تُسجَّل لا مزامنة */
 const DEVICES = new Set(["plex", "jellyfin", "emby", "kodi", "stremio", "nuvio", "home"]);
 

@@ -3,6 +3,7 @@ import { getAmAdmin } from "@/lib/data";
 import { getAdminNavCounts, getAdminPulse } from "@/lib/admin";
 import { getCommandBoard, getReleaseQueue } from "@/lib/command";
 import { getLiveInbox } from "@/lib/adminLive";
+import { getAdminLinkFailureCounts } from "@/lib/linkFailures";
 import { AdminSections } from "@/components/admin/AdminSections";
 import { countDecisions, type AdminStatusInput } from "@/core/adminNav";
 
@@ -37,12 +38,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
   /* 🆕 ٨٤٣ — والمشاكلُ الحيّة معها (قراءتان من الإنتاج وواحدةٌ من المعاينة) بالمهلة نفسِها: شارةُ «القرارات» تعدّها، وسطرا
      «الاستقرار» و«الأداء والحماية» يكتبانها. `cache()` فالقسمُ الذي يعرضها يشارك الطلبَ نفسَه */
-  const [counts, pulse, board, queue, live] = await Promise.all([
+  const [counts, pulse, board, queue, live, linkFails] = await Promise.all([
     getAdminNavCounts(),
     getAdminPulse(),
     soon(getCommandBoard()),
     soon(getReleaseQueue()),
     soon(getLiveInbox()),
+    /* 🆕 ٩٨٠ — سطرُ «فشل الربط»: عدّان رخيصان من الإنتاج */
+    soon(getAdminLinkFailureCounts()),
   ]);
   /* شكلٌ ناقصٌ من المعاينة يُعامل غياباً: الغلافُ يقرأ منه مصفوفتَين، وسقوطُه يُسقط كلَّ صفحات الإدارة */
   const okBoard = board && Array.isArray(board.items_open) && Array.isArray(board.agents) ? board : null;
@@ -68,6 +71,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         }
       : null,
     agents: okBoard ? { total: okBoard.agents.length, paused: okBoard.agents.filter((a) => a.paused).length } : null,
+    linkFails,
   };
 
   return (

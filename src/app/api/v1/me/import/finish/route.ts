@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       /* 🆕 T839 — ختمُ الاستيراد تعثّر عندنا: ينبّه المديرين ويُكتب، ثمّ يُرمى كما كان */
       const msg = e instanceof Error ? e.message : "";
-      if (!["غير مسجّل", "طلبات كثيرة", "مدخل غير صالح", "لم يُعرض بعد"].some((w) => msg.includes(w))) notifyLinkFailure({ what: "file", code: "finish", hands: true }, { log: true });
+      if (!["غير مسجّل", "طلبات كثيرة", "مدخل غير صالح", "لم يُعرض بعد"].some((w) => msg.includes(w))) notifyLinkFailure({ what: "file", code: "finish", hands: true }, { log: true, user: auth.user.id });
       throw e;
     }
     /* ثلاثون سطراً في اليوم سقفٌ — كما في فعل الويب */
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     const src = typeof b?.source === "string" && /^[a-z]{2,16}$/.test(b.source) ? b.source : "file";
     if (b?.status === "cancelled" && why && allow(`${auth.user.id}:import-stop-log`, 20, 3_600_000)) {
       /* عطلٌ لم ينبّه له أحد (مهلةٌ قُطع فيها الطلب، شبكة، رفضٌ) ⇐ ينبّه المديرين؛ و٥٠٠ نبّه له بابُ الكتابة نفسُه فيُكتب فقط (لا تنبيهان) */
-      if (why.startsWith("err_") && !why.startsWith("err_500_")) notifyLinkFailure({ what: "file", code: "stop", hands: true }, { log: true, note: `${src}_${why}` });
+      if (why.startsWith("err_") && !why.startsWith("err_500_")) notifyLinkFailure({ what: "file", code: "stop", hands: true }, { log: true, note: `${src}_${why}`, user: auth.user.id });
       else logImportStop(src, why);
     }
     return ok({ done: true }, ["home", "me:library", "me:stats", "me:reports", "me:ratings", "me:diary", "me:invites", "me:titles"]);

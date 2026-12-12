@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
          ليس عطلاً فلا ينبّه. ومزامنةُ المنصّة لا يُعرف هنا أبيدِ العضو هي أم خلفيّة ⇒ تُعدّ خلفيّة (مرّةً في اليوم).
          ⚠️ **لا يغطّي كتابةً ردّتها القاعدة**: `applyImportChunk` لا يرمي عندها (يعدّ أقلّ ويمضي) — تغطيتُها تغييرٌ فيه لم يُطلب */
       const msg = e instanceof Error ? e.message : "";
-      if (!["غير مسجّل", "طلبات كثيرة", "مدخل غير صالح", "لم يُعرض بعد"].some((w) => msg.includes(w))) notifyLinkFailure({ what: source ?? "file", code: "apply", hands: !source }, { log: true });
+      if (!["غير مسجّل", "طلبات كثيرة", "مدخل غير صالح", "لم يُعرض بعد"].some((w) => msg.includes(w))) notifyLinkFailure({ what: source ?? "file", code: "apply", hands: !source }, { log: true, user: auth.user.id });
       throw e;
     }
     /* 🆕 T735 — `named`: مفتوحٌ لمن في الترحيب وقد حفظ اسمَه — صفحةُ «استورد سجلّك» تكتب في مكتبته قبل الختم */

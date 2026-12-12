@@ -257,7 +257,7 @@ export async function POST(req: NextRequest) {
     /* الرئيسيّةُ تقرأ المواضعَ («تابِع المشاهدة») — تُجدَّد حين كُتب شيء وحدَه */
     /* 🆕 T842 — وصفحةُ العمل تعرض الموضعَ نفسَه (سطرُ «كمّل من…» وبطاقةُ الحلقة التالية) ⇒ `me:titles` معها */
     /* كتابةٌ لم تُجب عنها القاعدة ⇒ ينبّه المديرين مرّةً للنداء مهما تعدّدت فيه */
-    if (tally.error) notifyLinkFailure({ what: platform, code: "position", hands: false }, { log: true });
+    if (tally.error) notifyLinkFailure({ what: platform, code: "position", hands: false }, { log: true, user: uid });
     console.info(positionLogLine(platform, tally));
     return ok<PlatformPositionsResult>({ saved, ...(retry.length ? { retry } : {}) }, saved ? ["home", "me:titles"] : []);
   });

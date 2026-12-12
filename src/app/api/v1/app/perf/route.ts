@@ -5,7 +5,8 @@ import { getSessionUser, getUserId } from "@/lib/data";
 import { ok } from "@/core/contracts/result";
 import { APP_UA_TAG } from "@/core/platform";
 import { linkAlertOfSync, type LinkAlert } from "@/core/linkAlert";
-import { notifyLinkFailure } from "@/lib/push";
+import { notifyLinkFailure, recordLinkFailure } from "@/lib/push";
+import { byHand, linkFailureOfMark, type LinkFailInput } from "@/core/linkFailures";
 import { platformOfModel, screenOfMark } from "@/core/screens";
 
 /* 🆕 T785 — كتابةُ السجلّ بعد الردّ بمهلةٍ قصيرة: عميلُ الخدمة بلا مهلة (`service.ts`)، وفي الزحام تعلّق حتى يقطع Vercel الدالّة */
@@ -223,6 +224,7 @@ export async function POST(req: NextRequest) {
     /* 🆕 المهمّة ٨٥٠ — علاماتُ الفتح نفسُها عدّادُ الشاشات: لا بناءَ للتطبيق ولا علامةَ جديدة (`core/screens.ts`) */
     const opened: string[] = [];
     let alert: LinkAlert | null = null;
+    const fails: LinkFailInput[] = [];
     for (const raw of body.marks.slice(0, MAX_MARKS)) {
       const m = raw as { name?: unknown; ms?: unknown; extra?: unknown };
       if (typeof m?.name !== "string" || !(NAMES.has(m.name) || WEB_NAMES.has(m.name))) continue;
@@ -241,11 +243,27 @@ export async function POST(req: NextRequest) {
       /* 🆕 T836 — **مزامنةُ منصّةٍ فشلت على هاتف عضو ⇢ منبّهُ فشل الربط** (`core/linkAlert.ts`): النتيجةُ في العلامة أصلاً (T552)،
          فلا تحديثَ للتطبيق. واحدٌ للنداء: دفعةُ علاماتٍ لا تُطلق عشرةَ تنبيهات (والمفتاحُ يمنع التكرار في نافذته) */
       if (m.name === "nfx.sync" && !alert && m.extra && typeof m.extra === "object") alert = linkAlertOfSync(m.extra as Record<string, unknown>);
+      /* 🆕 المهمّة ٩٨٠ — **وفشلُ الربط باسم صاحبه**: مزامنةٌ فشلت، أو نافذةُ دخولٍ أُغلقت قبل أن تكتمل (`core/linkFailures.ts`).
+         ثلاثٌ للدفعة على الأكثر — والحالةُ المفتوحةُ الواحدةُ لكلِّ منصّةٍ تجمع المحاولات في القاعدة */
+      if (m.name === "nfx.sync" && fails.length < 3 && m.extra && typeof m.extra === "object") {
+        const f = linkFailureOfMark(m.extra as Record<string, unknown>, m.ms);
+        if (f) fails.push(f);
+      }
     }
     if (parts.length === 0) return ok({ done: true }, []);
     /* **لعضوٍ بجلسةٍ مُتحقَّقٍ من توقيعها وحدَه** (المراجعةُ المستقلّة): المسارُ مفتوحٌ للزائر، و`uid` أعلاه يُقرأ من الرمز بلا
        تحقّق (للحدّ وحدَه) — رمزٌ مزوَّرٌ كان سيرنّ في هاتف مدير. التحقّقُ هنا في الطريق النادر (علامةُ فشل) لا في كلِّ نداء */
-    if (alert && (await getSessionUser())) notifyLinkFailure(alert);
+    if (alert || fails.length) {
+      const me = await getSessionUser();
+      if (me && alert) notifyLinkFailure(alert);
+      /* الهويّةُ من الجلسة المُتحقَّق منها وحدَها — لا من `uid` أعلاه (يُقرأ بلا تحقّق) */
+      if (me && fails.length) {
+        const ctx = { user: me.id, device: model === "?" ? null : model, version: version === "?" ? null : version, lang: lang ? (lang.trim() as "ar" | "en") : null };
+        after(async () => {
+          for (const f of fails) await recordLinkFailure(f, { ...ctx, hands: byHand(f.kind) });
+        });
+      }
+    }
 
     /* القاعدةُ تقصّ النصَّ عند ٤٠٠ — فالدفعةُ تُقسَّم صفوفاً لا تُقصّ علامةٌ من وسطها */
     const head = `${APP_UA_TAG}${version} ${model}${lang} |`;

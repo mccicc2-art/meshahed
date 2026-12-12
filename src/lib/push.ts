@@ -3,6 +3,7 @@ import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient, hasServiceKey } from "@/lib/supabase/service";
 import { BURST, linkAlertKey, linkAlertText, memberSide, type LinkAlert } from "@/core/linkAlert";
+import { linkFailureOfAlert, noticeFor, noticeText, type LinkFailInput, type LinkFailNotice, type LinkFailRecord } from "@/core/linkFailures";
 import { getDict, num, type Dict, type Locale } from "@/core/i18n";
 import { RATE_PUSH_FROM_HOUR, RATE_PUSH_WEEKDAY, RATE_QUEUE_MIN, rateWeekOf } from "@/core/rateQueue";
 import { countRateQueueFor } from "@/lib/rateQueue";
@@ -234,13 +235,14 @@ async function checkPushReceipts(db: SupabaseClient, nowMs: number): Promise<voi
 }
 
 /** القلبُ: مستلمٌ واحد، نوعٌ واحد، ونصٌّ يُبنى بلغة كلِّ جهاز */
-async function deliver(input: { to: string; group: PushGroup | null; dedupe?: string; actorId?: string; build: (t: Dict, lang: Locale) => PushText | null }) {
-  if (!hasServiceKey()) return;
+/** 🆕 ٩٨٠ — يعيد عددَ ما أُرسل فعلاً (صفرٌ لمكتومٍ أو محظورٍ أو مفتاحٍ سبق أو فشل Expo) — لمن يكتب «وصله» */
+async function deliver(input: { to: string; group: PushGroup | null; dedupe?: string; actorId?: string; build: (t: Dict, lang: Locale) => PushText | null }): Promise<number> {
+  if (!hasServiceKey()) return 0;
   const db = await createServiceClient();
   const devices = await devicesOf(db, input.to);
-  if (!devices.length) return;
+  if (!devices.length) return 0;
   /* 🆕 `null` = إشعارُ حساب (انتهاءُ الاشتراك) لا يتبع مجموعةً تُكتم — يأتي مرّةً في عمر الاشتراك */
-  if (input.group && (await mutedOf(db, input.to)).includes(input.group)) return;
+  if (input.group && (await mutedOf(db, input.to)).includes(input.group)) return 0;
   if (input.actorId) {
     /* من حظرتَه لا يرنّ عندك — الكتابةُ نفسُها تُرفض في أغلب الأفعال، وهذا حزامٌ ثانٍ لما لا يُرفض */
     /* 🆕 T498 — **والاتّجاهان** كـ`is_blocked` في الجرس: من حظر المستلمَ لا يصل إليه بمنشنٍ ولا بغيره */
@@ -250,9 +252,9 @@ async function deliver(input: { to: string; group: PushGroup | null; dedupe?: st
       .or(`and(blocker_id.eq.${input.to},blocked_id.eq.${input.actorId}),and(blocker_id.eq.${input.actorId},blocked_id.eq.${input.to})`)
       .limit(1)
       .maybeSingle();
-    if (data) return;
+    if (data) return 0;
   }
-  if (input.dedupe && !(await claim(db, input.dedupe))) return;
+  if (input.dedupe && !(await claim(db, input.dedupe))) return 0;
   const batch: { token: string; text: PushText; dmNative: Dict | null }[] = [];
   for (const d of devices) {
     const t = getDict(d.lang);
@@ -260,7 +262,7 @@ async function deliver(input: { to: string; group: PushGroup | null; dedupe?: st
     /* القاموسُ نفسُه لنصوص الزرّين و«أنت:» في الإشعار الأصليّ — بلغة هذا الجهاز */
     if (text) batch.push({ token: d.token, text, dmNative: d.dmNative ? t : null });
   }
-  await send(db, batch, input.group ?? "account");
+  return (await send(db, batch, input.group ?? "account")).sent;
 }
 
 async function personOf(db: SupabaseClient, id: string): Promise<PersonLite | null> {
@@ -268,7 +270,7 @@ async function personOf(db: SupabaseClient, id: string): Promise<PersonLite | nu
   return (data as PersonLite | null) ?? null;
 }
 
-function quiet(fn: () => Promise<void>) {
+function quiet(fn: () => Promise<unknown>) {
   try {
     after(async () => {
       try {
@@ -410,7 +412,21 @@ export function logImportStop(source: string, why: string) {
   });
 }
 
-export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** 🆕 T837 — وصفُ السبب المنقّى للسجلّ، 🆕 T901 ولنصِّ رفض Trakt (لا يدخل مفتاحَ التنبيه) */ note?: string } = {}) {
+export function notifyLinkFailure(
+  alert: LinkAlert,
+  opts: {
+    log?: boolean;
+    /** 🆕 T837 — وصفُ السبب المنقّى للسجلّ، 🆕 T901 ولنصِّ رفض Trakt (لا يدخل مفتاحَ التنبيه) */
+    note?: string;
+    /** 🆕 المهمّة ٩٨٠ — صاحبُ الفشل (من جلسةٍ أو رابطٍ مُتحقَّقٍ منه): يُكتب في «فشل الربط» ويُبلغ — قبل حدِّ تكرار تنبيه المديرين */
+    user?: string | null;
+  } = {},
+) {
+  const user = opts.user;
+  if (user)
+    quiet(async () => {
+      await recordLinkFailure(linkFailureOfAlert(alert, opts.note), { user, hands: alert.hands });
+    });
   if (linkFailRecently(alert)) return;
   quiet(async () => {
     if (!hasServiceKey()) return;
@@ -442,6 +458,75 @@ export function notifyLinkFailure(alert: LinkAlert, opts: { log?: boolean; /** �
       await deliver({ to, group: null, dedupe: `${key}:${to}`, build: () => ({ title: text.title, body: text.body, url: "/admin/home" }) });
     }
   });
+}
+
+/**
+ * 🆕 المهمّة ٩٨٠ — **إشعارُ العضو بفشل ربطه** (أحمد ١٢ ديسمبر: «اذا فشل يجيه تنبيه بسبب الفشل سواء انه ما انتظر او طريقة اللي
+ * يعملها او نبلغه ان رصدنا المشكلة ونعمل على حلها»): النصُّ في `core/linkFailures` بلغة كلِّ جهاز، ويفتح «الربط».
+ * إشعارُ حسابٍ لا مجموعةَ له تُكتم. مفتاحُه الحالةُ والنوع: لا يصل النوعُ نفسُه مرّتين للحالة نفسِها مهما تكرّر النداء.
+ * **يُنتظر ويعيد عددَ ما أُرسل** — صفرٌ يعني أنّه لم يصل أحداً، فلا يُكتب «وصله» في الإدارة.
+ */
+export async function notifyLinkFailureMember(input: { to: string; platform: string; notice: LinkFailNotice; caseId: string }): Promise<number> {
+  try {
+    /* ما أُرسل فعلاً لا عددُ الأجهزة: مفتاحٌ سبق أو فشلُ Expo لا يُكتب «وصله» (المراجعةُ المستقلّة) */
+    return await deliver({
+      to: input.to,
+      group: null,
+      dedupe: `linkfail-member:${input.caseId}:${input.notice}`,
+      build: (_t, lang) => noticeText(input.notice, input.platform, lang),
+    });
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 🆕 المهمّة ٩٨٠ — **كتابةُ فشل الربط باسم صاحبه، ثمّ إشعارُه**. القرارُ (ما يُعدّ فشلاً، وأيُّ إشعار) في `core/linkFailures.ts`؛
+ * هنا الكتابةُ بمفتاح الخدمة (`record_link_failure`، الهجرة ٣٣٣) والإشعار. **يُنادى من داخل `after`/`quiet`** — صاحبُ الطلب لا
+ * ينتظره، وفشلُه صامت. 🔑 الهويّةُ من جلسةٍ أو رابطٍ مُتحقَّقٍ منه وحدَه (يمرّرها المنادي): مسارُ القياس مفتوحٌ للزائر، ومعرّفٌ من
+ * رمزٍ غيرِ مُتحقَّقٍ كان سيكتب فشلاً باسم غيره ويرسل له إشعاراً.
+ */
+export type LinkFailContext = { user: string; /** العضوُ يربط أو يزامن بيده الآن */ hands: boolean; device?: string | null; version?: string | null; lang?: "ar" | "en" | null };
+
+export async function recordLinkFailure(f: LinkFailInput, ctx: LinkFailContext): Promise<void> {
+  if (!hasServiceKey()) return;
+  try {
+    const db = await createServiceClient();
+    const { data, error } = await db
+      .rpc("record_link_failure", {
+        p_user: ctx.user,
+        p_platform: f.platform,
+        p_kind: f.kind,
+        p_stage: f.stage,
+        p_reason: f.reason,
+        p_detail: f.detail,
+        p_ms: f.ms,
+        p_device: ctx.device && /^[\w-]{1,24}$/.test(ctx.device) ? ctx.device : null,
+        p_version: ctx.version && /^[\w.]{1,24}$/.test(ctx.version) ? ctx.version : null,
+        p_lang: ctx.lang ?? null,
+      })
+      .abortSignal(AbortSignal.timeout(5_000));
+    if (error || !data) return;
+    const rec = data as LinkFailRecord;
+    const notice = noticeFor(f, rec);
+    if (!notice) return;
+    const sent = await notifyLinkFailureMember({ to: ctx.user, platform: f.platform, notice, caseId: rec.id });
+    /* لم يُرسل شيء (لا جهاز، أو مكتوم) ⇒ يبقى «ما وصله» فارغاً ليُرى في الإدارة. ومفتاحُ التكرار يُحجز قبل Expo: فشلُ Expo لا يُعاد — ميلٌ مقصودٌ إلى عدم الإزعاج */
+    if (sent > 0) await markLinkFailureNoticed(rec.id, notice);
+  } catch {
+    /* القياسُ والإشعارُ لا يُفشلان شيئاً */
+  }
+}
+
+/** «ما وصله» في بطاقة الإدارة — و«نعمل على حلّها» يجعل الحالةَ كذلك */
+export async function markLinkFailureNoticed(id: string, notice: LinkFailNotice): Promise<void> {
+  try {
+    if (!hasServiceKey()) return;
+    const db = await createServiceClient();
+    await db.rpc("link_failure_noticed", { p_id: id, p_notice: notice }).abortSignal(AbortSignal.timeout(5_000));
+  } catch {
+    /* الإشعارُ وصل؛ السطرُ وحدَه تأخّر */
+  }
 }
 
 /**

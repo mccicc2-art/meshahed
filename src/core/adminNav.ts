@@ -17,7 +17,7 @@
  * - «الوكلاء» إلى «القرارات»: من يرفع البنودَ وتشغيلُه وإيقافُه في تبويب القرار نفسه.
  *
  * 🆕 **المهمّة ٨٤٣** (أحمد ٨ ديسمبر: «ليه في أكثر من مكان اتخاذ قرار؟»، واختار «أ»: صندوقٌ واحد): «غرفة القيادة» و«البنود»
- * صارا «صندوق القرارات» — خمسةَ عشرَ قسماً. وكلُّ ما ينتظر كلمةَ المالك (بندُ وكيل · موافقةُ رفع · مشكلةٌ حيّة · بلاغٌ أو طلب)
+ * صارا «صندوق القرارات» — خمسةَ عشرَ قسماً (ثمّ ستّةَ عشرَ بـ«فشل الربط»، المهمّة ٩٨٠). وكلُّ ما ينتظر كلمةَ المالك (بندُ وكيل · موافقةُ رفع · مشكلةٌ حيّة · بلاغٌ أو طلب)
  * بطاقةٌ فيه، وشارةُ «القرارات» عددُ بطاقاته؛ فلا يحمل تبويبٌ آخر شارةً لشيءٍ بطاقتُه في الصندوق.
  */
 
@@ -52,6 +52,8 @@ export const ADMIN_TABS: AdminTab[] = [
       { key: "home", href: "/admin/home", label: "المؤشّرات", also: ["/admin/metrics"] },
       { key: "overview", href: "/admin", label: "الاستقرار" },
       { key: "health", href: "/admin/health", label: "الأداء والحماية" },
+      /* 🆕 المهمّة ٩٨٠ — كلُّ ربطٍ لم ينجح بحساب صاحبه (أحمد ١٢ ديسمبر). متابعةٌ لا قرارُ مالك: شارتُه على «المتابعة» لا في الصندوق */
+      { key: "linkfail", href: "/admin/link-failures", label: "فشل الربط" },
     ],
   },
   {
@@ -140,6 +142,8 @@ export interface AdminStatusInput {
   /** المشاكلُ الحيّة بلغة المالك (`getLiveInbox`): أعطالُ الأسبوع، وتوصياتُ الحماية، وما لم يوجّه فيه منها بعد */
   live: { errors: number | null; health: number | null; pending: number } | null;
   agents: { total: number; paused: number } | null;
+  /** 🆕 ٩٨٠ — `admin_link_failure_counts` (الهجرة ٣٣٣): فشلُ اليوم، والحالاتُ المفتوحة. اختياريٌّ كي لا تنكسر مداخلُ أقدم */
+  linkFails?: { today: number; waiting: number } | null;
 }
 
 export interface SectionStatus {
@@ -166,6 +170,8 @@ export function sectionStatus(key: string, s: AdminStatusInput): SectionStatus |
       return typeof s.live?.errors === "number" ? { text: s.live.errors > 0 ? `مشاكل هذا الأسبوع: ${s.live.errors}` : "لا مشاكل هذا الأسبوع" } : null;
     case "health":
       return typeof s.live?.health === "number" ? { text: s.live.health > 0 ? `توصيات: ${s.live.health}` : "لا توصيات" } : null;
+    case "linkfail":
+      return s.linkFails ? wait(s.linkFails.waiting, `اليوم: ${s.linkFails.today} · بانتظار الحل`, s.linkFails.today > 0 ? `اليوم: ${s.linkFails.today} · لا شيء ينتظر` : "لا فشل اليوم") : null;
     case "command":
       return s.decisions === null ? null : wait(s.decisions, "تنتظر كلمتك", "لا شيء ينتظرك");
     case "agents":

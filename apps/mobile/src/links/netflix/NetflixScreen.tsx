@@ -59,6 +59,11 @@ export type PlatformLoginProps = {
   onClose: () => void;
   /** اختار ملفَّه: اسمُه، وما يعدّ ما فيه للسؤال */
   onFound: (name: string, count: () => Promise<{ episodes: number; movies: number }>) => void;
+  /**
+   * 🆕 المهمّة ٩٨٠ — أين بلغ العضوُ في صفحة المنصّة (كلمةٌ من `[\w.-]{1,16}`: `start` · `amazon.mfa` · `gate` · `social` …) وكم مرّةً
+   * نُقل إلى صفحة الدخول. اختياريّ: منصّةٌ لا تقوله تُقاس بإغلاقها ومدّتها وحدهما.
+   */
+  onStage?: (stage: string, signins?: number) => void;
 };
 export type PlatformDriver = {
   platform: PlatformKind;
@@ -196,7 +201,29 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
     if (!nfx) setOverlay("consent");
   }, [d, nfx]);
 
+  /* 🆕 المهمّة ٩٨٠ — **نافذةُ دخولٍ أُغلقت قبل أن تكتمل**: علامةٌ بنوع `<منصّة>.login` ونتيجةِ `closed`، ومعها أين وقف وكم مضى. الخادمُ يكتبها
+     في «فشل الربط» باسم صاحبها إن مضى فيها (`core/linkFailures.ts`) ويُبلغه بما يفعل — عضوُ ١١ ديسمبر أغلقها ستَّ مرّاتٍ ولم يعرف أحد */
+  const login = useRef({ at: 0, stage: "start", signins: 0, found: false, why: "link" as LoginWhy });
+  const onStage = useCallback((stage: string, signins?: number) => {
+    login.current.stage = /^[\w.-]{1,16}$/.test(stage) ? stage : "-";
+    if (typeof signins === "number") login.current.signins = signins;
+  }, []);
+  const markClosed = useCallback(() => {
+    const l = login.current;
+    if (l.at && !l.found) mark("nfx.sync", Math.min(600_000, Date.now() - l.at), { kind: `${drv.platform}.login`, result: "closed", stg: l.stage, count: l.signins, src: l.why });
+    l.at = 0;
+  }, [drv.platform]);
+  const closeLogin = useCallback(() => {
+    markClosed();
+    setOverlay(null);
+  }, [markClosed]);
+  /* والخروجُ من الصفحة كلِّها والنافذةُ مفتوحة (زرُّ الرجوع في أندرويد أو سحبةُ الرجوع) إغلاقٌ كذلك */
+  const markClosedRef = useRef(markClosed);
+  markClosedRef.current = markClosed;
+  useEffect(() => () => markClosedRef.current(), []);
+
   const openLogin = (w: LoginWhy) => {
+    login.current = { at: Date.now(), stage: "start", signins: 0, found: false, why: w };
     setWhy(w);
     setOverlay("login");
   };
@@ -205,6 +232,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
   useEffect(() => {
     if (acted.current || !nfx || (act !== "relogin" && act !== "profile")) return;
     acted.current = true;
+    login.current = { at: Date.now(), stage: "start", signins: 0, found: false, why: act };
     setWhy(act);
     setOverlay("login");
   }, [act, nfx]);
@@ -227,6 +255,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
   /* الدخولُ واختيارُ الملفّ ⇐ ما فيه يُعدّ للسؤال (إعادةُ الدخول للملفّ نفسِه لا تسأل). القراءةُ للعدّ في صفحة كلِّ منصّة (`count`) */
   const onFound = useCallback(
     async (name: string, count: () => Promise<{ episodes: number; movies: number }>) => {
+      login.current.found = true;
       if (uid) setLocal(drv.writeLocal(uid, { expired: false, profile: false, loginFails: 0 }));
       if (why === "relogin" && nfx?.profile_label && nfx.profile_label === name) {
         setOverlay(null);
@@ -274,7 +303,7 @@ export function PlatformScreen({ drv }: { drv: PlatformDriver }) {
   const sheets = (
     <>
       {overlay === "consent" ? <ConsentSheet drv={drv} onClose={() => (nfx ? setOverlay(null) : router.back())} onContinue={() => openLogin("link")} /> : null}
-      {overlay === "login" ? <drv.Login why={why} d={d} onClose={() => setOverlay(null)} onFound={(n, c) => void onFound(n, c)} /> : null}
+      {overlay === "login" ? <drv.Login why={why} d={d} onClose={closeLogin} onFound={(n, c) => void onFound(n, c)} onStage={onStage} /> : null}
       {/* 🆕 السؤالُ يطلع فوق مدار الربط نفسِه — لا تعود صفحةُ نتفليكس بينهما (التصميمُ المعتمد «و١») */}
       {overlay === "ask" && found ? <LinkingCover d={d} platform={drv.platform} reading={false} /> : null}
       {overlay === "ask" && found ? <AskSheet drv={drv} found={found} busy={busy} onClose={() => setOverlay(null)} onChoose={(a) => void choose(a)} /> : null}

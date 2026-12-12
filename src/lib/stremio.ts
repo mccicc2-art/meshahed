@@ -58,5 +58,5 @@ export async function stremioOwner(token: string): Promise<(LinkOwner & { client
 export async function recordStremioSignal(userId: string, video: StremioVideo, tmdbId: number, played = false, client: AddonClient = "stremio"): Promise<void> {
   /* 🆕 T839 — القاعدةُ لم تُجب (`null`): السؤالُ ضاع صامتاً ⇒ ينبّه المديرين ويُكتب، مرّةً في اليوم لكلِّ تطبيق */
   const r = await recordSignal(userId, client, video.kind, tmdbId, video.kind === "tv" ? video.season : null, video.kind === "tv" ? video.episode : null, played);
-  if (r == null) notifyLinkFailure({ what: client, code: "record", hands: false }, { log: true });
+  if (r == null) notifyLinkFailure({ what: client, code: "record", hands: false }, { log: true, user: userId });
 }
