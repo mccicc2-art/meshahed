@@ -47,13 +47,15 @@ function Head({ title }: { title: string }) {
 
 /** المشاعرُ الستّة — لمسةٌ ثانيةٌ على المختار تُلغيه.
  *  🆕 T975 (أحمد «المشاعر أ»، التصميم feel1) — **صفّان من ثلاثة**: ستّةٌ في سطرٍ واحدٍ تضيق على الآيفون الصغير. شعورٌ قديمٌ مختارٌ
- *  («جيد · عادي · سيئ») يظهر سابعاً مختاراً كي يُرى ويُلغى، ولا يُعرض لغيره */
+ *  («جيد · عادي · سيئ») يظهر سابعاً مختاراً كي يُرى ويُلغى، ولا يُعرض لغيره. ⚠️ T988: صار سطراً واحداً بطلب أحمد (انظر تحت) */
 export function FeelingRow({ value, onChange }: { value: Feeling | null; onChange: (f: Feeling | null) => void }) {
   const { t, tokens } = useApp();
   return (
     <View>
       <Head title={t.rateFeelAsk} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 14 }}>
+      {/* 🆕 T988 (أحمد ١٢ ديسمبر بلقطة الصفّين: «هذي اعملها صف واحد») — الستّةُ في سطرٍ واحد بحصصٍ متساوية: الدائرةُ أصغر (٤٠)
+          والكلمةُ تصغر لتتّسع على الآيفون الصغير بدل أن تلتفّ. والشعورُ القديمُ المختارُ سابعٌ في السطر نفسِه */}
+      <View style={{ flexDirection: "row" }}>
         {[...FEELINGS, ...(value && !(FEELINGS as readonly string[]).includes(value) ? [value] : [])].map((f) => {
           const on = value === f;
           return (
@@ -66,12 +68,12 @@ export function FeelingRow({ value, onChange }: { value: Feeling | null; onChang
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               accessibilityLabel={t.feelingLabel(f)}
-              style={{ width: "33.333%", alignItems: "center", gap: 5, minHeight: 44 }}
+              style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 5, minHeight: 44 }}
             >
-              <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: tokens.surface2, borderWidth: 2, borderColor: on ? tokens.accent : "transparent", opacity: value && !on ? 0.55 : 1 }}>
-                <Text size={25} maxFontSizeMultiplier={1}>{FEELING_EMOJI[f]}</Text>
+              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: tokens.surface2, borderWidth: 2, borderColor: on ? tokens.accent : "transparent", opacity: value && !on ? 0.55 : 1 }}>
+                <Text size={21} maxFontSizeMultiplier={1}>{FEELING_EMOJI[f]}</Text>
               </View>
-              <Text size={11.5} weight={on ? "800" : "500"} color={on ? tokens.accent : tokens.muted} maxFontSizeMultiplier={1.2}>{t.feelingLabel(f)}</Text>
+              <Text size={11} weight={on ? "800" : "500"} color={on ? tokens.accent : tokens.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.2}>{t.feelingLabel(f)}</Text>
             </Pressable>
           );
         })}

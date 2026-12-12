@@ -56,18 +56,27 @@ export function WatchedHowSheet({
   );
   const started = show.me.watched_count > 0;
   const [whole, setWhole] = useState(!started || !seasons.length);
-  /** الافتراضُ حيث يقف: أوّلُ موسمٍ لم يكتمل، وآخرُ حلقةٍ شوهدت فيه (أو أوّلُها) */
+  /**
+   * الافتراضُ حيث يقف فعلاً: **أبعدُ حلقةٍ شوهدت** (لا أوّلُ موسمٍ ناقص — حلقةٌ فاتته في الموسم الأوّل كانت تجعل الافتراضَ هناك فيُزيل
+   * «احفظ» علامةَ ما بعدها، مراجعةُ الوكيل). لم يبدأ ⇒ أوّلُ حلقةٍ في أوّل موسم.
+   */
   const start = useMemo(() => {
-    const open = seasons.find((s) => Array.from({ length: s.count }, (_, i) => s.first + i).some((e) => !watched.has(episodeKey(s.n, e)))) ?? seasons[seasons.length - 1];
-    if (!open) return null;
-    let last = open.first;
-    for (let i = 0; i < open.count; i++) if (watched.has(episodeKey(open.n, open.first + i))) last = open.first + i;
-    return { s: open.n, e: last };
+    for (let k = seasons.length - 1; k >= 0; k--) {
+      const s = seasons[k]!;
+      for (let i = s.count - 1; i >= 0; i--) if (watched.has(episodeKey(s.n, s.first + i))) return { s: s.n, e: s.first + i };
+    }
+    return seasons[0] ? { s: seasons[0].n, e: seasons[0].first } : null;
   }, [seasons, watched]);
   const [season, setSeason] = useState<number | null>(start?.s ?? null);
   const [episode, setEpisode] = useState<number | null>(start?.e ?? null);
   const [choice, setChoice] = useState<SeasonChoice>({ kind: "now" });
   const cur = seasons.find((s) => s.n === season) ?? null;
+  /** موسمٌ طويلٌ (ترقيمٌ مطلقٌ بمئات الحلقات، D-603): الحلقاتُ مئةً مئة — لا ألفُ زرٍّ في الورقة */
+  const PAGE = 100;
+  /* −١ = صفحةُ الحلقة المختارة (الافتراض) حتى يلمس صفحةً بنفسه */
+  const [page, setPage] = useState(-1);
+  const pageOf = (s: { first: number }, e: number) => Math.floor((e - s.first) / PAGE);
+  const pageNow = cur ? (episode != null && page === -1 ? pageOf(cur, episode) : page) : 0;
 
   const plan = useMemo((): HowPlan | null => {
     if (whole) return { whole: true, choice };
@@ -91,8 +100,8 @@ export function WatchedHowSheet({
     return { whole: false, choice, add, remove };
   }, [whole, cur, episode, seasons, watched, choice, show.episode_run_time]);
 
-  /* لا شيءَ يتغيّر (وصل حيث هو) ⇒ «احفظ» يُغلق فقط — ولا طلبَ فارغ */
-  const nothing = !!plan && !plan.whole && !plan.add.length && !plan.remove.length && plan.choice.kind === "now";
+  /* لا شيءَ يتغيّر (وصل حيث هو) ⇒ «احفظ» يُغلق فقط — ولا طلبَ فارغ. والتاريخُ وحدَه لا يُعدّ تغييراً: يُطبَّق على ما عُلّم الآن، ولا شيءَ عُلّم */
+  const nothing = !!plan && !plan.whole && !plan.add.length && !plan.remove.length;
 
   return (
     <Sheet title={t.howMuchTitle} onClose={onClose} scroll>
@@ -130,6 +139,22 @@ export function WatchedHowSheet({
                       let last = s.first;
                       for (let i = 0; i < s.count; i++) if (watched.has(episodeKey(s.n, s.first + i))) last = s.first + i;
                       setEpisode(last);
+                      setPage(pageOf(s, last));
+                    }}
+                  />
+                ))}
+              </ScrollView>
+            ) : null}
+            {cur && cur.count > PAGE ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {Array.from({ length: Math.ceil(cur.count / PAGE) }, (_, k) => k).map((k) => (
+                  <Chip
+                    key={k}
+                    label={`${cur.first + k * PAGE}–${cur.first + Math.min(cur.count, (k + 1) * PAGE) - 1}`}
+                    active={pageNow === k}
+                    onPress={() => {
+                      haptic.pick();
+                      setPage(k);
                     }}
                   />
                 ))}
@@ -137,7 +162,7 @@ export function WatchedHowSheet({
             ) : null}
             {cur ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {Array.from({ length: cur.count }, (_, i) => cur.first + i).map((e) => (
+                {Array.from({ length: Math.min(PAGE, cur.count - pageNow * PAGE) }, (_, i) => cur.first + pageNow * PAGE + i).map((e) => (
                   <Chip
                     key={e}
                     size="md"

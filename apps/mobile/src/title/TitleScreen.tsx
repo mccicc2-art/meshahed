@@ -665,10 +665,13 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
    * لما عُلّم الآن وحدَه. والاكتمالُ يصعد انبثاقَ التقييم بمساره نفسِه (انتقالُ «غير منتهٍ ⇒ منتهٍ»)، فلا إشعارَ معه.
    */
   const [howOpen, setHowOpen] = useState(false);
+  /** الكتابةُ جاريةٌ: الخانةُ تبهت ولا تُلمس — لمسةٌ ثانيةٌ على «شاهدته» المتفائل كانت تلغي ما لم يُكتب بعد (مراجعةُ الوكيل) */
+  const [howBusy, setHowBusy] = useState(false);
   const saveHow = (plan: HowPlan) => {
     if (d?.kind !== "tv") return;
     const show = d;
     setHowOpen(false);
+    setHowBusy(true);
     /* نافذةُ الورقة تنسحب: الانبثاقُ الذي يصعد بالاكتمال ينتظر انسحابَها (مهلةُ `closeWhen` نفسُها) */
     setWhenHold(true);
     setTimeout(() => setWhenHold(false), Platform.OS === "ios" ? 700 : 260);
@@ -694,21 +697,34 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
             await write<TrackResult>("/api/v1/track/watch-up-to", { showTmdbId: show.id, episodes: plan.add, title: show.name, posterPath: show.poster_path } satisfies WatchUpToBody);
           eps = plan.add.map((x) => ({ s: x.season, e: x.episode }));
         }
+        /* الحلقاتُ كُتبت: فشلُ التاريخ بعدها يُقال وحدَه (المشاهدةُ محفوظةٌ بتاريخ اليوم) ولا يُسقط انبثاقَ التقييم */
+        let datesFailed = false;
         const c = plan.choice;
         if (c.kind !== "now" && eps.length) {
+          /* ستّون موسماً في الطلب — حدُّ الخادم (`SEASONS_PER_CALL` في `commitSeasonDates`) */
           const ss = [...new Set(eps.map((x) => x.s))];
-          await write<SeasonDatesResult>("/api/v1/track/season-dates", {
-            showTmdbId: show.id,
-            seasons: c.kind === "aired" ? ss : [],
-            at: c.kind === "at" ? ss.map((s) => ({ s, at: c.at })) : [],
-            episodes: eps,
-          } satisfies SeasonDatesBody);
+          try {
+            for (let i = 0; i < ss.length; i += 60) {
+              const part = new Set(ss.slice(i, i + 60));
+              await write<SeasonDatesResult>("/api/v1/track/season-dates", {
+                showTmdbId: show.id,
+                seasons: c.kind === "aired" ? [...part] : [],
+                at: c.kind === "at" ? [...part].map((s) => ({ s, at: c.at })) : [],
+                episodes: eps.filter((x) => part.has(x.s)),
+              } satisfies SeasonDatesBody);
+            }
+          } catch {
+            datesFailed = true;
+          }
         }
-        if (!(completes && show.me.rating == null)) setToast({ text: t.howMuchSaved, tone: "success" });
+        if (datesFailed) setToast({ text: t.seasonWhenSaveFailed, tone: "error" });
+        else if (!(completes && show.me.rating == null)) setToast({ text: t.howMuchSaved, tone: "success" });
         settle();
       } catch (e) {
         setReviewOpen((v) => (v === "prompt" ? false : v));
         fail(e);
+      } finally {
+        setHowBusy(false);
       }
     })();
   };
@@ -903,7 +919,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
               watched={done}
               busy={
                 follow.isPending ? "watch"
-                : movieWatched.isPending || showWatched.isPending || showUnwatched.isPending ? "watched"
+                : movieWatched.isPending || showWatched.isPending || showUnwatched.isPending || howBusy ? "watched"
                 : null
               }
               onPress={(k) => {
@@ -921,6 +937,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
                   if (unreleased && !d.me.watched) setToast({ text: t.releaseLockedToast, tone: "info" });
                   else movieWatched.mutate(!d.me.watched);
                 }
+                else if (howBusy) return;
                 else if (done) showUnwatched.mutate();
                 else setHowOpen(true);
               }}
