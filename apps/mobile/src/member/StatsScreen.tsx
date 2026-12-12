@@ -5,8 +5,9 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, downloadTo } from "../api";
-import { File, Paths } from "expo-file-system";
+import { api, ApiError } from "../api";
+import { SharePreview } from "../share/SharePreview";
+import { LinkSharePreview } from "../share/LinkSharePreview";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
 import { Icon, type IconName } from "../icons";
@@ -31,7 +32,6 @@ import { avatarSource } from "../avatarSource";
 import { posterFor } from "../poster";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { matchVerdict } from "@/core/matchVerdict";
-import { shareLink } from "../shareSheet";
 import { tp, useLayout } from "../layout";
 
 /**
@@ -114,6 +114,7 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
   const openWeb = useCallback((path: string) => void shell.open(path, from === "web" ? undefined : { returnTo: from }), [from]);
   /* 🆕 D-1214 — مشاركتي: **رابطُ صفحة إحصاءاتي العامّة** (`/u/{username}/stats`). صورةُ البطاقة (`/api/share`) تحتاج وحدةً
      أصليّة (`expo-sharing`) لا تصل بتحديثٍ هوائيّ — تأتي مع أوّل بناءٍ أصليٍّ قادم؛ وبلا اسم مستخدمٍ لا رابطَ يُشارك فلا زرّ */
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
   const shareMine = useCallback(() => {
     const person = q.data?.person;
     const u = person?.username;
@@ -122,7 +123,8 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
     const url = `${CONFIG.apiBase}${shortPath(`/u/${u}/stats`, { lang: locale })}`;
     /* 🆕 T650 — الرابطُ مرّةً واحدة (آيفون كان يرسله في النصّ وفي خانته — «2 Links»): وصفةُ صفحة العمل نفسُها */
     const title = `${t.statsPageTitle} — ${person.hide_name ? `@${u}` : displayNameOf(person, t.anonymousUser)}`;
-    void shareLink(title, url).catch(() => {});
+    /* 🆕 T976 — المعاينةُ أوّلاً: رابطُ الإحصاءات يصل ببطاقة الملفّ (`/s` — «الإحصائيّاتُ بلا بطاقةٍ خاصّة بها») فهي ما يُعايَن */
+    setLinkShare({ name: title, url, og: `/api/og/u/${encodeURIComponent(u.toLowerCase())}` });
   }, [q.data, locale, t]);
 
   const [sheet, setSheet] = useState<null | { kind: "works"; title: string; works: MemberTasteWork[]; total: number; head?: { face?: string | null; sub?: string } } | { kind: "all"; key: keyof MemberTaste["all"] } | { kind: "match" }>(null);
@@ -265,6 +267,7 @@ export function StatsScreen({ username, from }: { username?: string; from: Nativ
           }}
         />
       ) : null}
+      {linkShare ? <LinkSharePreview {...linkShare} onClose={() => setLinkShare(null)} /> : null}
     </View>
   );
 }
@@ -781,27 +784,9 @@ function MatchSheet({
   const m = d.match!;
   const ar = locale !== "en";
   const name = displayNameOf(d.person, t.anonymousUser);
-  const [sharing, setSharing] = useState(false);
-  const [shareErr, setShareErr] = useState(false);
-  async function shareMatch() {
-    if (sharing || !d.person.username) return;
-    setSharing(true);
-    setShareErr(false);
-    try {
-      for (const f of Paths.cache.list()) {
-        if (f instanceof File && f.name.startsWith("loopz-match-")) f.delete();
-      }
-      const file = new File(Paths.cache, `loopz-match-${Date.now()}.png`);
-      await downloadTo(`/api/v1/me/match-card/image?u=${encodeURIComponent(d.person.username)}`, file);
-      const Sharing = await import("expo-sharing");
-      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-      await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: ar ? "شارك التطابق" : "Share the match" });
-    } catch {
-      setShareErr(true);
-    } finally {
-      setSharing(false);
-    }
-  }
+  /* 🆕 T976 — «شارك التطابق» يفتح المعاينة: صورةُ التطابق كما ستخرج، ومنها «احفظ الصورة» و«شارك الصورة» (أحمد ١٢ ديسمبر) */
+  const [matchOpen, setMatchOpen] = useState(false);
+  const matchTitle = ar ? "شارك التطابق" : "Share the match";
   const maxShared = Math.max(1, ...m.shared.flatMap((r) => [r.mine, r.theirs]));
   const avatar = (url: string | null | undefined, label: string, ring: string) => (
     <View style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: ring, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
@@ -895,8 +880,16 @@ function MatchSheet({
         </View>
         {d.person.username ? (
           <View style={{ marginTop: 14, gap: 6 }}>
-            <Button size="sm" variant="ghost" label={ar ? "شارك التطابق" : "Share the match"} busy={sharing} onPress={() => void shareMatch()} />
-            {shareErr ? <Text size={12} muted>{t.shareFailed}</Text> : null}
+            <Button size="sm" variant="ghost" label={matchTitle} onPress={() => setMatchOpen(true)} />
+            {matchOpen ? (
+              <SharePreview
+                title={matchTitle}
+                formats={[{ id: "match", label: matchTitle }]}
+                imagePath={() => `/api/v1/me/match-card/image?u=${encodeURIComponent(d.person.username!)}`}
+                dialogTitle={matchTitle}
+                onClose={() => setMatchOpen(false)}
+              />
+            ) : null}
           </View>
         ) : null}
         {m.plus ? (

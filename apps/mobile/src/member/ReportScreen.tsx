@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { File, Paths } from "expo-file-system";
-import { downloadTo, write } from "../api";
+import { write } from "../api";
+import { SharePreview } from "../share/SharePreview";
 import { useApp } from "../state";
 import { Text } from "../ui";
 import { Icon, type IconName } from "../icons";
@@ -68,31 +68,23 @@ export const myReportKey = (period: ReportPeriod, offset = 0) => ["me:reports", 
  */
 export function useShareReport(period: ReportPeriod) {
   const { t } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  /* المدّةُ تبدّلت ⇒ خطأُ المدّة السابقة ليس خطأَها */
-  useEffect(() => setError(null), [period]);
-  const share = useCallback(async () => {
-    if (busy) return;
+  /* 🆕 T976 — **المعاينةُ أوّلاً** (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة لازم يكون فيه معاينة»): صورةُ المدّة المعروضة في `SharePreview`
+     ومنها «احفظ الصورة» و«شارك الصورة» — التقريرُ بلا رابطٍ عامّ فلا زرَّ رابط. التنزيلُ والكنسُ والخطأُ صارت في المعاينة */
+  const [open, setOpen] = useState(false);
+  const share = useCallback(() => {
     haptic.pick();
-    setBusy(true);
-    setError(null);
-    try {
-      for (const f of Paths.cache.list()) {
-        if (f instanceof File && f.name.startsWith("loopz-report-")) f.delete();
-      }
-      const file = new File(Paths.cache, `loopz-report-${period}-${Date.now()}.png`);
-      await downloadTo(`/api/v1/me/report/image?p=${period}`, file);
-      const Sharing = await import("expo-sharing");
-      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-      await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: t.shareReportTitle });
-    } catch {
-      setError(t.shareFailed);
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, period, t]);
-  return { busy, error, share };
+    setOpen(true);
+  }, []);
+  const preview = open ? (
+    <SharePreview
+      title={t.shareReportTitle}
+      formats={[{ id: "report", label: t.shareReportTitle }]}
+      imagePath={() => `/api/v1/me/report/image?p=${period}`}
+      dialogTitle={t.shareReportTitle}
+      onClose={() => setOpen(false)}
+    />
+  ) : null;
+  return { busy: false, error: null as string | null, share, preview };
 }
 
 /* 🆕 D-1583 — **سحبُ التحديث ذهب مع ثبات الصفحة** («١أ»: تتحدّث تلقائيّاً كلّما فتحت الصفحة أو غيّرت المدّة): كلُّ تركيبٍ يجلب

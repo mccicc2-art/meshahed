@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
-import { File, Paths } from "expo-file-system";
 import { useQuery } from "@tanstack/react-query";
-import { api, downloadTo } from "../api";
+import { api } from "../api";
+import { SharePreview } from "../share/SharePreview";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Sheet } from "../library/Sheet";
@@ -24,8 +24,6 @@ export function HistoryShareSheet({ onClose }: { onClose: () => void }) {
   const { t, tokens } = useApp();
   const [period, setPeriod] = useState<"week" | "month">("week");
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ["me:history-card", period],
     queryFn: async () => (await api<HistoryCardPayload>(`/api/v1/me/history-card?p=${period}`)).data,
@@ -34,7 +32,6 @@ export function HistoryShareSheet({ onClose }: { onClose: () => void }) {
   /* مدّةٌ أخرى: ما أُخفي في الأولى ليس قرارَ الثانية */
   useEffect(() => {
     setHidden(new Set());
-    setError(null);
   }, [period]);
 
   const titles = q.data?.titles ?? [];
@@ -51,27 +48,15 @@ export function HistoryShareSheet({ onClose }: { onClose: () => void }) {
     });
   }, []);
 
-  const share = useCallback(async () => {
-    if (busy || !shown.length) return;
+  /* 🆕 T976 — «شارك» يفتح المعاينة (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة لازم يكون فيه معاينة»): الصورةُ بما بقي مُشعلاً، ومنها
+     «احفظ الصورة» و«شارك الصورة». السجلُّ بلا رابطٍ عامّ فلا زرَّ رابط؛ والورقةُ تبقى تحتها فيُعاد الاختيارُ ثمّ المعاينة */
+  const [preview, setPreview] = useState<string | null>(null);
+  const share = useCallback(() => {
+    if (!shown.length) return;
     haptic.pick();
-    setBusy(true);
-    setError(null);
-    try {
-      for (const f of Paths.cache.list()) {
-        if (f instanceof File && f.name.startsWith("loopz-history-")) f.delete();
-      }
-      const file = new File(Paths.cache, `loopz-history-${period}-${Date.now()}.png`);
-      const hide = [...hidden].join(",");
-      await downloadTo(`/api/v1/me/history-card/image?p=${period}${hide ? `&hide=${encodeURIComponent(hide)}` : ""}`, file);
-      const Sharing = await import("expo-sharing");
-      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-      await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: t.historyShareTitle });
-    } catch {
-      setError(t.shareFailed);
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, shown.length, hidden, period, t]);
+    const hide = [...hidden].join(",");
+    setPreview(`/api/v1/me/history-card/image?p=${period}${hide ? `&hide=${encodeURIComponent(hide)}` : ""}`);
+  }, [shown.length, hidden, period]);
 
   return (
     <Sheet title={t.historyShareTitle} onClose={onClose}>
@@ -116,9 +101,11 @@ export function HistoryShareSheet({ onClose }: { onClose: () => void }) {
             })}
           </ScrollView>
         )}
-        {error ? <Text size={13} color={tokens.error}>{error}</Text> : null}
-        <Button label={busy ? t.shareBusy : t.historyShareCta} onPress={() => void share()} disabled={busy || !shown.length} />
+        <Button label={t.historyShareCta} onPress={share} disabled={!shown.length} />
       </View>
+      {preview ? (
+        <SharePreview title={t.historyShareTitle} formats={[{ id: "history", label: t.historyShareTitle }]} imagePath={() => preview} dialogTitle={t.historyShareTitle} onClose={() => setPreview(null)} />
+      ) : null}
     </Sheet>
   );
 }

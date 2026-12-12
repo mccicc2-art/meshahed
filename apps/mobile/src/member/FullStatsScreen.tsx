@@ -285,6 +285,7 @@ export function FullStatsScreen({ from }: { from: NativeRoot | "web"; initial?: 
           )}
         />
       )}
+      {sharing.preview}
     </View>
   );
 }
