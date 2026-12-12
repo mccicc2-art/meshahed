@@ -76,7 +76,7 @@ export function WatchedHowSheet({
   /* −١ = صفحةُ الحلقة المختارة (الافتراض) حتى يلمس صفحةً بنفسه */
   const [page, setPage] = useState(-1);
   const pageOf = (s: { first: number }, e: number) => Math.floor((e - s.first) / PAGE);
-  const pageNow = cur ? (episode != null && page === -1 ? pageOf(cur, episode) : page) : 0;
+  const pageNow = cur ? Math.max(0, page === -1 ? (episode != null ? pageOf(cur, episode) : 0) : page) : 0;
 
   const plan = useMemo((): HowPlan | null => {
     if (whole) return { whole: true, choice };
@@ -150,7 +150,8 @@ export function WatchedHowSheet({
                 {Array.from({ length: Math.ceil(cur.count / PAGE) }, (_, k) => k).map((k) => (
                   <Chip
                     key={k}
-                    label={`${cur.first + k * PAGE}–${cur.first + Math.min(cur.count, (k + 1) * PAGE) - 1}`}
+                    /* علامةُ اتّجاهٍ يساريّة حول الشَّرطة: المدى «1–100» يُقرأ كما هو في سطرٍ عربيّ ولا ينقلب «100–1» */
+                    label={`\u200E${cur.first + k * PAGE}\u200E–\u200E${cur.first + Math.min(cur.count, (k + 1) * PAGE) - 1}\u200E`}
                     active={pageNow === k}
                     onPress={() => {
                       haptic.pick();
