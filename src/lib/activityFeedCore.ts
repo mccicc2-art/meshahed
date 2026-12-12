@@ -3,7 +3,7 @@ import { getUserId, getFollows } from "@/lib/data";
 import { localizeFollows } from "@/lib/localize";
 import { posterUrl } from "@/core/media";
 import { reviewExcerpt } from "@/core/profileReviews";
-import { FEELINGS, type Feeling } from "@/core/ratingExtras";
+import { ALL_FEELINGS, type Feeling } from "@/core/ratingExtras";
 import type { Locale } from "@/core/i18n";
 import type { FeedCounts, FeedKind, FeedPayload, FeedWire } from "@/core/activityFeed";
 
@@ -18,7 +18,7 @@ import type { FeedCounts, FeedKind, FeedPayload, FeedWire } from "@/core/activit
  * **والأعدادُ للأزرار** في الصفحة الأولى من الجداول كلِّها (`count: exact, head`) لا ممّا حُمّل.
  */
 const LIMIT = 60;
-const asFeeling = (v: unknown): Feeling | null => (typeof v === "string" && (FEELINGS as readonly string[]).includes(v) ? (v as Feeling) : null);
+const asFeeling = (v: unknown): Feeling | null => (typeof v === "string" && (ALL_FEELINGS as readonly string[]).includes(v) ? (v as Feeling) : null);
 
 type RateRow = { tmdb_id: number; media_type: string; rating: number | null; feeling?: string | null; review: string | null; has_spoiler: boolean | null; title: string | null; poster_path: string | null; updated_at: string };
 type EpRow = { show_tmdb_id: number; season_number: number; episode_number: number; rating: number | null; feeling?: string | null; review: string | null; has_spoiler: boolean | null; images: unknown[] | null; updated_at: string };

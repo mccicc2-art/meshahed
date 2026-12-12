@@ -45,14 +45,16 @@ function Head({ title }: { title: string }) {
   );
 }
 
-/** الوجوهُ الخمسة — لمسةٌ ثانيةٌ على المختار تُلغيه */
+/** المشاعرُ الستّة — لمسةٌ ثانيةٌ على المختار تُلغيه.
+ *  🆕 T975 (أحمد «المشاعر أ»، التصميم feel1) — **صفّان من ثلاثة**: ستّةٌ في سطرٍ واحدٍ تضيق على الآيفون الصغير. شعورٌ قديمٌ مختارٌ
+ *  («جيد · عادي · سيئ») يظهر سابعاً مختاراً كي يُرى ويُلغى، ولا يُعرض لغيره */
 export function FeelingRow({ value, onChange }: { value: Feeling | null; onChange: (f: Feeling | null) => void }) {
   const { t, tokens } = useApp();
   return (
     <View>
       <Head title={t.rateFeelAsk} />
-      <View style={{ flexDirection: "row" }}>
-        {FEELINGS.map((f) => {
+      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 14 }}>
+        {[...FEELINGS, ...(value && !(FEELINGS as readonly string[]).includes(value) ? [value] : [])].map((f) => {
           const on = value === f;
           return (
             <Pressable
@@ -64,7 +66,7 @@ export function FeelingRow({ value, onChange }: { value: Feeling | null; onChang
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               accessibilityLabel={t.feelingLabel(f)}
-              style={{ flex: 1, alignItems: "center", gap: 5, minHeight: 44 }}
+              style={{ width: "33.333%", alignItems: "center", gap: 5, minHeight: 44 }}
             >
               <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: tokens.surface2, borderWidth: 2, borderColor: on ? tokens.accent : "transparent", opacity: value && !on ? 0.55 : 1 }}>
                 <Text size={25} maxFontSizeMultiplier={1}>{FEELING_EMOJI[f]}</Text>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildLines, counted, episodesWord, filmsWord, groupMonths, keepLine, monthLabel, monthTotals, subLine, type DiaryWire } from "./diary.ts";
+import { DIARY_ALL, buildLines, counted, episodesWord, filmsWord, groupMonths, keepLine, monthLabel, monthTotals, subLine, type DiaryWire } from "./diary.ts";
 
 const w = (p: Partial<DiaryWire>): DiaryWire => ({
   at: "2026-12-11T18:00:00.000Z", media_type: "tv", tmdb_id: 1, title: "X", poster: null, season: 1, episode: 1, runtime: 40,
@@ -49,10 +49,10 @@ test("filters and month totals", () => {
     w({ tmdb_id: 3, anime: true, rewatch: true }),
     w({ media_type: "movie", tmdb_id: 2, season: null, episode: null, at: "2026-11-02T10:00:00.000Z" }),
   ]);
-  assert.equal(lines.filter((l) => keepLine(l, { type: "tv", only: [] })).length, 1);
-  assert.equal(lines.filter((l) => keepLine(l, { type: "anime", only: [] })).length, 1);
-  assert.equal(lines.filter((l) => keepLine(l, { type: "all", only: ["rated"] })).length, 1);
-  assert.equal(lines.filter((l) => keepLine(l, { type: "all", only: ["rewatch"] })).length, 1);
+  assert.equal(lines.filter((l) => keepLine(l, { ...DIARY_ALL, type: "tv", only: [] })).length, 1);
+  assert.equal(lines.filter((l) => keepLine(l, { ...DIARY_ALL, type: "anime", only: [] })).length, 1);
+  assert.equal(lines.filter((l) => keepLine(l, { ...DIARY_ALL, type: "all", only: ["rated"] })).length, 1);
+  assert.equal(lines.filter((l) => keepLine(l, { ...DIARY_ALL, type: "all", only: ["rewatch"] })).length, 1);
   const months = groupMonths(lines);
   assert.equal(months.length, 2);
   assert.equal(monthTotals(months[0], "ar"), "حلقتان");
@@ -62,7 +62,7 @@ test("filters and month totals", () => {
 test("filter before merge keeps only matching episodes", async () => {
   const { keepWire } = await import("./diary.ts");
   const rows = [w({ episode: 5 }), w({ episode: 4, rating: 9 })];
-  const [l] = buildLines(rows.filter((r) => keepWire(r, { type: "all", only: ["rated"] })));
+  const [l] = buildLines(rows.filter((r) => keepWire(r, { ...DIARY_ALL, only: ["rated"] })));
   assert.equal(subLine(l, "ar"), "الموسم 1 · الحلقة 4");
 });
 
@@ -70,4 +70,26 @@ test("T962 month label: year only for another year", () => {
   assert.equal(monthLabel("2026-11", "ar", 2026), "نوفمبر");
   assert.equal(monthLabel("2025-12", "ar", 2026), "ديسمبر 2025");
   assert.equal(monthLabel("2026-11", "en", 2026), "November");
+});
+
+/* 🆕 T975 — الشعورُ (أيٌّ ممّا اختير) والتقييمُ (حدٌّ أدنى) والسنةُ، وعددُ ما في الورقة */
+test("feeling, minimum rating and year", async () => {
+  const { keepWire, sheetCount } = await import("./diary.ts");
+  const a = w({ rating: 9, feeling: "sad" });
+  const b = w({ episode: 2, rating: 6, feeling: "fun" });
+  const c = w({ episode: 3, rating: null, at: "2025-05-01T10:00:00.000Z" });
+  const keep = (f: Partial<typeof DIARY_ALL>) => [a, b, c].filter((r) => keepWire(r, { ...DIARY_ALL, ...f })).length;
+  assert.equal(keep({ feel: ["sad", "moved"] }), 1);
+  assert.equal(keep({ minRate: 8 }), 1);
+  assert.equal(keep({ minRate: 6 }), 2);
+  assert.equal(keep({ year: 2025 }), 1);
+  assert.equal(sheetCount({ ...DIARY_ALL, type: "tv", feel: ["sad"], minRate: 8, order: "asc" }), 3);
+});
+
+/* 🆕 T975 — «الأقدم أوّلاً»: رأيُ السطر رأيُ أحدث حلقة بالوقت ولو وصلت بعد غيرها */
+test("line opinion is the newest episode's in either order", () => {
+  const old = w({ episode: 1, rating: 5, at: "2026-12-01T10:00:00.000Z" });
+  const neu = w({ episode: 2, rating: 9, at: "2026-12-01T12:00:00.000Z" });
+  assert.equal(buildLines([neu, old])[0].rating, 9);
+  assert.equal(buildLines([old, neu])[0].rating, 9);
 });

@@ -3211,7 +3211,8 @@ const ar = {
   /* 🆕 T914 — ما حول التقييم (المرحلةُ الرابعة): الشعورُ والشخصيّةُ ووقتُ المشاهدة والمنصّة */
   rateFeelAsk: "كيف كان شعورك؟",
   rateOptional: "اختياري",
-  feelingLabel: (f: "bad" | "meh" | "good" | "fun" | "wow") => ({ bad: "سيئ", meh: "عادي", good: "جيد", fun: "ممتع", wow: "مذهل" })[f],
+  /* T975 — الستّةُ ثمّ القديمةُ الثلاثة (تُقرأ لما اختاره الناسُ قبلُ) */
+  feelingLabel: (f: "wow" | "fun" | "moved" | "sad" | "scary" | "bored" | "good" | "meh" | "bad") => ({ wow: "مذهل", fun: "ممتع", moved: "مؤثر", sad: "حزين", scary: "مرعب", bored: "مملّ", good: "جيد", meh: "عادي", bad: "سيئ" })[f],
   rateFavCharacter: "شخصيتك المفضّلة",
   rateFavNone: "بدون",
   watchedWhenChip: (label: string) => `شاهدتها: ${label}`,
@@ -7247,7 +7248,7 @@ const en: Dict = {
   /* 🆕 T914 */
   rateFeelAsk: "How did it feel?",
   rateOptional: "Optional",
-  feelingLabel: (f: "bad" | "meh" | "good" | "fun" | "wow") => ({ bad: "Bad", meh: "Meh", good: "Good", fun: "Fun", wow: "Wow" })[f],
+  feelingLabel: (f: "wow" | "fun" | "moved" | "sad" | "scary" | "bored" | "good" | "meh" | "bad") => ({ wow: "Mind-blown", fun: "Fun", moved: "Moving", sad: "Sad", scary: "Scary", bored: "Boring", good: "Good", meh: "Meh", bad: "Bad" })[f],
   rateFavCharacter: "Favourite character",
   rateFavNone: "None",
   watchedWhenChip: (label: string) => `Watched: ${label}`,

@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getUserId, getFollows } from "@/lib/data";
 import { localizeFollows } from "@/lib/localize";
 import { posterUrl } from "@/core/media";
-import { FEELINGS, type Feeling } from "@/core/ratingExtras";
+import { ALL_FEELINGS, type Feeling } from "@/core/ratingExtras";
 import type { Locale } from "@/core/i18n";
 import type { DiaryPayload, DiaryWire } from "@/core/diary";
 
@@ -17,16 +17,20 @@ import type { DiaryPayload, DiaryWire } from "@/core/diary";
  */
 const LIMIT = 150;
 
-type Cursor = { op: "lt" | "lte"; at: string } | null;
+/* 🆕 T975 — `gt:` لترتيب «الأقدم أوّلاً» (`order=asc`): الصفحةُ التالية بعد اللحظة لا قبلها */
+type Cursor = { op: "lt" | "lte" | "gt"; at: string } | null;
 function parseCursor(raw: string | null): Cursor {
   if (!raw) return null;
-  const m = /^(lt|le):(.+)$/.exec(raw);
+  const m = /^(lt|le|gt):(.+)$/.exec(raw);
   if (!m || Number.isNaN(Date.parse(m[2]))) return null;
   /* النصُّ كما جاء: `watched_at` بالميكروثانية، وتحويلُه إلى `Date` يقصّه إلى المللي فتضيع صفوفُ الحدّ */
-  return { op: m[1] === "le" ? "lte" : "lt", at: m[2] };
+  return { op: m[1] === "le" ? "lte" : m[1] === "gt" ? "gt" : "lt", at: m[2] };
 }
 
-const asFeeling = (v: unknown): Feeling | null => (typeof v === "string" && (FEELINGS as readonly string[]).includes(v) ? (v as Feeling) : null);
+/** 🆕 T975 — ما يطلبه فلترُ «يوميات» من الخادم: سنةٌ واحدة (بتوقيت غرينتش — والجهازُ يصفّي حدَّيها بساعته) وجهةُ الترتيب */
+export type DiaryQuery = { year: number | null; asc: boolean };
+
+const asFeeling = (v: unknown): Feeling | null => (typeof v === "string" && (ALL_FEELINGS as readonly string[]).includes(v) ? (v as Feeling) : null);
 
 /** PostgREST يقصّ كلَّ ردٍّ عند ألف صفّ مهما كان `limit` — فالجداولُ التي قد تتجاوزه تُقرأ صفحاتٍ */
 async function pageAll<T>(ask: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>, max = 10_000): Promise<{ rows: T[]; error: boolean }> {
@@ -41,7 +45,7 @@ async function pageAll<T>(ask: (from: number, to: number) => PromiseLike<{ data:
   return { rows, error: false };
 }
 
-export async function getDiaryPage(locale: Locale, rawCursor: string | null): Promise<DiaryPayload> {
+export async function getDiaryPage(locale: Locale, rawCursor: string | null, opt: DiaryQuery = { year: null, asc: false }): Promise<DiaryPayload> {
   const supabase = await createClient();
   const uid = await getUserId();
   if (!uid) return { items: [], next: null };
@@ -51,8 +55,10 @@ export async function getDiaryPage(locale: Locale, rawCursor: string | null): Pr
 
   const page = <T,>(table: "watched_episodes" | "watched_movies", cols: string) => {
     let q = supabase.from(table).select(cols).eq("user_id", uid);
-    if (cur) q = cur.op === "lt" ? q.lt("watched_at", cur.at) : q.lte("watched_at", cur.at);
-    return q.order("watched_at", { ascending: false }).limit(LIMIT) as unknown as Promise<{ data: T[] | null; error: unknown }>;
+    if (cur) q = cur.op === "lt" ? q.lt("watched_at", cur.at) : cur.op === "gt" ? q.gt("watched_at", cur.at) : q.lte("watched_at", cur.at);
+    /* يومُ غرينتش قد يخالف يومَ القارئ بساعاتٍ عند رأس السنة: الحدّان أوسعُ بيومٍ، والجهازُ يُسقط ما خارج سنته (`keepWire`) */
+    if (opt.year != null) q = q.gte("watched_at", `${opt.year - 1}-12-31T00:00:00Z`).lt("watched_at", `${opt.year + 1}-01-02T00:00:00Z`);
+    return q.order("watched_at", { ascending: opt.asc }).limit(LIMIT) as unknown as Promise<{ data: T[] | null; error: unknown }>;
   };
   type Ep = { show_tmdb_id: number; season_number: number | null; episode_number: number | null; watched_at: string; runtime: number | null };
   type Mv = { movie_tmdb_id: number; watched_at: string; runtime: number | null };
@@ -70,7 +76,7 @@ export async function getDiaryPage(locale: Locale, rawCursor: string | null): Pr
   const merged: Raw[] = [
     ...epRows.map((r) => ({ at: r.watched_at, kind: "tv" as const, id: r.show_tmdb_id, s: r.season_number, e: r.episode_number, runtime: r.runtime })),
     ...mvRows.map((r) => ({ at: r.watched_at, kind: "movie" as const, id: r.movie_tmdb_id, s: null, e: null, runtime: r.runtime })),
-  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0) * (opt.asc ? -1 : 1));
 
   const more = epRows.length === LIMIT || mvRows.length === LIMIT || merged.length > LIMIT;
   let rows = merged.slice(0, LIMIT);
@@ -91,7 +97,7 @@ export async function getDiaryPage(locale: Locale, rawCursor: string | null): Pr
       ...ae.rows.map((r) => ({ at: r.watched_at, kind: "tv" as const, id: r.show_tmdb_id, s: r.season_number, e: r.episode_number, runtime: r.runtime })),
       ...am.rows.map((r) => ({ at: r.watched_at, kind: "movie" as const, id: r.movie_tmdb_id, s: null, e: null, runtime: r.runtime })),
     ];
-    next = `lt:${lastAt}`;
+    next = `${opt.asc ? "gt" : "lt"}:${lastAt}`;
   }
   if (!rows.length) return { items: [], next: null };
 
@@ -187,4 +193,35 @@ export async function getDiaryPage(locale: Locale, rawCursor: string | null): Pr
     };
   });
   return { items, next };
+}
+
+/**
+ * 🆕 T975 (المراجع) — **السنواتُ التي فيها مشاهدةٌ فعلاً** لدوائر «السنة» في فلتر «يوميات» — لا كلُّ سنةٍ بين أقدم مشاهدةٍ واليوم
+ * (عملٌ واحدٌ مستورَدٌ من ٢٠٠٨ كان سيرسم تسع عشرة دائرةً فارغة). **قفزٌ على الفهرس** `(user_id, watched_at)`: أحدثُ مشاهدةٍ، ثمّ
+ * أحدثُ ما قبل أوّل يناير من سنتها، وهكذا — صفٌّ واحدٌ من كلِّ جدولٍ لكلِّ سنةٍ فيها مشاهدة. تُطلب حين تُفتح الورقة وحدَها،
+ * بسقف ثلاثين سنة. السنةُ بتوقيت غرينتش، والجهازُ يضمّ سنتَه الحاليّة.
+ */
+export async function getDiaryYears(): Promise<number[]> {
+  const supabase = await createClient();
+  const uid = await getUserId();
+  if (!uid) return [];
+  const newestBefore = async (bound: string | null): Promise<string | null> => {
+    const one = (t: "watched_episodes" | "watched_movies") => {
+      let q = supabase.from(t).select("watched_at").eq("user_id", uid);
+      if (bound) q = q.lt("watched_at", bound);
+      return q.order("watched_at", { ascending: false }).limit(1).then((r) => ((r.data ?? []) as { watched_at: string }[])[0]?.watched_at ?? null);
+    };
+    const [a, b] = await Promise.all([one("watched_episodes"), one("watched_movies")]);
+    return a && b ? (a > b ? a : b) : (a ?? b);
+  };
+  const out: number[] = [];
+  let bound: string | null = null;
+  for (let i = 0; i < 30; i++) {
+    const at = await newestBefore(bound);
+    if (!at) break;
+    const y = new Date(at).getUTCFullYear();
+    out.push(y);
+    bound = `${y}-01-01T00:00:00Z`;
+  }
+  return out;
 }

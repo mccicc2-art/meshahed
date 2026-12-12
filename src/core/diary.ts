@@ -32,11 +32,20 @@ export type DiaryWire = {
 
 /** `GET /api/v1/me/diary?before=` — صفحةٌ من الأحدث إلى الأقدم، و`next` بابُ التالية (`null` = انتهى السجلّ) */
 export type DiaryPayload = { items: DiaryWire[]; next: string | null };
+/** 🆕 T975 — `GET /me/diary?years=1`: سنواتُ السجلّ التي فيها مشاهدة، من الأحدث (دوائرُ «السنة» في الفلتر) */
+export type DiaryYearsPayload = { years: number[] };
 
 export type DiaryType = "all" | "tv" | "movie" | "anime";
 export type DiaryOnly = "rated" | "reviewed" | "rewatch";
-export type DiaryFilter = { type: DiaryType; only: DiaryOnly[] };
-export const DIARY_ALL: DiaryFilter = { type: "all", only: [] };
+/**
+ * 🆕 T975 (أحمد ١٢ ديسمبر «فلتر أ» — بطريقة فلتر «اكتشف»): فقط · الشعور · السنة · التقييم · الترتيب.
+ * السنةُ والترتيبُ **من الخادم** (`?year=` · `?order=asc`) — سجلٌّ طويلٌ لا يُحمَّل كلُّه ليُعرض أقدمُه؛ والباقي في الجهاز.
+ */
+export type DiaryOrder = "desc" | "asc";
+export type DiaryFilter = { type: DiaryType; only: DiaryOnly[]; feel: Feeling[]; minRate: number | null; year: number | null; order: DiaryOrder };
+export const DIARY_ALL: DiaryFilter = { type: "all", only: [], feel: [], minRate: null, year: null, order: "desc" };
+/** درجاتُ «التقييم» في الفلتر — «٦ فأعلى» … «١٠» */
+export const DIARY_RATES = [6, 8, 9, 10] as const;
 
 /** سطرٌ مرسوم: حلقاتُ المسلسل الواحد في اليوم الواحد سطرٌ واحد */
 export type DiaryLine = {
@@ -72,6 +81,8 @@ export function localDay(iso: string): string {
 export function buildLines(rows: DiaryWire[]): DiaryLine[] {
   const out: DiaryLine[] = [];
   const at = new Map<string, number>();
+  const rateAt = new Map<number, string>();
+  const feelAt = new Map<number, string>();
   for (const r of rows) {
     const day = localDay(r.at);
     const ep = r.media_type === "tv" && r.season != null && r.episode != null ? { s: r.season, e: r.episode } : null;
@@ -79,6 +90,8 @@ export function buildLines(rows: DiaryWire[]): DiaryLine[] {
     const i = r.media_type === "tv" ? at.get(k) : undefined;
     if (i === undefined) {
       if (r.media_type === "tv") at.set(k, out.length);
+      if (r.rating != null) rateAt.set(out.length, r.at);
+      if (r.feeling != null) feelAt.set(out.length, r.at);
       out.push({
         key: `${k}|${r.at}|${out.length}`,
         day,
@@ -99,12 +112,19 @@ export function buildLines(rows: DiaryWire[]): DiaryLine[] {
       continue;
     }
     const h = out[i];
+    /* 🆕 T975 (المراجع) — «الأقدم أوّلاً» يجعل رأسَ السطر أقدمَ حلقة: الرأيُ رأيُ أحدثِ حلقةٍ قالته بالوقت، لا بترتيب الوصول */
+    const ra = rateAt.get(i) ?? "";
+    const fa = feelAt.get(i) ?? "";
+    const rNew = r.rating != null && (h.rating == null || r.at > ra);
+    const fNew = r.feeling != null && (h.feeling == null || r.at > fa);
+    if (rNew) rateAt.set(i, r.at);
+    if (fNew) feelAt.set(i, r.at);
     out[i] = {
       ...h,
       eps: ep ? [...h.eps, ep] : h.eps,
       runtime: h.runtime + (r.runtime ?? 0),
-      rating: h.rating ?? r.rating,
-      feeling: h.feeling ?? r.feeling,
+      rating: rNew ? r.rating : h.rating,
+      feeling: fNew ? r.feeling : h.feeling,
       reviewed: h.reviewed || r.reviewed,
       rewatch: h.rewatch || r.rewatch,
     };
@@ -133,11 +153,25 @@ export function keepWire(r: DiaryWire, f: DiaryFilter): boolean {
     if (o === "reviewed" && !r.reviewed) return false;
     if (o === "rewatch" && !r.rewatch) return false;
   }
+  /* T975 — الشعورُ أيٌّ ممّا اختير (أو)، والتقييمُ حدٌّ أدنى؛ والسنةُ احتياطٌ في الجهاز فوق ما قصّه الخادم بتوقيت غرينتش */
+  if (f.feel.length && !(r.feeling && f.feel.includes(r.feeling))) return false;
+  if (f.minRate != null && (r.rating == null || r.rating < f.minRate)) return false;
+  if (f.year != null && new Date(r.at).getFullYear() !== f.year) return false;
   return true;
 }
 
+/** ما يُطلب من الخادم — مفتاحُ الاستعلام وعنوانُه معاً، فتبديلُ السنة أو الترتيب سجلٌّ جديدٌ لا تصفيةُ ما حُمِّل */
+export function diaryServerKey(f: DiaryFilter): string {
+  return `${f.year ?? ""}|${f.order}`;
+}
+
+/** العددُ على رمز الفلتر: ما في الورقة وحدَها — النوعُ له أزرارُه الظاهرة في الشاشة */
+export function sheetCount(f: DiaryFilter): number {
+  return f.only.length + f.feel.length + (f.minRate != null ? 1 : 0) + (f.year != null ? 1 : 0) + (f.order !== "desc" ? 1 : 0);
+}
+
 export function filterCount(f: DiaryFilter): number {
-  return (f.type === "all" ? 0 : 1) + f.only.length;
+  return (f.type === "all" ? 0 : 1) + sheetCount(f);
 }
 
 /** أشهرٌ فأيّامٌ فأسطر — بترتيب الوصول (الأحدثُ أوّلاً) */

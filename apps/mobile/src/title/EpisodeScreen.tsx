@@ -1,6 +1,6 @@
 import { ReviewText } from "./ReviewText";
 import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { ActivityIndicator, Animated, BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -24,7 +24,7 @@ import { radius } from "../theme";
 import { ReviewSheet } from "./TitleCommunity";
 import { ReviewImageCarousel } from "../reviewImages/ReviewImages";
 import type { ReviewImage } from "@/core/reviewImages";
-import { FEELINGS, FEELING_EMOJI, type RatingExtras } from "@/core/ratingExtras";
+import { ALL_FEELINGS, FEELINGS, FEELING_EMOJI, type Feeling, type RatingExtras } from "@/core/ratingExtras";
 import { whenLabel } from "./RateExtras";
 import { Avatar } from "../community/CommunityCards";
 import { openProfile } from "../member/open";
@@ -329,8 +329,10 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
             {(() => {
               const r = d.reactions;
               if (!r) return null;
-              const total = FEELINGS.reduce((a, f) => a + (r.feelings[f] ?? 0), 0);
-              const top = total ? FEELINGS.reduce((b, f) => ((r.feelings[f] ?? 0) > (r.feelings[b] ?? 0) ? f : b), FEELINGS[0]) : null;
+              /* 🆕 T975 — الستّةُ دائماً، والقديمةُ الثلاثة («جيد · عادي · سيئ») حين صوّت لها أحدٌ قبل التغيير — فلا تضيع أصواتُها من النسب */
+              const shownF: Feeling[] = ALL_FEELINGS.filter((f) => (FEELINGS as readonly string[]).includes(f) || (r.feelings[f] ?? 0) > 0);
+              const total = shownF.reduce((a, f) => a + (r.feelings[f] ?? 0), 0);
+              const top = total ? shownF.reduce((b, f) => ((r.feelings[f] ?? 0) > (r.feelings[b] ?? 0) ? f : b), shownF[0]) : null;
               const votes = r.characters.reduce((a, c) => a + c.n, 0);
               const best = r.characters[0];
               return (
@@ -341,15 +343,15 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                         <Text size={14} weight="800" muted>{t.epFeelTitle}</Text>
                         <Text size={12} muted>{t.epFeelVotes(total)}</Text>
                       </View>
-                      <View style={{ flexDirection: "row" }} accessible accessibilityLabel={FEELINGS.map((f) => `${t.feelingLabel(f)} ${Math.round(((r.feelings[f] ?? 0) * 100) / total)}%`).join("، ")}>
-                        {FEELINGS.map((f) => {
+                      <View style={{ flexDirection: "row" }} accessible accessibilityLabel={shownF.map((f) => `${t.feelingLabel(f)} ${Math.round(((r.feelings[f] ?? 0) * 100) / total)}%`).join("، ")}>
+                        {shownF.map((f) => {
                           const pct = Math.round(((r.feelings[f] ?? 0) * 100) / total);
                           const on = f === top;
                           return (
                             <View key={f} style={{ flex: 1, alignItems: "center", gap: 2 }}>
                               <Text size={22} maxFontSizeMultiplier={1} style={{ opacity: on ? 1 : 0.55 }}>{FEELING_EMOJI[f]}</Text>
                               <Text size={12.5} weight="800" color={on ? tokens.accent : tokens.muted} style={{ fontVariant: ["tabular-nums"] }}>{`${pct}%`}</Text>
-                              <Text size={11} muted>{t.feelingLabel(f)}</Text>
+                              <Text size={11} muted numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t.feelingLabel(f)}</Text>
                             </View>
                           );
                         })}

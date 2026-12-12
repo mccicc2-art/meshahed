@@ -6,10 +6,16 @@
  * اختاره صاحبه من نسخةٍ أحدث. و`null` يمسح صراحةً. القواعدُ هنا مشتركةٌ بين الخادم والتطبيق فلا يختلفان.
  */
 
-/** الوجوهُ بترتيبها في الورقة: من «سيئ» (أوّلُ السطر) إلى «مذهل» */
-export const FEELINGS = ["bad", "meh", "good", "fun", "wow"] as const;
-export type Feeling = (typeof FEELINGS)[number];
-export const FEELING_EMOJI: Record<Feeling, string> = { bad: "😡", meh: "😕", good: "🙂", fun: "😄", wow: "🤯" };
+/**
+ * 🆕 T975 (أحمد ١٢ ديسمبر: «وين حزين و مؤثر؟» ثمّ «المشاعر أ») — **ستّةُ مشاعر لا درجات**: النجومُ تقول كم أعجبك، والشعورُ يقول
+ * كيف أحسستَ — «سيئ · عادي · جيد» كانت تكرّر النجوم. «مذهل» و«ممتع» بقيا بمفتاحيهما، والثلاثةُ القديمةُ **تُقرأ ولا تُعرض**:
+ * ما اختاره الناسُ قبلُ يبقى ظاهراً بوجهه واسمه، ولا يُعرض للاختيار بعد اليوم. والوجوهُ إيموجي الجهاز («مثل المتعارف عليه»).
+ */
+export const FEELINGS = ["wow", "fun", "moved", "sad", "scary", "bored"] as const;
+/** كلُّ ما يُقرأ من القاعدة: الستّةُ ثمّ القديمةُ الثلاثة (هجرة ٣٣٢) */
+export const ALL_FEELINGS = [...FEELINGS, "good", "meh", "bad"] as const;
+export type Feeling = (typeof ALL_FEELINGS)[number];
+export const FEELING_EMOJI: Record<Feeling, string> = { wow: "🤯", fun: "😄", moved: "🥹", sad: "😢", scary: "😱", bored: "🥱", good: "🙂", meh: "😕", bad: "😡" };
 
 /**
  * المنصّاتُ المعروفة — المعرّفُ نفسُه في `watched_*.source` لما تزامنه «مزامنة المشاهدة»، فيُقترح منه. «السينما» أوّلُ
@@ -49,7 +55,7 @@ export type Reactions = {
 /** أقلُّ عددٍ يُعرض عنده التوزيع: صوتان أو ثلاثة تكشف اختيارَ شخصٍ بعينه */
 export const REACTIONS_MIN = 20;
 
-export const isFeeling = (v: unknown): v is Feeling => typeof v === "string" && (FEELINGS as readonly string[]).includes(v);
+export const isFeeling = (v: unknown): v is Feeling => typeof v === "string" && (ALL_FEELINGS as readonly string[]).includes(v);
 export const isKnownPlatform = (v: unknown): v is (typeof PLATFORMS)[number] => typeof v === "string" && (PLATFORMS as readonly string[]).includes(v);
 /** منصّةٌ صالحةٌ للحفظ: معرّفٌ معروف أو اسمٌ مكتوب (يُقصّ ويُنظَّف من أسطره) — `null` لغيرها */
 export function cleanPlatform(v: unknown): Platform | null {
