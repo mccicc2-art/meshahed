@@ -423,7 +423,12 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
         <LoopzStoryViewer
           stories={a.stories}
           start={story}
-          onClose={() => setStory(null)}
+          onClose={() => {
+            /* المعاينةُ تُفكّ مع نافذة القصّة — وعدُها يُحلّ وحالتُها تُمحى فلا تعطّل مشاركةَ البطاقات بعدها (المراجع) */
+            linkShare?.done?.();
+            setLinkShare(null);
+            setStory(null);
+          }}
           onSeen={markSeen}
           onOpenTitle={(s) => {
             setStory(null);
@@ -432,6 +437,19 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
           onSave={saveStory}
           /* 🆕 T976 (أحمد ١٢ ديسمبر «نفذها») — القصّةُ تعاين بطاقةَ العمل أيضاً: الوعدُ لا يُحلّ حتى تُغلق المعاينة، فيبقى العارضُ
              متوقّفاً تحتها ويُستأنف بعدها (`resume("share")` في `finally`) — والمعاينةُ تُرسم بعده فتعلوه */
+          overlay={
+            linkShare?.done ? (
+              <LinkSharePreview
+                name={linkShare.name}
+                url={linkShare.url}
+                og={linkShare.og}
+                onClose={() => {
+                  linkShare.done?.();
+                  setLinkShare(null);
+                }}
+              />
+            ) : null
+          }
           onShare={(s) =>
             new Promise<void>((done) =>
               setLinkShare({ name: s.h, url: `${CONFIG.apiBase}${shortPath(`/${s.media_type === "tv" ? "show" : "movie"}/${s.tmdb_id}`, { lang: locale })}`, og: `/api/og/${s.media_type}/${s.tmdb_id}`, done }),
@@ -439,17 +457,8 @@ export function LoopzAccountScreen({ username, from }: { username: string; from:
           }
         />
       ) : null}
-      {linkShare ? (
-        <LinkSharePreview
-          name={linkShare.name}
-          url={linkShare.url}
-          og={linkShare.og}
-          onClose={() => {
-            linkShare.done?.();
-            setLinkShare(null);
-          }}
-        />
-      ) : null}
+      {/* بطاقاتُ الأخبار وزرُّ الحساب — أمّا مشاركةُ القصّة فمعاينتُها داخل نافذة العارض (`overlay`) */}
+      {linkShare && !linkShare.done ? <LinkSharePreview name={linkShare.name} url={linkShare.url} og={linkShare.og} onClose={() => setLinkShare(null)} /> : null}
     </View>
   );
 }

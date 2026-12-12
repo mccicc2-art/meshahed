@@ -146,7 +146,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
     return new Response(r.body, { status: r.status, headers: { "content-type": "image/png", "cache-control": r.ok ? "public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400" : "no-store" } });
   }
   /* صفحةُ الشركاء لها صورتُها (`partners/opengraph-image`) — رابطُها في لوحة الشريك يُعايَن بها */
-  if (kind === "partners") return partnersImage();
+  if (kind === "partners") {
+    /* عربيّةٌ دائماً (تتجاهل `l`) كما تصل المستلم — وتُخزَّن كأخواتها (المراجع) */
+    const r = await partnersImage();
+    return new Response(r.body, { status: r.status, headers: { "content-type": "image/png", "cache-control": "public, max-age=3600, s-maxage=86400" } });
+  }
   let el: React.ReactElement | null = null;
   /* 🆕 T823 — صورةُ الدعوة التي رُسمت تحت الحدّ (بلا اسمٍ لأنّ القراءةَ لم تُجرَ) لا تُخزَّن: جالبُ X يأتي من عناوينَ قليلةٍ
      مشتركة، فساعةُ ازدحامٍ كانت ستثبّت البطاقةَ المجهولةَ عند الحافّة ستَّ ساعاتٍ لكلِّ من يشارك الرابط */

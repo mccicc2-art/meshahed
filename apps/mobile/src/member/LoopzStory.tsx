@@ -34,6 +34,9 @@ type Props = {
   onOpenTitle: (s: LoopzStory) => void;
   onSave: (s: LoopzStory) => void;
   onShare: (s: LoopzStory) => Promise<unknown> | void;
+  /** 🆕 T976 — معاينةُ المشاركة تُرسم **داخل** نافذة العارض: آيفون لا يقدّم نافذةً شقيقةً فوق نافذةٍ معروضة (يرفضها بصمت فتتجمّد
+      القصّة — المراجع)، والابنُ يُقدَّم من نافذة القصّة فيعلوها، ويُفكّ معها إن أُغلقت */
+  overlay?: React.ReactNode;
 };
 
 /* 🆕 T778 — لوحُ القصّة بمقاساته المحسوبة: سلّمُ الآيباد لا يمسّه (كقصّة الإحصاءات) */
@@ -54,7 +57,7 @@ function LoopzStoryViewerInner(p: Props) {
   );
 }
 
-function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare }: Props) {
+function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare, overlay }: Props) {
   const { t, tokens } = useApp();
   const insets = useSafeAreaInsets();
   /* 🆕 T753 — على الآيباد الصورةُ بعرض الشاشة كلِّها (r15-loopz-story المعتمدة) لا عمودٌ ٦٠٠ فوق خلفيّةٍ مموّهة؛ النصُّ والأزرارُ
@@ -266,6 +269,7 @@ function Viewer({ stories, start, onClose, onSeen, onOpenTitle, onSave, onShare 
         </View>
         </View>
       </Animated.View>
+      {overlay}
     </Modal>
   );
 }

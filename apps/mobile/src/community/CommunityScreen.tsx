@@ -154,7 +154,8 @@ export function CommunityScreen() {
   /* 🆕 T976 — ذيلُ البطاقة (غرفةٌ · خبرٌ · رأي) يعاين بطاقةَ رابطه أوّلاً (أحمد ١٢ ديسمبر «اي موقع فيه مشاركة لازم يكون فيه معاينة») —
      كان يشارك مباشرةً ويبلع الرفض (المراجع) */
   const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
-  /* الرابطُ القصير كأخواته (`shortPath`) — يحمل اللغةَ ويمرّ بالباب القصير؛ والبطاقةُ من المسار الأصليّ (المراجع) */
+  /* الرابطُ القصير كأخواته (`shortPath`) حيث له بابٌ قصير؛ والبطاقةُ من المسار الأصليّ (المراجع). غرفُ النقاش والأخبار لا تُختصر
+     فتُرسم صورتُها بلغة جهاز المستلم */
   const cardShare = useCallback(
     (path: string, title: string) => setLinkShare({ name: title, url: `${CONFIG.apiBase}${shortPath(path, { lang: locale })}`, og: ogOfSharePath(path) }),
     [locale],

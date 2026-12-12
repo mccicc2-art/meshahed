@@ -68,7 +68,7 @@ export async function generateMetadata({
   }
   if (type !== "tv" && type !== "movie") return {};
   const tmdbId = Number(id);
-  if (!Number.isFinite(tmdbId)) return {};
+  if (!Number.isInteger(tmdbId) || tmdbId <= 0) return {};
 
   const { locale, t } = await getT();
   const [details, thread] = await Promise.all([
