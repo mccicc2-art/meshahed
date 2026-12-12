@@ -37,6 +37,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
           watched_at: m?.watched_at ?? null,
           platform: cleanPlatform(m?.platform),
           source: m?.source ?? null,
+          /* 🆕 T951 — قلبُ الحلقة (للحلقة وحدَها؛ قبل الهجرة ٣٣٠ يغيب) */
+          ...(ep && typeof m?.liked === "boolean" ? { liked: m.liked } : {}),
         },
       };
       return ok(body);

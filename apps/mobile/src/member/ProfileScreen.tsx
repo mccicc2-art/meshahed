@@ -27,7 +27,7 @@ import { LOOPZ_USERNAME } from "@/core/loopz";
 import { listCardOf } from "./profileListCard";
 import { ArtSheet, useArtUpload } from "../title/ArtSheet";
 import { BackChevron, Button, PageWash, Text, Toast, toastReducer, TextInput } from "../ui";
-import { Icon, iconOr } from "../icons";
+import { Icon, iconOr, STAR } from "../icons";
 import { radius, statusBarStyleOf } from "../theme";
 import { StatusBar } from "expo-status-bar";
 import { CONFIG } from "../config";
@@ -44,7 +44,7 @@ import { ReorderSheet } from "../library/ReorderSheet";
 import { Sheet } from "../library/Sheet";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { openProfile } from "./open";
-import { completeProfile, fetchProfile, headMemo, profileKey, rememberHead } from "./profileData";
+import { completeProfile, fetchProfile, headMemo, peekOf, profileKey, rememberHead } from "./profileData";
 import { ActivityList } from "./ActivityList";
 import { afterInteractions } from "../afterInteractions";
 import { GradesChart, gradeRowsQuery, gradesKey, patchGradeRows, useGradeBins, useGradeRows } from "./GradesChart";
@@ -221,6 +221,8 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
     staleTime: 60_000,
   });
   const d = q.data ?? null;
+  /* 🆕 T947 — لمحةُ الشخص من الخطّ (اسمُه وصورتُه) لهيكل الانتظار */
+  const [peek] = useState(() => peekOf(username));
 
   /* `profile.open`: من التركيب إلى أوّل رسمٍ فيه حمولة — `cached` يفصل الكاشَ عن الشبكة (نهجُ «المجتمع») */
   const [cachedAtMount] = useState(() => !!qc.getQueryData(key));
@@ -1073,10 +1075,21 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
         ) : (
           <View style={{ paddingHorizontal: PAGE_PAD, paddingTop: AV_DROP_BARE, gap: 12 }}>
             {/* 🆕 T627 — الهيكلُ بشكل الرأس المعتمد: الصورةُ ٨٤ في المنتصف، والاسمُ والأعدادُ تحتها في المنتصف */}
+            {/* 🆕 T947 (البند ٩) — **لمحةٌ من البطاقة التي ضُغطت** (`peekOf`): الصورةُ والاسمُ من أوّل إطار، والباقي هيكلٌ حتى يصل */}
             <View style={{ alignItems: "center", gap: 8 }}>
-              <View style={{ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, backgroundColor: tokens.surface2 }} />
-              <View style={{ height: 20, width: "45%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
-              <View style={{ height: 14, width: "40%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
+              <View style={{ width: AV_MAX, height: AV_MAX, borderRadius: AV_MAX / 2, backgroundColor: tokens.surface2, overflow: "hidden" }}>
+                {peek?.avatar ? <Image source={{ uri: peek.avatar }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : null}
+              </View>
+              {peek ? (
+                <Text fixed size={NAME_SIZE} weight="700" numberOfLines={1} style={{ maxWidth: "80%", lineHeight: NAME_SIZE + 8, textAlign: "center" }}>{peek.name}</Text>
+              ) : (
+                <View style={{ height: 20, width: "45%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
+              )}
+              {peek ? (
+                <Text size={14} muted numberOfLines={1} style={{ writingDirection: "ltr" }}>{`@${username}`}</Text>
+              ) : (
+                <View style={{ height: 14, width: "40%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
+              )}
             </View>
             <View style={{ height: 60, borderRadius: 16, backgroundColor: tokens.surface2 }} />
           </View>
@@ -2351,7 +2364,7 @@ function ReviewsPane({
                     <Text size={15} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{r.title ?? ""}</Text>
                     {r.rating != null ? (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                        <Icon name="star-filled" size={13} color={tokens.accent} />
+                        <Icon name="star-filled" size={13} color={STAR} />
                         <Text size={13} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
                       </View>
                     ) : null}

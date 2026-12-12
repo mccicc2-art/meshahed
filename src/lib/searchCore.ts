@@ -1,5 +1,7 @@
 import "server-only";
-import { searchPeople as searchMembers, searchPublicLists, getPeopleFeatured, getTopSavedListCards, getPublicListsFeed, getTalkRooms, type TalkRoom } from "@/lib/data";
+import { searchPeople as searchMembers, searchPublicLists, getPeopleFeatured, getTopSavedListCards, getPublicListsFeed, getTalkRooms, getCuratedListIds, getListCardsByIds, type TalkRoom, type PublicListCard } from "@/lib/data";
+import { getActiveEventLists } from "@/lib/listEvents";
+import { toLibraryListCard } from "@/lib/listCard";
 import { localizeTalkRooms } from "@/lib/localize";
 import { searchTitlesBoth, searchPeople, yearOf, getTv, getMovie, trendingToday, trendingPeopleToday, getPersonLite, getPersonWorks, isTvProgram, type PersonResult, type SearchResult } from "@/lib/tmdb";
 import { ALIAS_SAME, arabicLabels, searchPersonAliases, type AliasHit } from "@/lib/personAliases";
@@ -464,8 +466,21 @@ export async function trendingFor(scope: SearchScope): Promise<SearchTrendingPay
       const seen = new Set(lists.map((l) => l.id));
       lists = [...lists, ...(await getPublicListsFeed(12).catch(() => [])).filter((l) => !seen.has(l.id))].slice(0, 12);
     }
+    /* 🆕 T949 — **قائمةُ الحدث من لوبز أوّلاً** (أحمد ١٢ ديسمبر: «قوائم شائعة حط وحده منها من النظام .. حاليا حقت دومزداي»): الوصفةُ
+       نفسُها التي تثبّتها في «تناسبك» (`getActiveEventLists`) — فحين ينتهي الحدثُ تسقط من هنا وحدَها، ويأتي التالي بلا تعديل */
+    const curated = await getCuratedListIds().catch(() => new Map<string, string>());
+    const pins = await getActiveEventLists(curated, locale).catch(() => []);
+    const pinCards = pins.length ? await getListCardsByIds(pins.map((p) => p.listId)).catch(() => [] as PublicListCard[]) : [];
+    const pinIds = new Set(pinCards.map((c) => c.id));
+    const evOf = new Map(pins.map((p) => [p.listId, { poster: p.poster, badge: p.badge }]));
+    const withEvent = pinCards.map((c) => {
+      const ev = evOf.get(c.id)!;
+      return { ...c, posters: ev.poster ? c.posters.filter((x) => x !== ev.poster) : c.posters, event: ev };
+    });
+    lists = [...withEvent, ...lists.filter((l) => !pinIds.has(l.id))].slice(0, 12);
     return {
       items: [],
+      list_cards: lists.map((l) => toLibraryListCard(l, locale)),
       lists: lists.map((l) => ({
         id: l.id,
         name: curatedName(l.source_slug, l.name, locale === "en" ? "en" : "ar"),

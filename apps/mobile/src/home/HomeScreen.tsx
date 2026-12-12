@@ -34,6 +34,7 @@ import { ReorderSheet } from "../library/ReorderSheet";
 import { Sheet } from "../library/Sheet";
 import { openProfile, profileHandleOf } from "../member/open";
 import { warmOwnProfile } from "../member/profileData";
+import { warmCalendarOnce } from "./calendarData";
 import { CelebrateSheet } from "./CelebrateSheet";
 import { navHeight } from "../BottomNav";
 import { DockLink } from "../navDock";
@@ -141,6 +142,8 @@ export function HomeScreen() {
       warmDiscoverOnce();
       /* 🆕 1.12.7 — والصندوقُ إن لم تكن له نسخةٌ محفوظة (الظرفُ في رأس هذه الشاشة بابُه) */
       warmMessagesOnce();
+      /* 🆕 T947 — والتقويمُ إن لم تكن له نسخة (`calendarData.ts`) */
+      warmCalendarOnce();
     }
   }, [d]);
   /* 🆕 D-1238 — وملفُّ صاحب الحساب: صورتُه في رأس هذه الشاشة بابُه، فيُجلب قبل الضغطة (`profileData.ts`) */
@@ -926,7 +929,8 @@ export function HomeScreen() {
             /* 🆕 T928 (أحمد ١١ ديسمبر بلقطة: «احذف الشير من هنا») — زرُّ المشاركة خرج من رأس «آخر ما شاهدت»؛ مشاركةُ سجلّ المشاهدة
                باقيةٌ في «النشاط» (`HistoryShareSheet`) */
             seeAll={t.seeAll}
-            onSeeAll={() => openWeb("/activity")}
+            /* 🆕 T954 — «الكل» في «آخر ما شاهدت» يفتح «يوميات» (سجلُّ المشاهدة)، لا «النشاط» الذي صار تقييماتٍ ومراجعاتٍ وقوائم */
+            onSeeAll={() => router.push({ pathname: "/diary", params: { from: "home" } })}
           />
           {s.recap.items?.length ? (
             /* 🆕 T914 (أحمد «٣٥ ب» و«٣٧ أ»: «آخر ما شاهدت» كنشاط Letterboxd) — السطرُ خافتاً تحت العنوان، ثمّ آخرُ أربعة أعمال:
@@ -961,7 +965,7 @@ export function HomeScreen() {
               </View>
             </View>
           ) : (
-          <Pressable onPress={() => openWeb("/activity")} accessibilityRole="link" style={({ pressed }) => [{ marginHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 16, opacity: pressed ? 0.85 : 1 }]}>
+          <Pressable onPress={() => router.push({ pathname: "/diary", params: { from: "home" } })} accessibilityRole="link" style={({ pressed }) => [{ marginHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderRadius: 16, borderWidth: 1, borderColor: tokens.border, backgroundColor: tokens.surface, padding: 16, opacity: pressed ? 0.85 : 1 }]}>
             <Text size={15} weight="700" style={{ flexShrink: 1, lineHeight: 20 }}>{s.recap.line}</Text>
             <View style={{ flexDirection: "row" }}>
               {s.recap.posters.map((p, i) => {

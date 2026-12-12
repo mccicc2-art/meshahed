@@ -28,6 +28,8 @@ export type RatingExtras = {
   /** ISO — يُقصّ إلى «الآن» على الخادم: لا مشاهدةَ في المستقبل */
   watched_at?: string | null;
   platform?: Platform | null;
+  /** 🆕 T951 (أحمد ١٢ ديسمبر «القلب ج … في الأفلام والحلقات») — قلبُ الحلقة (`episode_ratings.favorite`، الهجرة ٣٣٠). العملُ قلبُه «المفضّلة» */
+  liked?: boolean;
 };
 
 /** ممثّلٌ يُختار في الورقة: صورتُه واسمُه واسمُ دوره */
@@ -36,7 +38,7 @@ export type CastPick = { id: number; name: string; character: string | null; pro
 /** `GET /api/v1/title/{kind}/{id}/rate-extras?s=&e=` — الطاقمُ وما اخترتُه من قبل */
 export type RateExtrasPayload = {
   cast: CastPick[];
-  mine: { feeling: Feeling | null; fav: FavCharacter | null; watched_at: string | null; platform: Platform | null; source: string | null };
+  mine: { feeling: Feeling | null; fav: FavCharacter | null; watched_at: string | null; platform: Platform | null; source: string | null; /** 🆕 T951 — قلبُ الحلقة؛ غائبٌ للعمل */ liked?: boolean };
 };
 
 /** تصويتُ المجتمع لحلقةٍ أو فيلم — من `episode_reactions`/`title_reactions` (هجرة ٣٢٣) */
@@ -69,6 +71,7 @@ export function cleanRatingExtras(raw: unknown): RatingExtras | undefined {
   const r = raw as Record<string, unknown>;
   const out: RatingExtras = {};
   if (r.feeling === null || isFeeling(r.feeling)) out.feeling = r.feeling as Feeling | null;
+  if (typeof r.liked === "boolean") out.liked = r.liked;
   if (r.fav === null) out.fav = null;
   else if (r.fav && typeof r.fav === "object") {
     const f = r.fav as Record<string, unknown>;

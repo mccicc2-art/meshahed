@@ -13,7 +13,7 @@ import { num } from "@/core/i18n";
 import { episodeKey } from "@/core/keys";
 import { useApp } from "../state";
 import { Button, Text, Toast, TopBar, toastReducer } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
 import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage } from "../community/ReviewShareSheet";
 import { shortPath } from "@/core/shareLink";
@@ -213,7 +213,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
               {d.community ? (
                 <View style={{ alignItems: "center", paddingTop: 2 }} accessible accessibilityLabel={`${num(d.community.avg, locale)} · ${t.epCommunityLine(d.community.votes)}`}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Icon name="star-filled" size={18} color={tokens.accent} />
+                    <Icon name="star-filled" size={18} color={STAR} />
                     <Text size={24} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(d.community.avg, locale)}</Text>
                   </View>
                   <Text size={11} weight="600" muted numberOfLines={1}>{t.epCommunityLine(d.community.votes)}</Text>
@@ -253,7 +253,16 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                     {d.my_watched_at ? <Text size={13} muted numberOfLines={1}>{`· ${whenLabel(d.my_watched_at, t, locale)}`}</Text> : null}
                   </Pressable>
                 ) : (
-                  <Button label={t.watchedItBtn} onPress={() => toggle.mutate(true)} busy={toggle.isPending} />
+                  <Button
+                    label={t.watchedItBtn}
+                    onPress={() => {
+                      toggle.mutate(true);
+                      /* 🆕 T939 (أحمد ١٢ ديسمبر: «إذا ضغطت على شاهدتها تطلع لي صفحة التقييم مباشرة») — حلقةٌ لم تُقيَّم تفتح ورقةَ
+                         التقييم مع ختمها؛ إغلاقُها يُبقيها مشاهَدةً بلا تقييم */
+                      if (d.my_rating == null) setSheet(true);
+                    }}
+                    busy={toggle.isPending}
+                  />
                 )}
                 {/* 🆕 T822 — **«وقفت عند 23:10 · Plex»** في صفحة الحلقة نفسِها: سطرُ صفحة العمل (T821) حرفاً — خبرٌ خافتٌ تحت الفعل،
                     ويغيب للمشاهَدة (ختمُها هنا يُخفيه فوراً: `watched` يتبدّل تفاؤلاً) */}
@@ -274,10 +283,10 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 }}>
                   {d.my_rating != null ? (
                     <>
-                      <Text size={13} muted>{t.epYourRating}</Text>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                        <Icon name="star-filled" size={14} color={tokens.accent} />
-                        <Text size={15} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{num(d.my_rating, locale)}</Text>
+                      {/* 🆕 T939 (أحمد ١٢ ديسمبر: «زحمة، مو لازم تكتب Your rating») — النجمةُ والرقمُ يكفيان */}
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }} accessible accessibilityLabel={t.epYourRating}>
+                        <Icon name="star-filled" size={14} color={STAR} />
+                        <Text size={15} weight="800" style={{ fontVariant: ["tabular-nums"] }}>{num(d.my_rating, locale)}</Text>
                       </View>
                       {d.my_feeling ? <Text size={13} numberOfLines={1}>{`${FEELING_EMOJI[d.my_feeling]} ${t.feelingLabel(d.my_feeling)}`}</Text> : null}
                       {d.my_fav?.character ? <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1 }}>{`· ${d.my_fav.character}`}</Text> : null}
@@ -286,6 +295,17 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                     <Text size={14} weight="700" muted>{t.epRateThis}</Text>
                   )}
                   <View style={{ flex: 1 }} />
+                  {/* 🆕 T939 — التعديلُ قلمٌ والمشاركةُ في الزاوية دائماً («المشاركة في الزاوية وليس النص، والتعديل أيقونة قلم يسار المشاركة»)؛
+                      ومن لم يقيّم يرى «اكتب مراجعة» كلمةً كما كان */}
+                  {d.my_rating != null ? (
+                    <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t.epEditReview} style={{ minHeight: 40, minWidth: 40, alignItems: "center", justifyContent: "center" }}>
+                      <Icon name="edit" size={18} color={tokens.fg} />
+                    </Pressable>
+                  ) : (
+                    <Pressable onPress={() => setSheet(true)} hitSlop={10} accessibilityRole="button" style={{ minHeight: 40, justifyContent: "center" }}>
+                      <Text size={13.5} weight="800" color={tokens.accent}>{t.epWriteReview}</Text>
+                    </Pressable>
+                  )}
                   {d.my_rating != null && !rate.isPending ? (
                     <Pressable
                       onPress={() => void shareCard()}
@@ -296,12 +316,9 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                       accessibilityState={{ busy }}
                       style={{ minHeight: 40, minWidth: 40, alignItems: "center", justifyContent: "center" }}
                     >
-                      {busy ? <ActivityIndicator size="small" color={tokens.accent} /> : <Icon name="share" size={18} color={tokens.accent} />}
+                      {busy ? <ActivityIndicator size="small" color={tokens.accent} /> : <Icon name="share" size={18} color={tokens.fg} />}
                     </Pressable>
                   ) : null}
-                  <Pressable onPress={() => setSheet(true)} hitSlop={10} accessibilityRole="button" style={{ minHeight: 40, justifyContent: "center" }}>
-                    <Text size={13.5} weight="800" color={tokens.accent}>{d.my_rating != null ? t.epEditReview : t.epWriteReview}</Text>
-                  </Pressable>
                 </View>
                 {d.my_review ? <ReviewText text={d.my_review} lineHeight={22} numberOfLines={4} /> : null}
                 {d.my_images?.length ? <ReviewImageCarousel images={d.my_images} /> : null}
@@ -359,7 +376,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
                             <Text size={14} weight="700" numberOfLines={1} style={{ flex: 1 }}>{r.name}</Text>
                             {typeof r.rating === "number" ? (
                               <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                                <Icon name="star-filled" size={13} color={tokens.accent} />
+                                <Icon name="star-filled" size={13} color={STAR} />
                                 <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(r.rating)}</Text>
                               </View>
                             ) : null}

@@ -16,6 +16,32 @@ import { mark } from "../perfMarks";
 export const profileKey = (username: string) => [`profile:${username.toLowerCase()}`] as const;
 
 /**
+ * 🆕 T947 (البند ٩، أحمد ١٢ ديسمبر «٧٢ د») — **لمحةُ الشخص قبل ملفّه**: ملفُّ عضوٍ آخر بلا نسخةٍ محفوظة ينتظر الشبكةَ ١٫٠ث في الوسيط
+ * (`profile.open cached=0`، ثلثُ الفتحات)، وطوالَها هيكلٌ رماديّ — مع أنّ الاسمَ والصورةَ كانا على الشاشة التي ضُغط منها. ما يصل في
+ * خطّ المجتمع من أشخاصٍ يُحفظ هنا (في الذاكرة، آخرُ ٥٠٠)، فيرسم الملفُّ صورتَه واسمَه من أوّل إطارٍ ثمّ يكتمل.
+ * ⚖️ الاسمُ كما يُرسم في البطاقة: المخفيُّ اسمُه (`hide_name`) يُرسم بمعرّفه وحدَه.
+ */
+export type ProfilePeek = { name: string; avatar: string | null };
+const PEEK_MAX = 500;
+const peeks = new Map<string, ProfilePeek>();
+type PeekPerson = { username: string | null; nickname: string | null; avatar_url: string | null; hide_name: boolean } | null | undefined;
+export function notePeople(people: Iterable<PeekPerson>): void {
+  for (const p of people) {
+    if (!p?.username) continue;
+    const k = p.username.toLowerCase();
+    peeks.delete(k);
+    peeks.set(k, { name: (!p.hide_name && p.nickname?.trim()) || p.username, avatar: p.avatar_url });
+    if (peeks.size > PEEK_MAX) {
+      const old = peeks.keys().next().value;
+      if (old !== undefined) peeks.delete(old);
+    }
+  }
+}
+export function peekOf(username: string): ProfilePeek | null {
+  return peeks.get(username.toLowerCase()) ?? null;
+}
+
+/**
  * 🆕 T663 — **الجلبُ الأوّل خفيفٌ، والتتمّةُ بعد أوّل رسم** (أحمد ٣٠ نوفمبر بتسجيل: ملفُّه ينتظر ~٣ث «لأنّه يحمّل كلَّ
  * شيءٍ ثمّ يفتح»؛ والقياسُ: ردٌّ من ١٧٣ك.ب، سجلُّ النشاط ٦١٪ منه والمراجعاتُ ١٥٪).
  * · لا شيءَ في الكاش، أو فيه حمولةٌ ما زالت خفيفة ⇒ `?part=first`: الرأسُ والتبويبُ الأوّل.

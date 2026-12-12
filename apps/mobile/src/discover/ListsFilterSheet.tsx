@@ -3,7 +3,8 @@ import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { BROWSE_GENRES, browseGenreName, genreFitsType } from "@/core/browse";
 import { AWARD_SETS, DIRECTORS, FRANCHISES, franchiseName, universeName } from "@/core/universes";
-import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName, type BrowseCompany } from "@/core/studios";
+import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName, companyLogoUrl, type BrowseCompany } from "@/core/studios";
+import { CONFIG } from "../config";
 import { EMPTY_LISTS_FILTER, listsFilterActive, type ListsFilterQuery, type ListsFilterType } from "@/core/contracts/discover";
 import { FILTER_ART } from "@/core/filterArtFixed";
 import { Segmented } from "../library/ToolsSheet";
@@ -76,7 +77,7 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
         key={x.slug}
         on={d.ctx === x.slug}
         label={net ? t.browseNetworkName(companyName(x, lang)) : companyName(x, lang)}
-        logo={x.logo ? { uri: `https://image.tmdb.org/t/p/w154${x.logo}`, mono: x.mono, cover: x.cover } : null}
+        logo={x.logo ? { uri: companyLogoUrl(x.logo, CONFIG.apiBase), mono: x.mono, cover: x.cover } : null}
         glyph={initials(x.en)}
         onPress={() => pickCtx(x.slug)}
       />

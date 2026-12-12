@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { softGet, write } from "../api";
 import { useApp } from "../state";
 import { Button, Text, TextInput } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { Chip } from "../library/Chip";
 import { Sheet } from "../library/Sheet";
 import { radius } from "../theme";
@@ -59,7 +59,7 @@ export function Pulse({ x, mine, onPress }: { x: TitleExtrasPayload | undefined;
   if (onPress)
     return (
       <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={t.rateTitle} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.7 : 1 })}>
-        <Icon name={p && p.votes > 0 || mine != null ? "star-filled" : "star"} size={p && p.votes > 0 ? 13 : 16} color={p && p.votes > 0 || mine != null ? tokens.accent : tokens.muted} />
+        <Icon name={p && p.votes > 0 || mine != null ? "star-filled" : "star"} size={p && p.votes > 0 ? 13 : 16} color={p && p.votes > 0 || mine != null ? STAR : tokens.muted} />
         {p && p.votes > 0 ? (
           <>
             <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{p.avg.toFixed(1)}</Text>
@@ -75,7 +75,7 @@ export function Pulse({ x, mine, onPress }: { x: TitleExtrasPayload | undefined;
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {p.votes > 0 ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Icon name="star-filled" size={13} color={tokens.accent} />
+          <Icon name="star-filled" size={13} color={STAR} />
           <Text size={12} weight="700" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{p.avg.toFixed(1)}</Text>
           <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>({num(p.votes, locale)})</Text>
         </View>

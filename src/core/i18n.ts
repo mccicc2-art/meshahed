@@ -2794,7 +2794,7 @@ const ar = {
   /* 🆕 D-1442 — ما تحت رقاقات البحث قبل الكتابة */
   searchTrendingArtists: "فنانون رائجون اليوم",
   searchFeaturedMembers: "أعضاء مميّزون",
-  searchPopularLists: "قوائم رائجة",
+  searchPopularLists: "قوائم شائعة",
   /* 🆕 D-1443 — النقاش بخانة الرسائل */
   /* 🆕 T496 — الفعلُ أوّلاً، واسمُ العمل بين «» كسائر الجرس */
   pushTalkMention: (name: string, title: string) => `ذكرك ${name} في نقاش «${title}»`,

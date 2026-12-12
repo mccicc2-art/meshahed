@@ -66,7 +66,7 @@ export const BROWSE_COMPANIES: BrowseCompany[] = [
   { slug: "dc", ids: [128064, 9993], ar: "DC", en: "DC", logo: "/13F3Jf7EFAcREU0xzZqJnVnyGXu.png", mono: true },
   { slug: "telfaz11", ids: [98999], ar: "تلفاز 11", en: "Telfaz11", logo: "/vzqfghnPbE8ie3ZRjJe5VSm5lf.png", mono: true },
   { slug: "mbcstudios", ids: [145428], ar: "MBC Studios", en: "MBC Studios", logo: "/dgUV94AxFEumfIICKEg5UdCCU3k.png", mono: true, media: "tv" },
-  { slug: "synergy", ids: [97121], ar: "سينرجي", en: "Synergy", logo: "/jnbNDRDwfPmveCVL5yNxjWPHRjp.png", mono: false },
+  { slug: "synergy", ids: [97121], ar: "سينرجي", en: "Synergy", logo: "/logos/synergy.png", mono: false },
   { slug: "myrkott", ids: [127140, 116281], ar: "ميركوت", en: "Myrkott", logo: "/jdZNkFjadd1CqnHK43oexVefWRm.png", mono: true },
   { slug: "imagenation", ids: [6736], ar: "Image Nation", en: "Image Nation", logo: "/cD0sxmCrppVSInHrOJn7B1dSFlm.png", mono: true },
   { slug: "rotana", ids: [11524], ar: "روتانا", en: "Rotana", logo: "/zlVF3eMw9LiZRaEsoFaPrQKoNVz.png", mono: true },
@@ -124,4 +124,15 @@ export function studioCardMedia(x: BrowseCompany, kind: "net" | "cmp"): "tv" | "
 }
 export function studioCardHref(x: BrowseCompany, kind: "net" | "cmp"): string {
   return `/discover/most-popular?m=${studioCardMedia(x, kind)}&${kind}=${x.slug}`;
+}
+
+/**
+ * 🆕 T949 — رابطُ صورة الشعار. الأصلُ مسارُ TMDB؛ و`/logos/…` صورةٌ في مستودعنا (`public/logos`) حين لا تصلح صورةُ TMDB —
+ * سينرجي: صورتُها هناك بلا خلفيّة شفّافة فتُرسم مربّعاً أبيض داخل الدائرة (أحمد ١٢ ديسمبر «١ب» بخلفيّة شفّافة). `origin` أصلُ
+ * الموقع للتطبيق (`CONFIG.apiBase`)، وفارغٌ للويب.
+ */
+export function companyLogoUrl(logo: string, origin = ""): string {
+  /* 🆕 T954 — التطبيقُ يطلبها تحت `/api/v1/` (إعادةُ كتابةٍ في `next.config.ts`): الجدارُ يجيب ما خارج `/api/` بـ429 لغير المتصفّح */
+  if (logo.startsWith("/logos/")) return origin ? `${origin}/api/v1${logo}` : logo;
+  return `https://image.tmdb.org/t/p/w154${logo}`;
 }

@@ -15,7 +15,7 @@ import { opening } from "./opening";
  * دائماً (لا نسخةَ نهاريّة) · إن تأخّر التجهيزُ يثبت الشعارُ حتى يجهز بسقف خمس ثوانٍ · وصورةُ النظام عند الفتح
  * سوداءُ فارغة (`app.json`) كي لا يظهر الشعارُ ثمّ يختفي ثمّ يُرسم.
  *
- * **المراحل** (أزمنةُ المعاينة المعتمدة): سوادٌ ٠٫١ث ← الشعارُ يُرسم على مساره ٠٫٨٦ث ← يثبت ثلثَ ثانيةٍ على الأقلّ وحتى
+ * **المراحل** (أزمنةُ المعاينة المعتمدة — 🆕 T943 قصّرها نحو الثلث، والأزمنةُ الجاريةُ في الثوابت تحت): سوادٌ ٠٫١ث ← الشعارُ يُرسم على مساره ٠٫٨٦ث ← يثبت ثلثَ ثانيةٍ على الأقلّ وحتى
  * تقول الشاشةُ تحته إنّها جاهزة (`opening.ready`) ← ينكمش إلى ٠٫٩ في ٠٫١٦ث ← يكبر إلى ١١ ضعفاً في ٠٫٤٢ث ويبهت **هو
  * وحده** على السواد ← ثمّ يبهت السوادُ في ٠٫١٥ث فتنكشف الشاشة.
  *
@@ -39,15 +39,19 @@ const BG = "#050505"; /* `backgroundColor` في `app.json` — لونُ صورة
 const DRAW = require("../../assets/loopz-open-draw.webp");
 const XL = require("../../assets/loopz-mark-xl.png");
 
-const LEAD_MS = 100;
-const DRAW_MS = 860;
+/* 🆕 T943 (البند ٩، أحمد ١٢ ديسمبر «٦٨ د») — **الأنميشنُ من ~٢٫٠ث إلى ~١٫٣ث، والشكلُ نفسُه**: القياسُ (٨–١٢ ديسمبر) رأى الرئيسيّةَ
+   ترسم محفوظَها في ٠٫٤ث (آيفون) و٠٫٦ث (أندرويد) ثمّ تنتظر خلف الشعار حتى `open.hide` = ٢٫١ث / ٢٫٤ث في الوسيط — فالستارُ هو
+   أطولُ ما في الفتح البارد لا الشبكة. كلُّ مرحلةٍ أقصرُ بنسبةٍ متقاربة فيبقى الإيقاعُ نفسُه: الرسمُ ٨٦٠ ⇐ ٥٢٠ms (الملفُّ المتحرّكُ
+   أُعيد توقيتُه بالإطارات نفسِها، إطارٌ كلَّ ٢٠ms)، والثباتُ والانكماشُ والتكبيرُ والانكشافُ بنحو الثلثين */
+const LEAD_MS = 60;
+const DRAW_MS = 520;
 /** التبديلُ إلى الطبقة الثابتة بعد اكتمال الرسم بهذا الهامش (المتحرّكةُ ثابتةٌ على إطارها الأخير منذ اكتماله) */
-const SWAP_AFTER_MS = 140;
-const HOLD_MS = 190;
-const DIP_MS = 160;
-const ZOOM_MS = 420;
+const SWAP_AFTER_MS = 80;
+const HOLD_MS = 120;
+const DIP_MS = 110;
+const ZOOM_MS = 300;
 /** السوادُ يبهت وحده بعد أن يغيب الشعار (D-1351) */
-const REVEAL_MS = 150;
+const REVEAL_MS = 120;
 const CAP_MS = 5000;
 const DISPLAY_WAIT_MS = 700;
 const DIP = 0.9;
@@ -61,8 +65,11 @@ export function Opening({ start }: { start: boolean }) {
   const { width, height } = useWindowDimensions();
   /* 🆕 D-1463 — إعادةُ تحميلٍ طلبها التطبيقُ (قلبُ اللغة) كانت بلا ستار: سوادٌ ودوّارٌ ووميضٌ حتى تُرسم الرئيسيّة. الآن الشعارُ
      الثابتُ من أوّل إطار («هادئ»: بلا رسمٍ ولا تكبير)، ويبهت حين تجهز الشاشةُ تحته */
-  const [phase, setPhase] = useState<Phase>(() => (opening.skipped() ? "still" : "lead"));
-  const quiet = useRef(opening.skipped());
+  /* 🆕 T943 («٦٨ د») — **عودةٌ قريبة = الستارُ الهادئ**: فُتح التطبيقُ خلال ٣٠ دقيقةً من آخر استعمال (`opening.recent()`) ⇒ الشعارُ
+     ثابتٌ ويبهت حين تجهز الشاشة، بلا رسمٍ ولا تكبير — الرسمُ الكاملُ لأوّل فتحةٍ بعد غياب */
+  const calm = opening.skipped() || opening.recent();
+  const [phase, setPhase] = useState<Phase>(() => (calm ? "still" : "lead"));
+  const quiet = useRef(calm);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const [reduced, setReduced] = useState(false);
@@ -72,7 +79,7 @@ export function Opening({ start }: { start: boolean }) {
   const leaving = useRef(false);
   const drawing = useRef(false);
   /* المتحرّكةُ تبقى لحظةً تحت الثابتة ثمّ تُنزع: بقاؤها حتى التكبير يترك شعاراً صغيراً ثابتاً تحت الذي يكبر */
-  const [drawUp, setDrawUp] = useState(() => !opening.skipped());
+  const [drawUp, setDrawUp] = useState(() => !calm);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = useCallback((fn: () => void, ms: number) => {
     timers.current.push(setTimeout(fn, ms));
@@ -89,7 +96,8 @@ export function Opening({ start }: { start: boolean }) {
   const fade = useSharedValue(1);
 
   const gone = useCallback((why: string) => {
-    mark("open.hide", Date.now() - t0.current, { why });
+    /* `calm=1`: الستارُ الهادئ (عودةٌ قريبة أو إعادةُ تحميل) — يُفصل عن الفتح الكامل في القياس */
+    mark("open.hide", Date.now() - t0.current, quiet.current ? { why, calm: 1 } : { why });
     setPhase("gone");
   }, []);
 

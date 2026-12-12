@@ -10,7 +10,7 @@ import { Image } from "expo-image";
 import { backdropUrl } from "@/core/media";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { MarqueeText } from "../library/MarqueeText";
 import { Segmented } from "../library/ToolsSheet";
 import { useTabletUI } from "../layout";
@@ -412,9 +412,11 @@ export function SeasonAccordion({
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
                 <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-                  <Text size={18} weight="800" numberOfLines={1} style={{ flexShrink: 1 }}>{sel.name || t.seasonLabel(sel.season_number)}</Text>
+                  {/* 🆕 T953 (أحمد ١٢ ديسمبر بلقطة: «كلمة season ناقصة!!!») — الاسمُ لا يُقصّ قبل العدّاد: «Season 1» صار «Seaso…» لأنّ
+                      «2 of 16 episodes» بجانبه لا ينكمش. الآن العدّادُ هو الذي ينكمش ويُقصّ أوّلاً، والاسمُ حتى ٦٠٪ من السطر */}
+                  <Text size={18} weight="800" numberOfLines={1} style={{ flexShrink: 0, maxWidth: "60%" }}>{sel.name || t.seasonLabel(sel.season_number)}</Text>
                   {sel.aired > 0 && !pending ? (
-                    <Text size={13} muted style={{ fontVariant: ["tabular-nums"] }}>{t.epOfNoun(selStats.inSeason, selStats.sAired)}</Text>
+                    <Text size={13} muted numberOfLines={1} style={{ flexShrink: 1, fontVariant: ["tabular-nums"] }}>{t.epOfNoun(selStats.inSeason, selStats.sAired)}</Text>
                   ) : sel.aired === 0 ? (
                     <Text size={13} muted numberOfLines={1}>{soonOf(sel)}</Text>
                   ) : null}
@@ -790,7 +792,7 @@ function SeasonBody({
             accessibilityLabel={e.my_rating != null ? `${t.myRatingRow} ${e.my_rating}` : t.epRateAria(season, e.episode_number)}
             style={({ pressed }) => ({ minWidth: 32, minHeight: 32, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, opacity: pressed ? 0.6 : 1 })}
           >
-            <Icon name={e.my_rating != null ? "star-filled" : "star"} size={e.my_rating != null ? 17 : 20} color={tokens.accent} />
+            <Icon name={e.my_rating != null ? "star-filled" : "star"} size={e.my_rating != null ? 17 : 20} color={STAR} />
             {e.my_rating != null ? (
               <Text size={18} weight="800" color={tokens.accent} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{String(e.my_rating)}</Text>
             ) : null}

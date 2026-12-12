@@ -28,6 +28,7 @@ import { tp, useLayout } from "../layout";
 import { num } from "@/core/i18n";
 import { ReadingRow } from "../ReadingRow";
 import { DayTile } from "./DayTile";
+import { calendarKey, fetchCalendarMonth } from "./calendarData";
 
 /**
  * 🆕 **تقويمُ أعمالك شاشةً أصليّة** (D-1317، طلبُ أحمد: «حول التقويم لاصلية») — كانت بابَ ويبٍ يُفتح من عنوان
@@ -50,7 +51,8 @@ const GAP = 4;
 const LATE_RETRY_MS = 4000;
 const LATE_RETRIES = 2;
 
-export const calendarKey = (month: string | null) => ["me:calendar", month ?? "now"] as const;
+/* 🆕 T947 — المفتاحُ والجلبُ في `calendarData.ts` (الرئيسيّةُ تسخّن بهما دون أن تستورد هذه الشاشة) */
+export { calendarKey } from "./calendarData";
 
 export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   const { t, tokens, locale, themeId } = useApp();
@@ -60,7 +62,7 @@ export function CalendarScreen({ from }: { from: NativeRoot | "web" }) {
   const [month, setMonth] = useState<string | null>(null);
   const key = calendarKey(month);
   const qc = useQueryClient();
-  const fetchMonth = useCallback(async (m: string | null) => (await api<CalendarPayload>(m ? `/api/v1/me/calendar?m=${m}` : "/api/v1/me/calendar")).data, []);
+  const fetchMonth = useCallback((m: string | null) => fetchCalendarMonth(m), []);
   const q = useQuery({
     queryKey: key,
     queryFn: () => fetchMonth(month),

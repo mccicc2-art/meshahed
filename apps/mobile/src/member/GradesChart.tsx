@@ -7,7 +7,7 @@ import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery, useQuery, typ
 import { api } from "../api";
 import { useApp } from "../state";
 import { Text } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { haptic } from "../haptics";
 import { tabSwipeBlocksPress } from "../TabSlide";
 import { num } from "@/core/i18n";
@@ -228,7 +228,7 @@ export function GradesChart({
           /* 🆕 T681 — النجمةُ أوّلَ الصفّ فتقع يمينَ الرقم في العربيّة كلقطة أحمد؛ بلونه (المختارةُ صفراء) */
           return starAxis && show ? (
             <View key={g} style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2 }}>
-              <Icon name="star-filled" size={10} color={g === shown ? tokens.accent : tokens.muted} />
+              <Icon name="star-filled" size={10} color={g === shown ? STAR : tokens.muted} />
               {label}
             </View>
           ) : (

@@ -25,7 +25,8 @@ import {
   splitCountries,
 } from "@/core/browse";
 import { AWARDS, awardName } from "@/core/awards";
-import { ANIME_STUDIO_LOGOS, BROWSE_COMPANIES, BROWSE_NETWORKS, companyName, type BrowseCompany } from "@/core/studios";
+import { ANIME_STUDIO_LOGOS, BROWSE_COMPANIES, BROWSE_NETWORKS, companyName, companyLogoUrl, type BrowseCompany } from "@/core/studios";
+import { CONFIG } from "../config";
 import { regionName } from "@/core/region";
 import { Segmented } from "../library/ToolsSheet";
 import { Bubble, BubbleRow, BUBBLE, LANG_GLYPH, STATUS_ICON, initials } from "./FilterBubbles";
@@ -225,7 +226,7 @@ export function FilterSheet({
           on={isOn(x.slug)}
           /* «إنتاج Netflix» تحت شعار «الأصليّة» — أحمد: «حط كلمة انتاج فالشعار تحت» */
           label={key === "net" ? t.browseNetworkName(companyName(x, lang)) : companyName(x, lang)}
-          logo={x.logo ? { uri: `https://image.tmdb.org/t/p/w154${x.logo}`, mono: x.mono, cover: x.cover } : null}
+          logo={x.logo ? { uri: companyLogoUrl(x.logo, CONFIG.apiBase), mono: x.mono, cover: x.cover } : null}
           glyph={initials(x.en)}
           onPress={() => pick(key, x.slug)}
         />

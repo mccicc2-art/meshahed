@@ -46,6 +46,7 @@ import { type BoardSection, type CommunityPagerTab, type CommunityPrefsBody } fr
 import { displayNameOf, profileHref } from "@/core/people";
 import type { CommunityFeedPagePayload, CommunityFeedRow, CommunityPostRow, CommunityLeaderRow, CommunityListCard, CommunityPayload, CommunityPeopleAllPayload, CommunityPrefs } from "../contracts";
 import { openProfile, profileHandleOf } from "../member/open";
+import { notePeople } from "../member/profileData";
 import { shareLink } from "../shareSheet";
 import { tp, useLayout } from "../layout";
 import { Image } from "expo-image";
@@ -110,6 +111,10 @@ export function CommunityScreen() {
 
   const q = useQuery({ queryKey: COMMUNITY_KEY, queryFn: fetchCommunity, staleTime: 60_000 });
   const d = q.data ?? null;
+  /* 🆕 T947 — أشخاصُ الخطّ لمحةٌ لملفّاتهم (`profileData.notePeople`): ملفٌّ يُفتح من هنا يرسم صورتَه واسمَه قبل أن يصل */
+  useEffect(() => {
+    if (d) notePeople(d.feed.rows.map((r) => (r.kind === "news" ? null : r.item.person)));
+  }, [d]);
 
   /* `community.open`: من التركيب إلى أوّل رسمٍ فيه حمولة — و`cached` يفصل الكاشَ المحفوظ عن الشبكة (نهجُ الرئيسيّة) */
   const [endOpen] = useState(() => {

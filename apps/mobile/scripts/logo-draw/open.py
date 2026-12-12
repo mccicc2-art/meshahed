@@ -1,5 +1,5 @@
 # أنميشن فتح التطبيق (D-1350) — يولّد ملفَّيه من `S.npy`/`A.npy` (شغّل trace.py أوّلاً):
-#   loopz-open-draw.webp  الشعارُ يُرسم على مساره مرّةً (٠٫٨٦ث) ثمّ يثبت — أبيضُ على شفّاف، ٥١٢×٥١٢
+#   loopz-open-draw.webp  الشعارُ يُرسم على مساره مرّةً (٠٫٥٢ث — T943، كان ٠٫٨٦) ثمّ يثبت — أبيضُ على شفّاف، ٥١٢×٥١٢
 #   loopz-mark-xl.png     الشعارُ كاملاً بضعف الدقّة (١٠٢٤) — الطبقةُ التي تكبر وتختفي
 #
 # 🔑 **الحوافُّ من كِفاف الملفّ الأصليّ نفسِه لا من رسمٍ جديد**: كِفافُ `loopz-mark.png` عند نصف الشفافيّة (بدقّةٍ أقلَّ من
@@ -44,7 +44,7 @@ def fill(size,ss=8):
     return cv2.resize(c,(size,size),interpolation=cv2.INTER_AREA).astype(np.float32)/255
 
 ease=lambda x: 4*x**3 if x<0.5 else 1-(-2*x+2)**3/2
-STEP=20; DRAW=860; HOLD=1500; SIZE=512     # ٢٠ms للإطار: ما دون ~١١ms تعامله بعضُ المفكِّكات ١٠٠ms
+STEP=20; DRAW=520; HOLD=1500; SIZE=512     # ٢٠ms للإطار: ما دون ~١١ms تعامله بعضُ المفكِّكات ١٠٠ms
 full=fill(SIZE)
 def alpha(b):
     if b>=1: return full

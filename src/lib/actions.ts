@@ -3053,7 +3053,9 @@ export async function mySignals(): Promise<Signal[]> {
   const missing = (e: { code?: string } | null) => !!e && (e.code === "PGRST202" || e.code === "42883");
   /* 🆕 T509 — و`my_signals_v4` (٢٥٩) تزيد `item` */
   /* 🆕 T811 — و`my_signals_v5` (٣٠٥) تزيد أنواعَ مراجعة الحلقة بالشكل نفسِه */
-  let { data, error } = await supabase.rpc("my_signals_v5");
+  /* 🆕 T951 — و`my_signals_v6` (٣٣١) تزيد «ذكرك في مراجعته» (`mention_review`) سطراً دائماً في الجرس — كان دفعاً وحدَه */
+  let { data, error } = await supabase.rpc("my_signals_v6");
+  if (missing(error)) ({ data, error } = await supabase.rpc("my_signals_v5"));
   if (missing(error)) ({ data, error } = await supabase.rpc("my_signals_v4"));
   if (missing(error)) ({ data, error } = await supabase.rpc("my_signals_v3"));
   if (missing(error)) ({ data, error } = await supabase.rpc("my_signals_v2"));
@@ -7254,7 +7256,7 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
  * 🆕 T924 (أحمد ١١ ديسمبر «س٤٧ أ») — **من ذُكر بـ`@` في مراجعةٍ يُخبَر**: كانت الإشارةُ تعمل في الردود والنقاش وحدها. حدُّ عشرة
  * أسماء، وصاحبُ الملفّ الخاصّ لا يُخبَر بإشارته إلّا من يرى مراجعاتِه (متابِعٌ أو ممنوحٌ مكتبتَه) — شرطُ الجرس نفسُه. يُقرأ بجلسة
  * الكاتب (صفوفُه هو)، والدفعُ من `notifySignal` بمفتاحٍ يمنع تكراره حين يُعدَّل الرأي. الوجهةُ المراجعةُ نفسُها، والحلقةُ بحلقتها.
- * ⚠️ الدفعُ وحده الآن: سطرُ الجرس الدائم يحتاج فرعاً في `my_signals` (هجرة). بعد الردّ (`after`) — الحفظُ لا ينتظره.
+ * 🆕 T951 — وسطرُ الجرس الدائم من `my_signals_v6` (الهجرة ٣٣١) بالشروط نفسِها. الدفعُ بعد الردّ (`after`) — الحفظُ لا ينتظره.
  */
 function notifyReviewMentions(
   supabase: Awaited<ReturnType<typeof requireUser>>["supabase"],

@@ -194,6 +194,10 @@ function Shell() {
         <Stack.Screen name="member-stats/[username]" options={{ headerShown: false }} />
         {/* 🆕 D-1213 — «النشاط» أصليّاً: يُدفع فوق المكتبة أو الرئيسيّة */}
         <Stack.Screen name="activity" options={{ headerShown: false }} />
+        {/* 🆕 T954 — «يوميات» بلا سطرٍ هنا رسم النظامُ رأسَه الافتراضيّ («diary» و«(tabs)») فوق رأس الشاشة (أحمد ١٢ ديسمبر بلقطة) */}
+        <Stack.Screen name="diary" options={{ headerShown: false }} />
+        {/* 🆕 T954 — «من Stremio» كذلك بلا سطر: صفحتُه ترسم رأسَها (`SettingsScreen`) فكان فوقه رأسُ النظام «stremio» */}
+        <Stack.Screen name="stremio" options={{ headerShown: false }} />
         {/* 🆕 D-1214 — «الإحصائيات» (إحصائياتي أنا) أصليّةً: تُدفع فوق المكتبة أو الرئيسيّة أو ملفّي */}
         <Stack.Screen name="stats" options={{ headerShown: false }} />
         {/* 🆕 D-1317 — «تقويم أعمالك» أصليّاً: يُدفع فوق الرئيسيّة من عنوان شريط الأسبوع */}

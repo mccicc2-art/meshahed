@@ -1,6 +1,7 @@
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
+import { useFocusEffect } from "expo-router";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
@@ -210,6 +211,7 @@ export function ReviewImageCarousel({
   overlay,
   onOpen,
   label,
+  joined = false,
 }: {
   images: ReviewImage[];
   hidden?: boolean;
@@ -220,6 +222,8 @@ export function ReviewImageCarousel({
   onOpen?: () => void;
   /** وصفُ الغلاف لقارئ الشاشة (العنوانُ والحلقةُ والتقييم) — ثابتٌ لا يتبدّل مع الصور */
   label?: string;
+  /** 🆕 T945 — الغلافُ أعلى بطاقةٍ يلتصق بها شريطُ العمل تحته (مراجعةٌ فيها GIF): بلا هامشٍ ولا زوايا — الحاويةُ تملكها */
+  joined?: boolean;
 }) {
   const { tokens } = useApp();
   /* معرّفُ التدرّج فريدٌ لكلِّ غلاف — بطاقاتُ الخطّ كثيرةٌ في شاشةٍ واحدة (كـ`WorkBanner`) */
@@ -244,18 +248,52 @@ export function ReviewImageCarousel({
     const timer = setInterval(() => setI((x) => (x + 1) % n), 3000);
     return () => clearInterval(timer);
   }, [n, still, active, hidden]);
-  const uris = useMemo(() => images.map((im) => reviewImageUrl(im, "full", "webp")), [images]);
+  /* 🆕 T945 (أحمد ١٢ ديسمبر «٧٠ ب»: الـGIF لا يظهر في «لك» أبداً ويظهر في صفحة المراجعة) — ثلاثةُ حُرّاس:
+     1. **صيغةٌ بديلة**: `webp` لم يُحمَّل (بعضُ ملفّات Giphy بلا نسخة webp) ⇒ `.gif` نفسُه، كما يفعل `GifImage` في الرسائل.
+     2. **إعادةُ تركيب الـGIF وحدَه عند كلِّ تركيزٍ للشاشة** (`focusTick`): قائمةُ «لك» تفصل البطاقاتِ عن النافذة
+        (`removeClippedSubviews`)، والصورةُ المتحرّكةُ التي فُصلت لا تعود وحدها. الصورُ الثابتةُ لا يتغيّر مفتاحُها (لا وميض).
+     ⚠️ والسببُ الأرجحُ (مراجعةُ الوكيل): تعليقٌ كان نصّاً عارياً داخل طبقة العنوان فوق الغلاف — صُحّح تحت، ومراجعةُ الـGIF لم تعد
+        تمرّ بتلك الطبقة أصلاً. إن بقي الـGIF فارغاً في «لك» فالخطوةُ التالية `removeClippedSubviews` في `CommunityScreen`.
+     3. **تشغيلٌ صريح** (`startAnimating`) عند التحميل وعند العودة من الخلفيّة. */
+  const [asGif, setAsGif] = useState<ReadonlySet<string>>(() => new Set());
+  const [focusTick, setFocusTick] = useState(0);
+  const imgRef = useRef<Image>(null);
+  useFocusEffect(
+    useCallback(() => {
+      setFocusTick((x) => x + 1);
+    }, []),
+  );
+  useEffect(() => {
+    if (active) void imgRef.current?.startAnimating().catch(() => {});
+  }, [active]);
+  const uris = useMemo(() => images.map((im) => reviewImageUrl(im, "full", im.k === "gif" && asGif.has(im.id) ? "gif" : "webp")), [images, asGif]);
   if (!n || hidden) return null;
   const cur = uris[i % n];
+  const curIm = images[i % n];
   return (
     <Pressable
       onPress={() => (onOpen ? onOpen() : n > 1 && setI((x) => (x + 1) % n))}
       accessibilityRole={onOpen ? "link" : undefined}
       accessibilityLabel={label}
       accessible={onOpen ? true : undefined}
-      style={{ marginTop: overlay ? 12 : 10, borderRadius: overlay ? radius.card : radius.md, overflow: "hidden", aspectRatio: 16 / 9, backgroundColor: tokens.surface2 }}
+      style={{ marginTop: joined ? 0 : overlay ? 12 : 10, borderRadius: joined ? 0 : overlay ? radius.card : radius.md, overflow: "hidden", aspectRatio: 16 / 9, backgroundColor: tokens.surface2 }}
     >
-      {cur ? <Image source={{ uri: cur }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={250} autoplay /> : null}
+      {cur ? (
+        <Image
+          key={curIm?.k === "gif" ? `${cur}#${focusTick}` : cur}
+          ref={imgRef}
+          source={{ uri: cur }}
+          style={{ width: "100%", height: "100%" }}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={250}
+          autoplay
+          onLoad={() => void imgRef.current?.startAnimating().catch(() => {})}
+          onError={() => {
+            if (curIm?.k === "gif" && !asGif.has(curIm.id)) setAsGif((prev) => new Set(prev).add(curIm.id));
+          }}
+        />
+      ) : null}
       {images[i % n]?.k === "gif" ? <GifTag style={{ top: 8, start: 8 }} /> : null}
       {overlay ? (
         <>
@@ -271,7 +309,8 @@ export function ReviewImageCarousel({
             </Defs>
             <Rect x="0" y="0" width="100" height="100" fill={`url(#${shadeId})`} />
           </Svg>
-          /* 🆕 T833 — `box-none` لا `none`: الطبقةُ نفسُها لا تأخذ اللمسة (تمرّ إلى الغلاف)، وما فيها من بابٍ صريح (اسمُ العمل) يأخذها */
+          {/* 🆕 T833 — `box-none` لا `none`: الطبقةُ نفسُها لا تأخذ اللمسة (تمرّ إلى الغلاف)، وما فيها من بابٍ صريح (اسمُ العمل) يأخذها.
+              ↪️ T945: كان التعليقُ نصّاً عارياً بين الوسوم، صار داخل {} */}
           <View pointerEvents="box-none" style={{ position: "absolute", start: 14, end: n > 1 ? 14 + 16 + 10 * (n - 1) + 12 : 14, bottom: 12 }}>{overlay}</View>
         </>
       ) : null}

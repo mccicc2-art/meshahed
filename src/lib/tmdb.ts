@@ -10,6 +10,8 @@ import { normalizeTerm, type MediaType } from "@/core/media";
 import { NO_ROLE, type WorkRole } from "@/core/personWorks";
 import { REGION_COOKIE, DEFAULT_REGION, normalizeRegion, regionChain } from "@/core/region";
 import { gauge, op } from "@/lib/reqTrace";
+import { getCache, waitUntil } from "@vercel/functions";
+import { AIRING_TTL_MS, airingSoon, createTextMemo, sharedEligible, sharedRead, sharedWrite, tmdbCacheKey, type SharedStore } from "@/lib/tmdbShared";
 import { lengthMatches } from "@/core/browse";
 import { directedFilms, isAnthology, isFeature, pickDirector } from "@/core/directors";
 
@@ -124,6 +126,19 @@ function deadline<T>(p: Promise<T>, ms: number, what: string, onLate?: () => voi
       },
     );
   });
+}
+
+/* 🆕 T950 (البند ٩) — ذاكرتا النسخة والمشتركة أمام الشبكة (`tmdbShared.ts`): بعد الإصدار لا يعيد كلُّ طلبٍ مئاتِ الرحلات */
+const textMemo = createTextMemo();
+let sharedStore: SharedStore | null | undefined;
+function shared(): SharedStore | null {
+  if (sharedStore !== undefined) return sharedStore;
+  try {
+    sharedStore = getCache({ namespace: "loopz" }) as unknown as SharedStore;
+  } catch {
+    sharedStore = null;
+  }
+  return sharedStore;
 }
 
 const LAST_GOOD_LIMIT = 400;
@@ -296,6 +311,18 @@ async function tmdbRaw<T>(
   /* D-1336 — تسميةُ النداء في أثر الطلب: المسارُ واللغةُ وحدَهما (الاستعلامُ فيه المفتاحُ ونصُّ البحث) */
   const tag = `${path} ${url.searchParams.get("language")}`;
 
+  /* 🆕 T950 — جوابٌ في ذاكرة النسخة (ساعة) ⇐ بلا رحلة. نصٌّ يُقرأ جديداً كلَّ مرّة: لا يشارك طلبان كائناً واحداً */
+  const cacheKey = tmdbCacheKey(href);
+  const memText = textMemo.get(cacheKey);
+  if (memText !== undefined) {
+    try {
+      return JSON.parse(memText) as T;
+    } catch {
+      /* نصٌّ تالف — يسقط إلى الطريق المعتاد */
+    }
+  }
+  const toShared = sharedEligible(path);
+
   // نفس السؤال وهو في الطريق؟ انتظر جوابه بدل رحلةٍ ثانية
   const pending = inFlight.get(href);
   if (pending) {
@@ -304,6 +331,22 @@ async function tmdbRaw<T>(
   }
 
   const run = (async (): Promise<T> => {
+    /* 🆕 T950 — ذاكرةُ Vercel المشتركة قبل الشبكة (تبقى بعد الإصدار)، بسقف ٣٥٠ms */
+    if (toShared) {
+      const endShared = op(`tmdb shared ${tag}`);
+      const text = await sharedRead(shared(), cacheKey);
+      endShared();
+      if (text) {
+        try {
+          const json = JSON.parse(text) as T;
+          textMemo.set(cacheKey, text);
+          rememberGood(href, json);
+          return json;
+        } catch {
+          /* تالف ⇐ الشبكة */
+        }
+      }
+    }
     let lastError: unknown = null;
     const attempts = rail ? 1 : 2;
     for (let attempt = 0; attempt < attempts; attempt++) {
@@ -341,6 +384,16 @@ async function tmdbRaw<T>(
           });
           endBody();
           rememberGood(href, json);
+          /* 🆕 T950 — يُحفظ نصّاً في النسخة، وفي المشتركة لما يصلح لها (بلا انتظار) */
+          try {
+            const text = JSON.stringify(json);
+            /* ↪️ مراجعةُ T950 — قريبُ العرض: نصفُ ساعةٍ في النسخة ولا مشتركة */
+            const soon = airingSoon(json, new Date().toISOString().slice(0, 10));
+            textMemo.set(cacheKey, text, soon ? AIRING_TTL_MS : undefined);
+            if (toShared && !soon) sharedWrite(shared(), cacheKey, text, waitUntil);
+          } catch {
+            /* جوابٌ لا يُكتب نصّاً — لا يُحفظ، والطلبُ يمضي */
+          }
           return json;
         }
         lastError = new Error(`TMDB ${path} failed: ${res.status}`);

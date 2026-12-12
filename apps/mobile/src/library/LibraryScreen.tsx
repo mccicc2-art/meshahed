@@ -105,6 +105,13 @@ const GAP = 12;
 const MIN_COL = tp(96, 140);
 const RAIL_W = tp(118, 150);
 const STATUS_ORDER: LibraryStatus[] = ["watching", "unstarted", "completed", "dropped"];
+/**
+ * 🆕 T952 (أحمد ١٢ ديسمبر بلقطة المكتبة: «العمل الي اعمل له إيقاف مؤقت يكون في صف هنا لوحده مايدخل مع للمشاهده» · «٧٥ أ») — **رفُّ
+ * «مؤجَّلة»**: ما أوقفتَه مؤقّتاً (`paused`، D-1280) يخرج من «أشاهدها» إلى رفٍّ بين «لم أبدأها» و«أكملتها». رفٌّ للعرض وحدَه: الحالةُ في
+ * الخادم «أشاهدها» كما هي، والفرزُ والمصافي لا تتغيّر.
+ */
+type Shelf = LibraryStatus | "paused";
+const SHELF_ORDER: Shelf[] = ["watching", "unstarted", "paused", "completed", "dropped"];
 
 type Tab = LibraryTab;
 
@@ -796,21 +803,22 @@ function LibraryPane({
   );
   const watching = useWatchingMovies(inFocus && grouped && tab === "movies" && !fav);
   const groups = useMemo(() => {
-    if (!grouped) return [] as { status: LibraryStatus; items: CardItem[] }[];
+    if (!grouped) return [] as { status: Shelf; items: CardItem[] }[];
     /* الأنميُّ في تبويبه، والمتروكُ في رفِّه الأحمر بقائمته («كمّل») — لا يُسحبان إلى «أشاهدها» */
     const kept = new Set((data.data?.items ?? []).filter((x) => x.kind === "movie" && (x.is_anime === true || x.status === "dropped")).map((x) => x.id));
     const started = tab === "movies" && !fav ? (watching.data?.items ?? []).filter((m) => !kept.has(m.id)) : [];
     const startedIds = new Set(started.map((m) => m.id));
-    const by = new Map<LibraryStatus, CardItem[]>();
+    const by = new Map<Shelf, CardItem[]>();
     if (started.length) by.set("watching", started.map((m) => watchingItem(m)));
     for (const { c, x } of list) {
       /* يخرج من «لم أبدأها» وحدَه */
       if (x.kind === "movie" && x.status === "unstarted" && startedIds.has(x.id)) continue;
-      const b = by.get(x.status);
+      const shelf: Shelf = c.paused ? "paused" : x.status;
+      const b = by.get(shelf);
       if (b) b.push(c);
-      else by.set(x.status, [c]);
+      else by.set(shelf, [c]);
     }
-    return [...by].map(([status, items]) => ({ status, items }));
+    return [...by].sort(([a], [b]) => SHELF_ORDER.indexOf(a) - SHELF_ORDER.indexOf(b)).map(([status, items]) => ({ status, items }));
   }, [grouped, list, tab, fav, watching.data, data.data]);
 
   /* D-1044 (F5) — السحبُ يعيد جلبَ المكتبة (كاشُها واحدٌ للتبويبات كلِّها) */
@@ -833,7 +841,7 @@ function LibraryPane({
   const onViewable = useCallback(({ viewableItems }: { viewableItems: { item: Row }[] }) => sight.set(viewableItems.map((v) => v.item.key)), [sight]);
 
   const onToggle = useCallback(
-    (status: LibraryStatus, count: number, opening: boolean) => {
+    (status: Shelf, count: number, opening: boolean) => {
       /* F0 — `library.shelf.open`: من الضغطة إلى ما بعد رسم الشبكة، بعدد ما فيها */
       if (opening) afterPaint(span("library.shelf.open", { count }));
       setOpen((prev) => {
@@ -1044,7 +1052,8 @@ function PaneHead({
           </Pressable>
         </View>
       ) : null}
-      <View style={{ flexDirection: "row", borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, overflow: "hidden" }}>
+      {/* 🆕 T952 (أحمد ١٢ ديسمبر «٧٧ نفذ»: «هذي لونها أسود مثل الكارد») — أرضُ الصفحة (`tokens.bg`) كبطاقة الأرقام في الرئيسيّة، لا شفّافٌ يُظهر لونَ الثيم */}
+      <View style={{ flexDirection: "row", borderWidth: 1, borderColor: tokens.border, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.bg }}>
         {(
           [
             { path: "/rate-queue", icon: "star", label: t.rateQueueShort },
@@ -1107,7 +1116,7 @@ function PaneHead({
  * والرفُّ المطويُّ `FlatList` الأفقيُّ نفسُه بلا تغيير.
  */
 type Row =
-  | { t: "header"; key: string; mt: number; status: LibraryStatus; count: number; open: boolean }
+  | { t: "header"; key: string; mt: number; status: Shelf; count: number; open: boolean }
   | { t: "rail"; key: string; mt: number; items: CardItem[] }
   | { t: "solo"; key: string; mt: number; item: CardItem }
   | { t: "grid"; key: string; mt: number; items: CardItem[] };
@@ -1127,7 +1136,7 @@ function gridRows(prefix: string, items: CardItem[], cols: number, firstMt: numb
   return out;
 }
 
-function buildRows(grouped: boolean, list: { c: CardItem }[], groups: { status: LibraryStatus; items: CardItem[] }[], open: Set<string>, cols: number): Row[] {
+function buildRows(grouped: boolean, list: { c: CardItem }[], groups: { status: Shelf; items: CardItem[] }[], open: Set<string>, cols: number): Row[] {
   if (!grouped) return gridRows("flat", list.map((x) => x.c), cols, 0);
   const out: Row[] = [];
   for (const g of groups) {
@@ -1238,15 +1247,15 @@ const RailRow = memo(function RailRow({ row, sight, onOpen, onHold }: { row: Ext
   );
 });
 
-const HeaderRow = memo(function HeaderRow({ row, onToggle }: { row: Extract<Row, { t: "header" }>; onToggle: (status: LibraryStatus, count: number, opening: boolean) => void }) {
-  const { t } = useApp();
+const HeaderRow = memo(function HeaderRow({ row, onToggle }: { row: Extract<Row, { t: "header" }>; onToggle: (status: Shelf, count: number, opening: boolean) => void }) {
+  const { t, locale } = useApp();
   const toggle = () => onToggle(row.status, row.count, !row.open);
   return (
     <View style={{ paddingHorizontal: PAGE_PAD, marginTop: row.mt }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 2 }}>
         <Pressable onPress={toggle} hitSlop={6}>
           {/* D-1378/D-1379 — ٢٠ كعناوين أقسام الرئيسيّة (`SectionHeader`) */}
-          <Text size={20} weight="700">{statusLabel(row.status, t)}</Text>
+          <Text size={20} weight="700">{statusLabel(row.status, t, locale === "en")}</Text>
         </Pressable>
         <Pressable onPress={toggle} hitSlop={8}>
           <Text size={12} muted style={{ fontVariant: ["tabular-nums"] }}>
@@ -1288,7 +1297,9 @@ function toCard(x: LibraryItem): CardItem {
   };
 }
 
-function statusLabel(s: LibraryStatus, t: ReturnType<typeof useApp>["t"]): string {
+function statusLabel(s: Shelf, t: ReturnType<typeof useApp>["t"], en = false): string {
+  /* 🆕 T952 — «مؤجَّلة» بلا مفتاحٍ في `i18n.ts` بعد (الملفُّ محجوزٌ كثيراً): الكلمتان هنا */
+  if (s === "paused") return en ? "On hold" : "مؤجَّلة";
   return s === "watching"
     ? t.libStatusWatching
     : s === "completed"

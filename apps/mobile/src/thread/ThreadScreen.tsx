@@ -15,7 +15,7 @@ import { ReviewShareSheet, episodeReviewPath, ratingOnlyPath, shareReviewImage }
 import { useApp } from "../state";
 import { shell, type NativeRoot } from "../shell";
 import { BackChevron, Button, Text, TopBar, TOP_BAR_H, type ToastTone } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { radius, statusBarStyleOf } from "../theme";
 import { useLayout } from "../layout";
 import { haptic } from "../haptics";
@@ -1474,7 +1474,7 @@ function Head({
                 {w.community.count > 0 ? (
                   <>
                     <Text size={12} muted>·</Text>
-                    <Icon name="star-filled" size={12} color={tokens.accent} />
+                    <Icon name="star-filled" size={12} color={STAR} />
                     <Text size={12} weight="700" color={tokens.accent}>{w.community.avg.toFixed(1)}</Text>
                     <Text size={12} muted>({num(w.community.count, locale)})</Text>
                   </>
@@ -1497,7 +1497,7 @@ function Head({
               <Text size={12} muted>{w.media_type === "tv" ? t.typeSeries : t.typeMovie}</Text>
               {w.community.count > 0 ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="star-filled" size={13} color={tokens.accent} />
+                  <Icon name="star-filled" size={13} color={STAR} />
                   <Text size={13} weight="700" color={tokens.accent}>{w.community.avg.toFixed(1)}</Text>
                   <Text size={12} muted>· {t.communityRating} ({num(w.community.count, locale)})</Text>
                 </View>
@@ -1515,7 +1515,7 @@ function Head({
           <Text size={18} weight="700" numberOfLines={2}>{w.title}</Text>
           {w.community.count > 0 ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Icon name="star-filled" size={13} color={tokens.accent} />
+              <Icon name="star-filled" size={13} color={STAR} />
               <Text size={13} weight="700" color={tokens.accent}>{w.community.avg.toFixed(1)}</Text>
               <Text size={12} muted>· {t.communityRating} ({num(w.community.count, locale)})</Text>
             </View>
@@ -1615,7 +1615,7 @@ function Head({
                 <Text size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{h.episode ? `${w.title} · ${t.seasonEpLine(h.episode.season, h.episode.episode)}` : w.title}</Text>
                 {h.rating != null ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                    <Icon name="star-filled" size={12} color={tokens.accent} />
+                    <Icon name="star-filled" size={12} color={STAR} />
                     <Text size={14} weight="700" color={tokens.accent} style={{ writingDirection: "ltr" }}>{h.rating.toFixed(1)}</Text>
                   </View>
                 ) : null}
@@ -1847,7 +1847,7 @@ function TalkSideCard({ d, onTitle, talk }: { d: ThreadPayload; onTitle: () => v
             <Text size={12} muted numberOfLines={2}>{talkCoverSub(d, talk, t)}</Text>
             {!general && w.community.count > 0 ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Icon name="star-filled" size={13} color={tokens.accent} />
+                <Icon name="star-filled" size={13} color={STAR} />
                 <Text size={13} weight="700" color={tokens.accent}>{w.community.avg.toFixed(1)}</Text>
                 <Text size={12} muted>· {t.communityRating} ({num(w.community.count, locale)})</Text>
               </View>

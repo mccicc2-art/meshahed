@@ -21,6 +21,8 @@ export async function saveRatingExtras(supabase: SupabaseClient, uid: string, ta
     rate.fav_person_id = x.fav?.person_id ?? null;
     rate.fav_character = x.fav?.character ?? null;
   }
+  /* 🆕 T951 — قلبُ الحلقة وحدَها (العملُ قلبُه «المفضّلة» في القوائم) */
+  if (x.liked !== undefined && target.kind === "episode") rate.favorite = x.liked;
   if (Object.keys(rate).length) {
     const q =
       target.kind === "episode"
@@ -51,8 +53,8 @@ export async function readRatingExtras(
   supabase: SupabaseClient,
   uid: string,
   target: Target,
-): Promise<{ feeling: string | null; fav_person_id: number | null; fav_character: string | null; watched_at: string | null; platform: string | null; source: string | null }> {
-  const empty = { feeling: null, fav_person_id: null, fav_character: null, watched_at: null, platform: null, source: null };
+): Promise<{ feeling: string | null; fav_person_id: number | null; fav_character: string | null; watched_at: string | null; platform: string | null; source: string | null; liked: boolean | null }> {
+  const empty = { feeling: null, fav_person_id: null, fav_character: null, watched_at: null, platform: null, source: null, liked: null };
   const rq =
     target.kind === "episode"
       ? supabase.from("episode_ratings").select("feeling, fav_person_id, fav_character").match({ user_id: uid, show_tmdb_id: target.show, season_number: target.season, episode_number: target.episode }).maybeSingle()
@@ -63,7 +65,12 @@ export async function readRatingExtras(
       : target.mediaType === "movie"
         ? supabase.from("watched_movies").select("watched_at, platform, source").match({ user_id: uid, movie_tmdb_id: target.tmdbId }).maybeSingle()
         : null;
-  const [r, w] = await Promise.all([rq, wq]);
+  /* 🆕 T951 — قلبُ الحلقة في قراءةٍ مستقلّة: قبل الهجرة ٣٣٠ لا عمود، فلا تسقط معه القراءةُ الأولى */
+  const lq =
+    target.kind === "episode"
+      ? supabase.from("episode_ratings").select("favorite").match({ user_id: uid, show_tmdb_id: target.show, season_number: target.season, episode_number: target.episode }).maybeSingle()
+      : null;
+  const [r, w, lk] = await Promise.all([rq, wq, lq]);
   let watch = (w && !w.error ? w.data : null) as { watched_at?: string | null; platform?: string | null; source?: string | null } | null;
   /* قبل الهجرة لا `platform`: يُقرأ الوقتُ والمصدرُ وحدهما */
   if (w && missingColumn(w.error)) {
@@ -82,5 +89,6 @@ export async function readRatingExtras(
     watched_at: watch?.watched_at ?? null,
     platform: watch?.platform ?? null,
     source: watch?.source ?? null,
+    liked: lk && !lk.error ? !!(lk.data as { favorite?: boolean | null } | null)?.favorite : null,
   };
 }

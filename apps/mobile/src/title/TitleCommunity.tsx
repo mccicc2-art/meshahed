@@ -8,15 +8,17 @@ import { SeasonWhen, commitSeasonDates, useSeasonWhen, type WhenTarget } from ".
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { REVIEW_IMAGES_MAX, reviewImageKey, type ReviewImage } from "@/core/reviewImages";
 import { ReviewImageCarousel, ReviewImagePanel, ReviewImageThumbs } from "../reviewImages/ReviewImages";
-import { Alert, FlatList, I18nManager, Keyboard, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
+import { Alert, FlatList, I18nManager, Keyboard, Platform as RNPlatform, Pressable, View, type TextInputInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { themeById, themeScheme } from "@/core/themes";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../state";
-import { Button, Text, TextInput } from "../ui";
-import { Icon } from "../icons";
+import { Button, Text, TextInput, contentIsRtl } from "../ui";
+import { Icon, STAR } from "../icons";
+import { markChildren } from "./ReviewMarkInput";
+import { haptic } from "../haptics";
 import { Chip } from "../library/Chip";
 import { GradesChart } from "../member/GradesChart";
 import { railGrow, useRtlRailPin } from "../rtlRailPin";
@@ -215,7 +217,7 @@ const RaterFaces = React.memo(function RaterFaces({ raters, onOpen }: { raters: 
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 3, maxWidth: 80 }}>
             <Text size={12} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{r.name}</Text>
-            <Icon name="star-filled" size={10} color={tokens.accent} />
+            <Icon name="star-filled" size={10} color={STAR} />
             <Text size={11} weight="700" color={tokens.accent} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>{num(r.rating, locale)}</Text>
           </View>
         </Pressable>
@@ -288,7 +290,7 @@ export function ReviewRow({ r, onOpen, onLike }: { r: TitleCommunityPayload["rev
         </View>
         {r.rating != null ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-            <Icon name="star-filled" size={12} color={tokens.accent} />
+            <Icon name="star-filled" size={12} color={STAR} />
             <Text size={12} weight="700" color={tokens.accent}>{num(r.rating, locale)}</Text>
           </View>
         ) : null}
@@ -359,6 +361,7 @@ export function ReviewSheet({
   initial,
   busy,
   onClose,
+  liked,
   onSave,
   title,
   head,
@@ -393,6 +396,8 @@ export function ReviewSheet({
   /** 🆕 T690 — سطرُ مجتمع لوبز وبابُه إلى تبويب المراجعات — يغيب حين لا مقيِّمين وفي سؤال ما بعد «شاهدته» */
   community?: { avg: number; votes: number; onOpen: () => void };
   busy: boolean;
+  /** 🆕 T939 (أحمد ١٢ ديسمبر «س٦٧ ج») — قلبُ «أعجبني» في رأس الورقة: المفضّلةُ نفسُها التي في صفحة العمل (للأعمال وحدَها) */
+  liked?: { on: boolean; onToggle: () => void };
   onClose: () => void;
   onSave: (v: { rating: number; review: string | null; has_spoiler: boolean; images?: ReviewImage[]; /** 🆕 T914 — ما تغيّر وحدَه */ extras?: RatingExtras }) => void;
 }) {
@@ -400,6 +405,9 @@ export function ReviewSheet({
   const light = themeScheme(themeById(themeId)) === "light";
   const [rating, setRating] = useState(initial.rating ?? 0);
   const [body, setBody] = useState(initial.review ?? "");
+  /* T939 — الحقلُ بأبنائه لا بـ`value`، فغلافُ `TextInput` لا يرى النصَّ ليختار جهتَه: تُحسب هنا من النصِّ نفسِه (`contentIsRtl`) */
+  const bodyRtl = (body ? contentIsRtl(body) : null) ?? I18nManager.isRTL;
+  const bodyDir = { textAlign: bodyRtl ? ("right" as const) : ("left" as const), writingDirection: bodyRtl ? ("rtl" as const) : ("ltr" as const) };
   const input = useRef<TextInputInstance>(null);
   /* 🆕 T924 — التحديدُ لشريط التنسيق: يُقرأ من الحقل، ويُكتب مرّةً بعد التنسيق ثمّ يُترك (تحديدٌ مقيَّدٌ يقفل المؤشّر) */
   const sel = useRef({ start: 0, end: 0 });
@@ -438,6 +446,8 @@ export function ReviewSheet({
   const [fav, setFav] = useState<FavCharacter | null>(null);
   const [watchedAt, setWatchedAt] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform | null>(null);
+  /* 🆕 T951 (الهجرة ٣٣٠) — قلبُ الحلقة: يُزرع ممّا حُفظ ويُكتب مع الحفظ (`extras.liked`). العملُ قلبُه «المفضّلة» (`liked` من الشاشة) */
+  const [epLiked, setEpLiked] = useState(false);
   const dirty = useRef<Set<keyof RatingExtras>>(new Set());
   const seeded = useRef(false);
   /* المقترَحُ من المزامنة (لا اختيارُ صاحبه): يُكتب مع الحفظ، ولا يجعل الإغلاقَ يسأل «تتجاهل؟» (مراجعةُ الوكيل) */
@@ -449,6 +459,7 @@ export function ReviewSheet({
     seeded.current = true;
     if (!dirty.current.has("feeling")) setFeeling(m.feeling);
     if (!dirty.current.has("fav")) setFav(m.fav);
+    if (!dirty.current.has("liked") && typeof m.liked === "boolean") setEpLiked(m.liked);
     if (!dirty.current.has("watched_at")) setWatchedAt(m.watched_at);
     if (!dirty.current.has("platform")) {
       const sug = m.platform ?? platformFromSource(m.source);
@@ -480,6 +491,7 @@ export function ReviewSheet({
     const o: RatingExtras = {};
     if (dirty.current.has("feeling")) o.feeling = feeling;
     if (dirty.current.has("fav")) o.fav = fav;
+    if (dirty.current.has("liked") && extras.ep) o.liked = epLiked;
     if (extras.watch && dirty.current.has("watched_at") && watchedAt) o.watched_at = watchedAt;
     if (extras.watch && (dirty.current.has("platform") || (suggested.current && platform === suggested.current))) o.platform = platform;
     return Object.keys(o).length ? o : undefined;
@@ -490,6 +502,9 @@ export function ReviewSheet({
     setPanel(tab);
   };
   const imgsChanged = (initial.images ?? []).map(reviewImageKey).join() !== imgs.map(reviewImageKey).join();
+  /* 🆕 T951 — قلبُ الرأس: للعمل من الشاشة (المفضّلة فوراً)، وللحلقة محلّيٌّ يُحفظ مع التقييم */
+  /* ↪️ مراجعةُ T951 — يظهر قلبُ الحلقة بعد أن يصل ما حُفظ (لا لمسةَ على قيمةٍ مفترَضة تقلب الإعجاب)، ولمسُه بلا نجومٍ يُسأل عنه عند الإغلاق */
+  const heart = liked ?? (extras?.ep && rx.isFetchedAfterMount ? { on: epLiked, onToggle: () => { touch("liked"); setEpLiked((v) => !v); } } : undefined);
   /* الرأيُ المكتوبُ من قبل يُفتح حقلاً — لا يُخفى نصٌّ يملكه صاحبُه خلف سطرٍ مطويّ */
   const [open, setOpen] = useState(!!initial.review?.trim());
   const [focus, setFocus] = useState(false);
@@ -570,7 +585,7 @@ export function ReviewSheet({
      المجتمع و«حذف تقييمي» (مراجعتا آيفون وأندرويد) */
   /* ما كُتب لا يضيع بلمسةٍ خاطئة: الإغلاقُ (× · الرجوع · السحب · خارج الورقة) يسأل حين تغيّر النصّ */
   const close = () => {
-    if (body.trim() === (initial.review ?? "").trim() && !imgsChanged && !(extras && dirty.current.size && rating) && !sw.dirty) return onClose();
+    if (body.trim() === (initial.review ?? "").trim() && !imgsChanged && !(extras && dirty.current.size && rating) && !(extras?.ep && dirty.current.has("liked")) && !sw.dirty) return onClose();
     Alert.alert(t.rateDiscardAsk, undefined, [
       { text: t.cancelLabel, style: "cancel" },
       { text: t.setDiscard, style: "destructive", onPress: onClose },
@@ -636,6 +651,22 @@ export function ReviewSheet({
                 <Text size={13} muted numberOfLines={2}>{sub}</Text>
               ) : null}
             </View>
+            {/* القلبُ آخرَ الرأس وبينه وبين زرِّ الإغلاق فسحةٌ واضحة (مراجعةُ المصمّم: لمسةٌ خاطئةٌ على الإغلاق تُضيع التقييم) */}
+            {heart ? (
+              <Pressable
+                onPress={() => {
+                  haptic.pick();
+                  heart.onToggle();
+                }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityState={{ selected: heart.on }}
+                accessibilityLabel={locale === "en" ? "Liked it" : "أعجبني"}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginEnd: 14 }}
+              >
+                <Icon name={heart.on ? "heart-filled" : "heart"} size={24} color={heart.on ? tokens.error : tokens.fg} />
+              </Pressable>
+            ) : null}
           </View>
         ) : undefined
       }
@@ -705,7 +736,6 @@ export function ReviewSheet({
             <>
               <TextInput maxFontSizeMultiplier={SYSTEM_FONT_CAP}
                 ref={input}
-                value={body}
                 onChangeText={setBody}
                 selection={forceSel}
                 onSelectionChange={(e) => {
@@ -732,8 +762,12 @@ export function ReviewSheet({
                 /* 🆕 T831 — **الكتابةُ تبدأ من اليمين بالعربيّة** (تسجيلُ أحمد ٧ ديسمبر على الآيفون: الرأيُ يُكتب من اليسار). كان
                    `textAlign: "auto"` فيقرّره الحقلُ متعدّدُ الأسطر في الآيفون على اليسار — فصار باتّجاه الواجهة كبقيّة حقول
                    التطبيق (الملفُّ الشخصيّ · الرسائل · دعوةُ القائمة): يميناً بالعربيّة ويساراً بالإنجليزيّة */
-                style={{ ...(writing && focus && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, textAlign: I18nManager.isRTL ? "right" : "left" }}
-              />
+                style={{ ...(writing && focus && fieldH != null ? { height: fieldH } : { minHeight: FIELD_MIN, maxHeight: 4 * 22 + 24 }), borderRadius: 14, borderWidth: 1, borderColor: focus ? tokens.accent : tokens.border, backgroundColor: tokens.surface2, padding: 12, fontSize: 15, lineHeight: 22, color: tokens.fg, ...bodyDir }}
+              >
+                {/* 🆕 T939 («س٦٧ ب») — أثرُ التنسيق وأنت تكتب والرموزُ باهتة (`ReviewMarkInput`) — الأبناءُ مكانَ `value` بالنصِّ نفسِه حرفاً */}
+                {/* ⚠️ أندرويد: النصُّ كما هو حتى يُجرَّب على جهاز خالد — إعادةُ رسم القطع مع كلِّ حرفٍ قد تُربك تركيبَ لوحة Gboard العربيّة */}
+                {RNPlatform.OS === "ios" ? markChildren(body, { fg: tokens.fg, muted: tokens.muted, tint: `${tokens.accent}33`, italic: tokens.accent }) : body}
+              </TextInput>
               {/* 🆕 T924 — قائمةُ الأسماء بعد «@»، ثمّ شريطُ التنسيق وقتَ الكتابة وحدَه («س٤٦ أ»)، والعدّادُ قربَ الحدّ */}
               {writing && focus ? <MentionList hits={mention.hits} onPick={mention.pick} pad={4} /> : null}
               {writing && focus ? <ReviewToolbar onPress={fmt} /> : null}
@@ -808,7 +842,7 @@ export function ReviewSheet({
             accessibilityLabel={t.rateCommunityA11y(num(Math.round(community.avg * 10) / 10, locale), t.gradeRaters(community.votes, num(community.votes, locale)))}
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6, marginTop: 18, opacity: pressed ? 0.6 : 1 })}
           >
-            <Icon name="star-filled" size={12} color={tokens.accent} />
+            <Icon name="star-filled" size={12} color={STAR} />
             <Text size={13} weight="600" style={{ fontVariant: ["tabular-nums"] }}>{num(Math.round(community.avg * 10) / 10, locale)}</Text>
             <Text size={13} muted>{t.rateCommunity(t.gradeRaters(community.votes, num(community.votes, locale)))}</Text>
             <Text size={13} weight="700" muted style={{ marginStart: 6 }}>{t.rateReviewsLink}</Text>

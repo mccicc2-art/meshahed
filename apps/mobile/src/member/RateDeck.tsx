@@ -18,7 +18,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useApp } from "../state";
 import { useLayout } from "../layout";
 import { Button, Text } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { posterFor } from "../poster";
 import { haptic } from "../haptics";
 import { num } from "@/core/i18n";
@@ -474,7 +474,7 @@ function StarBadge({ v, size, reduced, style }: { v: number; size: number; reduc
   return (
     <Reanimated.View pointerEvents="none" style={[{ width: size, height: size, alignItems: "center", justifyContent: "center" }, style, a]}>
       <View style={{ position: "absolute" }}>
-        <Icon fixed name="star-filled" size={size} color={tokens.accent} />
+        <Icon fixed name="star-filled" size={size} color={STAR} />
       </View>
       <Text size={Math.round(size * 0.32)} weight="700" color={tokens.onAccent} style={{ marginTop: size * 0.08, writingDirection: "ltr" }}>
         {String(last.current || "")}

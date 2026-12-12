@@ -3,7 +3,6 @@ import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import {
   getCommunityRating,
-  getFollowGenresOf,
   getFollowsOf,
   getMovieStatsOf,
   getProfileByUsername,
@@ -13,8 +12,8 @@ import {
 import { getMovieIn, getTvIn } from "@/lib/tmdb";
 import { backdropUrl, posterUrl } from "@/core/media";
 import { displayNameOf } from "@/core/people";
-import { countedUnit, yearPersona } from "@/core/yearPersona";
-import { tallyGenres } from "@/components/LibraryAnalysis";
+import { countedUnit } from "@/core/yearPersona";
+import { getProfileActivity } from "@/lib/myActivity";
 import { ogFonts } from "@/lib/og";
 import { dataUrl } from "@/lib/fetchableImage";
 import { SITE_URL } from "@/lib/site";
@@ -67,22 +66,29 @@ async function profile(handle: string, l: "ar" | "en") {
   const name = displayNameOf(p, "Loopz");
   const initial = (p.username ?? "L").replace(/[^A-Za-z0-9]/g, "").slice(0, 1).toUpperCase() || "L";
   const av = p.hide_name ? null : await img(abs(p.avatar_url));
-  /* الحسابُ الخاصُّ: الاسمُ والصورةُ فقط — القراءاتُ أدناه تعود فارغةً له أصلاً، والشرطُ هنا صريحٌ فلا نداءَ بلا داعٍ */
-  if (p.is_private) return profilePreview({ lang: l, name, initial, avatar: av, persona: null, stats: null });
-  const [follows, genres, ep, mv] = await Promise.all([getFollowsOf(p.id), getFollowGenresOf(p.id), getWatchStatsOf(p.id), getMovieStatsOf(p.id)]);
-  const { bySlug } = tallyGenres(
-    follows.map((f) => genres.get(`${f.media_type}-${f.tmdb_id}`) ?? null),
-    l,
-  );
-  const total = [...bySlug.values()].reduce((a, b) => a + b, 0);
-  const ranked = [...bySlug.entries()].sort((a, b) => b[1] - a[1]).map(([slug, n]) => ({ slug, pct: total ? Math.round((n / total) * 100) : 0 }));
-  const persona = follows.length ? yearPersona({ genres: ranked, animePct: ranked.find((g) => g.slug === "animation")?.pct ?? 0, thin: follows.length < 5 }, l, "all") : null;
+  /* الحسابُ الخاصُّ: الاسمُ والصورةُ فقط، على السواد — القراءاتُ أدناه تعود فارغةً له أصلاً، والشرطُ هنا صريحٌ فلا نداءَ بلا داعٍ */
+  if (p.is_private) return profilePreview({ lang: l, name, initial, avatar: av, stats: null, art: null, artPos: null });
+  /* 🆕 T948 (أحمد ١٢ ديسمبر بلقطة واتساب: «الأشياء الي شخمطتها احذفها» · «٧٣ أ» · «٧٤ ج») — **خلفيّةُ المعاينة غلافُ الملفّ**، وبلا غلافٍ
+     **خلفيّةُ آخر عملٍ شاهده** (`profile_activity`، المحروسةُ بـ`can_view_profile` كالصفحة). واللقبُ الأصفر خرج (`yearPersona`) ومعه
+     قراءةُ تصنيفات المكتبة التي كانت له وحدَه. المخفيُّ اسمُه لا يُرسم غلافُه — صورةٌ شخصيّةٌ كالصورة الرمزيّة — فيأخذ آخرَ عمل */
+  const cover = !p.hide_name && p.cover_url ? img(abs(p.cover_url)) : Promise.resolve(null);
+  const [follows, ep, mv, coverSrc] = await Promise.all([getFollowsOf(p.id), getWatchStatsOf(p.id), getMovieStatsOf(p.id), cover]);
+  let art = coverSrc;
+  let artPos: number | null = coverSrc ? (p.cover_pos ?? 30) : null;
+  if (!art) {
+    const last = (await getProfileActivity(p.id).catch(() => [])).find((r) => r.kind === "watch");
+    if (last) {
+      const d = (await (last.mediaType === "tv" ? getTvIn(last.tmdbId, "en-US") : getMovieIn(last.tmdbId, "en-US")).catch(() => null)) as { backdrop_path?: string | null } | null;
+      art = await dataUrl(backdropUrl(d?.backdrop_path ?? null, "w1280"));
+      artPos = null;
+    }
+  }
   const shows = follows.filter((f) => f.media_type === "tv").length;
   const days = Math.floor((ep.minutes + mv.minutes) / 1440);
   /* T602 — معاينةُ الملف تبقى بمعدودها القديم فوق المئة (أحمد: «ماعدا الكادرات مثل الرئيسية والبروفايل») */
   const flat = { flatHundreds: true } as const;
   const parts = [shows ? said(countedUnit(shows, SHOW, l, flat)) : null, mv.watched ? said(countedUnit(mv.watched, FILM, l, flat)) : null, days ? said(countedUnit(days, DAY, l, flat)) : null].filter(Boolean);
-  return profilePreview({ lang: l, name, initial, avatar: av, persona, stats: parts.length ? parts.join(" · ") : null });
+  return profilePreview({ lang: l, name, initial, avatar: av, stats: parts.length ? parts.join(" · ") : null, art, artPos });
 }
 
 async function list(id: string, l: "ar" | "en") {

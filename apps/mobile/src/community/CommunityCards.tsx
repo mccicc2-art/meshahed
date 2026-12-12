@@ -13,7 +13,7 @@ import { haptic } from "../haptics";
 import type { FollowBody } from "../contracts";
 import { useApp } from "../state";
 import { Button, Text, contentIsRtl } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { radius } from "../theme";
 import { posterFor } from "../poster";
 import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
@@ -446,7 +446,7 @@ function WorkMeta({ item: a, onImage = false }: { item: Extract<CommunityPostRow
       {a.rating != null ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
           {/* فوق الصورة أصفرُ لوبز الثابت: لونُ الثيم قد يكون داكناً (`daylight` وثيماتُ الأعضاء) فلا يُقرأ فوق الأسود (مراجعةُ T790) */}
-          <Icon name="star-filled" size={13} color={onImage ? "#FFD400" : tokens.accent} />
+          <Icon name="star-filled" size={13} color={onImage ? "#FFD400" : STAR} />
           <Text size={14} weight="700" color={onImage ? "#FFD400" : tokens.accent} style={{ writingDirection: "ltr" }}>{a.rating.toFixed(1)}</Text>
         </View>
       ) : null}
@@ -461,7 +461,20 @@ function WorkMeta({ item: a, onImage = false }: { item: Extract<CommunityPostRow
   );
 }
 
-function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "comment" }>; onPress: () => void }) {
+/** 🆕 T945 — ملصقُ الشريط القصير: ٣٢×٤٨ داخل شريطٍ بقامة ٥٦، بلا خيط الحالة (أصغرُ من أن يُقرأ) — اللمسةُ للشريط كلِّه */
+function CompactPoster({ path, kind }: { path: string | null; kind: "tv" | "movie" }) {
+  const { tokens } = useApp();
+  const uri = posterFor(path, 64);
+  return (
+    <View pointerEvents="none" style={{ width: 32, height: 48, borderRadius: 6, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+      {uri ? <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" transition={120} /> : <Icon name={kind === "tv" ? "tv" : "film"} size={14} color={tokens.muted} />}
+    </View>
+  );
+}
+
+/** 🆕 T945 (أحمد ١٢ ديسمبر «٦٩ ب» برأي وكيل التصميم) — `compact`: شريطُ العمل بنصف القامة تحت GIF المراجعة — لا كلامَ فوق الـGIF.
+ *  سطرٌ واحدٌ للاسم، وملصقٌ صغيرٌ في النهاية كاللافتة، وبلا هامشٍ ولا إطار: الحاويةُ التي تجمعه بالـGIF تملكهما */
+function WorkBanner({ row, onPress, compact = false }: { row: Extract<CommunityPostRow, { kind: "comment" }>; onPress: () => void; compact?: boolean }) {
   const { tokens } = useApp();
   const a = row.item;
   /* 🆕 T716 — **وصلت بلا خلفيّة؟ تسأل عنها مرّةً** (`/api/v1/feed-backdrop`): أوّلُ ظهورٍ لعملٍ يتجاوز مهلةَ الخطّ (مراجعاتُ الشخصيّات
@@ -478,7 +491,7 @@ function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "
   const bg = path ? backdropUrl(path, "w780") : null;
   const shadeId = `rv-shade-${row.key}`;
   return (
-    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={a.title ?? undefined} style={({ pressed }) => ({ marginTop: 12, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, opacity: pressed ? 0.85 : 1 })}>
+    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={a.title ?? undefined} style={({ pressed }) => (compact ? { minHeight: 56, overflow: "hidden", backgroundColor: tokens.surface, borderTopWidth: 1, borderTopColor: tokens.border, opacity: pressed ? 0.85 : 1 } : { marginTop: 12, borderRadius: radius.card, overflow: "hidden", backgroundColor: tokens.surface, borderWidth: 1, borderColor: tokens.border, opacity: pressed ? 0.85 : 1 })}>
       {bg ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Image source={{ uri: bg }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" />
@@ -496,6 +509,15 @@ function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "
       ) : null}
       {/* T608 (q56 — أحمد: «ارتفاع الغلاف ممتاز لا تغيّر فيه، فقط البوستر ياخذ منه شوي زيادة من فوق وتحت ويسار بالتساوي») —
           الملصقُ ٦٤ لا ٥٦ (ارتفاعُه ٩٦)، والهامشُ ٦ فوقه وتحته وفي جهته، والكلامُ يبقى على ١٢ من البداية: ٩٦ + ٦×٢ = ٨٤ + ١٢×٢ فلا تتغيّر قامةُ اللافتة */}
+      {compact ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4, paddingStart: 12, paddingEnd: 8 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text size={15} weight="700" numberOfLines={1} autoDir style={{ lineHeight: 20 }}>{a.title}</Text>
+            <WorkMeta item={a} />
+          </View>
+          <CompactPoster path={a.poster_path} kind={a.media_type} />
+        </View>
+      ) : (
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6, paddingStart: 12, paddingEnd: 6 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
           {/* الاسمُ كاملاً بسطرين لا «…» (q27) */}
@@ -504,6 +526,7 @@ function WorkBanner({ row, onPress }: { row: Extract<CommunityPostRow, { kind: "
         </View>
         <RowPoster path={a.poster_path} kind={a.media_type} lib={row.lib} dark={row.poster_dark} onPress={onPress} small />
       </View>
+      )}
     </Pressable>
   );
 }
@@ -616,6 +639,8 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
      🆕 T833 (أحمد ٧ ديسمبر «١أ»: «المفروض الصوره تكون برا بدل البوستر») — ومراجعةُ العمل كذلك: صورُها كانت لا تُرى إلّا بعد
      فتح المراجعة، فالبطاقةُ بشكلٍ واحدٍ لكلِّ مراجعةٍ فيها صور */
   const epCover = (isEp || a.kind === "rate") && !hidden && (a.images?.length ?? 0) > 0;
+  /* 🆕 T945 — مراجعةٌ فيها GIF ⇒ شريطُ العمل تحت الصور لا العنوانُ فوقها */
+  const hasGif = (a.images ?? []).some((im) => im.k === "gif");
   /* 🆕 T790 — مراجعةُ الحلقة تفتح صفحةَ الحلقة نفسِها (فيها المراجعاتُ وصورُها) لا العمل */
   const openText = () =>
     isList && a.listId
@@ -663,7 +688,7 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
               </Pressable>
               {a.rating != null ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                  <Icon name="star-filled" size={12} color={tokens.accent} />
+                  <Icon name="star-filled" size={12} color={STAR} />
                   <Text size={13} weight="700" color={tokens.accent} style={{ writingDirection: "ltr" }}>{a.rating.toFixed(1)}</Text>
                 </View>
               ) : null}
@@ -692,7 +717,21 @@ function ReviewOrNewsCard({ row, doors, acts, hot = false }: { row: Exclude<Comm
           <Tail row={row} acts={acts} onList={() => a.listId && doors.onList(a.listId)} />
         ) : (
           <>
-            {epCover ? (
+            {epCover && hasGif ? (
+              /* 🆕 T945 (أحمد ١٢ ديسمبر: «إذا الشخص حط GIF في المراجعة ماينكتب عليه اسم المسلسل» · «٦٩ ب») — **الـGIF نظيفٌ والعملُ
+                 شريطٌ بنصف القامة تحته**، في بطاقةٍ واحدةٍ بزاويةٍ واحدة. القرارُ للمراجعة كلِّها لا للصورة الظاهرة (مراجعةُ وكيل
+                 التنفيذ): صورٌ تتبدّل بين GIF وثابتة لا تقلب الشكلَ كلَّ ثلاث ثوانٍ. اللمسةُ على الـGIF كما كانت (صفحةُ الحلقة)،
+                 والشريطُ بابُ الحلقة أو العمل */
+              <View style={{ marginTop: 12, borderRadius: radius.card, overflow: "hidden", borderWidth: 1, borderColor: tokens.border }}>
+                <ReviewImageCarousel
+                  images={a.images ?? []}
+                  onOpen={openText}
+                  joined
+                  label={[a.title, a.epTitle ?? null, a.epSeason != null && a.epEpisode != null ? t.seasonEpLine(a.epSeason, a.epEpisode) : null, a.rating != null ? a.rating.toFixed(1) : null].filter(Boolean).join(" · ")}
+                />
+                <WorkBanner row={row} onPress={isEp ? openText : titleDoor} compact />
+              </View>
+            ) : epCover ? (
               /* 🆕 T790 (أحمد ٦ ديسمبر «١ أ» · «نفذ») — **صورةُ الحلقة غلافُ البطاقة**: العنوانُ والحلقةُ والنجمةُ فوقها، فلا لافتةَ عملٍ
                  ولا ملصقَ تحت الصورة. اللمسةُ تفتح صفحةَ الحلقة، والصورُ تتبدّل وحدَها. والحرقُ المحجوبُ يُبقي اللافتةَ حتى يُكشف */
               <ReviewImageCarousel
@@ -1015,7 +1054,7 @@ export function TopReviewCard({ r, doors }: { r: CommunityTopReview; doors: Card
               <Text size={12} muted numberOfLines={2} style={{ flexShrink: 1 }}>{/* T602 (q27) — اسمُ العمل كاملاً بسطرين */}{r.title}</Text>
               {r.rating > 0 ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                  <Icon name="star-filled" size={12} color={tokens.accent} />
+                  <Icon name="star-filled" size={12} color={STAR} />
                   <Text size={13} weight="700" color={tokens.accent} style={{ writingDirection: "ltr" }}>{r.rating.toFixed(1)}</Text>
                 </View>
               ) : null}

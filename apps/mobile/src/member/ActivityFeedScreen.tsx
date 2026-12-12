@@ -7,7 +7,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { haptic } from "../haptics";
 import { Chip } from "../library/Chip";
 import { useHomeDoor } from "../homeDoor";
@@ -163,7 +163,7 @@ export function ActivityFeedScreen({ from }: { from: NativeRoot | "web" }) {
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                         {e.rating != null ? (
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                            <Icon name="star-filled" size={13} color={tokens.accent} />
+                            <Icon name="star-filled" size={13} color={STAR} />
                             <Text size={12.5} weight="800" color={tokens.accent}>{String(e.rating)}</Text>
                           </View>
                         ) : null}

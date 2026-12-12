@@ -1,13 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, RefreshControl, View } from "react-native";
+import { ActivityIndicator, BackHandler, FlatList, I18nManager, Platform, Pressable, RefreshControl, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { api } from "../api";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { api, write } from "../api";
+import type { MoveWatchDayBody, ToggleMovieBody, TrackResult, UnmarkEpisodesBody } from "../contracts";
+import { ToastHost, type ToastHostRef } from "../HoldHost";
+import { errorText } from "../community/communityActs";
+import { dayLabel, shiftDay } from "@/core/activityDays";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
 import { Segmented } from "../library/ToolsSheet";
@@ -47,7 +53,7 @@ import {
 const PAD = tp(16, 36);
 export const diaryKey = ["me:diary"] as const;
 
-type Item = { kind: "month"; key: string; label: string; totals: string } | { kind: "line"; key: string; line: DiaryLine; first: boolean };
+type Item = { kind: "month"; key: string; label: string; totals: string } | { kind: "line"; key: string; line: DiaryLine; first: boolean; dayEnd: boolean };
 
 export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
   const { t, tokens, locale } = useApp();
@@ -56,6 +62,54 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<DiaryFilter>(DIARY_ALL);
   const [sheet, setSheet] = useState(false);
+  /* 🆕 T952 (أحمد ١٢ ديسمبر «٧٦ ب») — **اسحب السطرَ لإجراءَيه**: «احذف» و«اليوم» من سجلّ النشاط القديم (D-1504/1505) بطلباته نفسِها.
+     السطرُ المدمجُ (حلقتان في يومٍ) يُطبَّق على حلقاته كلِّها. الحذفُ بتأكيد (لا تراجعَ بعده)، والنقلُ بين آخر سبعة أيّام */
+  const qc = useQueryClient();
+  const toast = useRef<ToastHostRef>(null);
+  const [act, setAct] = useState<{ line: DiaryLine; mode: "remove" | "day" } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const done = useCallback(async () => {
+    haptic.pick();
+    setAct(null);
+    await Promise.all([qc.invalidateQueries({ queryKey: diaryKey }), qc.invalidateQueries({ queryKey: ["me:activity"] })]);
+  }, [qc]);
+  const removeLine = useCallback(
+    async (l: DiaryLine) => {
+      setBusy(true);
+      try {
+        if (l.mediaType === "movie") await write<TrackResult>("/api/v1/track/movie", { movieTmdbId: l.tmdbId, runtime: null, watched: false } satisfies ToggleMovieBody);
+        /* 🆕 T954 (مراجعةُ الوكيل) — سطرُ مسلسلٍ بلا حلقاتٍ لا يُغلق كأنّه حُذف */
+        else if (l.eps.length) await write<TrackResult>("/api/v1/track/episodes-unmark", { showTmdbId: l.tmdbId, episodes: l.eps } satisfies UnmarkEpisodesBody);
+        else return void setAct(null);
+        await done();
+      } catch (e) {
+        toast.current?.say(errorText(t, e), undefined, undefined, "error");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [done, t],
+  );
+  const moveLine = useCallback(
+    async (l: DiaryLine, to: string) => {
+      const ms = (k: string) => {
+        const [y, m, d] = k.split("-").map(Number);
+        return new Date(y, (m ?? 1) - 1, d ?? 1).getTime();
+      };
+      const shiftDays = Math.round((ms(to) - ms(l.day)) / 86_400_000);
+      if (!shiftDays) return setAct(null);
+      setBusy(true);
+      try {
+        await write<TrackResult>("/api/v1/track/history-day", { mediaType: l.mediaType, tmdbId: l.tmdbId, episodes: l.mediaType === "tv" ? l.eps : undefined, shiftDays } satisfies MoveWatchDayBody);
+        await done();
+      } catch (e) {
+        toast.current?.say(errorText(t, e), undefined, undefined, "error");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [done, t],
+  );
 
   const q = useInfiniteQuery({
     queryKey: diaryKey,
@@ -75,7 +129,9 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
       /* آخرُ شهرٍ محمَّلٍ قد يكون ناقصاً ما دامت صفحةٌ تالية */
       const whole = i < months.length - 1 || !hasNextPage;
       out.push({ kind: "month", key: `m-${m.key}`, label: monthLabel(m.key, locale), totals: whole ? monthTotals(m, locale) : "" });
-      for (const d of m.days) d.lines.forEach((l, j) => out.push({ kind: "line", key: l.key, line: l, first: j === 0 }));
+      /* 🆕 T954 (أحمد ١٢ ديسمبر بلقطة: «المفروض الخط يوصل للنهاية») — آخرُ سطرٍ في اليوم خطُّه بعرض الشاشة كلِّها فيفصل الأيّام،
+         وما بين عملَي اليوم الواحد يبقى تحت النصّ؛ وآخرُ يومٍ في الشهر يكفيه حدُّ رأس الشهر التالي */
+      m.days.forEach((d, k) => d.lines.forEach((l, j) => out.push({ kind: "line", key: l.key, line: l, first: j === 0, dayEnd: j === d.lines.length - 1 && k < m.days.length - 1 })));
     });
     return out;
   }, [shown, hasNextPage, locale]);
@@ -125,8 +181,22 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
         );
       const l = item.line;
       const box = dayBox(l.day, locale);
+      /* الزرّان في جهة النهاية (يسارَ العربيّة): السحبُ من النهاية نحو البداية يكشفهما */
+      const actions = (_p: unknown, _t: unknown, m: SwipeableMethods) => (
+        <View style={{ flexDirection: "row" }}>
+          <Pressable onPress={() => { m.close(); setAct({ line: l, mode: "day" }); }} accessibilityRole="button" accessibilityLabel={t.historyMoveDay} style={{ width: 70, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", gap: 4 }}>
+            <Icon name="calendar" size={20} color={tokens.fg} />
+            <Text size={11.5} weight="700">{en ? "Day" : "اليوم"}</Text>
+          </Pressable>
+          <Pressable onPress={() => { m.close(); setAct({ line: l, mode: "remove" }); }} accessibilityRole="button" accessibilityLabel={t.historyRemoveAction} style={{ width: 70, backgroundColor: tokens.error, alignItems: "center", justifyContent: "center", gap: 4 }}>
+            <Icon name="trash" size={20} color="#fff" />
+            <Text size={11.5} weight="700" color="#fff">{en ? "Remove" : "احذف"}</Text>
+          </Pressable>
+        </View>
+      );
       return (
-        <Pressable onPress={() => openTitle(l)} accessibilityRole="button" accessibilityLabel={`${l.title}، ${subLine(l, locale)}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PAD, paddingTop: 9, opacity: pressed ? 0.75 : 1 })}>
+        <ReanimatedSwipeable friction={2} overshootLeft={false} overshootRight={false} {...(I18nManager.isRTL ? { renderLeftActions: actions } : { renderRightActions: actions })}>
+        <Pressable onPress={() => openTitle(l)} accessibilityRole="button" accessibilityLabel={`${l.title}، ${subLine(l, locale)}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PAD, paddingTop: 9, opacity: pressed ? 0.75 : 1, backgroundColor: tokens.bg })}>
           {/* مربّعُ التاريخ مرّةً لليوم؛ والعملُ الثاني يحفظ مكانَه فارغاً كي تصطفّ الملصقات */}
           <View style={{ width: 44, height: 50, borderRadius: 9, borderWidth: item.first ? 1 : 0, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
             {item.first ? (
@@ -139,19 +209,22 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
           <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 7, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
             {l.poster ? <Image source={{ uri: l.poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name={l.mediaType === "tv" ? "tv" : "film"} size={16} color={tokens.muted} />}
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2, paddingBottom: 9, borderBottomWidth: 1, borderBottomColor: tokens.border, minHeight: 75, justifyContent: "center" }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2, paddingBottom: 9, borderBottomWidth: item.dayEnd ? 0 : 1, borderBottomColor: tokens.border, minHeight: 75, justifyContent: "center" }}>
             <Text size={15} weight="800" numberOfLines={1}>{l.title}</Text>
             <Text size={12} muted numberOfLines={1}>{subLine(l, locale)}</Text>
             <Marks line={l} />
           </View>
+          {item.dayEnd ? <View pointerEvents="none" style={{ position: "absolute", start: 0, end: 0, bottom: 0, height: 1, backgroundColor: tokens.border }} /> : null}
         </Pressable>
+        </ReanimatedSwipeable>
       );
     },
-    [tokens, locale, openTitle],
+    [tokens, locale, openTitle, t, en],
   );
 
+  const today = dayKeyNow();
   return (
-    <View style={{ flex: 1, backgroundColor: tokens.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: tokens.bg }}>
       <View style={{ paddingTop: insets.top }}>
         <TopBar
           title={en ? "Diary" : "يوميات"}
@@ -230,8 +303,35 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
       )}
 
       {sheet ? <FilterSheet value={filter} onChange={setFilter} onClose={() => setSheet(false)} /> : null}
-    </View>
+      {act?.mode === "day" ? (
+        <Sheet title={t.historyMoveDay} onClose={() => setAct(null)} placement="center">
+          <Text size={13} muted style={{ lineHeight: 20, marginBottom: 14 }}>{t.historyMoveDayHint}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, opacity: busy ? 0.6 : 1 }}>
+            {Array.from({ length: 7 }, (_, i) => shiftDay(today, -i)).map((k, i) => (
+              <Chip key={k} label={i === 0 ? t.diaryToday : i === 1 ? t.diaryYesterday : dayLabel(k, locale)} active={k === act.line.day} onPress={() => (busy ? undefined : void moveLine(act.line, k))} />
+            ))}
+          </View>
+        </Sheet>
+      ) : act?.mode === "remove" ? (
+        <Sheet title={t.historyRemoveAction} onClose={() => setAct(null)} placement="center">
+          <Text size={13} muted style={{ lineHeight: 20, marginBottom: 16 }}>{t.historyRemoveConfirm}</Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Button label={t.cancelLabel} variant="ghost" onPress={() => setAct(null)} />
+            <View style={{ flex: 1 }}>
+              <Button label={t.historyRemoveAction} variant="danger" busy={busy} onPress={() => void removeLine(act.line)} />
+            </View>
+          </View>
+        </Sheet>
+      ) : null}
+      <ToastHost hostRef={toast} bottom={insets.bottom + 24} />
+    </GestureHandlerRootView>
   );
+}
+
+/** اليومُ بساعة القارئ — مفتاحُ `DiaryLine.day` نفسُه */
+function dayKeyNow(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** بجانب التقييم بترتيبٍ ثابت — ما غاب يُطوى ولا يترك فراغاً، والترتيبُ لا يتبدّل فتتعلّمه العين */
@@ -242,7 +342,7 @@ function Marks({ line: l }: { line: DiaryLine }) {
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
       {l.rating != null ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-          <Icon name="star-filled" size={13} color={tokens.accent} />
+          <Icon name="star-filled" size={13} color={STAR} />
           <Text size={12.5} weight="800" color={tokens.accent} maxFontSizeMultiplier={1.2}>{String(l.rating)}</Text>
         </View>
       ) : null}

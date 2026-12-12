@@ -110,13 +110,15 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   const l = locale === "en" ? "en" : "ar";
   const name = displayNameOf(p, "Loopz");
   const title = l === "ar" ? `${name} على Loopz` : `${name} on Loopz`;
-  const description = l === "ar" ? "المسلسلات والأفلام والذوق على Loopz" : "Shows, movies and taste on Loopz";
+  /* 🆕 T948 (أحمد ١٢ ديسمبر بلقطة واتساب: «احذفها») — **بلا سطر وصف**: العنوانُ والصورةُ يكفيان (نهجُ القوائم، T874). و`description: null`
+     صريحاً، وإلّا بقي وصفُ التخطيط العامّ في `<meta name="description">` وأخذه واتساب مكانه */
   /* 🆕 T828 — من `/s/og` لا `/api/og` (`robots.txt` يمنع `/api/` فكان X يعرض الملفَّ بلا صورة)، وبحروفٍ صغيرة: بابُ `/s/og` لا يقبل
      غيرَها، والبحثُ عن الاسم لا يفرّق بين الحالتين أصلاً (`getProfileByUsername`) */
   const image = `/s/og/u/${encodeURIComponent((p.username ?? p.id).toLowerCase())}?l=${l}`;
   return {
-    openGraph: { title, description, type: "profile", images: [{ url: image, width: 1200, height: 630 }] },
-    twitter: { card: "summary_large_image", title, description, images: [image] },
+    description: null,
+    openGraph: { title, type: "profile", images: [{ url: image, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title, images: [image] },
     /* 🆕 T874 — شريطُ آبل الذكيّ يفتح الملفَّ نفسَه في التطبيق */
     itunes: smartBanner(`/u/${encodeURIComponent(p.username ?? p.id)}`),
   };

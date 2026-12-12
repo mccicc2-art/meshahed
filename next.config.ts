@@ -179,6 +179,8 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         { source: "/api/v1/stremio/logo.png", destination: "/icon-512.png" },
         { source: "/api/v1/stremio/cover.jpg", destination: "/loopz-cover.jpg" },
+        /* 🆕 T954 — شعاراتُ المستودع (`public/logos`) للتطبيق بالطريقة نفسها: صورةٌ خارج `/api/` يجيبها الجدارُ 429 كما بطاقةُ المراجعة (T953) */
+        { source: "/api/v1/logos/:file", destination: "/logos/:file" },
       ],
       afterFiles: [],
       fallback: [],

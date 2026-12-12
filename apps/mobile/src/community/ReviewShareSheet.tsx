@@ -43,7 +43,8 @@ export async function shareReviewImage(sharePath: string, ratingOnly: boolean, d
     const q = new URLSearchParams(query);
     const s = q.get("s");
     const e = q.get("e");
-    url = `${path}/card?format=post${s != null && e != null ? `&s=${s}&e=${e}` : ""}${rating}`;
+    /* 🆕 T953 — من تحت `/api/v1`: جدارُ Vercel يردّ 429 على التنزيل الأصليّ من صفحات الموقع (`/review/…`) */
+    url = "/api/v1" + `${path}/card?format=post${s != null && e != null ? `&s=${s}&e=${e}` : ""}${rating}`;
   }
   await downloadTo(url, file);
   /* استيرادٌ عند الحاجة كأخواتها: الوحدةُ الأصليّةُ تُحمَّل حين تُشارَك صورةٌ فقط */

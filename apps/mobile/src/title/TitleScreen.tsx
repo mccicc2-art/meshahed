@@ -16,7 +16,7 @@ import { haptic } from "../haptics";
 import { openThreadPath } from "../thread/route";
 import { shell, type NativeRoot } from "../shell";
 import { Button, Text, Toast, TopBar, TOP_BAR_H, toastReducer } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 import { useFontScale } from "../fontScale";
 import { Chip } from "../library/Chip";
 import { radius, statusBarStyleOf } from "../theme";
@@ -1168,6 +1168,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           /* 🆕 T784 — صورُ الرأي (تصميمُ «أ»): خلفيّاتُ العمل وصورُ حلقات مواسمه المبثوثة — والسؤالُ بعد «شاهدته» بلا صور (سؤالٌ سريع) */
           images={reviewOpen === "prompt" ? undefined : { kind, id, seasons: d.kind === "tv" ? d.seasons.filter((s) => s.season_number > 0 && s.aired > 0).map((s) => s.season_number) : [] }}
           head={{ name: d.name, posterPath: d.poster_path, sub: [d.anime ? t.animeBadge : d.kind === "tv" ? t.typeSeries : t.typeMovie, year].filter(Boolean).join(" · ") }}
+          liked={x ? { on: !!x.favorite, onToggle: () => favorite.mutate() } : undefined}
           prompt={reviewOpen === "prompt"}
           /* 🆕 T914 (أحمد «١٥ ب»: «للحلقات والأفلام») — الفيلمُ وحدَه هنا؛ المسلسلُ كاملاً بلا شعورٍ ولا شخصيّة */
           extras={kind === "movie" ? { kind: "movie", id, watch: true } : undefined}
@@ -1342,14 +1343,14 @@ function StatsRow({ kind, d, x, runtime, srOn, openPulse }: {
           <>
             {/* 🆕 T731 — **النجمةُ تقول هل قيّمتَه أنت** (أحمد ٣ ديسمبر بلقطة «★ 9.0»: «إذا العمل أنا ماقيمته تكون نجمة مجوفة»):
                 الرقمُ متوسّطُ الناس في الحالين، والامتلاءُ تقييمُك — كدعوة «☆ قيّمه» تحتها بعينها */}
-            <Icon name={d.me.rating != null ? "star-filled" : "star"} size={18} color={tokens.accent} />
+            <Icon name={d.me.rating != null ? "star-filled" : "star"} size={18} color={STAR} />
             <Text size={21} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.num}>{x.pulse.avg.toFixed(1)}</Text>
           </>
         ) : (
           /* 🆕 T693 — **بلا تقييمٍ بعد: «☆ قيّمه» بلون التمييز** (أحمد ٢ ديسمبر بلقطة IMDb «☆ Rate»: «والنجمة مثل كذا») — دعوةٌ
              تُقرأ لا نجمةٌ وحيدة. ومن قيّم وحده (ولم يصل العدُّ إلى النبض بعد) يرى نجمتَه ممتلئة */
           <>
-            <Icon name={d.me.rating != null ? "star-filled" : "star"} size={18} color={tokens.accent} />
+            <Icon name={d.me.rating != null ? "star-filled" : "star"} size={18} color={STAR} />
             <Text size={16} weight="700" color={tokens.accent} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1} style={{ flexShrink: 1 }}>
               {d.me.rating != null ? t.myRatingRow : t.rateItRow}
             </Text>

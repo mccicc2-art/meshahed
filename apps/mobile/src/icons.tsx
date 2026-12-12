@@ -157,6 +157,9 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+/** 🆕 T940 (أحمد ١٢ ديسمبر: «النجمة تبع التقييم دائماً صفرا ما تتابع لون الثيم») — نجمةُ التقييم بصفرة لوبز في كلِّ ثيم */
+export const STAR = "#FFD400";
+
 /** 🆕 T535 — اسمٌ جاء من الخادم (شاشةُ التحديث) هل هو في هذه المجموعة؟ نسخةٌ قديمةٌ لا تعرف اسماً أُضيف بعدها */
 export function isIconName(name: string | undefined): name is IconName {
   return !!name && Object.prototype.hasOwnProperty.call(ICONS, name);

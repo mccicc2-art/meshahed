@@ -136,7 +136,8 @@ export const ContinueCard = memo(function ContinueCard({
   const pos = isTitle ? card.position : undefined;
   const stopped = pos ? t.stoppedAt(positionMark(pos)) : null;
   /* الفيلم: الصفُّ يقول «وقفت عند…»، والبطاقةُ (ساعتُها في الشارة فوق) تقول من أين */
-  const sub = card.type === "movie" ? (variant === "row" ? t.stoppedAt(positionMark(card.position)) : positionSourceName(card.position.source)) : isShow ? [epLine, variant === "row" ? (stopped ?? (left > 0 ? t.leftEpsFull(left) : null)) : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
+  /* 🆕 T954 (أحمد ١٢ ديسمبر بلقطة: «احذف كلمة باقي») — سطرُ «أكمل المشاهدة» بلا «باقي N حلقات»: كان يُقصّ «باقي …» ونسبةُ التقدّم تحته تقول المتبقّي */
+  const sub = card.type === "movie" ? (variant === "row" ? t.stoppedAt(positionMark(card.position)) : positionSourceName(card.position.source)) : isShow ? [epLine, variant === "row" ? stopped : null].filter(Boolean).join(" · ") : (card.next.title ?? "—");
   /* الفيلمُ في الصفّ سطرُه هو «وقفت عند…» نفسُه — لا يُقرأ مرّتين */
   /* T856 — سطرُ القائمة فوق الاسم: اسمُ القائمة لبطاقات القوائم، و«أفلام أشاهدها · ٣» للبطاقة المجمّعة */
   const groupLine = group ? `${t.watchingMovies} · ${group}` : null;

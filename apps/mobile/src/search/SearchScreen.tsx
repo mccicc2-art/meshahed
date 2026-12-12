@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore, useReducer } from "react";
-import { BackHandler, Keyboard, Platform, Pressable, ScrollView, View, type TextInputInstance } from "react-native";
+import { BackHandler, Keyboard, Platform, Pressable, ScrollView, View, useWindowDimensions, type TextInputInstance } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useBootRoot } from "../bootRoot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +22,7 @@ import { haptic } from "../haptics";
 import { nativeListId } from "../list/route";
 import { profileHref } from "@/core/people";
 import { SearchStart } from "./SearchStart";
+import { ListCard } from "../library/ListCard";
 import { ArtistRow, ArtistTile, Divided, MemberRow, MemberTile, RowsSkeleton, TileGrid, TilesSkeleton, TitleRow, WorkRow, ListRow, type MemberFollow } from "./SearchRows";
 import { Segmented } from "../library/ToolsSheet";
 import { HeaderEdges } from "../HeaderEnd";
@@ -671,6 +672,9 @@ function ScopePane({
   /* 🆕 T750 — iPad أفقيّاً: نتائجُ «أعمال» عمودان (r28 المعتمدة) — اللوحُ الخاصُّ بها وحده، و«الكل» معاينةُ أقسامٍ بعمودٍ واحد */
   const { tier, width } = useLayout();
   const titleCols: 1 | 2 = titlesPane && tier === "tabletLandscape" ? 2 : 1;
+  /* T949 — عرضُ بطاقة القائمة في «قوائم شائعة»: عرضُ العمود بحشوته، وسقفٌ على الآيباد كي لا تتمطّط */
+  const winW = useWindowDimensions().width;
+  const listW = Math.min(winW - PAGE_PAD * 2, 720);
   /* 🆕 T751 — لوحا «فنانون» و«أعضاء» على الآيباد شبكةٌ («ب» في الجولة ٢٩) — و«الكل» يبقى معاينةَ أقسامٍ بصفوفها */
   /* الأعمدةُ من عرض المحتوى لا من عتبة: خانةٌ لا تقلّ عن ١١٨ للفنان و١٢٠ للعضو فيأخذ الآيبادُ العموديُّ (٧٤٤–٨٣٤) خمساً والمقسومُ
      أربعاً — وسقفُها ما اعتُمد: ٧ و٨ أفقيّاً، و٥ عموديّاً (مراجعةُ الوكيل) */
@@ -764,7 +768,7 @@ function ScopePane({
     {short && filtering ? (
       /* الفلترُ وحدَه لا يكفي بحثاً بالاسم: «رائج اليوم» لا يعرف لغةَ العمل، فالنصُّ يدعو إلى الكتابة */
       <Text size={16} muted style={{ textAlign: "center", paddingVertical: 48 }}>{t.searchStart}</Text>
-    ) : short && (k === "artists" || k === "members") ? (
+    ) : short && (k === "artists" || k === "members" || k === "lists") ? (
       /* 🆕 D-1442 — الرقاقةُ تقرّر ما تحتها قبل الكتابة */
       scoped.data && k === "artists" && scoped.data.artists?.length ? (
         <Section title={t.searchTrendingArtists} show seeAll={null} seeAllLabel={t.searchSeeAll} grid={gridCols}>
@@ -783,8 +787,40 @@ function ScopePane({
             );
           })}
         </Section>
+      ) : scoped.data && k === "lists" && scoped.data.list_cards?.length ? (
+        /* 🆕 T949 — بطاقةُ القائمة نفسُها (`ListCard`، القاعدة ٣) بعرض العمود: المروحةُ وعلاماتُها، وشارةُ الحدث على قائمته */
+        <View style={{ gap: 10 }}>
+          <Text size={16} weight="700">{t.searchPopularLists}</Text>
+            {scoped.data.list_cards.map((l) => (
+              <ListCard
+                key={l.id}
+                card={{
+                  id: l.id,
+                  name: l.name,
+                  icon: l.kind === "smart" || l.kind === "curated" ? "sparkle-star" : undefined,
+                  owner: l.owner,
+                  owner_avatar: l.owner_avatar,
+                  countText: l.count_label ?? t.listCount(l.item_count),
+                  count: l.item_count,
+                  posters: l.posters,
+                  cover: l.cover,
+                  stats: { saves: l.saves, likes: l.likes ?? 0, reviews: l.reviews, rating: l.rating },
+                  playlist: null,
+                  canSave: l.can_save,
+                  savedByMe: l.saved_by_me,
+                  likedByMe: l.liked_by_me,
+                  canReview: !!l.can_review,
+                  hasMyReview: !!l.my_review,
+                  event: l.event,
+                }}
+                onPress={go(() => leaveTo(`/lists/${l.id}`))}
+                wide
+                widthHint={listW}
+              />
+            ))}
+        </View>
       ) : scoped.isPending ? (
-        gridCols ? <TilesSkeleton cols={gridCols} shape={k === "artists" ? "circle" : "card"} /> : <RowsSkeleton />
+        k === "lists" ? <RowsSkeleton /> : gridCols ? <TilesSkeleton cols={gridCols} shape={k === "artists" ? "circle" : "card"} /> : <RowsSkeleton />
       ) : (
         <Text size={16} muted style={{ textAlign: "center", paddingVertical: 64 }}>{t.searchStart}</Text>
       )

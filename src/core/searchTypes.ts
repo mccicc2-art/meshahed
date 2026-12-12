@@ -1,3 +1,4 @@
+import type { LibraryListCard } from "./contracts/library";
 import type { PersonLite } from "./people";
 
 /**
@@ -131,6 +132,8 @@ export interface SearchTrendingPayload {
   artists?: SearchArtist[];
   members?: PersonLite[];
   lists?: SearchList[];
+  /** 🆕 T949 — `?scope=lists`: القوائمُ نفسُها بطاقاتٍ كاملة (مروحةٌ وعلامات) — قائمةُ الحدث من لوبز أوّلاً مثبّتة. التطبيقُ يرسمها؛ `lists` باقٍ للويب */
+  list_cards?: LibraryListCard[];
   /** 🆕 T621 — `?scope=talk`: الأنشطُ هذا الأسبوع قبل الكتابة */
   talk?: SearchTalk[];
 }

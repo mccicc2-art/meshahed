@@ -3,7 +3,7 @@ import { PanResponder, Pressable, View, type ViewInstance } from "react-native";
 import { haptic } from "../haptics";
 import { useApp } from "../state";
 import { Text } from "../ui";
-import { Icon } from "../icons";
+import { Icon, STAR } from "../icons";
 
 /**
  * 🆕 D-1006 — **التقييمُ نجومٌ ورقمُه إلى جانبها** (طلبُ أحمد بلقطتين: «أبغى في التطبيق نفس
@@ -113,10 +113,10 @@ export function StarRow({
               /* الخانةُ بقامة النجمة الكبرى دائماً — كبرُ المختارة لا يرفع الصفَّ ولا يزحزح ما تحته (مراجعتا آيفون وأندرويد) ·
                  والفارغةُ بالخافت مخفَّفاً لا بلون الحدّ: في النهاريّ كان الحدُّ على الخلفيّة ١٫٢٥:١ فتختفي النجوم */
               <View style={{ height: Math.round(size * 1.14), justifyContent: "center", opacity: n <= v ? 1 : 0.4 }}>
-                <Icon name="star-filled" size={n === v ? Math.round(size * 1.14) : size} color={n <= v ? tokens.accent : tokens.muted} />
+                <Icon name="star-filled" size={n === v ? Math.round(size * 1.14) : size} color={n <= v ? STAR : tokens.muted} />
               </View>
             ) : (
-              <Icon name={n <= v ? "star-filled" : "star"} size={size} color={n <= v ? tokens.accent : tokens.muted} />
+              <Icon name={n <= v ? "star-filled" : "star"} size={size} color={n <= v ? STAR : tokens.muted} />
             )}
           </Pressable>
         ))}

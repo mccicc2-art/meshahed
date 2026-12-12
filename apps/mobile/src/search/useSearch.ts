@@ -84,7 +84,8 @@ export function useTrending() {
  */
 export function useScopedTrending(scope: SearchScope, enabled: boolean) {
   /* ↪️ T751 — «قوائم» خرجت من رقاقات البحث (أحمد ٣ ديسمبر) كما خرجت «نقاشات» قبلها: لا يُطلب لهما شيء */
-  const pre = scope === "artists" || scope === "members";
+  /* 🆕 T949 — «قوائم» عادت تبويباً (T934)، فقبل الكتابة «قوائم شائعة» وقائمةُ الحدث من لوبز أوّلها (أحمد ١٢ ديسمبر «٢أ») */
+  const pre = scope === "artists" || scope === "members" || scope === "lists";
   return useQuery({
     queryKey: ["search:trending", scope] as const,
     queryFn: async () => (await api<SearchTrendingPayload>(`/api/v1/search/trending?scope=${scope}`)).data,

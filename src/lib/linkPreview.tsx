@@ -50,7 +50,7 @@ async function line(text: string, o: { width: number; size: number; color?: stri
 }
 
 /** الإطار: خلفيّةٌ داكنةٌ (أو فنُّ العمل تحت تعتيم)، والمحتوى، والذيلُ الواحد في شريطٍ أسود */
-async function frame(o: { art?: string | null; artSide?: "left" | "right" | "full"; cta: string; icon: ShareFooterIcon; lang: Lang; children: React.ReactNode }) {
+async function frame(o: { art?: string | null; artSide?: "left" | "right" | "full"; artPos?: number | null; veil?: string; cta: string; icon: ShareFooterIcon; lang: Lang; children: React.ReactNode }) {
   const footer = await shareFooter({ width: W - SIDE * 2, height: BAR, cta: o.cta, icon: o.icon, scale: 0.78, rtl: o.lang === "ar" });
   const artW = o.artSide === "full" ? W : 660;
   const artLeft = o.artSide === "left" ? 0 : W - artW;
@@ -58,7 +58,7 @@ async function frame(o: { art?: string | null; artSide?: "left" | "right" | "ful
     <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: "#050505", fontFamily: OG_FAMILY, position: "relative" }}>
       {o.art ? (
         <div style={{ position: "absolute", left: artLeft, top: 0, width: artW, height: H - BAR, display: "flex" }}>
-          <img src={o.art} width={artW} height={H - BAR} style={{ objectFit: "cover" }} />
+          <img src={o.art} width={artW} height={H - BAR} style={{ objectFit: "cover", ...(o.artPos != null ? { objectPosition: `50% ${o.artPos}%` } : {}) }} />
           {/* تعتيمٌ يذوب نحو جهة الكلام — الكلامُ يُقرأ على أرضٍ صلبة لا فوق الصورة */}
           <div
             style={{
@@ -69,9 +69,10 @@ async function frame(o: { art?: string | null; artSide?: "left" | "right" | "ful
               bottom: 0,
               display: "flex",
               backgroundImage:
-                o.artSide === "full"
+                o.veil ??
+                (o.artSide === "full"
                   ? "linear-gradient(180deg, rgba(5,5,5,0.80), rgba(5,5,5,0.90))"
-                  : `linear-gradient(${o.artSide === "left" ? "270deg" : "90deg"}, #050505 0%, rgba(5,5,5,0.55) 38%, rgba(5,5,5,0.05) 100%)`,
+                  : `linear-gradient(${o.artSide === "left" ? "270deg" : "90deg"}, #050505 0%, rgba(5,5,5,0.55) 38%, rgba(5,5,5,0.05) 100%)`),
             }}
           />
         </div>
@@ -152,25 +153,33 @@ export async function workPreview(c: {
 }
 
 /* ================= ص٥ الملفّ الشخصيّ ================= */
-export async function profilePreview(c: { lang: Lang; name: string; initial: string; avatar: string | null; persona: string | null; stats: string | null }) {
+/**
+ * 🆕 T948 (أحمد ١٢ ديسمبر «٧٣ أ» · «٧٤ ج») — **بلا لقبٍ أصفر، وخلفُها غلافُ الملفّ** (أو خلفيّةُ آخر عملٍ شاهده — يختارها `og/u`)،
+ * معتّمةٌ أكثرَ في الأسفل حيث الأرقام؛ والصورةُ والاسمُ في الأعلى، والأرقامُ بيضاءُ بخطٍّ أثقل في أسفل الأرض. بلا خلفيّةٍ: الأسودُ كما كان.
+ */
+export async function profilePreview(c: { lang: Lang; name: string; initial: string; avatar: string | null; stats: string | null; art: string | null; artPos: number | null }) {
   const ar = c.lang === "ar";
   const TW = W - SIDE * 2;
-  const [name, persona, stats] = await Promise.all([
-    line(c.name, { width: TW, size: 50, center: true }),
-    c.persona ? line(c.persona, { width: TW, size: 44, color: Y, center: true, rtl: ar }) : Promise.resolve(null),
-    c.stats ? line(c.stats, { width: TW, size: 26, color: MUTED, regular: true, center: true, rtl: ar }) : Promise.resolve(null),
+  const [name, stats] = await Promise.all([
+    line(c.name, { width: TW, size: 52, center: true }),
+    c.stats ? line(c.stats, { width: TW, size: 32, color: "#FFFFFF", center: true, rtl: ar }) : Promise.resolve(null),
   ]);
-  /* 🗑️ بلا إضاءةٍ صفراء خلف الصورة (أحمد ٢٧ نوفمبر: «لا تحط اضاءة صفراء خلف الصورة») — أرضٌ سوداءُ صافية */
+  /* 🗑️ بلا إضاءةٍ صفراء خلف الصورة (أحمد ٢٧ نوفمبر: «لا تحط اضاءة صفراء خلف الصورة») */
   return frame({
     cta: ar ? "الملفّ الشخصي" : "Profile",
     icon: "user",
     lang: c.lang,
+    art: c.art,
+    artSide: "full",
+    artPos: c.artPos,
+    veil: "linear-gradient(180deg, rgba(5,5,5,0.45) 0%, rgba(5,5,5,0.60) 50%, rgba(5,5,5,0.88) 100%)",
     children: (
-      <div style={{ display: "flex", flexDirection: "column", width: TW, alignItems: "center", justifyContent: "center", gap: 16 }}>
-        {avatar(c.avatar, c.initial, 148)}
-        {name}
-        {persona}
-        {stats}
+      <div style={{ display: "flex", flexDirection: "column", width: TW, alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+          {avatar(c.avatar, c.initial, 148)}
+          {name}
+        </div>
+        {stats ?? <div style={{ display: "flex" }} />}
       </div>
     ),
   });
