@@ -9,7 +9,7 @@ import { Button } from "./ui/Button";
 import { segmentedItem, segmentedTrack, chipClass } from "./ui/controls";
 /* تبويب القوائم له بابُه هنا لا في ورقة اكتشف — رمزٌ واحد لكل تبويب (D-179) */
 import { getDict, num, type Locale } from "@/core/i18n";
-import { EMPTY_LISTS_FILTER, listsFilterUrlQs, type ListsFilterQuery, type ListsFilterType } from "@/core/contracts/discover";
+import { EMPTY_LISTS_FILTER, lfToggleMany, listsFilterActive, listsFilterCount, listsFilterUrlQs, type ListsFilterQuery, type ListsFilterType } from "@/core/contracts/discover";
 
 /**
  * فلاتر تبويب القوائم (طلب أحمد: «زر فلتر مثل الموجود في الأفلام»).
@@ -93,7 +93,7 @@ export function ListsFilters({
   const [draftSrc, setDraftSrc] = useState<ListsSource>(lsrc);
   const [draft, setDraft] = useState<ListsFilterQuery>(lf);
 
-  const lfCount = Object.values(lf).filter(Boolean).length;
+  const lfCount = listsFilterCount(lf);
   const count = (fr ? 1 : 0) + (lsrc !== "all" ? 1 : 0) + lfCount;
   /* 🆕 T934 — الورقةُ الجديدة تكتب محاورَها وتُسقط `fr`/`lsrc` القديمين: «النوع» و«سياقُه» يحلّان محلَّ «العالم» و«المصدر» */
   function pushLf(next: ListsFilterQuery) {
@@ -395,6 +395,32 @@ function LfSheetBody({
       </div>
     </div>
   );
+  /* 🆕 T966 — سطرٌ يقبل أكثرَ من خيار: «الكل» تُفرغه، والضغطُ على المختار يُلغيه، واكتمالُ الخيارات يعود إلى «الكل» */
+  type ManyKey = "g" | "has" | "prog" | "size";
+  const manyRow = <K extends ManyKey>(title: string, k: K, items: { v: ListsFilterQuery[K][number]; label: string }[]) => {
+    const cur = draft[k] as string[];
+    return (
+      <div className="space-y-2">
+        <div className="text-14 font-bold">{title}</div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" aria-pressed={!cur.length} className={chipClass(!cur.length, "sm")} onClick={() => set({ [k]: [] } as Partial<ListsFilterQuery>)}>
+            {t.browseAll}
+          </button>
+          {items.map((o) => (
+            <button
+              key={o.v}
+              type="button"
+              aria-pressed={cur.includes(o.v)}
+              className={chipClass(cur.includes(o.v), "sm")}
+              onClick={() => set({ [k]: lfToggleMany(cur, o.v, k === "g" ? undefined : items.map((x) => x.v)) } as Partial<ListsFilterQuery>)}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  };
   return (
     <>
       <div className="space-y-5 px-5 py-2 max-h-[60vh] overflow-y-auto">
@@ -402,17 +428,17 @@ function LfSheetBody({
         {ctx && row(ctx.title, "ctx", ctx.items.map((x) => ({ v: x.slug, label: x.label })))}
         {listAxes && (
           <>
-            {row(t.browseGenreGroup, "g", options.genres.map((x) => ({ v: x.slug, label: x.label })))}
+            {manyRow(t.browseGenreGroup, "g", options.genres.map((x) => ({ v: x.slug, label: x.label })))}
             {row(t.lfSource, "src", [{ v: "following", label: t.lfFollowing }, { v: "saved", label: t.lfSaved }])}
-            {row(t.lfHas, "has", [{ v: "tv", label: t.lfShows }, { v: "movie", label: t.lfMovies }, { v: "anime", label: t.lfAnime }])}
-            {row(t.lfProg, "prog", [{ v: "started", label: t.lfStarted }, { v: "not", label: t.lfNotStarted }, { v: "finished", label: t.lfFinished }])}
-            {row(t.lfSize, "size", [{ v: "s", label: t.lfSizeS }, { v: "m", label: t.lfSizeM }, { v: "l", label: t.lfSizeL }])}
+            {manyRow(t.lfHas, "has", [{ v: "tv", label: t.lfShows }, { v: "movie", label: t.lfMovies }, { v: "anime", label: t.lfAnime }])}
+            {manyRow(t.lfProg, "prog", [{ v: "started", label: t.lfStarted }, { v: "not", label: t.lfNotStarted }, { v: "finished", label: t.lfFinished }])}
+            {manyRow(t.lfSize, "size", [{ v: "s", label: t.lfSizeS }, { v: "m", label: t.lfSizeM }, { v: "l", label: t.lfSizeL }])}
             {row(t.lfSort, "sort", [{ v: "saved", label: t.lfMostSaved }, { v: "active", label: t.lfMostActive }, { v: "newest", label: t.lfNewest }, { v: "rated", label: t.lfTopRated }], false)}
           </>
         )}
       </div>
       <div className="px-5 pt-2 pb-1 flex items-center gap-3">
-        {Object.values(draft).some(Boolean) && (
+        {listsFilterActive(draft) && (
           <Button variant="ghost" onClick={() => setDraft(EMPTY_LISTS_FILTER)}>
             {t.browseClearAll}
           </Button>

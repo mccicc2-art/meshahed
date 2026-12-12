@@ -5,7 +5,7 @@ import { BROWSE_GENRES, browseGenreName, genreFitsType } from "@/core/browse";
 import { AWARD_SETS, DIRECTORS, FRANCHISES, franchiseName, universeName } from "@/core/universes";
 import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName, companyLogoUrl, type BrowseCompany } from "@/core/studios";
 import { CONFIG } from "../config";
-import { EMPTY_LISTS_FILTER, listsFilterActive, type ListsFilterQuery, type ListsFilterType } from "@/core/contracts/discover";
+import { EMPTY_LISTS_FILTER, LF_HAS, LF_PROG, LF_SIZE, lfToggleMany, listsFilterActive, type ListsFilterQuery, type ListsFilterType } from "@/core/contracts/discover";
 import { FILTER_ART } from "@/core/filterArtFixed";
 import { Segmented } from "../library/ToolsSheet";
 import { Sheet } from "../library/Sheet";
@@ -39,7 +39,7 @@ const WORLD_FRS = ["marvel", "dcworld", "wizardingworld", "starwarsworld", "disn
 const LOOPZ_MARK = require("../../assets/loopz-avatar.png") as number;
 
 export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilterQuery; onApply: (q: ListsFilterQuery) => void; onClose: () => void }) {
-  const { t, locale } = useApp();
+  const { t, locale, tokens } = useApp();
   const lang = locale === "en" ? "en" : "ar";
   const [d, setD] = useState<ListsFilterQuery>(value);
   const winH = useWindowDimensions().height;
@@ -56,7 +56,10 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
   }, [lists]);
   const img = (p: string | undefined) => (p ? posterFor(p, BUBBLE) : null);
   const set = (patch: Partial<ListsFilterQuery>) => setD((x) => ({ ...x, ...patch }));
-  const toggle = <K extends keyof ListsFilterQuery>(k: K, v: ListsFilterQuery[K]) => set({ [k]: d[k] === v ? null : v } as Partial<ListsFilterQuery>);
+  /* 🆕 T966 — التصنيفُ والمحتوى والتقدّمُ والعددُ تقبل أكثرَ من خيار (أحمد: «أقدر أحدّد أكثر من نوع») */
+  type ManyKey = "g" | "has" | "prog" | "size";
+  const ALL: Record<Exclude<ManyKey, "g">, readonly string[]> = { has: LF_HAS, prog: LF_PROG, size: LF_SIZE };
+  const toggleMany = (k: ManyKey, v: string) => set({ [k]: lfToggleMany(d[k] as string[], v, k === "g" ? undefined : ALL[k]) } as Partial<ListsFilterQuery>);
 
   const typeLabel: Record<ListsFilterType, string> = {
     curated: t.lfCurated,
@@ -110,14 +113,41 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
   const listAxes = d.type !== "originals" && d.type !== "studios";
   const art = FILTER_ART.shows;
   const genres = BROWSE_GENRES.filter((g) => genreFitsType(g, "tv"));
-  const tiles = <K extends "has" | "prog" | "size" | "sort">(k: K, opts: { v: ListsFilterQuery[K] | null; label: string; icon?: IconName }[]) => (
+  /* بلاطاتُ المحور المتعدّد: «الكل» (`v: null`) تُفرغه، وما سواها يُضاف ويُزال */
+  const tiles = (k: Exclude<ManyKey, "g">, opts: { v: string | null; label: string; icon?: IconName }[]) => (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      {opts.map((o) => {
+        const cur = d[k] as string[];
+        return (
+          <FilterTile
+            key={String(o.v)}
+            on={o.v === null ? !cur.length : cur.includes(o.v)}
+            label={o.label}
+            icon={o.icon}
+            onPress={() => (o.v === null ? set({ [k]: [] } as Partial<ListsFilterQuery>) : toggleMany(k, o.v))}
+          />
+        );
+      })}
+    </View>
+  );
+  const sortTiles = (opts: { v: NonNullable<ListsFilterQuery["sort"]>; label: string; icon?: IconName }[]) => (
     <View style={{ flexDirection: "row", gap: 8 }}>
       {opts.map((o) => (
-        <FilterTile key={String(o.v)} on={d[k] === o.v} label={o.label} icon={o.icon} onPress={() => (o.v === null ? set({ [k]: null } as Partial<ListsFilterQuery>) : toggle(k, o.v))} />
+        <FilterTile key={o.v} on={d.sort === o.v} label={o.label} icon={o.icon} onPress={() => set({ sort: d.sort === o.v ? null : o.v })} />
       ))}
     </View>
   );
-  const head = (title: string) => <Text size={15} weight="800">{title}</Text>;
+  /* العنوانُ ومعه المختارُ بلون التمييز — كسطور الدوائر: يُرى ما اخترتَ قبل «عرض النتائج» */
+  const head = (title: string, value?: string | null) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Text size={15} weight="800">{title}</Text>
+      {value ? <Text size={12} weight="700" color={tokens.accent} numberOfLines={1} style={{ flex: 1 }}>{value}</Text> : null}
+    </View>
+  );
+  const joined = (xs: string[], label: Record<string, string>) => (xs.length ? xs.map((x) => label[x] ?? x).join(" · ") : null);
+  const hasLabel: Record<string, string> = { tv: t.lfShows, movie: t.lfMovies, anime: t.lfAnime };
+  const progLabel: Record<string, string> = { started: t.lfStarted, not: t.lfNotStarted, finished: t.lfFinished };
+  const sizeLabel: Record<string, string> = { s: t.lfSizeS, m: t.lfSizeM, l: t.lfSizeL };
 
   return (
     <Sheet title={t.discoverToolsTitle} onClose={onClose}>
@@ -142,9 +172,9 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
         ) : null}
         {listAxes ? (
           <>
-            <BubbleRow title={t.browseGenreGroup} value={d.g ? browseGenreName(genres.find((g) => g.slug === d.g)!, lang) : null} count={genres.length}>
+            <BubbleRow title={t.browseGenreGroup} value={joined(d.g, Object.fromEntries(genres.map((g) => [g.slug, browseGenreName(g, lang)])))} count={genres.length}>
               {genres.map((g) => (
-                <Bubble key={g.slug} on={d.g === g.slug} label={browseGenreName(g, lang)} image={img(art.g[g.slug])} onPress={() => toggle("g", g.slug)} />
+                <Bubble key={g.slug} on={d.g.includes(g.slug)} label={browseGenreName(g, lang)} image={img(art.g[g.slug])} onPress={() => toggleMany("g", g.slug)} />
               ))}
             </BubbleRow>
             <View style={{ gap: 8 }}>
@@ -160,7 +190,7 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
               />
             </View>
             <View style={{ gap: 8 }}>
-              {head(t.lfHas)}
+              {head(t.lfHas, joined(d.has, hasLabel))}
               {tiles("has", [
                 { v: null, label: t.browseAll, icon: "grid" },
                 { v: "tv", label: t.lfShows, icon: "tv" },
@@ -169,7 +199,7 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
               ])}
             </View>
             <View style={{ gap: 8 }}>
-              {head(t.lfProg)}
+              {head(t.lfProg, joined(d.prog, progLabel))}
               {tiles("prog", [
                 { v: null, label: t.browseAll, icon: "grid" },
                 { v: "started", label: t.lfStarted, icon: "play" },
@@ -178,7 +208,7 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
               ])}
             </View>
             <View style={{ gap: 8 }}>
-              {head(t.lfSize)}
+              {head(t.lfSize, joined(d.size, sizeLabel))}
               {tiles("size", [
                 { v: null, label: t.browseAll },
                 { v: "s", label: t.lfSizeS },
@@ -188,7 +218,7 @@ export function ListsFilterSheet({ value, onApply, onClose }: { value: ListsFilt
             </View>
             <View style={{ gap: 8 }}>
               {head(t.lfSort)}
-              {tiles("sort", [
+              {sortTiles([
                 { v: "saved", label: t.lfMostSaved, icon: "bookmark" },
                 { v: "active", label: t.lfMostActive, icon: "trending" },
                 { v: "newest", label: t.lfNewest, icon: "clock" },

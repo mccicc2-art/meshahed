@@ -17,6 +17,9 @@ import type { StudioRailCard } from "@/core/contracts/discover";
  */
 const DEFS_HASH = `studios-${defsHash([BROWSE_NETWORKS, BROWSE_COMPANIES])}`;
 
+/** حدُّ «الاستوديو الصغير» في صفّ الاستوديوهات */
+const SMALL_STUDIO = 5;
+
 const skelKey = (kind: "net" | "cmp", slug: string) => `${kind}:${slug}`;
 
 async function buildAll(): Promise<Skeletons> {
@@ -65,6 +68,7 @@ export async function studioRails(
   };
   return {
     originals: BROWSE_NETWORKS.map((x) => card("net", x)).filter((c): c is StudioRailCard => !!c),
-    studios: BROWSE_COMPANIES.map((x) => card("cmp", x)).filter((c): c is StudioRailCard => !!c),
+    /* 🆕 T966 — استوديوٌ بعملين أو ثلاثة يذهب إلى آخر الصفّ (أحمد: «خلّها في الخلف»)؛ والباقي بترتيب `BROWSE_COMPANIES` المقصود */
+    studios: [...BROWSE_COMPANIES.map((x) => card("cmp", x)).filter((c): c is StudioRailCard => !!c)].sort((a, b) => Number(a.count <= SMALL_STUDIO) - Number(b.count <= SMALL_STUDIO)),
   };
 }

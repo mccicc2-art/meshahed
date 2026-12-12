@@ -8,7 +8,7 @@ import { studioRails } from "@/lib/studioRails";
 import { discoverListsData } from "@/lib/discoverListsCore";
 import type { Locale } from "@/core/i18n";
 import type { LibraryListCard } from "@/core/contracts/library";
-import type { ListsFilterPayload, ListsFilterQuery } from "@/core/contracts/discover";
+import type { LfHas, LfProg, ListsFilterPayload, ListsFilterQuery } from "@/core/contracts/discover";
 
 /**
  * ====== 🆕 T934 — ورقةُ «تصفية القوائم» في «اكتشف › القوائم» (أحمد ١٢ ديسمبر، اللوحتان b12/b13 «أ») ======
@@ -82,29 +82,40 @@ export async function filterLists(locale: Locale, q: ListsFilterQuery): Promise<
   /* المصدر: «ما حفظته» من البطاقة نفسِها (`saved_by_me`)؛ «من تتابعهم» قُرئ أعلاه */
   if (q.src === "saved") cands = cands.filter((c) => c.card.saved_by_me || (c.community && saved.some((x) => x.id === c.card.id)));
 
-  /* العدد */
-  if (q.size === "s") cands = cands.filter((c) => c.card.item_count <= 10);
-  else if (q.size === "m") cands = cands.filter((c) => c.card.item_count >= 11 && c.card.item_count <= 30);
-  else if (q.size === "l") cands = cands.filter((c) => c.card.item_count > 30);
+  /* العدد — 🆕 T966 أيُّ مدىً من المختارة */
+  if (q.size.length) {
+    const fits = (n: number) => (q.size.includes("s") && n <= 10) || (q.size.includes("m") && n >= 11 && n <= 30) || (q.size.includes("l") && n > 30);
+    cands = cands.filter((c) => fits(c.card.item_count));
+  }
 
   /* ما يحتاج أعمالَ القائمة — يُقرأ للباقين وحدَهم */
-  if ((q.has || q.prog || q.g) && cands.length) {
+  if ((q.has.length || q.prog.length || q.g.length) && cands.length) {
     const items = await listItems(cands.map((c) => c.card.id));
-    if (q.has) {
-      const meta = q.has === "anime" ? await langKeys([...items.values()].flat()) : null;
+    if (q.has.length) {
+      const wantAnime = q.has.includes("anime");
+      const meta = await langKeys([...items.values()].flat());
       cands = cands.filter((c) => {
         /* قوائمُ لوبز للأنمي أنمي بهويّتها — لا تُحكم بعيّنة */
-        if (q.has === "anime" && (c.slug === "top250-anime" || c.franchise === "anime")) return true;
+        if (c.slug === "top250-anime" || c.franchise === "anime") return wantAnime;
         const xs = items.get(c.card.id) ?? [];
         if (!xs.length) return false;
-        if (q.has !== "anime") return xs.filter((x) => x.media_type === q.has).length * 2 >= xs.length;
-        /* ⚖️ (مراجعةُ الوكيل) `title_meta` تُملأ عند الحاجة: العملُ بلا صفٍّ «مجهولٌ» يخرج من المقام لا «ليس يابانيّاً» */
-        const known = xs.filter((x) => meta!.has(`${x.media_type}-${x.tmdb_id}`));
-        const ja = known.filter((x) => meta!.get(`${x.media_type}-${x.tmdb_id}`) === "ja").length;
-        return known.length > 0 && ja * 2 >= known.length;
+        /*
+         * 🆕 T966 — **نصيبُ الأنواع المختارة مجتمعةً نصفُ الأعمال فأكثر.** فـ«مسلسلات + أفلام» تُبقي القوائمَ المختلطة
+         * وتُسقط ما غلب عليه الأنمي؛ و«أنمي» وحدَه كما كان. العملُ يابانيٌّ (أنمي) أو مسلسلٌ أو فيلم — صنفٌ واحدٌ لكلّ عمل.
+         * ⚖️ (مراجعةُ الوكيل، T934) `title_meta` تُملأ عند الحاجة: العملُ بلا صفٍّ «مجهولٌ» يخرج من المقام لا «ليس يابانيّاً».
+         */
+        const kind = (x: { media_type: string; tmdb_id: number }): LfHas | null => {
+          const lang = meta.get(`${x.media_type}-${x.tmdb_id}`);
+          /* لغةٌ مجهولة: حين يُسأل عن الأنمي تخرج من المقام (كما كانت)، وإلّا يُحكم بنوع العمل وحدَه كما كان قبل T966 */
+          if (!lang) return wantAnime ? null : x.media_type === "tv" ? "tv" : "movie";
+          return lang === "ja" ? "anime" : x.media_type === "tv" ? "tv" : "movie";
+        };
+        const known = xs.map(kind).filter((k): k is LfHas => k !== null);
+        if (!known.length) return false;
+        return known.filter((k) => q.has.includes(k)).length * 2 >= known.length;
       });
     }
-    if (q.prog) {
+    if (q.prog.length) {
       const lib = await getLibState();
       cands = cands.filter((c) => {
         const xs = items.get(c.card.id) ?? [];
@@ -112,14 +123,16 @@ export async function filterLists(locale: Locale, q: ListsFilterQuery): Promise<
         const st = xs.map((x) => lib.of(x.tmdb_id, x.media_type));
         const done = st.filter((s) => s.watched).length;
         const touched = st.filter((s) => s.watched || s.progress > 0).length;
-        return q.prog === "finished" ? done === xs.length : q.prog === "started" ? touched > 0 && done < xs.length : touched === 0;
+        const state: LfProg = done === xs.length ? "finished" : touched > 0 ? "started" : "not";
+        return q.prog.includes(state);
       });
     }
-    if (q.g) {
-      const genre = BROWSE_GENRES.find((g) => g.slug === q.g);
-      if (genre) {
+    if (q.g.length) {
+      const genres = BROWSE_GENRES.filter((g) => q.g.includes(g.slug));
+      if (genres.length) {
+        /* 🆕 T966 — أيُّ تصنيفٍ مختار: عملان من العيّنة يحملان واحداً منها (عملٌ دراما وعملٌ كوميدي يكفيان لـ«دراما + كوميدي») */
         /* ⚖️ (مراجعةُ الوكيل) عيّنةُ أربعةٍ وثمانيةُ نداءاتٍ معاً لا مئاتٌ دفعةً: TMDB يردّ ٤٢٩ فتسقط قوائمُ بصمت */
-        const ids = new Set([...genre.movie, ...genre.tv]);
+        const ids = new Set(genres.flatMap((g) => [...g.movie, ...g.tv]));
         const keep = await pool(cands, 8, async (c) => {
           const sample = (items.get(c.card.id) ?? []).slice(0, 4);
           const gs: number[][] = [];

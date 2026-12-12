@@ -52,14 +52,15 @@ export const BROWSE_NETWORKS: BrowseCompany[] = [
   { slug: "amc", ids: [174], ar: "AMC", en: "AMC", logo: "/pmvRmATOCaDykE6JrVoeYxlFHw3.png", mono: true },
 ];
 
-/** الاستوديوهات — شركاتُ TMDB (`/company/{id}`) */
+/**
+ * الاستوديوهات — شركاتُ TMDB (`/company/{id}`).
+ * 🆕 T966 — **الترتيبُ مقصود** (أحمد ١٢ ديسمبر): وارنر وباراماونت ويونيفرسال وسوني في المقدّمة؛ ومارفل وديزني وبيكسار في
+ * الخلف لأنّ لها في «القوائم» أماكنَ أخرى (عوالمُ مارفل وديزني). صفُّ «الاستوديوهات» يؤخّر فوق ذلك ما قلّت أعمالُه (`studioRails`).
+ */
 export const BROWSE_COMPANIES: BrowseCompany[] = [
-  { slug: "marvel", ids: [420], ar: "Marvel", en: "Marvel", logo: "/mIkZDuulwMPzESbzF9lg3rD8CcO.png", mono: true },
   { slug: "warner", ids: [174], ar: "Warner Bros.", en: "Warner Bros.", logo: "/zhD3hhtKB5qyv7ZeL4uLpNxgMVU.png", mono: false },
-  { slug: "disney", ids: [2], ar: "Disney", en: "Disney", logo: "/wdrCwmRnLFJhEoH8GSfymY85KHT.png", mono: true },
-  { slug: "pixar", ids: [3], ar: "Pixar", en: "Pixar", logo: "/1TjvGVDMYsj6JBxOAkUHpPEwLf7.png", mono: true },
-  { slug: "universal", ids: [33], ar: "Universal", en: "Universal", logo: "/8lvHyhjr8oUKOOy2dKXoALWKdp0.png", mono: true },
   { slug: "paramount", ids: [4], ar: "Paramount", en: "Paramount", logo: "/mMr8s78RBL5nzBzkvak9YtwjWQO.png", mono: true },
+  { slug: "universal", ids: [33], ar: "Universal", en: "Universal", logo: "/8lvHyhjr8oUKOOy2dKXoALWKdp0.png", mono: true },
   { slug: "sony", ids: [5, 34], ar: "Sony / Columbia", en: "Sony / Columbia", logo: "/71BqEFAF4V3qjjMPCpLuyJFB9A.png", mono: true },
   { slug: "20th", ids: [25], ar: "20th Century", en: "20th Century", logo: "/nM2MfoMqzJQRiSynsDabOtFKetD.png", mono: true },
   { slug: "lucasfilm", ids: [1], ar: "Lucasfilm", en: "Lucasfilm", logo: "/tlVSws0RvvtPBwViUyOFAO0vcQS.png", mono: true },
@@ -91,6 +92,9 @@ export const BROWSE_COMPANIES: BrowseCompany[] = [
   { slug: "searchlight", ids: [127929], ar: "Searchlight", en: "Searchlight", logo: "/7DLKyL15ETI9645XSr9JcbMV79c.png", mono: true },
   { slug: "focus", ids: [10146], ar: "Focus Features", en: "Focus Features", logo: "/xnFIOeq5cKw09kCWqV7foWDe4AA.png", mono: true },
   { slug: "amblin", ids: [56], ar: "Amblin", en: "Amblin", logo: "/cEaxANEisCqeEoRvODv2dO1I0iI.png", mono: true },
+  { slug: "marvel", ids: [420], ar: "Marvel", en: "Marvel", logo: "/mIkZDuulwMPzESbzF9lg3rD8CcO.png", mono: true },
+  { slug: "disney", ids: [2], ar: "Disney", en: "Disney", logo: "/wdrCwmRnLFJhEoH8GSfymY85KHT.png", mono: true },
+  { slug: "pixar", ids: [3], ar: "Pixar", en: "Pixar", logo: "/1TjvGVDMYsj6JBxOAkUHpPEwLf7.png", mono: true },
 ];
 
 /** 🆕 T934 — شعاراتُ استوديوهات الأنمي (AniList يحلّ المعرّف بالاسم — `companyId`؛ هذا للدائرة وحدَها) */

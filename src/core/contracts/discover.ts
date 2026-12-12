@@ -186,22 +186,40 @@ export type MyRowsBody = { rows: { genre: string; tag: string | null }[]; tab?: 
 /* ====== 🆕 T934 — ورقةُ «تصفية القوائم» ====== */
 export type ListsFilterType = "curated" | "community" | "top" | "worlds" | "awards" | "directors" | "originals" | "studios";
 /** محاورُ الورقة — وهي أسماءُ معاملات الرابط نفسُها (`/api/v1/discover/lists/filter?type=…`) */
+export type LfHas = "tv" | "movie" | "anime";
+export type LfProg = "started" | "not" | "finished";
+export type LfSize = "s" | "m" | "l";
+/**
+ * 🆕 T966 — **التصنيفُ والمحتوى والتقدّمُ والعددُ صارت اختياراً متعدّداً** (أحمد ١٢ ديسمبر: «فيه قوائم فيها دراما وكوميدي فالمفترض
+ * أقدر أحدّد أكثر من نوع… ما أبغى أنمي بس أبغى الاثنين الباقية»). القائمةُ الفارغةُ = «الكل»، ومعناها في كلِّ محورٍ «أيٌّ منها».
+ * النوعُ وسياقُه والمصدرُ والترتيبُ بقيت واحداً: سطرُ السياق يتبع نوعاً واحداً، والمصدرُ والترتيبُ لا يُجمعان.
+ */
 export type ListsFilterQuery = {
   type: ListsFilterType | null;
   /** سياقُ النوع: العالمُ أو المخرجُ أو الجائزةُ أو المنصّةُ أو الاستوديو */
   ctx: string | null;
-  /** slug التصنيف (`BROWSE_GENRES`) */
-  g: string | null;
+  /** slugs التصنيف (`BROWSE_GENRES`) */
+  g: string[];
   src: "following" | "saved" | null;
-  has: "tv" | "movie" | "anime" | null;
-  prog: "started" | "not" | "finished" | null;
-  size: "s" | "m" | "l" | null;
+  has: LfHas[];
+  prog: LfProg[];
+  size: LfSize[];
   sort: "saved" | "active" | "newest" | "rated" | null;
 };
 export type ListsFilterPayload = { lists: LibraryListCard[]; studios: StudioRailCard[] };
 
 const LF_TYPES: readonly ListsFilterType[] = ["curated", "community", "top", "worlds", "awards", "directors", "originals", "studios"];
 const pick = <T extends string>(v: string | null | undefined, xs: readonly T[]): T | null => (v && (xs as readonly string[]).includes(v) ? (v as T) : null);
+export const LF_HAS: readonly LfHas[] = ["tv", "movie", "anime"];
+export const LF_PROG: readonly LfProg[] = ["started", "not", "finished"];
+export const LF_SIZE: readonly LfSize[] = ["s", "m", "l"];
+/** قيمٌ مفصولةٌ بفواصل — والقيمةُ الواحدةُ القديمة (`has=tv`) تُقرأ كما كانت فلا تنكسر الروابطُ المحفوظة.
+ *  واختيارُ الخيارات كلِّها يساوي «الكل» فيُطوى إلى الفراغ: لا شرطَ يُحسب بلا فائدة */
+const many = <T extends string>(v: string | null | undefined, ok: (x: string) => boolean, all?: readonly T[]): T[] => {
+  const xs = [...new Set((v ?? "").split(",").map((x) => x.trim()).filter(ok))].slice(0, 12) as T[];
+  return all && all.every((a) => xs.includes(a)) ? [] : xs;
+};
+const inList = (xs: readonly string[]) => (x: string) => xs.includes(x);
 
 /** قراءةُ المحاور من معاملاتٍ — المجهولُ يسقط إلى «الكل» */
 export function parseListsFilter(get: (k: string) => string | null | undefined): ListsFilterQuery {
@@ -210,29 +228,40 @@ export function parseListsFilter(get: (k: string) => string | null | undefined):
   return {
     type,
     ctx: type && ctx && /^[a-z0-9-]{1,40}$/.test(ctx) ? ctx : null,
-    g: get("g") && /^[a-z0-9-]{1,30}$/.test(get("g")!) ? get("g")! : null,
+    g: many<string>(get("g"), (x) => /^[a-z0-9-]{1,30}$/.test(x)),
     src: pick(get("src"), ["following", "saved"] as const),
-    has: pick(get("has"), ["tv", "movie", "anime"] as const),
-    prog: pick(get("prog"), ["started", "not", "finished"] as const),
-    size: pick(get("size"), ["s", "m", "l"] as const),
+    has: many(get("has"), inList(LF_HAS), LF_HAS),
+    prog: many(get("prog"), inList(LF_PROG), LF_PROG),
+    size: many(get("size"), inList(LF_SIZE), LF_SIZE),
     sort: pick(get("sort"), ["saved", "active", "newest", "rated"] as const),
   };
 }
 
+const filled = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== "");
 export function listsFilterActive(q: ListsFilterQuery): boolean {
-  return Object.values(q).some((v) => v !== null);
+  return Object.values(q).some(filled);
 }
+/** عددُ المحاور المضبوطة (للعدّاد على زرّ التصفية) — المحورُ المتعدّدُ يُعدّ واحداً */
+export function listsFilterCount(q: ListsFilterQuery): number {
+  return Object.values(q).filter(filled).length;
+}
+const enc = (v: string | string[]) => (Array.isArray(v) ? v.join(",") : v);
 
 /** المعاملاتُ من المحاور — بلا الفارغ */
 export function listsFilterQs(q: ListsFilterQuery): string {
   const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+  for (const [k, v] of Object.entries(q)) if (filled(v)) p.set(k, enc(v as string | string[]));
   return p.toString();
 }
 
-export const EMPTY_LISTS_FILTER: ListsFilterQuery = { type: null, ctx: null, g: null, src: null, has: null, prog: null, size: null, sort: null };
+export const EMPTY_LISTS_FILTER: ListsFilterQuery = { type: null, ctx: null, g: [], src: null, has: [], prog: [], size: [], sort: null };
 
-/** 🆕 T934 — أسماءُ المحاور في رابط صفحة الويب (`/news?tab=lists&lt=…`): مسبوقةٌ بـ`l` كي لا تلتبس بمحاور الأعمال (`g` تصنيفُ الأعمال) */
+/** تبديلُ قيمةٍ في محورٍ متعدّد — وإن اكتمل المحورُ عاد إلى «الكل» */
+export function lfToggleMany<T extends string>(xs: readonly T[], v: T, all?: readonly T[]): T[] {
+  const next = xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v];
+  return all && all.every((a) => next.includes(a)) ? [] : next;
+}
+
 export const LF_URL_KEYS: Record<keyof ListsFilterQuery, string> = { type: "lt", ctx: "lc", g: "lg", src: "lsr", has: "lh", prog: "lp", size: "ln", sort: "lo" };
 export function listsFilterFromUrl(get: (k: string) => string | null | undefined): ListsFilterQuery {
   const rev = Object.fromEntries(Object.entries(LF_URL_KEYS).map(([k, v]) => [k, v])) as Record<string, string>;
@@ -240,6 +269,6 @@ export function listsFilterFromUrl(get: (k: string) => string | null | undefined
 }
 export function listsFilterUrlQs(q: ListsFilterQuery): string {
   const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(q)) if (v) p.set(LF_URL_KEYS[k as keyof ListsFilterQuery], v);
+  for (const [k, v] of Object.entries(q)) if (filled(v)) p.set(LF_URL_KEYS[k as keyof ListsFilterQuery], enc(v as string | string[]));
   return p.toString();
 }
