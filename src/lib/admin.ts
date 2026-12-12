@@ -249,7 +249,9 @@ export const LIMITS = {
   supabaseDbBytes: 8 * 1024 * 1024 * 1024,
   supabaseStorageBytes: 1024 * 1024 * 1024,
   supabaseMau: 50_000,
-  expectedOpenPolicies: 5, // supabase/README.md: user_follows · communities · imdb_ratings · imdb_chart · title_meta
+  /* M-38 (المراقب ١٢ ديسمبر) — صارت ستّاً: قراءةُ أسماء الأشخاص البديلة عامّةٌ بالتصميم (جدولُ كتالوج، الهجرة 329)؛
+     بقاءُ القيمة ٥ جعل بطاقةَ السياسات تنبّه على وضعٍ سليم */
+  expectedOpenPolicies: 6, // supabase/README.md: user_follows · communities · imdb_ratings · imdb_chart · title_meta · person_aliases (329)
   /* M-01 (المراقب ٢٠ نوفمبر) — وظيفتان: مجتمعاتُ العناوين، وتنظيفُ `runtime_errors` بعد ٩٠ يوماً (A-11، منذ ٢٣ أكتوبر)؛
      القيمةُ القديمة (1) جعلت البطاقةَ تنبّه كلَّ يومٍ على وضعٍ سليم.
      OW-5 (المدقّق ٨ ديسمبر) — صارت ثلاثاً: تنظيفُ زيارات الملفّات بعد ١٨٠ يوماً (هجرة ow5_profile_views_retention، ٩ ديسمبر)؛
