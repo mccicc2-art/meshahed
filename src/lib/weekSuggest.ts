@@ -2,6 +2,7 @@ import { readLoopzCalendar, readLoopzCalendarTimed } from "@/lib/loopzCalendar";
 import { getLocale, getTitleMode } from "@/lib/locale";
 import { getContentPrefs } from "@/lib/data";
 import { EMPTY_CONTENT_PREFS } from "@/core/contentPrefs";
+import { wantsIndian } from "@/core/indianMute";
 import { itemsForMember } from "@/core/loopzCalendar";
 import type { HomeWeekSuggest } from "@/core/contracts/home";
 import { sanitizeWeekSuggest, type WeekSuggestPrefs } from "@/core/weekSuggest";
@@ -67,6 +68,7 @@ export async function weekSuggestReader(o: {
     genres: { movie: new Set(favs.length ? genresFor(favs, "movie") : []), tv: new Set(favs.length ? genresFor(favs, "tv") : []) },
     known: o.known,
     excludedLangs: content.excludedLanguages,
+      indianOk: wantsIndian(content),
   };
   /* 🆕 T776 — نوعُ كلِّ عملٍ بلغة القارئ لشريط اليوم في التقويم: من مفضّلاتك أوّلاً (هو سببُ «لذوقك») */
   const genresOf = new Map<string, number[]>();
@@ -116,6 +118,7 @@ export async function weekSuggestions(o: {
       genres: { movie: new Set(favs.length ? genresFor(favs, "movie") : []), tv: new Set(favs.length ? genresFor(favs, "tv") : []) },
       known: o.known,
       excludedLangs: content.excludedLanguages,
+      indianOk: wantsIndian(content),
     },
     perDay: o.perDay ?? 2,
     cap: o.cap ?? MAX,

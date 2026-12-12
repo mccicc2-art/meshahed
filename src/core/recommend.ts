@@ -7,6 +7,7 @@ import {
   prefFactor,
   type ContentPrefs,
 } from "@/core/contentPrefs";
+import { looksIndian, wantsIndian } from "@/core/indianMute";
 
 export type Source = "rated" | "follows" | "recent" | "genres";
 
@@ -97,6 +98,8 @@ export function blendRecommendations(
 ): Recommendation[] {
   const prefs = opts.prefs ?? EMPTY_CONTENT_PREFS;
   const personalize = hasAnyPrefs(prefs);
+  /* 🆕 T987 — العملُ الهنديُّ لا يدخل إلّا لمن اختاره في تفضيلاته، ولو جاء من بذرةٍ في مكتبته (`core/indianMute.ts`) */
+  const indianOk = wantsIndian(prefs);
   const byId = new Map<number, { best: Candidate; sources: Set<Source>; score: number }>();
 
   for (const c of candidates) {
@@ -107,6 +110,7 @@ export function blendRecommendations(
     if ((c.result.vote_average ?? 0) <= MIN_RATING) continue;
     /* **(١) الاستبعاد** — عملٌ لغتُه الأصليّةُ مستبعدةٌ لا يدخل القائمة */
     if (personalize && isExcludedLanguage(c.result, prefs)) continue;
+    if (!indianOk && looksIndian(c.result)) continue;
 
     /* **(٢)(٣)(٤)** — معاملٌ يُضرب في درجةِ الخوارزميّة القائمة */
     const score = personalize ? baseScore(c) * prefFactor(c.result, prefs) : baseScore(c);

@@ -1,3 +1,4 @@
+import { looksIndian } from "./indianMute.ts";
 /**
  * ====== 🆕 T639 — تقويمُ لوبز: القراءةُ الخالصة (بلا تبعيّات — تختبره `node --test` مباشرة) ======
  *
@@ -67,6 +68,8 @@ export type MemberFilter = {
   known: ReadonlySet<string>;
   /** لغاتٌ استبعدها من التوصيات (`original_language`) */
   excludedLangs: readonly string[];
+  /** 🆕 T987 — اختار الهنديَّ في تفضيلاته (`wantsIndian`)؟ وإلّا فالعملُ الهنديُّ لا يُقترح في «لذوقك» ولا «في السينما» */
+  indianOk?: boolean;
 };
 
 /** يناسبه؟ — الوسمُ مسموحٌ في تفضيلاته، وليس عنده، ولغتُه غيرُ مستبعدة، و«لذوقك» من أنواعه إن اختار أنواعاً */
@@ -77,6 +80,7 @@ export function fitsMember(row: LoopzCalendarRow, f: MemberFilter): boolean {
   if (f.known.has(`${row.kind}-${row.tmdb_id}`)) return false;
   const lang = (row.lang ?? "").toLowerCase();
   if (lang && f.excludedLangs.includes(lang)) return false;
+  if (!f.indianOk && looksIndian({ original_language: lang })) return false;
   if (row.tag !== "cinema") {
     const want = f.genres[row.kind];
     if (want.size && !(row.genre_ids ?? []).some((g) => want.has(g))) return false;

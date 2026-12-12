@@ -62,6 +62,10 @@ test("التفضيلات والمكتبة واللغة والأنواع", () => 
   assert.equal(fitsMember(row({}), { ...open, prefs: { cinema: true, taste: false } }), false);
   assert.equal(fitsMember(row({}), { ...open, known: new Set(["movie-1"]) }), false);
   assert.equal(fitsMember(row({ lang: "hi" }), { ...open, excludedLangs: ["hi"] }), false);
+  /* T987 — الهنديُّ لا يُقترح إلّا لمن اختاره في تفضيلاته، في «لذوقك» و«في السينما» */
+  assert.equal(fitsMember(row({ lang: "te" }), open), false);
+  assert.equal(fitsMember(row({ tag: "cinema", lang: "hi" }), open), false);
+  assert.equal(fitsMember(row({ lang: "hi" }), { ...open, indianOk: true }), true);
   assert.equal(fitsMember(row({ genre_ids: [28] }), { ...open, genres: { movie: new Set([80]), tv: new Set() } }), false);
   assert.equal(fitsMember(row({ genre_ids: [80, 28] }), { ...open, genres: { movie: new Set([80]), tv: new Set() } }), true);
   /* السينما لا تُقيَّد بالأنواع: «ما ينزل في السينما» كلُّه */
