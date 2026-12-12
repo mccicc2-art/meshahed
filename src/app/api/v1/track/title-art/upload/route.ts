@@ -1,17 +1,18 @@
 import { after, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { UPLOAD_MAX_BYTES } from "@/lib/imageFile";
 import { canUseArt } from "@/lib/actions";
 import { handle, requireUser, fail, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { sniffBlob } from "@/core/imageMagic";
 import { ART_UPLOAD_PAUSED } from "@/core/artUploadPause";
-import { autoReviewArt, registerArtUpload } from "@/lib/artReview";
+import { autoReviewArt, storeArtUpload } from "@/lib/artReview";
 
 /**
  * 🆕 T894 — `POST /api/v1/track/title-art/upload` — **صورةُ العضو نفسِه غلافاً لعمل** (أحمد ٩ ديسمبر: «الشخص يقدر يرفع صوره من
  * مكتبته للبوستر او الخلفية و يختارها»).
  *
+ * ⚠️ T993: الكتابةُ صارت بمفتاح الخدمة (`storeArtUpload`) لا برمز المستخدم — مجلّدُ `<uid>/art/` لا يكتب فيه صاحبُه (الهجرة ٣٣٥)،
+ *    كي لا يستبدل صورةً بعد اعتمادها. وكلُّ صورةٍ صفٌّ في `art_uploads` يقرّر من يراها.
  * 🔑 **وصفةُ رفع صورة الملفّ حرفاً** (`/api/v1/me/profile/image`): المخزنُ نفسُه (`avatars`) والحدُّ نفسُه، والنوعُ من البايتات لا من
  * التصريح، **وبرمز المستخدم** فسياسةُ المخزن (مجلّدُك وحدَك) هي الحَكَم. المجلّدُ `<uid>/art/` كي يعرف الحفظُ صورَه دون غيرها
  * (`ownArtUrl`)، وحذفُ الحساب يمسحه مع مجلّده (`OWN_BUCKETS`).
@@ -41,18 +42,13 @@ export async function POST(req: NextRequest) {
     const real = await sniffBlob(file);
     if (!real) return fail("invalid_input", { field: "file", message_key: "apiImageInvalid" });
 
-    const supabase = await createClient();
-    const path = `${auth.user.id}/art/${media}-${tmdbId}-${kind}-${Date.now()}.${real.ext}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, file, { upsert: true, contentType: real.type });
-    if (error) throw new Error(`upload: ${error.message}`);
-    const url = supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
-    /* 🆕 T993 — **صاحبُها يراها الآن، والناسُ بعد اعتمادها**: صفٌّ `pending` (الهجرة ٣٣٥) ثمّ الفحصُ الآليُّ بعد الردّ — لا ينتظره.
-       تسجيلٌ فشل لا يُسقط الرفع: بلا صفٍّ لا تُعرض الصورةُ للناس أصلاً (`profile_title_art` يطلب صفّاً معتمداً) */
-    const uploadId = await registerArtUpload({ user: auth.user.id, tmdbId, media, kind, url });
-    if (uploadId) {
-      const bytes = await file.arrayBuffer();
-      after(() => autoReviewArt({ id: uploadId, bytes, mime: real.type, tmdbId, media, kind }));
-    }
+    /* 🆕 T993 — الكتابةُ بمفتاح الخدمة في `<uid>/art/` (صاحبُه لا يكتب فيه، الهجرة ٣٣٥) ثمّ صفٌّ `pending`؛ والفحصُ الآليُّ بعد الردّ.
+       **فشلُ التسجيل يُغلق لا يُفتح**: الصورةُ تُحذف والرفعُ يُرفض (`storeArtUpload`) */
+    const stored = await storeArtUpload({ user: auth.user.id, tmdbId, media, kind, file, type: real.type, ext: real.ext });
+    if (!stored) return fail("internal");
+    const { url, id: uploadId } = stored;
+    const bytes = await file.arrayBuffer();
+    after(() => autoReviewArt({ id: uploadId, bytes, mime: real.type, tmdbId, media, kind }));
     return ok({ url });
   });
 }

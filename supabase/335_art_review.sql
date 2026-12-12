@@ -16,7 +16,7 @@
 --
 -- ✅ تُشغَّل على المعاينة zzrbebfuzfimrrutefeg ثمّ الإنتاج uvgmvrdrxzpudoldjxaa بإذن أحمد (١٢ ديسمبر).
 --
--- للرجوع: أعِد `profile_title_art` إلى نصّ `title_art.sql`، ثمّ
+-- للرجوع: أعِد `profile_title_art` إلى نصّ `title_art.sql`، وسياسةَ المخزن الواحدة «users manage own avatar» (profile.sql)، ثمّ
 --   drop function public.art_upload_register(uuid, int, text, text, text), public.art_upload_decide(uuid, text, text, text),
 --                 public.admin_art_uploads(text), public.admin_art_decide(uuid, text, text), public.art_upload_noticed(uuid);
 --   drop table public.art_uploads;
@@ -150,7 +150,9 @@ as $$ update public.art_uploads set noticed_at = now() where id = p_id $$;
 revoke all on function public.art_upload_noticed(uuid) from public, anon, authenticated;
 grant execute on function public.art_upload_noticed(uuid) to service_role;
 
--- ── الزائرُ يرى المرفوعةَ المعتمدةَ وحدَها؛ وصاحبُها يرى كلَّ ما اختاره ──
+-- ── الزائرُ يرى مسارَ TMDB أو المرفوعةَ المعتمدةَ لهذا العمل وحدَها؛ وصاحبُها يرى كلَّ ما اختاره ──
+-- ⚠️ المراجعةُ المستقلّة: القاعدةُ مقلوبةٌ عمداً — **ما يمرّ يُسمّى، وكلُّ ما سواه يُحجب**. «يُحجب ما بدأ بـhttp» كان يُتجاوز بمسافةٍ
+--    في أوّله أو بحروفٍ كبيرة (`title_art` يُكتب مباشرةً بسياسة صاحبه). والاعتمادُ مربوطٌ بالعضو والعمل والنوع لا بالرابط وحدَه.
 create or replace function public.profile_title_art(p_user uuid)
 returns table (tmdb_id integer, media_type text, poster_path text, backdrop_path text)
 language sql
@@ -159,11 +161,17 @@ security definer
 set search_path = public
 as $$
   select a.tmdb_id, a.media_type,
-         case when auth.uid() = p_user or a.poster_path not like 'http%'
-                or exists (select 1 from public.art_uploads u where u.url = a.poster_path and u.status = 'approved')
+         case when auth.uid() = p_user
+                or a.poster_path ~ '^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$'
+                or exists (select 1 from public.art_uploads u
+                            where u.url = a.poster_path and u.status = 'approved' and u.user_id = a.user_id
+                              and u.tmdb_id = a.tmdb_id and u.media_type = a.media_type and u.kind = 'poster')
               then a.poster_path end,
-         case when auth.uid() = p_user or a.backdrop_path not like 'http%'
-                or exists (select 1 from public.art_uploads u where u.url = a.backdrop_path and u.status = 'approved')
+         case when auth.uid() = p_user
+                or a.backdrop_path ~ '^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$'
+                or exists (select 1 from public.art_uploads u
+                            where u.url = a.backdrop_path and u.status = 'approved' and u.user_id = a.user_id
+                              and u.tmdb_id = a.tmdb_id and u.media_type = a.media_type and u.kind = 'backdrop')
               then a.backdrop_path end
   from public.title_art a
   where a.user_id = p_user
@@ -171,6 +179,26 @@ as $$
 $$;
 revoke all on function public.profile_title_art(uuid) from public;
 grant execute on function public.profile_title_art(uuid) to authenticated;
+
+-- ── المخزن: صاحبُ المجلّد يقرأ ويحذف كلَّ ما فيه، ويكتب فيه إلّا `art/` (المراجعة المستقلّة: «اعتمادٌ ثمّ استبدال») ──
+-- الأغلفةُ المرفوعةُ يكتبها الخادمُ بمفتاح الخدمة؛ والحذفُ باقٍ لصاحبها (استبدالُ اختياره وحذفُ حسابه يمسحان صوره).
+drop policy if exists "users manage own avatar" on storage.objects;
+drop policy if exists "users read own avatar files" on storage.objects;
+drop policy if exists "users delete own avatar files" on storage.objects;
+drop policy if exists "users add own avatar files" on storage.objects;
+drop policy if exists "users update own avatar files" on storage.objects;
+create policy "users read own avatar files" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "users delete own avatar files" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "users add own avatar files" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text
+              and coalesce((storage.foldername(name))[2], '') <> 'art');
+create policy "users update own avatar files" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text
+         and coalesce((storage.foldername(name))[2], '') <> 'art')
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text
+              and coalesce((storage.foldername(name))[2], '') <> 'art');
 
 -- ── «٣أ»: ما رُفع قبل الإيقاف يُراجَع ──
 insert into public.art_uploads (user_id, tmdb_id, media_type, kind, url)
