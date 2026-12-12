@@ -7238,7 +7238,8 @@ export async function applyImportChunk(payload: ImportPayload): Promise<{
     const platform = isPlatformKind(payload?.source) ? payload.source : null;
     /* الملاحظةُ بصيغة ما يقبله السجلّ (`notifyLinkFailure`: حروفٌ صغيرةٌ وأرقامٌ و«_» وحدَها) — وإلّا سقطت بصمت ولم يجد المديرُ السببَ */
     const note = [...new Set(rejected)].map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_")).join("__").slice(0, 120);
-    notifyLinkFailure({ what: platform ?? "file", code: "write", hands: !platform }, { log: true, note });
+    /* 🆕 المهمّة ٩٨٢ — وباسم صاحبه في «فشل الربط»: الجلسةُ من `requireUser` مُتحقَّقٌ منها */
+    notifyLinkFailure({ what: platform ?? "file", code: "write", hands: !platform }, { log: true, note, user: user.id });
   }
 
   return {
