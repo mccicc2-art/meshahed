@@ -64,7 +64,7 @@ export type UnmarkEpisodesBody = { showTmdbId: number; episodes: { s: number; e:
 
 /**
  * 🆕 D-1505 — **«غيّر يوم المشاهدة» من سجلّ المشاهدة**: الصفُّ (فيلمٌ، أو حلقاتُ الصفِّ المدموج بعينها) يُزاح أيّاماً كاملة —
- * ساعةُ كلِّ حلقةٍ تبقى كما كانت، ولا يصير شيءٌ في المستقبل. `shiftDays` بين −٣٦٦ و٣٦٦ وليس صفراً.
+ * ساعةُ كلِّ حلقةٍ تبقى كما كانت، ولا يصير شيءٌ في المستقبل. `shiftDays` بين −٣٦٦٠ و٣٦٦٠ وليس صفراً (T975).
  */
 export type MoveWatchDayBody = { mediaType: "tv" | "movie"; tmdbId: number; episodes?: { s: number; e: number }[]; shiftDays: number };
 

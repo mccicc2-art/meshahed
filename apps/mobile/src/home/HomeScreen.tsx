@@ -958,11 +958,13 @@ export function HomeScreen() {
                       </View>
                       {/* 🆕 T959 (أحمد ١٢ ديسمبر بلقطة: «تبدأ من نص الزاوية المايلة وارفعها فوق شوي») — الرموزُ تبدأ من جهة البداية عند منتصف
                           انحناءة زاوية الملصق (نصفُ `radius.md`)، لا في وسطه (T957)، وأقربُ إليه (٤ ⇐ ٢) */}
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 20, marginTop: 2, paddingStart: radius.md / 2 }}>
+                      {/* 🆕 T975 (أحمد ١٢ ديسمبر بلقطة: «خلّها دائماً تبدأ من اليسار في أيّ لغة، النجمةُ أوّلَ شيءٍ في اليسار ثمّ الذي بعدها») —
+                          الصفُّ بجهةٍ ثابتة (`direction: ltr`) فلا تقلبه العربيّة: ★ ثمّ الرقمُ ثمّ خطوطُ المراجعة، من حافّة الملصق اليسرى */}
+                      <View style={{ flexDirection: "row", direction: "ltr", alignItems: "center", gap: 4, minHeight: 20, marginTop: 2, paddingLeft: radius.md / 2 }}>
                         {it.rating != null ? (
                           <>
-                            <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(it.rating)}</Text>
                             <MarkStar color={tokens.accent} />
+                            <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(it.rating)}</Text>
                           </>
                         ) : null}
                         {/* T959 — خطوطُ المراجعة بلون الكتابة دائماً (أبيضُ في الداكن)، لا الأصفر: النجمُ والرقمُ للتقييم وحدَه */}

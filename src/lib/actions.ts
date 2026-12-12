@@ -4891,7 +4891,8 @@ export async function unmarkEpisodes(input: {
  */
 export async function moveWatchDay(input: MoveWatchDayBody) {
   const tmdbId = intId(input?.tmdbId);
-  const shift = intIn(input?.shiftDays, -366, 366);
+  /* 🆕 T975 — «غيّر يوم المشاهدة» صار لوحةَ «متى شاهدتها؟» نفسَها (ثماني سنوات للخلف)، فالمدى بقدرها لا سنةٌ واحدة */
+  const shift = intIn(input?.shiftDays, -3660, 3660);
   if (shift === 0) return;
   const movie = input?.mediaType === "movie";
   const eps = movie

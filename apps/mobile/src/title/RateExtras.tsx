@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
@@ -178,6 +178,7 @@ export function WhenPanel({
   onDone,
   inline,
   pickOnly,
+  dayOnly,
 }: {
   value: string | null;
   onDone: (iso: string | null) => void;
@@ -188,6 +189,11 @@ export function WhenPanel({
   inline?: boolean;
   /** 🆕 T925 — التقويمُ وحدَه (تاريخُ موسمٍ بعينه): «اليوم» و«وقت عرضه» في الخانة فوقه، فلا «الآن · أمس» ثانيةً هنا */
   pickOnly?: boolean;
+  /**
+   * 🆕 T975 (أحمد ١٢ ديسمبر: «صندوق تعديل اليوم خلّه يفتح نفس الصندوق في التقييم تبع تحديد التاريخ») — «غيّر يوم المشاهدة» في «يوميات»:
+   * اليومُ وحدَه — الخادمُ يزيح الأيّامَ وتبقى الساعة (`moveWatchDay`)، فلا صفَّ للوقت هنا، وأوّلُ الخانات «اليوم» لا «الآن»
+   */
+  dayOnly?: boolean;
 }) {
   const { t, tokens, locale } = useApp();
   const now = new Date();
@@ -218,18 +224,27 @@ export function WhenPanel({
   const emit = (m: typeof mode, p: Date | null, sl: Slot | null) => {
     if (m === "now") return onDone(null);
     const base = m === "yesterday" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1) : p;
-    if (!base) return;
+    /* T975 — في `dayOnly` النصُّ الفارغُ يقول «لم يُختر يومٌ بعد» فيُطفأ زرُّ الحفظ عند المنادي، لا يبقى اختيارٌ سابقٌ خفيّ */
+    if (!base) return dayOnly ? onDone("") : undefined;
     /* ثلاثون ثانية لا صفر (مراجعةُ الوكيل): الثامنةُ مساءً في منطقة +٨ هي ١٢:٠٠:٠٠ بغرينتش بالضبط — ختمُ «وقت العرض» المحجوز (`isNoonStamp`) */
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), sl ? SLOT_HOUR[sl] : 20, 0, 30);
     onDone(new Date(Math.min(d.getTime(), Date.now())).toISOString());
   };
   const done = () => emit(mode, picked, slot);
+  /* T975 — اليومُ وحدَه: كلُّ تبدّلٍ في الخانة أو اليوم (ومنه شهرٌ جديدٌ يمحو اليومَ المختار) يُبلَّغ، فما يُحفظ هو ما يُرى */
+  useEffect(() => {
+    if (dayOnly && inline) emit(mode, picked, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayOnly, inline, mode, picked]);
   /* في السطر: كلُّ تغييرٍ يُطبَّق في لمسته — وشهرٌ بلا يومٍ مختارٍ لا يكتب شيئاً حتى يُختار اليوم */
   const live = (m: typeof mode, p: Date | null, sl: Slot | null) => {
-    if (inline) emit(m, p, sl);
+    /* T975 — في `dayOnly` يُبلِّغ التأثيرُ وحدَه (لا إرسالَ مزدوج) */
+    if (inline && !dayOnly) emit(m, p, sl);
   };
   const WEEK = locale === "en" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
   const years = Array.from({ length: 8 }, (_, i) => now.getFullYear() - i);
+  /* T975 (المدقّق) — أقدمُ شهرٍ يُعرض يناير آخرِ سنةٍ في الصفّ: سهمُ «السابق» يقف عنده كما يقف «التالي» عند الشهر الحاليّ */
+  const atMin = month.y === years[years.length - 1] && month.m === 0;
   return (
     <View style={{ gap: 14 }}>
       {inline && !grid ? null : <Text size={16} weight="800" style={{ textAlign: "center" }}>{grid ? t.whenPickMonth : t.whenTitle}</Text>}
@@ -263,7 +278,7 @@ export function WhenPanel({
       ) : (
         <>
           {pickOnly ? null : <Segmented
-            items={[{ id: "now", label: t.whenNow }, { id: "yesterday", label: t.whenYesterday }, { id: "other", label: t.whenOther }]}
+            items={[{ id: "now", label: dayOnly ? t.whenToday : t.whenNow }, { id: "yesterday", label: t.whenYesterday }, { id: "other", label: t.whenOther }]}
             value={mode}
             onChange={(v) => {
               setMode(v as typeof mode);
@@ -276,7 +291,7 @@ export function WhenPanel({
                 <Chip size="md" label={`${monthName(month.m, locale)} ${month.y}`} active={false} onPress={() => setGrid(true)} trailing={<Icon name="chevron-down" size={12} color={tokens.muted} />} />
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   {/* السابقُ في البداية والتالي في النهاية — والسهمُ يتبع اتّجاه القراءة */}
-                  <Pressable onPress={() => shift(-1)} accessibilityLabel={t.whenPrevMonth} hitSlop={6} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+                  <Pressable disabled={atMin} onPress={() => shift(-1)} accessibilityLabel={t.whenPrevMonth} hitSlop={6} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center", opacity: atMin ? 0.3 : 1 }}>
                     <View style={{ transform: [{ rotate: locale === "ar" ? "-90deg" : "90deg" }] }}><Icon name="chevron-down" size={14} color={tokens.fg} /></View>
                   </Pressable>
                   <Pressable disabled={atMax} onPress={() => shift(1)} accessibilityLabel={t.whenNextMonth} hitSlop={6} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: tokens.border, alignItems: "center", justifyContent: "center", opacity: atMax ? 0.3 : 1 }}>
@@ -306,7 +321,7 @@ export function WhenPanel({
               </ScrollView>
             </>
           ) : null}
-          {mode !== "now" ? (
+          {mode !== "now" && !dayOnly ? (
             <View style={{ gap: 8 }}>
               <Text size={12} muted>{t.whenTimeOptional}</Text>
               <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>

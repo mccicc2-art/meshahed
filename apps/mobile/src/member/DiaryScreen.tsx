@@ -10,13 +10,13 @@ import { api, write } from "../api";
 import type { MoveWatchDayBody, ToggleMovieBody, TrackResult, UnmarkEpisodesBody } from "../contracts";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
 import { errorText } from "../community/communityActs";
-import { dayLabel, shiftDay } from "@/core/activityDays";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
 import { Icon, STAR } from "../icons";
 import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
 import { Chip } from "../library/Chip";
+import { WhenPanel } from "../title/RateExtras";
 import { suggestColors } from "../home/suggestColors";
 import { useHomeDoor } from "../homeDoor";
 import type { NativeRoot } from "../shell";
@@ -65,11 +65,13 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
   const [filter, setFilter] = useState<DiaryFilter>(DIARY_ALL);
   const [sheet, setSheet] = useState(false);
   /* 🆕 T952 (أحمد ١٢ ديسمبر «٧٦ ب») — **اسحب السطرَ لإجراءَيه**: «احذف» و«اليوم» من سجلّ النشاط القديم (D-1504/1505) بطلباته نفسِها.
-     السطرُ المدمجُ (حلقتان في يومٍ) يُطبَّق على حلقاته كلِّها. الحذفُ بتأكيد (لا تراجعَ بعده)، والنقلُ بين آخر سبعة أيّام */
+     السطرُ المدمجُ (حلقتان في يومٍ) يُطبَّق على حلقاته كلِّها. الحذفُ بتأكيد (لا تراجعَ بعده)، والنقلُ بلوحة «متى شاهدتها؟» (T975) */
   const qc = useQueryClient();
   const toast = useRef<ToastHostRef>(null);
   const [act, setAct] = useState<{ line: DiaryLine; mode: "remove" | "day" } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** T975 — اليومُ المختارُ في لوحة «غيّر يوم المشاهدة» قبل «تم»؛ الفارغُ = لم يُختر */
+  const [pickDay, setPickDay] = useState("");
   const done = useCallback(async () => {
     haptic.pick();
     setAct(null);
@@ -100,6 +102,8 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
       };
       const shiftDays = Math.round((ms(to) - ms(l.day)) / 86_400_000);
       if (!shiftDays) return setAct(null);
+      /* T975 (المدقّق) — حدُّ الخادم (`moveWatchDay`): ما بعده رسالةٌ واضحة لا خطأٌ عامّ */
+      if (Math.abs(shiftDays) > 3660) return void toast.current?.say(en ? "That day is too far back." : "هذا اليوم بعيدٌ جدّاً.", undefined, undefined, "error");
       setBusy(true);
       try {
         await write<TrackResult>("/api/v1/track/history-day", { mediaType: l.mediaType, tmdbId: l.tmdbId, episodes: l.mediaType === "tv" ? l.eps : undefined, shiftDays } satisfies MoveWatchDayBody);
@@ -110,7 +114,7 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
         setBusy(false);
       }
     },
-    [done, t],
+    [done, t, en],
   );
 
   const q = useInfiniteQuery({
@@ -195,7 +199,7 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
       /* الزرّان في جهة النهاية (يسارَ العربيّة): السحبُ من النهاية نحو البداية يكشفهما */
       const actions = (_p: unknown, _t: unknown, m: SwipeableMethods) => (
         <View style={{ flexDirection: "row" }}>
-          <Pressable onPress={() => { m.close(); setAct({ line: l, mode: "day" }); }} accessibilityRole="button" accessibilityLabel={t.historyMoveDay} style={{ width: 70, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", gap: 4 }}>
+          <Pressable onPress={() => { m.close(); setPickDay(l.day); setAct({ line: l, mode: "day" }); }} accessibilityRole="button" accessibilityLabel={t.historyMoveDay} style={{ width: 70, backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center", gap: 4 }}>
             <Icon name="calendar" size={20} color={tokens.fg} />
             <Text size={11.5} weight="700">{en ? "Day" : "اليوم"}</Text>
           </Pressable>
@@ -343,12 +347,16 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
 
       {sheet ? <FilterSheet value={filter} onChange={setFilter} onClose={() => setSheet(false)} /> : null}
       {act?.mode === "day" ? (
-        <Sheet title={t.historyMoveDay} onClose={() => setAct(null)} placement="center">
+        /* 🆕 T975 (أحمد ١٢ ديسمبر: «صندوق تعديل اليوم خلّه يفتح نفس الصندوق في التقييم تبع تحديد التاريخ وهو يختار») — كانت سبعَ رقاقاتٍ
+           لآخر أسبوع؛ صارت لوحةَ «متى شاهدتها؟» نفسَها (`WhenPanel`): «اليوم · أمس · تاريخ آخر» وشريطُ الأيّام والشهرُ والسنة — بلا صفّ
+           الوقت (`dayOnly`) لأنّ الساعة تبقى كما هي. الاختيارُ لا يُرسَل حتى «تم» */
+        <Sheet title={t.historyMoveDay} onClose={() => setAct(null)}>
           <Text size={13} muted style={{ lineHeight: 20, marginBottom: 14 }}>{t.historyMoveDayHint}</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, opacity: busy ? 0.6 : 1 }}>
-            {Array.from({ length: 7 }, (_, i) => shiftDay(today, -i)).map((k, i) => (
-              <Chip key={k} label={i === 0 ? t.diaryToday : i === 1 ? t.diaryYesterday : dayLabel(k, locale)} active={k === act.line.day} onPress={() => (busy ? undefined : void moveLine(act.line, k))} />
-            ))}
+          <View pointerEvents={busy ? "none" : "auto"} style={{ opacity: busy ? 0.6 : 1 }}>
+          <WhenPanel inline dayOnly value={act.line.day === today ? null : noonIso(act.line.day)} onDone={(iso) => setPickDay(iso === null ? today : iso ? localKey(new Date(iso)) : "")} />
+          </View>
+          <View style={{ marginTop: 18 }}>
+            <Button label={t.whenDone} busy={busy} disabled={!pickDay} onPress={() => void moveLine(act.line, pickDay)} />
           </View>
         </Sheet>
       ) : act?.mode === "remove" ? (
@@ -369,8 +377,15 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
 
 /** اليومُ بساعة القارئ — مفتاحُ `DiaryLine.day` نفسُه */
 function dayKeyNow(): string {
-  const d = new Date();
+  return localKey(new Date());
+}
+function localKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+/** ظهرُ يومِ السطر بساعة القارئ — تقرؤه اللوحةُ لتفتح على يومه («أمس» أو «تاريخ آخر» بيومه مختاراً) */
+function noonIso(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1, 12).toISOString();
 }
 
 function hasMarks(l: DiaryLine): boolean {

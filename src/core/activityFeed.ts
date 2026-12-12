@@ -126,10 +126,10 @@ export function dayHead(key: string, today: string, locale: Locale): { label: st
 }
 
 /** سطرُ الوقت تحت الحدث — شكلٌ واحد: «اليوم 3:10 م» · «أمس 9:40 م» · «الاثنين 10:15 م» */
-export function timeLine(e: FeedEvent, today: string, locale: Locale): string {
-  const clock = fmt(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(e.at));
-  const h = dayHead(e.day, today, locale);
-  return `${h.label} ${clock}`;
+/* 🆕 T975 (أحمد ١٢ ديسمبر بلقطة: «التاريخ مكتوب مرتين احذف الي مع العمل») — رأسُ اليوم فوق البطاقات يقول اليومَ («اليوم · السبت ١٢ ديسمبر»)،
+   فالبطاقةُ تكتب الساعةَ وحدَها؛ و`today` باقٍ في التوقيع كي لا يتبدّل نداؤه */
+export function timeLine(e: FeedEvent, _today: string, locale: Locale): string {
+  return fmt(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(e.at));
 }
 
 /** «الحلقة 5» / «S2 · E3» لمراجعة الحلقة */
