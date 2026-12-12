@@ -35,8 +35,8 @@ import { opening } from "./opening";
  * 🆕 T969 (خالد ١٢ ديسمبر، الخيارُ «A» على المعاينة ثمّ «نفذ») — **الخروجُ عبورٌ من حلقة الشعار، مثلُ دخول X**: «الطريقة اللي يقفل
  * فيها مهي موزونة مع الشعار» — خطٌّ رفيعٌ يُرسم بهدوء ثمّ كتلةٌ رماديّةٌ بأحد عشر ضعفاً تملأ الشاشة. الآن بعد الانكماش تحلّ «لوحةُ
  * العبور» (`loopz-gate.png`: حبرٌ أبيضُ وما حوله أسود وثقبا الحلقتين شفّافان، `scripts/logo-draw/gate.py`) محلَّ الشعار
- * والستار معاً في إطارٍ واحد، فتُرى الرئيسيّةُ من داخل الحلقتين؛ ثمّ تكبر إلى سبعين ضعفاً ومركزُ الحلقة اليمنى ينتقل إلى وسط
- * الشاشة حتى يملأها الثقب. الحبرُ يخفت إلى السواد في نصف العبور الثاني (لوحةٌ سوداءُ فوقه تظهر) فلا ومضةَ بياض. والرسمُ نفسُه
+ * والستار معاً في إطارٍ واحد، فتُرى الرئيسيّةُ من داخل الحلقتين؛ ثمّ تكبر في مكانها تسعةَ أضعافٍ وتذوب كلُّها (T974 — كانت تُسحب
+ * حلقتُها اليمنى إلى وسط الشاشة بسبعين ضعفاً: «يلف يسار بشكل مو حلو»). والرسمُ نفسُه
  * صار من زاوية الشعار إلى زاويته (`trace.py`). ⚖️ **بلا قناعٍ ولا مكتبةٍ جديدة** (بناءٌ أصليّ): الثقبُ شفافيّةُ صورة، والسوادُ
  * حولها أربعةُ مستطيلاتٍ تكبر معها. وتُعرض اللوحةُ بدقّة ملفّها (١٠٢٤ بكسلاً) لا بقياس الشعار، فالتكبيرُ من صورةٍ أكبر.
  *
@@ -47,12 +47,8 @@ const BG = "#050505"; /* `backgroundColor` في `app.json` — لونُ صورة
 const DRAW = require("../../assets/loopz-open-draw.webp");
 const XL = require("../../assets/loopz-mark-xl.png");
 const GATE = require("../../assets/loopz-gate.png");
-const GATE_DARK = require("../../assets/loopz-gate-dark.png");
-/** 🆕 T969 — مركزُ الحلقة اليمنى نسبةً إلى اللوحة (يطبعه `gate.py`) — منه يُعبر */
-const HOLE_X = 0.7111;
-const HOLE_Y = 0.5001;
-/** أقصى تكبيرٍ للّوحة (نسبةً إلى الشعار): الثقبُ عندها أعرضُ من الشاشة وأطولُ منها */
-const GATE_MAX = 70;
+/** أقصى تكبيرٍ للّوحة (نسبةً إلى الشعار) — 🆕 T974: تسعةٌ في مكانه (كان سبعين يسحب الحلقةَ اليمنى إلى الوسط) */
+const GATE_MAX = 9;
 
 /* 🆕 T943 (البند ٩، أحمد ١٢ ديسمبر «٦٨ د») — **الأنميشنُ من ~٢٫٠ث إلى ~١٫٣ث، والشكلُ نفسُه**: القياسُ (٨–١٢ ديسمبر) رأى الرئيسيّةَ
    ترسم محفوظَها في ٠٫٤ث (آيفون) و٠٫٦ث (أندرويد) ثمّ تنتظر خلف الشعار حتى `open.hide` = ٢٫١ث / ٢٫٤ث في الوسيط — فالستارُ هو
@@ -65,7 +61,7 @@ const SWAP_AFTER_MS = 80;
 const HOLD_MS = 120;
 const DIP_MS = 120;
 /** 🆕 T969 — العبورُ كلُّه: لا انكشافَ بعده، الثقبُ يملأ الشاشة */
-const ZOOM_MS = 420;
+const ZOOM_MS = 460;
 const CAP_MS = 5000;
 const DISPLAY_WAIT_MS = 700;
 const DIP = 0.92;
@@ -79,9 +75,9 @@ export function Opening({ start }: { start: boolean }) {
   const { width, height } = useWindowDimensions();
   /* 🆕 D-1463 — إعادةُ تحميلٍ طلبها التطبيقُ (قلبُ اللغة) كانت بلا ستار: سوادٌ ودوّارٌ ووميضٌ حتى تُرسم الرئيسيّة. الآن الشعارُ
      الثابتُ من أوّل إطار («هادئ»: بلا رسمٍ ولا تكبير)، ويبهت حين تجهز الشاشةُ تحته */
-  /* 🆕 T943 («٦٨ د») — **عودةٌ قريبة = الستارُ الهادئ**: فُتح التطبيقُ خلال ٣٠ دقيقةً من آخر استعمال (`opening.recent()`) ⇒ الشعارُ
-     ثابتٌ ويبهت حين تجهز الشاشة، بلا رسمٍ ولا تكبير — الرسمُ الكاملُ لأوّل فتحةٍ بعد غياب */
-  const calm = opening.skipped() || opening.recent();
+  /* T943 («٦٨ د») جعل العودةَ خلال ٣٠ دقيقةً ستاراً هادئاً. 🆕 T972 (خالد ١٢ ديسمبر: «نبي كل ما دخل إذا قفل التطبيق يجيه انميشن»،
+     ثمّ «نفذ») — **كلُّ إقلاعٍ أنميشنٌ كامل**؛ الهادئُ لإعادة التحميل بقلب اللغة وحدَها. والعودةُ من الخلفيّة بلا إقلاعٍ لا ستارَ فيها أصلاً */
+  const calm = opening.skipped();
   const [phase, setPhase] = useState<Phase>(() => (calm ? "still" : "lead"));
   const quiet = useRef(calm);
   const phaseRef = useRef(phase);
@@ -93,7 +89,6 @@ export function Opening({ start }: { start: boolean }) {
   const leaving = useRef(false);
   /** 🆕 T969 — لوحتا العبور ظهرتا (`onDisplay`) — شرطُ خروج العبور */
   const gateShown = useRef(false);
-  const gateSeen = useRef(0);
   /** 🆕 T969 — طلبُ الستار قبل إعادة التحميل (`onCover`) يُنزل لوحةَ العبور */
   const [covered, setCovered] = useState(false);
   const drawing = useRef(false);
@@ -230,10 +225,9 @@ export function Opening({ start }: { start: boolean }) {
     };
   }, [start, later, settle]);
 
-  /** 🆕 T969 — اللوحتان كلتاهما ظهرتا ⇒ العبورُ ممكن */
+  /** 🆕 T969 — لوحةُ العبور ظهرت ⇒ العبورُ ممكن */
   const onGateShown = useCallback(() => {
-    gateSeen.current += 1;
-    if (gateSeen.current >= 2) gateShown.current = true;
+    gateShown.current = true;
   }, []);
 
   /** الصورةُ المتحرّكةُ ظهرت: رسمُها يأخذ `DRAW_MS`، ثمّ إطارُها الأخير (الشعارُ كاملاً) ثابتٌ ثانيةً ونصفاً */
@@ -247,24 +241,22 @@ export function Opening({ start }: { start: boolean }) {
   const sheet = useAnimatedStyle(() => ({ opacity: fade.value, backgroundColor: gate.value > 0.5 ? "transparent" : BG }));
   /* الشعارُ الثابت: ينكمش ثمّ يغيب في إطار حلول اللوحة */
   const big = useAnimatedStyle(() => ({ opacity: gate.value > 0.5 ? 0 : 1, transform: [{ scale: 0.5 * dip.value }] }));
-  /* 🆕 T969 — اللوحة: تكبر (تسارعٌ ‎p^2.3‎) ومركزُ الحلقة اليمنى يصل وسطَ الشاشة في أوّل ٦٠٪ من العبور */
+  /* 🆕 T974 (خالد ١٢ ديسمبر: «الشعار يلف يسار بشكل مو حلو»، فاختار «المحسن» على معاينة) — **اللوحةُ تكبر في مكانها** بلا انزياح
+     (تسعةُ أضعافٍ بانسيابٍ داخلٍ خارج)، فتُرى الشاشةُ من الحلقتين معاً متناظرتين؛ ثمّ **تذوب اللوحةُ كلُّها** — حبرُها وسوادُها —
+     من ٣٥٪ من العبور، فتبقى الشاشة. كان مركزُ الحلقة اليمنى يُسحب إلى وسط الشاشة بسبعين ضعفاً والحبرُ يخفت إلى السواد (T969) */
   const box = Math.round(width / 3 / INK);
   /** اللوحةُ تُعرض بدقّة ملفّها: ١٠٢٤ بكسلاً بنقاط الشاشة — والتكبيرُ نسبةً إلى الشعار */
   const G = 1024 / PixelRatio.get();
   const gateStyle = useAnimatedStyle(() => {
     const p = zoom.value;
-    const q = Math.pow(p, 2.3);
+    const q = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
     const s = DIP * Math.exp(GROW * q);
-    const m = Math.min(1, p * 1.6);
-    const k = m < 0.5 ? 2 * m * m : 1 - Math.pow(-2 * m + 2, 2) / 2;
-    const size = box * s;
+    const melt = p < 0.35 ? 1 : Math.max(0, 1 - (p - 0.35) / 0.65);
     return {
-      opacity: gate.value > 0.5 ? 1 : 0,
-      transform: [{ translateX: -(HOLE_X - 0.5) * size * k }, { translateY: -(HOLE_Y - 0.5) * size * k }, { scale: size / G }],
+      opacity: gate.value > 0.5 ? melt : 0,
+      transform: [{ scale: (box * s) / G }],
     };
   });
-  /* الحبرُ يخفت إلى السواد في نصف العبور الثاني */
-  const inkOut = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (zoom.value - 0.45) / 0.4)) }));
 
   /* 🩺 المهمّة ٣١٩ (تقييمُ ٥ نوفمبر ٢أ) — الستارُ يملأ الشاشةَ ويقبل اللمسَ ما دام مركَّباً: يُسجَّل هدفاً حتى «gone» */
   const sheetRef = useRef<ViewInstance>(null);
@@ -297,9 +289,6 @@ export function Opening({ start }: { start: boolean }) {
           <View style={{ position: "absolute", left: -E, top: 0, bottom: 0, width: E + 1, backgroundColor: BG }} />
           <View style={{ position: "absolute", right: -E, top: 0, bottom: 0, width: E + 1, backgroundColor: BG }} />
           <Image source={GATE} style={{ width: G, height: G }} contentFit="contain" onDisplay={onGateShown} />
-          <Reanimated.View style={[StyleSheet.absoluteFill, inkOut]}>
-            <Image source={GATE_DARK} style={{ width: G, height: G }} contentFit="contain" onDisplay={onGateShown} />
-          </Reanimated.View>
         </Reanimated.View>
       ) : null}
     </Reanimated.View>

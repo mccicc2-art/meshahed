@@ -1,5 +1,4 @@
 import * as SecureStore from "expo-secure-store";
-import { AppState } from "react-native";
 
 /**
  * ====== 🆕 D-1350 — إشارةُ «التطبيقُ جاهز» لأنميشن الفتح ======
@@ -37,25 +36,13 @@ const skipped = (() => {
   }
 })();
 
-/**
- * 🆕 T943 (البند ٩، أحمد ١٢ ديسمبر «٦٨ د») — **عودةٌ قريبة**: لحظةُ آخر نزولٍ إلى الخلفيّة تُحفظ، والإقلاعُ خلال `RECENT_MS` منها
- * يأخذ الستارَ الهادئ (`Opening.tsx`). ⚖️ `background` وحدَها لا `inactive` (سحبُ الإشعارات في iOS). وإقلاعٌ بعد انهيارٍ في
- * الواجهة لم يكتب شيئاً ⇒ الأنميشنُ الكامل — الخطأُ في الجهة الآمنة. والقراءةُ مرّةً عند تحميل الوحدة، والكتابةُ صامتةُ الفشل
- */
-const LAST_KEY = "loopz.open.last";
-const RECENT_MS = 30 * 60_000;
-const recent = (() => {
-  try {
-    const at = Number(SecureStore.getItem(LAST_KEY));
-    const ago = Date.now() - at;
-    return Number.isFinite(at) && at > 0 && ago >= 0 && ago < RECENT_MS;
-  } catch {
-    return false;
-  }
-})();
-AppState.addEventListener("change", (s) => {
-  if (s === "background") SecureStore.setItemAsync(LAST_KEY, String(Date.now())).catch(() => {});
-});
+/* 🆕 T972 — أُلغيت «العودةُ القريبة» (T943): كلُّ إقلاعٍ يأخذ الأنميشنَ الكامل، فلا تُحفظ لحظةُ النزول إلى الخلفيّة. ويُمحى المفتاحُ
+   القديمُ مرّةً من الأجهزة التي كتبته — لا يبقى في الخزنة ما لا يُقرأ */
+try {
+  SecureStore.deleteItemAsync("loopz.open.last").catch(() => {});
+} catch {
+  /* لا خزنة — لا شيءَ لمحوه */
+}
 
 export const opening = {
   /** الشاشةُ تحت الستار رُسمت بمحتواها (أو عرفت أنّها لن تصل) — النداءُ الأوّلُ وحدَه يُحسب */
@@ -97,10 +84,6 @@ export const opening = {
   /** هذا الإقلاعُ إعادةُ تحميلٍ من التطبيق نفسِه ⇒ لا أنميشن */
   skipped(): boolean {
     return skipped;
-  },
-  /** 🆕 T943 — آخرُ استعمالٍ قبل أقلَّ من ٣٠ دقيقة ⇒ الستارُ الهادئ */
-  recent(): boolean {
-    return recent;
   },
   /**
    * 🆕 D-1463 — **ستارُ لوبز فوراً** (طلبُ أحمد ١٨ أكتوبر: «وقت تغيير اللغة… ترمش و شاشة بيضاء، الأفضل شاشة انتظار فيها علامة
