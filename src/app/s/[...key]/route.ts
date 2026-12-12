@@ -204,6 +204,10 @@ const OG_ID: Record<string, RegExp> = {
   invite: /^[A-Z0-9]{6,10}$/,
   /* 🆕 T976 — بطاقةُ الاستوديو: `net-<slug>` · `cmp-<slug>` (`studios.ts`) */
   studio: /^(?:net|cmp)-[a-z0-9-]{1,40}$/,
+  /* 🆕 T986 — معاينةُ المشاركة في التطبيق تطلب صورَها من هنا: `/api/og` خلف تحدّي البوتات في Vercel فيفشل تنزيلُ التطبيق
+     («حاول مجدداً»)، و`/s/` مفتوحٌ للجالبين. صورةُ الخبر (`/post/<key>`) وصفحةُ الشركاء معها */
+  post: /^[A-Za-z0-9%:._~-]{1,200}$/,
+  partners: /^0$/,
 };
 const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -219,7 +223,8 @@ async function image(req: NextRequest, segs: string[]): Promise<Response> {
   }
   if (segs.length !== 2) return new Response("not found", { status: 404 });
   const [kind, id] = segs;
-  if (!OG_ID[kind]?.test(id)) return new Response("not found", { status: 404 });
+  /* مفتاحُ الخبر يصل مفكوكاً (`status:tv:1:Returning Series` فيه مسافة) — يُفحص مرمَّزاً كما يُكتب في الرابط (المراجع) */
+  if (!OG_ID[kind]?.test(kind === "post" ? encodeURIComponent(id) : id)) return new Response("not found", { status: 404 });
   const query = imageQuery(req.nextUrl.searchParams, "ar", false);
   const inner = new NextRequest(new URL(`/api/og/${kind}/${id}${query}`, req.url), { headers: req.headers });
   return ogImage(inner, { params: Promise.resolve({ kind, id }) });

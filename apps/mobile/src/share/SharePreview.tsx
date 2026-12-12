@@ -37,6 +37,20 @@ export const SHARE_FORMATS = (en: boolean): ShareFormat[] => [
   { id: "wide", label: en ? "Wide" : "عريض", ratio: 1200 / 630 },
 ];
 
+/**
+ * 🆕 T986 (أحمد ١٢ ديسمبر بلقطة: «في بعضها حاول مجدداً») — **بطاقةُ الرابط تُطلب من `/s/og/…` لا `/api/og/…`**: الثاني خلف تحدّي
+ * البوتات في Vercel (صفحةُ «Security Checkpoint» بـ429 حين يشتدّ)، وتنزيلُ التطبيق لا يحلّ تحدّياً فيفشل؛ و`/s/` مفتوحٌ للجالبين
+ * (بابُ المشاركة القصير نفسُه) ويحيل إلى الراسم نفسِه. رمزُ الدعوة بحروفٍ كبيرة كما يقبله ذلك الباب
+ */
+function edgePath(p: string): string {
+  if (!p.startsWith("/api/og/")) return p;
+  const [path, query] = p.split("?");
+  const [kind, id] = path.slice("/api/og/".length).split("/");
+  const q = query ? `?${query}` : "";
+  if (kind === "root") return `/s/og/root${q}`;
+  return `/s/og/${kind}/${kind === "invite" ? (id ?? "").toUpperCase() : id}${q}`;
+}
+
 export function SharePreview({
   title,
   formats,
@@ -106,7 +120,7 @@ export function SharePreview({
         delete n[k];
         return n;
       });
-      downloadTo(pathRef.current(f, v), file)
+      downloadTo(edgePath(pathRef.current(f, v)), file)
         .then((d) => {
           if (alive.current) return setFiles((m) => ({ ...m, [k]: d.uri }));
           try {
