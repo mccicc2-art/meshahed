@@ -7,7 +7,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { downloadTo } from "../api";
+import { ApiError, downloadTo } from "../api";
 import { useApp } from "../state";
 import { Button, Text } from "../ui";
 import { Icon } from "../icons";
@@ -27,7 +27,8 @@ import { statusBarStyleOf } from "../theme";
  * - **الصورُ تُرسم على الخادم حين تُطلب**: الظاهرةُ وجارتاها فقط، وتُحفظ ما دامت الشاشةُ مفتوحة — لا تُرسم ثانيةً بالرجوع إليها.
  * ⚖️ عائلتا التحكّم وحدهما (`Segmented` · `Button`) — لا شكلٌ ثالث (القاعدة ٣).
  */
-export type ShareFormat = { id: string; label: string; /** العرضُ على الطول */ ratio: number };
+/** `ratio` العرضُ على الطول حين يُعرف مسبقاً؛ وبدونه يُقاس من الصورة حين تصل (صورُ التقرير والسجلّ طولُها بطول محتواها) */
+export type ShareFormat = { id: string; label: string; ratio?: number };
 export const SHARE_FORMATS = (en: boolean): ShareFormat[] => [
   { id: "post45", label: en ? "Post · 4:5" : "منشور · 4:5", ratio: 4 / 5 },
   { id: "story", label: en ? "Story · 9:16" : "قصة · 9:16", ratio: 9 / 16 },
@@ -42,6 +43,7 @@ export function SharePreview({
   imagePath,
   onLink,
   dialogTitle,
+  errorText,
   onClose,
 }: {
   title: string;
@@ -54,6 +56,8 @@ export function SharePreview({
   /** يُرجع وعدَ ورقة المشاركة كي لا تطلب ضغطتان سريعتان ورقتين (المراجع) */
   onLink?: (variant: string | null) => void | Promise<unknown>;
   dialogTitle: string;
+  /** سببٌ يُكتب مكانَ «أعد المحاولة» لحالةٍ يعرفها المستدعي (مثلاً `409`: لا أرقامَ IMDb لحلقات هذا المسلسل) */
+  errorText?: (status: number) => string | null;
   onClose: () => void;
 }) {
   const { tokens, locale, t, themeId } = useApp();
@@ -63,6 +67,9 @@ export function SharePreview({
   const [variant, setVariant] = useState<string | null>(variants?.[0]?.id ?? null);
   const [index, setIndex] = useState(0);
   const [files, setFiles] = useState<Record<string, string | "err">>({});
+  /** حالةُ الخطأ لكلِّ صورةٍ فشلت — `errorText` يحوّلها جملة */
+  const [errs, setErrs] = useState<Record<string, number>>({});
+  const [measured, setMeasured] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<"share" | "save" | "link" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const asked = useRef(new Set<string>());
@@ -104,9 +111,11 @@ export function SharePreview({
             /* يمسحه كنسُ الفتح التالي */
           }
         })
-        .catch(() => {
+        .catch((e: unknown) => {
           asked.current.delete(k);
-          if (alive.current) setFiles((m) => ({ ...m, [k]: "err" }));
+          if (!alive.current) return;
+          setFiles((m) => ({ ...m, [k]: "err" }));
+          setErrs((m) => ({ ...m, [k]: e instanceof ApiError ? e.status : 0 }));
         });
     },
     [],
@@ -200,17 +209,27 @@ export function SharePreview({
             const f = formats[i];
             const k = key(f.id, variant);
             const u = files[k];
-            const w = Math.min(boxW, boxH * f.ratio);
-            const h = w / f.ratio;
+            const ratio = measured[k] ?? f.ratio ?? 4 / 5;
+            const w = Math.min(boxW, boxH * ratio);
+            const h = w / ratio;
             return (
               <Card key={f.id} i={i} pos={pos} step={step} current={i === index} label={f.label} onPress={() => setIndex(i)}>
                 <View style={{ width: w, height: h, borderRadius: 16, overflow: "hidden", backgroundColor: tokens.surface, alignItems: "center", justifyContent: "center" }}>
                   {u && u !== "err" ? (
-                    <Image source={{ uri: u }} style={{ width: "100%", height: "100%" }} contentFit="contain" transition={150} />
+                    <Image
+                      source={{ uri: u }}
+                      style={{ width: "100%", height: "100%" }}
+                      contentFit="contain"
+                      transition={150}
+                      onLoad={(e) => {
+                        const { width, height } = e.source;
+                        if (width > 0 && height > 0 && !f.ratio && measured[k] !== width / height) setMeasured((m) => ({ ...m, [k]: width / height }));
+                      }}
+                    />
                   ) : u === "err" ? (
                     <Pressable onPress={() => load(f.id, variant)} accessibilityRole="button" accessibilityLabel={t.errorRetry} style={{ alignItems: "center", gap: 8, padding: 16 }}>
                       <Icon name="repeat" size={22} color={tokens.muted} />
-                      <Text size={13} muted style={{ textAlign: "center" }}>{t.errorRetry}</Text>
+                      <Text size={13} muted style={{ textAlign: "center" }}>{errorText?.(errs[k] ?? 0) ?? t.errorRetry}</Text>
                     </Pressable>
                   ) : (
                     <ActivityIndicator color={tokens.muted} />
@@ -222,7 +241,7 @@ export function SharePreview({
         </Carousel>
 
         <View style={{ alignItems: "center", gap: 6 }}>
-          <View style={{ flexDirection: "row", gap: 6 }}>
+          <View style={{ flexDirection: "row", gap: 6, opacity: formats.length > 1 ? 1 : 0 }}>
             {formats.map((f, i) => (
               <View key={f.id} style={{ width: i === index ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i === index ? tokens.accent : tokens.border }} />
             ))}

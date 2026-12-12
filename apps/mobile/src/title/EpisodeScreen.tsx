@@ -483,6 +483,8 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
         <ReviewShareSheet
           onClose={() => setPickShare(false)}
           choose={!!d.my_review?.trim() && !d.my_spoiler}
+          /* 🆕 T976 — شاشةُ المعاينة بالمقاسات الأربعة (أحمد «معاينة المشاركة أ»): رأيي في حلقتي من بابه الخاصّ */
+          source={{ path: episodeReviewPath(id, account.id, season, episode), title: d.show.name, own: { id, season, episode } }}
           onImage={async (ratingOnly) => {
             sharing.current = true;
             setBusy(true);
@@ -498,7 +500,7 @@ export function EpisodeScreen({ id, season, episode, from, write: openWrite = fa
           onLink={(ratingOnly) => {
             const path = episodeReviewPath(id, account.id, season, episode);
             const out = shortPath(ratingOnly ? ratingOnlyPath(path) : path, { author: account.username, lang: locale });
-            void shareLink(d.show.name, `${CONFIG.apiBase}${out}`)
+            return shareLink(d.show.name, `${CONFIG.apiBase}${out}`)
               .catch(() => setToast({ text: t.shareLinkFailed, tone: "error" }))
               .finally(() => setPickShare(false));
           }}

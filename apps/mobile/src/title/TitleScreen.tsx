@@ -1,16 +1,15 @@
 import type { RatingExtras } from "@/core/ratingExtras";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useReducer } from "react";
 import type { ReviewImage } from "@/core/reviewImages";
-import { AccessibilityInfo, Animated, AppState, BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
+import { AccessibilityInfo, Animated, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { useFocusEffect, useNavigationContainerRef, useRouter } from "expo-router";
 import { stackAboveRoots } from "../nativeStack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, qk, write, ApiError, isGuest, useGuestUpgrade, downloadTo } from "../api";
+import { api, qk, write, ApiError, isGuest, useGuestUpgrade } from "../api";
 import { session } from "../session";
-import { File, Paths } from "expo-file-system";
 import { useApp } from "../state";
 import { haptic } from "../haptics";
 import { openThreadPath } from "../thread/route";
@@ -64,6 +63,7 @@ import { openProfile, profileHandleOf } from "../member/open";
 import { useHomeDoor } from "../homeDoor";
 import { tabletUiAllowed, tp, useLayout, useTabletUI } from "../layout";
 import { shareLink } from "../shareSheet";
+import { SharePreview } from "../share/SharePreview";
 
 /**
  * ====== صفحةُ العمل أصليّةً — Phase 11-D · D1 (D-956) ======
@@ -635,30 +635,7 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
     }
     sharing.current = false;
   }, [d?.name, sharePath, t]);
-  /* 🆕 T782 — «شارك رأيي حلقة حلقة» (أحمد ٥ ديسمبر: «٢ نعم بشرط إظهار التقييمات» ثمّ «١أ»): الصورةُ تُرسم على الخادم
-     (`/api/v1/me/episode-card/image`) وتُكتب في الكاش ثمّ تُسلَّم لورقة المشاركة — وصفةُ «شارك سجلّك» */
-  /* 🆕 T792 — `src`: بطاقةُ تقييمي أو بطاقةُ تقييم IMDb لكلِّ حلقة (أحمد ٦ ديسمبر «١أ ٢أ ٣أ») — الراسمُ نفسُه بمعاملٍ واحد */
-  /* تعود `false` إن كانت مشاركةٌ جاريةً فلم تبدأ هذه — فلا يُغلق اللوحُ تحت الأولى وهي تنزل (مراجعةُ الوكيل) */
-  const shareEpisodes = useCallback(async (src: "mine" | "imdb"): Promise<boolean> => {
-    if (sharing.current) return false;
-    sharing.current = true;
-    haptic.pick();
-    try {
-      for (const f of Paths.cache.list()) {
-        if (f instanceof File && f.name.startsWith("loopz-episodes-")) f.delete();
-      }
-      const file = new File(Paths.cache, `loopz-episodes-${id}-${Date.now()}.png`);
-      await downloadTo(`/api/v1/me/episode-card/image?id=${id}${src === "imdb" ? "&src=imdb" : ""}`, file);
-      const Sharing = await import("expo-sharing");
-      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-      await Sharing.shareAsync(file.uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: t.shareEpisodesAction });
-    } catch (e) {
-      /* 🆕 T792 — `409` لبطاقة IMDb: لا رقمَ IMDb لحلقات هذا المسلسل — يُقال بسببه لا «تعذّر» عامّة */
-      setToast({ text: src === "imdb" && e instanceof ApiError && e.status === 409 ? t.shareEpisodesNoImdb : t.shareFailed, tone: "error" });
-    }
-    sharing.current = false;
-    return true;
-  }, [id, t]);
+  /* 🆕 T782/T792 — بطاقةُ «رأيي حلقة حلقة» (تقييمي · IMDb) تُرسم في شاشة المعاينة الآن (`SharePreview`، T976) لا من صفٍّ مستقلّ */
   /* «المزيد في الويب» — الصفحةُ نفسُها؛ الرجوعُ منها يعود إلى الشاشة الأصليّة التي سبقتنا (D-949) */
   const openWeb = useCallback(
     /* 🔴 M3-fix — تُنزَل الشاشاتُ كلُّها (`dismissAll`) لا هذه وحدَها: من جذرٍ نحن فوق مجموعة التبويبات، و`back()` كان يكشف
@@ -696,7 +673,8 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
   /* 🆕 D-1626 — مكانُ ⋯ حين فُتحت (القائمةُ تنسدل منه) */
   const [menuOpen, setMenuOpen] = useState<Anchor | null>(null);
   /** 🆕 T792 — «شارك تقييم الحلقات» يبدّل صفوفَ اللوح نفسِه إلى خيارَيه (لا لوحٌ ثانٍ: نافذةٌ تُفتح لحظةَ إغلاق أخرى تُرفض في آيفون — T626) */
-  const [menuEps, setMenuEps] = useState(false);
+  /* 🆕 T976 — «مشاركة» واحدةٌ تفتح المعاينة (أحمد ١٢ ديسمبر: «اي موقع فيه اكثر من خيار مشاركة مثل مشاركة تقييمي و مشاركة تقييم IMDB تكون زر واحد و يفتح المعاينه») */
+  const [shareOpen, setShareOpen] = useState(false);
   const dotsRef = useRef<ViewInstance>(null);
   const [art, setArt] = useState(false);
   /* 🆕 T894 — صورةٌ من مكتبة الهاتف غلافاً للعمل — المسارُ المشتركُ مع ملفّي (`useArtUpload`) */
@@ -1200,6 +1178,22 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
           community={x && x.pulse.votes > 0 ? { avg: x.pulse.avg, votes: x.pulse.votes, onOpen: () => { setReviewOpen(false); setTab("community"); /* التبويبُ يتبدّل تحت الطيّة فتبدو اللمسةُ ميتة — ننزل إليه (مراجعتا آيفون وأندرويد) */ scrollRef.current?.scrollTo({ y: Math.max(0, bodyY.current - 8), animated: true }); } } : undefined}
         />
       ) : null}
+      {shareOpen && d ? (
+        <SharePreview
+          title={t.shareLinkLabel}
+          formats={[
+            { id: "link", label: locale === "en" ? "Link card" : "بطاقة الرابط", ratio: 1200 / 630 },
+            ...(d.kind === "tv" ? [{ id: "episodes", label: t.shareEpisodesAction }] : []),
+          ]}
+          variants={d.kind === "tv" && (d.me.episodes_rated ?? 0) >= 1 ? [{ id: "mine", label: t.shareEpisodesMine }, { id: "imdb", label: t.shareEpisodesImdb }] : undefined}
+          /* بطاقةُ الرابط هي ما يراه المستلمُ في واتساب وإكس (`/api/og`)، وبطاقةُ الحلقات بمصدرها (`episode-card`) */
+          imagePath={(f, v) => (f === "link" ? `/api/og/${kind}/${id}?l=${locale === "en" ? "en" : "ar"}` : `/api/v1/me/episode-card/image?id=${id}${v === "mine" ? "" : "&src=imdb"}`)}
+          onLink={() => share()}
+          dialogTitle={d.name}
+          errorText={(st) => (st === 409 ? t.shareEpisodesNoImdb : null)}
+          onClose={() => setShareOpen(false)}
+        />
+      ) : null}
       {listOpen && d ? (
         <ListSheet kind={kind} id={id} name={d.name} posterPath={d.poster_path} x={x} onClose={() => setListOpen(false)} />
       ) : null}
@@ -1208,33 +1202,22 @@ export function TitleScreen({ kind, id, from = "library" }: { kind: "tv" | "movi
         /* 🆕 D-1626 — تنسدل من ⋯ في زاوية الخلفيّة (`DropMenu`) لا من أسفل الشاشة؛ الصفوفُ وألوانُها كما كانت */
         <DropMenu
           anchor={menuOpen}
-          onClose={() => {
-            setMenuOpen(null);
-            setMenuEps(false);
-          }}
-          rows={menuEps ? [
-            /* الخياران تحت عنوانهما (يُعلَن للقارئ الآليّ حين تتبدّل الصفوف)، والمشاركةُ قبل الإغلاق كبقيّة الصفوف (T626) */
-            { key: "eps-h", label: t.shareEpisodesAction, heading: true, onPress: () => undefined },
-            /* 🆕 T923 (أحمد ١١ ديسمبر: «يقدر يشارك تقييمه حتى لو قيّم حلقة») — «تقييمي» من حلقةٍ واحدةٍ مقيّمة لا ثلاث (كان T782) */
-            ...(d.kind === "tv" && (d.me.episodes_rated ?? 0) >= 1
-              ? [{ key: "eps-mine", icon: "star" as const, label: t.shareEpisodesMine, onPress: () => void shareEpisodes("mine").then((ran) => { if (ran) { setMenuOpen(null); setMenuEps(false); } }) }]
-              : []),
-            { key: "eps-imdb", icon: "grid" as const, label: t.shareEpisodesImdb, onPress: () => void shareEpisodes("imdb").then((ran) => { if (ran) { setMenuOpen(null); setMenuEps(false); } }) },
-          ] : [
+          onClose={() => setMenuOpen(null)}
+          rows={[
             /* 🆕 T923 (أحمد ١١ ديسمبر بلقطةٍ مرقّمة) — الترتيبُ: غلافُ العمل · شارك تقييم الحلقات · أرسِله لـ… · مشاركة الرابط، ثمّ البطاقةُ الحمراء */
             { key: "art", icon: "palette", label: t.artTitle, onPress: () => { setMenuOpen(null); setArt(true); } },
             /* 🆕 T782 — بطاقةُ «رأيي حلقة حلقة» من ثلاث حلقاتٍ مقيّمة: قبلها تخرج البطاقةُ شبهَ فارغة.
                🆕 T792 — والصفُّ لكلِّ مسلسل: يفتح «تقييمي · تقييم IMDb»، ومن لم يقيّم ثلاثاً يشارك بطاقةَ IMDb مباشرةً (خيارٌ واحدٌ لا يُسأل عنه) */
-            ...(d.kind === "tv"
-              ? [{ key: "episodes", icon: "grid" as const, label: t.shareEpisodesAction, onPress: () => ((d.me.episodes_rated ?? 0) >= 1 ? setMenuEps(true) : void shareEpisodes("imdb").then((ran) => ran && setMenuOpen(null))) }]
-              : []),
+
             /* 🆕 11-M · M5 — «أرسِله لـ…» ورقةٌ أصليّة (`SendTitleSheet`) لا بابُ `/people?send=` */
             { key: "send", icon: "send", label: t.shareSendTitle, tone: "accent", onPress: () => { setMenuOpen(null); setSendOpen(true); } },
             /* 🆕 T792 — حُذف «نسخ الرابط» (أحمد ٦ ديسمبر «٢ب»): «مشاركة الرابط» تحته، وورقةُ النظام فيها «نسخ» */
             /* 🆕 T626 (أحمد ٢٩ نوفمبر: «زر المشاركة ليش ما هو شغّال؟») — **المشاركةُ قبل الإغلاق لا بعده**: اللوحُ نافذةٌ (`Modal`)، وإغلاقُه
                ثمّ طلبُ ورقة النظام في اللحظة نفسِها يُرفض في آيفون (لا تُعرض ورقةٌ والنافذةُ تختفي) والرفضُ كان يُبلع. الورقةُ تُعرض فوق اللوح
                ثمّ يُغلق حين تُغلق. والاسمُ «مشاركة الرابط» («١أ»): الفعلُ رابطٌ لا صورةُ بطاقة */
-            { key: "share", icon: "share", label: t.shareLinkAction, onPress: () => void share().finally(() => setMenuOpen(null)) },
+            /* 🆕 T976 — «شارك تقييم الحلقات» و«مشاركة الرابط» صارا صفّاً واحداً «مشاركة» يفتح المعاينة: بطاقةُ الرابط، وللمسلسل
+               بطاقةُ الحلقات بـ«تقييمي · تقييم IMDb» فوقها. اللوحُ يُغلق أوّلاً — المعاينةُ شاشةٌ كاملةٌ لا ورقةُ نظام (T626 لا ينطبق) */
+            { key: "share", icon: "share", label: t.shareLinkLabel, onPress: () => { setMenuOpen(null); setShareOpen(true); } },
             ...(d.kind === "tv"
               ? [d.me.dropped
                   ? { key: "drop", icon: "play" as const, label: t.resumeWatching, tone: "accent" as const, divider: true, onPress: () => { setMenuOpen(null); drop.mutate(!d.me.dropped); } }
