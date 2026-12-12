@@ -14,7 +14,8 @@
 -- 🔑 الرفضُ لا يمسّ اختيارَ صاحبها (تبقى عنده وحده، «١أ»)، وإعلامُه بمهمّة الخادم كلّ عشر دقائق (`noticed_at`).
 -- 🔑 «٣أ»: ما رُفع قبل الإيقاف يدخل الجدولَ `pending` — فيُخفى عن الناس حتى يُراجع.
 --
--- ✅ تُشغَّل على المعاينة zzrbebfuzfimrrutefeg ثمّ الإنتاج uvgmvrdrxzpudoldjxaa بإذن أحمد (١٢ ديسمبر).
+-- ✅ شُغِّلت على المعاينة zzrbebfuzfimrrutefeg ١٢ ديسمبر ١٧:٤٨ (الرياض): ٥ دوالّ، ٤ سياسات مخزن، دالّةُ القرار مغلقةٌ على authenticated.
+--    الإنتاج uvgmvrdrxzpudoldjxaa بإذن أحمد («أذن لك بتعديل القاعدة وتنفيذ الهجرة»).
 --
 -- للرجوع: أعِد `profile_title_art` إلى نصّ `title_art.sql`، وسياسةَ المخزن الواحدة «users manage own avatar» (profile.sql)، ثمّ
 --   drop function public.art_upload_register(uuid, int, text, text, text), public.art_upload_decide(uuid, text, text, text),
