@@ -539,7 +539,9 @@ function Marks({ line: l }: { line: DiaryLine }) {
           <Text size={15} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }} maxFontSizeMultiplier={1.2}>{String(l.rating)}</Text>
         </View>
       ) : null}
-      {l.feeling ? <Text size={15} style={{ lineHeight: 18 }} maxFontSizeMultiplier={1}>{FEELING_EMOJI[l.feeling]}</Text> : null}
+      {/* 🆕 T992 (أحمد ١٢ ديسمبر بلقطة اليوميات: «راس الإيموجي مو ظاهر كامل») — سطرُ ١٨ كان يقصّ رأسَ الوجه على الآيفون: الإيموجي يعلو
+          فوق مقاس خطّه. ٢٢ تتّسع له كاملاً، والصفُّ يتوسّط (`alignItems`) فلا ينزل الوجهُ عن الرقم */}
+      {l.feeling ? <Text size={15} style={{ lineHeight: 22 }} maxFontSizeMultiplier={1}>{FEELING_EMOJI[l.feeling]}</Text> : null}
       {l.fav ? <Icon name="heart-filled" size={15} color={tokens.error} /> : null}
       {l.reviewed ? <MarkLines color={tokens.fg} size={starFor(15)} /> : null}
       {l.rewatch ? <Icon name="repeat" size={15} color={tokens.muted} /> : null}
