@@ -18,7 +18,7 @@ import { radius } from "../theme";
 import { haptic } from "../haptics";
 import { posterFor } from "../poster";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
-import { IdentityBadges, identityFlags } from "../IdentityBadges";
+import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Sheet } from "../library/Sheet";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { Avatar } from "../community/CommunityCards";
@@ -546,7 +546,14 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
               disabled={!profile}
               onPress={() => profile && doors.openWeb(profile)}
               accessibilityRole={profile ? "link" : undefined}
-              accessibilityLabel={profile ? t.viewProfileOf(name) : name}
+              /* الشاراتُ صارت داخل الباب فلا يقرؤها قارئُ الشاشة وحدَها: كلماتُها تُلحق بوصفه — GOLD يغلب PARTNER وPLUS كما تُرسم */
+              accessibilityLabel={(() => {
+                const base = profile ? t.viewProfileOf(name) : name;
+                if (!person || person.hide_name) return base;
+                const f = identityFlags(person);
+                const words = [f.gold ? t.goldBadge : f.partner ? t.partnerBadge : f.plus ? t.plusBadge : null, f.verified ? t.verifiedBadge : null].filter(Boolean);
+                return words.length ? `${base}، ${words.join("، ")}` : base;
+              })()}
               style={({ pressed }) => ({ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4, paddingHorizontal: 4, borderRadius: radius.md, opacity: pressed ? 0.7 : 1 })}
             >
               <Avatar uri={person?.hide_name ? null : person?.avatar_url ?? null} size={34} />
@@ -554,10 +561,11 @@ export function ConversationScreen({ peer, from }: { peer: string; from: Origin 
                 {/* 🆕 T991 — **الشارةُ في سطر الاسم** (أحمد ١٢ ديسمبر بلقطتَي norah وsara: «شعار البلس والقولد بالمحادثة» ثمّ «نفذ»): كانت
                     أختاً للباب في الصفّ (D-773ب) فتتوسّط ارتفاعَ السطرين وتقع على «آخر ظهور» فتقصّه. الآن بجانب الاسم كما في قائمة الرسائل
                     والملفّ، وسطرُ الحضور تحتهما بعرضه. الشارةُ هنا لا تُلمس (لا `onGold`) فلا يتنازع لمسُها وبابُ الملفّ — ولهذا كان D-773ب */}
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+                {/* `NameRow`: الشارةُ في آخر الاسم بخطّ الاسم نفسِه (T627) — «KHALID» في الواجهة العربية شارتُه على يمينه كما في القائمة */}
+                <NameRow name={name}>
                   <Text size={14} weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>{person ? name : ""}</Text>
                   {person && !person.hide_name ? <IdentityBadges flags={identityFlags(person)} nameSize={14} /> : null}
-                </View>
+                </NameRow>
                 {presence ? <Text size={12} muted numberOfLines={1}>{presence}</Text> : null}
               </View>
             </Pressable>
