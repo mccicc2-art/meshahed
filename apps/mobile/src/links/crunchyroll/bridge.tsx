@@ -45,18 +45,76 @@ const CAP = `(function () {
     } catch (e) {}
     return null;
   };
+  /* 🆕 T965 — **ردُّ الموقع نفسِه على سجلّه**: صفحةُ السجلّ تطلب سجلَّ المشاهدة لنفسها في نافذتنا (\`CR_HOME\` صفحةُ السجلّ). خالد ١٢
+     ديسمبر: طلبُنا يُرفض \`403\` بمفتاحنا وبمفتاح الموقع معاً (\`.s\`)، وسجلُّه يظهر في Chrome جوّاله — فالفرقُ في الطلب لا في المفتاح.
+     يُحفظ آخرُ ردٍّ للموقع (عنوانُه وحالتُه ونصُّه)، وطلباتُنا تحمل \`__lz\` فلا تُحسب منه */
+  var HIST = /\\/content\\/v2\\/[^\\/?]+\\/watch-history/, PAGED = /[?&](page|start|cursor)=/;
+  /* رؤوسُ الطلب كائناً بسيطاً (Headers · مصفوفة · كائن) — تُعاد مع الصفحات التالية كما أرسلها الموقع */
+  var plain = function (h) {
+    var o = {};
+    try {
+      if (!h) return o;
+      if (typeof h.forEach === "function" && !Array.isArray(h)) h.forEach(function (v, k) { o[k] = v; });
+      else if (Array.isArray(h)) h.forEach(function (kv) { o[kv[0]] = kv[1]; });
+      else for (var k in h) o[k] = h[k];
+    } catch (e) {}
+    return o;
+  };
+  /* آخرُ حالةٍ للموقع (للقياس) في خانة، وآخرُ صفحةٍ أولى ناجحةٍ مع رؤوسها في خانةٍ أخرى — صفحةٌ تاليةٌ أو طلبٌ أُلغي لا يمحوها (المراجعة) */
+  var hist = function (u, status, body, hdr) {
+    try {
+      var x = new URL(u, location.href), path = x.pathname + x.search;
+      window.__lzHistLast = { u: path, status: status, at: Date.now() };
+      if (status === 200 && !PAGED.test(x.search) && body && body.length < 4000000) window.__lzHistOk = { u: path, at: Date.now(), body: body, hdr: hdr || {} };
+    } catch (e) {}
+  };
   try {
     var of = window.fetch;
+    window.__lzOf = function (u, init) { return of.call(window, u, init); };
     window.fetch = function (input, init) {
+      var u = "", ours = !!(init && init.__lz);
       try {
-        var u = typeof input === "string" ? input : (input && input.url) || "";
+        u = typeof input === "string" ? input : (input && input.url) || "";
         if (mine(u)) keep(auth(init && init.headers) || (input && typeof input !== "string" ? auth(input.headers) : null));
       } catch (e) {}
-      return of.apply(this, arguments);
+      var p = of.apply(this, arguments);
+      try {
+        if (!ours && mine(u) && HIST.test(u)) {
+          var hdr = plain((init && init.headers) || (input && typeof input !== "string" ? input.headers : null));
+          p.then(function (res) { try { res.clone().text().then(function (t) { hist(u, res.status, t, hdr); }, function () {}); } catch (e) {} }, function () {});
+        }
+      } catch (e) {}
+      return p;
     };
     var oo = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.setRequestHeader;
-    XMLHttpRequest.prototype.open = function (m, u) { try { this.__lzMine = mine(u); } catch (e) {} return oo.apply(this, arguments); };
-    XMLHttpRequest.prototype.setRequestHeader = function (k, v) { try { if (this.__lzMine && String(k).toLowerCase() === "authorization") keep(v); } catch (e) {} return os.apply(this, arguments); };
+    XMLHttpRequest.prototype.open = function (m, u) {
+      try {
+        this.__lzMine = mine(u);
+        /* عنوانُ كلِّ فتحٍ في الطلب نفسِه (طلبٌ يُعاد فتحُه لعنوانٍ آخر لا يُسجَّل بالقديم — المراجعة) */
+        this.__lzHistU = this.__lzMine && HIST.test(String(u)) ? String(u) : "";
+        this.__lzHdr = {};
+        if (this.__lzHistU && !this.__lzHist) {
+          this.__lzHist = 1;
+          var xr = this;
+          this.addEventListener("loadend", function () {
+            try {
+              if (!xr.__lzHistU) return;
+              var t = "";
+              try { t = xr.responseType === "json" ? JSON.stringify(xr.response) : xr.responseType === "" || xr.responseType === "text" ? xr.responseText : ""; } catch (e) {}
+              hist(xr.__lzHistU, xr.status, t, xr.__lzHdr);
+            } catch (e) {}
+          });
+        }
+      } catch (e) {}
+      return oo.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.setRequestHeader = function (k, v) {
+      try {
+        if (this.__lzMine && String(k).toLowerCase() === "authorization") keep(v);
+        if (this.__lzHistU) this.__lzHdr[k] = v;
+      } catch (e) {}
+      return os.apply(this, arguments);
+    };
   } catch (e) {}
 })(); true;`;
 
@@ -144,13 +202,13 @@ const BOOT = `(function () {
         var u = path.replace("{account}", list[0]);
         /* الرمزُ لا يخرج من الموقع: مسارٌ في الموقع نفسِه وحدَه (مراجعةٌ مستقلّة — «//مضيف» عنوانٌ في موقعٍ آخر) */
         if (new URL(u, location.origin).origin !== location.origin) { post({ t: "api", id: id, status: 0, body: "" }); return; }
-        var r = await fetch(u, { headers: { "Authorization": t } });
-        if (r.status === 401) { t = await token(true); if (t === "flaky" || !t) { post({ t: "api", id: id, status: t === "flaky" || refused < 2 ? 0 : 401, body: "", why: tokWhy || "notok" }); return; } list = ids(); u = path.replace("{account}", list[0]); r = await fetch(u, { headers: { "Authorization": t } }); }
+        var r = await fetch(u, { headers: { "Authorization": t }, __lz: 1 });
+        if (r.status === 401) { t = await token(true); if (t === "flaky" || !t) { post({ t: "api", id: id, status: t === "flaky" || refused < 2 ? 0 : 401, body: "", why: tokWhy || "notok" }); return; } list = ids(); u = path.replace("{account}", list[0]); r = await fetch(u, { headers: { "Authorization": t }, __lz: 1 }); }
         /* رفضٌ من كرانشي رول نفسِه (لا ٤٠١ ولا ٤٢٩ ولا تحدّي Cloudflare) ⇐ الرقمُ الآخر. وإن لم يُجب الآخرُ فالردُّ الأوّلُ هو ما يُبلَّغ —
            فلا يصير ٤٠١ من رقمٍ لا يطابق «خرجت» تفصلُ الربط (المراجعة) */
         if (path.indexOf("{account}") >= 0 && list.length > 1 && r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429 && src(r) !== "c") {
           second = true;
-          var r2 = await fetch(path.replace("{account}", list[1]), { headers: { "Authorization": t } });
+          var r2 = await fetch(path.replace("{account}", list[1]), { headers: { "Authorization": t }, __lz: 1 });
           if (r2.ok) r = r2;
         }
         /* 🆕 T944 — ما زال مرفوضاً: مفتاحُ الموقع نفسِه، ما دام صالحاً (انتهاؤه من المفتاح نفسِه، وإلّا ٢٧٠ ثانية — يعيش نحو خمس دقائق)،
@@ -165,22 +223,45 @@ const BOOT = `(function () {
           else {
             viaSite = ".s";
             for (var si = 0; si < list.length; si++) {
-              var r3 = await fetch(path.replace("{account}", list[si]), { headers: { "Authorization": sk.v } });
+              var r3 = await fetch(path.replace("{account}", list[si]), { headers: { "Authorization": sk.v }, __lz: 1 });
               if (r3.ok) { r = r3; viaSite = ""; break; }
               if (r3.status === 401) { viaSite = ".x"; break; }
             }
           }
         }
+        var viaHist = "";
         var txt = await r.text(), why = "";
         /* 🆕 T927 — ٤٠٣ والرمزُ بلا ملفّ: السببُ معروف — «اختر ملفك» (المزامنةُ المخفيّة تنتهي بسبب \`profile\` ويُفتح الدخولُ لاختياره) */
         if (r.status === 403 && !profile) { say({ s: "gate", why: "noprof" }); post({ t: "api", id: id, status: 403, body: "", why: "s403.noprof" }); return; }
+        /* 🆕 T965 — ما زال مرفوضاً: كما يطلب الموقعُ سجلَّه لنفسه في هذه النافذة (\`CR_HOME\` صفحةُ السجلّ). خالد ١٢ ديسمبر: طلبُنا يُرفض
+           \`403\` بمفتاحنا وبمفتاح الموقع معاً (\`.s\`)، وسجلُّه يظهر في Chrome جوّاله — فالفرقُ في الطلب لا في المفتاح.
+           الصفحةُ الأولى: ردُّ الموقع نفسُه كما هو (لهذا الحساب — رقمُه في عنوانه). التالية: \`next_page\` من ردّه، تُطلب برؤوس الموقع نفسِها
+           وبالـ\`fetch\` الأصليّ. انتظارٌ حتى ثماني ثوانٍ للصفحة الأولى وحدَها. \`.h0\` لم يطلب الموقع · \`.ha\` أُلغي · \`.h<حالة>\` رُفض الموقعُ نفسُه */
+        if (/\\/watch-history/.test(path) && !r.ok && r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429 && src(r) !== "c") {
+          var first = !/[?&](page|start|cursor)=/.test(path), hok = null;
+          if (first) for (var hw = 0; hw < 16 && !window.__lzHistOk && !(window.__lzHistLast && window.__lzHistLast.status >= 400); hw++) await new Promise(function (ok) { setTimeout(ok, 500); });
+          hok = window.__lzHistOk;
+          var hseg = hok ? (hok.u.split("/")[3] || "") : "";
+          if (hok && list.indexOf(hseg) < 0) hok = null;
+          if (hok && first) { post({ t: "api", id: id, status: 200, body: hok.body, why: "" }); return; }
+          if (hok && !first && window.__lzOf) {
+            try {
+              var r4 = await window.__lzOf(path, { headers: hok.hdr, credentials: "include" });
+              if (r4.ok) { post({ t: "api", id: id, status: 200, body: await r4.text(), why: "" }); return; }
+              viaHist = ".hp" + r4.status;
+            } catch (e) { viaHist = ".hp0"; }
+          } else {
+            var hlast = window.__lzHistLast;
+            viaHist = !hlast ? ".h0" : hlast.status === 0 ? ".ha" : ".h" + hlast.status;
+          }
+        }
         if (!r.ok) {
           /* 🆕 T927 — خطأُ كرانشي رول نفسِه بآخر مقطعٍ من رمزه (\`content.error.forbidden\` ⇐ \`forbidden\`): القياسُ يقول السببَ بالاسم */
           var code = "";
           if (src(r) === "j") { try { var jj = JSON.parse(txt); code = String(jj.code || jj.error || "").split(".").pop().replace(/[^\\w-]/g, "").slice(0, 9); } catch (e) {} }
           /* \`.2\` في آخره: جُرّب الرقمان (الملفّ ثمّ الحساب) ورُفضا كلاهما */
           /* \`.s\` في آخره: جُرّب مفتاحُ الموقع أيضاً ورُفض · \`.n\`: لم يُلتقط للموقع مفتاح. الرمزُ يُقصّ ليبقى الكلُّ ستّةَ عشر */
-          var tail = (second ? ".2" : "") + (viaSite || (window.__lzSiteTok ? "" : ".n")), head = "s" + r.status + src(r);
+          var tail = (second ? ".2" : "") + (viaSite || (window.__lzSiteTok ? "" : ".n")) + viaHist, head = "s" + r.status + src(r);
           why = head + (code ? "." + code.slice(0, Math.max(0, 15 - head.length - tail.length)) : "") + tail;
         }
         post({ t: "api", id: id, status: r.status, body: txt, why: why });
