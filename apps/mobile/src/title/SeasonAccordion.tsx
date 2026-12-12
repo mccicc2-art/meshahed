@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { showNextEpisodeCard } from "@/core/nextEpisodeCard";
 import type { WhenTarget } from "./SeasonWhen";
 import { mark } from "../perfMarks";
 import { takeNetOf, timeNet } from "./netTiming";
@@ -10,7 +9,7 @@ import { session } from "../session";
 import { Image } from "expo-image";
 import { backdropUrl } from "@/core/media";
 import { useApp } from "../state";
-import { Button, Text } from "../ui";
+import { Text } from "../ui";
 import { Icon, STAR } from "../icons";
 import { MarqueeText } from "../library/MarqueeText";
 import { Segmented } from "../library/ToolsSheet";
@@ -18,7 +17,6 @@ import { useTabletUI } from "../layout";
 import { Chip } from "../library/Chip";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { ReadingRow } from "../ReadingRow";
-import { haptic } from "../haptics";
 import { quickRate } from "../quickRate/QuickRate";
 import { useRouter } from "expo-router";
 import type { NativeRoot } from "../shell";
@@ -155,7 +153,6 @@ export function SeasonAccordion({
   from?: NativeRoot | "web";
 }) {
   const { t, tokens, locale } = useApp();
-  const tabUI = useTabletUI();
   /* الموسمُ المفتوحُ افتراضاً: أوّلُ موسمٍ لم يكتمل (كما `initialSeason` في الصفحة) */
   const firstOpen = useMemo(() => firstOpenSeason(show), [show]);
   const [open, setOpenRaw] = useState<number | null>(firstOpen);
@@ -272,45 +269,9 @@ export function SeasonAccordion({
     if (!date) return t.comingSoon;
     return date > today() ? t.airsOn(formatDateShort(date, t)) : formatDateShort(date, t);
   };
-  const seenIn = (n: number) => show.me.watched.some((k) => k.startsWith(`${n}:`));
 
-  /* الحلقةُ التالية: أوّلُ حلقةٍ مبثوثةٍ لم تُشاهَد بترتيب المواسم (والمخفيُّ بالفلر لا يُعدّ) */
-  /* 🆕 T842 (خالد ٨ ديسمبر) — **لمن يتابع العملَ أو وضعه في مكتبته**: عملٌ ليس في مكتبته لا يُسأل «شاهدتها؟» عن حلقته الأولى
-     (`showNextEpisodeCard`). `watched` و`show.me` من مخبأ الصفحة نفسِه الذي تعدّله الأفعالُ متفائلةً (دائرةُ حلقة · «للمشاهدة» ·
-     «شاهدت الموسم») — فالبطاقةُ تظهر وتغيب مع الضغطة لا بعد الجلب */
-  const watching = showNextEpisodeCard({ watchedCount: watched.size, following: show.me.following, dropped: show.me.dropped, positions: show.me.positions?.length });
-  const nextEp = useMemo(() => {
-    if (pending || !watching) return null;
-    for (const sm of show.seasons) {
-      if (sm.season_number < 1 || sm.aired <= 0) continue;
-      const f = sm.first_episode ?? 1;
-      for (let i = 0; i < sm.aired; i++) {
-        const k = episodeKey(sm.season_number, f + i);
-        if (!watched.has(k) && !skip?.has(k)) return { season: sm.season_number, episode: f + i };
-      }
-    }
-    return null;
-  }, [show.seasons, watched, skip, pending, watching]);
-  const nextQ = useQuery({ ...seasonQuery(show.id, nextEp?.season ?? 1, showRatings || (nextEp ? seenIn(nextEp.season) : false)), enabled: !!nextEp });
-  const nextData = nextEp ? nextQ.data?.episodes.find((e) => e.episode_number === nextEp.episode) ?? null : null;
-  const markNext = useMutation({
-    mutationFn: (n: { season: number; episode: number }) =>
-      write<TrackResult>("/api/v1/track/episode", { showTmdbId: show.id, season: n.season, episode: n.episode, runtime, watched: true, title: show.name, posterPath: show.poster_path } satisfies ToggleEpisodeBody),
-    onMutate: (n) => {
-      haptic.success();
-      qc.setQueryData<TvTitlePayload>(qk.title("tv", show.id), (prev) => {
-        if (!prev || prev.kind !== "tv") return prev;
-        const set = new Set(prev.me.watched);
-        set.add(episodeKey(n.season, n.episode));
-        return { ...prev, me: { ...prev.me, watched: [...set], watched_count: set.size, following: true } };
-      });
-      const ep = nextData;
-      if (ep && ep.my_rating == null)
-        quickRate.ask({ showId: show.id, showName: show.name, posterPath: show.poster_path, season: n.season, episode: n.episode, name: ep.name, still: ep.still_path, runtime: ep.runtime ?? runtime });
-    },
-    onSettled,
-    onError,
-  });
+  /* 🗑️ T985 (أحمد ١٢ ديسمبر بلقطة: «هذي احذفها نفذ») — بطاقةُ «الحلقة التالية» فوق المواسم حُذفت: الحلقةُ تؤشَّر من قائمتها نفسِها،
+     و«أكمل المشاهدة» في الرئيسية يقود إليها */
   const openEpisode = (n: { season: number; episode: number }) =>
     router.push({ pathname: "/episode/[id]/[s]/[e]", params: { id: String(show.id), s: String(n.season), e: String(n.episode), from } });
 
@@ -341,31 +302,6 @@ export function SeasonAccordion({
 
   return (
     <View style={{ gap: 10 }}>
-      {/* الحلقةُ التالية — لمسُ صورتها واسمِها يفتح صفحتَها، و«شاهدتها» يؤشّرها ويسأل عن تقييمها */}
-      {/* T815 — والأنمي المقسَّمُ أجزاءً كالمسلسل (أحمد ٧ ديسمبر: «الانميات ماترتب مث المسلسلات» — «١أ»): البطاقةُ له أيضاً */}
-      {nextEp ? (
-        /* T788 (أحمد «ب»: «البطاقة تبع شاهدتها قلل ارتفاعها») — **صفٌّ واحد**: الصورة، ثمّ «الحلقة التالية» واسمُها وموسمُها، ثمّ «شاهدتها»
-           زرّاً صغيراً في الطرف — نصفُ ارتفاع البطاقة القديمة (صورةٌ فوق زرٍّ بعرضها) */
-        <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: tokens.border, padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <Pressable onPress={() => openEpisode(nextEp)} accessibilityRole="button" accessibilityLabel={t.epOpenAria(nextEp.season, nextEp.episode)} style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.8 : 1 })}>
-            <View style={{ width: tabUI ? 136 : 104, aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: tokens.surface2 }}>
-              {nextData?.still_path || show.backdrop_path ? (
-                <Image source={{ uri: backdropUrl(nextData?.still_path ?? show.backdrop_path, "w300") ?? undefined }} style={{ width: "100%", height: "100%", opacity: nextData?.still_path ? 1 : 0.5 }} contentFit="cover" transition={120} />
-              ) : null}
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                <Icon name="play" size={11} color={tokens.accent} />
-                <Text size={12} weight="800" color={tokens.accent} numberOfLines={1}>{t.nextEpisodeTitle}</Text>
-              </View>
-              <Text size={15} weight="800" numberOfLines={1}>{nextData?.name || t.episodeNum(nextEp.episode)}</Text>
-              <Text size={11.5} muted numberOfLines={1}>{`${t.seasonEpLine(nextEp.season, nextEp.episode)}${nextData?.runtime ? ` · ${t.minutesCount(nextData.runtime)}` : ""}`}</Text>
-            </View>
-          </Pressable>
-          <Button size="sm" label={t.watchedItBtn} onPress={() => markNext.mutate(nextEp)} disabled={markNext.isPending} />
-        </View>
-      ) : null}
-
       {total > 0 ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
