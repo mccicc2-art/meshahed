@@ -503,6 +503,8 @@ export function CommunityScreen() {
           <ReviewShareSheet
             onClose={() => setEpShare(null)}
             choose={!!a.review?.trim() && !a.hasSpoiler}
+            /* 🆕 T976 — شاشةُ المعاينة بالمقاسات الأربعة */
+            source={{ path, title: a.title ?? "", own }}
             onImage={(ratingOnly) =>
               shareReviewImage(path, ratingOnly, a.title ?? "", own)
                 .then(() => setEpShare(null))
@@ -510,7 +512,7 @@ export function CommunityScreen() {
             }
             onLink={(ratingOnly) => {
               const out = shortPath(ratingOnly ? ratingOnlyPath(path) : path, { author: a.person.username ?? null, lang: locale });
-              void share(out, a.title ?? "").finally(() => setEpShare(null));
+              return share(out, a.title ?? "").finally(() => setEpShare(null));
             }}
           />
         );

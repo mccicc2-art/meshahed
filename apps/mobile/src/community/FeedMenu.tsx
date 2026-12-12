@@ -145,6 +145,8 @@ export function FeedMenu({
       <ReviewShareSheet
         onClose={onClose}
         choose={asks}
+        /* 🆕 T976 — شاشةُ المعاينة بالمقاسات الأربعة */
+        source={{ path: link, title: shareTitle, own }}
         onImage={(ratingOnly) =>
           shareReviewImage(link, ratingOnly, shareTitle, own)
             .then(onClose)
@@ -152,7 +154,7 @@ export function FeedMenu({
         }
         onLink={(ratingOnly) => {
           const path = ratingOnly ? ratingOnlyPath(link) : link;
-          void Promise.resolve(onShare(out(path), shareTitle)).finally(onClose);
+          return Promise.resolve(onShare(out(path), shareTitle)).finally(onClose);
         }}
       />
     );

@@ -10,7 +10,7 @@ import { plainReview } from "@/core/reviewMarkup";
 import { backdropUrl } from "@/core/media";
 import { getT } from "@/lib/locale";
 import { ogFonts } from "@/lib/og";
-import { REVIEW_POST_WIDTH, reviewPostElement } from "@/lib/reviewPost";
+import { isReviewShareFormat, reviewImage } from "@/lib/reviewPost";
 
 /* صورةُ البطاقة تُرسم بـ`ImageResponse` وتقرأ خطوطَها من القرص */
 export const runtime = "nodejs";
@@ -74,7 +74,9 @@ export async function GET(req: NextRequest) {
   const rtl = locale !== "en";
   const base = rtl ? `الموسم ${s} · الحلقة ${e}` : `Season ${s} · Episode ${e}`;
 
-  const { el, height } = await reviewPostElement({
+  /* 🆕 T976 — مقاساتُ المعاينة الأربعة، و`post` القديمُ لما سواها */
+  const fq = q.get("format");
+  const img = await reviewImage({
     rtl,
     name: shown ? shown.nickname?.trim() || shown.username || "Loopz" : t.anonymousUser,
     initial: (shown?.username ?? "L").replace(/[^A-Za-z0-9]/g, "").slice(0, 1).toUpperCase() || "L",
@@ -85,6 +87,6 @@ export async function GET(req: NextRequest) {
     rating: row.rating,
     /* 🆕 T924 — بلا رموز، والحرقُ الجزئيُّ «(حرق)» */
     review: ratingOnly ? null : plainReview(review ?? "", { mark: rtl ? "(حرق)" : "(spoiler)" }) || null,
-  });
-  return new ImageResponse(el, { width: REVIEW_POST_WIDTH, height, fonts: await ogFonts(), headers: { "cache-control": "private, no-store" } });
+  }, isReviewShareFormat(fq) ? fq : "post");
+  return new ImageResponse(img.el, { width: img.width, height: img.height, fonts: await ogFonts(), headers: { "cache-control": "private, no-store" } });
 }

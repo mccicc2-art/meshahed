@@ -201,3 +201,98 @@ export async function reviewOgElement(c: ReviewShareInput): Promise<React.ReactE
     </div>
   );
 }
+
+/**
+ * ====== 🆕 T976 — مقاساتُ المعاينة الأربعة (أحمد ١٢ ديسمبر: «معاينة المشاركة أ» ثمّ «نعم نفذ») ======
+ * منشور ٤:٥ (١٠٨٠×١٣٥٠) · قصّة ٩:١٦ (١٠٨٠×١٩٢٠ — تعود بقراره هذا بعد «احذف القصص») · مربّع (١٠٨٠×١٠٨٠) · عريض (بطاقةُ الرابط ١٢٠٠×٦٣٠).
+ * **المقاسُ ثابتٌ والمحتوى يُرصّ من الأسفل**: الذيلُ على حافّة الأمان، وفوقه الرأيُ ثمّ الاسمُ والدرجة، و**الصورةُ تكبر لتملأ ما بقي**
+ * (لا حشوَ ولا نسخةٌ مموّهة — قاعدةُ أحمد ٣٠ أكتوبر). رأيٌ طويلٌ يُقصّ بأسطرٍ أقلّ حتى يتّسع. القصّةُ تُبقي النصَّ والشعارَ خارج
+ * أشرطة إنستغرام (٢٥٠ فوق · ٣٤٠ تحت).
+ */
+export type ReviewShareFormat = "post" | "post45" | "story" | "square" | "wide";
+export const REVIEW_FRAMES: Record<"post45" | "story" | "square", { h: number; safeTop: number; safeBottom: number; minArt: number }> = {
+  post45: { h: 1350, safeTop: 0, safeBottom: 56, minArt: 420 },
+  story: { h: 1920, safeTop: 250, safeBottom: 340, minArt: 640 },
+  square: { h: 1080, safeTop: 0, safeBottom: 48, minArt: 300 },
+};
+export const isReviewShareFormat = (v: string | null): v is ReviewShareFormat => v === "post" || v === "post45" || v === "story" || v === "square" || v === "wide";
+
+export async function reviewFrameElement(c: ReviewShareInput, fmt: "post45" | "story" | "square"): Promise<React.ReactElement> {
+  const f = REVIEW_FRAMES[fmt];
+  const H = f.h;
+  const review = c.review?.trim() || null;
+  /* القصّةُ أطولُ بنصفٍ من المنشور: نصٌّ بالمقاس نفسِه يصغر فيها عند العرض — فيكبر ربعاً (معاينةُ المقاسات) */
+  const k = fmt === "story" ? 1.25 : 1;
+  const SCORE_W = Math.round(300 * k);
+  const TEXT_W = INNER - SCORE_W - 24;
+  const quoteSize = Math.round((!review ? 0 : review.length <= 90 ? 40 : review.length <= 220 ? 34 : 30) * k);
+  const AV = Math.round(58 * k);
+  const [name, line, title] = await Promise.all([
+    shape(c.name, { width: TEXT_W - AV - 18, size: Math.round(34 * k), lines: 1 }),
+    shape(c.line, { width: TEXT_W, size: Math.round(26 * k), lines: 1, color: MUTED, regular: true }),
+    shape(c.work, { width: TEXT_W, size: Math.round(46 * k), lines: 2, balance: true }),
+  ]);
+  const GAP = 26;
+  const footerTop = H - f.safeBottom - 84;
+  const head = Math.max(Math.round(150 * k), AV + 12 + line.height + 10 + title.height);
+  /* أعلى ما يبدأ عنده النصّ: تحت حافّة الأمان، وتحت أصغر صورةٍ مقبولة إن كانت صورة */
+  const minTop = Math.max(f.safeTop + 40, c.art ? f.minArt - 110 : f.safeTop + 72);
+  const room = footerTop - 48 - minTop - head;
+  /* عددُ الأسطر يُحسب من الارتفاع (السطرُ الأوّل ١٫٥ والتاليةُ ١٫٣٥ — `shapedText`) فرسمٌ واحدٌ لا تسعة (المراجع)؛ والحسابُ يُتحقَّق */
+  let quote: Shaped | null = null;
+  if (review && quoteSize) {
+    const n = Math.min(9, Math.floor((room - GAP - 8 - quoteSize * 1.5) / (quoteSize * 1.35)) + 1);
+    if (n >= 1) {
+      const q = await shape(review, { width: INNER - 30, size: quoteSize, lines: n, regular: true, balance: true });
+      quote = GAP + 8 + q.height <= room ? q : n > 1 ? await shape(review, { width: INNER - 30, size: quoteSize, lines: n - 1, regular: true, balance: true }) : null;
+    }
+  }
+  /* الذيلُ بعد الرأي: رأيٌ لم يتّسع ولا سطراً منه صورتُه «تقييم» لا «مراجعة» (المراجع) */
+  const footer = await shareFooter({ width: INNER, height: 84, cta: c.rtl ? (quote ? "مراجعة" : "تقييم") : quote ? "Review" : "Rating", icon: "star", rtl: c.rtl, scale: 0.85 });
+  const contentH = head + (quote ? GAP + 8 + quote.height : 0);
+  /* بلا صورة: النصُّ في وسط ما بين حافّة الأمان والذيل؛ وبها: النصُّ فوق الذيل مباشرةً والصورةُ تمتدّ إلى رأسه */
+  const top = c.art ? footerTop - 48 - contentH : Math.max(minTop, Math.round((f.safeTop + footerTop - contentH) / 2));
+  const artH = Math.min(H, top + 200);
+  const dir = c.rtl ? "row-reverse" : "row";
+  const side = c.rtl ? "flex-end" : "flex-start";
+  return (
+    <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: BG, fontFamily: OG_FAMILY, position: "relative" }}>
+      {c.art ? (
+        <div style={{ position: "absolute", left: 0, top: 0, width: W, height: artH, display: "flex" }}>
+          <img src={c.art} width={W} height={artH} style={{ objectFit: "cover" }} />
+          <div style={{ position: "absolute", left: 0, top: 0, width: W, height: artH, display: "flex", backgroundImage: `linear-gradient(180deg, rgba(10,10,10,0) 40%, rgba(10,10,10,0.78) 80%, ${BG} 100%)` }} />
+        </div>
+      ) : null}
+      <div style={{ position: "absolute", left: SIDE, top, width: INNER, display: "flex", flexDirection: "column", gap: GAP }}>
+        <div style={{ display: "flex", flexDirection: dir, justifyContent: "space-between", alignItems: "flex-end", width: INNER }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: side, gap: 10, width: TEXT_W }}>
+            <div style={{ display: "flex", flexDirection: dir, alignItems: "center", gap: 14 }}>
+              {avatarCircle(c, AV)}
+              {fit(name, hasArabic(c.name))}
+            </div>
+            {fit(line, hasArabic(c.line))}
+            {fit(title, hasArabic(c.work))}
+          </div>
+          {scoreBlock(c.rating, Math.round(132 * k))}
+        </div>
+        {quote ? (
+          <div style={{ display: "flex", flexDirection: hasArabic(review!) ? "row-reverse" : "row", gap: 22, width: INNER, marginTop: 8 }}>
+            <div style={{ display: "flex", width: 6, height: quote.height, background: Y, borderRadius: 3 }} />
+            <img src={quote.src} width={quote.width} height={quote.height} />
+          </div>
+        ) : null}
+      </div>
+      <div style={{ position: "absolute", left: SIDE, top: footerTop, display: "flex" }}>{footer}</div>
+    </div>
+  );
+}
+
+/** الصورةُ بمقاسها — بابٌ واحدٌ لمساري الرأي العامّ والخاصّ. `post` القديمُ (طولٌ بطول المحتوى) باقٍ لنسخ التطبيق السابقة */
+export async function reviewImage(c: ReviewShareInput, fmt: ReviewShareFormat): Promise<{ el: React.ReactElement; width: number; height: number }> {
+  if (fmt === "wide") return { el: await reviewOgElement(c), ...REVIEW_OG };
+  if (fmt === "post") {
+    const { el, height } = await reviewPostElement(c);
+    return { el, width: W, height };
+  }
+  return { el: await reviewFrameElement(c, fmt), width: W, height: REVIEW_FRAMES[fmt].h };
+}

@@ -6,12 +6,15 @@
  * بتخزين الحافّة، وطلبُها هنا من صاحب حسابٍ خاصٍّ مسجَّلٍ قد يُبقي بطاقتَه عامّةً في الحافّة.
  */
 import { NextRequest } from "next/server";
+import { isReviewShareFormat } from "@/lib/reviewPost";
 import { GET as card } from "../../../../../../../review/[type]/[id]/[user]/card/route";
 
 export const runtime = "nodejs";
 
 export function GET(req: NextRequest, ctx: { params: Promise<{ type: string; id: string; user: string }> }) {
   const url = req.nextUrl.clone();
-  url.searchParams.set("format", "post");
+  /* 🆕 T976 — مقاساتُ المعاينة الأربعة تمرّ كما طُلبت، وما سواها `post` (نسخُ التطبيق السابقة) — لا معاينةُ رابطٍ عامّةٌ من هنا أبداً */
+  const f = url.searchParams.get("format");
+  if (!isReviewShareFormat(f)) url.searchParams.set("format", "post");
   return card(new NextRequest(url, req), ctx);
 }

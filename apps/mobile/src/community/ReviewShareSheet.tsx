@@ -7,6 +7,7 @@ import { Text } from "../ui";
 import { Icon, type IconName } from "../icons";
 import { Sheet } from "../library/Sheet";
 import { haptic } from "../haptics";
+import { SHARE_FORMATS, SharePreview } from "../share/SharePreview";
 
 /**
  * ====== 🆕 T530 — «المراجعة كاملة» أم «التقييم فقط»؟ (أحمد ٢٣ نوفمبر «١أ») ======
@@ -82,14 +83,31 @@ function Row({ icon, label, onPress, busy }: { icon: IconName; label: string; on
   );
 }
 
+/** 🆕 T976 — مسارُ صورة الرأي بمقاسٍ من مقاسات المعاينة (`post45 · story · square · wide`) — البابُ نفسُه الذي يسلكه `shareReviewImage` */
+export function reviewImagePath(sharePath: string, ratingOnly: boolean, format: string, own?: OwnEpisode | null): string {
+  const rating = ratingOnly ? "&card=rating" : "";
+  if (own) return `/api/v1/me/episode-review-card/image?id=${own.id}&s=${own.season}&e=${own.episode}${rating}&format=${format}`;
+  const [path, query = ""] = sharePath.split("?");
+  const q = new URLSearchParams(query);
+  const s = q.get("s");
+  const e = q.get("e");
+  return "/api/v1" + `${path}/card?format=${format}${s != null && e != null ? `&s=${s}&e=${e}` : ""}${rating}`;
+}
+
 export function ReviewShareSheet({
   onLink,
   onImage,
   onClose,
   choose = true,
+  source,
 }: {
-  /** «مشاركة رابط» — `ratingOnly` يختار صورةَ المعاينة */
-  onLink: (ratingOnly: boolean) => void;
+  /**
+   * 🆕 T976 (أحمد ١٢ ديسمبر «معاينة المشاركة أ» · «زر واحد ويفتح المعاينة»): مع `source` لا ورقةَ خطوتين — **شاشةُ المعاينة**
+   * بالمقاسات الأربعة، و«المراجعة كاملة · التقييم فقط» فوقها، والرابطُ والصورةُ معاً. بلا `source` (مستدعٍ لم يُنقل بعد) تبقى الورقة.
+   */
+  source?: { path: string; own?: OwnEpisode | null; title: string };
+  /** «مشاركة رابط» — `ratingOnly` يختار صورةَ المعاينة. 🆕 T976: يُرجع وعدَ الورقة إن استطاع، فلا تُطلب ورقتان بضغطتين */
+  onLink: (ratingOnly: boolean) => void | Promise<unknown>;
   /** «تصدير صورة» — يُنتظر حتى تُغلق ورقةُ النظام */
   onImage: (ratingOnly: boolean) => Promise<void>;
   onClose: () => void;
@@ -118,6 +136,19 @@ export function ReviewShareSheet({
       setWhat(kind);
     } else run(kind, false);
   };
+  if (source) {
+    return (
+      <SharePreview
+        title={t.shareReviewTitle}
+        formats={SHARE_FORMATS(en)}
+        variants={choose ? [{ id: "full", label: t.shareReviewFull }, { id: "rating", label: t.shareReviewRating }] : undefined}
+        imagePath={(f, v) => reviewImagePath(source.path, v === "rating", f, source.own)}
+        onLink={(v) => onLink(v === "rating")}
+        dialogTitle={source.title}
+        onClose={onClose}
+      />
+    );
+  }
   return (
     <Sheet title={t.shareReviewTitle} onClose={onClose} onBack={what ? () => setWhat(null) : undefined} placement="center">
       <View style={{ gap: 8 }}>

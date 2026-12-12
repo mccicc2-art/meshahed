@@ -1299,6 +1299,12 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
         <ReviewShareSheet
           onClose={() => setSharePick(false)}
           choose={d?.head.kind === "review" && !!d.head.review?.trim() && !d.head.has_spoiler}
+          /* 🆕 T976 — شاشةُ المعاينة بالمقاسات الأربعة (أحمد «معاينة المشاركة أ») */
+          source={
+            d && reviewPath
+              ? { path: reviewPath, title: d.work.title, own: d.head.kind === "review" && d.head.episode && d.head.mine ? { id: d.work.tmdb_id, season: d.head.episode.season, episode: d.head.episode.episode } : null }
+              : undefined
+          }
           /* صاحبُ رأي الحلقة يصدّرها من بابه (يعمل لملفّه الخاصّ)؛ وما سواه من صورة الرأي العامّة */
           onImage={(ratingOnly) =>
             d && reviewPath

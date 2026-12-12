@@ -6,7 +6,7 @@ import { getEpisode, getMovieIn, getTvIn } from "@/lib/tmdb";
 import { backdropUrl, posterUrl } from "@/core/media";
 import { getT } from "@/lib/locale";
 import { ogFonts } from "@/lib/og";
-import { REVIEW_OG, REVIEW_POST_WIDTH, reviewOgElement, reviewPostElement, type ReviewShareInput } from "@/lib/reviewPost";
+import { REVIEW_OG, isReviewShareFormat, reviewImage, reviewOgElement, type ReviewShareInput } from "@/lib/reviewPost";
 import { SITE_URL } from "@/lib/site";
 import { dataUrl } from "@/lib/fetchableImage";
 import { plainReview } from "@/core/reviewMarkup";
@@ -22,7 +22,7 @@ export const runtime = "nodejs";
  *   `episode_review_of` لا يُرجع رأيَ من لا يُرى.
  * - **`?card=rating`** ⇐ التقييمُ وحده («التقييم فقط»). **وما فيه حرقٌ أو بلا نصٍّ تقييمٌ وحده دائماً**، وحلقةٌ حارقةٌ صورتُها خلفيّةُ
  *   المسلسل لا لقطتُها (لقطةُ حلقةٍ متأخّرة قد تحرق بنفسها — T812).
- * - **لا قصص** (أحمد ١١ ديسمبر «احذف القصص»): `format=story` لم يعد مقاساً — يُرسم المنشورُ مكانَه لنسخ التطبيق القديمة.
+ * - **`?format=post45|story|square|wide`** (🆕 T976) ⇐ مقاساتُ شاشة المعاينة الأربعة (`reviewImage`). القصّةُ عادت بقرار أحمد ١٢ ديسمبر.
  * - **اسمُ العمل بقاعدة لوبز**: إنجليزيٌّ إلّا العربيَّ الأصل. **و`hide_name` يُحترم** (`displayNameOf`، ولا صورةَ لمن أخفى اسمَه).
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ type: string; id: string; user: string }> }) {
@@ -109,11 +109,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ type
   /* 🔴 مراجعةُ الوكيل (T530 ٢، البند ١): المفتاحُ بحروفٍ صغيرة — `ImageResponse` يكتب `cache-control` سنةً، والمفتاحُ الكبيرُ يُضاف
      ولا يحلّ محلّه. والرابطُ يحمل `v` (تاريخ التعديل) فالتعديلُ رابطٌ جديد */
   const headers = { "cache-control": "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400" };
-  if (fmt === "post" || fmt === "story") {
-    /* مراجعةُ الوكيل (T917، البند ٢) — الصورةُ المصدَّرة يطلبها التطبيقُ بجلسة صاحبه، فقد ترسم رأياً من ملفٍّ خاصٍّ يراه هو وحدَه:
-       لا تخزينَ مشترك (المفتاحُ الرابطُ وحده). معاينةُ الرابط أدناه يجلبها الزاحفُ بلا جلسة فتبقى عامّة */
-    const { el, height } = await reviewPostElement(input);
-    return new ImageResponse(el, { width: REVIEW_POST_WIDTH, height, fonts: await ogFonts(), headers: { "cache-control": "private, no-store" } });
+  /* 🆕 T976 — مقاساتُ المعاينة الأربعة (`post45 · story · square · wide`) و`post` القديم: كلُّها للتصدير بجلسة صاحبها، فلا تخزينَ
+     مشترك (مراجعةُ T917، البند ٢). `story` القديمُ صار القصّةَ ٩:١٦ الحقيقيّة بعد أن عادت (أحمد ١٢ ديسمبر «معاينة المشاركة أ»). */
+  if (fmt && isReviewShareFormat(fmt)) {
+    const img = await reviewImage(input, fmt);
+    return new ImageResponse(img.el, { width: img.width, height: img.height, fonts: await ogFonts(), headers: { "cache-control": "private, no-store" } });
   }
   return new ImageResponse(await reviewOgElement(input), { ...REVIEW_OG, fonts: await ogFonts(), headers });
 }
