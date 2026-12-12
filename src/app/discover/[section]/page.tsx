@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getDict } from "@/core/i18n";
 import Link from "next/link";
 import { BROWSE_COMPANIES, BROWSE_NETWORKS, companyName } from "@/core/studios";
 import { notFound } from "next/navigation";
@@ -106,7 +107,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const slug = kind ? (sp[kind] ?? "") : "";
   const x = kind === "net" ? BROWSE_NETWORKS.find((c) => c.slug === slug) : kind === "cmp" ? BROWSE_COMPANIES.find((c) => c.slug === slug) : undefined;
   if (!kind || !x) return {};
-  const { t, locale } = await getT();
+  /* لغةُ البطاقة من `?l=` حين يحملها الرابطُ (مشاركةُ التطبيق تضيفها) فيطابق ما يصل ما عاينه المشارِك؛ وإلّا لغةُ الزائر */
+  const { t: tv, locale: lv } = await getT();
+  const locale = sp.l === "en" || sp.l === "ar" ? sp.l : lv;
+  const t = locale === lv ? tv : getDict(locale);
   const name = kind === "net" ? t.browseNetworkName(companyName(x, locale)) : companyName(x, locale);
   const image = `/s/og/studio/${kind}-${x.slug}?l=${locale}`;
   return {

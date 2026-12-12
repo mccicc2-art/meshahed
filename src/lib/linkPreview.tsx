@@ -345,7 +345,8 @@ export async function invitePreview(c: { lang: Lang; name: string | null; poster
  */
 export async function studioPreview(c: { lang: Lang; kicker: string; name: string; count: number; posters: (string | null)[] }) {
   const ar = c.lang === "ar";
-  const TW = 470;
+  /* المروحةُ ٦٥٠ والكلامُ ٤٢٠ داخل ١٠٧٢ — لا يدخل ملصقٌ في عمود الاسم (المراجع) */
+  const TW = 420;
   const countText = ar
     ? c.count === 1
       ? "عمل واحد"
@@ -369,17 +370,17 @@ export async function studioPreview(c: { lang: Lang; kicker: string; name: strin
     { x: 420, y: 36, w: 228 },
   ];
   const fan = c.posters.slice(0, 4);
-  const order = [0, 1, 3, 2]; // الأوسطُ يُرسم أخيراً فيعلو
+  /* الخاناتُ بحسب العدد: الواحدُ في الوسط، والاثنان والثلاثة حوله — لا ملصقَ وحيداً في الطرف (المراجع) */
+  const use = fan.length >= 4 ? [0, 1, 2, 3] : fan.length === 3 ? [1, 2, 3] : fan.length === 2 ? [1, 2] : [2];
+  const order = [0, 1, 3, 2].filter((i) => use.includes(i)); // الأوسطُ يُرسم أخيراً فيعلو
   const fanEl = (
     <div style={{ display: "flex", position: "relative", width: 650, height: 470 }}>
-      {order
-        .filter((i) => i < fan.length)
-        .map((i) => {
+      {order.map((i) => {
           const s = slots[i];
           return (
             /* الإنجليزيّةُ مرآةُ المواضع لا مرآةُ الصورة (satori لا يقلب الملصقَ نفسَه) */
-            <div key={i} style={{ position: "absolute", left: ar ? s.x : 650 - s.x - s.w, top: s.y, display: "flex", boxShadow: "0 18px 40px rgba(0,0,0,0.6)", borderRadius: 16 }}>
-              {poster(fan[i], s.w, Math.round(s.w * 1.5))}
+            <div key={i} style={{ position: "absolute", left: ar ? s.x : 650 - s.x - s.w, top: s.y, display: "flex", boxShadow: "0 18px 40px rgba(0,0,0,0.6)", borderRadius: 14 }}>
+              {poster(fan[use.indexOf(i)] ?? null, s.w, Math.round(s.w * 1.5))}
             </div>
           );
         })}

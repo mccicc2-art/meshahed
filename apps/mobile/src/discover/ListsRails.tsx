@@ -308,7 +308,7 @@ function StudioRailList({ cards, cardW }: { cards: StudioRailCard[]; cardW: numb
             }}
             onPress={() => open(item)}
             /* 🆕 T976 — المعاينةُ أوّلاً: الرابطُ يصل اليوم بصورة لوبز العامّة (لا بطاقةَ للاستوديو بعد — تصميمُها معروضٌ على أحمد) */
-            onShare={() => setLinkShare({ name: item.name, url: `${CONFIG.apiBase}${shortPath(item.href, { lang: locale })}`, og: ogOfSharePath(item.href) })}
+            onShare={() => setLinkShare({ name: item.name, url: `${CONFIG.apiBase}${shortPath(`${item.href}&l=${locale === "en" ? "en" : "ar"}`, { lang: locale })}`, og: ogOfSharePath(item.href) })}
             widthHint={cardW}
           />
         </View>
@@ -392,7 +392,7 @@ function FilteredLists({ filter, onClear, onOpenWeb }: { filter: ListsFilterQuer
           <ListCard
             card={{ id: `${c.kind}-${c.slug}`, name: c.name, owner: null, owner_avatar: null, countText: c.count_label, count: c.count, posters: c.posters, cover: null, stats: { saves: 0, likes: 0, reviews: 0, rating: null }, playlist: null, shareOnly: true }}
             onPress={() => openStudio(c)}
-            onShare={() => setLinkShare({ name: c.name, url: `${CONFIG.apiBase}${shortPath(c.href, { lang: locale })}`, og: ogOfSharePath(c.href) })}
+            onShare={() => setLinkShare({ name: c.name, url: `${CONFIG.apiBase}${shortPath(`${c.href}&l=${locale === "en" ? "en" : "ar"}`, { lang: locale })}`, og: ogOfSharePath(c.href) })}
             wide
             widthHint={w}
           />

@@ -23,6 +23,7 @@ import { inviterById, ownerOfCode } from "@/lib/referral";
 import { limited } from "@/lib/v1";
 import { invitePreview, listPreview, PREVIEW, profilePreview, studioPreview, workPreview } from "@/lib/linkPreview";
 import { studioRails } from "@/lib/studioRails";
+import { BROWSE_NETWORKS, companyName } from "@/core/studios";
 
 export const runtime = "nodejs";
 
@@ -127,7 +128,9 @@ async function studio(id: string, l: "ar" | "en") {
   if (!c) return null;
   const posters = await Promise.all(c.posters.slice(0, 4).map((p) => dataUrl(posterUrl(p, "w342"))));
   const kicker = c.kind === "net" ? (l === "ar" ? "أعمال أصليّة" : "Originals") : l === "ar" ? "استوديو" : "Studio";
-  return studioPreview({ lang: l, kicker, name: c.name, count: c.count, posters });
+  /* الشبكةُ باسمها الخام تحت «أعمال أصليّة» — لا «Originals» فوق «Netflix Originals» (المراجع) */
+  const net = c.kind === "net" ? BROWSE_NETWORKS.find((x) => x.slug === c.slug) : undefined;
+  return studioPreview({ lang: l, kicker, name: net ? companyName(net, l) : c.name, count: c.count, posters });
 }
 
 async function invite(code: string, l: "ar" | "en", ip: string) {
