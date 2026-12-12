@@ -956,16 +956,17 @@ export function HomeScreen() {
                           </View>
                         ) : null}
                       </View>
-                      {/* 🆕 T957 (أحمد ١٢ ديسمبر بلقطة: «قرّبها من البوستر ولا تكون قريبة من البوستر الثاني») — الرموزُ في وسط ملصقها لا على
-                          حافّته الأولى (كانت تلاصق الملصقَ المجاور في العربيّة)، وأقربُ إليه (٦ ⇐ ٤) */}
-                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: 20, marginTop: 4 }}>
+                      {/* 🆕 T959 (أحمد ١٢ ديسمبر بلقطة: «تبدأ من نص الزاوية المايلة وارفعها فوق شوي») — الرموزُ تبدأ من جهة البداية عند منتصف
+                          انحناءة زاوية الملصق (نصفُ `radius.md`)، لا في وسطه (T957)، وأقربُ إليه (٤ ⇐ ٢) */}
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 20, marginTop: 2, paddingStart: radius.md / 2 }}>
                         {it.rating != null ? (
                           <>
                             <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(it.rating)}</Text>
                             <MarkStar color={tokens.accent} />
                           </>
                         ) : null}
-                        {it.review ? <MarkLines color={tokens.accent} /> : null}
+                        {/* T959 — خطوطُ المراجعة بلون الكتابة دائماً (أبيضُ في الداكن)، لا الأصفر: النجمُ والرقمُ للتقييم وحدَه */}
+                        {it.review ? <MarkLines color={tokens.fg} /> : null}
                       </View>
                     </Pressable>
                   );

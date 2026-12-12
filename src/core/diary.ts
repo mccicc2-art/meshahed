@@ -193,9 +193,10 @@ export function monthTotals(m: DiaryMonth, locale: Locale): string {
   return [eps ? episodesWord(eps, locale) : null, films ? filmsWord(films, locale) : null].filter(Boolean).join(" · ");
 }
 
-export function monthLabel(key: string, locale: Locale): string {
+/** 🆕 T962 (أحمد ١٢ ديسمبر: «نوفمبر ما يحتاج تكتب السنة، الشهر يكفي») — السنةُ لشهرٍ من سنةٍ غير الحاليّة وحدَه، فلا يلتبس ديسمبران */
+export function monthLabel(key: string, locale: Locale, thisYear = new Date().getFullYear()): string {
   const [y, m] = key.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en", { month: "long", year: "numeric" }).format(new Date(y, (m ?? 1) - 1, 1));
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en", y === thisYear ? { month: "long" } : { month: "long", year: "numeric" }).format(new Date(y, (m ?? 1) - 1, 1));
 }
 
 /** مربّعُ التاريخ: الرقمُ واسمُ اليوم القصير («جمعة» بلا «ال»، و«Fri») */
@@ -218,7 +219,7 @@ export function subLine(l: DiaryLine, locale: Locale): string {
   if (seasons.length > 1) {
     const lo = Math.min(...seasons);
     const hi = Math.max(...seasons);
-    return en ? `S${lo}–${hi} · ${episodesWord(epCount(l), locale)}` : `المواسم ${lo}–${hi} · ${episodesWord(epCount(l), locale)}`;
+    return en ? `S${lo}–${hi} · ${episodesWord(epCount(l), locale)}` : `المواسم ${ltr(`${lo}–${hi}`)} · ${episodesWord(epCount(l), locale)}`;
   }
   const s = seasons[0];
   const nums = [...new Set(l.eps.map((x) => x.e))].sort((a, b) => a - b);
@@ -228,5 +229,11 @@ export function subLine(l: DiaryLine, locale: Locale): string {
   if (!run) return `${head} · ${episodesWord(nums.length, locale)}`;
   const range = `${nums[0]}–${nums[nums.length - 1]}`;
   if (en) return `${head} · E${range}`;
-  return `${head} · ${nums.length === 2 ? "الحلقتان" : "الحلقات"} ${range}`;
+  /* 🆕 T962 (مراجعةُ التصميم): الشرطةُ بين رقمين تنقلب في سطرٍ عربيّ فتُقرأ «5–1» — فالمدى معزولٌ من اليسار، والحلقتان «4 و5» */
+  return nums.length === 2 ? `${head} · الحلقتان ${nums[0]} و${nums[1]}` : `${head} · الحلقات ${ltr(range)}`;
+}
+
+/** مدى أرقامٍ يُقرأ من اليسار داخل سطرٍ عربيّ (U+2066 … U+2069) */
+function ltr(s: string): string {
+  return `\u2066${s}\u2069`;
 }

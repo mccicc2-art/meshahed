@@ -16,8 +16,8 @@ import { Button, Text, TopBar } from "../ui";
 import { Icon, STAR } from "../icons";
 import { haptic } from "../haptics";
 import { Sheet } from "../library/Sheet";
-import { Segmented } from "../library/ToolsSheet";
 import { Chip } from "../library/Chip";
+import { suggestColors } from "../home/suggestColors";
 import { useHomeDoor } from "../homeDoor";
 import type { NativeRoot } from "../shell";
 import { tp } from "../layout";
@@ -51,12 +51,14 @@ import {
  * الصفحاتُ بمؤشّر الزمن (`/me/diary`) — والفلترُ في الجهاز، فإن قلّ ما يطابقه طُلبت الصفحةُ التالية وحدَها.
  */
 const PAD = tp(16, 36);
+/** ارتفاعُ الملصق ٤٤×٦٦ — ومربّعُ اليوم وعمودُ النصّ بطوله (T962) */
+const ROW_H = 66;
 export const diaryKey = ["me:diary"] as const;
 
-type Item = { kind: "month"; key: string; label: string; totals: string } | { kind: "line"; key: string; line: DiaryLine; first: boolean; dayEnd: boolean };
+type Item = { kind: "month"; key: string; label: string; totals: string } | { kind: "line"; key: string; line: DiaryLine; first: boolean; dayEnd: boolean; inner: boolean };
 
 export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
-  const { t, tokens, locale } = useApp();
+  const { t, tokens, locale, themeId } = useApp();
   const en = locale === "en";
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -131,7 +133,7 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
       out.push({ kind: "month", key: `m-${m.key}`, label: monthLabel(m.key, locale), totals: whole ? monthTotals(m, locale) : "" });
       /* 🆕 T954 (أحمد ١٢ ديسمبر بلقطة: «المفروض الخط يوصل للنهاية») — آخرُ سطرٍ في اليوم خطُّه بعرض الشاشة كلِّها فيفصل الأيّام،
          وما بين عملَي اليوم الواحد يبقى تحت النصّ؛ وآخرُ يومٍ في الشهر يكفيه حدُّ رأس الشهر التالي */
-      m.days.forEach((d, k) => d.lines.forEach((l, j) => out.push({ kind: "line", key: l.key, line: l, first: j === 0, dayEnd: j === d.lines.length - 1 && k < m.days.length - 1 })));
+      m.days.forEach((d, k) => d.lines.forEach((l, j) => out.push({ kind: "line", key: l.key, line: l, first: j === 0, dayEnd: j === d.lines.length - 1 && k < m.days.length - 1, inner: j < d.lines.length - 1 })));
     });
     return out;
   }, [shown, hasNextPage, locale]);
@@ -140,6 +142,10 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
   /* فلترٌ يقلّ ما يطابقه: تُطلب الصفحةُ التاليةُ وحدَها حتى يمتلئ ما يُرى — **بسقف ستّ صفحاتٍ لكلِّ فلتر** ثمّ زرُّ «حمّل أقدم»،
      كي لا يسحب فلترٌ نادرٌ السجلَّ كلَّه ويصطدم بحدّ الطلبات؛ ولا إعادةَ بعد خطأ (مراجعةُ T936) */
   const active = filterCount(filter);
+  const onlyN = filter.only.length;
+  const kindLabel: Record<Kind, string> = en ? { tv: "Series", movie: "Films", anime: "Anime" } : { tv: "مسلسلات", movie: "أفلام", anime: "أنمي" };
+  /* ألوانُ النقاط من لوحة التقويم نفسِها — لا لونٌ جديد */
+  const kindDot: Record<Kind, string> = { tv: tokens.accent2, movie: suggestColors(themeId).cinema, anime: suggestColors(themeId).taste };
   const auto = useRef(0);
   useEffect(() => {
     auto.current = 0;
@@ -174,9 +180,14 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
     ({ item }: { item: Item }) => {
       if (item.kind === "month")
         return (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: PAD, paddingVertical: 8, backgroundColor: tokens.surface, borderTopWidth: 1, borderBottomWidth: 1, borderColor: tokens.border }}>
-            <Text size={13.5} weight="800">{item.label}</Text>
-            {item.totals ? <Text size={12} muted>{item.totals}</Text> : null}
+          /* 🆕 T962 (أحمد ١٢ ديسمبر: «الرمادي تبع الشهر خلّه، أقصد خطوط التحديد» · «حطّ رمز تقويم قبل») — الأرضيّةُ الرماديّةُ باقيةٌ
+             تغطّي ما يمرّ تحتها وهو ثابت، وخطّا التحديد ذهبا */
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: PAD, paddingVertical: 9, backgroundColor: tokens.surface }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Icon name="calendar" size={17} color={tokens.fg} />
+              <Text size={15.5} weight="800">{item.label}</Text>
+            </View>
+            {item.totals ? <Text size={13} muted>{item.totals}</Text> : null}
           </View>
         );
       const l = item.line;
@@ -196,25 +207,33 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
       );
       return (
         <ReanimatedSwipeable friction={2} overshootLeft={false} overshootRight={false} {...(I18nManager.isRTL ? { renderLeftActions: actions } : { renderRightActions: actions })}>
-        <Pressable onPress={() => openTitle(l)} accessibilityRole="button" accessibilityLabel={`${l.title}، ${subLine(l, locale)}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PAD, paddingTop: 9, opacity: pressed ? 0.75 : 1, backgroundColor: tokens.bg })}>
-          {/* مربّعُ التاريخ مرّةً لليوم؛ والعملُ الثاني يحفظ مكانَه فارغاً كي تصطفّ الملصقات */}
-          <View style={{ width: 44, height: 50, borderRadius: 9, borderWidth: item.first ? 1 : 0, borderColor: tokens.border, alignItems: "center", justifyContent: "center" }}>
+        <Pressable onPress={() => openTitle(l)} accessibilityRole="button" accessibilityLabel={`${l.title}، ${subLine(l, locale)}`} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PAD, paddingTop: 11, paddingBottom: 12, opacity: pressed ? 0.75 : 1, backgroundColor: tokens.bg })}>
+          {/* 🆕 T962 (أحمد ١٢ ديسمبر: «عاجبني ترتيبي، المشكلة في التنسيق» — التصميم diary-tidy6) — **هامشٌ واحدٌ فوق الملصق وتحته**،
+              ومربّعُ اليوم بطول الملصق بأرضيّةٍ خفيفةٍ بلا حدّ، مرّةً لليوم؛ والعملُ الثاني يحفظ مكانَه فارغاً كي تصطفّ الملصقات */}
+          <View style={{ width: 48, height: ROW_H, borderRadius: 12, backgroundColor: item.first ? tokens.surface : "transparent", alignItems: "center", justifyContent: "center" }}>
             {item.first ? (
               <>
-                <Text size={20} weight="600" style={{ lineHeight: 22 }} maxFontSizeMultiplier={1.2}>{box.n}</Text>
-                <Text size={10} muted numberOfLines={1} maxFontSizeMultiplier={1.1}>{box.wd}</Text>
+                <Text size={21} weight="600" style={{ lineHeight: 24 }} maxFontSizeMultiplier={1.15}>{box.n}</Text>
+                <Text size={12} muted numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ marginTop: 2 }}>{box.wd}</Text>
               </>
             ) : null}
           </View>
-          <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 7, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: 44, height: ROW_H, borderRadius: 7, overflow: "hidden", backgroundColor: tokens.surface2, alignItems: "center", justifyContent: "center" }}>
             {l.poster ? <Image source={{ uri: l.poster }} style={{ width: "100%", height: "100%" }} contentFit="cover" cachePolicy="memory-disk" /> : <Icon name={l.mediaType === "tv" ? "tv" : "film"} size={16} color={tokens.muted} />}
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2, paddingBottom: 9, borderBottomWidth: item.dayEnd ? 0 : 1, borderBottomColor: tokens.border, minHeight: 75, justifyContent: "center" }}>
-            <Text size={15} weight="800" numberOfLines={1}>{l.title}</Text>
-            <Text size={12} muted numberOfLines={1}>{subLine(l, locale)}</Text>
+          {/* الاسمُ على حافّة الملصق العليا، والرموزُ على حافّته السفلى، والحلقةُ بينهما؛ وبلا رموزٍ يتوسّط الاسمُ والحلقةُ الملصقَ معاً.
+              `minHeight` لا `height`: الخطُّ المكبَّر يمدّ السطرَ ولا يُقصّ */}
+          <View style={{ flex: 1, minWidth: 0, minHeight: ROW_H, justifyContent: hasMarks(l) ? "space-between" : "center", gap: hasMarks(l) ? 0 : 5 }}>
+            <Text size={16} weight="700" numberOfLines={1} style={{ lineHeight: 22, marginTop: -2 }}>{l.title}</Text>
+            <Text size={14} muted numberOfLines={1} style={{ lineHeight: 18 }}>{subLine(l, locale)}</Text>
             <Marks line={l} />
           </View>
-          {item.dayEnd ? <View pointerEvents="none" style={{ position: "absolute", start: 0, end: 0, bottom: 0, height: 1, backgroundColor: tokens.border }} /> : null}
+          {/* الخطُّ بين يومين بعرض الشاشة (T954)، وبين عملَي اليوم الواحد تحت النصّ وحدَه؛ ولا خطَّ فوق رأس الشهر */}
+          {item.dayEnd ? (
+            <View pointerEvents="none" style={{ position: "absolute", start: 0, end: 0, bottom: 0, height: 1, backgroundColor: tokens.border }} />
+          ) : item.inner ? (
+            <View pointerEvents="none" style={{ position: "absolute", start: PAD + 48 + 12 + 44 + 12, end: PAD, bottom: 0, height: 1, backgroundColor: tokens.border }} />
+          ) : null}
         </Pressable>
         </ReanimatedSwipeable>
       );
@@ -233,15 +252,35 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
           backLabel={t.closeLabel}
           end={
             <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={en ? "Show" : "عرض"} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="sliders" size={22} color={active ? tokens.accent : tokens.fg} />
-              {active ? (
+              <Icon name="sliders" size={22} color={onlyN ? tokens.accent : tokens.fg} />
+              {onlyN ? (
                 <View style={{ position: "absolute", top: 6, end: 4, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, backgroundColor: tokens.accent, alignItems: "center", justifyContent: "center" }}>
-                  <Text size={10} weight="800" color={tokens.onAccent} maxFontSizeMultiplier={1}>{String(active)}</Text>
+                  <Text size={10} weight="800" color={tokens.onAccent} maxFontSizeMultiplier={1}>{String(onlyN)}</Text>
                 </View>
               ) : null}
             </Pressable>
           }
         />
+        {/* 🆕 T962 (أحمد ١٢ ديسمبر بلقطة التقويم: «الفلتر كذا» — «مسلسلات · أفلام · أنمي») — أزرارُ التقويم و«النشاط» نفسُها بنقطة لونها،
+            بلا «الكل»: لا شيءَ مختار = الكلّ، ولمسةٌ ثانيةٌ تلغي. النوعُ خرج من ورقة الفلتر فبقي فيها «فقط» وحدَه */}
+        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: PAD, paddingTop: 2, paddingBottom: 12 }}>
+          {KINDS.map((k) => (
+            <View key={k} style={{ flex: 1 }}>
+              <Chip
+                size="md"
+                block
+                label={kindLabel[k]}
+                active={filter.type === k}
+                leading={<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: kindDot[k] }} />}
+                hitSlop={{ top: 6, bottom: 6 }}
+                onPress={() => {
+                  haptic.pick();
+                  setFilter({ ...filter, type: filter.type === k ? "all" : k });
+                }}
+              />
+            </View>
+          ))}
+        </View>
       </View>
 
       {!q.data ? (
@@ -252,12 +291,12 @@ export function DiaryScreen({ from }: { from: NativeRoot | "web" }) {
           </View>
         ) : (
           /* هيكلٌ بشكل السطر: مربّعٌ وملصقٌ وسطران */
-          <View style={{ paddingTop: 8 }}>
-            <View style={{ height: 34, backgroundColor: tokens.surface }} />
+          <View>
+            <View style={{ height: 38, backgroundColor: tokens.surface }} />
             {Array.from({ length: 7 }, (_, i) => (
-              <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PAD, paddingTop: 12 }}>
-                <View style={{ width: 44, height: 50, borderRadius: 9, backgroundColor: tokens.surface2 }} />
-                <View style={{ width: 44, aspectRatio: 2 / 3, borderRadius: 7, backgroundColor: tokens.surface2 }} />
+              <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: PAD, paddingTop: 11, paddingBottom: 12 }}>
+                <View style={{ width: 48, height: ROW_H, borderRadius: 12, backgroundColor: tokens.surface }} />
+                <View style={{ width: 44, height: ROW_H, borderRadius: 7, backgroundColor: tokens.surface2 }} />
                 <View style={{ flex: 1, gap: 8 }}>
                   <View style={{ height: 14, width: "70%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
                   <View style={{ height: 11, width: "45%", borderRadius: 6, backgroundColor: tokens.surface2 }} />
@@ -334,48 +373,44 @@ function dayKeyNow(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** بجانب التقييم بترتيبٍ ثابت — ما غاب يُطوى ولا يترك فراغاً، والترتيبُ لا يتبدّل فتتعلّمه العين */
+function hasMarks(l: DiaryLine): boolean {
+  return l.rating != null || !!l.feeling || l.fav || l.reviewed || l.rewatch;
+}
+
+/** بجانب التقييم بترتيبٍ ثابت — ما غاب يُطوى ولا يترك فراغاً، والترتيبُ لا يتبدّل فتتعلّمه العين.
+ *  🆕 T962: أكبرُ (١٥)، وعلى حافّة الملصق السفلى؛ **اللونُ للتقييم والقلب وحدهما** والمراجعةُ والإعادةُ رماديّتان («جميل ومريح للنظر») */
 function Marks({ line: l }: { line: DiaryLine }) {
   const { tokens } = useApp();
-  if (l.rating == null && !l.feeling && !l.fav && !l.reviewed && !l.rewatch) return null;
+  if (!hasMarks(l)) return null;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 18 }}>
       {l.rating != null ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-          <Icon name="star-filled" size={13} color={STAR} />
-          <Text size={12.5} weight="800" color={tokens.accent} maxFontSizeMultiplier={1.2}>{String(l.rating)}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="star-filled" size={15} color={STAR} />
+          <Text size={15} weight="800" color={tokens.accent} style={{ lineHeight: 18 }} maxFontSizeMultiplier={1.2}>{String(l.rating)}</Text>
         </View>
       ) : null}
-      {l.feeling ? <Text size={13} maxFontSizeMultiplier={1}>{FEELING_EMOJI[l.feeling]}</Text> : null}
-      {l.fav ? <Icon name="heart-filled" size={13} color={tokens.error} /> : null}
-      {l.reviewed ? <Icon name="review-lines" size={14} color={tokens.muted} /> : null}
-      {l.rewatch ? <Icon name="repeat" size={13} color={tokens.muted} /> : null}
+      {l.feeling ? <Text size={15} style={{ lineHeight: 18 }} maxFontSizeMultiplier={1}>{FEELING_EMOJI[l.feeling]}</Text> : null}
+      {l.fav ? <Icon name="heart-filled" size={15} color={tokens.error} /> : null}
+      {l.reviewed ? <Icon name="review-lines" size={16} color={tokens.muted} /> : null}
+      {l.rewatch ? <Icon name="repeat" size={15} color={tokens.muted} /> : null}
     </View>
   );
 }
 
-const TYPES: DiaryType[] = ["all", "tv", "movie", "anime"];
+type Kind = Exclude<DiaryType, "all">;
+const KINDS: Kind[] = ["tv", "movie", "anime"];
 const ONLY: DiaryOnly[] = ["rated", "reviewed", "rewatch"];
 
 function FilterSheet({ value, onChange, onClose }: { value: DiaryFilter; onChange: (f: DiaryFilter) => void; onClose: () => void }) {
   const { locale } = useApp();
   const en = locale === "en";
-  const typeLabel: Record<DiaryType, string> = en ? { all: "All", tv: "Series", movie: "Films", anime: "Anime" } : { all: "الكل", tv: "المسلسلات", movie: "الأفلام", anime: "الأنمي" };
   const onlyLabel: Record<DiaryOnly, string> = en
     ? { rated: "Rated", reviewed: "Reviewed", rewatch: "Rewatched" }
     : { rated: "ما قيّمته", reviewed: "ما كتبت عنه مراجعة", rewatch: "ما أعدت مشاهدته" };
   return (
     <Sheet title={en ? "Show" : "عرض"} onClose={onClose}>
-      <Text size={13} weight="800" style={{ marginBottom: 8 }}>{en ? "Type" : "النوع"}</Text>
-      <Segmented
-        items={TYPES.map((k) => ({ id: k, label: typeLabel[k] }))}
-        value={value.type}
-        onChange={(v) => {
-          haptic.pick();
-          onChange({ ...value, type: v as DiaryType });
-        }}
-      />
-      <Text size={13} weight="800" style={{ marginTop: 18, marginBottom: 8 }}>{en ? "Only" : "فقط"}</Text>
+      <Text size={13} weight="800" style={{ marginBottom: 8 }}>{en ? "Only" : "فقط"}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {ONLY.map((k) => {
           const on = value.only.includes(k);
@@ -393,9 +428,9 @@ function FilterSheet({ value, onChange, onClose }: { value: DiaryFilter; onChang
           );
         })}
       </View>
-      {filterCount(value) ? (
+      {value.only.length ? (
         <View style={{ marginTop: 18 }}>
-          <Button label={en ? "Show all" : "اعرض الكل"} variant="ghost" onPress={() => onChange(DIARY_ALL)} />
+          <Button label={en ? "Clear" : "إلغاء"} variant="ghost" onPress={() => onChange({ ...value, only: [] })} />
         </View>
       ) : null}
     </Sheet>

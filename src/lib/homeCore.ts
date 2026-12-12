@@ -41,6 +41,7 @@ import {
   getFriendsWatching,
   getWatchedKeysForShows,
   getWatchHistory,
+  getLatestEpisodeRatings,
   type SavedListBrief,
   type ListItem,
 } from "@/lib/data";
@@ -1442,6 +1443,18 @@ export async function buildHomeBody({
         if (posters.length < 3) posters.push(poster);
         if (items.length < 4) items.push({ kind: h.kind === "movie" ? "movie" : "tv", id: h.tmdbId, poster_path: poster, episodes: epsOf.get(key) ?? 0, rating: r?.rating ?? null, review: !!r?.review?.trim() });
         if (items.length === 4 && posters.length === 3) break;
+      }
+      /* 🆕 T959 — مسلسلٌ بلا تقييمٍ له يأخذ آخرَ تقييم حلقةٍ منه (ومراجعتَها) — استعلامٌ واحدٌ ولا شيءَ حين لا حاجة */
+      const bare = items.filter((it) => it.kind === "tv" && it.rating == null).map((it) => it.id);
+      if (bare.length) {
+        const epR = await getLatestEpisodeRatings(bare);
+        for (const it of items) {
+          const e = it.kind === "tv" && it.rating == null ? epR.get(it.id) : undefined;
+          if (e) {
+            it.rating = e.rating;
+            it.review = it.review || e.review;
+          }
+        }
       }
       const parts: string[] = [];
       if (eps > 0) parts.push(t.diaryEpsGrouped(eps));

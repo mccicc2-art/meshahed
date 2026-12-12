@@ -5939,6 +5939,41 @@ export async function getWatchWindow(sinceIso: string): Promise<HistoryRow[]> {
   }
 }
 
+/**
+ * 🆕 T959 (أحمد ١٢ ديسمبر: «العمل حطيت له [تقييماً] قبل وما ظهر») — آخرُ تقييم حلقةٍ لكلِّ مسلسلٍ من المسلسلات المعطاة: «آخر ما شاهدت»
+ * كان يقرأ تقييمَ المسلسل كلِّه وحدَه، فمسلسلٌ قُيِّمت حلقاتُه لا هو بدا بلا تقييم. يُسأل فقط عن مسلسلاتٍ بلا تقييمٍ لها — استعلامٌ واحد.
+ */
+export async function getLatestEpisodeRatings(showIds: number[]): Promise<Map<number, { rating: number; review: boolean }>> {
+  const out = new Map<number, { rating: number; review: boolean }>();
+  if (!showIds.length) return out;
+  try {
+    const supabase = await createClient();
+    const uid = await getUserId();
+    if (!uid) return out;
+    /* طلبٌ لكلِّ مسلسلٍ بسطرٍ واحد (≤٤ معاً) — مسلسلٌ كثيرُ التقييمات لا يستهلك سقفاً مشتركاً فيُسقط غيرَه (مراجعةُ الوكيل) */
+    const rows = await Promise.all(
+      showIds.map((id) =>
+        supabase
+          .from("episode_ratings")
+          .select("show_tmdb_id, rating, review")
+          .eq("user_id", uid)
+          .eq("show_tmdb_id", id)
+          .not("rating", "is", null)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ),
+    );
+    for (const { data: r } of rows) {
+      const row = r as { show_tmdb_id: number; rating: number | null; review: string | null } | null;
+      if (row && row.rating != null) out.set(row.show_tmdb_id, { rating: row.rating, review: !!row.review?.trim() });
+    }
+  } catch {
+    /* الغائبُ يغيب صامتاً — الملصقُ بلا رقمٍ كما كان */
+  }
+  return out;
+}
+
 export async function getWatchHistory(limit = 400): Promise<HistoryRow[]> {
   try {
     const supabase = await createClient();

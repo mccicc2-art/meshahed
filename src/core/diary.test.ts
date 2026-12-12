@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildLines, counted, episodesWord, filmsWord, groupMonths, keepLine, monthTotals, subLine, type DiaryWire } from "./diary.ts";
+import { buildLines, counted, episodesWord, filmsWord, groupMonths, keepLine, monthLabel, monthTotals, subLine, type DiaryWire } from "./diary.ts";
 
 const w = (p: Partial<DiaryWire>): DiaryWire => ({
   at: "2026-12-11T18:00:00.000Z", media_type: "tv", tmdb_id: 1, title: "X", poster: null, season: 1, episode: 1, runtime: 40,
@@ -19,7 +19,7 @@ test("episodes of one show on one day merge into one line; opinion from the newe
   assert.equal(lines[0].feeling, "wow");
   assert.equal(lines[0].reviewed, true);
   assert.equal(lines[0].runtime, 80);
-  assert.equal(subLine(lines[0], "ar"), "الموسم 1 · الحلقتان 4–5");
+  assert.equal(subLine(lines[0], "ar"), "الموسم 1 · الحلقتان 4 و5");
   assert.equal(subLine(lines[1], "ar"), "فيلم");
 });
 
@@ -28,7 +28,7 @@ test("sub line wording", () => {
   assert.equal(subLine(one, "ar"), "الموسم 1 · الحلقة 3");
   assert.equal(subLine(one, "en"), "S1 · E3");
   const [run] = buildLines([1, 2, 3, 4, 5].map((e) => w({ episode: e })));
-  assert.equal(subLine(run, "ar"), "الموسم 1 · الحلقات 1–5");
+  assert.equal(subLine(run, "ar"), "الموسم 1 · الحلقات \u20661–5\u2069");
   const [gap] = buildLines([1, 3, 7].map((e) => w({ episode: e })));
   assert.equal(subLine(gap, "ar"), "الموسم 1 · 3 حلقات");
 });
@@ -64,4 +64,10 @@ test("filter before merge keeps only matching episodes", async () => {
   const rows = [w({ episode: 5 }), w({ episode: 4, rating: 9 })];
   const [l] = buildLines(rows.filter((r) => keepWire(r, { type: "all", only: ["rated"] })));
   assert.equal(subLine(l, "ar"), "الموسم 1 · الحلقة 4");
+});
+
+test("T962 month label: year only for another year", () => {
+  assert.equal(monthLabel("2026-11", "ar", 2026), "نوفمبر");
+  assert.equal(monthLabel("2025-12", "ar", 2026), "ديسمبر 2025");
+  assert.equal(monthLabel("2026-11", "en", 2026), "November");
 });
