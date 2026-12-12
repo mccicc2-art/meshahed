@@ -15,7 +15,8 @@
 -- 🔑 «٣أ»: ما رُفع قبل الإيقاف يدخل الجدولَ `pending` — فيُخفى عن الناس حتى يُراجع.
 --
 -- ✅ شُغِّلت على المعاينة zzrbebfuzfimrrutefeg ١٢ ديسمبر ١٧:٤٨ (الرياض): ٥ دوالّ، ٤ سياسات مخزن، دالّةُ القرار مغلقةٌ على authenticated.
---    الإنتاج uvgmvrdrxzpudoldjxaa بإذن أحمد («أذن لك بتعديل القاعدة وتنفيذ الهجرة»).
+--    والإنتاج uvgmvrdrxzpudoldjxaa ١٢ ديسمبر ١٨:٢٢ (الرياض) بإذن أحمد («أذن لك بتعديل القاعدة وتنفيذ الهجرة»، واستثناءُ النافذة «أ»):
+--    صفٌّ واحدٌ قديمٌ دخل المراجعة، ٤ سياسات مخزن والقديمةُ حُذفت، ٥ دوالّ.
 --
 -- للرجوع: أعِد `profile_title_art` إلى نصّ `title_art.sql`، وسياسةَ المخزن الواحدة «users manage own avatar» (profile.sql)، ثمّ
 --   drop function public.art_upload_register(uuid, int, text, text, text), public.art_upload_decide(uuid, text, text, text),
