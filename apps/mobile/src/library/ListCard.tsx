@@ -384,14 +384,15 @@ export function ListCard({
     focusReviewsNext(card.id);
     onPress();
   };
+  const [preview, setPreview] = useState(false);
   const share = () => {
     haptic.pick();
     if (onShare) return onShare();
     /* 🆕 T976 — المعاينةُ أوّلاً: بطاقةُ القائمة (`/api/og/list`) كما تصل، ثمّ الرابطُ أو الصورة (أحمد ١٢ ديسمبر) */
     setPreview(true);
   };
-  const [preview, setPreview] = useState(false);
   return (
+    <>
     <Pressable
       onPress={onPress}
       onLayout={(e) => {
@@ -614,15 +615,17 @@ export function ListCard({
           </Pressable>
         </View>
       ) : null}
-      {preview ? (
-        <LinkSharePreview
-          name={card.name}
-          url={`${CONFIG.apiBase}${shortPath(`/lists/${card.id}`, { lang: locale })}`}
-          og={`/api/og/list/${encodeURIComponent(card.id)}`}
-          onClose={() => setPreview(false)}
-        />
-      ) : null}
     </Pressable>
+    {/* خارجَ الـPressable: لمسُ الفراغ في المعاينة كان يصعد شجرةَ React إلى البطاقة فيفتح القائمةَ تحتها (المراجع) */}
+    {preview ? (
+      <LinkSharePreview
+        name={card.name}
+        url={`${CONFIG.apiBase}${shortPath(`/lists/${card.id}`, { lang: locale })}`}
+        og={`/api/og/list/${encodeURIComponent(card.id)}`}
+        onClose={() => setPreview(false)}
+      />
+    ) : null}
+    </>
   );
 }
 

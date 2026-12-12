@@ -18,6 +18,8 @@ export function LinkSharePreview({ name, url, og, onClose }: { name: string; /**
       imagePath={() => `${og}${og.includes("?") ? "&" : "?"}l=${en ? "en" : "ar"}`}
       onLink={() => shareLink(name, url)}
       dialogTitle={name}
+      /* بطاقةٌ غير متاحة (حُذفت أو صارت خاصّة) لا تنفع معها الإعادة — والرابطُ يبقى يُشارك */
+      errorText={(st) => (st === 404 ? t.shareCardUnavailable : null)}
       onClose={onClose}
     />
   );

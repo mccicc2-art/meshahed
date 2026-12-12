@@ -45,6 +45,12 @@ import { useLayout } from "../layout";
  */
 const STEPS = 5;
 const FIRST = 6;
+
+/** 🆕 T976 — بطاقةُ الدعوة من رمز الرابط (`/join/<code>`) */
+function inviteOg(url: string): string | undefined {
+  const code = /\/join\/([^/?#]+)/.exec(url)?.[1];
+  return code ? `/api/og/invite/${code}` : undefined;
+}
 export const myInvitesKey = ["me:invites"] as const;
 export const myPartnerKey = ["me:partner"] as const;
 
@@ -293,7 +299,7 @@ function RewardsPage({ toast, onPartners }: { toast: React.RefObject<ToastHostRe
                   inset
                   copy={false}
                   /* 🆕 T976 — بطاقةُ الدعوة (`/api/og/invite`) كما تصل في المعاينة قبل الإرسال */
-                  og={/\/join\/([^/?#]+)/.exec(d.url)?.[1] ? `/api/og/invite/${/\/join\/([^/?#]+)/.exec(d.url)?.[1]}` : undefined}
+                  og={inviteOg(d.url)}
                 />
               ) : (
                 /* بلا كودٍ (عطلُ قاعدةٍ عارض): لا خانةَ ميتةً — الزيارةُ التاليةُ تولّده */

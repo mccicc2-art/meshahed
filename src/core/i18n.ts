@@ -2055,6 +2055,7 @@ const ar = {
   shareLinkLabel: "مشاركة",
   /** 🆕 T976 — اسمُ صيغة بطاقة الرابط في معاينة المشاركة */
   shareLinkCard: "بطاقة الرابط",
+  shareCardUnavailable: "البطاقة غير متاحة — شارك الرابط",
   /* 🆕 T626 (أحمد «١أ») — ⋯ صفحة العمل في التطبيق: الفعلُ يشارك الرابط، فلا يَعِد بصورةٍ كـ«شارك بطاقتك» في الويب */
   shareLinkAction: "مشاركة الرابط",
   shareLinkFailed: "تعذّرت المشاركة — جرّب مرّةً أخرى",
@@ -6312,6 +6313,7 @@ const en: Dict = {
   linkCopied: "Link copied",
   shareLinkLabel: "Share",
   shareLinkCard: "Link card",
+  shareCardUnavailable: "Card unavailable — share the link",
   shareLinkAction: "Share link",
   shareLinkFailed: "Couldn't share — try again",
   linkOpenFailed: "Couldn't open that link",

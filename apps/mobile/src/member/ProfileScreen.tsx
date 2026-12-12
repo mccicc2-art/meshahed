@@ -374,6 +374,7 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
     },
     [leaving, fromOut, nav, router],
   );
+  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
   const share = useCallback(() => {
     if (!d?.person.username) return;
     /* 🆕 T647 — `loopztv.com/s/ahmed`: بطاقةُ الملفّ تصل إلى واتساب الآيفون من مسار المشاركة القصير (`core/shareLink`) */
@@ -385,7 +386,6 @@ function ProfileInner({ username, from }: { username: string; from: NativeRoot |
     /* 🆕 T976 — المعاينةُ أوّلاً (أحمد «اي موقع فيه مشاركة لازم يكون فيه معاينة»): بطاقةُ الملفّ كما تصل، ثمّ الرابطُ أو الصورة */
     setLinkShare({ name, url, og: `/api/og/u/${encodeURIComponent(d.person.username.toLowerCase())}` });
   }, [d, locale, t]);
-  const [linkShare, setLinkShare] = useState<{ name: string; url: string; og: string } | null>(null);
 
   /* المتابعةُ — `POST /api/v1/community/follow` نفسُه (M2)، تفاؤليّةً في كاش الملفّ؛ الحسابُ الخاصُّ يعيد «طلبتَ» */
   const follow = useMutation({

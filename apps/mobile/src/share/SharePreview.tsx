@@ -51,7 +51,7 @@ export function SharePreview({
   formats: ShareFormat[];
   /** محتوىً يُختار (اثنان فأكثر) — يغيب حين لا اختيار */
   variants?: { id: string; label: string }[];
-  /** مسارُ الصورة تحت `/api/v1` لكلِّ مقاسٍ ومحتوى */
+  /** مسارُ الصورة على الخادم (`/api/v1/…` أو `/api/og/…`) لكلِّ مقاسٍ ومحتوى */
   imagePath: (format: string, variant: string | null) => string;
   /** «شارك الرابط» — يغيب الزرُّ حين لا رابط */
   /** يُرجع وعدَ ورقة المشاركة كي لا تطلب ضغطتان سريعتان ورقتين (المراجع) */
@@ -181,7 +181,7 @@ export function SharePreview({
       await onLink(variant);
     } catch {
       /* المعاينةُ ملءُ الشاشة فتغطّي إشعارَ الشاشة تحتها — الخطأُ يُكتب هنا (المراجع) */
-      setNote(t.shareFailed);
+      setNote(t.shareLinkFailed);
     } finally {
       setBusy(null);
     }
@@ -229,6 +229,7 @@ export function SharePreview({
             const f = formats[i];
             const k = key(f.id, variant);
             const u = files[k];
+            const reason = u === "err" ? (errorText?.(errs[k] ?? 0, f.id, variant) ?? null) : null;
             const ratio = measured[k] ?? f.ratio ?? 4 / 5;
             const w = Math.min(boxW, boxH * ratio);
             const h = w / ratio;
@@ -247,9 +248,9 @@ export function SharePreview({
                       }}
                     />
                   ) : u === "err" ? (
-                    errorText?.(errs[k] ?? 0, f.id, variant) ? (
+                    reason ? (
                       /* سببٌ معروف (لا أرقامَ IMDb) لا تنفع معه الإعادة — جملةٌ بلا زرّ (المراجع) */
-                      <Text size={13} muted style={{ textAlign: "center", padding: 16 }}>{errorText(errs[k] ?? 0, f.id, variant)}</Text>
+                      <Text size={13} muted style={{ textAlign: "center", padding: 16 }}>{reason}</Text>
                     ) : (
                       <Pressable onPress={() => retry(f.id, variant)} accessibilityRole="button" accessibilityLabel={t.errorRetry} style={{ alignItems: "center", gap: 8, padding: 16 }}>
                         <Icon name="repeat" size={22} color={tokens.muted} />

@@ -82,9 +82,12 @@ export function ShareListSheet({
     const was = preview;
     setPreview(null);
     if (was !== "public") return;
-    onChanged();
-    onToast(t.listMadePublic);
-    onClose();
+    /* الورقةُ تُغلق بعد أن تنتهي حركةُ إغلاق المعاينة فوقها: إغلاقُ الأب وابنُه يُغلق في اللحظة نفسها يرفضه آيفون (المراجع) */
+    setTimeout(() => {
+      onChanged();
+      onToast(t.listMadePublic);
+      onClose();
+    }, 350);
   };
 
   const title = view === "friend" ? t.listShareToFriend : view === "community" ? t.listShareToCommunity : t.listShareSheetTitle;
