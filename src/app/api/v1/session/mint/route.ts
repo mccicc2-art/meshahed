@@ -45,7 +45,18 @@ export const dynamic = "force-dynamic";
 type Minted = { access_token: string; refresh_token: string; expires_at: number; user_id: string };
 
 export async function POST(req: NextRequest) {
-  return handle<Minted>(async () => {
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — **مراحلُ الطلب في `Server-Timing`** كما في الرئيسيّة (PF-01): السكُّ أربعُ رحلاتٍ متتالية إلى
+     Supabase والوكيلُ لا يرى إلّا مجموعَها. `auth` التحقّقُ من الرمز · `lim` حدّا القاعدة · `link` رابطُ الدخول · `otp` التحقّقُ منه ·
+     `log` سطرُ السكّ — فيفصل التطبيقُ والوكيلُ الانتظارَ عن الحساب. أسماءُ مراحلَ ومددٌ فقط — لا رمزَ ولا هويّة */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle<Minted>(async () => {
     const auth = req.headers.get("authorization") ?? "";
     let token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     if (!token && req.headers.get("x-loopz-app") === "1") token = cookieAccess(req);
@@ -54,6 +65,7 @@ export async function POST(req: NextRequest) {
     const admin = await createServiceClient();
     const who = await admin.auth.getUser(token);
     const user = who.data.user;
+    lap("auth");
     if (who.error || !user) return fail("unauthenticated");
     const rl = await sharedLimited(`mint:${user.id}`, 6, 60 * 60_000);
     if (rl) return rl;
@@ -62,9 +74,11 @@ export async function POST(req: NextRequest) {
       const rs = await sharedLimited(`mint-s:${claims.sessionId}`, 3, 24 * 60 * 60_000);
       if (rs) return rs;
     }
+    lap("lim");
     if (!user.email) return fail("forbidden");
 
     const link = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email });
+    lap("link");
     const hash = link.data?.properties?.hashed_token;
     if (link.error || !hash || link.data.user?.id !== user.id) return fail("internal");
 
@@ -72,6 +86,7 @@ export async function POST(req: NextRequest) {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     const v = await fresh.auth.verifyOtp({ type: "magiclink", token_hash: hash });
+    lap("otp");
     const s = v.data.session;
     if (v.error || !s || s.user.id !== user.id || !s.refresh_token || !s.expires_at) return fail("internal");
 
@@ -81,9 +96,15 @@ export async function POST(req: NextRequest) {
       via: auth.startsWith("Bearer ") ? "bearer" : "cookie",
       tokenAgeS: claims.iat ? Math.max(0, Math.round(Date.now() / 1000) - claims.iat) : null,
     });
+    lap("log");
     return ok({ access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at, user_id: user.id }, []);
     /* D-1341 — يحتاجه من لم يُتمّ الترحيب: لا يُسأل عن الختم */
   }, { open: true });
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }
 
 /** رمزُ الوصول من كوكي `@supabase/ssr` (مقطَّعاً أو لا، وبادئةُ `base64-`) — قراءةٌ فقط، والتحقّقُ بعدها عند Supabase */

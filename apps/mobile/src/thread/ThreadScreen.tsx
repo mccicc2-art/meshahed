@@ -25,6 +25,7 @@ import { IdentityBadges, NameRow, identityFlags } from "../IdentityBadges";
 import { Sheet } from "../library/Sheet";
 import { DropMenu, measureAnchor, type Anchor } from "../library/HoldMenu";
 import { afterPaint, span } from "../perfMarks";
+import { takeNetOf, timeNet } from "../title/netTiming";
 import { errorText, mirrorFeedLike, mirrorThreadLike, type LikeRef } from "../community/communityActs";
 import { type Draft } from "./Composer";
 import { ChatDock, useKeyboardInset, usePicUpload } from "../messages/chatDock";
@@ -93,9 +94,14 @@ export const threadQuery = (r: ThreadRoute) => ({
      علاماتُ جواله في الدقيقة نفسِها — `token.wait=21139 why=noack` ثمّ `thread.open=3319`: الشاشةُ انتظرت ٢١ ثانيةً رمزاً لم يصل
      (تجديدٌ علق على أوّل اتّصال، ثمّ جسرٌ لم يردّ). والنقاشُ عامٌّ يقرؤه الزائر: **`softGet`** (D-1141) يجلبه زائراً فوراً،
      و`useGuestUpgrade` يعيد الجلبَ لحظةَ يصل الرمز. وردُّ الزائر آمنٌ للحرق: لا حلقاتٍ مشاهَدة ⇒ كلُّ غرفةِ حلقةٍ مغطّاة */
-  queryFn: async () => softGet<ThreadPayload>(`/api/v1/thread?${query(r)}`),
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — الرحلةُ وحصّةُ الخادم (`Server-Timing` · `total`) تُحفظ للغرفة، و`thread.open` يأخذها حين يُرسم
+     من الشبكة — والطلبُ الذي بدأ قبل الدفع (`openThreadPath`) يُحسب كما هو: الرحلةُ رحلتُه لا انتظارُ الشاشة */
+  queryFn: async () => softGet<ThreadPayload>(`/api/v1/thread?${query(r)}`, undefined, timeNet(threadNetKey(r))),
   staleTime: 30_000,
 });
+
+/** 🆕 PF-05 — مفتاحُ رحلة الغرفة في `netTiming` (يقرؤه `thread.open`): استعلامُها نفسُه، فلا تُنسب رحلةُ غرفةٍ لأخرى */
+const threadNetKey = (r: ThreadRoute) => `thread:${query(r)}`;
 
 function query(r: ThreadRoute): string {
   if (r.t === "post") return `t=post&key=${encodeURIComponent(r.key)}`;
@@ -155,13 +161,17 @@ export function ThreadScreen({ route, from, compose = false, focus = null, episo
   const [epSeason, setEpSeason] = useState<number | null>(episode ? episode.season : null);
 
   /* `thread.open`: من التركيب إلى أوّل رسمٍ فيه حمولة — `cached` يفصل الكاش عن الشبكة (نهجُ `community.open`) */
-  const [endOpen] = useState(() => span("thread.open", { cached: qc.getQueryData(key) ? 1 : 0, screen: route.t }));
+  const [[endOpen, openedCached]] = useState(() => {
+    const cached = qc.getQueryData(key) ? 1 : 0;
+    return [span("thread.open", { cached, screen: route.t }), cached] as const;
+  });
   const opened = useRef(false);
   useEffect(() => {
     if (!d || opened.current) return;
     opened.current = true;
-    afterPaint(() => endOpen());
-  }, [d, endOpen]);
+    /* 🆕 PF-05 — من الشبكة: `rtt` و`srv` (نهجُ `title.open`)؛ من الكاش لا رحلةَ تخصّه */
+    afterPaint(() => endOpen((openedCached ? null : takeNetOf(threadNetKey(route))) ?? undefined));
+  }, [d, endOpen, openedCached, route]);
   /* 🆕 R56 — «زرتها مؤخراً» في بحث «Discussions»: الغرفةُ نفسُها لا صفحاتُ أسطرها */
   const remembered = useRef(false);
   useEffect(() => {

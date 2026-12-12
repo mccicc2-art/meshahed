@@ -36,6 +36,43 @@ export function lastAiredOf(tv: TvDetails, today: string = todayIso()): TvDetail
 }
 
 /**
+ * 🔴 🆕 T960 — **هل تفاصيلُ المسلسل متأخّرةٌ عن حلقاتٍ نزلت؟** (بلاغُ أحمد بلقطة Tantara، ١٢ ديسمبر ٢٠٢٦:
+ * «هنا رقم ١ والحلقات ٨»). `next_episode_to_air` حلَّ تاريخُه — فـTMDB لم يحدّث `last`/`next` بعد، ودفعةٌ
+ * نزلت في يومٍ واحد كانت تُحسب حلقتُها الأولى وحدَها (الثمنُ المذكور في `lastAiredOf`). هذا شرطُ سؤال الموسم.
+ */
+export function airedLagSeason(tv: TvDetails, today: string = todayIso()): number | null {
+  const next = tv.next_episode_to_air;
+  return next?.air_date && next.season_number >= 1 && next.air_date <= today ? next.season_number : null;
+}
+
+/**
+ * 🔴 🆕 T960 — **تسويةُ `last`/`next` من تواريخ حلقات الموسم نفسِه** — والتواريخُ هي ما تقرؤه قائمةُ الحلقات أصلاً
+ * (`SeasonAccordion`: `air_date <= today`)، فيتّفق الرقمُ في الترويسة والشريط والنسبة والقائمة.
+ * Tantara: `next` = الحلقة ١ بتاريخ ١١ ديسمبر و`last` فارغ، والموسمُ يقول ١–٨ يومَ ١١ و٩–١٥ يومَ ١٨ ⇒ `last` = ٨ و`next` = ٩.
+ * تُصلح المصدرَ لا كلَّ قارئ: كلُّ دوالِّ هذا الملفّ (العدّ · المواسم · «أكملته» · التالية) تعمل عليها بلا تغيير.
+ * حلقةٌ بلا تاريخ لا تُحسب معروضة. ولا تُرجِع حلقةً أقدمَ ممّا كان TMDB يعدّه (لا ينقص العدُّ أبداً بهذه التسوية).
+ */
+export function settleAiredFromSeason<T extends TvDetails>(
+  tv: T,
+  episodes: ReadonlyArray<NonNullable<TvDetails["last_episode_to_air"]>>,
+  today: string = todayIso(),
+): T {
+  const season = airedLagSeason(tv, today);
+  if (season == null || !episodes.length) return tv;
+  const inSeason = episodes
+    .filter((e) => e.season_number === season || e.season_number == null)
+    .map((e) => ({ ...e, season_number: season }))
+    .sort((a, b) => a.episode_number - b.episode_number);
+  const aired = inSeason.filter((e) => e.air_date && e.air_date <= today);
+  const last = aired[aired.length - 1];
+  const was = tv.next_episode_to_air;
+  /* الموسمُ لا يعرف حلقةً نزلت أبعدَ ممّا قاله `next` ⇒ لا شيءَ يُصحَّح (بياناتُ الموسم أقدمُ أو ناقصة) */
+  if (!last || !was || last.episode_number < was.episode_number) return tv;
+  const upcoming = inSeason.find((e) => e.episode_number > last.episode_number && (!e.air_date || e.air_date > today)) ?? null;
+  return { ...tv, last_episode_to_air: last, next_episode_to_air: upcoming };
+}
+
+/**
  * عدد الحلقات التي عُرضت فعلاً، مشتقّ من `last_episode_to_air` بلا أي طلب إضافي:
  * كل مواسم ما قبل آخر حلقة مُذاعة + رقم تلك الحلقة داخل موسمها.
  * الموسم صفر (الحلقات الخاصة) لا يُحتسب لأن TMDB لا يحتسبه في number_of_episodes.

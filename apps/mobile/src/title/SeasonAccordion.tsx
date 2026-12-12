@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { showNextEpisodeCard } from "@/core/nextEpisodeCard";
 import type { WhenTarget } from "./SeasonWhen";
 import { mark } from "../perfMarks";
+import { takeNetOf, timeNet } from "./netTiming";
 import { Pressable, View, type ViewInstance } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isGuest, qk, softGet, useGuestUpgrade, write } from "../api";
@@ -556,7 +557,9 @@ function SeasonBody({
   useEffect(() => {
     const m = seasonMark.current;
     if (!m || !q.data || q.isPlaceholderData || m.key !== `${show.id}:${season}`) return;
-    mark("season.open", performance.now() - m.t0, { cached: m.cached });
+    /* 🆕 PF-05 — من الشبكة: `rtt` و`srv` (نهجُ `title.open`)؛ من الكاش لا رحلةَ تخصّه */
+    const net = m.cached ? null : takeNetOf(seasonNetKey(show.id, season));
+    mark("season.open", performance.now() - m.t0, { cached: m.cached, ...(net ?? {}) });
     seasonMark.current = null;
   }, [q.data, q.isPlaceholderData, show.id, season]);
   /* 🗑️ T782 — نجمةُ الصفّ وورقتُها (D-1015) خرجتا من القائمة (أحمد: «مايظهر تقييم الشخص … و النجمه احذفها»): التقييمُ في صفحة
@@ -953,12 +956,17 @@ export function firstOpenSeason(show: TvTitlePayload): number | null {
   return s?.season_number ?? show.seasons[0]?.season_number ?? null;
 }
 
+/** 🆕 PF-05 — مفتاحُ رحلة الموسم في `netTiming` (يقرؤه `season.open`) — واحدٌ للنسختين بأرقام IMDb وبلاها: الفتحُ يطلب إحداهما */
+const seasonNetKey = (showId: number, season: number) => `season:${showId}:${season}`;
+
 /** 🆕 D-1118 — استعلامُ الموسم الواحد: القائمةُ والجلبُ المسبق بالمفتاح نفسِه فلا يتكرّر */
 export function seasonQuery(showId: number, season: number, ratings = false) {
   return {
     queryKey: [...qk.season(showId, season), ratings ? "r" : ""] as const,
     /* D-1141 — الحلقاتُ عامّة (علاماتُها من كاش العنوان لا من هنا): لا تنتظر الرمز؛ `my_rating` يُملأ بعد الترقية */
-    queryFn: () => softGet<SeasonPayload>(`/api/v1/title/tv/${showId}/season/${season}${ratings ? "?r=1" : ""}`),
+    /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — الرحلةُ وحصّةُ الخادم (`Server-Timing` · `total`) تُحفظ للموسم، و`season.open` يأخذها حين
+       يُرسم من الشبكة: الوكيلُ لا يقيس المسارَ عضواً، فرقمُ الخادم الحقيقيُّ يأتي من هنا */
+    queryFn: () => softGet<SeasonPayload>(`/api/v1/title/tv/${showId}/season/${season}${ratings ? "?r=1" : ""}`, undefined, timeNet(seasonNetKey(showId, season))),
     staleTime: 60_000,
   };
 }

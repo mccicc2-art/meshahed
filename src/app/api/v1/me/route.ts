@@ -21,8 +21,20 @@ import { TITLE_MODE_COOKIE, accountTitleMode, parseTitleMode } from "@/core/titl
  * وما يعرفه الجهازُ أصلاً (بريدُ الدخول) لا يُعاد عبر الشبكة.
  */
 export async function GET() {
-  return handle(async () => {
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — **مراحلُ الطلب في `Server-Timing`** كما في الرئيسيّة (PF-01): هذا البابُ في طريق كلِّ إقلاع،
+     والوكيلُ لم يكن يرى أين يذهب وقتُه. `auth` الهويّة · `wave` الموجةُ المتوازية (الملفّ · الترحيب · النبضة · الذهبيّ · الإدارة) ·
+     `ck` مزامنةُ كوكي وضع العناوين (بناءُ الردّ بعدها زهيدٌ فيبقى في `total`) — فيفصل التطبيقُ والوكيلُ الانتظارَ عن الحساب. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle(async () => {
     const auth = await requireFullUser();
+    lap("auth");
     if (!auth.ok) return auth;
     /* 🆕 D-909: **نبضةُ «فُتح التطبيق»** — هذا البابُ يُنادى عند إقلاع
        تطبيق Expo، **وهو الدليلُ الوحيد على تثبيتٍ حقيقيّ**: الويبُ لا
@@ -50,6 +62,7 @@ export async function GET() {
          صفّاً أو يُخفيه، والحارسُ الحقيقيُّ غلافُ `/admin` وجسمُ كلِّ دالّة (`am_admin`، D-011). بالتوازي فلا يزيد الإقلاعَ رحلة، وسقوطُه «لا» */
       getAmAdmin(),
     ]);
+    lap("wave");
     if (!p) return ok(null);
     /* 🆕 D-1269 — **إقلاعُ التطبيق يسوّي كوكيَّ «أسماء العناوين» باختيار الحساب**: الخادمُ يقرأ الكوكي في
        كلِّ حمولة، والحسابُ مرجعُه — فجهازٌ دخله صاحبُه للتوّ، أو غُيّر اختيارُه في مكانٍ آخر، يلحق من
@@ -61,6 +74,7 @@ export async function GET() {
         store.set(TITLE_MODE_COOKIE, ownMode, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
       }
     }
+    lap("ck");
     return ok({
       id: p.id,
       username: p.username,
@@ -91,4 +105,9 @@ export async function GET() {
     });
     /* D-1341 — يحتاجه من لم يُتمّ الترحيب: لا يُسأل عن الختم */
   }, { open: true });
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

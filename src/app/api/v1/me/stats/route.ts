@@ -15,9 +15,21 @@ import type { MyStatsPayload, MyStatsRange } from "@/core/contracts/memberStats"
  * ⚠️ **لا يُخزَّن**: أرقامُ صاحب الجلسة.
  */
 export async function GET(req: NextRequest) {
-  return handle<MyStatsPayload>(
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — **مراحلُ الطلب في `Server-Timing`** كما في الرئيسيّة (PF-01): الوكيلُ كان يرى زمنَ إحصائياتي
+     كلَّه ولا يرى أين يذهب. `auth` الهويّة · `wave` التحليلُ والملفُّ بالتوازي — فيفصل التطبيقُ والوكيلُ الانتظارَ عن البناء.
+     أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle<MyStatsPayload>(
     async () => {
       const auth = await requireUser();
+      lap("auth");
       if (!auth.ok) return auth;
       const lim = limited(`v1:my-stats:${auth.user.id}`, 30, 60_000);
       if (lim) return lim;
@@ -26,6 +38,7 @@ export async function GET(req: NextRequest) {
       const range: MyStatsRange = raw === "year" || raw === "month" ? raw : "all";
       const locale = await getLocale();
       const [data, me] = await Promise.all([loadMyAnalysis(locale, range), getProfile()]);
+      lap("wave");
 
       const person = {
         id: auth.user.id,
@@ -66,4 +79,9 @@ export async function GET(req: NextRequest) {
     },
     { cacheControl: "private, no-store" },
   );
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

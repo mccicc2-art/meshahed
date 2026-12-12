@@ -13,6 +13,7 @@ import { gauge, op } from "@/lib/reqTrace";
 import { getCache, waitUntil } from "@vercel/functions";
 import { AIRING_TTL_MS, airingSoon, createTextMemo, sharedEligible, sharedRead, sharedWrite, tmdbCacheKey, type SharedStore } from "@/lib/tmdbShared";
 import { lengthMatches } from "@/core/browse";
+import { airedLagSeason, settleAiredFromSeason } from "@/core/progress";
 import { directedFilms, isAnthology, isFeature, pickDirector } from "@/core/directors";
 
 export {
@@ -1700,7 +1701,24 @@ export async function movieTheatricalDate(id: number): Promise<string | null> {
 }
 
 export async function getTv(id: number): Promise<TvDetails> {
-  return withPoster(await tmdb<TvDetails>(`/tv/${id}`), `/tv/${id}`);
+  return settleAired(await withPoster(await tmdb<TvDetails>(`/tv/${id}`), `/tv/${id}`));
+}
+
+/**
+ * 🔴 🆕 T960 — **ما نزل فعلاً، لا ما لحق به TMDB** (أحمد ١٢ ديسمبر بلقطة Tantara: «هنا رقم ١ والحلقات ٨»).
+ * TMDB يتأخّر في نقل `next_episode_to_air` إلى `last` — وفي دفعةٍ تنزل يوماً واحداً (٨ حلقات) كان العدُّ ١ في الترويسة
+ * والنسبة وشريط الموسم والرئيسية والودجت معاً. **لا نداءَ زائداً إلّا في تلك الفجوة وحدَها** (`airedLagSeason`):
+ * سؤالُ الموسم مخبّأٌ ساعةً كباقي TMDB، ويُعاد استعمالُه حين تفتح القائمةُ الموسمَ نفسَه. فشلُه ⇐ القيمُ كما جاءت.
+ */
+async function settleAired<T extends TvDetails>(tv: T): Promise<T> {
+  const season = airedLagSeason(tv);
+  if (season == null) return tv;
+  try {
+    const s = await tmdb<SeasonDetails>(`/tv/${tv.id}/season/${season}`);
+    return settleAiredFromSeason(tv, s.episodes ?? []);
+  } catch {
+    return tv;
+  }
 }
 
 export async function getMovie(id: number): Promise<MovieDetails> {
@@ -1714,7 +1732,7 @@ export async function getMovie(id: number): Promise<MovieDetails> {
  * والملصقُ الاحتياطيُّ (`withPoster`) كما هو.
  */
 export async function getTvFor(id: number, language?: "ar-SA" | "en-US" | null): Promise<TvDetails> {
-  return language ? withPoster(await tmdb<TvDetails>(`/tv/${id}`, { language }), `/tv/${id}`) : getTv(id);
+  return language ? settleAired(await withPoster(await tmdb<TvDetails>(`/tv/${id}`, { language }), `/tv/${id}`)) : getTv(id);
 }
 
 export async function getMovieFor(id: number, language?: "ar-SA" | "en-US" | null): Promise<MovieDetails> {

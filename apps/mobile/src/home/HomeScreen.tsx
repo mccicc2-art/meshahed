@@ -42,7 +42,7 @@ import { useChromeHide } from "../ChromeHide";
 import { usePullRefresh } from "../pullRefresh";
 import { haptic } from "../haptics";
 import { capCards } from "@/core/cardCount";
-import { useHome, HOME_KEY, HOME_EXTRAS_KEY } from "./useHome";
+import { useHome, HOME_KEY, HOME_EXTRAS_KEY, takeHomeNet } from "./useHome";
 import { afterPaint, coldStartOnce, span, tabLanded } from "../perfMarks";
 import { cacheFileState } from "../cachePersist";
 import { HOME_TOP_H, HomeTopBar, HomeStats, HomeViewSwitch } from "./HomeHeader";
@@ -110,7 +110,11 @@ export function HomeScreen() {
      والإقلاعُ صار إلى الرئيسيّة ⇒ `coldstart.home` هنا، وهو يُسكت `coldstart.library` الذي صار يقيس «متى
      فُتحت المكتبةُ أوّلَ مرّة» لا الإقلاع */
   /* 🆕 A-56 — و`file`: حالُ الملفّ المحفوظ لحظةَ التركيب (٠ لا ملفّ · ١ أُعيد · ٢ ما زال يُقرأ) — يفصل «لا كاش» عن «كاشٌ بلا رئيسيّة» */
-  const [endOpen] = useState(() => span("home.open", { cached: qc.getQueryData(HOME_KEY) ? 1 : 0, file: cacheFileState() }));
+  /* 🆕 PF-05 — `cachedAtOpen`: من فتح من الكاش لا رحلةَ تخصّه، فلا تُنسب إليه أزمنةُ جلبٍ خلفيّ */
+  const [[endOpen, cachedAtOpen]] = useState(() => {
+    const cached = qc.getQueryData(HOME_KEY) ? 1 : 0;
+    return [span("home.open", { cached, file: cacheFileState() }), cached] as const;
+  });
   /* 🆕 D-1350 — أنميشنُ الفتح ينتظر هذه: الرئيسيّةُ معها حمولتُها (أو عرفت أنّها لن تصل) */
   const openReady = !!home.data || home.isError;
   useEffect(() => {
@@ -121,11 +125,12 @@ export function HomeScreen() {
   useEffect(() => {
     if (!d) return;
     afterPaint(() => {
-      endOpen();
+      /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — من الشبكة: الرحلةُ ومراحلُ خادم الرئيسيّة على العلامة نفسِها (`takeHomeNet`) */
+      endOpen((cachedAtOpen ? null : takeHomeNet()) ?? undefined);
       coldStartOnce("coldstart.home");
       markInteractive();
     });
-  }, [d, endOpen, markInteractive]);
+  }, [d, endOpen, cachedAtOpen, markInteractive]);
   /* K3 — التبويبُ ثابت: «وصلتُ» عند كلِّ ظهورٍ لا عند التركيب وحدَه — ومعه أنّ للمجموعة رئيسيّةً يُرجع إليها */
   useFocusEffect(
     useCallback(() => {

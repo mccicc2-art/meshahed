@@ -26,6 +26,7 @@ import { useBootRoot } from "../bootRoot";
 import { useRefetchOnFocus } from "../useRefetchOnFocus";
 import { usePullRefresh } from "../pullRefresh";
 import { afterPaint, coldStartVoid, span, tabLanded } from "../perfMarks";
+import { takeNetOf, timeNet } from "../title/netTiming";
 import { ListCard, useListCardW } from "../library/ListCard";
 import { Avatar, FaceCell, FeedCard, LeaderCard, RoomCard, TopReviewCard, type CardActs, type CardDoors, type LeaderMode, type RoomPin } from "./CommunityCards";
 import { PERSONA_BOARD, personaLang, personaOf, personaReviewsLabel } from "@/core/personas";
@@ -79,6 +80,8 @@ const HEADER_H = 64;
 const PAGE_PAD = tp(16, 36);
 const ALL_TABS: Tab[] = ["activity", "talk", "people"];
 export const COMMUNITY_KEY = ["community"] as const;
+/** 🆕 PF-05 — مفتاحُ رحلة الخطّ في `netTiming` */
+const COMMUNITY_NET = "community";
 /** D-1613b — أكثرُ من هذا جديداً منذ آخر زيارة ⇐ الخطُّ يفتح من أعلاه بلا فاصل («ب») */
 const FRESH_OPEN_MAX = 50;
 
@@ -89,7 +92,9 @@ async function fetchCommunity() {
   /* 🆕 D-1461 — اختيارُ الجهاز يلبس كلَّ ردٍّ قبل الكاش: الخادمُ لا يرى كوكيز التطبيق فيعيد الأصل («الكل» + «الأكثر تفاعلاً») */
   /* 🆕 R58 — `talk=1`: منشوراتُ النقاش في الخطّ و«النقاش العام» (الخادمُ لا يرسلهما لنسخةٍ لا تعرفهما)
      🆕 T457 — `ratings=1`: بطاقاتُ «التقييمات بلا كتابة» بالنهج نفسِه — والمفتاحُ يُخفيها في اليد (`feedView`) */
-  return withFeedChoice((await api<CommunityPayload>("/api/v1/community?talk=1&ratings=1&rows=10")).data);
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — الرحلةُ وحصّةُ الخادم (`Server-Timing` · `total`) تُحفظ، و`community.open` يأخذها حين يُرسم من
+     الشبكة: المسارُ يطلب عضواً داخلاً فلا يقيسه الوكيلُ من خارجه، ورقمُ الخادم الحقيقيُّ يأتي من جوالات الأعضاء */
+  return withFeedChoice((await api<CommunityPayload>("/api/v1/community?talk=1&ratings=1&rows=10", { onTiming: timeNet(COMMUNITY_NET) })).data);
 }
 
 /** تسخينٌ اختياريّ — المفتاحُ مفتاحُ الشاشة فلا نداءَ يتكرّر */
@@ -117,16 +122,18 @@ export function CommunityScreen() {
   }, [d]);
 
   /* `community.open`: من التركيب إلى أوّل رسمٍ فيه حمولة — و`cached` يفصل الكاشَ المحفوظ عن الشبكة (نهجُ الرئيسيّة) */
-  const [endOpen] = useState(() => {
+  const [[endOpen, openedCached]] = useState(() => {
     coldStartVoid();
-    return span("community.open", { cached: qc.getQueryData(COMMUNITY_KEY) ? 1 : 0 });
+    const cached = qc.getQueryData(COMMUNITY_KEY) ? 1 : 0;
+    return [span("community.open", { cached }), cached] as const;
   });
   const opened = useRef(false);
   useEffect(() => {
     if (!d || opened.current) return;
     opened.current = true;
-    afterPaint(() => endOpen());
-  }, [d, endOpen]);
+    /* 🆕 PF-05 — من الشبكة: `rtt` و`srv` (نهجُ `title.open`)؛ من الكاش لا رحلةَ تخصّه */
+    afterPaint(() => endOpen((openedCached ? null : takeNetOf(COMMUNITY_NET)) ?? undefined));
+  }, [d, endOpen, openedCached]);
   useFocusEffect(useCallback(() => tabLanded("people"), []));
   useRefetchOnFocus(["community"]);
 

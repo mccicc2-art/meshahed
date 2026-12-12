@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getProfile } from "@/lib/data";
 import { updateProfile } from "@/lib/actions";
 import { hasPerks } from "@/core/plan";
-import { hideLegacySections, restoreLegacySections, sanitizeHomePrefs, touchesPaidHomePrefs, type HomePrefs } from "@/core/homePrefs";
+import { homeForCaller, mergeHomeSave, sanitizeHomePrefs, touchesPaidHomePrefs, type HomePrefs } from "@/core/homePrefs";
 import { clampProfileTabs, hideNewProfileKeys, restoreLegacyProfilePrefs, sanitizeProfilePrefs, touchesPaidProfilePrefs } from "@/core/profilePrefs";
 import { sanitizeUiState } from "@/lib/uiState";
 import { getHiddenRails, getTabPrefs } from "@/lib/locale";
@@ -29,6 +29,8 @@ import type { CustomizePayload, CustomizeSaveBody, CustomizeSaveResult } from "@
 const HOME_LEVEL_HEADER = "x-loopz-home";
 /* 🆕 T892 — «٢»: ويعرف تبويبات الأنواع وقسمَ «النشاط» في الملفّ. «١» يعرف أقسامَ الرئيسيّة وحدَها */
 const homeLevel = (req: NextRequest) => Number(req.headers.get(HOME_LEVEL_HEADER)) || 0;
+/* 🆕 M-27 — **غيابُ الترويسة يعني تطبيقاً قديماً لا متصفّحاً**: الويبُ لا ينادي هذا الباب أصلاً — `HomeCustomize` تحفظ بفعل الخادم
+   `updateProfile` وتقرأ من الصفحة — فلا يُخبّأ عن متصفّحٍ قسم. والسائلُ الوحيدُ هنا `CustomizeScreen` في التطبيق */
 const legacyCaller = (req: NextRequest) => homeLevel(req) < 1;
 const legacyProfileCaller = (req: NextRequest) => homeLevel(req) < 2;
 
@@ -38,7 +40,8 @@ async function payloadOf(p: Awaited<ReturnType<typeof getProfile>>, legacy: bool
   /* D-1487 — الفعّالُ لخطّته: من لم يرتّب يرى ترتيبَ خطّته */
   const home = sanitizeHomePrefs(p?.home_prefs, hasPerks(p));
   return {
-    home: legacy ? { ...home, order: hideLegacySections(home.order) } : home,
+    /* 🆕 M-27 — ما لا يعرفه قاموسُ النسخة القديمة لا يصلها (`LEGACY_HOME_KEYS`) — في GET وفي جواب الحفظ معاً */
+    home: homeForCaller(home, legacy),
     profile: legacyProfile ? hideNewProfileKeys(sanitizeProfilePrefs(p?.profile_prefs, hasPerks(p))) : sanitizeProfilePrefs(p?.profile_prefs, hasPerks(p)),
     templates: sanitizeUiState(p?.ui_state).tpl,
     plus: hasPerks(p),
@@ -69,12 +72,16 @@ export async function POST(req: NextRequest) {
     const legacy = legacyCaller(req);
     /* 🆕 OW-1 — حفظُ نسخةٍ قديمة: ما خُبّئ عنها يعود إلى موضعه من المعروض (الفعّالِ لخطّته، كما في `payloadOf`)، وعلامةُ
        «رأى السينما» لا يعرفها جسمُها فتبقى المحفوظة — فلا يمحو الحفظُ قسماً لم يُعرض، ولا يُحسب حذفُه تغييراً مدفوعاً */
-    let home: HomePrefs | undefined = b.home === undefined ? undefined : sanitizeHomePrefs(b.home);
-    if (home && legacy) {
-      const shown = sanitizeHomePrefs(p?.home_prefs, hasPerks(p));
-      const sentSeen = typeof (b.home as unknown as Record<string, unknown> | null)?.cinemaSeen === "boolean";
-      home = { ...home, order: restoreLegacySections(home.order, shown.order), cinemaSeen: sentSeen ? home.cinemaSeen : shown.cinemaSeen };
-    }
+    /* 🆕 M-27 — والدمجُ دالّةٌ نقيّةٌ مختبَرة (`mergeHomeSave`): العميلُ الحديثُ يمرّ كما أرسل */
+    const home: HomePrefs | undefined =
+      b.home === undefined
+        ? undefined
+        : mergeHomeSave(
+            sanitizeHomePrefs(b.home),
+            sanitizeHomePrefs(p?.home_prefs, hasPerks(p)),
+            legacy,
+            typeof (b.home as unknown as Record<string, unknown> | null)?.cinemaSeen === "boolean",
+          );
     /* 🆕 T892 — ما لم تعرفه نسخةٌ أقدم يعود إلى المحفوظ، ثمّ الظاهرُ بين تبويبين وخمسة */
     const profile =
       b.profile === undefined

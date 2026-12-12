@@ -22,7 +22,18 @@ export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ id: string; n: string }> },
 ) {
-  return handle(
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — **مراحلُ الطلب في `Server-Timing`** كما في الرئيسيّة (PF-01): الوكيلُ كان يرى زمنَ فتح الموسم
+     كلَّه ولا يرى أين يذهب. `auth` الهويّة · `wave` الموجةُ المتوازية (حلقاتُ TMDB · مشاهداتي · IMDb مع `r=1` · تقييماتي) — فيفصل
+     التطبيقُ والوكيلُ الانتظارَ عن البناء. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle(
     async () => {
       const { id, n } = await ctx.params;
       const tvId = positiveInt(id);
@@ -31,6 +42,7 @@ export async function GET(
         return fail("invalid_input");
 
       const uid = await getUserId();
+      lap("auth");
       const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
       // نفسُ أرقام `/api/season` (القاعدة ٧): ٦٠ في الدقيقة
       const lim = limited(`v1:season:${uid ?? ip}`, 60, 60_000);
@@ -53,6 +65,7 @@ export async function GET(
            تمتلئ لحظةَ التقييم ثمّ تفرغ بعد الخروج، لأنّ التطبيقَ لا يطلب `r=1` إلّا بالنجمة العلويّة. قراءةٌ من قاعدتنا لا من OMDb. */
         uid ? getEpisodeRatings(tvId, uid).catch(() => new Map<string, EpisodeRatingRow>()) : Promise.resolve(new Map<string, EpisodeRatingRow>()),
       ]);
+      lap("wave");
       if (!season) return fail("not_found");
       const payload: SeasonPayload = {
         tv_id: tvId,
@@ -88,4 +101,9 @@ export async function GET(
     /* D-986 — يحمل `watched`: لا يُخزَّن (انظر مسارَ العمل) */
     { cacheControl: "private, no-store" },
   );
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

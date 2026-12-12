@@ -13,12 +13,25 @@ import { replyEventOut, type MessagesPayload } from "@/core/contracts/messages";
  * دفقةُ رسائلَ في محادثةٍ حيّة لا تُحبس، وحلقةٌ هاربةٌ في التطبيق لا تُغرق القاعدة.
  */
 export async function GET(req: NextRequest) {
-  return handle<MessagesPayload>(async () => {
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر: صندوقُ الوارد يُطلب كلَّ ٢٠ ثانية ولا رقمَ من داخل الخادم يقول أين يذهب وقتُه) — **مراحلُ الطلب
+     في `Server-Timing`** كما في الرئيسيّة (PF-01): `auth` · `locale` اللغة · `db` الصندوقُ والشارتان والقروبات · `build` بناءُ الردّ.
+     أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle<MessagesPayload>(async () => {
     const auth = await requireUser();
+    lap("auth");
     if (!auth.ok) return auth;
     const lim = limited(`v1:messages:${auth.user.id}`, 60, 60_000);
     if (lim) return lim;
     const { locale } = await getT();
+    lap("locale");
     const withId = req.nextUrl.searchParams.get("with");
     const [{ conversations, startable, peer, canMessage }, messages, signals, { groups, canCreate }] = await Promise.all([
       buildInbox(locale, withId),
@@ -27,7 +40,8 @@ export async function GET(req: NextRequest) {
       /* 🆕 القروبات (الهجرة ٢٠٥) — قبل الهجرة تعود فارغةً فلا يتغيّر الصندوق */
       getGroups(),
     ]);
-    return ok({
+    lap("db");
+    const payload: MessagesPayload = {
       me_id: auth.user.id,
       conversations: conversations.map((c) => ({
         person_id: c.personId,
@@ -52,6 +66,13 @@ export async function GET(req: NextRequest) {
       can_message: canMessage,
       groups,
       can_create_group: canCreate,
-    });
+    };
+    lap("build");
+    return ok(payload);
   });
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

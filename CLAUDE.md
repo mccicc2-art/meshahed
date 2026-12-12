@@ -28,6 +28,13 @@ never write a secret, a user's data, or a way to exploit anything into it.
 ## Database
 - Production schema changes (DDL, grants, migrations) need Ahmed's permission
   each time, asked with the reason. Rehearse on the preview project first.
+- Every production DDL runs under a lock guard (M-05, made binding here by M-20,
+  12 Dec 2026): the migration file runs as one transaction and itself starts
+  with `set local lock_timeout = '3s';` and `set local statement_timeout = '60s';`
+  (no `create index concurrently` inside it), and it runs outside 13:00–20:00 UTC
+  (16:00–23:00 Riyadh). If it fails on the lock the transaction rolled back and
+  nothing changed: wait a minute and re-run — never remove the guard. Why: on
+  22 Nov an `alter table` with no lock timeout queued every read for 17 minutes.
 - Never print or store keys, tokens or user rows. Report counts, not rows.
 
 ## Task registry and push queue — before touching code (adopted 15 Oct 2026)
@@ -57,6 +64,10 @@ Its functions are the only way in: direct writes to its tables are refused.
    reasons only, recorded with `finish_release`: a safety risk; it is not sound
    (does not apply, or breaks the combined checks); or it needs a paid native
    build Ahmed has not approved — then the rest goes up without it.
+   **Nothing reaches `main` outside this queue** (M-22, 12 Dec 2026) — not even
+   a single SQL-only or docs-only commit: register, `enqueue`, then
+   `start_release` … `finish_release`. A commit on `main` with no release row
+   is reported by the monitor as a breach.
 7. Registering or queueing is neither permission to build nor permission to push.
 The full procedure is `claude/TASK-REGISTRY.md` in the Claude project. If you
 cannot reach the registry, say so and do not edit.

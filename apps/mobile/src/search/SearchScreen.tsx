@@ -28,6 +28,7 @@ import { Segmented } from "../library/ToolsSheet";
 import { HeaderEdges } from "../HeaderEnd";
 import { MIN_QUERY, NO_FILTER, refreshTrending, trendingShown, useDebounced, useScopedTrending, useSearch, useTrending, type TitleFilter } from "./useSearch";
 import { Chip } from "../library/Chip";
+import { stagesOf } from "../title/netTiming";
 import { Sheet } from "../library/Sheet";
 import { Bubble, LANG_GLYPH } from "../discover/FilterBubbles";
 import { BROWSE_LANGS, browseLangName } from "@/core/browse";
@@ -86,11 +87,8 @@ function markStory(t0: number, result: string, serverTiming: string | null, coun
   const rtt = performance.now() - t0;
   const extra: Record<string, number | string> = { result, rtt: Math.round(rtt) };
   if (count !== undefined) extra.count = count;
-  for (const part of (serverTiming ?? "").split(",")) {
-    const m = /^\s*([a-z]+)\s*;\s*dur=([0-9.]+)/.exec(part);
-    const k = m ? STORY_SPAN[m[1]] : undefined;
-    if (m && k) extra[k] = Math.round(Number(m[2]));
-  }
+  /* 🆕 PF-05 — المحلِّلُ المشترك (`stagesOf`) بدل نسخةٍ هنا */
+  Object.assign(extra, stagesOf(serverTiming, STORY_SPAN));
   mark("story.search", rtt, extra);
 }
 

@@ -18,7 +18,18 @@ import type { MemberStatsPayload } from "@/core/contracts/memberStats";
  * ⚠️ **لا يُخزَّن**: يحمل تطابقَ القارئ.
  */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ username: string }> }) {
-  return handle(
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر) — **مراحلُ الطلب في `Server-Timing`** كما في الرئيسيّة (PF-01) والملفّ (T663): الوكيلُ كان يرى
+     زمنَ إحصاءات العضو كلَّه ولا يرى أين يذهب. `auth` اللغةُ والهويّة · `who` صاحبُ الملفّ · `gate` الخصوصيّةُ والحظر · `wave`
+     التحليلُ والتطابقُ وملفّي بالتوازي — فيفصل التطبيقُ والوكيلُ الانتظارَ عن البناء. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle(
     async () => {
       const { username } = await ctx.params;
       const h = parseProfileHandle(username);
@@ -27,10 +38,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
       const { locale } = await getT();
       const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
       const uid = await getUserId();
+      lap("auth");
       const lim = limited(`v1:member-stats:${uid ?? ip}`, 30, 60_000);
       if (lim) return lim;
 
       const profile = await getProfileByUsername(h);
+      lap("who");
       if (!profile) return fail("not_found");
 
       const sb = await createClient();
@@ -38,6 +51,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
         sb.rpc("can_view_profile", { target: profile.id }),
         uid && uid !== profile.id ? sb.rpc("is_blocked", { a: uid, b: profile.id }) : Promise.resolve({ data: false }),
       ]);
+      lap("gate");
       const locked = uid !== profile.id && (view.data !== true || blocked.data === true);
 
       const person = {
@@ -67,6 +81,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
         loadTasteMatch(uid, profile.id, locale),
         uid ? getProfile() : Promise.resolve(null),
       ]);
+      lap("wave");
       if (!data) return ok(blank);
 
       const named = (r: { slug: string; mine: number; theirs: number }) => ({ name: genreLabel(r.slug, locale), mine: r.mine, theirs: r.theirs });
@@ -85,4 +100,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ username: s
     },
     { cacheControl: "private, no-store" },
   );
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

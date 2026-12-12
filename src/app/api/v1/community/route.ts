@@ -33,8 +33,20 @@ import type { CommunityPayload } from "@/core/contracts/community";
  * `?scope=following` للعضو وحدَه (D-628).
  */
 export async function GET(req: NextRequest) {
-  return handle(async () => {
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر: المجتمعُ بلا رقمٍ من داخل الخادم، فلا يُعرف أين يذهب وقتُه) — **مراحلُ الطلب في `Server-Timing`**
+     كما في الرئيسيّة (PF-01) والملفّ (T663)، تفصل الانتظارَ عن الحساب: `auth` · `pre` اللغةُ وإطلاقُ التجديد · `core` بناءُ المجتمع ·
+     `prefs` الإعدادات · `rows` ترتيبُ الخطّ وشرائحه · `art` الملصقاتُ والخلفيّات · `build` بناءُ الردّ. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle(async () => {
     const user = await getUser();
+    lap("auth");
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
     const lim = limited(`v1:community:${user?.id ?? ip}`, 30, 60_000);
     if (lim) return lim;
@@ -58,6 +70,7 @@ export async function GET(req: NextRequest) {
     prefsP.catch(() => {});
     /* 🆕 PF-06 — سؤالا التجديد يُطلقان الآن ويُنتظران بعد الإرسال (`after`) — لا موجتان في طريق الردّ */
     await refreshCommunityAfter(true);
+    lap("pre");
     const scope: "all" | "following" =
       user && req.nextUrl.searchParams.get("scope") === "following" ? "following" : "all";
 
@@ -83,7 +96,9 @@ export async function GET(req: NextRequest) {
       personas: await personasAware(),
       preview: boardRowsN,
     });
+    lap("core");
     const [tabPrefs, hiddenAll, showStrangers, feedSort, talkFollowedOnly, talkSort, translateOn, showRatings] = await prefsP;
+    lap("prefs");
 
     /* التبويبُ الأوّلُ بترتيب صاحبه (جوابُ أحمد ٢٨ سبتمبر: `defaultTab(tabPrefs, "activity")`) */
     const initial = asCommunityTab(defaultTab(tabPrefs, "activity")) as CommunityPagerTab;
@@ -121,10 +136,12 @@ export async function GET(req: NextRequest) {
           variants.push({ strangers, sort: vs, keys: rows.map((r) => r.key), quiet: vs === "smart" && (same ? feedReport.quiet : rep.quiet) });
         }
     }
+    lap("rows");
 
     /* 🆕 D-1448 — الملصقُ الداكنُ يُستبدل بأخٍ ملوّن (التطبيقُ وحدَه؛ الويبُ يرسم من بياناته) — بمهلةٍ لا تؤخّر الخطّ */
     /* 🆕 T602 — وخلفيّةُ العمل للافتة تحت الرأي، بالمهلة نفسِها وفي الوقت نفسِه */
     await Promise.all([vividizeFeed([...feedOut, ...extra], locale === "en" ? "en" : "ar"), backdropFeed([...feedOut, ...extra])]);
+    lap("art");
 
     const payload: CommunityPayload = {
       viewer: { signed_in: !!user, me_id: user?.id ?? null, admin: core.amAdmin },
@@ -173,6 +190,12 @@ export async function GET(req: NextRequest) {
       /* 🆕 T751 — «طلبتَ المتابعة» من أوّل فتح (بطاقاتُ الأعضاء) */
       requested_ids: askedP ? [...(await askedP)] : [],
     };
+    lap("build");
     return ok(payload);
   });
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }

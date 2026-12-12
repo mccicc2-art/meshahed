@@ -6,6 +6,7 @@ import { posterFor } from "../poster";
 import type { ProfilePayload } from "@/core/contracts/profile";
 import { posterWidthFor } from "../posterSizes";
 import { mark } from "../perfMarks";
+import { stagesOf } from "../title/netTiming";
 
 /**
  * ====== بياناتُ ملفّ الشخص — المفتاحُ والجلبُ في ملفٍّ صغير (🆕 D-1238) ======
@@ -62,7 +63,7 @@ export async function fetchProfile(username: string, src: "open" | "warm" | "acc
   const t0 = performance.now();
   const light = (
     await api<ProfilePayload>(pathOf(username, "first"), {
-      onTiming: (st) => mark("profile.net", performance.now() - t0, { src: have ? "refetch" : src, ...stagesOf(st) }),
+      onTiming: (st) => mark("profile.net", performance.now() - t0, { src: have ? "refetch" : src, ...stagesOf(st, STAGE_KEY) }),
     })
   ).data;
   const now = queryClient.getQueryData<ProfilePayload>(key);
@@ -73,15 +74,6 @@ export async function fetchProfile(username: string, src: "open" | "warm" | "acc
 /** مراحلُ `Server-Timing` في مسار الملفّ ← مفاتيحُ العلامة (أسماءٌ ومددٌ فقط) */
 /* 🆕 T921 — `nxt` و`tr` جزءا `names` يجريان معاً («وين واصل» والترجمة): أيُّهما يحبس الملفّ */
 const STAGE_KEY: Record<string, string> = { total: "srv", auth: "sau", wave: "swv", names: "snm", nxt: "snx", tr: "str" };
-function stagesOf(serverTiming: string | null): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const part of (serverTiming ?? "").split(",")) {
-    const m = /^\s*([a-z]+)\s*;\s*dur=([0-9.]+)/.exec(part);
-    const k = m ? STAGE_KEY[m[1]] : undefined;
-    if (m && k) out[k] = Math.round(Number(m[2]));
-  }
-  return out;
-}
 
 /** ما وصل من اللوحين — كلُّه، أو النشاطُ وحدَه في الخطوة الأولى من التتمّة */
 function withRest(cur: ProfilePayload, rest: ProfilePayload, reviewsToo: boolean): ProfilePayload {

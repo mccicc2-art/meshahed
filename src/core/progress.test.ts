@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { airedEpisodeCount, airedPerSeason, farthestEpisode, impliedEpisodes, isAbsoluteNumbering, lastAiredOf, missingAiredEpisodes } from "./progress.ts";
+import { airedEpisodeCount, airedLagSeason, airedPerSeason, settleAiredFromSeason, farthestEpisode, impliedEpisodes, isAbsoluteNumbering, lastAiredOf, missingAiredEpisodes } from "./progress.ts";
 
 /**
  * D-1253 — الحلقةُ تُحسب معروضةً متى حلّ تاريخُها، لا حين ينقلها TMDB من `next` إلى `last`.
@@ -138,4 +138,46 @@ test("T612 — the farthest platform episode implies every aired episode before 
   assert.equal(got.length, 19);
   assert.ok(got.every((x) => x.at === at));
   assert.ok(got.some((x) => x.s === 1 && x.e === 1) && got.some((x) => x.s === 3 && x.e === 3) && !got.some((x) => x.s === 3 && x.e === 4));
+});
+
+/**
+ * T960 — حالةُ Tantara يومَ ١٢ ديسمبر ٢٠٢٦ (بلاغُ أحمد «رقم ١ والحلقات ٨»): TMDB يقول `next` = ١ بتاريخ ١١ و`last` فارغ،
+ * والموسمُ يقول ١–٨ يومَ ١١ و٩–١٥ يومَ ١٨ و١٦–٢٢ يومَ ٢٥.
+ */
+const tantara = () =>
+  ({
+    id: 256726,
+    number_of_episodes: 22,
+    seasons: [{ season_number: 1, episode_count: 22 }],
+    last_episode_to_air: null,
+    next_episode_to_air: ep(1, 1, "2026-12-11"),
+  }) as unknown as Tv;
+const tantaraEpisodes = Array.from({ length: 22 }, (_, i) =>
+  ep(1, i + 1, i < 8 ? "2026-12-11" : i < 15 ? "2026-12-18" : "2026-12-25"),
+);
+
+test("T960 — دفعةٌ في يومٍ واحد: كانت تُحسب ١ وحدَها", () => {
+  assert.equal(airedEpisodeCount(tantara(), "2026-12-12"), 1);
+  assert.equal(airedLagSeason(tantara(), "2026-12-12"), 1);
+});
+
+test("T960 — بعد التسوية من تواريخ الموسم: ٨، والقادمةُ ٩", () => {
+  const tv = settleAiredFromSeason(tantara(), tantaraEpisodes, "2026-12-12");
+  assert.equal(airedEpisodeCount(tv, "2026-12-12"), 8);
+  assert.deepEqual([...airedPerSeason(tv, "2026-12-12")], [[1, 8]]);
+  assert.equal(tv.next_episode_to_air?.episode_number, 9);
+  assert.equal(airedLagSeason(tv, "2026-12-12"), null);
+});
+
+test("T960 — قبل يوم الدفعة لا يُمَسّ شيء، ولا نداءَ يُطلب", () => {
+  assert.equal(airedLagSeason(tantara(), "2026-12-10"), null);
+  const tv = tantara();
+  assert.equal(settleAiredFromSeason(tv, tantaraEpisodes, "2026-12-10"), tv);
+  assert.equal(airedEpisodeCount(tv, "2026-12-10"), 0);
+});
+
+test("T960 — موسمٌ أقدمُ ممّا قاله TMDB لا ينقص العدّ", () => {
+  const tv = { ...tantara(), next_episode_to_air: ep(1, 5, "2026-12-11"), last_episode_to_air: ep(1, 4, "2026-12-04") } as unknown as Tv;
+  const stale = tantaraEpisodes.map((e) => (e.episode_number >= 3 ? { ...e, air_date: null } : e));
+  assert.equal(settleAiredFromSeason(tv, stale, "2026-12-12"), tv);
 });

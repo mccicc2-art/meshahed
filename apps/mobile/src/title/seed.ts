@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { ApiError, qk, softGet } from "../api";
 import { seasonQuery } from "./SeasonAccordion";
+import { TITLE_STAGES, takeNetOf, timeNet } from "./netTiming";
 import { backdropUrl } from "@/core/media";
 import type { LibraryPayload, TitlePayload } from "../contracts";
 
@@ -62,41 +63,20 @@ export const titleQuery = (kind: "tv" | "movie", id: number) => ({
     withTimeout((s) => {
       /* 🆕 المهمّة ٣١٩ (تقييمُ ٥ نوفمبر ٤أ) — زمنُ الرحلة كلِّها وحصّةُ الخادم منها (`Server-Timing`) تُحفظ للعمل، و`title.open`
          يأخذها حين يُرسم من الشبكة (`takeNet`). فالرقمُ ينقسم: خادمٌ بمراحله · وشبكةٌ = الرحلة − الخادم */
-      const t0 = performance.now();
       /* 🆕 المهمّة ٦٧٤ — `late=1`: الردُّ لا ينتظر المقطع (كان ~٥٥٠ms من ~٥٨٠ في الخادم على آيفون)، ويصل مع «الإضافات» إن تأخّر */
-      return softGet<TitlePayload>(`/api/v1/title/${kind}/${id}?late=1`, s, (st) => keepNet(`${kind}-${id}`, performance.now() - t0, st));
+      return softGet<TitlePayload>(`/api/v1/title/${kind}/${id}?late=1`, s, timeNet(`${kind}-${id}`, TITLE_STAGES));
     }, signal),
   staleTime: 60_000,
   retryDelay: 300,
 });
 
 /**
- * 🆕 المهمّة ٣١٩ — آخرُ رحلةٍ لكلِّ عمل: `rtt` (ms على الجوال) و`srv` (المجموعُ في الخادم) ومراحلُه — `stm` تفاصيلُ العمل ·
- * `strl` المقطع · `sme` حالتي · `sau` الهويّة · `spt` أجزاءُ الموسم. تُقرأ مرّةً خلال ١٥ ثانية ثمّ تُنسى، والقائمةُ مقصوصةٌ
- * كالبذور. ترويسةٌ غائبة (خادمٌ أقدم) ⇒ `rtt` وحده.
+ * 🆕 المهمّة ٣١٩ — آخرُ رحلةٍ لكلِّ عمل: `rtt` و`srv` ومراحلُه (`TITLE_STAGES`). 🆕 PF-05 (وكيل الأداء ٨ ديسمبر): الحفظُ والقراءةُ
+ * انتقلا إلى `netTiming.ts` لتشاركهما الرئيسيّةُ والمجتمعُ والنقاشُ والموسم — محلِّلٌ واحدٌ لا نسخٌ تتباعد.
  */
-type NetTiming = { at: number; extra: Record<string, number> };
-const netTimes = new Map<string, NetTiming>();
-const NET_MAX = 30;
-const NET_FRESH_MS = 15_000;
-const SPAN_KEY: Record<string, string> = { total: "srv", tmdb: "stm", trl: "strl", me: "sme", auth: "sau", parts: "spt" };
-function keepNet(key: string, rtt: number, serverTiming: string | null) {
-  const extra: Record<string, number> = { rtt: Math.round(rtt) };
-  for (const part of (serverTiming ?? "").split(",")) {
-    const m = /^\s*([a-z]+)\s*;\s*dur=([0-9.]+)/.exec(part);
-    const k = m ? SPAN_KEY[m[1]] : undefined;
-    if (m && k) extra[k] = Math.round(Number(m[2]));
-  }
-  netTimes.delete(key);
-  netTimes.set(key, { at: performance.now(), extra });
-  if (netTimes.size > NET_MAX) netTimes.delete(netTimes.keys().next().value as string);
-}
 /** أزمنةُ آخر رحلةٍ لهذا العمل إن كانت حديثة — مرّةً واحدة */
 export function takeNet(kind: "tv" | "movie", id: number): Record<string, number> | null {
-  const key = `${kind}-${id}`;
-  const n = netTimes.get(key);
-  netTimes.delete(key);
-  return n && performance.now() - n.at < NET_FRESH_MS ? n.extra : null;
+  return takeNetOf(`${kind}-${id}`);
 }
 
 /** بذورٌ سلّمتها بطاقاتٌ لُمست — قليلةٌ ومقصوصة (آخرُ ٣٠)، فلا تكبر مع الجلسة */

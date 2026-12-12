@@ -437,13 +437,32 @@ export function sanitizeHomePrefs(raw: unknown, plus?: boolean): HomePrefs {
  * التحديثاتُ الهوائيّة، بصمةٌ أخرى) يقرأ `homeSectionMeta(t)[k].icon` لكلِّ قسمٍ في الترتيب — و«السينما» (T512) ليست في قاموسه،
  * فتنهار معاينةُ «التخصيص» فور فتحها. الخادمُ لا يعرف نسخةَ السائل إلّا بترويسة `x-loopz-home` (التطبيقُ الذي أخذ هذا التحديث
  * يرسلها)؛ فمن لا يرسلها يُعطى ترتيبَه بلا هذه الأقسام، وحين يحفظ تُعاد إلى مواضعها من المحفوظ — **فلا يُمحى قسمٌ لم يره صاحبُه**.
- * قسمٌ جديدٌ يُضاف هنا مع رفع رقم الترويسة في التطبيق.
  */
-export const LEGACY_UNKNOWN_SECTIONS: readonly HomeSection[] = ["cinema"];
+/* 🆕 M-27 (المراقب ٣ ديسمبر · T958) — **قائمةُ ما تعرفه النسخُ القديمة لا قائمةُ ما تجهله**: كانت هنا «cinema» وحدَها، فقسمٌ
+   يُضاف غداً كان سيُرسَل لبناء 1.14.1 فتنهار معاينتُه ثانيةً إن نُسي سطرُه. **المفاتيحُ قُرئت من تاريخ git لا من الذاكرة**: قاموسُ
+   `homeSectionMeta` واحدٌ من ميلاد `/api/v1/me/customize` (٢٤ سبتمبر) حتى ما قبل T512 (R282، ٢٢ نوفمبر) — وفيه بُنيت 1.14.0
+   (٦ نوفمبر) و1.14.1 (١٤ نوفمبر). و«trending» كان فيه أيضاً، ثمّ خرج من السجلّ (T543) فلا يُرسل لأحد. فما ليس هنا يُخبّأ عمّن
+   لا يرسل `x-loopz-home` بلا سطرٍ جديد. ⚠️ والحزمُ التي ترسلها («١» و«٢») تعرف السجلَّ يومَها فقط: قسمٌ بعد اليوم يحتاج رقماً
+   أعلى في التطبيق وقائمةً كهذه لمستواها */
+export const LEGACY_HOME_KEYS: readonly HomeSection[] = [
+  "continue",
+  "week",
+  "towatch",
+  "friends",
+  "upcoming",
+  "recap",
+  "shows",
+  "movies",
+  "ratings",
+  "lists",
+];
+
+/** ما يُخبّأ عن نسخةٍ بلا ترويسة — مشتقٌّ من السجلّ لا مكتوبٌ باليد (اليومَ: «cinema») */
+export const LEGACY_UNKNOWN_SECTIONS: readonly HomeSection[] = HOME_SECTIONS.filter((k) => !LEGACY_HOME_KEYS.includes(k));
 
 /** الترتيبُ كما يُعطى لنسخةٍ لا تعرف `LEGACY_UNKNOWN_SECTIONS` */
 export function hideLegacySections(order: readonly HomeSection[]): HomeSection[] {
-  return order.filter((k) => !LEGACY_UNKNOWN_SECTIONS.includes(k));
+  return order.filter((k) => LEGACY_HOME_KEYS.includes(k));
 }
 
 /**
@@ -452,14 +471,31 @@ export function hideLegacySections(order: readonly HomeSection[]): HomeSection[]
  */
 export function restoreLegacySections(incoming: readonly HomeSection[], stored: readonly HomeSection[]): HomeSection[] {
   let out = [...incoming];
-  for (const k of LEGACY_UNKNOWN_SECTIONS) {
+  /* 🆕 M-27 — بترتيب المحفوظ لا بترتيب السجلّ: قسمان مخبّآن متجاوران يعود الثاني بعد الأوّل الذي أُعيد قبله، فلا ينقلبان */
+  for (const k of stored) {
+    if (LEGACY_HOME_KEYS.includes(k) || out.includes(k)) continue;
     const at = stored.indexOf(k);
-    if (at < 0 || out.includes(k)) continue;
     let prev = -1;
     for (let i = at - 1; i >= 0 && prev < 0; i--) prev = out.indexOf(stored[i]);
     out = [...out.slice(0, prev + 1), k, ...out.slice(prev + 1)];
   }
   return out;
+}
+
+/** 🆕 M-27 — الرئيسيّةُ كما تُعطى للسائل (GET وجوابُ الحفظ): النسخةُ بلا ترويسة لا ترى قسماً لا يعرفه قاموسُها */
+export function homeForCaller(home: HomePrefs, legacy: boolean): HomePrefs {
+  return legacy ? { ...home, order: hideLegacySections(home.order) } : home;
+}
+
+/**
+ * 🆕 M-27 — **حفظُ نسخةٍ قديمة لا يمحو ما لم تره**: الواردُ مُنقّى، و`shown` المعروضُ لها (الفعّالُ لخطّته، كما في GET).
+ * ما خُبّئ عنها يعود إلى موضعه من المعروض؛ ورايةُ «رأى السينما» لا يعرفها جسمُها فتبقى المعروضة إلّا إن أرسلها صراحةً.
+ * ⚠️ `markHomeCustom` في `updateProfile` يرفع الرايةَ لكلِّ حفظِ مشترك — **وهذا آمنٌ هنا لأنّ السينما صارت في الترتيب المحفوظ
+ * نفسِه**: الرايةُ تمنع إضافتَها تلقائيّاً فقط، ولا تُخفي قسماً مكتوباً. والعميلُ الحديث يمرّ كما أرسل.
+ */
+export function mergeHomeSave(incoming: HomePrefs, shown: HomePrefs, legacy: boolean, sentSeen: boolean): HomePrefs {
+  if (!legacy) return incoming;
+  return { ...incoming, order: restoreLegacySections(incoming.order, shown.order), cinemaSeen: sentSeen ? incoming.cinemaSeen : shown.cinemaSeen };
 }
 
 /** T512 — ترتيبٌ رتّبه صاحبُه قبل القسم: السينما بعد «للمشاهدة» (أو آخرَ الظاهر إن أخفى «للمشاهدة») */

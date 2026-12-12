@@ -54,8 +54,20 @@ import type {
  * السقوطُ نفسُه للزائر الجديد.
  */
 export async function GET() {
-  return handle(async () => {
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر: المكتبةُ بلا رقمٍ من داخل الخادم، فلا يُعرف أين يذهب وقتُها) — **مراحلُ الطلب في `Server-Timing`**
+     كما في الرئيسيّة (PF-01)، تفصل الانتظارَ عن الحساب: `auth` · `wave1` القراءاتُ الأولى · `wave2` الترجمةُ والمعروضُ و«الحلقة التالية» ·
+     `raw` العدُّ اليدويّ (حين تغيب دالّةُ الملخّص وحدَها) · `build` بناءُ الردّ. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle(async () => {
     const auth = await requireUser();
+    lap("auth");
     if (!auth.ok) return auth;
     const lim = limited(`v1:library:${auth.user.id}`, 60, 60_000);
     if (lim) return lim;
@@ -82,6 +94,7 @@ export async function GET() {
         /* D-954 — `getProfile` مخبّأةٌ للطلب (`cache`) فلا رحلةَ إضافيّةً فعليّاً */
         getProfile().catch(() => null),
       ]);
+    lap("wave1");
     /* 🆕 D-1623 — من اختار إخفاء الفلر/الذهبيّ يرى عدَّ صفحة العمل (بلا المخفيّ) — لأعمال القوائم وحدَها، في الموجة نفسِها */
     const rewatch = new Map<number, string>();
     for (const f of followRows) if (f.media_type === "tv" && f.rewatch_started_at) rewatch.set(f.tmdb_id, f.rewatch_started_at);
@@ -102,6 +115,7 @@ export async function GET() {
       shownProgressFor(followRows.filter((f) => f.media_type === "tv" && !f.dropped).map((f) => f.tmdb_id), mode, rewatch),
       nextEpisodes(nextIds, rewatch, mode).catch(() => new Map<number, { s: number; e: number } | null>()),
     ]);
+    lap("wave2");
 
     // خريطةُ العدّ: من الملخّص، وإلا من الصفوف الخام (السقوطُ نفسُه في الويب)
     const watchedByShow = new Map<number, { watched: number; last: string | null }>();
@@ -115,6 +129,7 @@ export async function GET() {
         if (!cur.last || e.watched_at > cur.last) cur.last = e.watched_at;
         watchedByShow.set(e.show_tmdb_id, cur);
       }
+      lap("raw");
     }
 
     const counts: Record<LibraryStatus, number> = {
@@ -179,8 +194,14 @@ export async function GET() {
       hints: sanitizeUiState(profileRow?.ui_state).hints,
       tour: liveTour(sanitizeUiState(profileRow?.ui_state).tour),
     };
+    lap("build");
     return ok(payload);
   });
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }
 
 /** T492 — أقصى ما يُحسب له قرصُ «الحلقة التالية» في الطلب الواحد */

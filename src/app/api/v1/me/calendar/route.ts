@@ -57,9 +57,21 @@ function daysFrom(from: string, to: string): string[] {
 }
 
 export async function GET(req: NextRequest) {
-  return handle<CalendarPayload>(
+  /* 🆕 PF-05 (وكيل الأداء ٨ ديسمبر: التقويمُ بلا رقمٍ من داخل الخادم، فلا يُعرف أين يذهب وقتُه) — **مراحلُ الطلب في `Server-Timing`**
+     كما في الرئيسيّة (PF-01)، تفصل الانتظارَ عن الحساب: `auth` · `wave1` القراءاتُ الأولى · `fresh` تحديثُ ما فات موعدُه ·
+     `wave2` المواعيدُ وما نزل وتقويمُ لوبز · `where` المنصّات · `build` بناءُ الردّ. أسماءُ مراحلَ ومددٌ فقط — لا هويّةَ ولا نصّ */
+  const t0 = performance.now();
+  let last = t0;
+  const laps: string[] = [];
+  const lap = (stage: string) => {
+    const now = performance.now();
+    laps.push(`${stage};dur=${Math.round(now - last)}`);
+    last = now;
+  };
+  const res = await handle<CalendarPayload>(
     async () => {
       const auth = await requireUser();
+      lap("auth");
       if (!auth.ok) return auth;
       const lim = limited(`v1:calendar:${auth.user.id}`, 60, 60_000);
       if (lim) return lim;
@@ -72,9 +84,11 @@ export async function GET(req: NextRequest) {
         calendarFeedReady().catch(() => false),
         getWatchedMovies().catch(() => []),
       ]);
+      lap("wave1");
       /* 🆕 T642 (أحمد ٢٩ نوفمبر: «بلاك كلوفر حلقة في ٥ ديسمبر … كونان؟») — موعدُ القادمة المخزَّنُ إن فات يُقرأ قبل الرسم كما في الرئيسيّة
          (`freshenFollows`) ويُكتب بعد الردّ: التقويمُ يُسقط ما قادمُه في الماضي، فلا يعتمد على أنّ الرئيسيّةَ فُتحت قبله */
       const { followRows: follows, freshStats } = await freshenFollows(storedFollows);
+      lap("fresh");
       /* يُسجَّل قبل ما بعده: سقوطُ قراءةٍ لاحقةٍ لا يُضيّع الكتابة (مراجعةُ T642) */
       if (freshStats.length) after(() => cacheShowStats(freshStats).catch(() => undefined));
       /* 🆕 T540 — كلُّ الشهور للجميع (`hasFullStats`)؛ و`plus` في الجواب يبقى خطّتَه الحقيقيّة لمن يقرؤه */
@@ -111,6 +125,7 @@ export async function GET(req: NextRequest) {
         lockedFirst ? Promise.resolve([]) : readLibraryAired(follows, `${first}-01`, pastTo(first)),
         weekSuggestReader({ dates: sugDates, favGenres: profile?.favorite_genres ?? [], prefs, known }).catch(() => ({ rank: () => [], late: false })),
       ]);
+      lap("wave2");
       const suggestOn = (dates: string[]) => rank(dates, SUGGEST_PER_DAY, SUGGEST_PER_DAY * Math.max(1, dates.length));
       const entries = past ? [] : calendarEntries(follows, { today, until, plans });
       const entryDays = new Set(entries.map((e) => e.date));
@@ -139,10 +154,11 @@ export async function GET(req: NextRequest) {
               ...monthItems.map((e) => ({ kind: e.media, id: e.tmdbId })),
             ],
           ).catch(() => new Map<string, string>());
+      lap("where");
       const prev = monthShift(month, -1);
       const next = monthShift(month, 1);
 
-      return ok({
+      const payload: CalendarPayload = {
         month,
         label: monthLabel(month, locale),
         prev: prev >= prevOk ? prev : null,
@@ -192,8 +208,15 @@ export async function GET(req: NextRequest) {
            نفسُه في «أسبوعك») وكلماتُ ما تحت الشبكة من الخادم: `i18n.ts` محجوزٌ لمهمّة البناء المدفوع (انظر `CAL_HORIZON`) */
         suggest_prefs: prefs,
         words: CAL_WORDS[locale === "en" ? "en" : "ar"],
-      });
+      };
+      lap("build");
+      return ok(payload);
     },
     { cacheControl: "private, no-store" },
   );
+  /* الترويسةُ قياسٌ لا يُكسر به ردّ */
+  try {
+    res.headers.set("Server-Timing", [...laps, `total;dur=${Math.round(performance.now() - t0)}`].join(", "));
+  } catch {}
+  return res;
 }
