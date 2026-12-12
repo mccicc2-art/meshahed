@@ -7,7 +7,6 @@ import {
   getMovieStatsOf,
   getProfileByUsername,
   getPublicList,
-  getWatchStatsOf,
 } from "@/lib/data";
 import { getMovieIn, getTvIn } from "@/lib/tmdb";
 import { backdropUrl, posterUrl } from "@/core/media";
@@ -37,7 +36,6 @@ const img = (u: string | null) => (u?.startsWith(SITE_URL) ? Promise.resolve(u) 
 
 const SHOW = { one: "مسلسل واحد", two: "مسلسلان", few: "مسلسلات", many: "مسلسل", hundred: "مسلسل", en1: "show", enN: "shows" };
 const FILM = { one: "فيلم واحد", two: "فيلمان", few: "أفلام", many: "فيلم", hundred: "فيلم", en1: "movie", enN: "movies" };
-const DAY = { one: "يوم واحد من المشاهدة", two: "يومان من المشاهدة", few: "أيام من المشاهدة", many: "يوم من المشاهدة", hundred: "يوم من المشاهدة", en1: "day watched", enN: "days watched" };
 const SEASON = { one: "موسم واحد", two: "موسمان", few: "مواسم", many: "موسم", hundred: "موسم", en1: "season", enN: "seasons" };
 const said = (u: { value: string | null; unit: string }) => (u.value ? `${u.value} ${u.unit}` : u.unit);
 
@@ -72,7 +70,7 @@ async function profile(handle: string, l: "ar" | "en") {
      **خلفيّةُ آخر عملٍ شاهده** (`profile_activity`، المحروسةُ بـ`can_view_profile` كالصفحة). واللقبُ الأصفر خرج (`yearPersona`) ومعه
      قراءةُ تصنيفات المكتبة التي كانت له وحدَه. المخفيُّ اسمُه لا يُرسم غلافُه — صورةٌ شخصيّةٌ كالصورة الرمزيّة — فيأخذ آخرَ عمل */
   const cover = !p.hide_name && p.cover_url ? img(abs(p.cover_url)) : Promise.resolve(null);
-  const [follows, ep, mv, coverSrc] = await Promise.all([getFollowsOf(p.id), getWatchStatsOf(p.id), getMovieStatsOf(p.id), cover]);
+  const [follows, mv, coverSrc] = await Promise.all([getFollowsOf(p.id), getMovieStatsOf(p.id), cover]);
   let art = coverSrc;
   let artPos: number | null = coverSrc ? (p.cover_pos ?? 30) : null;
   if (!art) {
@@ -84,10 +82,10 @@ async function profile(handle: string, l: "ar" | "en") {
     }
   }
   const shows = follows.filter((f) => f.media_type === "tv").length;
-  const days = Math.floor((ep.minutes + mv.minutes) / 1440);
   /* T602 — معاينةُ الملف تبقى بمعدودها القديم فوق المئة (أحمد: «ماعدا الكادرات مثل الرئيسية والبروفايل») */
   const flat = { flatHundreds: true } as const;
-  const parts = [shows ? said(countedUnit(shows, SHOW, l, flat)) : null, mv.watched ? said(countedUnit(mv.watched, FILM, l, flat)) : null, days ? said(countedUnit(days, DAY, l, flat)) : null].filter(Boolean);
+  /* 🆕 T956 (أحمد ١٢ ديسمبر: «خلّه مسلسل و فيلم، و يوم المشاهدة حذف») — السطرُ عددُ المسلسلات والأفلام وحدَه */
+  const parts = [shows ? said(countedUnit(shows, SHOW, l, flat)) : null, mv.watched ? said(countedUnit(mv.watched, FILM, l, flat)) : null].filter(Boolean);
   return profilePreview({ lang: l, name, initial, avatar: av, stats: parts.length ? parts.join(" · ") : null, art, artPos });
 }
 

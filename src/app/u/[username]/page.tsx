@@ -109,7 +109,9 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   if (!p) return {};
   const l = locale === "en" ? "en" : "ar";
   const name = displayNameOf(p, "Loopz");
-  const title = l === "ar" ? `${name} على Loopz` : `${name} on Loopz`;
+  /* 🆕 T956 (أحمد ١٢ ديسمبر: «اكتب عربي») — «لوبز» بالعربيّة، وعلامةُ الاتّجاه (U+200F) أوّلَ السطر: اسمٌ لاتينيٌّ في أوّله كان يجعل
+     واتساب يرسم السطرَ من اليسار فيُقرأ «Loopz على Mesh» */
+  const title = l === "ar" ? `\u200F${name} على لوبز` : `${name} on Loopz`;
   /* 🆕 T948 (أحمد ١٢ ديسمبر بلقطة واتساب: «احذفها») — **بلا سطر وصف**: العنوانُ والصورةُ يكفيان (نهجُ القوائم، T874). و`description: null`
      صريحاً، وإلّا بقي وصفُ التخطيط العامّ في `<meta name="description">` وأخذه واتساب مكانه */
   /* 🆕 T828 — من `/s/og` لا `/api/og` (`robots.txt` يمنع `/api/` فكان X يعرض الملفَّ بلا صورة)، وبحروفٍ صغيرة: بابُ `/s/og` لا يقبل

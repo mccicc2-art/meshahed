@@ -935,8 +935,9 @@ export function HomeScreen() {
           {s.recap.items?.length ? (
             /* 🆕 T914 (أحمد «٣٥ ب» و«٣٧ أ»: «آخر ما شاهدت» كنشاط Letterboxd) — السطرُ خافتاً تحت العنوان، ثمّ آخرُ أربعة أعمال:
                عددُ حلقات المسلسل داخل الملصق، وتقييمي وخطوطُ مراجعتي تحته (أحمد: «كلمة ٤ حلقات داخل البوستر والرموز تحت») */
+            /* 🆕 T955 (أحمد ١٢ ديسمبر بلقطة: «احذف العبارة») — سطرُ الحصيلة («٧ حلقات · فيلمان · ٩ ساعة») خرج من فوق الملصقات؛
+               يبقى جملةَ البطاقة الفارغة وحدَها */
             <View style={{ marginHorizontal: PAGE_PAD, gap: 10 }}>
-              <Text size={13} muted numberOfLines={1}>{s.recap.line}</Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {s.recap.items.map((it) => {
                   const u = posterFor(it.poster_path, 120);
@@ -950,7 +951,9 @@ export function HomeScreen() {
                           </View>
                         ) : null}
                       </View>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 20, marginTop: 6 }}>
+                      {/* 🆕 T957 (أحمد ١٢ ديسمبر بلقطة: «قرّبها من البوستر ولا تكون قريبة من البوستر الثاني») — الرموزُ في وسط ملصقها لا على
+                          حافّته الأولى (كانت تلاصق الملصقَ المجاور في العربيّة)، وأقربُ إليه (٦ ⇐ ٤) */}
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: 20, marginTop: 4 }}>
                         {it.rating != null ? (
                           <>
                             <Text size={13} weight="800" color={tokens.accent} style={{ fontVariant: ["tabular-nums"] }}>{String(it.rating)}</Text>

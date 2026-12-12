@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -92,15 +92,45 @@ export function Sheet({
    */
   const center = placement === "center";
   const [kb, setKb] = useState(0);
+  /* 🆕 T958 (أحمد ١٢ ديسمبر بتسجيل آيفون: «الكيبورد هنا ما يطلع فوق، فيه مشكلة ما انحلّت» — ورقةُ «أرسل إلى أصدقاء») — على iOS
+     يرفع `KeyboardAvoidingView` الورقةَ بحشوته، لكنّ حدَّها بقي ٨٨٪ من الشاشة كلِّها واللوحةُ تأخذ ٤٠٪ منها: فبقي أسفلُها (حقلُ الرسالة
+     و«أرسل») تحت اللوحة. فتُقرأ اللوحةُ على iOS أيضاً (`kbIos`) لحدِّ الورقة القابلة للتمرير وحدَه — والحشوةُ لـ`KeyboardAvoidingView` لا لنا */
+  const [kbIos, setKbIos] = useState(0);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
+  const viewH = useRef(0);
+  const contentH = useRef(0);
   useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const show = Keyboard.addListener("keyboardDidShow", (e) => setKb(e.endCoordinates.height));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKb(0));
+    const ios = Platform.OS === "ios";
+    /* الحقلُ المركَّزُ يُمرَّر إلى ما فوق اللوحة بعد أن تستقرّ الورقةُ بحدّها الجديد — والبحثُ في أعلى الورقة لا يتحرّك لأنّه مرئيٌّ أصلاً */
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reveal = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const field = TextInput.State.currentlyFocusedInput();
+        const inner = scrollRef.current?.getInnerViewRef();
+        if (!field || !inner) return;
+        field.measureLayout(inner, (_x, y, _w, h) => {
+          /* ما تحت الحقل (زرُّ «أرسل» غالباً) يُكشف معه — مراجعةُ الوكيل: كشفُ الحقل وحده أبقى الزرَّ تحت اللوحة */
+          const bottom = Math.min(contentH.current, y + h + 96);
+          if (bottom > scrollY.current + viewH.current) scrollRef.current?.scrollTo({ y: Math.max(0, bottom - viewH.current), animated: true });
+          else if (y < scrollY.current) scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+        }, () => {});
+      }, 60);
+    };
+    /* iOS: `keyboardWillChangeFrame` يلحق تغيّرَ قامة اللوحة أيضاً (الإيموجي وشريطُ الاقتراحات) مع حشوة `KeyboardAvoidingView` في اللحظة نفسها */
+    const show = ios
+      ? Keyboard.addListener("keyboardWillChangeFrame", (e) => setKbIos(e.endCoordinates.screenY >= winH ? 0 : e.endCoordinates.height))
+      : Keyboard.addListener("keyboardDidShow", (e) => setKb(e.endCoordinates.height));
+    const shown = Keyboard.addListener("keyboardDidShow", reveal);
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => (ios ? setKbIos : setKb)(0));
     return () => {
+      clearTimeout(timer);
       show.remove();
+      shown.remove();
       hide.remove();
     };
-  }, []);
+  }, [winH]);
   /**
    * 🆕 D-1045 (Phase 11-F · F5) — **المقبضُ يُسحب فيُغلق** (دَينٌ معلَنٌ في `05`: «مقبضٌ مرسومٌ ولا يُسحب — عنصرٌ
    * يوحي بما لا يفعل»). السحبُ من **المقبض وسطر العنوان وحدَهما**: محتوى الورقة قد يمرَّر عموديّاً (قائمةُ
@@ -171,7 +201,7 @@ export function Sheet({
             /* لوحةُ المفاتيح مفتوحة ⇒ ما فوقها كلُّه للورقة لا ٨٨٪ من الشاشة كلِّها (وإلّا قُصّ الأسفلُ تحت اللوحة) */
             /* 🆕 T721 — والحشوةُ السفليّةُ (أدناه) هي نفسُها ارتفاعُ اللوحة على أندرويد، فلا تُطرح اللوحةُ من الحدّ مرّةً ثانية: كانت تُحسب
                مرّتين فتقف الورقةُ أسفلَ ما يتّسع لها بقامة اللوحة كلِّها (مراجعةُ الوكيل) — والحدُّ الآن أسفلُ شريط الحالة بثمانٍ */
-            maxHeight: center ? "100%" : scroll && kb > 0 ? Math.max(240, winH - insets.top - 8) : "88%",
+            maxHeight: center ? "100%" : scroll && kb > 0 ? Math.max(240, winH - insets.top - 8) : scroll && kbIos > 0 ? Math.max(240, winH - kbIos - insets.top - 8) : "88%",
             borderTopLeftRadius: center ? 20 : 22,
             borderTopRightRadius: center ? 20 : 22,
             borderBottomLeftRadius: center ? 20 : 0,
@@ -183,7 +213,8 @@ export function Sheet({
                `elevated` (رماديٌّ داكن) فتبدو لوحاً طافياً بلونٍ آخر؛ السوادُ نفسُه مع الحدِّ
                العلويِّ والسِّترِ خلفها يكفيان لفصلها عمّا تحتها. */
             backgroundColor: tokens.bg,
-            paddingBottom: center ? 16 : (kb > 0 ? kb : insets.bottom) + 20,
+            /* T958 — فوق لوحة iOS لا شريطَ رئيسيّاً تحت الورقة: حشوتُه تُرفع وإلّا بقي فراغٌ بقامته فوق اللوحة */
+            paddingBottom: center ? 16 : kb > 0 ? kb + 20 : kbIos > 0 ? 12 : insets.bottom + 20,
           }]}
         >
           {backdrop ? (
@@ -212,7 +243,19 @@ export function Sheet({
               {children}
             </ScrollView>
           ) : scroll ? (
-            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" showsVerticalScrollIndicator={false} bounces={false} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 20 }}>
+            <ScrollView
+              ref={scrollRef}
+              onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
+              scrollEventThrottle={32}
+              onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
+              onContentSizeChange={(_w, h) => (contentH.current = h)}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ paddingHorizontal: 16, gap: 20 }}
+            >
               {children}
             </ScrollView>
           ) : (

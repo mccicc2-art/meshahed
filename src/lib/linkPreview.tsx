@@ -176,7 +176,8 @@ export async function profilePreview(c: { lang: Lang; name: string; initial: str
     children: (
       <div style={{ display: "flex", flexDirection: "column", width: TW, alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
-          {avatar(c.avatar, c.initial, 148)}
+          {/* 🆕 T956 (أحمد ١٢ ديسمبر بلقطة واتساب: «كبّر الصورة») — ١٤٨ ⇐ ٢٠٠ */}
+          {avatar(c.avatar, c.initial, 200)}
           {name}
         </div>
         {stats ?? <div style={{ display: "flex" }} />}
