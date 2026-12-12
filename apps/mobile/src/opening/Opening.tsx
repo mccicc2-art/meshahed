@@ -118,6 +118,8 @@ export function Opening({ start }: { start: boolean }) {
     /* `calm=1`: الستارُ الهادئ (عودةٌ قريبة أو إعادةُ تحميل) — يُفصل عن الفتح الكامل في القياس */
     mark("open.hide", Date.now() - t0.current, quiet.current ? { why, calm: 1 } : { why });
     setPhase("gone");
+    /* 🆕 T990 — الآن فقط تُركَّب المكتبةُ و«اكتشف» مسبقاً (`opening.afterClosed`): تركيبُهما كان يجمّد العبور */
+    opening.closed();
   }, []);
 
   /** الخروج: مرّةً واحدة، والشعارُ كاملٌ على الشاشة */

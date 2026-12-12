@@ -24,6 +24,11 @@ function fire() {
   listeners.clear();
 }
 const coverListeners = new Set<() => void>();
+/* 🆕 T990 — الستارُ غاب (`Opening` وصل «gone») ومن ينتظر ذلك */
+let closed = false;
+const closedListeners = new Set<() => void>();
+/** سقفُ الانتظار: الستارُ نفسُه يغيب خلال خمس ثوانٍ، وهذا حزامٌ إن لم يُركَّب أو لم يبدأ عرضُه أصلاً */
+const CLOSED_CAP_MS = 7000;
 
 /* يُقرأ مرّةً عند تحميل الوحدة ويُمحى: إعادةُ تحميلٍ طلبها التطبيقُ نفسُه (قلبُ اللغة) ليست «فتحةً جديدة» */
 const skipped = (() => {
@@ -79,6 +84,40 @@ export const opening = {
       done = true;
       holds--;
       if (holds === 0 && readyWaiting && !ready) fire();
+    };
+  },
+  /** 🆕 T990 — `Opening` غاب عن الشاشة (يُنادى من `gone` وحدَه) */
+  closed() {
+    if (closed) return;
+    closed = true;
+    for (const l of closedListeners) l();
+    closedListeners.clear();
+  },
+  /**
+   * 🆕 T990 — **عملٌ يُركّب شاشاتٍ ثقيلةً لا يبدأ والستارُ يتحرّك** (تسجيلُ أحمد ١٢ ديسمبر: «فريز او تعنيفه بعد ظهور صور
+   * الرئيسية»). حركةُ العبور على خيط الواجهة، لكنّ تركيبَ شاشةٍ مخفيّة (`router.prefetch` للمكتبة و«اكتشف») يُثبَّت على
+   * الخيط نفسِه — وقع في منتصف التكبير فتجمّدت ستّةُ إطاراتٍ (~١٠٠ms) ثمّ قفزت اللوحة. يُنادى فوراً إن كان الستارُ قد غاب،
+   * وإلّا حين يغيب، وبسقفٍ لا يُحبس بعده شيء. يُعيد دالّةَ الإلغاء.
+   */
+  afterClosed(fn: () => void): () => void {
+    if (closed) {
+      fn();
+      return () => {};
+    }
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(cap);
+      closedListeners.delete(run);
+      fn();
+    };
+    const cap = setTimeout(run, CLOSED_CAP_MS);
+    closedListeners.add(run);
+    return () => {
+      done = true;
+      clearTimeout(cap);
+      closedListeners.delete(run);
     };
   },
   /** هذا الإقلاعُ إعادةُ تحميلٍ من التطبيق نفسِه ⇒ لا أنميشن */

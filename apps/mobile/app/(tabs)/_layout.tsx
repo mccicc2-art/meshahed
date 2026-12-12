@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { afterInteractions } from "../../src/afterInteractions";
+import { opening } from "../../src/opening/opening";
 import { Tabs, router } from "expo-router";
 import { useApp } from "../../src/state";
 import { rootsMounted } from "../../src/bootRoot";
@@ -30,15 +31,19 @@ function usePreloadDiscover() {
   useEffect(() => {
     if (preloadArmed) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let unwait: (() => void) | null = null;
     const fire = () => {
       if (preloadArmed) return;
       preloadArmed = true;
       unsub();
+      /* 🆕 T990 — وبعد أن يغيب ستارُ الفتح: التركيبُ يُثبَّت على خيط الواجهة فيجمّد حركةَ العبور (`opening.afterClosed`) */
       timer = setTimeout(() => {
-        afterInteractions(() => {
-          if (tabSeen("news")) return;
-          tabPreloaded("news");
-          router.prefetch("/discover");
+        unwait = opening.afterClosed(() => {
+          afterInteractions(() => {
+            if (tabSeen("news")) return;
+            tabPreloaded("news");
+            router.prefetch("/discover");
+          });
         });
       }, PRELOAD_AFTER_WARM_MS);
     };
@@ -51,6 +56,7 @@ function usePreloadDiscover() {
       unsub();
       clearTimeout(fallback);
       if (timer) clearTimeout(timer);
+      unwait?.();
     };
   }, []);
 }
@@ -70,16 +76,20 @@ function usePreloadLibrary() {
   useEffect(() => {
     if (libraryArmed) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let unwait: (() => void) | null = null;
     const ready = () => !!queryClient.getQueryData(["home"]) && !!queryClient.getQueryData(["me:library"]);
     const fire = () => {
       if (libraryArmed || !ready()) return;
       libraryArmed = true;
       unsub();
+      /* 🆕 T990 — كذلك بعد غياب الستار: المكتبةُ أثقلُ ما يُركَّب، ومهلتُها (١٫٢ث) كانت تقع في منتصف العبور تماماً */
       timer = setTimeout(() => {
-        afterInteractions(() => {
-          if (tabSeen("library")) return;
-          tabPreloaded("library");
-          router.prefetch("/library");
+        unwait = opening.afterClosed(() => {
+          afterInteractions(() => {
+            if (tabSeen("library")) return;
+            tabPreloaded("library");
+            router.prefetch("/library");
+          });
         });
       }, LIBRARY_PRELOAD_MS);
     };
@@ -93,6 +103,7 @@ function usePreloadLibrary() {
     return () => {
       unsub();
       if (timer) clearTimeout(timer);
+      unwait?.();
     };
   }, []);
 }
