@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, write } from "../api";
+import { write } from "../api";
 import { useApp } from "../state";
 import { Button, Text, TopBar } from "../ui";
 import { ToastHost, type ToastHostRef } from "../HoldHost";
