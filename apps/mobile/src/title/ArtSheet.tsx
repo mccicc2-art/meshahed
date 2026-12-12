@@ -71,7 +71,8 @@ export function useArtUpload(onToast: (text: string, tone: "info" | "success" | 
       void qc.invalidateQueries({ queryKey: ["title:art", kind, id] });
       onSaved?.();
       haptic.success();
-      onToast(t.artSaved, "success");
+      /* 🆕 T993 — يراها الآن، والناسُ بعد المراجعة (الهجرة ٣٣٥) */
+      onToast(t.artSavedReview, "success");
     } catch (e) {
       const key = e instanceof ApiError ? e.error.message_key : "errUpload";
       const msg = (t as unknown as Record<string, unknown>)[key];

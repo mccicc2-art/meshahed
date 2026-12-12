@@ -77,7 +77,8 @@ export function TitleArtSheet({
     };
   }, [tmdbId, mediaType]);
 
-  function save(nextPoster: string | null, nextBackdrop: string | null) {
+  /** 🆕 T993 — `uploaded`: صورتُه المرفوعة — الرسالةُ تقول إنّ الناس يرونها بعد المراجعة */
+  function save(nextPoster: string | null, nextBackdrop: string | null, uploaded = false) {
     start(async () => {
       try {
         await setTitleArt({
@@ -86,7 +87,7 @@ export function TitleArtSheet({
           posterPath: nextPoster,
           backdropPath: nextBackdrop,
         });
-        toast(nextPoster || nextBackdrop ? t.artSaved : t.artReset, { tone: "success" });
+        toast(uploaded ? t.artSavedReview : nextPoster || nextBackdrop ? t.artSaved : t.artReset, { tone: "success", ...(uploaded ? { duration: 5000 } : {}) });
         coalescedRefresh(router);
       } catch (e) {
         flashError((e as Error).message);
@@ -116,10 +117,10 @@ export function TitleArtSheet({
       if (!res.ok || !url) throw new Error(t.errUpload);
       if (tab === "poster") {
         setPoster(url);
-        save(url, backdrop);
+        save(url, backdrop, true);
       } else {
         setBackdrop(url);
-        save(poster, url);
+        save(poster, url, true);
       }
     } catch (e) {
       flashError((e as Error).message || t.errUpload);

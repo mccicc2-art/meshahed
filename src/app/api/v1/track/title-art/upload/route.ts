@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { UPLOAD_MAX_BYTES } from "@/lib/imageFile";
 import { canUseArt } from "@/lib/actions";
@@ -6,6 +6,7 @@ import { handle, requireUser, fail, limited } from "@/lib/v1";
 import { ok } from "@/core/contracts/result";
 import { sniffBlob } from "@/core/imageMagic";
 import { ART_UPLOAD_PAUSED } from "@/core/artUploadPause";
+import { autoReviewArt, registerArtUpload } from "@/lib/artReview";
 
 /**
  * 🆕 T894 — `POST /api/v1/track/title-art/upload` — **صورةُ العضو نفسِه غلافاً لعمل** (أحمد ٩ ديسمبر: «الشخص يقدر يرفع صوره من
@@ -33,17 +34,25 @@ export async function POST(req: NextRequest) {
     }
     const kind = form.get("kind") === "backdrop" ? "backdrop" : form.get("kind") === "poster" ? "poster" : null;
     const media = form.get("mediaType") === "movie" ? "movie" : form.get("mediaType") === "tv" ? "tv" : null;
-    const id = Number(form.get("tmdbId"));
+    const tmdbId = Number(form.get("tmdbId"));
     const file = form.get("file");
-    if (!kind || !media || !Number.isInteger(id) || id <= 0 || !(file instanceof Blob)) return fail("invalid_input");
+    if (!kind || !media || !Number.isInteger(tmdbId) || tmdbId <= 0 || !(file instanceof Blob)) return fail("invalid_input");
     if (file.size > UPLOAD_MAX_BYTES) return fail("invalid_input", { field: "file", message_key: "apiImageTooLarge" });
     const real = await sniffBlob(file);
     if (!real) return fail("invalid_input", { field: "file", message_key: "apiImageInvalid" });
 
     const supabase = await createClient();
-    const path = `${auth.user.id}/art/${media}-${id}-${kind}-${Date.now()}.${real.ext}`;
+    const path = `${auth.user.id}/art/${media}-${tmdbId}-${kind}-${Date.now()}.${real.ext}`;
     const { error } = await supabase.storage.from("avatars").upload(path, file, { upsert: true, contentType: real.type });
     if (error) throw new Error(`upload: ${error.message}`);
-    return ok({ url: supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl });
+    const url = supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+    /* 🆕 T993 — **صاحبُها يراها الآن، والناسُ بعد اعتمادها**: صفٌّ `pending` (الهجرة ٣٣٥) ثمّ الفحصُ الآليُّ بعد الردّ — لا ينتظره.
+       تسجيلٌ فشل لا يُسقط الرفع: بلا صفٍّ لا تُعرض الصورةُ للناس أصلاً (`profile_title_art` يطلب صفّاً معتمداً) */
+    const uploadId = await registerArtUpload({ user: auth.user.id, tmdbId, media, kind, url });
+    if (uploadId) {
+      const bytes = await file.arrayBuffer();
+      after(() => autoReviewArt({ id: uploadId, bytes, mime: real.type, tmdbId, media, kind }));
+    }
+    return ok({ url });
   });
 }

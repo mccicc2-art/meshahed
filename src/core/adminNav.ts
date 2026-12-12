@@ -77,6 +77,8 @@ export const ADMIN_TABS: AdminTab[] = [
       { key: "subscriptions", href: "/admin/subscriptions", label: "الاشتراكات" },
       { key: "testers", href: "/admin/testers", label: "المختبرون" },
       { key: "reports", href: "/admin/reports", label: "البلاغات" },
+      /* 🆕 المهمّة ٩٩٣ — أغلفةُ الأعضاء المرفوعة: ما لم يعتمده الفحصُ الآليّ يُقرَّر هنا (أحمد أو كلود، الأسبقُ يحسم) */
+      { key: "art", href: "/admin/art", label: "صور الأغلفة" },
       { key: "feedback", href: "/admin/feedback", label: "الملاحظات" },
       { key: "partners", href: "/admin/partners", label: "الشركاء والتوثيق", also: ["/admin/payouts", "/admin/verify"] },
     ],

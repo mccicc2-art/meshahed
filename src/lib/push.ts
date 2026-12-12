@@ -466,6 +466,17 @@ export function notifyLinkFailure(
  * إشعارُ حسابٍ لا مجموعةَ له تُكتم. مفتاحُه الحالةُ والنوع: لا يصل النوعُ نفسُه مرّتين للحالة نفسِها مهما تكرّر النداء.
  * **يُنتظر ويعيد عددَ ما أُرسل** — صفرٌ يعني أنّه لم يصل أحداً، فلا يُكتب «وصله» في الإدارة.
  */
+/**
+ * 🆕 المهمّة ٩٩٣ — **إعلامُ رفض غلافٍ مرفوع** (`runArtNotices`): إشعارُ حسابٍ لا يتبع مجموعةً تُكتم، ومرّةً لكلِّ صورة (`dedupe`).
+ */
+export async function deliverArtNotice(input: { to: string; uploadId: string; build: (lang: "ar" | "en") => PushText }): Promise<number> {
+  try {
+    return await deliver({ to: input.to, group: null, dedupe: `art-rejected:${input.uploadId}`, build: (_t, lang) => input.build(lang === "en" ? "en" : "ar") });
+  } catch {
+    return 0;
+  }
+}
+
 export async function notifyLinkFailureMember(input: { to: string; platform: string; notice: LinkFailNotice; caseId: string }): Promise<number> {
   try {
     /* ما أُرسل فعلاً لا عددُ الأجهزة: مفتاحٌ سبق أو فشلُ Expo لا يُكتب «وصله» (المراجعةُ المستقلّة) */

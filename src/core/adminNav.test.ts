@@ -25,7 +25,7 @@ const none: AdminStatusInput = { counts: null, pulse: null, decisions: null, liv
 test("أربعة تبويبات، وكلُّ قسمٍ في تبويبٍ واحد بمفتاحٍ ومسارٍ لا يتكرّران", () => {
   assert.deepEqual(ADMIN_TABS.map((t) => t.key), ["follow", "decide", "people", "tools"]);
   const all = ADMIN_TABS.flatMap((t) => t.sections);
-  assert.equal(all.length, 16);
+  assert.equal(all.length, 17);
   assert.equal(new Set(all.map((s) => s.key)).size, all.length);
   const paths = all.flatMap((s) => [s.href, ...(s.also ?? [])]);
   assert.equal(new Set(paths).size, paths.length);

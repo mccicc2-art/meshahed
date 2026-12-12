@@ -5,6 +5,7 @@ import { runPlanEndNotices } from "@/lib/billing";
 import { refreshNewsFromCron } from "@/lib/loopzNews";
 import { refreshLoopzCalendar } from "@/lib/loopzCalendar";
 import { refreshElcinema } from "@/lib/elcinemaDaily";
+import { runArtNotices } from "@/lib/artReview";
 
 /**
  * `GET /api/v1/cron/jobs` — **المهامُّ الخلفيّة مرّةً كلَّ عشر دقائق بجدولة Vercel** (T794، قرارُ أحمد ٥ ديسمبر «٣أ»، `vercel.json`).
@@ -31,6 +32,8 @@ export async function GET(req: Request) {
     news: () => refreshNewsFromCron(),
     calendar: () => refreshLoopzCalendar(),
     elcinema: () => refreshElcinema(),
+    /* 🆕 المهمّة ٩٩٣ — إعلامُ من رُفض غلافُه المرفوع (يبقى عنده وحده) */
+    artNotices: () => runArtNotices(),
   };
   const names = Object.keys(jobs);
   const settled = await Promise.allSettled(names.map((n) => jobs[n]()));
