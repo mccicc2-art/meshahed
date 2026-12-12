@@ -98,7 +98,8 @@ export function WeekStrip({
     <View>
       <View style={{ paddingHorizontal: PAGE_PAD, flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <Pressable onPress={onCalendar} accessibilityRole="link" style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
-          <Icon name="calendar" size={18} color={tokens.muted} />
+          {/* 🆕 T970 — أيقونةُ الرأس بلون التمييز وقياسِه كرؤوس الصفوف الأخرى (`SectionHeader`: ٢٠ و`accent`) — كانت رماديّةً ١٨ (خالد ١٢ ديسمبر) */}
+          <Icon name="calendar" size={20} color={tokens.accent} />
           <Text size={20} weight="700" numberOfLines={1} style={[{ flexShrink: 1 }, latinTitleFit(t.weekTitle)]}>{t.weekTitle}</Text>
           <Text size={16} muted>›</Text>
         </Pressable>
