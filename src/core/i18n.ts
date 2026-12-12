@@ -3383,6 +3383,8 @@ const ar = {
   drawerPlusCta: "اشترك في Plus",
   drawerPlusUntil: (d: string) => `مفعّل حتى ${d}`,
   drawerPlusActive: "Plus مفعّل",
+  /** 🆕 T967 — المشتركُ الذهبيُّ يُقرأ له اسمُ خطّته (أحمد ١٢ ديسمبر: «اشتراكي قولد فتكون Gold is active») */
+  drawerGoldActive: "Gold مفعّل",
   /* 🆕 T547 — مزايا الاشتراك صارت ثلاثاً بعدد شاشته (أحمد ٢٥ نوفمبر): البطاقةُ تقولها كلَّها، والسطرُ تحتها يقول إنّ الباقي مجّانيّ */
   /* 🆕 T731 — الثالثُ تُرسم فيه الشارةُ نفسُها مكانَ «PLUS» (`{PLUS}` يُستبدل بها في البطاقة) */
   drawerPlusFeats: ["ربط حتى ٥ منصّات بث", "بحث ذكي بلا حدود", "شارة {PLUS} بجانب اسمك"] as readonly string[],
@@ -7398,6 +7400,7 @@ const en: Dict = {
   drawerPlusCta: "Get Plus",
   drawerPlusUntil: (d: string) => `Active until ${d}`,
   drawerPlusActive: "Plus is active",
+  drawerGoldActive: "Gold is active",
   /* D-1509 — كلُّ ميزةٍ في سطرٍ واحد: الجملُ الطويلة كانت تُقصّ بنقاط على عرض البطاقة («Everything you watch is…») */
   drawerPlusFeats: ["Link up to 5 streaming services", "Unlimited smart search", "A {PLUS} badge beside your name"] as readonly string[],
   drawerPlusMore: "Everything else is free for everyone",

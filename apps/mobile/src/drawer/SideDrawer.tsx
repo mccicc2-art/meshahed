@@ -341,7 +341,8 @@ function SideDrawer({
                   <IdentityBadges flags={{ partner: false, plus: true, founder: false, verified: false, gold: false }} nameSize={16} />
                 )}
                 <Text size={16} weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flex: 1 }}>
-                  {plus ? (until ? t.drawerPlusUntil(until) : t.drawerPlusActive) : t.drawerPlusCta}
+                  {/* 🆕 T967 — النصُّ يطابق الشارةَ التي بجانبه: الذهبيُّ «Gold مفعّل» لا «Plus» */}
+                  {plus ? (until ? t.drawerPlusUntil(until) : gold ? t.drawerGoldActive : t.drawerPlusActive) : t.drawerPlusCta}
                 </Text>
                 <Chevron />
               </View>

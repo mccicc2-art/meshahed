@@ -1,6 +1,6 @@
 import { getUser, getProfile, getUnreadSignals, getUnreadShares } from "@/lib/data";
 import { getT } from "@/lib/locale";
-import { isPlus, planNameOf } from "@/core/plan";
+import { isGold, isPlus, planNameOf } from "@/core/plan";
 import { DEFAULT_THEME } from "@/core/themes";
 import { DesktopSidebarFrame } from "./DesktopSidebarFrame";
 
@@ -31,6 +31,7 @@ export async function DesktopSidebar() {
         avatar: profile?.avatar_url ?? null,
         avatarPos: profile?.avatar_pos ?? 50,
         plus: isPlus(profile),
+        gold: isGold(profile),
         planName: planNameOf(profile, t),
         unreadMessages,
         unreadSignals,

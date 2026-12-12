@@ -34,6 +34,8 @@ export type SidebarData = {
   avatar: string | null;
   avatarPos: number;
   plus: boolean;
+  /** 🆕 T967 — لسطر «Gold مفعّل» تحت اسم الخطّة */
+  gold?: boolean;
   planName: string;
   unreadMessages: number;
   unreadSignals: number;
@@ -240,7 +242,7 @@ export function DesktopSidebarFrame({ locale, data }: { locale: Locale; data?: S
         >
           <span className="block text-[13px] font-bold">{data.plus ? data.planName : t.drawerPlusCta}</span>
           <span className="block text-[11.5px] text-muted mt-0.5 leading-snug">
-            {data.plus ? t.drawerPlusActive : t.drawerPlusFeats.join(" · ").replace("{PLUS}", "PLUS")}
+            {data.plus ? (data.gold ? t.drawerGoldActive : t.drawerPlusActive) : t.drawerPlusFeats.join(" · ").replace("{PLUS}", "PLUS")}
           </span>
         </Link>
       )}
